@@ -63,7 +63,8 @@ class BrandLogo extends ConsumerWidget {
             fontSize: subtitleSize,
             fontWeight: FontWeight.w700,
             letterSpacing: subtitleSize * 0.40,
-            color: onDark ? AppColors.gold300 : AppColors.gold600,
+            // Matches the original lockup: white on dark, navy on light.
+            color: onDark ? Colors.white : AppColors.textPrimary,
             shadows: onDark
                 ? [
                     Shadow(
