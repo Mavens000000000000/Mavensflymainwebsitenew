@@ -105,6 +105,35 @@ class _AppShellState extends ConsumerState<AppShell> {
             right: 0,
             child: _GlassNav(scrolled: _scrolled, wide: wide, path: path),
           ),
+          // Gold reading-progress bar.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                double progress = 0;
+                if (_controller.hasClients &&
+                    _controller.position.maxScrollExtent > 0) {
+                  progress = (_controller.offset /
+                          _controller.position.maxScrollExtent)
+                      .clamp(0.0, 1.0);
+                }
+                return Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: progress,
+                    child: Container(
+                      height: 2.5,
+                      decoration: const BoxDecoration(
+                          gradient: AppColors.goldGradient),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
           if (wide)
             const Positioned(
               right: 28,
@@ -397,22 +426,9 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        decoration: onDark
-            ? BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                gradient: RadialGradient(
-                  radius: 1.1,
-                  colors: [
-                    AppColors.ink950.withValues(alpha: 0.55),
-                    AppColors.ink950.withValues(alpha: 0.0),
-                  ],
-                ),
-              )
-            : null,
-        child: BrandLogo(height: 64, onDark: onDark),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: BrandLogo(height: 52, onDark: onDark),
       ),
     );
   }

@@ -13,6 +13,7 @@ import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/package_card.dart';
 import '../../core/widgets/premium_details.dart';
+import '../../core/widgets/premium_effects.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
 import '../../core/widgets/section_header.dart';
@@ -88,22 +89,43 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _Hero extends ConsumerWidget {
+class _Hero extends ConsumerStatefulWidget {
   const _Hero();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends ConsumerState<_Hero> {
+  Offset _parallax = Offset.zero;
+
+  @override
+  Widget build(BuildContext context) {
     final mobile = context.isMobile;
-    return Container(
+    return MouseRegion(
+      onHover: (e) {
+        final size = MediaQuery.sizeOf(context);
+        setState(() => _parallax = Offset(
+              (e.position.dx / size.width) - 0.5,
+              (e.position.dy / size.height) - 0.5,
+            ));
+      },
+      child: Container(
       width: double.infinity,
       decoration: const BoxDecoration(gradient: AppColors.inkGradient),
       child: Stack(
         children: [
-          // Photography backdrop with slow cinematic zoom.
-          const Positioned.fill(
+          // Photography backdrop: cinematic zoom + cursor parallax.
+          Positioned.fill(
             child: ClipRect(
-              child: KenBurns(
-                child: SmartImage(url: BrandImages.heroNabawi),
+              child: Transform.translate(
+                offset: Offset(_parallax.dx * -16, _parallax.dy * -10),
+                child: Transform.scale(
+                  scale: 1.03,
+                  child: const KenBurns(
+                    child: SmartImage(url: BrandImages.heroNabawi),
+                  ),
+                ),
               ),
             ),
           ),
@@ -140,8 +162,14 @@ class _Hero extends ConsumerWidget {
               ),
             ),
           ),
-          const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
+          Positioned.fill(
+            child: Transform.translate(
+              offset: Offset(_parallax.dx * 10, _parallax.dy * 7),
+              child: const GeometricPattern(opacity: 0.035),
+            ),
+          ),
           const Positioned.fill(child: GrainOverlay(opacity: 0.05)),
+          const Positioned.fill(child: GoldParticles()),
           Padding(
             padding: EdgeInsets.only(
                 top: (mobile ? 72 : 128) + 64,
@@ -150,7 +178,7 @@ class _Hero extends ConsumerWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Expanded(child: _heroContent(context, ref)),
+                  Expanded(child: _heroContent(context)),
                   if (!mobile &&
                       MediaQuery.sizeOf(context).width > 1080) ...[
                     const SizedBox(width: AppSpace.xxl),
@@ -167,10 +195,11 @@ class _Hero extends ConsumerWidget {
           ),
         ],
       ),
+      ),
     );
   }
 
-  Widget _heroContent(BuildContext context, WidgetRef ref) {
+  Widget _heroContent(BuildContext context) {
     final lang = ref.watch(langProvider);
     final hero = ref.watch(heroSettingsProvider).value;
     String heroText(String key, String settingKey, String urKey) {
@@ -224,7 +253,7 @@ class _Hero extends ConsumerWidget {
                         children: [
                           Text(titleLines.first, style: titleStyle),
                           if (titleLines.length > 1)
-                            GradientText(
+                            LiquidGoldText(
                               titleLines.sublist(1).join(' '),
                               style: titleStyle.copyWith(
                                   fontStyle: FontStyle.italic),
@@ -498,7 +527,8 @@ class _MarketTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return HoverLift(
+    return TiltHover(
+      child: HoverLift(
       goldBorderOnHover: true,
       onTap: onTap,
       child: SizedBox(
@@ -563,6 +593,7 @@ class _MarketTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -793,7 +824,9 @@ class _CtaPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
-    return Container(
+    return GlowBorder(
+      radius: AppRadius.xl,
+      child: Container(
       width: double.infinity,
       decoration: BoxDecoration(
         gradient: AppColors.inkGradient,
@@ -833,6 +866,7 @@ class _CtaPanel extends ConsumerWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
