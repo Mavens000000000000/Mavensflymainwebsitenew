@@ -11,39 +11,49 @@ import 'models/cms_models.dart';
 Stream<List<T>> _col<T>(
   String collection,
   T Function(String id, Map<String, dynamic>) fromMap, {
-  String orderBy = 'order',
-  bool descending = false,
+  int Function(T, T)? sort,
 }) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  // No Firestore orderBy: a missing sort field would silently EXCLUDE the
+  // document from results. Read everything, sort in the app.
   return FirebaseFirestore.instance
       .collection(collection)
-      .orderBy(orderBy, descending: descending)
       .snapshots()
-      .map((s) => s.docs
-          .map((d) => fromMap(d.id, d.data()))
-          .toList(growable: false));
+      .map((s) {
+    final items =
+        s.docs.map((d) => fromMap(d.id, d.data())).toList();
+    if (sort != null) items.sort(sort);
+    return List<T>.unmodifiable(items);
+  });
 }
 
+int _byOrder(dynamic a, dynamic b) =>
+    ((a.order as int?) ?? 0).compareTo((b.order as int?) ?? 0);
+
 final categoriesProvider = StreamProvider<List<ServiceCategory>>(
-    (ref) => _col('categories', ServiceCategory.fromMap));
+    (ref) => _col('categories', ServiceCategory.fromMap, sort: _byOrder));
 
 final servicesProvider = StreamProvider<List<ServiceItem>>(
-    (ref) => _col('services', ServiceItem.fromMap));
+    (ref) => _col('services', ServiceItem.fromMap, sort: _byOrder));
 
-final rateOptionsProvider =
-    StreamProvider<List<RateOption>>((ref) => _col('rates', RateOption.fromMap));
+final rateOptionsProvider = StreamProvider<List<RateOption>>(
+    (ref) => _col('rates', RateOption.fromMap, sort: _byOrder));
 
-final reviewsProvider =
-    StreamProvider<List<Review>>((ref) => _col('reviews', Review.fromMap));
+final reviewsProvider = StreamProvider<List<Review>>(
+    (ref) => _col('reviews', Review.fromMap, sort: _byOrder));
 
-final faqsProvider =
-    StreamProvider<List<FaqDoc>>((ref) => _col('faqs', FaqDoc.fromMap));
+final faqsProvider = StreamProvider<List<FaqDoc>>(
+    (ref) => _col('faqs', FaqDoc.fromMap, sort: _byOrder));
 
-final offersProvider =
-    StreamProvider<List<Offer>>((ref) => _col('offers', Offer.fromMap));
+final offersProvider = StreamProvider<List<Offer>>(
+    (ref) => _col('offers', Offer.fromMap, sort: _byOrder));
 
-final postsProvider = StreamProvider<List<Post>>((ref) =>
-    _col('posts', Post.fromMap, orderBy: 'publishedAt', descending: true));
+final postsProvider = StreamProvider<List<Post>>((ref) => _col(
+    'posts',
+    Post.fromMap,
+    sort: (a, b) => (b.publishedAt ?? DateTime(2000))
+        .compareTo(a.publishedAt ?? DateTime(2000))));
+
 
 /// settings/site — footer/contact/company/social overrides.
 final siteSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
@@ -64,8 +74,8 @@ final heroSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
 });
 
 /// Admin-defined assistant automation rules.
-final botRulesProvider =
-    StreamProvider<List<BotRule>>((ref) => _col('botRules', BotRule.fromMap));
+final botRulesProvider = StreamProvider<List<BotRule>>(
+    (ref) => _col('botRules', BotRule.fromMap, sort: _byOrder));
 
 /// settings/bot — assistant greeting/fallback/enabled.
 final botSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {

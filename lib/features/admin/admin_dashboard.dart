@@ -9,6 +9,7 @@ import '../../core/widgets/brand_logo.dart';
 import '../../data/models/cms_models.dart';
 import 'admin_content_cms.dart';
 import 'admin_dashboard_home.dart';
+import 'admin_invoices.dart';
 import 'admin_leads.dart';
 import 'admin_packages.dart';
 import 'admin_providers.dart';
@@ -42,6 +43,8 @@ final _sections = <_Section>[
       () => const AdminDashboardHome(), _any),
   _Section(Icons.people_alt_outlined, 'Leads',
       () => const AdminLeadsSection(), _any),
+  _Section(Icons.receipt_long_outlined, 'Invoices',
+      () => const AdminInvoicesSection(), _any),
   _Section(Icons.card_travel, 'Packages',
       () => const AdminPackagesSection(), _contentDepts),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',

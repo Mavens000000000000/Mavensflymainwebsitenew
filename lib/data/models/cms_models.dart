@@ -326,6 +326,105 @@ class Post {
       );
 }
 
+/// Invoice / receipt line item.
+class InvoiceItem {
+  const InvoiceItem(
+      {required this.title, this.qty = 1, required this.unitPkr});
+
+  final String title;
+  final int qty;
+  final int unitPkr;
+
+  int get totalPkr => qty * unitPkr;
+
+  Map<String, dynamic> toMap() =>
+      {'title': title, 'qty': qty, 'unitPkr': unitPkr};
+
+  factory InvoiceItem.fromMap(Map<String, dynamic> m) => InvoiceItem(
+        title: m['title'] as String? ?? '',
+        qty: (m['qty'] as num?)?.toInt() ?? 1,
+        unitPkr: (m['unitPkr'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Invoice (kind=invoice) or payment receipt (kind=receipt).
+class InvoiceDoc {
+  const InvoiceDoc({
+    this.id = '',
+    required this.number,
+    this.kind = 'invoice',
+    required this.customerName,
+    required this.phone,
+    required this.dept,
+    required this.items,
+    this.status = 'unpaid',
+    this.notes = '',
+    this.createdBy = '',
+    this.createdAt,
+    this.paidAt,
+    this.paymentMethod,
+    this.relatedNumber,
+  });
+
+  final String id;
+  final String number;
+  final String kind; // invoice | receipt
+  final String customerName;
+  final String phone;
+  final String dept;
+  final List<InvoiceItem> items;
+  final String status; // unpaid | paid | cancelled (invoices)
+  final String notes;
+  final String createdBy;
+  final DateTime? createdAt;
+  final DateTime? paidAt;
+  final String? paymentMethod;
+  final String? relatedNumber; // receipt → its invoice number
+
+  int get totalPkr =>
+      items.fold(0, (sum, item) => sum + item.totalPkr);
+
+  Map<String, dynamic> toMap() => {
+        'number': number,
+        'kind': kind,
+        'customerName': customerName,
+        'phone': phone,
+        'dept': dept,
+        'items': items.map((i) => i.toMap()).toList(),
+        'status': status,
+        'notes': notes,
+        'createdBy': createdBy,
+        'createdAt': createdAt?.toUtc().toIso8601String() ??
+            DateTime.now().toUtc().toIso8601String(),
+        'paidAt': paidAt?.toUtc().toIso8601String(),
+        'paymentMethod': paymentMethod,
+        'relatedNumber': relatedNumber,
+      };
+
+  factory InvoiceDoc.fromMap(String id, Map<String, dynamic> m) =>
+      InvoiceDoc(
+        id: id,
+        number: m['number'] as String? ?? '',
+        kind: m['kind'] as String? ?? 'invoice',
+        customerName: m['customerName'] as String? ?? '',
+        phone: m['phone'] as String? ?? '',
+        dept: m['dept'] as String? ?? 'accounts',
+        items: [
+          for (final i in (m['items'] as List? ?? const []))
+            InvoiceItem.fromMap(Map<String, dynamic>.from(i)),
+        ],
+        status: m['status'] as String? ?? 'unpaid',
+        notes: m['notes'] as String? ?? '',
+        createdBy: m['createdBy'] as String? ?? '',
+        createdAt:
+            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        paidAt:
+            DateTime.tryParse(m['paidAt'] as String? ?? '')?.toLocal(),
+        paymentMethod: m['paymentMethod'] as String?,
+        relatedNumber: m['relatedNumber'] as String?,
+      );
+}
+
 /// Admin-defined bot automation rule: if a visitor message contains any of
 /// the keywords, the assistant answers with [reply].
 class BotRule {

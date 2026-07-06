@@ -132,6 +132,11 @@ final appRouter = GoRouter(
             pageBuilder: (_, state) =>
                 _page(state, const ServiceCategoriesScreen())),
         GoRoute(
+          path: '/services/:id',
+          pageBuilder: (_, state) => _page(state,
+              CategoryDetailScreen(categoryId: state.pathParameters['id']!)),
+        ),
+        GoRoute(
             path: '/news',
             pageBuilder: (_, state) => _page(state, const NewsListScreen())),
         GoRoute(

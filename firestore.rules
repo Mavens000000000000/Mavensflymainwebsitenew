@@ -35,6 +35,12 @@ service cloud.firestore {
     match /posts/{id} { allow read: if true; allow write: if isStaff(); }
     match /botRules/{id} { allow read: if true; allow write: if isStaff(); }
 
+    // Invoices & receipts — internal documents, staff only.
+    match /invoices/{id} {
+      allow read, create, update: if isStaff();
+      allow delete: if isSuperAdmin();
+    }
+
     // Site-wide settings: only the super admin changes them.
     match /settings/{id} {
       allow read: if true;

@@ -20,6 +20,7 @@ import '../../core/widgets/smart_image.dart';
 import '../../data/cms_providers.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
+import 'hero_search.dart';
 import 'home_sections.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -52,10 +53,14 @@ class HomeScreen extends ConsumerWidget {
               Reveal(
                 delay: const Duration(milliseconds: 120),
                 child: featured.when(
-                  data: (items) => PackageGrid(packages: items),
+                  data: (items) => PackageCarousel(children: [
+                    for (final p in items) PackageCard(package: p),
+                  ]),
                   loading: () => const PackageGridSkeleton(),
-                  error: (_, _) =>
-                      PackageGrid(packages: SampleData.featured),
+                  error: (_, _) => PackageCarousel(children: [
+                    for (final p in SampleData.featured)
+                      PackageCard(package: p),
+                  ]),
                 ),
               ),
             ],
@@ -243,7 +248,13 @@ class _Hero extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpace.xl + 4),
+                  const SizedBox(height: AppSpace.xl),
+                  const Reveal(
+                    play: true,
+                    delay: Duration(milliseconds: 330),
+                    child: HeroSearch(),
+                  ),
+                  const SizedBox(height: AppSpace.lg),
                   Reveal(
                     play: true,
                     delay: const Duration(milliseconds: 390),
@@ -367,65 +378,42 @@ class _ServicesSection extends ConsumerWidget {
   const _ServicesSection();
 
   static const _services = [
-    (
-      Icons.mosque_outlined,
-      'Umrah Packages',
-      'Economy to VIP packages with visa, flights, hotels and Ziyarat.',
-      '/umrah-packages'
-    ),
-    (
-      Icons.badge_outlined,
-      'Umrah Visa Assistance',
-      'Fast, reliable Umrah visa processing with complete guidance.',
-      '/umrah-visa-assistance'
-    ),
-    (
-      Icons.travel_explore_outlined,
-      'International Tours',
-      'Baku, multi-country tours and custom itineraries worldwide.',
-      '/tours'
-    ),
-    (
-      Icons.approval_outlined,
-      'Visa Assistance',
-      'Tourist and visit visa support for popular destinations.',
-      '/visas'
-    ),
-    (
-      Icons.hotel_outlined,
-      'Hotel Reservations',
-      'Makkah & Madinah hotels at trade rates, all categories.',
-      '/hotels'
-    ),
-    (
-      Icons.flight_takeoff,
-      'Air Tickets',
-      'Umrah routes, Gulf, Europe — group fares through IATA partners.',
-      '/flights'
-    ),
-    (
-      Icons.airport_shuttle_outlined,
-      'Saudi Transport',
-      'Airport transfers, intercity and Ziyarat fleets at fixed rates.',
-      '/transport'
-    ),
-    (
-      Icons.support_agent_outlined,
-      'Travel Assistant',
-      '24/7 support before, during and after your journey.',
-      '/travel-assistant'
-    ),
-    (
-      Icons.business_center_outlined,
-      'B2B Partner Program',
-      'Travel agent? Join our partner portal for wholesale rates.',
-      AppConstants.b2bPortalUrl
-    ),
+    (Icons.mosque_outlined, 'Umrah Packages',
+        'Economy to VIP with visa, flights, hotels and Ziyarat.',
+        '/umrah-packages', BrandImages.mosqueBlueDomes),
+    (Icons.badge_outlined, 'Umrah Visa',
+        'Fast, reliable Umrah e-visa processing.',
+        '/umrah-visa-assistance', BrandImages.heroNabawi),
+    (Icons.travel_explore_outlined, 'International Tours',
+        'Baku, Türkiye, Dubai, Europe and beyond.', '/tours',
+        BrandImages.parisDusk),
+    (Icons.approval_outlined, 'Visa Assistance',
+        '15+ countries — embassy-grade files.', '/visas',
+        BrandImages.wingSunset),
+    (Icons.hotel_outlined, 'Hotel Reservations',
+        'Makkah & Madinah at trade rates.', '/hotels',
+        BrandImages.mosqueSheikhZayed),
+    (Icons.flight_takeoff, 'Air Tickets',
+        'Group fares through IATA partners.', '/flights',
+        BrandImages.wingSunset),
+    (Icons.airport_shuttle_outlined, 'Saudi Transport',
+        'Transfers, intercity and Ziyarat fleets.', '/transport',
+        BrandImages.mosqueBlueIstanbul),
+    (Icons.support_agent_outlined, 'Travel Assistant',
+        '24/7 human support, before to after.', '/travel-assistant',
+        BrandImages.heroNabawi),
+    (Icons.business_center_outlined, 'B2B Partner Program',
+        'Agents: wholesale rates on our portal.',
+        AppConstants.b2bPortalUrl, BrandImages.mosqueSheikhZayed),
   ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
+    // Admin-created categories join the marketplace grid automatically.
+    final cmsCategories = (ref.watch(categoriesProvider).value ?? const [])
+        .where((c) => c.enabled)
+        .toList(growable: false);
     return ContentContainer(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,42 +437,132 @@ class _ServicesSection extends ConsumerWidget {
               spacing: AppSpace.lg,
               runSpacing: AppSpace.lg,
               children: [
-                for (final (icon, title, text, target) in _services)
+                for (final (icon, title, text, target, image)
+                    in _services)
                   SizedBox(
                     width: width,
-                    child: HoverLift(
-                      goldBorderOnHover: true,
+                    child: _MarketTile(
+                      icon: icon,
+                      title: title,
+                      text: text,
+                      image: image,
                       onTap: () => target.startsWith('http')
                           ? openExternal(target)
                           : context.go(target),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.lg + 4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(13),
-                              decoration: BoxDecoration(
-                                gradient: AppColors.inkGradient,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.md),
-                              ),
-                              child: Icon(icon,
-                                  color: AppColors.gold300, size: 26),
-                            ),
-                            const SizedBox(height: AppSpace.md + 4),
-                            Text(title, style: AppType.h3()),
-                            const SizedBox(height: AppSpace.sm),
-                            Text(text, style: AppType.bodySmall()),
-                          ],
-                        ),
-                      ),
+                    ),
+                  ),
+                for (final c in cmsCategories)
+                  SizedBox(
+                    width: width,
+                    child: _MarketTile(
+                      icon: Icons.miscellaneous_services_outlined,
+                      title: c.title,
+                      text: c.subtitle.isEmpty
+                          ? 'Rates & options inside'
+                          : c.subtitle,
+                      image: null,
+                      onTap: () => context.go('/services/${c.id}'),
                     ),
                   ),
               ],
             );
           }),
+          const SizedBox(height: AppSpace.lg),
+          Center(
+            child: OutlinedButton.icon(
+              onPressed: () => context.go('/services'),
+              icon: const Icon(Icons.grid_view_rounded, size: 17),
+              label: const Text('Browse the full service directory'),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Marketplace-style photo tile.
+class _MarketTile extends StatelessWidget {
+  const _MarketTile(
+      {required this.icon,
+      required this.title,
+      required this.text,
+      required this.image,
+      required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String text;
+  final String? image;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return HoverLift(
+      goldBorderOnHover: true,
+      onTap: onTap,
+      child: SizedBox(
+        height: 200,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (image != null)
+              SmartImage(url: image!)
+            else
+              const DecoratedBox(
+                decoration: BoxDecoration(gradient: AppColors.inkGradient),
+                child: GeometricPattern(opacity: 0.07, cell: 60),
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppColors.ink950.withValues(alpha: 0.30),
+                    AppColors.ink950.withValues(alpha: 0.86),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(
+                          color: AppColors.gold400
+                              .withValues(alpha: 0.6)),
+                    ),
+                    child:
+                        Icon(icon, color: AppColors.gold300, size: 20),
+                  ),
+                  const Spacer(),
+                  Text(title,
+                      style: AppType.h3(color: Colors.white)
+                          .copyWith(fontSize: 18)),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Expanded(
+                      child: Text(text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                              color: AppColors.textOnDarkMuted)),
+                    ),
+                    const Icon(Icons.arrow_forward,
+                        size: 16, color: AppColors.gold400),
+                  ]),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

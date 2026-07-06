@@ -73,6 +73,82 @@ class OffersStrip extends ConsumerWidget {
   }
 }
 
+/// Horizontal marketplace carousel of package cards with edge arrows.
+class PackageCarousel extends StatefulWidget {
+  const PackageCarousel({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<PackageCarousel> createState() => _PackageCarouselState();
+}
+
+class _PackageCarouselState extends State<PackageCarousel> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _by(double dx) => _controller.animateTo(
+        (_controller.offset + dx)
+            .clamp(0, _controller.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        SizedBox(
+          height: 470,
+          child: ListView.separated(
+            controller: _controller,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            itemCount: widget.children.length,
+            separatorBuilder: (_, _) =>
+                const SizedBox(width: AppSpace.lg),
+            itemBuilder: (context, i) =>
+                SizedBox(width: 344, child: widget.children[i]),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          child: _arrow(Icons.chevron_left, () => _by(-380)),
+        ),
+        Positioned(
+          right: 0,
+          child: _arrow(Icons.chevron_right, () => _by(380)),
+        ),
+      ],
+    );
+  }
+
+  Widget _arrow(IconData icon, VoidCallback onTap) => Material(
+        shape: const CircleBorder(),
+        color: Colors.white,
+        elevation: 4,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.gold400),
+            ),
+            child: Icon(icon, color: AppColors.ink800, size: 22),
+          ),
+        ),
+      );
+}
+
 /// Trust badges under the hero CTAs.
 class HeroTrustStrip extends StatelessWidget {
   const HeroTrustStrip({super.key});

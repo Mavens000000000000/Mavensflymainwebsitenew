@@ -179,6 +179,22 @@ final leadNotesProvider =
           .toList(growable: false));
 });
 
+/// Invoices & receipts (staff-only per rules), newest first.
+final invoicesProvider = StreamProvider<List<InvoiceDoc>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('invoices')
+      .snapshots()
+      .map((s) {
+    final items = s.docs
+        .map((d) => InvoiceDoc.fromMap(d.id, d.data()))
+        .toList();
+    items.sort((a, b) => (b.createdAt ?? DateTime(2000))
+        .compareTo(a.createdAt ?? DateTime(2000)));
+    return List<InvoiceDoc>.unmodifiable(items);
+  });
+});
+
 /// Team activity feed (newest first, capped).
 final activityProvider = StreamProvider<List<ActivityEntry>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
@@ -300,6 +316,51 @@ class AdminRepo {
   Future<void> deleteLead(Lead lead) async {
     await _db.collection(lead.collection).doc(lead.id).delete();
     await _log('delete', 'Lead ${lead.name}');
+  }
+
+  // ── Invoices & receipts ────────────────────────────────────────────────
+  Future<void> saveInvoice(InvoiceDoc doc, {String? existingId}) async {
+    final col = _db.collection('invoices');
+    if (existingId != null && existingId.isNotEmpty) {
+      await col.doc(existingId).set(doc.toMap());
+    } else {
+      await col.add(doc.toMap());
+    }
+    await _log('invoice',
+        '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
+        '— ${doc.customerName} (PKR ${doc.totalPkr})');
+  }
+
+  /// Marks an invoice paid and issues its numbered receipt.
+  Future<InvoiceDoc> markInvoicePaid(
+      InvoiceDoc invoice, String method) async {
+    await _db.collection('invoices').doc(invoice.id).update({
+      'status': 'paid',
+      'paidAt': DateTime.now().toUtc().toIso8601String(),
+      'paymentMethod': method,
+    });
+    final receipt = InvoiceDoc(
+      number: invoice.number.replaceFirst('INV', 'RCP'),
+      kind: 'receipt',
+      customerName: invoice.customerName,
+      phone: invoice.phone,
+      dept: invoice.dept,
+      items: invoice.items,
+      status: 'paid',
+      createdBy: _me?.email ?? '',
+      paidAt: DateTime.now(),
+      paymentMethod: method,
+      relatedNumber: invoice.number,
+    );
+    await _db.collection('invoices').add(receipt.toMap());
+    await _log('payment',
+        '${invoice.number} PAID (PKR ${invoice.totalPkr}, $method)');
+    return receipt;
+  }
+
+  Future<void> deleteInvoice(String id) async {
+    await _db.collection('invoices').doc(id).delete();
+    await _log('delete', 'Invoice $id removed');
   }
 
   // ── Staff ───────────────────────────────────────────────────────────────

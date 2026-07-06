@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -58,12 +59,8 @@ class ServiceCategoriesScreen extends ConsumerWidget {
                           width: width,
                           child: HoverLift(
                             goldBorderOnHover: true,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => CategoryDetailScreen(
-                                    categoryId: c.id),
-                              ),
-                            ),
+                            onTap: () =>
+                                context.go('/services/${c.id}'),
                             child: Padding(
                               padding:
                                   const EdgeInsets.all(AppSpace.lg + 4),
@@ -122,10 +119,7 @@ class CategoryDetailScreen extends ConsumerWidget {
         .toList(growable: false);
     final rates = ref.watch(rateOptionsProvider).value ?? const [];
 
-    return Scaffold(
-      body: SelectionArea(
-        child: SingleChildScrollView(
-          child: Column(
+    return Column(
             children: [
               PageHeader(
                 eyebrow: 'Service rates',
@@ -217,9 +211,6 @@ class CategoryDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 64),
             ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -9,6 +9,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/models/cms_models.dart';
+import 'admin_invoices.dart';
 import 'admin_providers.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
@@ -421,6 +422,21 @@ class _LeadDetailDialogState extends ConsumerState<_LeadDetailDialog> {
                       }
                       if (context.mounted) Navigator.pop(context);
                     },
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.request_quote_outlined,
+                        size: 16),
+                    label: const Text('Create invoice'),
+                    onPressed: () => showInvoiceEditor(
+                      context,
+                      ref,
+                      prefillName: lead.name,
+                      prefillPhone: lead.phone,
+                      prefillDept: lead.dept,
+                      prefillItem:
+                          lead.raw['packageTitle'] as String? ??
+                              lead.summary,
+                    ),
                   ),
                   if (receipt != null && receipt.startsWith('data:'))
                     OutlinedButton.icon(
