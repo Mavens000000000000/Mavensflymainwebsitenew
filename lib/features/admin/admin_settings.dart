@@ -1,0 +1,377 @@
+import 'dart:convert';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/currency/app_currency.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/widgets/brand_logo.dart';
+import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_providers.dart';
+
+/// Currency conversion rates (PKR per 1 unit) used for indicative display
+/// prices on the website (settings/currency).
+class _CurrencyRatesCard extends ConsumerStatefulWidget {
+  const _CurrencyRatesCard();
+
+  @override
+  ConsumerState<_CurrencyRatesCard> createState() =>
+      _CurrencyRatesCardState();
+}
+
+class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
+  final _usd = TextEditingController();
+  final _sar = TextEditingController();
+  final _gbp = TextEditingController();
+  final _aed = TextEditingController();
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _usd.dispose();
+    _sar.dispose();
+    _gbp.dispose();
+    _aed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(adminRepoProvider).saveCurrency({
+        'usd': double.tryParse(_usd.text.trim()),
+        'sar': double.tryParse(_sar.text.trim()),
+        'gbp': double.tryParse(_gbp.text.trim()),
+        'aed': double.tryParse(_aed.text.trim()),
+      }..removeWhere((_, v) => v == null));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Currency rates saved — live on the site.')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rates = ref.watch(currencyRatesProvider).value;
+    if (!_loaded && rates != null) {
+      _usd.text = '${rates['usd'] ?? ''}';
+      _sar.text = '${rates['sar'] ?? ''}';
+      _gbp.text = '${rates['gbp'] ?? ''}';
+      _aed.text = '${rates['aed'] ?? ''}';
+      _loaded = true;
+    }
+    Widget rateField(TextEditingController c, String label) => Expanded(
+          child: TextField(
+            controller: c,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: label),
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Currency Rates',
+                style: AppType.h3().copyWith(fontSize: 18)),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'PKR per 1 unit — used for the "≈" display prices when '
+                'visitors switch currency. Prices remain PKR for booking.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.lg),
+            Row(children: [
+              rateField(_usd, '1 USD = ? PKR'),
+              const SizedBox(width: AppSpace.md),
+              rateField(_sar, '1 SAR = ? PKR'),
+            ]),
+            const SizedBox(height: AppSpace.md),
+            Row(children: [
+              rateField(_gbp, '1 GBP = ? PKR'),
+              const SizedBox(width: AppSpace.md),
+              rateField(_aed, '1 AED = ? PKR'),
+            ]),
+            const SizedBox(height: AppSpace.lg),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: const Icon(Icons.currency_exchange),
+              label: Text(_saving ? 'Saving…' : 'Save rates'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bank account details shown to customers at checkout (settings/payment).
+class _PaymentDetailsCard extends ConsumerStatefulWidget {
+  const _PaymentDetailsCard();
+
+  @override
+  ConsumerState<_PaymentDetailsCard> createState() =>
+      _PaymentDetailsCardState();
+}
+
+class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
+  final _bank = TextEditingController();
+  final _title = TextEditingController();
+  final _iban = TextEditingController();
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _bank.dispose();
+    _title.dispose();
+    _iban.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(adminRepoProvider).savePayment({
+        'bankName': _bank.text.trim(),
+        'accountTitle': _title.text.trim(),
+        'iban': _iban.text.trim(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Payment details saved — live at checkout now.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Save failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(paymentSettingsProvider).value;
+    if (!_loaded && settings != null) {
+      _bank.text = settings['bankName'] as String? ?? '';
+      _title.text = settings['accountTitle'] as String? ?? '';
+      _iban.text = settings['iban'] as String? ?? '';
+      _loaded = true;
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Bank Transfer Details',
+                style: AppType.h3().copyWith(fontSize: 18)),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'Shown to customers on the booking page. Leave empty to '
+                'share details on WhatsApp instead.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.lg),
+            TextField(
+                controller: _bank,
+                decoration: const InputDecoration(
+                    labelText: 'Bank name (e.g. Meezan Bank)')),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _title,
+                decoration: const InputDecoration(
+                    labelText:
+                        'Account title (MavensFly Travel And Tours Pvt Ltd)')),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _iban,
+                decoration:
+                    const InputDecoration(labelText: 'IBAN / Account no.')),
+            const SizedBox(height: AppSpace.lg),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'Saving…' : 'Save payment details'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AdminSettingsSection extends ConsumerStatefulWidget {
+  const AdminSettingsSection({super.key});
+
+  @override
+  ConsumerState<AdminSettingsSection> createState() =>
+      _AdminSettingsSectionState();
+}
+
+class _AdminSettingsSectionState
+    extends ConsumerState<AdminSettingsSection> {
+  bool _busy = false;
+  String? _message;
+
+  Future<void> _pickLogo() async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      const typeGroup = XTypeGroup(
+        label: 'Images',
+        extensions: ['png', 'jpg', 'jpeg', 'webp'],
+      );
+      final file = await openFile(acceptedTypeGroups: [typeGroup]);
+      if (file == null) {
+        setState(() => _busy = false);
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      // Firestore documents cap at ~1 MB; keep a healthy margin.
+      if (bytes.length > 600 * 1024) {
+        setState(() {
+          _busy = false;
+          _message =
+              'Image is too large (max 600 KB). Please use a smaller '
+              'PNG — ideally a transparent logo around 1000px wide.';
+        });
+        return;
+      }
+      final mime = file.name.toLowerCase().endsWith('.png')
+          ? 'image/png'
+          : file.name.toLowerCase().endsWith('.webp')
+              ? 'image/webp'
+              : 'image/jpeg';
+      final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+      await ref
+          .read(adminRepoProvider)
+          .saveBranding({'logoData': dataUri, 'updatedAt': DateTime.now().toUtc().toIso8601String()});
+      setState(() => _message = 'Logo updated — live everywhere.');
+    } catch (e) {
+      setState(() => _message = 'Upload failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resetLogo() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(adminRepoProvider).saveBranding({'logoData': null});
+      setState(() => _message = 'Reverted to the default logo.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Settings', style: AppType.h2()),
+          const SizedBox(height: AppSpace.lg),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Brand Logo',
+                      style: AppType.h3().copyWith(fontSize: 18)),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      'Shown in the website header, footer, mobile menu '
+                      'and loading screen. Use a transparent PNG, up to '
+                      '600 KB.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.lg),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(AppSpace.md),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: AppColors.line),
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: const BrandLogo(height: 56),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      Container(
+                        padding: const EdgeInsets.all(AppSpace.md),
+                        decoration: BoxDecoration(
+                          gradient: AppColors.inkGradient,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child:
+                            const BrandLogo(height: 56, onDark: true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.lg),
+                  Row(children: [
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _pickLogo,
+                      icon: const Icon(Icons.upload_file),
+                      label: Text(
+                          _busy ? 'Working…' : 'Upload new logo'),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    OutlinedButton(
+                      onPressed: _busy ? null : _resetLogo,
+                      child: const Text('Reset to default'),
+                    ),
+                  ]),
+                  if (_message != null) ...[
+                    const SizedBox(height: AppSpace.md),
+                    Text(_message!,
+                        style: AppType.bodySmall(
+                            color: AppColors.ink600)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          const _PaymentDetailsCard(),
+          const SizedBox(height: AppSpace.lg),
+          const _CurrencyRatesCard(),
+          const SizedBox(height: AppSpace.lg),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Coming next',
+                      style: AppType.h3().copyWith(fontSize: 18)),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      '• Currency rates & multi-language content\n'
+                      '• Payment gateway settings (PayFast, JazzCash, '
+                      'EasyPaisa)',
+                      style: AppType.bodySmall()),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

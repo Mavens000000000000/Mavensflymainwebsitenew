@@ -1,0 +1,82 @@
+enum BookingStatus { pending, paymentReview, confirmed, cancelled }
+
+enum PaymentMethod {
+  bankTransfer('Bank Transfer + Receipt'),
+  payfast('PayFast (card/bank)'),
+  jazzcash('JazzCash'),
+  easypaisa('EasyPaisa');
+
+  const PaymentMethod(this.label);
+  final String label;
+}
+
+/// A booking request for a package. Payment flows attach receipts or
+/// gateway references; staff confirm from the admin panel.
+class Booking {
+  const Booking({
+    this.id = '',
+    required this.packageId,
+    required this.packageTitle,
+    required this.customerName,
+    required this.phone,
+    this.email,
+    this.travelers = 1,
+    this.notes,
+    this.status = BookingStatus.pending,
+    this.paymentMethod,
+    this.receiptUrl,
+    this.createdAt,
+    this.dept = 'umrah',
+  });
+
+  /// CRM routing department.
+  final String dept;
+
+  final String id;
+  final String packageId;
+  final String packageTitle;
+  final String customerName;
+  final String phone;
+  final String? email;
+  final int travelers;
+  final String? notes;
+  final BookingStatus status;
+  final PaymentMethod? paymentMethod;
+  final String? receiptUrl;
+  final DateTime? createdAt;
+
+  Map<String, dynamic> toMap() => {
+        'packageId': packageId,
+        'packageTitle': packageTitle,
+        'dept': dept,
+        'crmStatus': 'new',
+        'customerName': customerName,
+        'phone': phone,
+        'email': email,
+        'travelers': travelers,
+        'notes': notes,
+        'status': status.name,
+        'paymentMethod': paymentMethod?.name,
+        'receiptUrl': receiptUrl,
+        'createdAt': createdAt?.toUtc().toIso8601String() ??
+            DateTime.now().toUtc().toIso8601String(),
+      };
+
+  factory Booking.fromMap(String id, Map<String, dynamic> map) => Booking(
+        id: id,
+        packageId: map['packageId'] as String? ?? '',
+        packageTitle: map['packageTitle'] as String? ?? '',
+        customerName: map['customerName'] as String? ?? '',
+        phone: map['phone'] as String? ?? '',
+        email: map['email'] as String?,
+        travelers: (map['travelers'] as num?)?.toInt() ?? 1,
+        notes: map['notes'] as String?,
+        status: BookingStatus.values.asNameMap()[map['status']] ??
+            BookingStatus.pending,
+        paymentMethod:
+            PaymentMethod.values.asNameMap()[map['paymentMethod']],
+        receiptUrl: map['receiptUrl'] as String?,
+        createdAt:
+            DateTime.tryParse(map['createdAt'] as String? ?? '')?.toLocal(),
+      );
+}

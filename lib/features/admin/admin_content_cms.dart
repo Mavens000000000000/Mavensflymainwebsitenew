@@ -1,0 +1,666 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/cms_providers.dart';
+import '../../data/models/cms_models.dart';
+import 'admin_providers.dart';
+
+/// Website content manager: reviews, FAQs, offers, posts, hero text,
+/// footer/contact and SEO — everything editable, nothing hardcoded.
+class AdminContentCms extends StatelessWidget {
+  const AdminContentCms({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 8,
+      child: Column(
+        children: [
+          const TabBar(
+            isScrollable: true,
+            labelColor: AppColors.ink900,
+            indicatorColor: AppColors.gold500,
+            tabs: [
+              Tab(text: 'Reviews'),
+              Tab(text: 'FAQs'),
+              Tab(text: 'Offers'),
+              Tab(text: 'News/Blog'),
+              Tab(text: 'AI Bot'),
+              Tab(text: 'Hero'),
+              Tab(text: 'Contact & Footer'),
+              Tab(text: 'SEO'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _ReviewsTab(),
+                _FaqsTab(),
+                _OffersTab(),
+                _PostsTab(),
+                const _BotTab(),
+                _SettingsFormTab(
+                  doc: 'hero',
+                  title: 'Homepage hero text',
+                  fields: const [
+                    ('title', 'Headline (use \\n for line break)', 2),
+                    ('subtitle', 'Sub-headline', 3),
+                    ('titleUr', 'Headline (Urdu, optional)', 2),
+                    ('subtitleUr', 'Sub-headline (Urdu, optional)', 3),
+                  ],
+                ),
+                _SettingsFormTab(
+                  doc: 'site',
+                  title: 'Contact, footer & socials',
+                  fields: const [
+                    ('whatsapp', 'WhatsApp number (92XXXXXXXXXX)', 1),
+                    ('phoneDisplay', 'Phone shown on site', 1),
+                    ('blurb', 'Footer company description', 3),
+                    ('facebook', 'Facebook URL', 1),
+                    ('instagram', 'Instagram URL', 1),
+                    ('tiktok', 'TikTok URL', 1),
+                    ('address', 'Office address', 2),
+                  ],
+                ),
+                _SettingsFormTab(
+                  doc: 'seo',
+                  title: 'SEO (browser title & description)',
+                  fields: const [
+                    ('title', 'Site title', 1),
+                    ('description', 'Meta description', 3),
+                    ('keywords', 'Keywords (comma separated)', 2),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// AI assistant automation: enable switch, greeting/fallback texts and
+/// keyword→answer rules.
+class _BotTab extends ConsumerStatefulWidget {
+  const _BotTab();
+
+  @override
+  ConsumerState<_BotTab> createState() => _BotTabState();
+}
+
+class _BotTabState extends ConsumerState<_BotTab> {
+  final _greeting = TextEditingController();
+  final _fallback = TextEditingController();
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _greeting.dispose();
+    _fallback.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(botSettingsProvider).value;
+    final enabled = (settings?['enabled'] as bool?) ?? true;
+    if (!_loaded && settings != null) {
+      _greeting.text = settings['greeting'] as String? ?? '';
+      _fallback.text = settings['fallback'] as String? ?? '';
+      _loaded = true;
+    }
+    final repo = ref.read(adminRepoProvider);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Text('Assistant on the website',
+                        style: AppType.h3().copyWith(fontSize: 17)),
+                    const Spacer(),
+                    Switch(
+                      value: enabled,
+                      activeThumbColor: AppColors.gold600,
+                      onChanged: (v) =>
+                          repo.saveSettings('bot', {'enabled': v}),
+                    ),
+                  ]),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      'The bot answers from your rules below first, then '
+                      'built-in knowledge (packages, visas, hotels, '
+                      'tickets, transport). Anything it can\'t answer is '
+                      'handed to WhatsApp and logged as a lead.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.lg),
+                  TextField(
+                      controller: _greeting,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                          labelText: 'Greeting message')),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                      controller: _fallback,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                          labelText:
+                              'Fallback (when the bot has no answer)')),
+                  const SizedBox(height: AppSpace.md),
+                  FilledButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            setState(() => _saving = true);
+                            try {
+                              await repo.saveSettings('bot', {
+                                'greeting': _greeting.text.trim(),
+                                'fallback': _fallback.text.trim(),
+                              });
+                            } finally {
+                              if (mounted) {
+                                setState(() => _saving = false);
+                              }
+                            }
+                          },
+                    icon: const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Saving…' : 'Save texts'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          Text('Automation rules', style: AppType.h3()),
+          const SizedBox(height: 4),
+          Text(
+              'If a visitor\'s message contains any keyword, the bot sends '
+              'your reply. Example — keywords: "ramadan, ramzan" → reply '
+              'with your Ramadan offer.',
+              style: AppType.bodySmall()),
+          SizedBox(
+            height: 420,
+            child: _CrudList<BotRule>(
+              collection: 'botRules',
+              itemsOf: (r) => r.watch(botRulesProvider),
+              labelOf: (b) => b.keywords.join(', '),
+              detailOf: (b) => b.reply,
+              enabledOf: (b) => b.enabled,
+              idOf: (b) => b.id,
+              onEdit: (context, ref, existing) {
+                final keywords = TextEditingController(
+                    text: existing?.keywords.join(', '));
+                final reply =
+                    TextEditingController(text: existing?.reply);
+                _formDialog(context,
+                    title:
+                        existing == null ? 'New Rule' : 'Edit Rule',
+                    fields: [
+                      ('Keywords (comma separated)', keywords, 2),
+                      ('Bot reply', reply, 4),
+                    ], onSave: () async {
+                  await ref.read(adminRepoProvider).saveDoc(
+                      'botRules',
+                      existing?.id,
+                      BotRule(
+                        keywords: keywords.text
+                            .split(',')
+                            .map((k) => k.trim().toLowerCase())
+                            .where((k) => k.isNotEmpty)
+                            .toList(),
+                        reply: reply.text.trim(),
+                        order: existing?.order ??
+                            DateTime.now().millisecondsSinceEpoch ~/
+                                1000,
+                        enabled: existing?.enabled ?? true,
+                      ).toMap(),
+                      logAs: 'Bot rule "${keywords.text.trim()}"');
+                });
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Generic list-CRUD tab.
+class _CrudList<T> extends ConsumerWidget {
+  const _CrudList({
+    required this.collection,
+    required this.itemsOf,
+    required this.labelOf,
+    required this.detailOf,
+    required this.enabledOf,
+    required this.idOf,
+    required this.onEdit,
+  });
+
+  final String collection;
+  final AsyncValue<List<T>> Function(WidgetRef) itemsOf;
+  final String Function(T) labelOf;
+  final String Function(T) detailOf;
+  final bool Function(T) enabledOf;
+  final String Function(T) idOf;
+  final void Function(BuildContext, WidgetRef, T?) onEdit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repo = ref.read(adminRepoProvider);
+    final items = itemsOf(ref);
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: () => onEdit(context, ref, null),
+              icon: const Icon(Icons.add),
+              label: const Text('Add'),
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Expanded(
+            child: items.when(
+              loading: () =>
+                  const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(child: Text('$e')),
+              data: (list) => list.isEmpty
+                  ? Center(
+                      child: Text(
+                          'Nothing yet — the site shows its built-in '
+                          'content until you add items here.',
+                          style: AppType.bodySmall()))
+                  : ListView.separated(
+                      itemCount: list.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: 6),
+                      itemBuilder: (context, i) {
+                        final item = list[i];
+                        return Card(
+                          child: ListTile(
+                            dense: true,
+                            title: Text(labelOf(item),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppType.h3().copyWith(
+                                    fontSize: 14,
+                                    color: enabledOf(item)
+                                        ? AppColors.textPrimary
+                                        : AppColors.textTertiary)),
+                            subtitle: Text(detailOf(item),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppType.bodySmall()
+                                    .copyWith(fontSize: 11.5)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  iconSize: 16,
+                                  tooltip: enabledOf(item)
+                                      ? 'Hide from site'
+                                      : 'Show on site',
+                                  onPressed: () => repo.setEnabled(
+                                      collection,
+                                      idOf(item),
+                                      !enabledOf(item)),
+                                  icon: Icon(enabledOf(item)
+                                      ? Icons.visibility
+                                      : Icons.visibility_off),
+                                ),
+                                IconButton(
+                                  iconSize: 16,
+                                  onPressed: () =>
+                                      onEdit(context, ref, item),
+                                  icon:
+                                      const Icon(Icons.edit_outlined),
+                                ),
+                                IconButton(
+                                  iconSize: 16,
+                                  onPressed: () => repo.deleteDoc(
+                                      collection, idOf(item)),
+                                  icon: const Icon(
+                                      Icons.delete_outline,
+                                      color: AppColors.error),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _formDialog(
+  BuildContext context, {
+  required String title,
+  required List<(String label, TextEditingController c, int lines)> fields,
+  required Future<void> Function() onSave,
+}) {
+  return showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (label, c, lines) in fields)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.md),
+                  child: TextField(
+                    controller: c,
+                    maxLines: lines,
+                    decoration: InputDecoration(labelText: label),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () async {
+            await onSave();
+            if (context.mounted) Navigator.pop(context);
+          },
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ReviewsTab extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _CrudList<Review>(
+      collection: 'reviews',
+      itemsOf: (r) => r.watch(reviewsProvider),
+      labelOf: (r) => '${r.name} — ${'★' * r.stars}',
+      detailOf: (r) => r.quote,
+      enabledOf: (r) => r.enabled,
+      idOf: (r) => r.id,
+      onEdit: (context, ref, existing) {
+        final name = TextEditingController(text: existing?.name);
+        final detail = TextEditingController(text: existing?.detail);
+        final quote = TextEditingController(text: existing?.quote);
+        final stars =
+            TextEditingController(text: '${existing?.stars ?? 5}');
+        _formDialog(context,
+            title: existing == null ? 'New Review' : 'Edit Review',
+            fields: [
+              ('Customer name', name, 1),
+              ('Detail (e.g. Executive Umrah — Lahore)', detail, 1),
+              ('Quote', quote, 3),
+              ('Stars (1–5)', stars, 1),
+            ], onSave: () async {
+          await ref.read(adminRepoProvider).saveDoc(
+              'reviews',
+              existing?.id,
+              Review(
+                name: name.text.trim(),
+                detail: detail.text.trim(),
+                quote: quote.text.trim(),
+                stars: (int.tryParse(stars.text) ?? 5).clamp(1, 5),
+                order: existing?.order ??
+                    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                enabled: existing?.enabled ?? true,
+              ).toMap(),
+              logAs: 'Review by ${name.text.trim()}');
+        });
+      },
+    );
+  }
+}
+
+class _FaqsTab extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _CrudList<FaqDoc>(
+      collection: 'faqs',
+      itemsOf: (r) => r.watch(faqsProvider),
+      labelOf: (f) => f.question,
+      detailOf: (f) => '${f.category} · ${f.answer}',
+      enabledOf: (f) => f.enabled,
+      idOf: (f) => f.id,
+      onEdit: (context, ref, existing) {
+        final q = TextEditingController(text: existing?.question);
+        final a = TextEditingController(text: existing?.answer);
+        final cat = TextEditingController(
+            text: existing?.category ?? 'General');
+        _formDialog(context,
+            title: existing == null ? 'New FAQ' : 'Edit FAQ',
+            fields: [
+              ('Question', q, 2),
+              ('Answer', a, 4),
+              ('Category (Bookings/Umrah/Visas/Payments…)', cat, 1),
+            ], onSave: () async {
+          await ref.read(adminRepoProvider).saveDoc(
+              'faqs',
+              existing?.id,
+              FaqDoc(
+                question: q.text.trim(),
+                answer: a.text.trim(),
+                category: cat.text.trim(),
+                order: existing?.order ??
+                    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                enabled: existing?.enabled ?? true,
+              ).toMap(),
+              logAs: 'FAQ "${q.text.trim()}"');
+        });
+      },
+    );
+  }
+}
+
+class _OffersTab extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _CrudList<Offer>(
+      collection: 'offers',
+      itemsOf: (r) => r.watch(offersProvider),
+      labelOf: (o) => '${o.badge} — ${o.title}',
+      detailOf: (o) => '${o.detail} → ${o.targetPath}',
+      enabledOf: (o) => o.enabled,
+      idOf: (o) => o.id,
+      onEdit: (context, ref, existing) {
+        final title = TextEditingController(text: existing?.title);
+        final detail = TextEditingController(text: existing?.detail);
+        final badge =
+            TextEditingController(text: existing?.badge ?? 'OFFER');
+        final target = TextEditingController(
+            text: existing?.targetPath ?? '/umrah-packages');
+        _formDialog(context,
+            title: existing == null ? 'New Offer' : 'Edit Offer',
+            fields: [
+              ('Title (e.g. Ramadan Umrah Early-Bird)', title, 1),
+              ('Detail line', detail, 2),
+              ('Badge (OFFER / HOT / NEW)', badge, 1),
+              ('Target path (/umrah-packages)', target, 1),
+            ], onSave: () async {
+          await ref.read(adminRepoProvider).saveDoc(
+              'offers',
+              existing?.id,
+              Offer(
+                title: title.text.trim(),
+                detail: detail.text.trim(),
+                badge: badge.text.trim(),
+                targetPath: target.text.trim(),
+                order: existing?.order ??
+                    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                enabled: existing?.enabled ?? true,
+              ).toMap(),
+              logAs: 'Offer "${title.text.trim()}"');
+        });
+      },
+    );
+  }
+}
+
+class _PostsTab extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _CrudList<Post>(
+      collection: 'posts',
+      itemsOf: (r) => r.watch(postsProvider),
+      labelOf: (p) => p.title,
+      detailOf: (p) => p.body,
+      enabledOf: (p) => p.enabled,
+      idOf: (p) => p.id,
+      onEdit: (context, ref, existing) {
+        final title = TextEditingController(text: existing?.title);
+        final body = TextEditingController(text: existing?.body);
+        final image = TextEditingController(text: existing?.imageUrl);
+        _formDialog(context,
+            title: existing == null
+                ? 'New Post / Announcement'
+                : 'Edit Post',
+            fields: [
+              ('Title', title, 1),
+              ('Body (plain text, blank line = paragraph)', body, 8),
+              ('Image URL (optional)', image, 1),
+            ], onSave: () async {
+          await ref.read(adminRepoProvider).saveDoc(
+              'posts',
+              existing?.id,
+              Post(
+                title: title.text.trim(),
+                body: body.text.trim(),
+                imageUrl: image.text.trim().isEmpty
+                    ? null
+                    : image.text.trim(),
+                publishedAt: existing?.publishedAt,
+                enabled: existing?.enabled ?? true,
+              ).toMap(),
+              logAs: 'Post "${title.text.trim()}"');
+        });
+      },
+    );
+  }
+}
+
+/// Simple key-value settings editor bound to settings/{doc}.
+class _SettingsFormTab extends ConsumerStatefulWidget {
+  const _SettingsFormTab(
+      {required this.doc, required this.title, required this.fields});
+
+  final String doc;
+  final String title;
+  final List<(String key, String label, int lines)> fields;
+
+  @override
+  ConsumerState<_SettingsFormTab> createState() =>
+      _SettingsFormTabState();
+}
+
+class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
+  final Map<String, TextEditingController> _controllers = {};
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final (key, _, _) in widget.fields) {
+      _controllers[key] = TextEditingController();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = widget.doc == 'hero'
+        ? ref.watch(heroSettingsProvider).value
+        : widget.doc == 'site'
+            ? ref.watch(siteSettingsProvider).value
+            : ref.watch(seoSettingsProvider).value;
+    if (!_loaded && settings != null) {
+      for (final e in _controllers.entries) {
+        e.value.text = settings[e.key] as String? ?? '';
+      }
+      _loaded = true;
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.title, style: AppType.h3()),
+            const SizedBox(height: 4),
+            Text('Leave a field empty to use the built-in default.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.lg),
+            for (final (key, label, lines) in widget.fields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.md),
+                child: TextField(
+                  controller: _controllers[key],
+                  maxLines: lines,
+                  decoration: InputDecoration(labelText: label),
+                ),
+              ),
+            FilledButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      setState(() => _saving = true);
+                      try {
+                        await ref.read(adminRepoProvider).saveSettings(
+                            widget.doc, {
+                          for (final e in _controllers.entries)
+                            e.key: e.value.text.trim()
+                        });
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('Saved — live now.')));
+                        }
+                      } finally {
+                        if (mounted) setState(() => _saving = false);
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'Saving…' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

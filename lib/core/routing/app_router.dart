@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/about/about_screen.dart';
+import '../../features/admin/admin_screen.dart';
+import '../../features/booking/booking_screen.dart';
+import '../../features/contact/contact_screen.dart';
+import '../../features/destinations/destination_screen.dart';
+import '../../features/destinations/destinations_hub_screen.dart';
+import '../../features/guides/guide_screen.dart';
+import '../../features/guides/guides_hub_screen.dart';
+import '../../features/home/home_screen.dart';
+import '../../features/info/faq_screen.dart';
+import '../../features/info/info_page_screen.dart';
+import '../../features/info/reviews_screen.dart';
+import '../../features/news/news_screens.dart';
+import '../../features/packages/package_detail_screen.dart';
+import '../../features/services/category_screen.dart';
+import '../../features/services/service_pages.dart';
+import '../../features/tours/tours_screen.dart';
+import '../../features/travel_assistant/travel_assistant_screen.dart';
+import '../../features/umrah/umrah_packages_screen.dart';
+import '../../features/umrah/umrah_visa_screen.dart';
+import '../../features/visas/visa_assistance_screen.dart';
+import '../../features/visas/visa_country_screen.dart';
+import '../design/tokens.dart';
+import '../widgets/app_shell.dart';
+
+/// Fade-through + gentle rise between routes.
+CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: AppMotion.slow,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved =
+          CurvedAnimation(parent: animation, curve: AppMotion.easeOut);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.015),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+final appRouter = GoRouter(
+  routes: [
+    // Admin panel lives outside the storefront shell (own chrome, no nav).
+    GoRoute(
+        path: '/admin',
+        pageBuilder: (_, state) => _page(state, const AdminScreen())),
+    ShellRoute(
+      builder: (context, state, child) => AppShell(child: child),
+      routes: [
+        GoRoute(
+            path: '/',
+            pageBuilder: (_, state) => _page(state, const HomeScreen())),
+
+        // Packages & tours
+        GoRoute(
+            path: '/umrah-packages',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
+        GoRoute(
+            path: '/umrah-visa-assistance',
+            pageBuilder: (_, state) => _page(state, const UmrahVisaScreen())),
+        GoRoute(
+            path: '/tours',
+            pageBuilder: (_, state) => _page(state, const ToursScreen())),
+        GoRoute(
+          path: '/package/:id',
+          pageBuilder: (_, state) => _page(
+            state,
+            PackageDetailScreen(packageId: state.pathParameters['id']!),
+          ),
+        ),
+        GoRoute(
+          path: '/book/:id',
+          pageBuilder: (_, state) => _page(
+            state,
+            BookingScreen(packageId: state.pathParameters['id']!),
+          ),
+        ),
+
+        // Destination guides (20+ pages)
+        GoRoute(
+            path: '/destinations',
+            pageBuilder: (_, state) =>
+                _page(state, const DestinationsHubScreen())),
+        GoRoute(
+          path: '/destinations/:slug',
+          pageBuilder: (_, state) => _page(
+            state,
+            DestinationScreen(slug: state.pathParameters['slug']!),
+          ),
+        ),
+
+        // Visa country pages (15+ pages)
+        GoRoute(
+            path: '/visas',
+            pageBuilder: (_, state) =>
+                _page(state, const VisaAssistanceScreen())),
+        GoRoute(
+          path: '/visas/:slug',
+          pageBuilder: (_, state) => _page(
+            state,
+            VisaCountryScreen(slug: state.pathParameters['slug']!),
+          ),
+        ),
+
+        // Service verticals
+        GoRoute(
+            path: '/hotels',
+            pageBuilder: (_, state) => _page(state, const HotelsScreen())),
+        GoRoute(
+            path: '/flights',
+            pageBuilder: (_, state) => _page(state, const FlightsScreen())),
+        GoRoute(
+            path: '/transport',
+            pageBuilder: (_, state) =>
+                _page(state, const TransportScreen())),
+
+        // CMS-driven service directory + news
+        GoRoute(
+            path: '/services',
+            pageBuilder: (_, state) =>
+                _page(state, const ServiceCategoriesScreen())),
+        GoRoute(
+            path: '/news',
+            pageBuilder: (_, state) => _page(state, const NewsListScreen())),
+        GoRoute(
+          path: '/news/:id',
+          pageBuilder: (_, state) => _page(
+              state, NewsDetailScreen(postId: state.pathParameters['id']!)),
+        ),
+
+        // Guide library (10+ pages)
+        GoRoute(
+            path: '/guides',
+            pageBuilder: (_, state) => _page(state, const GuidesHubScreen())),
+        GoRoute(
+          path: '/guides/:slug',
+          pageBuilder: (_, state) => _page(
+            state,
+            GuideScreen(slug: state.pathParameters['slug']!),
+          ),
+        ),
+
+        // Company & support
+        GoRoute(
+            path: '/travel-assistant',
+            pageBuilder: (_, state) =>
+                _page(state, const TravelAssistantScreen())),
+        GoRoute(
+            path: '/about',
+            pageBuilder: (_, state) => _page(state, const AboutScreen())),
+        GoRoute(
+            path: '/contact',
+            pageBuilder: (_, state) => _page(state, const ContactScreen())),
+        GoRoute(
+            path: '/faqs',
+            pageBuilder: (_, state) => _page(state, const FaqScreen())),
+        GoRoute(
+            path: '/reviews',
+            pageBuilder: (_, state) => _page(state, const ReviewsScreen())),
+
+        // Info / legal pages
+        GoRoute(
+          path: '/info/:slug',
+          pageBuilder: (_, state) => _page(
+            state,
+            InfoPageScreen(slug: state.pathParameters['slug']!),
+          ),
+        ),
+
+        // Old Zyro-site URLs — keep them alive for SEO and saved links.
+        GoRoute(path: '/umrah', redirect: (_, _) => '/umrah-packages'),
+        GoRoute(path: '/mavensfly', redirect: (_, _) => '/tours'),
+        GoRoute(
+            path: '/baku-tour-azerbaijan-travel',
+            redirect: (_, _) => '/package/baku-tour'),
+        GoRoute(
+            path: '/4-countries-tour',
+            redirect: (_, _) => '/package/4-countries-tour'),
+        GoRoute(
+            path: '/visa-assistancewith-mavensfly',
+            redirect: (_, _) => '/visas'),
+        GoRoute(path: '/about-mavensfly', redirect: (_, _) => '/about'),
+      ],
+    ),
+  ],
+);

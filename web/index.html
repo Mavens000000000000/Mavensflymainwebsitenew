@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="MavensFly Travel & Tours — Umrah packages, international tours and visa assistance from Pakistan. Where Devotion Meets Destination.">
+  <meta name="keywords" content="Umrah packages, Umrah visa, Baku tour, visa assistance, travel agency Pakistan, MavensFly">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MavensFly Travel & Tours">
+  <meta property="og:title" content="MavensFly Travel & Tours — Umrah Packages, Tours & Visas">
+  <meta property="og:description" content="Umrah packages, international tours and visa assistance. Where Devotion Meets Destination.">
+  <meta property="og:url" content="https://mavensflytravel.com/">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="MavensFly">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <!-- Preconnect for Google Fonts used by the app -->
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <title>MavensFly Travel & Tours — Umrah Packages, Tours & Visa Assistance</title>
+  <link rel="manifest" href="manifest.json">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TravelAgency",
+    "name": "MavensFly Travel And Tours Pvt Ltd",
+    "alternateName": "MavensFly",
+    "slogan": "Where Devotion Meets Destination",
+    "url": "https://mavensflytravel.com/",
+    "logo": "https://mavensflytravel.com/logo.png",
+    "telephone": "+923257359610",
+    "areaServed": "PK",
+    "sameAs": [
+      "https://www.facebook.com/profile.php?id=61570379166128",
+      "https://www.instagram.com/mavensflytravelandtours/",
+      "https://www.tiktok.com/@mavensflytravel"
+    ],
+    "makesOffer": [
+      {"@type": "Offer", "name": "Umrah Packages"},
+      {"@type": "Offer", "name": "International Tours"},
+      {"@type": "Offer", "name": "Visa Assistance"}
+    ]
+  }
+  </script>
+
+  <style>
+    /* Branded splash shown until Flutter paints its first frame. */
+    #mf-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #040D19 0%, #0B2545 55%, #103158 100%);
+      transition: opacity .45s ease, visibility .45s ease;
+    }
+    #mf-splash.mf-hidden { opacity: 0; visibility: hidden; }
+    .mf-mark {
+      width: 76px; height: 76px;
+      border-radius: 20px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(192,154,62,.45);
+      box-shadow: 0 12px 44px rgba(0,0,0,.45);
+      animation: mf-float 2.6s ease-in-out infinite;
+    }
+    .mf-mark svg { width: 40px; height: 40px; }
+    .mf-word {
+      margin-top: 26px;
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 30px; font-weight: 700; color: #fff; letter-spacing: .4px;
+    }
+    .mf-sub {
+      margin-top: 8px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 10.5px; font-weight: 600; letter-spacing: 3.4px;
+      color: #E2C784;
+    }
+    .mf-bar {
+      margin-top: 34px; width: 148px; height: 2px;
+      background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden;
+    }
+    .mf-bar::after {
+      content: ''; display: block; width: 40%; height: 100%;
+      background: linear-gradient(90deg, #C09A3E, #E2C784);
+      border-radius: 2px;
+      animation: mf-sweep 1.3s ease-in-out infinite;
+    }
+    @keyframes mf-float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
+    @keyframes mf-sweep {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(370%); }
+    }
+  </style>
+</head>
+<body>
+  <div id="mf-splash">
+    <img src="logo.png" alt="MavensFly Travel and Tours"
+         style="width:min(320px,72vw);filter:brightness(0) invert(1);animation:mf-float 2.6s ease-in-out infinite">
+    <div class="mf-bar"></div>
+  </div>
+
+  <script>
+    (function () {
+      function hideSplash() {
+        var s = document.getElementById('mf-splash');
+        if (s) { s.classList.add('mf-hidden'); setTimeout(function(){ s.remove(); }, 600); }
+      }
+      window.addEventListener('flutter-first-frame', hideSplash);
+      // Fallback: never trap the user on the splash if the event is missed.
+      var watch = setInterval(function () {
+        if (document.querySelector('flutter-view')) {
+          clearInterval(watch);
+          setTimeout(hideSplash, 1500);
+        }
+      }, 500);
+      setTimeout(hideSplash, 30000);
+    })();
+  </script>
+  <noscript>
+    <h1>MavensFly Travel &amp; Tours — Where Devotion Meets Destination</h1>
+    <p>Umrah packages, international tours and visa assistance from
+    Pakistan. WhatsApp +92 325 7359610.</p>
+    <ul>
+      <li><a href="/umrah-packages">Umrah Packages</a></li>
+      <li><a href="/umrah-visa-assistance">Umrah Visa Assistance</a></li>
+      <li><a href="/tours">International Tours</a></li>
+      <li><a href="/destinations">Destination Guides</a></li>
+      <li><a href="/visas">Visa Assistance by Country</a></li>
+      <li><a href="/guides">Umrah &amp; Travel Guides</a></li>
+      <li><a href="/contact">Contact Us</a></li>
+    </ul>
+  </noscript>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

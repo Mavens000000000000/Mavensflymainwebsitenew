@@ -1,0 +1,314 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../data/cms_providers.dart';
+import '../constants/app_constants.dart';
+import '../design/tokens.dart';
+import '../design/typography.dart';
+import '../i18n/app_lang.dart';
+import 'brand_logo.dart';
+import 'external_links.dart';
+import 'geometric_pattern.dart';
+import 'responsive.dart';
+
+class AppFooter extends ConsumerWidget {
+  const AppFooter({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    // Admin-editable contact details (settings/site) with built-in
+    // fallbacks — nothing breaks when unset.
+    final site = ref.watch(siteSettingsProvider).value;
+    String setting(String key, String fallback) {
+      final v = (site?[key] as String?)?.trim();
+      return (v == null || v.isEmpty) ? fallback : v;
+    }
+
+    final blurb = setting('blurb', L.t(lang, 'footer.blurb'));
+    final phoneDisplay =
+        setting('phoneDisplay', AppConstants.whatsappDisplay);
+    final facebookUrl = setting('facebook', AppConstants.facebookUrl);
+    final instagramUrl =
+        setting('instagram', AppConstants.instagramUrl);
+    final tiktokUrl = setting('tiktok', AppConstants.tiktokUrl);
+    final mobile = context.isMobile;
+    return Container(
+      width: double.infinity,
+      color: AppColors.ink950,
+      child: Stack(
+        children: [
+          const Positioned.fill(
+              child: GeometricPattern(opacity: 0.03, cell: 120)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xxl + 8),
+            child: ContentContainer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flex(
+                    direction: mobile ? Axis.vertical : Axis.horizontal,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: mobile ? 0 : 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const BrandLogo(height: 58, onDark: true),
+                            const SizedBox(height: AppSpace.md),
+                            Text(AppConstants.tagline,
+                                style: AppType.eyebrow(
+                                        color: AppColors.gold300)
+                                    .copyWith(letterSpacing: 2)),
+                            const SizedBox(height: AppSpace.md),
+                            ConstrainedBox(
+                              constraints:
+                                  const BoxConstraints(maxWidth: 340),
+                              child: Text(
+                                blurb,
+                                style: AppType.bodySmall(
+                                    color: AppColors.textOnDarkFaint),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.lg),
+                            Wrap(
+                              spacing: AppSpace.sm + 2,
+                              children: [
+                                _SocialButton(
+                                    icon: Icons.facebook,
+                                    tooltip: 'Facebook',
+                                    url: facebookUrl),
+                                _SocialButton(
+                                    icon: Icons.camera_alt_outlined,
+                                    tooltip: 'Instagram',
+                                    url: instagramUrl),
+                                _SocialButton(
+                                    icon: Icons.music_note_outlined,
+                                    tooltip: 'TikTok',
+                                    url: tiktokUrl),
+                                _SocialButton(
+                                    icon: Icons.chat,
+                                    tooltip: 'WhatsApp $phoneDisplay',
+                                    url: AppConstants.whatsappUrl),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(
+                          width: mobile ? 0 : AppSpace.xxl,
+                          height: mobile ? AppSpace.xl : 0),
+                      Expanded(
+                        flex: 3,
+                        child: _FooterLinks(
+                          title: L.t(lang, 'footer.explore'),
+                          links: {
+                            'Umrah Packages': '/umrah-packages',
+                            'International Tours': '/tours',
+                            'Hotels': '/hotels',
+                            'Air Tickets': '/flights',
+                            'Transport': '/transport',
+                            'Visa Assistance': '/visas',
+                            'Destinations': '/destinations',
+                            'Travel Guides': '/guides',
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                          width: mobile ? 0 : AppSpace.xl,
+                          height: mobile ? AppSpace.xl : 0),
+                      Expanded(
+                        flex: 3,
+                        child: _FooterLinks(
+                          title: L.t(lang, 'footer.company'),
+                          links: {
+                            'About Us': '/about',
+                            'Contact': '/contact',
+                            'Reviews': '/reviews',
+                            'FAQs': '/faqs',
+                            'Payment Methods': '/info/payment-methods',
+                            'Refund Policy': '/info/refund-policy',
+                            'Terms & Conditions':
+                                '/info/terms-and-conditions',
+                            'Privacy Policy': '/info/privacy-policy',
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                          width: mobile ? 0 : AppSpace.xxl,
+                          height: mobile ? AppSpace.xl : 0),
+                      Expanded(
+                        flex: mobile ? 0 : 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(L.t(lang, 'footer.contact'),
+                                style: AppType.eyebrow(
+                                    color: AppColors.gold300)),
+                            const SizedBox(height: AppSpace.md + 2),
+                            _ContactRow(
+                              icon: Icons.chat,
+                              text: phoneDisplay,
+                              onTap: () => openWhatsApp(),
+                            ),
+                            const SizedBox(height: AppSpace.sm + 4),
+                            _ContactRow(
+                              icon: Icons.business_center_outlined,
+                              text: 'B2B Agent Portal',
+                              onTap: () =>
+                                  openExternal(AppConstants.b2bPortalUrl),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.xl + 8),
+                  const Divider(color: AppColors.lineOnDark),
+                  const SizedBox(height: AppSpace.md + 4),
+                  Text(
+                    '© ${DateTime.now().year} ${AppConstants.companyLegalName}. '
+                    'All rights reserved.',
+                    style: AppType.bodySmall(
+                            color: AppColors.textOnDarkFaint)
+                        .copyWith(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FooterLinks extends StatelessWidget {
+  const _FooterLinks({required this.title, required this.links});
+  final String title;
+  final Map<String, String> links;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title.toUpperCase(),
+            style: AppType.eyebrow(color: AppColors.gold300)),
+        const SizedBox(height: AppSpace.md + 2),
+        for (final entry in links.entries)
+          _FooterLink(label: entry.key, path: entry.value),
+      ],
+    );
+  }
+}
+
+class _FooterLink extends StatefulWidget {
+  const _FooterLink({required this.label, required this.path});
+  final String label;
+  final String path;
+
+  @override
+  State<_FooterLink> createState() => _FooterLinkState();
+}
+
+class _FooterLinkState extends State<_FooterLink> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm + 4),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => context.go(widget.path),
+          child: AnimatedDefaultTextStyle(
+            duration: AppMotion.fast,
+            style: AppType.bodySmall(
+              color:
+                  _hovered ? AppColors.gold300 : AppColors.textOnDarkMuted,
+            ),
+            child: Text(widget.label),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContactRow extends StatelessWidget {
+  const _ContactRow(
+      {required this.icon, required this.text, required this.onTap});
+  final IconData icon;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: AppColors.gold400, size: 17),
+          const SizedBox(width: AppSpace.sm + 2),
+          Text(text,
+              style: AppType.bodySmall(color: AppColors.textOnDarkMuted)),
+        ],
+      ),
+    );
+  }
+}
+
+class _SocialButton extends StatefulWidget {
+  const _SocialButton(
+      {required this.icon, required this.tooltip, required this.url});
+  final IconData icon;
+  final String tooltip;
+  final String url;
+
+  @override
+  State<_SocialButton> createState() => _SocialButtonState();
+}
+
+class _SocialButtonState extends State<_SocialButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => openExternal(widget.url),
+          child: AnimatedContainer(
+            duration: AppMotion.fast,
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _hovered
+                  ? AppColors.gold500
+                  : Colors.white.withValues(alpha: 0.07),
+              border: Border.all(
+                  color: _hovered
+                      ? AppColors.gold500
+                      : AppColors.lineOnDark),
+            ),
+            child: Icon(widget.icon,
+                color: _hovered ? AppColors.ink950 : Colors.white,
+                size: 18),
+          ),
+        ),
+      ),
+    );
+  }
+}

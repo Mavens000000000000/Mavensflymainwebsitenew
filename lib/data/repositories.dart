@@ -1,0 +1,104 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'firebase/firebase_bootstrap.dart';
+import 'models/booking.dart';
+import 'models/inquiry.dart';
+import 'models/travel_package.dart';
+import 'sample_data.dart';
+
+/// True when the app is talking to live Firestore (config pasted + init OK).
+final backendLiveProvider =
+    Provider<bool>((_) => FirebaseBootstrap.initialized);
+
+/// All packages — live Firestore stream when connected, sample data
+/// otherwise. UI never knows the difference.
+final packagesProvider = StreamProvider<List<TravelPackage>>((ref) {
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(SampleData.packages);
+  }
+  return FirebaseFirestore.instance
+      .collection('packages')
+      .snapshots()
+      .map((snap) {
+    final items = snap.docs
+        .map((d) => TravelPackage.fromMap(d.id, d.data()))
+        .toList(growable: false);
+    // An empty live collection means data entry hasn't happened yet —
+    // keep showing samples so the storefront is never blank.
+    return items.isEmpty ? SampleData.packages : items;
+  });
+});
+
+final umrahPackagesProvider = Provider<AsyncValue<List<TravelPackage>>>(
+  (ref) => ref.watch(packagesProvider).whenData((all) => all
+      .where((p) => p.category == PackageCategory.umrah)
+      .toList(growable: false)),
+);
+
+final toursProvider = Provider<AsyncValue<List<TravelPackage>>>(
+  (ref) => ref.watch(packagesProvider).whenData((all) => all
+      .where((p) => p.category == PackageCategory.tour)
+      .toList(growable: false)),
+);
+
+final featuredPackagesProvider = Provider<AsyncValue<List<TravelPackage>>>(
+  (ref) => ref.watch(packagesProvider).whenData(
+      (all) => all.where((p) => p.featured).toList(growable: false)),
+);
+
+final packageByIdProvider =
+    Provider.family<AsyncValue<TravelPackage?>, String>(
+  (ref, id) => ref.watch(packagesProvider).whenData((all) {
+    for (final p in all) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }),
+);
+
+/// settings/payment document: bank-transfer details shown at checkout.
+/// Public read, admin write (edited in the admin panel).
+final paymentSettingsProvider =
+    StreamProvider<Map<String, dynamic>?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .doc('settings/payment')
+      .snapshots()
+      .map((d) => d.data());
+});
+
+/// Write-side operations. When the backend isn't live these throw
+/// [BackendOfflineException]; callers fall back to WhatsApp.
+class BackendOfflineException implements Exception {}
+
+class CustomerActions {
+  FirebaseFirestore get _db {
+    if (!FirebaseBootstrap.initialized) throw BackendOfflineException();
+    return FirebaseFirestore.instance;
+  }
+
+  Future<void> submitInquiry(Inquiry inquiry) =>
+      _db.collection('inquiries').add(inquiry.toMap());
+
+  Future<String> createBooking(Booking booking) async {
+    final doc = await _db.collection('bookings').add(booking.toMap());
+    return doc.id;
+  }
+}
+
+final customerActionsProvider = Provider((_) => CustomerActions());
+
+/// One-time helper for the admin panel: seeds the live database with the
+/// built-in sample packages as editable starting content.
+Future<void> seedSamplePackages() async {
+  if (!FirebaseBootstrap.initialized) throw BackendOfflineException();
+  final db = FirebaseFirestore.instance;
+  final existing = await db.collection('packages').limit(1).get();
+  if (existing.docs.isNotEmpty) return;
+  final batch = db.batch();
+  for (final p in SampleData.packages) {
+    batch.set(db.collection('packages').doc(p.id), p.toMap());
+  }
+  await batch.commit();
+}

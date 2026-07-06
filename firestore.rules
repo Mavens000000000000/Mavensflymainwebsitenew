@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Roles ────────────────────────────────────────────────────────────
+    // Super admin: the owner. Staff: whitelisted by email in /staff by the
+    // super admin; each staff doc carries a department. Staff create their
+    // own Firebase Auth accounts — access only activates once whitelisted.
+    function isSuperAdmin() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'm.mukhtar.ali445@gmail.com',
+          'mavensflytravelandtours@gmail.com'
+        ];
+    }
+    function staffPath() {
+      return /databases/$(database)/documents/staff/$(request.auth.token.email);
+    }
+    function isStaff() {
+      return isSuperAdmin()
+        || (request.auth != null
+            && exists(staffPath())
+            && get(staffPath()).data.enabled == true);
+    }
+
+    // ── Public storefront content (CMS) ──────────────────────────────────
+    // Anyone reads; the internal team writes.
+    match /packages/{id} { allow read: if true; allow write: if isStaff(); }
+    match /categories/{id} { allow read: if true; allow write: if isStaff(); }
+    match /services/{id} { allow read: if true; allow write: if isStaff(); }
+    match /rates/{id} { allow read: if true; allow write: if isStaff(); }
+    match /reviews/{id} { allow read: if true; allow write: if isStaff(); }
+    match /faqs/{id} { allow read: if true; allow write: if isStaff(); }
+    match /offers/{id} { allow read: if true; allow write: if isStaff(); }
+    match /posts/{id} { allow read: if true; allow write: if isStaff(); }
+    match /botRules/{id} { allow read: if true; allow write: if isStaff(); }
+
+    // Site-wide settings: only the super admin changes them.
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // ── CRM: customer data ───────────────────────────────────────────────
+    // Customers create; staff work them; only super admin deletes.
+    match /inquiries/{id} {
+      allow create: if true;
+      allow read, update: if isStaff();
+      allow delete: if isSuperAdmin();
+      match /notes/{noteId} {
+        allow read, create: if isStaff();
+        allow update, delete: if isSuperAdmin();
+      }
+    }
+    match /bookings/{id} {
+      allow create: if true;
+      allow read, update: if isStaff();
+      allow delete: if isSuperAdmin();
+      match /notes/{noteId} {
+        allow read, create: if isStaff();
+        allow update, delete: if isSuperAdmin();
+      }
+    }
+    match /payments/{id} {
+      allow create: if true;
+      allow read, update: if isStaff();
+      allow delete: if isSuperAdmin();
+    }
+
+    // ── Internal ─────────────────────────────────────────────────────────
+    match /staff/{email} {
+      allow read: if isStaff();
+      allow write: if isSuperAdmin();
+    }
+    match /activity/{id} {
+      allow create: if isStaff();
+      allow read: if isStaff();
+      allow update, delete: if isSuperAdmin();
+    }
+  }
+}

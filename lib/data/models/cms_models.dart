@@ -1,0 +1,472 @@
+// CMS + CRM models. Every entity carries `enabled` and `order` so the
+// admin can toggle and reorder without deleting.
+
+/// Departments — also the permission unit for staff access.
+enum Department {
+  superAdmin('super', 'Super Admin'),
+  umrah('umrah', 'Umrah Packages'),
+  visas('visas', 'Visa Department'),
+  hotels('hotels', 'Hotels Department'),
+  ticketing('ticketing', 'Ticketing Department'),
+  transport('transport', 'Transport Department'),
+  tours('tours', 'International Tours'),
+  accounts('accounts', 'Accounts Department');
+
+  const Department(this.id, this.label);
+  final String id;
+  final String label;
+
+  static Department byId(String? id) => Department.values
+      .firstWhere((d) => d.id == id, orElse: () => Department.umrah);
+}
+
+class StaffMember {
+  const StaffMember({
+    required this.email,
+    required this.name,
+    required this.department,
+    this.enabled = true,
+    this.createdAt,
+  });
+
+  final String email;
+  final String name;
+  final Department department;
+  final bool enabled;
+  final DateTime? createdAt;
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'department': department.id,
+        'enabled': enabled,
+        'createdAt': createdAt?.toUtc().toIso8601String() ??
+            DateTime.now().toUtc().toIso8601String(),
+      };
+
+  factory StaffMember.fromMap(String email, Map<String, dynamic> m) =>
+      StaffMember(
+        email: email,
+        name: m['name'] as String? ?? email,
+        department: Department.byId(m['department'] as String?),
+        enabled: m['enabled'] as bool? ?? false,
+        createdAt:
+            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+      );
+}
+
+/// Category → Service → RateOption (e.g. Umrah Visa → Saudi Umrah Visa →
+/// 10/15/28/90-day/1-year rates).
+class ServiceCategory {
+  const ServiceCategory({
+    this.id = '',
+    required this.title,
+    this.subtitle = '',
+    this.icon = 'category',
+    this.dept = 'visas',
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String icon;
+  final String dept;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'title': title,
+        'subtitle': subtitle,
+        'icon': icon,
+        'dept': dept,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory ServiceCategory.fromMap(String id, Map<String, dynamic> m) =>
+      ServiceCategory(
+        id: id,
+        title: m['title'] as String? ?? '',
+        subtitle: m['subtitle'] as String? ?? '',
+        icon: m['icon'] as String? ?? 'category',
+        dept: m['dept'] as String? ?? 'visas',
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+class ServiceItem {
+  const ServiceItem({
+    this.id = '',
+    required this.categoryId,
+    required this.title,
+    this.description = '',
+    this.imageUrl,
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String categoryId;
+  final String title;
+  final String description;
+  final String? imageUrl;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'categoryId': categoryId,
+        'title': title,
+        'description': description,
+        'imageUrl': imageUrl,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory ServiceItem.fromMap(String id, Map<String, dynamic> m) =>
+      ServiceItem(
+        id: id,
+        categoryId: m['categoryId'] as String? ?? '',
+        title: m['title'] as String? ?? '',
+        description: m['description'] as String? ?? '',
+        imageUrl: m['imageUrl'] as String?,
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+class RateOption {
+  const RateOption({
+    this.id = '',
+    required this.serviceId,
+    required this.label,
+    required this.pricePkr,
+    this.detail = '',
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String serviceId;
+  final String label; // e.g. "28 Days Visa"
+  final int pricePkr;
+  final String detail; // e.g. "Processing 3–7 working days"
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'serviceId': serviceId,
+        'label': label,
+        'pricePkr': pricePkr,
+        'detail': detail,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory RateOption.fromMap(String id, Map<String, dynamic> m) =>
+      RateOption(
+        id: id,
+        serviceId: m['serviceId'] as String? ?? '',
+        label: m['label'] as String? ?? '',
+        pricePkr: (m['pricePkr'] as num?)?.toInt() ?? 0,
+        detail: m['detail'] as String? ?? '',
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+class Review {
+  const Review({
+    this.id = '',
+    required this.name,
+    required this.detail,
+    required this.quote,
+    this.stars = 5,
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String name;
+  final String detail;
+  final String quote;
+  final int stars;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'detail': detail,
+        'quote': quote,
+        'stars': stars,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory Review.fromMap(String id, Map<String, dynamic> m) => Review(
+        id: id,
+        name: m['name'] as String? ?? '',
+        detail: m['detail'] as String? ?? '',
+        quote: m['quote'] as String? ?? '',
+        stars: (m['stars'] as num?)?.toInt() ?? 5,
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+class FaqDoc {
+  const FaqDoc({
+    this.id = '',
+    required this.question,
+    required this.answer,
+    this.category = 'General',
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String question;
+  final String answer;
+  final String category;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'question': question,
+        'answer': answer,
+        'category': category,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory FaqDoc.fromMap(String id, Map<String, dynamic> m) => FaqDoc(
+        id: id,
+        question: m['question'] as String? ?? '',
+        answer: m['answer'] as String? ?? '',
+        category: m['category'] as String? ?? 'General',
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+class Offer {
+  const Offer({
+    this.id = '',
+    required this.title,
+    required this.detail,
+    this.badge = 'OFFER',
+    this.targetPath = '/umrah-packages',
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String title;
+  final String detail;
+  final String badge;
+  final String targetPath;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'title': title,
+        'detail': detail,
+        'badge': badge,
+        'targetPath': targetPath,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory Offer.fromMap(String id, Map<String, dynamic> m) => Offer(
+        id: id,
+        title: m['title'] as String? ?? '',
+        detail: m['detail'] as String? ?? '',
+        badge: m['badge'] as String? ?? 'OFFER',
+        targetPath: m['targetPath'] as String? ?? '/umrah-packages',
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+class Post {
+  const Post({
+    this.id = '',
+    required this.title,
+    required this.body,
+    this.imageUrl,
+    this.publishedAt,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final String? imageUrl;
+  final DateTime? publishedAt;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'title': title,
+        'body': body,
+        'imageUrl': imageUrl,
+        'publishedAt': publishedAt?.toUtc().toIso8601String() ??
+            DateTime.now().toUtc().toIso8601String(),
+        'enabled': enabled,
+      };
+
+  factory Post.fromMap(String id, Map<String, dynamic> m) => Post(
+        id: id,
+        title: m['title'] as String? ?? '',
+        body: m['body'] as String? ?? '',
+        imageUrl: m['imageUrl'] as String?,
+        publishedAt:
+            DateTime.tryParse(m['publishedAt'] as String? ?? '')?.toLocal(),
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+/// Admin-defined bot automation rule: if a visitor message contains any of
+/// the keywords, the assistant answers with [reply].
+class BotRule {
+  const BotRule({
+    this.id = '',
+    required this.keywords,
+    required this.reply,
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final List<String> keywords;
+  final String reply;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'keywords': keywords,
+        'reply': reply,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory BotRule.fromMap(String id, Map<String, dynamic> m) => BotRule(
+        id: id,
+        keywords: List<String>.from(m['keywords'] as List? ?? const []),
+        reply: m['reply'] as String? ?? '',
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+/// Unified CRM view over inquiries and bookings.
+enum LeadKind { inquiry, booking }
+
+enum LeadStatus {
+  fresh('new', 'New'),
+  contacted('contacted', 'Contacted'),
+  quoted('quoted', 'Quoted'),
+  won('won', 'Won'),
+  lost('lost', 'Lost');
+
+  const LeadStatus(this.id, this.label);
+  final String id;
+  final String label;
+
+  static LeadStatus byId(String? id) => LeadStatus.values
+      .firstWhere((s) => s.id == id, orElse: () => LeadStatus.fresh);
+}
+
+class Lead {
+  const Lead({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.phone,
+    required this.summary,
+    required this.dept,
+    required this.status,
+    this.followUpAt,
+    this.createdAt,
+    this.raw = const {},
+  });
+
+  final String id;
+  final LeadKind kind;
+  final String name;
+  final String phone;
+  final String summary;
+  final String dept;
+  final LeadStatus status;
+  final DateTime? followUpAt;
+  final DateTime? createdAt;
+  final Map<String, dynamic> raw;
+
+  String get collection =>
+      kind == LeadKind.inquiry ? 'inquiries' : 'bookings';
+}
+
+class LeadNote {
+  const LeadNote({
+    this.id = '',
+    required this.text,
+    required this.byEmail,
+    this.at,
+  });
+
+  final String id;
+  final String text;
+  final String byEmail;
+  final DateTime? at;
+
+  Map<String, dynamic> toMap() => {
+        'text': text,
+        'byEmail': byEmail,
+        'at': at?.toUtc().toIso8601String() ??
+            DateTime.now().toUtc().toIso8601String(),
+      };
+
+  factory LeadNote.fromMap(String id, Map<String, dynamic> m) => LeadNote(
+        id: id,
+        text: m['text'] as String? ?? '',
+        byEmail: m['byEmail'] as String? ?? '',
+        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+      );
+}
+
+class ActivityEntry {
+  const ActivityEntry({
+    this.id = '',
+    required this.byEmail,
+    required this.dept,
+    required this.action,
+    required this.summary,
+    this.at,
+  });
+
+  final String id;
+  final String byEmail;
+  final String dept;
+  final String action;
+  final String summary;
+  final DateTime? at;
+
+  Map<String, dynamic> toMap() => {
+        'byEmail': byEmail,
+        'dept': dept,
+        'action': action,
+        'summary': summary,
+        'at': at?.toUtc().toIso8601String() ??
+            DateTime.now().toUtc().toIso8601String(),
+      };
+
+  factory ActivityEntry.fromMap(String id, Map<String, dynamic> m) =>
+      ActivityEntry(
+        id: id,
+        byEmail: m['byEmail'] as String? ?? '',
+        dept: m['dept'] as String? ?? '',
+        action: m['action'] as String? ?? '',
+        summary: m['summary'] as String? ?? '',
+        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+      );
+}

@@ -1,0 +1,38 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/constants/brand_images.dart';
+import '../../core/widgets/package_card.dart';
+import '../../core/widgets/page_header.dart';
+import '../../core/widgets/responsive.dart';
+import '../../data/repositories.dart';
+import '../../data/sample_data.dart';
+
+class UmrahPackagesScreen extends ConsumerWidget {
+  const UmrahPackagesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final packages = ref.watch(umrahPackagesProvider);
+    return Column(
+      children: [
+        const PageHeader(
+          title: 'Umrah Packages',
+          subtitle:
+              'Complete packages with visa, flights, hotels, transport and Ziyarat',
+          imageUrl: BrandImages.bannerMosqueDomes,
+        ),
+        const SizedBox(height: 40),
+        ContentContainer(
+          child: packages.when(
+            data: (items) => PackageGrid(packages: items),
+            loading: () => const PackageGridSkeleton(),
+            error: (_, _) =>
+                PackageGrid(packages: SampleData.umrahPackages),
+          ),
+        ),
+        const SizedBox(height: 56),
+      ],
+    );
+  }
+}

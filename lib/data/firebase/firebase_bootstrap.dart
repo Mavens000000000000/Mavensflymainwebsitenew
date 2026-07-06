@@ -1,0 +1,61 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// Firebase connection settings.
+///
+/// HOW TO GO LIVE (one-time, ~3 minutes):
+///  1. Go to https://console.firebase.google.com and create a project
+///     (suggested name: mavensfly).
+///  2. In the project: click the Web icon (</>) to add a Web app, name it
+///     "MavensFly Web". Firebase shows a `firebaseConfig` code block.
+///  3. Copy each value from that block into the matching constant below.
+///  4. In Build → Firestore Database → Create database (production mode,
+///     region: your choice, e.g. europe-west or asia-south).
+///  5. In Build → Authentication → Sign-in method → enable Email/Password
+///     (for the admin panel login).
+///
+/// Until these values are filled in, the app automatically runs on built-in
+/// sample data — nothing breaks.
+/// ─────────────────────────────────────────────────────────────────────────
+abstract final class FirebaseConfigValues {
+  // Live values from the `mavensfly` Firebase project (created 2026-07-03).
+  // These are publishable client identifiers, not secrets.
+  static const apiKey = 'AIzaSyDBk63LvckLdiaBZBEfz5HFKRHdR7dCJ60';
+  static const authDomain = 'mavensfly.firebaseapp.com';
+  static const projectId = 'mavensfly';
+  static const storageBucket = 'mavensfly.firebasestorage.app';
+  static const messagingSenderId = '273850367248';
+  static const appId = '1:273850367248:web:51c95bfd5cdc0a72537995';
+}
+
+abstract final class FirebaseBootstrap {
+  /// True once real config values are pasted above.
+  static bool get isConfigured =>
+      !FirebaseConfigValues.apiKey.startsWith('PASTE_');
+
+  static bool _initialized = false;
+  static bool get initialized => _initialized;
+
+  /// Initializes Firebase when configured; silently no-ops otherwise so the
+  /// app keeps working on sample data.
+  static Future<void> ensureInitialized() async {
+    if (!isConfigured || _initialized) return;
+    try {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: FirebaseConfigValues.apiKey,
+          authDomain: FirebaseConfigValues.authDomain,
+          projectId: FirebaseConfigValues.projectId,
+          storageBucket: FirebaseConfigValues.storageBucket,
+          messagingSenderId: FirebaseConfigValues.messagingSenderId,
+          appId: FirebaseConfigValues.appId,
+        ),
+      );
+      _initialized = true;
+    } catch (e) {
+      // Never let a backend hiccup take the storefront down.
+      debugPrint('Firebase init failed, continuing with sample data: $e');
+    }
+  }
+}

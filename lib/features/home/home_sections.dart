@@ -1,0 +1,640 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/i18n/app_lang.dart';
+import '../../core/widgets/animated_counter.dart';
+import '../../core/widgets/hover_lift.dart';
+import '../../core/widgets/marquee.dart';
+import '../../core/widgets/package_card.dart' show PriceText;
+import '../../core/widgets/responsive.dart';
+import '../../core/widgets/section_header.dart';
+import '../../data/cms_providers.dart';
+import '../../data/content/content_models.dart';
+import '../../data/content/destinations_data.dart';
+import '../../data/content/info_pages_data.dart';
+import '../../data/content/services_data.dart';
+
+/// Promotions strip — appears only when the admin publishes offers.
+class OffersStrip extends ConsumerWidget {
+  const OffersStrip({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offers = (ref.watch(offersProvider).value ?? const [])
+        .where((o) => o.enabled)
+        .toList(growable: false);
+    if (offers.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      color: AppColors.gold100,
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+      child: ContentContainer(
+        child: Wrap(
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.sm,
+          children: [
+            for (final o in offers.take(3))
+              InkWell(
+                onTap: () => context.go(o.targetPath),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.goldGradient,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(o.badge,
+                          style: AppType.eyebrow(color: AppColors.ink950)
+                              .copyWith(
+                                  fontSize: 9, letterSpacing: 1.2)),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('${o.title} — ${o.detail}',
+                        style: AppType.bodySmall(
+                                color: AppColors.textPrimary)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_forward,
+                        size: 14, color: AppColors.gold700),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Trust badges under the hero CTAs.
+class HeroTrustStrip extends StatelessWidget {
+  const HeroTrustStrip({super.key});
+
+  static const _items = [
+    (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+    (Icons.star, '4.9★ traveler rated'),
+    (Icons.groups_outlined, '1,200+ pilgrims served'),
+    (Icons.support_agent, '24/7 human support'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: AppSpace.lg,
+      runSpacing: AppSpace.sm,
+      children: [
+        for (final (icon, label) in _items)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: AppColors.gold300),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: AppType.bodySmall(
+                          color: AppColors.textOnDarkMuted)
+                      .copyWith(fontSize: 12.5)),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// Auto-drifting destination strip between hero and content.
+class DestinationMarquee extends StatelessWidget {
+  const DestinationMarquee({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.ink950,
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+      child: Marquee(
+        height: 44,
+        children: [
+          for (final d in destinations)
+            InkWell(
+              onTap: () => context.go('/destinations/${d.slug}'),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.location_on_outlined,
+                      size: 14, color: AppColors.gold400),
+                  const SizedBox(width: 6),
+                  Text(d.name,
+                      style: AppType.eyebrow(
+                              color: AppColors.textOnDarkMuted)
+                          .copyWith(fontSize: 11, letterSpacing: 2)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Animated statistics band.
+class StatsBand extends StatelessWidget {
+  const StatsBand({super.key});
+
+  static const _stats = [
+    (1200, '+', 'Pilgrims Served'),
+    (25, '+', 'Destinations'),
+    (66, '', 'Pages of Guidance'),
+    (24, '/7', 'Human Support'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: AppColors.ink950,
+        border: Border(top: BorderSide(color: Color(0x1AC09A3E))),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
+      child: ContentContainer(
+        child: LayoutBuilder(builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 760 ? 4 : 2;
+          final width =
+              (constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                  columns;
+          return Wrap(
+            spacing: AppSpace.lg,
+            runSpacing: AppSpace.lg,
+            children: [
+              for (final (value, suffix, label) in _stats)
+                SizedBox(
+                  width: width,
+                  child: Column(
+                    children: [
+                      AnimatedCounter(
+                        value: value,
+                        suffix: suffix,
+                        style: AppType.price(color: AppColors.gold400)
+                            .copyWith(fontSize: 32),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(label.toUpperCase(),
+                          textAlign: TextAlign.center,
+                          style: AppType.eyebrow(
+                                  color: AppColors.textOnDarkFaint)
+                              .copyWith(
+                                  fontSize: 10.5, letterSpacing: 2)),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+/// "Today's indicative rates" — hotels · flights · visas, three columns of
+/// compact premium rate rows, each deep-linking to its vertical.
+class RatesSection extends ConsumerWidget {
+  const RatesSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    return ContentContainer(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            eyebrow: L.t(lang, 'home.rates.eyebrow'),
+            title: L.t(lang, 'home.rates.title'),
+            subtitle: L.t(lang, 'home.rates.subtitle'),
+          ),
+          const SizedBox(height: AppSpace.xl),
+          LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 1024 ? 3 : 1;
+            final width =
+                (constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                    columns;
+            return Wrap(
+              spacing: AppSpace.lg,
+              runSpacing: AppSpace.lg,
+              children: [
+                SizedBox(
+                  width: width,
+                  child: _RateColumn(
+                    icon: Icons.hotel_outlined,
+                    title: 'Haram Hotels / night',
+                    target: '/hotels',
+                    rows: [
+                      for (final h in hotelRates.take(4))
+                        (h.name, h.distance, h.perNightPkr),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _RateColumn(
+                    icon: Icons.flight_takeoff,
+                    title: 'Return Airfares',
+                    target: '/flights',
+                    rows: [
+                      for (final f in flightRoutes.take(4))
+                        ('${f.from} → ${f.to}', f.airlineHint, f.fromPkr),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _RateColumn(
+                    icon: Icons.approval_outlined,
+                    title: 'Visa Services',
+                    target: '/visas',
+                    rows: [
+                      for (final v in visaRates.take(4))
+                        (v.country, '${v.type} · ${v.days}', v.fromPkr),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+class _RateColumn extends StatelessWidget {
+  const _RateColumn(
+      {required this.icon,
+      required this.title,
+      required this.target,
+      required this.rows});
+
+  final IconData icon;
+  final String title;
+  final String target;
+  final List<(String, String, int)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return HoverLift(
+      goldBorderOnHover: true,
+      onTap: () => context.go(target),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient: AppColors.inkGradient,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Icon(icon, color: AppColors.gold300, size: 20),
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                  child: Text(title,
+                      style: AppType.h3().copyWith(fontSize: 16))),
+              const Icon(Icons.arrow_forward,
+                  size: 16, color: AppColors.gold600),
+            ]),
+            const SizedBox(height: AppSpace.md),
+            for (final (name, detail, price) in rows) ...[
+              const Divider(),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: AppSpace.sm + 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.body().copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary)),
+                          Text(detail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodySmall()
+                                  .copyWith(fontSize: 11.5)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    PriceText(amount: price, size: 16),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Four-step journey timeline with a connecting gold thread.
+class ProcessTimeline extends ConsumerWidget {
+  const ProcessTimeline({super.key});
+
+  static const _steps = [
+    (Icons.chat_outlined, 'Tell Us Your Plan',
+        'WhatsApp, call or the booking form — share dates and wishes.'),
+    (Icons.fact_check_outlined, 'Get a Written Quote',
+        'Exact hotels, flights and price — confirmed in writing.'),
+    (Icons.account_balance_outlined, 'Pay Securely',
+        'Bank transfer with receipt verification. Cards coming soon.'),
+    (Icons.flight_takeoff, 'Fly With Support',
+        'Documents in hand, our travel assistant one message away.'),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    return Container(
+      width: double.infinity,
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.section - 24),
+      child: ContentContainer(
+        child: Column(
+          children: [
+            SectionHeader(
+              eyebrow: L.t(lang, 'home.process.eyebrow'),
+              title: L.t(lang, 'home.process.title'),
+              center: true,
+            ),
+            const SizedBox(height: AppSpace.xl + 8),
+            LayoutBuilder(builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 900 ? 4 : 2;
+              final width = (constraints.maxWidth -
+                      (columns - 1) * AppSpace.lg) /
+                  columns;
+              return Wrap(
+                spacing: AppSpace.lg,
+                runSpacing: AppSpace.xl,
+                children: [
+                  for (final (i, step) in _steps.indexed)
+                    SizedBox(
+                      width: width,
+                      child: Column(
+                        children: [
+                          Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 68,
+                                height: 68,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: AppColors.inkGradient,
+                                  boxShadow: AppShadows.rest,
+                                ),
+                                child: Icon(step.$1,
+                                    color: AppColors.gold300, size: 28),
+                              ),
+                              Positioned(
+                                top: 0,
+                                right: width / 2 - 46,
+                                child: Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: AppColors.goldGradient,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text('${i + 1}',
+                                      style: AppType.button().copyWith(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.ink950)),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpace.md),
+                          Text(step.$2,
+                              textAlign: TextAlign.center,
+                              style:
+                                  AppType.h3().copyWith(fontSize: 16)),
+                          const SizedBox(height: 6),
+                          Text(step.$3,
+                              textAlign: TextAlign.center,
+                              style: AppType.bodySmall()),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Airline partners strip — text-mark chips (no logos, no trademark risk).
+class PartnersStrip extends ConsumerWidget {
+  const PartnersStrip({super.key});
+
+  static const _airlines = [
+    'SAUDIA',
+    'PIA',
+    'EMIRATES',
+    'QATAR AIRWAYS',
+    'TURKISH AIRLINES',
+    'FLYNAS',
+    'FLYDUBAI',
+    'SERENE AIR',
+    'AZAL',
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    return Column(
+      children: [
+        Text(L.t(lang, 'home.partners').toUpperCase(),
+            style: AppType.eyebrow(color: AppColors.textTertiary)),
+        const SizedBox(height: AppSpace.lg),
+        Marquee(
+          height: 40,
+          velocity: 24,
+          children: [
+            for (final a in _airlines)
+              Text(a,
+                  style: AppType.h3(color: AppColors.ink200).copyWith(
+                      fontSize: 18,
+                      letterSpacing: 2.5,
+                      fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Top-4 FAQ accordion with link to the full page.
+class FaqPreview extends ConsumerWidget {
+  const FaqPreview({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    // CMS FAQs take over when published.
+    final cms = (ref.watch(faqsProvider).value ?? const [])
+        .where((f) => f.enabled)
+        .toList(growable: false);
+    final top = cms.isNotEmpty
+        ? [
+            for (final f in cms.take(4))
+              FaqItem(f.question, f.answer, category: f.category)
+          ]
+        : faqs.take(4).toList(growable: false);
+    return ContentContainer(
+      maxWidth: 860,
+      child: Column(
+        children: [
+          SectionHeader(
+            eyebrow: L.t(lang, 'home.faq.eyebrow'),
+            title: L.t(lang, 'home.faq.title'),
+            center: true,
+          ),
+          const SizedBox(height: AppSpace.xl),
+          for (final f in top)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm + 4),
+              child: Card(
+                child: Theme(
+                  data: Theme.of(context)
+                      .copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.lg, vertical: 4),
+                    childrenPadding: const EdgeInsets.fromLTRB(
+                        AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
+                    iconColor: AppColors.gold600,
+                    collapsedIconColor: AppColors.textTertiary,
+                    title: Text(f.question,
+                        style: AppType.h3().copyWith(fontSize: 15.5)),
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(f.answer, style: AppType.body()),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: AppSpace.sm),
+          TextButton.icon(
+            onPressed: () => context.go('/faqs'),
+            icon: const Icon(Icons.arrow_forward, size: 16),
+            label: const Text('See all FAQs'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Quick-access service chips inside the hero.
+class HeroServiceChips extends StatelessWidget {
+  const HeroServiceChips({super.key});
+
+  static const _chips = [
+    ('Umrah', '/umrah-packages', Icons.mosque_outlined),
+    ('Visas', '/visas', Icons.approval_outlined),
+    ('Hotels', '/hotels', Icons.hotel_outlined),
+    ('Tickets', '/flights', Icons.flight_takeoff),
+    ('Transport', '/transport', Icons.airport_shuttle_outlined),
+    ('Tours', '/tours', Icons.travel_explore_outlined),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: AppSpace.sm + 2,
+      runSpacing: AppSpace.sm + 2,
+      children: [
+        for (final (label, path, icon) in _chips)
+          _HeroChip(label: label, path: path, icon: icon),
+      ],
+    );
+  }
+}
+
+class _HeroChip extends StatefulWidget {
+  const _HeroChip(
+      {required this.label, required this.path, required this.icon});
+  final String label;
+  final String path;
+  final IconData icon;
+
+  @override
+  State<_HeroChip> createState() => _HeroChipState();
+}
+
+class _HeroChipState extends State<_HeroChip> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => context.go(widget.path),
+        child: AnimatedContainer(
+          duration: AppMotion.fast,
+          padding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? AppColors.gold500.withValues(alpha: 0.22)
+                : Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(
+                color: _hovered
+                    ? AppColors.gold400
+                    : Colors.white.withValues(alpha: 0.25)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(widget.icon,
+                  size: 15,
+                  color:
+                      _hovered ? AppColors.gold300 : Colors.white70),
+              const SizedBox(width: 7),
+              Text(widget.label,
+                  style: AppType.button().copyWith(
+                      fontSize: 13,
+                      color: _hovered ? Colors.white : Colors.white70)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

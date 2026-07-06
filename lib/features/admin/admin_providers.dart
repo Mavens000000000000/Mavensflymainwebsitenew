@@ -1,0 +1,334 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/booking.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/models/inquiry.dart';
+import '../../data/models/travel_package.dart';
+
+const kSuperAdminEmails = [
+  'm.mukhtar.ali445@gmail.com',
+  'mavensflytravelandtours@gmail.com', // CEO account
+];
+
+/// Signed-in Firebase user (null when logged out or backend offline).
+final authStateProvider = StreamProvider<User?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseAuth.instance.authStateChanges();
+});
+
+/// The signed-in user's staff record. Super admins get a synthetic record.
+final staffSelfProvider = StreamProvider<StaffMember?>((ref) {
+  final user = ref.watch(authStateProvider).value;
+  final email = user?.email;
+  if (email == null || !FirebaseBootstrap.initialized) {
+    return Stream.value(null);
+  }
+  if (kSuperAdminEmails.contains(email)) {
+    return Stream.value(StaffMember(
+        email: email,
+        name: email == 'mavensflytravelandtours@gmail.com'
+            ? 'CEO'
+            : 'Super Admin',
+        department: Department.superAdmin));
+  }
+  return FirebaseFirestore.instance
+      .doc('staff/$email')
+      .snapshots()
+      .map((d) => d.data() == null || d.data()!['enabled'] != true
+          ? null
+          : StaffMember.fromMap(email, d.data()!));
+});
+
+bool canAccessDept(StaffMember? me, String dept) =>
+    me != null &&
+    (me.department == Department.superAdmin ||
+        me.department == Department.accounts ||
+        me.department.id == dept);
+
+/// All staff (super admin management screen).
+final staffListProvider = StreamProvider<List<StaffMember>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance.collection('staff').snapshots().map(
+      (s) => s.docs
+          .map((d) => StaffMember.fromMap(d.id, d.data()))
+          .toList(growable: false));
+});
+
+/// Live packages straight from Firestore — NO sample fallback.
+final adminPackagesProvider = StreamProvider<List<TravelPackage>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance.collection('packages').snapshots().map(
+      (s) => s.docs
+          .map((d) => TravelPackage.fromMap(d.id, d.data()))
+          .toList(growable: false));
+});
+
+final inquiriesProvider = StreamProvider<List<Inquiry>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('inquiries')
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs
+          .map((d) => Inquiry.fromMap(d.id, d.data()))
+          .toList(growable: false));
+});
+
+final bookingsProvider = StreamProvider<List<Booking>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('bookings')
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs
+          .map((d) => Booking.fromMap(d.id, d.data()))
+          .toList(growable: false));
+});
+
+/// Raw docs (with CRM fields) for the unified lead pipeline.
+final _rawInquiriesProvider =
+    StreamProvider<List<(String, Map<String, dynamic>)>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('inquiries')
+      .snapshots()
+      .map((s) =>
+          s.docs.map((d) => (d.id, d.data())).toList(growable: false));
+});
+
+final _rawBookingsProvider =
+    StreamProvider<List<(String, Map<String, dynamic>)>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('bookings')
+      .snapshots()
+      .map((s) =>
+          s.docs.map((d) => (d.id, d.data())).toList(growable: false));
+});
+
+Lead _leadFromInquiry(String id, Map<String, dynamic> m) => Lead(
+      id: id,
+      kind: LeadKind.inquiry,
+      name: m['name'] as String? ?? '',
+      phone: m['phone'] as String? ?? '',
+      summary: m['message'] as String? ?? '',
+      dept: m['dept'] as String? ?? 'umrah',
+      status: LeadStatus.byId(m['status'] as String? ??
+          ((m['handled'] as bool? ?? false) ? 'won' : 'new')),
+      followUpAt:
+          DateTime.tryParse(m['followUpAt'] as String? ?? '')?.toLocal(),
+      createdAt:
+          DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+      raw: m,
+    );
+
+Lead _leadFromBooking(String id, Map<String, dynamic> m) => Lead(
+      id: id,
+      kind: LeadKind.booking,
+      name: m['customerName'] as String? ?? '',
+      phone: m['phone'] as String? ?? '',
+      summary:
+          '${m['packageTitle'] ?? 'Booking'} · ${m['travelers'] ?? 1} pax'
+          '${m['notes'] == null ? '' : ' · ${m['notes']}'}',
+      dept: m['dept'] as String? ?? 'umrah',
+      status: LeadStatus.byId(m['crmStatus'] as String? ?? 'new'),
+      followUpAt:
+          DateTime.tryParse(m['followUpAt'] as String? ?? '')?.toLocal(),
+      createdAt:
+          DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+      raw: m,
+    );
+
+/// Unified, newest-first lead pipeline (inquiries + bookings).
+final leadsProvider = Provider<AsyncValue<List<Lead>>>((ref) {
+  final inq = ref.watch(_rawInquiriesProvider);
+  final book = ref.watch(_rawBookingsProvider);
+  if (inq.isLoading || book.isLoading) return const AsyncValue.loading();
+  final error = inq.error ?? book.error;
+  if (error != null) {
+    return AsyncValue.error(error, StackTrace.current);
+  }
+  final leads = <Lead>[
+    for (final (id, m)
+        in inq.value ?? const <(String, Map<String, dynamic>)>[])
+      _leadFromInquiry(id, m),
+    for (final (id, m)
+        in book.value ?? const <(String, Map<String, dynamic>)>[])
+      _leadFromBooking(id, m),
+  ]..sort((a, b) => (b.createdAt ?? DateTime(2000))
+      .compareTo(a.createdAt ?? DateTime(2000)));
+  return AsyncValue.data(leads);
+});
+
+/// Notes thread for one lead.
+final leadNotesProvider =
+    StreamProvider.family<List<LeadNote>, (String, String)>((ref, key) {
+  final (collection, id) = key;
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection(collection)
+      .doc(id)
+      .collection('notes')
+      .orderBy('at', descending: true)
+      .snapshots()
+      .map((s) => s.docs
+          .map((d) => LeadNote.fromMap(d.id, d.data()))
+          .toList(growable: false));
+});
+
+/// Team activity feed (newest first, capped).
+final activityProvider = StreamProvider<List<ActivityEntry>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('activity')
+      .orderBy('at', descending: true)
+      .limit(80)
+      .snapshots()
+      .map((s) => s.docs
+          .map((d) => ActivityEntry.fromMap(d.id, d.data()))
+          .toList(growable: false));
+});
+
+/// settings/branding document.
+final brandingProvider = StreamProvider<Map<String, dynamic>?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .doc('settings/branding')
+      .snapshots()
+      .map((d) => d.data());
+});
+
+class AdminRepo {
+  AdminRepo(this._me);
+
+  final StaffMember? _me;
+  FirebaseFirestore get _db => FirebaseFirestore.instance;
+
+  Future<void> _log(String action, String summary) async {
+    final me = _me;
+    if (me == null) return;
+    await _db.collection('activity').add(ActivityEntry(
+          byEmail: me.email,
+          dept: me.department.id,
+          action: action,
+          summary: summary,
+        ).toMap());
+  }
+
+  // ── Generic CMS save/delete with ordering ──────────────────────────────
+  Future<void> saveDoc(
+      String collection, String? id, Map<String, dynamic> data,
+      {String? logAs}) async {
+    final col = _db.collection(collection);
+    if (id == null || id.isEmpty) {
+      await col.add(data);
+    } else {
+      await col.doc(id).set(data, SetOptions(merge: true));
+    }
+    await _log('save', logAs ?? '$collection updated');
+  }
+
+  Future<void> deleteDoc(String collection, String id,
+      {String? logAs}) async {
+    await _db.collection(collection).doc(id).delete();
+    await _log('delete', logAs ?? '$collection/$id deleted');
+  }
+
+  Future<void> setEnabled(
+          String collection, String id, bool enabled) =>
+      _db
+          .collection(collection)
+          .doc(id)
+          .update({'enabled': enabled});
+
+  Future<void> setOrder(String collection, String id, int order) =>
+      _db.collection(collection).doc(id).update({'order': order});
+
+  // ── Packages ────────────────────────────────────────────────────────────
+  Future<void> savePackage(TravelPackage p, {String? existingId}) async {
+    final col = _db.collection('packages');
+    final doc = (existingId != null && existingId.isNotEmpty)
+        ? col.doc(existingId)
+        : (p.id.isNotEmpty ? col.doc(p.id) : col.doc());
+    await doc.set(p.toMap());
+    await _log('save', 'Package "${p.title}"');
+  }
+
+  Future<void> deletePackage(String id) async {
+    await _db.collection('packages').doc(id).delete();
+    await _log('delete', 'Package $id');
+  }
+
+  // ── Leads (CRM) ────────────────────────────────────────────────────────
+  Future<void> setLeadStatus(Lead lead, LeadStatus status) async {
+    await _db.collection(lead.collection).doc(lead.id).update({
+      lead.kind == LeadKind.booking ? 'crmStatus' : 'status': status.id,
+      if (lead.kind == LeadKind.inquiry)
+        'handled': status == LeadStatus.won || status == LeadStatus.lost,
+    });
+    await _log('status', '${lead.name} → ${status.label}');
+  }
+
+  Future<void> setLeadDept(Lead lead, String dept) async {
+    await _db
+        .collection(lead.collection)
+        .doc(lead.id)
+        .update({'dept': dept});
+    await _log('assign', '${lead.name} → $dept department');
+  }
+
+  Future<void> setFollowUp(Lead lead, DateTime? at) async {
+    await _db.collection(lead.collection).doc(lead.id).update(
+        {'followUpAt': at?.toUtc().toIso8601String()});
+    await _log('followup',
+        '${lead.name} follow-up ${at == null ? 'cleared' : at.toString().substring(0, 16)}');
+  }
+
+  Future<void> addNote(Lead lead, String text) async {
+    final me = _me;
+    await _db
+        .collection(lead.collection)
+        .doc(lead.id)
+        .collection('notes')
+        .add(LeadNote(text: text, byEmail: me?.email ?? '?').toMap());
+    await _log('note', 'Note on ${lead.name}');
+  }
+
+  Future<void> deleteLead(Lead lead) async {
+    await _db.collection(lead.collection).doc(lead.id).delete();
+    await _log('delete', 'Lead ${lead.name}');
+  }
+
+  // ── Staff ───────────────────────────────────────────────────────────────
+  Future<void> saveStaff(StaffMember s) async {
+    await _db.doc('staff/${s.email}').set(s.toMap());
+    await _log('staff', '${s.email} → ${s.department.label}'
+        '${s.enabled ? '' : ' (disabled)'}');
+  }
+
+  Future<void> deleteStaff(String email) async {
+    await _db.doc('staff/$email').delete();
+    await _log('staff', '$email removed');
+  }
+
+  // ── Settings ────────────────────────────────────────────────────────────
+  Future<void> saveSettings(String doc, Map<String, Object?> data) async {
+    await _db.doc('settings/$doc').set(data, SetOptions(merge: true));
+    await _log('settings', 'settings/$doc updated');
+  }
+
+  Future<void> saveBranding(Map<String, Object?> data) =>
+      saveSettings('branding', data);
+  Future<void> savePayment(Map<String, Object?> data) =>
+      saveSettings('payment', data);
+  Future<void> saveCurrency(Map<String, Object?> data) =>
+      saveSettings('currency', data);
+}
+
+final adminRepoProvider = Provider<AdminRepo>((ref) {
+  final me = ref.watch(staffSelfProvider).value;
+  return AdminRepo(me);
+});

@@ -1,0 +1,102 @@
+import 'package:flutter/material.dart';
+
+import '../design/tokens.dart';
+
+/// Fades and slides its child up when it scrolls into the viewport —
+/// the entrance choreography used by editorial/luxury sites.
+///
+/// [delay] staggers siblings; [play] can force immediate playback for
+/// above-the-fold content.
+class Reveal extends StatefulWidget {
+  const Reveal({
+    super.key,
+    required this.child,
+    this.delay = Duration.zero,
+    this.offset = 28,
+    this.play = false,
+  });
+
+  final Widget child;
+  final Duration delay;
+  final double offset;
+  final bool play;
+
+  @override
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 640),
+  );
+  late final CurvedAnimation _curve =
+      CurvedAnimation(parent: _controller, curve: AppMotion.easeOut);
+
+  ScrollPosition? _position;
+  bool _played = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.play) {
+      _start();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _attach());
+    }
+  }
+
+  void _attach() {
+    if (!mounted || _played) return;
+    final scrollable = Scrollable.maybeOf(context);
+    if (scrollable == null) {
+      _start();
+      return;
+    }
+    _position = scrollable.position;
+    _position!.addListener(_check);
+    _check();
+  }
+
+  void _check() {
+    if (_played || !mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    final viewportHeight = _position!.viewportDimension;
+    final top = box.localToGlobal(Offset.zero).dy;
+    if (top < viewportHeight * 0.92) _start();
+  }
+
+  void _start() {
+    if (_played) return;
+    _played = true;
+    _position?.removeListener(_check);
+    Future.delayed(widget.delay, () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_check);
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _curve,
+      builder: (context, child) => Opacity(
+        opacity: _curve.value,
+        child: Transform.translate(
+          offset: Offset(0, (1 - _curve.value) * widget.offset),
+          child: child,
+        ),
+      ),
+      child: widget.child,
+    );
+  }
+}

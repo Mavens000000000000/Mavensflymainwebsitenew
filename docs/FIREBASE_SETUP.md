@@ -1,0 +1,47 @@
+# Firebase Setup — one-time, ~3 minutes
+
+The app runs on built-in sample data until this is done, so nothing is
+blocked or broken in the meantime.
+
+## Step 1 — Create the project
+1. Open https://console.firebase.google.com and sign in with your Google
+   account (m.mukhtar.ali445@gmail.com).
+2. Click **Create a project** → name it `mavensfly` → Google Analytics is
+   optional (OK to disable) → **Create**.
+
+## Step 2 — Add a Web app and copy the config
+1. On the project overview page, click the **`</>` (Web)** icon.
+2. App nickname: `MavensFly Web` → **Register app**.
+3. Firebase shows a code block like:
+   ```js
+   const firebaseConfig = {
+     apiKey: "AIza....",
+     authDomain: "mavensfly.firebaseapp.com",
+     projectId: "mavensfly",
+     storageBucket: "mavensfly.appspot.com",
+     messagingSenderId: "123456789",
+     appId: "1:1234:web:abcd"
+   };
+   ```
+4. **Copy that whole block and paste it into the chat** — the six values go
+   into [lib/data/firebase/firebase_bootstrap.dart](../lib/data/firebase/firebase_bootstrap.dart).
+   (These are publishable client identifiers, not secrets — safe to share.)
+
+## Step 3 — Enable Firestore
+1. Build → **Firestore Database** → **Create database**.
+2. Location: `eur3` or `asia-south1` (either is fine) → **Production mode**.
+3. Open the **Rules** tab and replace the contents with the rules from
+   [firestore.rules](../firestore.rules) → **Publish**.
+
+## Step 4 — Enable admin login
+1. Build → **Authentication** → **Get started**.
+2. Sign-in method → enable **Email/Password**.
+3. Users tab → **Add user**: your email + a strong password.
+   This becomes the admin-panel login.
+
+## Step 5 — Enable Storage (for payment receipts & package photos)
+1. Build → **Storage** → **Get started** → production mode.
+
+That's it. Once the config values are pasted into the code and the app is
+rebuilt, the storefront reads packages from Firestore, and inquiries/bookings
+flow into the admin panel.
