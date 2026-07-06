@@ -3,77 +3,85 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'tokens.dart';
 
-/// Editorial type pairing: Playfair Display (luxury serif) for display and
-/// headlines, Inter for UI and body copy.
+/// BRAND-LOCKED typography — matched to mavensflytravel.com (owner
+/// directive 2026-07-06): Montserrat for display/headings/UI, Nunito for
+/// body copy. Do not change without the owner's approval.
 abstract final class AppType {
   static TextStyle display({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.playfairDisplay(
-        fontSize: 58,
-        fontWeight: FontWeight.w700,
+      GoogleFonts.montserrat(
+        fontSize: 56,
+        fontWeight: FontWeight.w800,
         height: 1.08,
-        letterSpacing: -0.5,
+        letterSpacing: -1.0,
         color: color,
       );
 
   static TextStyle displayMobile({Color color = AppColors.textPrimary}) =>
-      display(color: color).copyWith(fontSize: 36, height: 1.15);
+      display(color: color).copyWith(fontSize: 34, height: 1.15);
 
   static TextStyle h1({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.playfairDisplay(
-        fontSize: 40,
-        fontWeight: FontWeight.w700,
+      GoogleFonts.montserrat(
+        fontSize: 38,
+        fontWeight: FontWeight.w800,
         height: 1.15,
+        letterSpacing: -0.5,
         color: color,
       );
 
   static TextStyle h2({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.playfairDisplay(
-        fontSize: 30,
+      GoogleFonts.montserrat(
+        fontSize: 29,
         fontWeight: FontWeight.w700,
         height: 1.2,
+        letterSpacing: -0.3,
         color: color,
       );
 
   static TextStyle h3({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.inter(
-        fontSize: 19,
+      GoogleFonts.montserrat(
+        fontSize: 18,
         fontWeight: FontWeight.w700,
         height: 1.3,
-        letterSpacing: -0.2,
+        letterSpacing: -0.1,
         color: color,
       );
 
   static TextStyle body({Color color = AppColors.textSecondary}) =>
-      GoogleFonts.inter(fontSize: 15.5, height: 1.7, color: color);
+      GoogleFonts.nunito(
+          fontSize: 16, height: 1.65, color: color,
+          fontWeight: FontWeight.w600);
 
   static TextStyle bodySmall({Color color = AppColors.textSecondary}) =>
-      GoogleFonts.inter(fontSize: 13.5, height: 1.6, color: color);
+      GoogleFonts.nunito(
+          fontSize: 14, height: 1.55, color: color,
+          fontWeight: FontWeight.w600);
 
   /// Uppercase gold section label, e.g. "OUR SERVICES".
   static TextStyle eyebrow({Color color = AppColors.gold600}) =>
-      GoogleFonts.inter(
+      GoogleFonts.montserrat(
         fontSize: 12,
         fontWeight: FontWeight.w700,
-        letterSpacing: 3.2,
+        letterSpacing: 3.0,
         color: color,
       );
 
-  static TextStyle button() => GoogleFonts.inter(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.2,
+  static TextStyle button() => GoogleFonts.montserrat(
+        fontSize: 14.5,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.3,
       );
 
   static TextStyle price({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.playfairDisplay(
+      GoogleFonts.montserrat(
         fontSize: 26,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.5,
         color: color,
       );
 
   static TextTheme textTheme() {
-    final inter = GoogleFonts.interTextTheme();
-    return inter.copyWith(
+    final nunito = GoogleFonts.nunitoTextTheme();
+    return nunito.copyWith(
       displayLarge: display(),
       displayMedium: h1(),
       headlineMedium: h2(),

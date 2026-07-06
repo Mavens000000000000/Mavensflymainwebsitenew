@@ -397,9 +397,22 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: BrandLogo(height: 52, onDark: onDark),
+      child: Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: onDark
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                gradient: RadialGradient(
+                  radius: 1.1,
+                  colors: [
+                    AppColors.ink950.withValues(alpha: 0.55),
+                    AppColors.ink950.withValues(alpha: 0.0),
+                  ],
+                ),
+              )
+            : null,
+        child: BrandLogo(height: 64, onDark: onDark),
       ),
     );
   }

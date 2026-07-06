@@ -56,7 +56,7 @@ class AppFooter extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const BrandLogo(height: 58, onDark: true),
+                            const BrandLogo(height: 66, onDark: true),
                             const SizedBox(height: AppSpace.md),
                             Text(AppConstants.tagline,
                                 style: AppType.eyebrow(

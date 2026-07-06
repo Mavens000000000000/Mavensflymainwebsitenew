@@ -37,20 +37,21 @@ abstract final class AppColors {
   static const gold200 = Color(0xFFEFDCAC);
   static const gold100 = Color(0xFFF8EFD6);
 
-  // Warm neutrals
-  static const paper = Color(0xFFFAF8F4); // page background
+  // Cool light neutrals — matched to mavensflytravel.com's light sections
+  // (#F2F6FC family) for brand continuity.
+  static const paper = Color(0xFFF2F6FC); // page background — site-exact
   static const surface = Colors.white; // cards
-  static const mist = Color(0xFFF1F4F8); // subtle fills
-  static const line = Color(0xFFE5E9F0); // hairlines
-  static const lineOnDark = Color(0x26FFFFFF);
+  static const mist = Color(0xFFE7EDF6); // subtle fills
+  static const line = Color(0xFFD9E2EE); // hairlines
+  static const lineOnDark = Color(0x2EFFFFFF);
 
-  // Text
+  // Text — tuned darker/brighter for stronger contrast.
   static const textPrimary = Color(0xFF102748); // logo navy — exact
-  static const textSecondary = Color(0xFF46586E);
-  static const textTertiary = Color(0xFF7C8CA0);
+  static const textSecondary = Color(0xFF3D5068);
+  static const textTertiary = Color(0xFF69809D);
   static const textOnDark = Colors.white;
-  static const textOnDarkMuted = Color(0xCCFFFFFF);
-  static const textOnDarkFaint = Color(0x99FFFFFF);
+  static const textOnDarkMuted = Color(0xE8FFFFFF);
+  static const textOnDarkFaint = Color(0xBFFFFFFF);
 
   // Functional
   static const whatsapp = Color(0xFF1FAD53);
