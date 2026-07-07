@@ -6,6 +6,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/reading_blocks.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/content/destinations_data.dart';
 
@@ -43,26 +44,18 @@ class DestinationScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Overview', style: AppType.h2()),
-                    const SizedBox(height: AppSpace.md),
-                    Text(d.overview, style: AppType.body()),
-                    const SizedBox(height: AppSpace.xl),
+                    ReadingSection(heading: 'Overview', body: d.overview),
+                    const SizedBox(height: AppSpace.sm),
                     Text('Highlights', style: AppType.h2()),
                     const SizedBox(height: AppSpace.md),
-                    for (final h in d.highlights)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.star_outline,
-                                color: AppColors.gold500, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                                child: Text(h, style: AppType.body())),
-                          ],
-                        ),
-                      ),
+                    Wrap(
+                      spacing: AppSpace.sm + 2,
+                      runSpacing: AppSpace.sm + 2,
+                      children: [
+                        for (final h in d.highlights)
+                          HighlightTile(text: h),
+                      ],
+                    ),
                   ],
                 ),
               ),

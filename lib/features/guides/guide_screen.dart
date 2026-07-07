@@ -5,6 +5,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/reading_blocks.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/content/guides_data.dart';
 
@@ -32,32 +33,36 @@ class GuideScreen extends StatelessWidget {
         ),
         const SizedBox(height: 40),
         ContentContainer(
-          maxWidth: 820,
+          maxWidth: 860,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final s in g.sections) ...[
-                Text(s.heading, style: AppType.h2().copyWith(fontSize: 24)),
-                const SizedBox(height: AppSpace.sm + 4),
-                Text(s.body, style: AppType.body()),
-                const SizedBox(height: AppSpace.xl),
-              ],
-              Center(
-                child: Column(
-                  children: [
-                    Text('Questions about your journey?',
-                        style: AppType.h3()),
-                    const SizedBox(height: AppSpace.md),
-                    GoldButton(
-                      label: 'Ask Our Travel Assistant',
-                      icon: Icons.chat,
-                      onPressed: () => openWhatsApp(
-                          message:
-                              'Assalam o Alaikum! I was reading your guide '
-                              '"${g.title}" and have a question.'),
-                    ),
-                  ],
+              for (var i = 0; i < g.sections.length; i++)
+                ReadingSection(
+                  index: i + 1,
+                  heading: g.sections[i].heading,
+                  body: g.sections[i].body,
                 ),
+              const SizedBox(height: AppSpace.md),
+              ReadingCta(
+                title: 'Questions about your journey?',
+                child: Column(children: [
+                  Text(
+                      'Our travel assistants answer within minutes — '
+                      'dates, prices, documents, anything.',
+                      textAlign: TextAlign.center,
+                      style: AppType.bodySmall(
+                          color: AppColors.textOnDarkMuted)),
+                  const SizedBox(height: AppSpace.md),
+                  GoldButton(
+                    label: 'Ask Our Travel Assistant',
+                    icon: Icons.chat,
+                    onPressed: () => openWhatsApp(
+                        message:
+                            'Assalam o Alaikum! I was reading your guide '
+                            '"${g.title}" and have a question.'),
+                  ),
+                ]),
               ),
             ],
           ),

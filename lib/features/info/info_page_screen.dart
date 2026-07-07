@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/design/typography.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/reading_blocks.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/content/info_pages_data.dart';
 
@@ -28,16 +28,16 @@ class InfoPageScreen extends StatelessWidget {
         ),
         const SizedBox(height: 40),
         ContentContainer(
-          maxWidth: 820,
+          maxWidth: 860,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final s in page.sections) ...[
-                Text(s.heading, style: AppType.h2().copyWith(fontSize: 22)),
-                const SizedBox(height: 10),
-                Text(s.body, style: AppType.body()),
-                const SizedBox(height: 28),
-              ],
+              for (var i = 0; i < page.sections.length; i++)
+                ReadingSection(
+                  index: i + 1,
+                  heading: page.sections[i].heading,
+                  body: page.sections[i].body,
+                ),
             ],
           ),
         ),
