@@ -122,15 +122,12 @@
         var s = document.getElementById('mf-splash');
         if (s) { s.classList.add('mf-hidden'); setTimeout(function(){ s.remove(); }, 600); }
       }
+      // Hide ONLY when Flutter has painted its first frame. On slow
+      // connections the bundle can take 60s+; hiding earlier exposes a
+      // blank page that reads as "site is broken".
       window.addEventListener('flutter-first-frame', hideSplash);
-      // Fallback: never trap the user on the splash if the event is missed.
-      var watch = setInterval(function () {
-        if (document.querySelector('flutter-view')) {
-          clearInterval(watch);
-          setTimeout(hideSplash, 1500);
-        }
-      }, 500);
-      setTimeout(hideSplash, 30000);
+      // Last-resort fallback if the event is somehow missed.
+      setTimeout(hideSplash, 180000);
     })();
   </script>
   <noscript>
