@@ -46,6 +46,31 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // ── Accounting (Accounts department + super admin only) ─────────────
+    function isAccounts() {
+      return isSuperAdmin()
+        || (request.auth != null
+            && exists(staffPath())
+            && get(staffPath()).data.enabled == true
+            && get(staffPath()).data.department == 'accounts');
+    }
+    match /finAccounts/{id} {
+      allow read, create, update: if isAccounts();
+      allow delete: if isSuperAdmin();
+    }
+    match /parties/{id} {
+      allow read, create, update: if isAccounts();
+      allow delete: if isSuperAdmin();
+    }
+    match /finTxns/{id} {
+      allow read, create, update: if isAccounts();
+      allow delete: if isSuperAdmin(); // normal flow voids, never deletes
+    }
+    match /bookingFiles/{id} {
+      allow read, create, update: if isAccounts();
+      allow delete: if isAccounts();
+    }
+
     // Site-wide settings: only the super admin changes them.
     match /settings/{id} {
       allow read: if true;

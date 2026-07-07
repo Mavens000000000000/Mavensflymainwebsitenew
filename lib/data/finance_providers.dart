@@ -1,0 +1,433 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'firebase/firebase_bootstrap.dart';
+import 'models/finance_models.dart';
+
+/// Finance streams + pure accounting computations. All heavy math is
+/// client-side over the full voucher list (small-office scale), so every
+/// report is always live — no period-closing runs needed.
+
+Stream<List<T>> _col<T>(
+    String collection, T Function(String, Map<String, dynamic>) fromMap,
+    {int Function(T, T)? sort}) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection(collection)
+      .snapshots()
+      .map((s) {
+    final items = s.docs.map((d) => fromMap(d.id, d.data())).toList();
+    if (sort != null) items.sort(sort);
+    return List<T>.unmodifiable(items);
+  });
+}
+
+final finAccountsProvider = StreamProvider<List<FinAccount>>((ref) =>
+    _col('finAccounts', FinAccount.fromMap,
+        sort: (a, b) => a.type.index != b.type.index
+            ? a.type.index.compareTo(b.type.index)
+            : a.order.compareTo(b.order)));
+
+final partiesProvider = StreamProvider<List<Party>>((ref) => _col(
+    'parties', Party.fromMap,
+    sort: (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
+
+final finTxnsProvider = StreamProvider<List<FinTxn>>((ref) => _col(
+    'finTxns', FinTxn.fromMap,
+    sort: (a, b) => b.date.compareTo(a.date)));
+
+final bookingFilesProvider = StreamProvider<List<BookingFile>>((ref) =>
+    _col('bookingFiles', BookingFile.fromMap,
+        sort: (a, b) => (b.createdAt ?? DateTime(2000))
+            .compareTo(a.createdAt ?? DateTime(2000))));
+
+// ---------------------------------------------------------------------------
+// Accounting math
+// ---------------------------------------------------------------------------
+
+/// Raw ledger balance of an account: opening + Σdebits − Σcredits,
+/// expressed debit-positive. Voided vouchers never count.
+int accountLedgerBalance(FinAccount a, List<FinTxn> txns) {
+  final openingSigned = switch (a.type) {
+    AccountType.asset || AccountType.expense => a.openingPkr,
+    _ => -a.openingPkr, // liabilities/equity/income open on the credit side
+  };
+  var bal = openingSigned;
+  for (final t in txns) {
+    if (t.voided) continue;
+    if (t.debitAccountId == a.id) bal += t.amountPkr;
+    if (t.creditAccountId == a.id) bal -= t.amountPkr;
+  }
+  return bal;
+}
+
+/// Balance in the account's natural direction (what a bookkeeper expects
+/// to read: positive cash, positive payables, positive sales).
+int accountDisplayBalance(FinAccount a, List<FinTxn> txns) {
+  final raw = accountLedgerBalance(a, txns);
+  return switch (a.type) {
+    AccountType.asset || AccountType.expense => raw,
+    _ => -raw,
+  };
+}
+
+/// Party running balance: what the customer still owes us, or what we
+/// still owe the vendor. Signed charges: sale/bill increase, receipt/
+/// payment decrease; journals against the party follow debit/credit on
+/// the AR/AP control accounts.
+int partyBalance(Party p, List<FinTxn> txns) {
+  var bal = p.openingPkr;
+  for (final t in txns) {
+    if (t.voided || t.partyId != p.id) continue;
+    bal += _partySigned(p, t);
+  }
+  return bal;
+}
+
+int _partySigned(Party p, FinTxn t) {
+  if (p.isCustomer) {
+    return switch (t.voucher) {
+      VoucherType.sale => t.amountPkr,
+      VoucherType.receipt => -t.amountPkr,
+      _ => t.debitAccountId == kAccountsReceivableId
+          ? t.amountPkr
+          : t.creditAccountId == kAccountsReceivableId
+              ? -t.amountPkr
+              : 0,
+    };
+  }
+  return switch (t.voucher) {
+    VoucherType.bill => t.amountPkr,
+    VoucherType.payment => -t.amountPkr,
+    _ => t.creditAccountId == kAccountsPayableId
+        ? t.amountPkr
+        : t.debitAccountId == kAccountsPayableId
+            ? -t.amountPkr
+            : 0,
+  };
+}
+
+/// FIFO aging of a party's outstanding balance into standard buckets:
+/// 0–30 / 31–60 / 61–90 / 90+ days. Payments settle the oldest charges
+/// first; the remainder of each charge ages from its voucher date.
+List<int> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
+  final charges = <({DateTime date, int amount})>[];
+  var payments = 0;
+  if (p.openingPkr > 0) {
+    charges.add((date: DateTime(2000), amount: p.openingPkr));
+  } else {
+    payments += -p.openingPkr;
+  }
+  final mine = txns.where((t) => !t.voided && t.partyId == p.id).toList()
+    ..sort((a, b) => a.date.compareTo(b.date));
+  for (final t in mine) {
+    final signed = _partySigned(p, t);
+    if (signed > 0) {
+      charges.add((date: t.date, amount: signed));
+    } else {
+      payments += -signed;
+    }
+  }
+  final buckets = [0, 0, 0, 0];
+  for (final c in charges) {
+    var remaining = c.amount;
+    if (payments > 0) {
+      final settled = payments < remaining ? payments : remaining;
+      remaining -= settled;
+      payments -= settled;
+    }
+    if (remaining <= 0) continue;
+    final age = asOf.difference(c.date).inDays;
+    final idx = age <= 30
+        ? 0
+        : age <= 60
+            ? 1
+            : age <= 90
+                ? 2
+                : 3;
+    buckets[idx] += remaining;
+  }
+  return buckets;
+}
+
+/// One trial-balance row.
+class TrialRow {
+  const TrialRow(this.account, this.debit, this.credit);
+  final FinAccount account;
+  final int debit;
+  final int credit;
+}
+
+List<TrialRow> trialBalance(
+    List<FinAccount> accounts, List<FinTxn> txns) {
+  return [
+    for (final a in accounts.where((a) => a.enabled))
+      () {
+        final raw = accountLedgerBalance(a, txns);
+        return TrialRow(a, raw > 0 ? raw : 0, raw < 0 ? -raw : 0);
+      }()
+  ];
+}
+
+/// Profit & Loss for a period: per-account movement of income and
+/// expense accounts (openings excluded — P&L is movement, not balance).
+class PnlResult {
+  const PnlResult(this.income, this.expenses);
+  final Map<FinAccount, int> income;
+  final Map<FinAccount, int> expenses;
+
+  int get totalIncome => income.values.fold(0, (a, b) => a + b);
+  int get totalExpenses => expenses.values.fold(0, (a, b) => a + b);
+  int get netProfit => totalIncome - totalExpenses;
+}
+
+PnlResult profitAndLoss(List<FinAccount> accounts, List<FinTxn> txns,
+    DateTime from, DateTime to) {
+  final income = <FinAccount, int>{};
+  final expenses = <FinAccount, int>{};
+  for (final a in accounts.where((a) => a.enabled)) {
+    if (a.type != AccountType.income && a.type != AccountType.expense) {
+      continue;
+    }
+    var movement = 0;
+    for (final t in txns) {
+      if (t.voided || t.date.isBefore(from) || t.date.isAfter(to)) {
+        continue;
+      }
+      if (t.debitAccountId == a.id) movement += t.amountPkr;
+      if (t.creditAccountId == a.id) movement -= t.amountPkr;
+    }
+    if (movement == 0) continue;
+    if (a.type == AccountType.income) {
+      income[a] = -movement; // income lives on the credit side
+    } else {
+      expenses[a] = movement;
+    }
+  }
+  return PnlResult(income, expenses);
+}
+
+/// Cash book: every voucher touching cash/bank accounts in a period,
+/// with the signed cash effect.
+List<({FinTxn txn, FinAccount account, int signed})> cashBook(
+    List<FinAccount> accounts,
+    List<FinTxn> txns,
+    DateTime from,
+    DateTime to) {
+  final cashAccounts = {
+    for (final a in accounts.where((a) => a.isCash && a.enabled)) a.id: a
+  };
+  final rows = <({FinTxn txn, FinAccount account, int signed})>[];
+  for (final t in txns) {
+    if (t.voided || t.date.isBefore(from) || t.date.isAfter(to)) continue;
+    final dr = cashAccounts[t.debitAccountId];
+    final cr = cashAccounts[t.creditAccountId];
+    if (dr != null) rows.add((txn: t, account: dr, signed: t.amountPkr));
+    if (cr != null) rows.add((txn: t, account: cr, signed: -t.amountPkr));
+  }
+  rows.sort((a, b) => a.txn.date.compareTo(b.txn.date));
+  return rows;
+}
+
+// ---------------------------------------------------------------------------
+// Default chart of accounts (travel agency)
+// ---------------------------------------------------------------------------
+
+/// Control accounts referenced by the smart vouchers — fixed ids so the
+/// voucher forms always find them.
+const kAccountsReceivableId = 'ar';
+const kAccountsPayableId = 'ap';
+const kCashId = 'cash';
+const kBankId = 'bank';
+
+const kDefaultAccounts = <String, FinAccount>{
+  kCashId: FinAccount(
+      name: 'Cash in Hand',
+      type: AccountType.asset,
+      group: 'Cash & Bank',
+      isCash: true,
+      order: 1),
+  kBankId: FinAccount(
+      name: 'Bank Account',
+      type: AccountType.asset,
+      group: 'Cash & Bank',
+      isCash: true,
+      order: 2),
+  kAccountsReceivableId: FinAccount(
+      name: 'Accounts Receivable (Customers)',
+      type: AccountType.asset,
+      group: 'Receivables',
+      order: 3),
+  'vendor_advances': FinAccount(
+      name: 'Advances to Vendors',
+      type: AccountType.asset,
+      group: 'Receivables',
+      order: 4),
+  kAccountsPayableId: FinAccount(
+      name: 'Accounts Payable (Vendors)',
+      type: AccountType.liability,
+      group: 'Payables',
+      order: 1),
+  'customer_advances': FinAccount(
+      name: 'Customer Advances (unearned)',
+      type: AccountType.liability,
+      group: 'Payables',
+      order: 2),
+  'taxes_payable': FinAccount(
+      name: 'Taxes Payable',
+      type: AccountType.liability,
+      group: 'Payables',
+      order: 3),
+  'owner_capital': FinAccount(
+      name: 'Owner Capital',
+      type: AccountType.equity,
+      group: 'Equity',
+      order: 1),
+  'owner_drawings': FinAccount(
+      name: 'Owner Drawings',
+      type: AccountType.equity,
+      group: 'Equity',
+      order: 2),
+  'sales_umrah': FinAccount(
+      name: 'Sales — Umrah',
+      type: AccountType.income,
+      group: 'Sales',
+      order: 1),
+  'sales_tours': FinAccount(
+      name: 'Sales — Tours',
+      type: AccountType.income,
+      group: 'Sales',
+      order: 2),
+  'sales_visas': FinAccount(
+      name: 'Sales — Visas',
+      type: AccountType.income,
+      group: 'Sales',
+      order: 3),
+  'sales_ticketing': FinAccount(
+      name: 'Sales — Ticketing',
+      type: AccountType.income,
+      group: 'Sales',
+      order: 4),
+  'sales_hotels': FinAccount(
+      name: 'Sales — Hotels',
+      type: AccountType.income,
+      group: 'Sales',
+      order: 5),
+  'sales_transport': FinAccount(
+      name: 'Sales — Transport',
+      type: AccountType.income,
+      group: 'Sales',
+      order: 6),
+  'commission_income': FinAccount(
+      name: 'Commission Income',
+      type: AccountType.income,
+      group: 'Other Income',
+      order: 7),
+  'other_income': FinAccount(
+      name: 'Other Income',
+      type: AccountType.income,
+      group: 'Other Income',
+      order: 8),
+  'cos_umrah': FinAccount(
+      name: 'Cost of Sales — Umrah',
+      type: AccountType.expense,
+      group: 'Cost of Sales',
+      order: 1),
+  'cos_tours': FinAccount(
+      name: 'Cost of Sales — Tours',
+      type: AccountType.expense,
+      group: 'Cost of Sales',
+      order: 2),
+  'cos_visas': FinAccount(
+      name: 'Cost of Sales — Visas',
+      type: AccountType.expense,
+      group: 'Cost of Sales',
+      order: 3),
+  'cos_ticketing': FinAccount(
+      name: 'Cost of Sales — Ticketing',
+      type: AccountType.expense,
+      group: 'Cost of Sales',
+      order: 4),
+  'cos_hotels': FinAccount(
+      name: 'Cost of Sales — Hotels',
+      type: AccountType.expense,
+      group: 'Cost of Sales',
+      order: 5),
+  'cos_transport': FinAccount(
+      name: 'Cost of Sales — Transport',
+      type: AccountType.expense,
+      group: 'Cost of Sales',
+      order: 6),
+  'salaries': FinAccount(
+      name: 'Salaries & Staff',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 7),
+  'rent': FinAccount(
+      name: 'Office Rent',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 8),
+  'utilities': FinAccount(
+      name: 'Utilities',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 9),
+  'marketing': FinAccount(
+      name: 'Marketing & Ads',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 10),
+  'communication': FinAccount(
+      name: 'Communication & Internet',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 11),
+  'bank_charges': FinAccount(
+      name: 'Bank Charges',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 12),
+  'misc_expense': FinAccount(
+      name: 'Miscellaneous Expense',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 13),
+};
+
+/// Seeds the default travel-agency chart of accounts (only fills gaps —
+/// never overwrites accounts the team already edited).
+Future<void> seedDefaultAccounts() async {
+  final db = FirebaseFirestore.instance;
+  final existing = await db.collection('finAccounts').get();
+  final have = {for (final d in existing.docs) d.id};
+  final batch = db.batch();
+  var added = 0;
+  kDefaultAccounts.forEach((id, account) {
+    if (have.contains(id)) return;
+    batch.set(db.collection('finAccounts').doc(id), account.toMap());
+    added++;
+  });
+  if (added > 0) await batch.commit();
+}
+
+/// Default sales/COS account ids per department for smart vouchers.
+String salesAccountFor(String dept) => switch (dept) {
+      'umrah' => 'sales_umrah',
+      'tours' => 'sales_tours',
+      'visas' => 'sales_visas',
+      'ticketing' => 'sales_ticketing',
+      'hotels' => 'sales_hotels',
+      'transport' => 'sales_transport',
+      _ => 'other_income',
+    };
+
+String cosAccountFor(String dept) => switch (dept) {
+      'umrah' => 'cos_umrah',
+      'tours' => 'cos_tours',
+      'visas' => 'cos_visas',
+      'ticketing' => 'cos_ticketing',
+      'hotels' => 'cos_hotels',
+      'transport' => 'cos_transport',
+      _ => 'misc_expense',
+    };

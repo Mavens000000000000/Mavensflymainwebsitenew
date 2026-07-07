@@ -21,7 +21,7 @@ Future<void> exportPdf(String title, List<String> headers,
     List<List<String>> rows) async {
   final doc = pw.Document();
   const navy = PdfColor.fromInt(0xFF102748);
-  const gold = PdfColor.fromInt(0xFFC09A3E);
+  const gold = PdfColor.fromInt(0xFF1E78C8); // brand accent (ice blue)
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4.landscape,

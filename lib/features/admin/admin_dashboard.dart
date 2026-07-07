@@ -9,6 +9,7 @@ import '../../core/widgets/brand_logo.dart';
 import '../../data/models/cms_models.dart';
 import 'admin_content_cms.dart';
 import 'admin_dashboard_home.dart';
+import 'admin_finance.dart';
 import 'admin_invoices.dart';
 import 'admin_leads.dart';
 import 'admin_packages.dart';
@@ -37,6 +38,8 @@ bool _serviceDepts(Department d) =>
     d == Department.hotels ||
     d == Department.ticketing ||
     d == Department.transport;
+bool _accountsOnly(Department d) =>
+    d == Department.superAdmin || d == Department.accounts;
 
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
@@ -45,6 +48,8 @@ final _sections = <_Section>[
       () => const AdminLeadsSection(), _any),
   _Section(Icons.receipt_long_outlined, 'Invoices',
       () => const AdminInvoicesSection(), _any),
+  _Section(Icons.account_balance_outlined, 'Accounting',
+      () => const AdminFinanceSection(), _accountsOnly),
   _Section(Icons.card_travel, 'Packages',
       () => const AdminPackagesSection(), _contentDepts),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',

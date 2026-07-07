@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -552,16 +554,17 @@ class PartnersStrip extends ConsumerWidget {
     final lang = ref.watch(langProvider);
     final cms = (ref.watch(airlinesProvider).value ?? const <Airline>[])
         .where((a) => a.enabled && a.name.trim().isNotEmpty)
-        .map((a) => a.name.toUpperCase())
         .toList(growable: false);
-    final names = cms.isNotEmpty ? cms : _builtin;
+    final airlines = cms.isNotEmpty
+        ? cms
+        : [for (final n in _builtin) Airline(name: n)];
     return ContentContainer(
       child: Column(
         children: [
           Text(L.t(lang, 'home.partners').toUpperCase(),
               style: AppType.eyebrow(color: AppColors.textTertiary)),
           const SizedBox(height: AppSpace.xl),
-          _FloatingAirlineCards(names: names),
+          _FloatingAirlineCards(airlines: airlines),
         ],
       ),
     );
@@ -570,9 +573,9 @@ class PartnersStrip extends ConsumerWidget {
 
 /// Wrap of glass airline cards drifting on a gentle staggered sine wave.
 class _FloatingAirlineCards extends StatefulWidget {
-  const _FloatingAirlineCards({required this.names});
+  const _FloatingAirlineCards({required this.airlines});
 
-  final List<String> names;
+  final List<Airline> airlines;
 
   @override
   State<_FloatingAirlineCards> createState() => _FloatingAirlineCardsState();
@@ -602,10 +605,10 @@ class _FloatingAirlineCardsState extends State<_FloatingAirlineCards>
             runSpacing: AppSpace.md + 2,
             alignment: WrapAlignment.center,
             children: [
-              for (var i = 0; i < widget.names.length; i++)
+              for (var i = 0; i < widget.airlines.length; i++)
                 Transform.translate(
                   offset: Offset(0, math.sin(t + i * .8) * 5),
-                  child: _AirlineCard(name: widget.names[i]),
+                  child: _AirlineCard(airline: widget.airlines[i]),
                 ),
             ],
           );
@@ -616,12 +619,39 @@ class _FloatingAirlineCardsState extends State<_FloatingAirlineCards>
 }
 
 class _AirlineCard extends StatelessWidget {
-  const _AirlineCard({required this.name});
+  const _AirlineCard({required this.airline});
 
-  final String name;
+  final Airline airline;
+
+  /// "QATAR AIRWAYS" → "QA"; "PIA" → "PI".
+  String get _monogram {
+    final words = airline.name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return '✈';
+    if (words.length == 1) {
+      return words.first
+          .substring(0, math.min(2, words.first.length))
+          .toUpperCase();
+    }
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+
+  Uint8List? get _logoBytes {
+    final data = airline.logoData;
+    if (data == null || !data.contains(',')) return null;
+    try {
+      return base64Decode(data.split(',').last);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final logo = _logoBytes;
     return HoverLift(
       child: Container(
         padding: const EdgeInsets.symmetric(
@@ -648,18 +678,35 @@ class _AirlineCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: AppColors.goldGradient,
+            if (logo != null)
+              // Real airline logo, admin-uploaded.
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(logo,
+                    width: 36,
+                    height: 36,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true),
+              )
+            else
+              // Premium monogram roundel until a logo is uploaded.
+              Container(
+                width: 36,
+                height: 36,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppColors.inkGradient,
+                ),
+                child: Center(
+                  child: Text(_monogram,
+                      style: AppType.h3(color: Colors.white).copyWith(
+                          fontSize: 13,
+                          letterSpacing: 1,
+                          fontWeight: FontWeight.w800)),
+                ),
               ),
-              child: const Icon(Icons.flight_takeoff,
-                  size: 16, color: Colors.white),
-            ),
             const SizedBox(width: AppSpace.sm + 2),
-            Text(name,
+            Text(airline.name.toUpperCase(),
                 style: AppType.h3(color: AppColors.ink800).copyWith(
                     fontSize: 14.5,
                     letterSpacing: 1.8,

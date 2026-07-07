@@ -14,6 +14,7 @@ import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart' show PriceText, formatPkr;
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
+import '../../core/widgets/smart_image.dart';
 import '../../data/cms_providers.dart';
 import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
@@ -49,14 +50,12 @@ class _UploadedDoc {
 
 class _BookingScreenState extends ConsumerState<BookingScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
-  final _notes = TextEditingController();
+  final _travelersCtrl = TextEditingController(text: '2');
   final _txnRef = TextEditingController();
 
   int _step = 0;
-  int _travelers = 2;
   DateTimeRange? _dates;
   final Map<String, _UploadedDoc> _docs = {};
   PaymentMethod _method = PaymentMethod.bankTransfer;
@@ -66,12 +65,17 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   String? _confirmedId;
   int _confirmedTotal = 0;
 
+  /// Manual traveler count — any group size, entered by the customer.
+  int get _travelers {
+    final n = int.tryParse(_travelersCtrl.text.trim()) ?? 0;
+    return n < 1 ? 1 : n;
+  }
+
   @override
   void dispose() {
-    _name.dispose();
     _phone.dispose();
     _email.dispose();
-    _notes.dispose();
+    _travelersCtrl.dispose();
     _txnRef.dispose();
     super.dispose();
   }
@@ -169,7 +173,6 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         if (!(_formKey.currentState?.validate() ?? false)) {
           return 'Please complete your details.';
         }
-        if (_dates == null) return 'Please select your travel dates.';
         return null;
       case 1:
         final missing =
@@ -208,11 +211,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       packageId: package.id,
       packageTitle: package.title,
       dept: package.category == PackageCategory.umrah ? 'umrah' : 'tours',
-      customerName: _name.text.trim(),
+      // No name field per owner: the WhatsApp number identifies the lead.
+      customerName: _phone.text.trim(),
       phone: _phone.text.trim(),
       email: _email.text.trim().isEmpty ? null : _email.text.trim(),
       travelers: _travelers,
-      notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
       status: BookingStatus.paymentReview,
       paymentMethod: _method,
       receiptUrl: receiptData,
@@ -244,8 +247,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       await openWhatsApp(
         message: 'Assalam o Alaikum! I want to book "${package.title}" '
             '(${package.durationLabel}, from ${formatPkr(package.pricePkr)}). '
-            'Name: ${booking.customerName}, phone: ${booking.phone}, '
-            'travelers: $_travelers.',
+            'WhatsApp: ${booking.phone}, travelers: $_travelers.',
       );
     } catch (e) {
       if (mounted) {
@@ -347,7 +349,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                         child: KeyedSubtree(
                           key: ValueKey(_step),
                           child: switch (_step) {
-                            0 => _buildTripStep(),
+                            0 => _buildTripStep(package),
                             1 => _buildDocsStep(requirements),
                             _ => _buildPaymentStep(cardEnabled),
                           },
@@ -411,67 +413,57 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     );
   }
 
-  // ---- step 1: trip details ---------------------------------------------
+  // ---- step 1: package details & travelers -------------------------------
 
-  Widget _buildTripStep() {
+  Widget _buildTripStep(TravelPackage package) {
+    final isUmrah = package.category == PackageCategory.umrah;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Trip details', style: AppType.h2()),
+        // Full package details, presented gently — no forms mixed in.
+        _PackageDetailsCard(package: package),
+        const SizedBox(height: AppSpace.xl),
+        Text('Your booking', style: AppType.h2()),
         const SizedBox(height: AppSpace.lg),
         TextFormField(
-          controller: _name,
-          decoration:
-              const InputDecoration(hintText: 'Full name (as on passport) *'),
-          validator: (v) => (v == null || v.trim().length < 3)
-              ? 'Please enter your name'
-              : null,
+          controller: _travelersCtrl,
+          keyboardType: TextInputType.number,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+              hintText: 'Number of travelers *',
+              prefixIcon: Icon(Icons.group_outlined, size: 20)),
+          validator: (v) {
+            final n = int.tryParse((v ?? '').trim());
+            return (n == null || n < 1)
+                ? 'Enter how many travelers (1 or more)'
+                : null;
+          },
         ),
-        const SizedBox(height: AppSpace.md),
-        Row(children: [
-          Expanded(
-            child: TextFormField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration:
-                  const InputDecoration(hintText: 'WhatsApp number *'),
-              validator: (v) => (v == null || v.trim().length < 10)
-                  ? 'Valid number required'
-                  : null,
-            ),
-          ),
-          const SizedBox(width: AppSpace.md),
-          SizedBox(
-            width: 150,
-            child: DropdownButtonFormField<int>(
-              initialValue: _travelers,
-              decoration: const InputDecoration(),
-              items: [
-                for (var i = 1; i <= 20; i++)
-                  DropdownMenuItem(
-                      value: i,
-                      child: Text('$i traveler${i > 1 ? 's' : ''}')),
-              ],
-              onChanged: (v) => setState(() => _travelers = v ?? 1),
-            ),
-          ),
-        ]),
         const SizedBox(height: AppSpace.md),
         TextFormField(
           controller: _email,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(hintText: 'Email (optional)'),
+          decoration: const InputDecoration(
+              hintText: 'Email',
+              prefixIcon: Icon(Icons.mail_outline, size: 20)),
         ),
-        const SizedBox(height: AppSpace.md),
-        _DateRangeField(dates: _dates, onTap: _pickDates),
         const SizedBox(height: AppSpace.md),
         TextFormField(
-          controller: _notes,
-          maxLines: 3,
+          controller: _phone,
+          keyboardType: TextInputType.phone,
           decoration: const InputDecoration(
-              hintText: 'Anything we should know? (room preferences, '
-                  'elderly travelers, wheelchair…)'),
+              hintText: 'WhatsApp number *',
+              prefixIcon: Icon(Icons.chat_outlined, size: 20)),
+          validator: (v) => (v == null || v.trim().length < 10)
+              ? 'Valid WhatsApp number required'
+              : null,
         ),
+        // Umrah packages have fixed durations — dates are confirmed with
+        // our team. Tours may pick preferred dates (optional).
+        if (!isUmrah) ...[
+          const SizedBox(height: AppSpace.md),
+          _DateRangeField(dates: _dates, onTap: _pickDates),
+        ],
       ],
     );
   }
@@ -574,7 +566,7 @@ class _StepIndicator extends StatelessWidget {
 
   final int current;
 
-  static const _labels = ['Trip details', 'Documents', 'Payment'];
+  static const _labels = ['Package & Travelers', 'Documents', 'Payment'];
 
   @override
   Widget build(BuildContext context) {
@@ -635,6 +627,146 @@ class _StepIndicator extends StatelessWidget {
   }
 }
 
+/// Full package details, shown gently at the top of the booking flow:
+/// photo banner, duration, hotels/destination and inclusions — everything
+/// the customer is booking, with no form fields mixed in.
+class _PackageDetailsCard extends StatelessWidget {
+  const _PackageDetailsCard({required this.package});
+
+  final TravelPackage package;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUmrah = package.category == PackageCategory.umrah;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.line),
+        boxShadow: AppShadows.rest,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (package.imageUrl != null)
+            SizedBox(
+              height: 190,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  SmartImage(url: package.imageUrl!),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0xCC05101F)],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: AppSpace.lg,
+                    right: AppSpace.lg,
+                    bottom: AppSpace.md,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(package.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.h2(color: Colors.white)
+                                .copyWith(fontSize: 22)),
+                        const SizedBox(height: 2),
+                        Text(package.subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.bodySmall(
+                                color: const Color(0xFFD7E6F5))),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSpace.lg,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    _fact(Icons.nights_stay_outlined, package.durationLabel),
+                    if (isUmrah && package.makkahHotel != null)
+                      _fact(Icons.location_city_outlined,
+                          'Makkah: ${package.makkahHotel}'),
+                    if (isUmrah && package.madinahHotel != null)
+                      _fact(Icons.mosque_outlined,
+                          'Madinah: ${package.madinahHotel}'),
+                    if (!isUmrah && package.destination != null)
+                      _fact(Icons.place_outlined, package.destination!),
+                  ],
+                ),
+                if (package.inclusions.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Text('INCLUDED IN THIS PACKAGE',
+                      style: AppType.eyebrow(color: AppColors.gold600)
+                          .copyWith(fontSize: 10.5)),
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.sm,
+                    children: [
+                      for (final inc in package.inclusions)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.gold100.withValues(alpha: .5),
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
+                            border: Border.all(
+                                color: AppColors.gold200),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.check,
+                                  size: 13, color: AppColors.gold700),
+                              const SizedBox(width: 5),
+                              Text(inc,
+                                  style: AppType.bodySmall(
+                                          color: AppColors.textPrimary)
+                                      .copyWith(fontSize: 12.5)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fact(IconData icon, String text) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: AppColors.gold600),
+          const SizedBox(width: 6),
+          Text(text,
+              style: AppType.bodySmall(color: AppColors.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ],
+      );
+}
+
 class _DateRangeField extends StatelessWidget {
   const _DateRangeField({required this.dates, required this.onTap});
 
@@ -673,7 +805,7 @@ class _DateRangeField extends StatelessWidget {
             Expanded(
               child: Text(
                 dates == null
-                    ? 'Select travel dates (check-in → check-out) *'
+                    ? 'Preferred travel dates (optional)'
                     : '${_fmt(dates!.start)}  →  ${_fmt(dates!.end)}   ·   '
                         '$nights night${nights == 1 ? '' : 's'}',
                 style: dates == null

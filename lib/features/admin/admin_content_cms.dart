@@ -547,29 +547,120 @@ class _AirlinesTab extends ConsumerWidget {
     return _CrudList<Airline>(
       collection: 'airlines',
       itemsOf: (r) => r.watch(airlinesProvider),
-      labelOf: (a) => a.name,
-      detailOf: (a) => 'Shown as a floating card on the homepage',
+      labelOf: (a) => '${a.name}${a.logoData != null ? '  🖼' : ''}',
+      detailOf: (a) => a.logoData != null
+          ? 'Logo uploaded — shown on the homepage card'
+          : 'No logo yet — a monogram badge is shown instead',
       enabledOf: (a) => a.enabled,
       idOf: (a) => a.id,
-      onEdit: (context, ref, existing) {
-        final name = TextEditingController(text: existing?.name);
-        _formDialog(context,
-            title: existing == null ? 'New Airline' : 'Edit Airline',
-            fields: [
-              ('Airline name (e.g. QATAR AIRWAYS)', name, 1),
-            ], onSave: () async {
-          await ref.read(adminRepoProvider).saveDoc(
-              'airlines',
-              existing?.id,
-              Airline(
-                name: name.text.trim(),
-                order: existing?.order ??
-                    DateTime.now().millisecondsSinceEpoch ~/ 1000,
-                enabled: existing?.enabled ?? true,
-              ).toMap(),
-              logAs: 'Airline "${name.text.trim()}"');
-        });
-      },
+      onEdit: _showAirlineDialog,
+    );
+  }
+
+  void _showAirlineDialog(
+      BuildContext context, WidgetRef ref, Airline? existing) {
+    final name = TextEditingController(text: existing?.name);
+    String? logoData = existing?.logoData;
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'New Airline' : 'Edit Airline'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(
+                      labelText: 'Airline name (e.g. QATAR AIRWAYS)'),
+                ),
+                const SizedBox(height: AppSpace.md),
+                Row(
+                  children: [
+                    if (logoData != null && logoData!.contains(','))
+                      Padding(
+                        padding: const EdgeInsets.only(right: AppSpace.sm),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(
+                              base64Decode(logoData!.split(',').last),
+                              width: 42,
+                              height: 42,
+                              fit: BoxFit.contain),
+                        ),
+                      ),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          const typeGroup = XTypeGroup(
+                              label: 'Images',
+                              extensions: ['png', 'jpg', 'jpeg', 'webp']);
+                          final file = await openFile(
+                              acceptedTypeGroups: [typeGroup]);
+                          if (file == null) return;
+                          final bytes = await file.readAsBytes();
+                          if (bytes.length > 600 * 1024) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text(
+                                          'Logo too large (max 600 KB). '
+                                          'PNG with transparency looks '
+                                          'best.')));
+                            }
+                            return;
+                          }
+                          final mime =
+                              file.name.toLowerCase().endsWith('.png')
+                                  ? 'image/png'
+                                  : 'image/jpeg';
+                          setDialogState(() => logoData =
+                              'data:$mime;base64,${base64Encode(bytes)}');
+                        },
+                        icon: const Icon(Icons.upload_outlined, size: 18),
+                        label: Text(logoData == null
+                            ? 'Upload logo (PNG best)'
+                            : 'Replace logo'),
+                      ),
+                    ),
+                    if (logoData != null)
+                      IconButton(
+                        tooltip: 'Remove logo',
+                        onPressed: () =>
+                            setDialogState(() => logoData = null),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                await ref.read(adminRepoProvider).saveDoc(
+                    'airlines',
+                    existing?.id,
+                    Airline(
+                      name: name.text.trim(),
+                      order: existing?.order ??
+                          DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                      enabled: existing?.enabled ?? true,
+                      logoData: logoData,
+                    ).toMap(),
+                    logAs: 'Airline "${name.text.trim()}"');
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

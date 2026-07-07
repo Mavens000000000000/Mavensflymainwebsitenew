@@ -233,21 +233,30 @@ class Airline {
       {this.id = '',
       required this.name,
       this.order = 0,
-      this.enabled = true});
+      this.enabled = true,
+      this.logoData});
 
   final String id;
   final String name;
   final int order;
   final bool enabled;
 
-  Map<String, dynamic> toMap() =>
-      {'name': name, 'order': order, 'enabled': enabled};
+  /// Airline logo uploaded by the admin (base64 data URI, ≤600 KB).
+  final String? logoData;
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'order': order,
+        'enabled': enabled,
+        'logoData': logoData,
+      };
 
   factory Airline.fromMap(String id, Map<String, dynamic> m) => Airline(
         id: id,
         name: m['name'] as String? ?? '',
         order: (m['order'] as num?)?.toInt() ?? 0,
         enabled: m['enabled'] as bool? ?? true,
+        logoData: m['logoData'] as String?,
       );
 }
 
