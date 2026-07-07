@@ -3,10 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/csv_import.dart';
+import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/models/travel_package.dart';
 import '../../data/repositories.dart' show seedSamplePackages;
 import 'admin_providers.dart';
+
+const _csvHeaders = [
+  'title', 'subtitle', 'category', 'pricePkr', 'nights',
+  'inclusions', 'makkahHotel', 'madinahHotel', 'destination',
+  'imageUrl' //
+];
 
 class AdminPackagesSection extends ConsumerWidget {
   const AdminPackagesSection({super.key});
@@ -23,6 +31,23 @@ class AdminPackagesSection extends ConsumerWidget {
             children: [
               Text('Packages & Tours', style: AppType.h2()),
               const Spacer(),
+              IconButton(
+                tooltip: 'Import from Excel/CSV',
+                onPressed: () => _import(context, ref),
+                icon: const Icon(Icons.upload_file_outlined, size: 20),
+              ),
+              IconButton(
+                tooltip: 'Export CSV (Excel)',
+                onPressed: () => _export(ref, csv: true),
+                icon: const Icon(Icons.grid_on_outlined, size: 20),
+              ),
+              IconButton(
+                tooltip: 'Export / print PDF',
+                onPressed: () => _export(ref, csv: false),
+                icon:
+                    const Icon(Icons.picture_as_pdf_outlined, size: 20),
+              ),
+              const SizedBox(width: AppSpace.sm),
               FilledButton.icon(
                 onPressed: () => _edit(context, ref, null),
                 icon: const Icon(Icons.add),
@@ -129,6 +154,106 @@ class AdminPackagesSection extends ConsumerWidget {
       context: context,
       builder: (_) => _PackageEditor(existing: existing),
     );
+  }
+
+  Future<void> _export(WidgetRef ref, {required bool csv}) async {
+    final items = ref.read(adminPackagesProvider).value ?? const [];
+    final rows = [
+      for (final p in items)
+        [
+          p.title, p.subtitle, p.category.name, '${p.pricePkr}',
+          '${p.nights}', p.inclusions.join('; '), p.makkahHotel ?? '',
+          p.madinahHotel ?? '', p.destination ?? '', p.imageUrl ?? '' //
+        ]
+    ];
+    if (csv) {
+      await exportCsv('mavensfly-packages.csv', _csvHeaders, rows);
+    } else {
+      await exportPdf('Packages & Tours', _csvHeaders, rows);
+    }
+  }
+
+  /// Import packages from a CSV exported here or written in Excel with
+  /// the same column names (first row = headers, any order).
+  Future<void> _import(BuildContext context, WidgetRef ref) async {
+    final rows = await pickCsvRows();
+    if (rows == null || rows.length < 2) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('CSV needs a header row plus data rows. '
+                'Tip: use "Export CSV" as the template.')));
+      }
+      return;
+    }
+    final header = [for (final h in rows.first) h.trim()];
+    String cell(List<String> row, String name) {
+      final i = header.indexOf(name);
+      return i < 0 || i >= row.length ? '' : row[i].trim();
+    }
+
+    final packages = <TravelPackage>[];
+    for (final row in rows.skip(1)) {
+      final title = cell(row, 'title');
+      if (title.isEmpty) continue;
+      packages.add(TravelPackage(
+        id: '',
+        title: title,
+        subtitle: cell(row, 'subtitle'),
+        category: cell(row, 'category') == 'tour'
+            ? PackageCategory.tour
+            : PackageCategory.umrah,
+        pricePkr: int.tryParse(
+                cell(row, 'pricePkr').replaceAll(',', '')) ??
+            0,
+        nights: int.tryParse(cell(row, 'nights')) ?? 0,
+        inclusions: cell(row, 'inclusions')
+            .split(';')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList(),
+        makkahHotel: cell(row, 'makkahHotel').isEmpty
+            ? null
+            : cell(row, 'makkahHotel'),
+        madinahHotel: cell(row, 'madinahHotel').isEmpty
+            ? null
+            : cell(row, 'madinahHotel'),
+        destination: cell(row, 'destination').isEmpty
+            ? null
+            : cell(row, 'destination'),
+        imageUrl:
+            cell(row, 'imageUrl').isEmpty ? null : cell(row, 'imageUrl'),
+      ));
+    }
+    if (packages.isEmpty || !context.mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import packages?'),
+        content: Text(
+            '${packages.length} package${packages.length == 1 ? '' : 's'} '
+            'found in the file:\n\n'
+            '${packages.take(5).map((p) => '• ${p.title}').join('\n')}'
+            '${packages.length > 5 ? '\n…' : ''}'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text('Import ${packages.length}')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final repo = ref.read(adminRepoProvider);
+    for (final p in packages) {
+      await repo.savePackage(p);
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content:
+              Text('${packages.length} packages imported — live now.')));
+    }
   }
 }
 

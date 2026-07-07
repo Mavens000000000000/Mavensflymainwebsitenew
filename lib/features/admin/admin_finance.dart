@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
@@ -861,6 +862,23 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                   setState(() => _type = s.first),
             ),
             const Spacer(),
+            IconButton(
+              tooltip: 'Import from Excel/CSV '
+                  '(columns: name, phone, note, openingPkr)',
+              onPressed: () => _importParties(context),
+              icon: const Icon(Icons.upload_file_outlined, size: 20),
+            ),
+            IconButton(
+              tooltip: 'Export CSV (Excel)',
+              onPressed: () => _exportParties(csv: true),
+              icon: const Icon(Icons.grid_on_outlined, size: 20),
+            ),
+            IconButton(
+              tooltip: 'Export / print PDF',
+              onPressed: () => _exportParties(csv: false),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
+            ),
+            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: () => showPartyDialog(context, ref, null,
                   forceType: _type),
@@ -959,6 +977,90 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
         ],
       ),
     );
+  }
+}
+
+extension on _PartiesTabState {
+  Future<void> _exportParties({required bool csv}) async {
+    final parties = ref.read(partiesProvider).value ?? const [];
+    final txns = ref.read(finTxnsProvider).value ?? const [];
+    final shown =
+        parties.where((p) => p.type == _type && p.enabled).toList();
+    const headers = ['name', 'phone', 'note', 'openingPkr', 'balance'];
+    final rows = [
+      for (final p in shown)
+        [
+          p.name, p.phone, p.note, '${p.openingPkr}',
+          '${partyBalance(p, txns)}' //
+        ]
+    ];
+    final label = _type == 'customer' ? 'Customers' : 'Vendors';
+    if (csv) {
+      await exportCsv(
+          'mavensfly-${label.toLowerCase()}.csv', headers, rows);
+    } else {
+      await exportPdf(label, headers, rows);
+    }
+  }
+
+  Future<void> _importParties(BuildContext context) async {
+    final rows = await pickCsvRows();
+    if (rows == null || rows.length < 2) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('CSV needs a header row (name, phone, note, '
+                'openingPkr) plus data rows.')));
+      }
+      return;
+    }
+    final header = [for (final h in rows.first) h.trim()];
+    String cell(List<String> row, String name) {
+      final i = header.indexOf(name);
+      return i < 0 || i >= row.length ? '' : row[i].trim();
+    }
+
+    final parties = <Party>[
+      for (final row in rows.skip(1))
+        if (cell(row, 'name').isNotEmpty)
+          Party(
+            name: cell(row, 'name'),
+            type: _type,
+            phone: cell(row, 'phone'),
+            note: cell(row, 'note'),
+            openingPkr: int.tryParse(
+                    cell(row, 'openingPkr').replaceAll(',', '')) ??
+                0,
+          ),
+    ];
+    if (parties.isEmpty || !context.mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+            'Import ${_type == 'customer' ? 'customers' : 'vendors'}?'),
+        content: Text('${parties.length} found:\n\n'
+            '${parties.take(5).map((p) => '• ${p.name}').join('\n')}'
+            '${parties.length > 5 ? '\n…' : ''}'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text('Import ${parties.length}')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final repo = ref.read(adminRepoProvider);
+    for (final p in parties) {
+      await repo.saveDoc('parties', null, p.toMap(),
+          logAs: '${p.type} "${p.name}" imported');
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${parties.length} imported.')));
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/models/cms_models.dart';
@@ -33,6 +34,25 @@ class _AdminInvoicesSectionState
     extends ConsumerState<AdminInvoicesSection> {
   String _kind = 'all'; // all | invoice | receipt
   String _status = 'all'; // all | unpaid | paid
+
+  Future<void> _exportList(List<InvoiceDoc> list, {required bool csv}) {
+    const headers = [
+      'Number', 'Kind', 'Customer', 'Phone', 'Dept', 'Total PKR',
+      'Status', 'Created', 'Paid' //
+    ];
+    final rows = [
+      for (final d in list)
+        [
+          d.number, d.kind, d.customerName, d.phone, d.dept,
+          '${d.totalPkr}', d.status,
+          d.createdAt == null ? '' : _fmt.format(d.createdAt!),
+          d.paidAt == null ? '' : _fmt.format(d.paidAt!),
+        ]
+    ];
+    return csv
+        ? exportCsv('mavensfly-invoices.csv', headers, rows)
+        : exportPdf('Invoices & Receipts', headers, rows);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +95,18 @@ class _AdminInvoicesSectionState
                     label: Text(
                         'Outstanding: ${formatPkr(unpaidTotal)}')),
                 const Spacer(),
+                IconButton(
+                  tooltip: 'Export CSV (Excel)',
+                  onPressed: () => _exportList(docs, csv: true),
+                  icon: const Icon(Icons.grid_on_outlined, size: 20),
+                ),
+                IconButton(
+                  tooltip: 'Export / print PDF',
+                  onPressed: () => _exportList(docs, csv: false),
+                  icon: const Icon(Icons.picture_as_pdf_outlined,
+                      size: 20),
+                ),
+                const SizedBox(width: AppSpace.sm),
                 FilledButton.icon(
                   onPressed: () => showInvoiceEditor(context, ref),
                   icon: const Icon(Icons.add),

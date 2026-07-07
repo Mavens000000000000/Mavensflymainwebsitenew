@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/export/package_pdf.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/package_card.dart' show PriceText, formatPkr;
 import '../../core/widgets/page_header.dart';
@@ -221,6 +222,12 @@ class _BookingCard extends ConsumerWidget {
               onPressed: () => context.go('/book/${package.id}'),
               icon: const Icon(Icons.event_available_outlined),
               label: Text(L.t(lang, 'common.bookOnline')),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => printPackagePdf(package),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Download PDF Brochure'),
             ),
             const SizedBox(height: 16),
             Text(

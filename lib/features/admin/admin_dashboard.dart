@@ -118,66 +118,259 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         .where((s) => s.allowed(me.department))
         .toList(growable: false);
     final index = _index.clamp(0, visible.length - 1);
+    final wide = MediaQuery.sizeOf(context).width >= 980;
+
+    final sideNav = _SideNav(
+      me: me,
+      sections: visible,
+      selected: index,
+      onSelect: (i) {
+        setState(() => _index = i);
+        if (!wide) Navigator.of(context).maybePop(); // close drawer
+      },
+    );
 
     return Scaffold(
       backgroundColor: AppColors.paper,
-      appBar: AppBar(
-        toolbarHeight: 64,
-        title: Row(children: [
-          const BrandLogo(height: 40),
-          const SizedBox(width: 12),
-          Text('ADMIN',
-              style: AppType.eyebrow(color: AppColors.gold600)),
-          const SizedBox(width: 12),
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.ink50,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
+      drawer: wide ? null : Drawer(width: 264, child: sideNav),
+      body: Row(
+        children: [
+          if (wide) SizedBox(width: 248, child: sideNav),
+          Expanded(
+            child: Column(
+              children: [
+                _TopBar(
+                    title: visible[index].label,
+                    email: me.email,
+                    showMenu: !wide),
+                const Divider(height: 1),
+                Expanded(child: visible[index].builder()),
+              ],
             ),
-            child: Text(me.department.label,
-                style: AppType.bodySmall(color: AppColors.ink700)
-                    .copyWith(fontSize: 11.5)),
           ),
-        ]),
-        actions: [
-          Center(
-              child: Text(me.email,
-                  style:
-                      AppType.bodySmall(color: AppColors.textTertiary))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Slim white header above the content area.
+class _TopBar extends StatelessWidget {
+  const _TopBar(
+      {required this.title, required this.email, required this.showMenu});
+
+  final String title;
+  final String email;
+  final bool showMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 58,
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+      child: Row(
+        children: [
+          if (showMenu)
+            IconButton(
+              onPressed: () => Scaffold.of(context).openDrawer(),
+              icon: const Icon(Icons.menu, color: AppColors.ink800),
+            ),
+          Text(title, style: AppType.h3().copyWith(fontSize: 17)),
+          const Spacer(),
+          if (MediaQuery.sizeOf(context).width > 640)
+            Text(email,
+                style: AppType.bodySmall(color: AppColors.textTertiary)),
           IconButton(
             tooltip: 'View website',
             onPressed: () => context.go('/'),
-            icon: const Icon(Icons.storefront_outlined),
+            icon: const Icon(Icons.storefront_outlined,
+                color: AppColors.ink800),
           ),
           IconButton(
             tooltip: 'Sign out',
             onPressed: () => FirebaseAuth.instance.signOut(),
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.logout, color: AppColors.ink800),
           ),
-          const SizedBox(width: 8),
         ],
       ),
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: index,
-            onDestinationSelected: (i) => setState(() => _index = i),
-            labelType: NavigationRailLabelType.all,
-            backgroundColor: Colors.white,
-            indicatorColor: AppColors.gold100,
-            selectedIconTheme:
-                const IconThemeData(color: AppColors.gold700),
-            destinations: [
-              for (final s in visible)
-                NavigationRailDestination(
-                    icon: Icon(s.icon), label: Text(s.label)),
-            ],
+    );
+  }
+}
+
+/// Premium dark sidebar: brand at top, gradient-pill selection, staff
+/// identity at the bottom. Used full-height on desktop, as a drawer on
+/// tablets/phones.
+class _SideNav extends StatelessWidget {
+  const _SideNav(
+      {required this.me,
+      required this.sections,
+      required this.selected,
+      required this.onSelect});
+
+  final StaffMember me;
+  final List<_Section> sections;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const BrandLogo(height: 42, onDark: true),
+                  const SizedBox(height: AppSpace.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .08),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(
+                          color: AppColors.gold400.withValues(alpha: .4)),
+                    ),
+                    child: Text(me.department.label.toUpperCase(),
+                        style: AppType.eyebrow(color: AppColors.gold300)
+                            .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+                height: 1,
+                margin:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                color: Colors.white.withValues(alpha: .08)),
+            const SizedBox(height: AppSpace.sm),
+            Expanded(
+              child: ListView(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                children: [
+                  for (var i = 0; i < sections.length; i++)
+                    _NavItem(
+                      icon: sections[i].icon,
+                      label: sections[i].label,
+                      selected: i == selected,
+                      onTap: () => onSelect(i),
+                    ),
+                ],
+              ),
+            ),
+            Container(
+                height: 1,
+                margin:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                color: Colors.white.withValues(alpha: .08)),
+            Padding(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 15,
+                    backgroundColor:
+                        Colors.white.withValues(alpha: .12),
+                    child: Text(
+                        me.email.isEmpty
+                            ? '•'
+                            : me.email[0].toUpperCase(),
+                        style: AppType.h3(color: Colors.white)
+                            .copyWith(fontSize: 13)),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Text(me.email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(
+                                color: const Color(0xFF9DB6D4))
+                            .copyWith(fontSize: 11)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatefulWidget {
+  const _NavItem(
+      {required this.icon,
+      required this.label,
+      required this.selected,
+      required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_NavItem> createState() => _NavItemState();
+}
+
+class _NavItemState extends State<_NavItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.selected;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: AppMotion.fast,
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md, vertical: 11),
+            decoration: BoxDecoration(
+              gradient: selected ? AppColors.goldGradient : null,
+              color: selected
+                  ? null
+                  : _hovered
+                      ? Colors.white.withValues(alpha: .06)
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              boxShadow: selected ? AppShadows.goldGlow : null,
+            ),
+            child: Row(
+              children: [
+                Icon(widget.icon,
+                    size: 18,
+                    color: selected
+                        ? Colors.white
+                        : const Color(0xFF9DB6D4)),
+                const SizedBox(width: AppSpace.sm + 2),
+                Expanded(
+                  child: Text(widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.button().copyWith(
+                          fontSize: 12.5,
+                          letterSpacing: .3,
+                          color: selected
+                              ? Colors.white
+                              : const Color(0xFFC9D9EC))),
+                ),
+              ],
+            ),
           ),
-          const VerticalDivider(width: 1),
-          Expanded(child: visible[index].builder()),
-        ],
+        ),
       ),
     );
   }

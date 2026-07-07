@@ -12,6 +12,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart' show PriceText, formatPkr;
+import '../../core/utils/export/package_pdf.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/smart_image.dart';
@@ -296,6 +297,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         bookingId: _confirmedId!,
         method: _method,
         total: _confirmedTotal,
+        travelers: _travelers,
+        dates: _dates,
       );
     }
 
@@ -471,25 +474,27 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   // ---- step 2: documents --------------------------------------------------
 
   Widget _buildDocsStep(List<DocRequirement> requirements) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Required documents', style: AppType.h2()),
-        const SizedBox(height: AppSpace.sm),
-        Text(
-          'Upload a clear photo or scan of each document below. Your '
-          'documents are shared only with our processing team.',
-          style: AppType.bodySmall(),
-        ),
-        const SizedBox(height: AppSpace.lg),
-        for (final req in requirements)
-          _DocTile(
-            requirement: req,
-            uploaded: _docs[req.id],
-            onPick: () => _pickDoc(req),
-            onClear: () => setState(() => _docs.remove(req.id)),
+    return _StepPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Required documents', style: AppType.h2()),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            'Upload a clear photo or scan of each document below. Your '
+            'documents are shared only with our processing team.',
+            style: AppType.bodySmall(),
           ),
-      ],
+          const SizedBox(height: AppSpace.lg),
+          for (final req in requirements)
+            _DocTile(
+              requirement: req,
+              uploaded: _docs[req.id],
+              onPick: () => _pickDoc(req),
+              onClear: () => setState(() => _docs.remove(req.id)),
+            ),
+        ],
+      ),
     );
   }
 
@@ -514,7 +519,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       (PaymentMethod.jazzcash, false, 'Pay from your JazzCash wallet. Coming soon.'),
       (PaymentMethod.easypaisa, false, 'Pay from your EasyPaisa wallet. Coming soon.'),
     ];
-    return Column(
+    return _StepPanel(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Payment', style: AppType.h2()),
@@ -555,11 +561,34 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           style: AppType.bodySmall(color: AppColors.textTertiary),
         ),
       ],
+      ),
     );
   }
 }
 
 // ---- widgets --------------------------------------------------------------
+
+/// White panel that frames each wizard step's content.
+class _StepPanel extends StatelessWidget {
+  const _StepPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.lg + 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.line),
+        boxShadow: AppShadows.rest,
+      ),
+      child: child,
+    );
+  }
+}
 
 class _StepIndicator extends StatelessWidget {
   const _StepIndicator({required this.current});
@@ -685,6 +714,20 @@ class _PackageDetailsCard extends StatelessWidget {
                             style: AppType.bodySmall(
                                 color: const Color(0xFFD7E6F5))),
                       ],
+                    ),
+                  ),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Material(
+                      color: AppColors.ink950.withValues(alpha: .5),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Download PDF brochure',
+                        onPressed: () => printPackagePdf(package),
+                        icon: const Icon(Icons.picture_as_pdf_outlined,
+                            size: 18, color: Colors.white),
+                      ),
                     ),
                   ),
                 ],
@@ -1153,12 +1196,16 @@ class _Confirmation extends StatelessWidget {
       {required this.package,
       required this.bookingId,
       required this.method,
-      required this.total});
+      required this.total,
+      required this.travelers,
+      required this.dates});
 
   final TravelPackage package;
   final String bookingId;
   final PaymentMethod method;
   final int total;
+  final int travelers;
+  final DateTimeRange? dates;
 
   @override
   Widget build(BuildContext context) {
@@ -1210,6 +1257,21 @@ class _Confirmation extends StatelessWidget {
                         message:
                             'Assalam o Alaikum! I just submitted booking '
                             'MF-$reference for "${package.title}".'),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  OutlinedButton.icon(
+                    onPressed: () => printBookingPdf(
+                      reference: 'MF-$reference',
+                      package: package,
+                      travelers: travelers,
+                      totalPkr: total,
+                      checkIn: dates?.start,
+                      checkOut: dates?.end,
+                      paymentMethod: method.label,
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf_outlined,
+                        size: 18),
+                    label: const Text('Download Booking PDF'),
                   ),
                   const SizedBox(height: AppSpace.sm),
                   TextButton(

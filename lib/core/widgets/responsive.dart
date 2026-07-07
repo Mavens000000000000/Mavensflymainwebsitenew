@@ -13,24 +13,34 @@ extension ResponsiveContext on BuildContext {
 }
 
 /// Centers content with a max width, like a web container.
+/// Horizontal padding scales with the viewport unless overridden, so
+/// edges align consistently from phone to desktop.
 class ContentContainer extends StatelessWidget {
   const ContentContainer({
     super.key,
     required this.child,
     this.maxWidth = 1140,
-    this.padding = const EdgeInsets.symmetric(horizontal: 20),
+    this.padding,
   });
 
   final Widget child;
   final double maxWidth;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final pad = padding ??
+        EdgeInsets.symmetric(
+            horizontal: w >= Breakpoints.desktop
+                ? 32
+                : w >= Breakpoints.mobile
+                    ? 26
+                    : 18);
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Padding(padding: padding, child: child),
+        child: Padding(padding: pad, child: child),
       ),
     );
   }
