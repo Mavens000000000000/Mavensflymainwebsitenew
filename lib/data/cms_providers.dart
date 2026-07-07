@@ -73,6 +73,25 @@ final heroSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
       .map((d) => d.data());
 });
 
+/// Airlines shown in the partners section.
+final airlinesProvider = StreamProvider<List<Airline>>(
+    (ref) => _col('airlines', Airline.fromMap, sort: _byOrder));
+
+/// Required booking documents (admin-configurable).
+final docRequirementsProvider = StreamProvider<List<DocRequirement>>(
+    (ref) => _col('docRequirements', DocRequirement.fromMap,
+        sort: _byOrder));
+
+/// settings/pricing — taxPct, discountPct for the booking calculator.
+final pricingSettingsProvider =
+    StreamProvider<Map<String, dynamic>?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .doc('settings/pricing')
+      .snapshots()
+      .map((d) => d.data());
+});
+
 /// Admin-defined assistant automation rules.
 final botRulesProvider = StreamProvider<List<BotRule>>(
     (ref) => _col('botRules', BotRule.fromMap, sort: _byOrder));

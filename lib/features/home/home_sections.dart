@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import '../../core/widgets/package_card.dart' show PriceText;
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
 import '../../data/cms_providers.dart';
+import '../../data/models/cms_models.dart';
 import '../../data/content/content_models.dart';
 import '../../data/content/destinations_data.dart';
 import '../../data/content/info_pages_data.dart';
@@ -527,11 +530,12 @@ class ProcessTimeline extends ConsumerWidget {
   }
 }
 
-/// Airline partners strip — text-mark chips (no logos, no trademark risk).
+/// Airline partners — elegant floating glass cards, admin-managed via the
+/// `airlines` collection (name marks only: no logos, no trademark risk).
 class PartnersStrip extends ConsumerWidget {
   const PartnersStrip({super.key});
 
-  static const _airlines = [
+  static const _builtin = [
     'SAUDIA',
     'PIA',
     'EMIRATES',
@@ -546,24 +550,123 @@ class PartnersStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
-    return Column(
-      children: [
-        Text(L.t(lang, 'home.partners').toUpperCase(),
-            style: AppType.eyebrow(color: AppColors.textTertiary)),
-        const SizedBox(height: AppSpace.lg),
-        Marquee(
-          height: 40,
-          velocity: 24,
-          children: [
-            for (final a in _airlines)
-              Text(a,
-                  style: AppType.h3(color: AppColors.ink200).copyWith(
-                      fontSize: 18,
-                      letterSpacing: 2.5,
-                      fontWeight: FontWeight.w800)),
+    final cms = (ref.watch(airlinesProvider).value ?? const <Airline>[])
+        .where((a) => a.enabled && a.name.trim().isNotEmpty)
+        .map((a) => a.name.toUpperCase())
+        .toList(growable: false);
+    final names = cms.isNotEmpty ? cms : _builtin;
+    return ContentContainer(
+      child: Column(
+        children: [
+          Text(L.t(lang, 'home.partners').toUpperCase(),
+              style: AppType.eyebrow(color: AppColors.textTertiary)),
+          const SizedBox(height: AppSpace.xl),
+          _FloatingAirlineCards(names: names),
+        ],
+      ),
+    );
+  }
+}
+
+/// Wrap of glass airline cards drifting on a gentle staggered sine wave.
+class _FloatingAirlineCards extends StatefulWidget {
+  const _FloatingAirlineCards({required this.names});
+
+  final List<String> names;
+
+  @override
+  State<_FloatingAirlineCards> createState() => _FloatingAirlineCardsState();
+}
+
+class _FloatingAirlineCardsState extends State<_FloatingAirlineCards>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+      vsync: this, duration: const Duration(seconds: 6))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value * 2 * math.pi;
+          return Wrap(
+            spacing: AppSpace.md + 2,
+            runSpacing: AppSpace.md + 2,
+            alignment: WrapAlignment.center,
+            children: [
+              for (var i = 0; i < widget.names.length; i++)
+                Transform.translate(
+                  offset: Offset(0, math.sin(t + i * .8) * 5),
+                  child: _AirlineCard(name: widget.names[i]),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AirlineCard extends StatelessWidget {
+  const _AirlineCard({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return HoverLift(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg, vertical: AppSpace.md),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.white,
+              AppColors.gold100.withValues(alpha: .55),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(
+              color: AppColors.gold300.withValues(alpha: .55)),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x14104577),
+                blurRadius: 22,
+                offset: Offset(0, 10)),
           ],
         ),
-      ],
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: AppColors.goldGradient,
+              ),
+              child: const Icon(Icons.flight_takeoff,
+                  size: 16, color: Colors.white),
+            ),
+            const SizedBox(width: AppSpace.sm + 2),
+            Text(name,
+                style: AppType.h3(color: AppColors.ink800).copyWith(
+                    fontSize: 14.5,
+                    letterSpacing: 1.8,
+                    fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
     );
   }
 }

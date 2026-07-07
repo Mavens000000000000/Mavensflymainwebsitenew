@@ -90,11 +90,26 @@ class _AppShellState extends ConsumerState<AppShell> {
             child: SelectionArea(
               child: SingleChildScrollView(
                 controller: _controller,
-                child: Column(
-                  children: [
-                    widget.child,
-                    const AppFooter(),
-                  ],
+                child: DecoratedBox(
+                  // Soft blue wash over light areas — kills the flat
+                  // all-white feel without touching dark bands.
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xFFE9F1FA),
+                        Color(0xFFF4F8FD),
+                        Color(0xFFE9F1FA),
+                      ],
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      widget.child,
+                      const AppFooter(),
+                    ],
+                  ),
                 ),
               ),
             ),

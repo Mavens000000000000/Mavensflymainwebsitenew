@@ -11,7 +11,6 @@ import '../i18n/app_lang.dart';
 import 'geometric_pattern.dart';
 import 'hover_lift.dart';
 import 'premium_details.dart';
-import 'premium_effects.dart';
 import 'smart_image.dart';
 
 final _pkr =
@@ -68,8 +67,7 @@ class PackageCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
     final isUmrah = package.category == PackageCategory.umrah;
-    return TiltHover(
-        child: HoverLift(
+    return HoverLift(
       goldBorderOnHover: true,
       onTap: () => context.go('/package/${package.id}'),
       child: Column(
@@ -128,7 +126,7 @@ class PackageCard extends ConsumerWidget {
                       ),
                       child: Text(
                         'MOST POPULAR',
-                        style: AppType.eyebrow(color: AppColors.ink950)
+                        style: AppType.eyebrow(color: Colors.white)
                             .copyWith(fontSize: 10, letterSpacing: 1.6),
                       ),
                     ),
@@ -227,7 +225,7 @@ class PackageCard extends ConsumerWidget {
           ),
         ],
       ),
-    ));
+    );
   }
 }
 

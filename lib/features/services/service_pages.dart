@@ -246,7 +246,7 @@ class _RouteCard extends StatelessWidget {
                           BorderRadius.circular(AppRadius.pill),
                     ),
                     child: Text(route.tag!,
-                        style: AppType.eyebrow(color: AppColors.ink950)
+                        style: AppType.eyebrow(color: Colors.white)
                             .copyWith(
                                 fontSize: 8.5, letterSpacing: 1.2)),
                   ),

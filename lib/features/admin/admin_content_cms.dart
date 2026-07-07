@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,7 +18,7 @@ class AdminContentCms extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 8,
+      length: 11,
       child: Column(
         children: [
           const TabBar(
@@ -27,6 +30,9 @@ class AdminContentCms extends StatelessWidget {
               Tab(text: 'FAQs'),
               Tab(text: 'Offers'),
               Tab(text: 'News/Blog'),
+              Tab(text: 'Airlines'),
+              Tab(text: 'Booking Docs'),
+              Tab(text: 'Pricing'),
               Tab(text: 'AI Bot'),
               Tab(text: 'Hero'),
               Tab(text: 'Contact & Footer'),
@@ -40,6 +46,9 @@ class AdminContentCms extends StatelessWidget {
                 _FaqsTab(),
                 _OffersTab(),
                 _PostsTab(),
+                _AirlinesTab(),
+                _DocRequirementsTab(),
+                const _PricingTab(),
                 const _BotTab(),
                 _SettingsFormTab(
                   doc: 'hero',
@@ -402,39 +411,339 @@ class _ReviewsTab extends ConsumerWidget {
     return _CrudList<Review>(
       collection: 'reviews',
       itemsOf: (r) => r.watch(reviewsProvider),
-      labelOf: (r) => '${r.name} — ${'★' * r.stars}',
+      labelOf: (r) => '${r.name} — ${'★' * r.stars}'
+          '${r.imageData != null ? '  📷' : ''}'
+          '${(r.videoUrl ?? '').isNotEmpty ? '  🎬' : ''}',
       detailOf: (r) => r.quote,
       enabledOf: (r) => r.enabled,
       idOf: (r) => r.id,
+      onEdit: _showReviewDialog,
+    );
+  }
+
+  // Custom dialog: text fields + photo/screenshot upload + video URL.
+  void _showReviewDialog(
+      BuildContext context, WidgetRef ref, Review? existing) {
+    final name = TextEditingController(text: existing?.name);
+    final detail = TextEditingController(text: existing?.detail);
+    final quote = TextEditingController(text: existing?.quote);
+    final stars = TextEditingController(text: '${existing?.stars ?? 5}');
+    final video = TextEditingController(text: existing?.videoUrl);
+    String? imageData = existing?.imageData;
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'New Review' : 'Edit Review'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (label, c, lines) in [
+                    ('Customer name', name, 1),
+                    ('Detail (e.g. Executive Umrah — Lahore)', detail, 1),
+                    ('Quote', quote, 3),
+                    ('Stars (1–5)', stars, 1),
+                    ('Video URL (YouTube or .mp4, optional)', video, 1),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpace.md),
+                      child: TextField(
+                        controller: c,
+                        maxLines: lines,
+                        decoration: InputDecoration(labelText: label),
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            const typeGroup = XTypeGroup(
+                                label: 'Images',
+                                extensions: [
+                                  'png', 'jpg', 'jpeg', 'webp' //
+                                ]);
+                            final file = await openFile(
+                                acceptedTypeGroups: [typeGroup]);
+                            if (file == null) return;
+                            final bytes = await file.readAsBytes();
+                            if (bytes.length > 600 * 1024) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'Image too large (max 600 KB).')));
+                              }
+                              return;
+                            }
+                            final mime = file.name
+                                    .toLowerCase()
+                                    .endsWith('.png')
+                                ? 'image/png'
+                                : 'image/jpeg';
+                            setDialogState(() => imageData =
+                                'data:$mime;base64,${base64Encode(bytes)}');
+                          },
+                          icon: const Icon(Icons.add_photo_alternate_outlined,
+                              size: 18),
+                          label: Text(imageData == null
+                              ? 'Add photo / screenshot'
+                              : 'Photo attached ✓'),
+                        ),
+                      ),
+                      if (imageData != null)
+                        IconButton(
+                          tooltip: 'Remove photo',
+                          onPressed: () =>
+                              setDialogState(() => imageData = null),
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                await ref.read(adminRepoProvider).saveDoc(
+                    'reviews',
+                    existing?.id,
+                    Review(
+                      name: name.text.trim(),
+                      detail: detail.text.trim(),
+                      quote: quote.text.trim(),
+                      stars: (int.tryParse(stars.text) ?? 5).clamp(1, 5),
+                      order: existing?.order ??
+                          DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                      enabled: existing?.enabled ?? true,
+                      imageData: imageData,
+                      videoUrl: video.text.trim().isEmpty
+                          ? null
+                          : video.text.trim(),
+                    ).toMap(),
+                    logAs: 'Review by ${name.text.trim()}');
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AirlinesTab extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _CrudList<Airline>(
+      collection: 'airlines',
+      itemsOf: (r) => r.watch(airlinesProvider),
+      labelOf: (a) => a.name,
+      detailOf: (a) => 'Shown as a floating card on the homepage',
+      enabledOf: (a) => a.enabled,
+      idOf: (a) => a.id,
       onEdit: (context, ref, existing) {
         final name = TextEditingController(text: existing?.name);
-        final detail = TextEditingController(text: existing?.detail);
-        final quote = TextEditingController(text: existing?.quote);
-        final stars =
-            TextEditingController(text: '${existing?.stars ?? 5}');
         _formDialog(context,
-            title: existing == null ? 'New Review' : 'Edit Review',
+            title: existing == null ? 'New Airline' : 'Edit Airline',
             fields: [
-              ('Customer name', name, 1),
-              ('Detail (e.g. Executive Umrah — Lahore)', detail, 1),
-              ('Quote', quote, 3),
-              ('Stars (1–5)', stars, 1),
+              ('Airline name (e.g. QATAR AIRWAYS)', name, 1),
             ], onSave: () async {
           await ref.read(adminRepoProvider).saveDoc(
-              'reviews',
+              'airlines',
               existing?.id,
-              Review(
+              Airline(
                 name: name.text.trim(),
-                detail: detail.text.trim(),
-                quote: quote.text.trim(),
-                stars: (int.tryParse(stars.text) ?? 5).clamp(1, 5),
                 order: existing?.order ??
                     DateTime.now().millisecondsSinceEpoch ~/ 1000,
                 enabled: existing?.enabled ?? true,
               ).toMap(),
-              logAs: 'Review by ${name.text.trim()}');
+              logAs: 'Airline "${name.text.trim()}"');
         });
       },
+    );
+  }
+}
+
+class _DocRequirementsTab extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _CrudList<DocRequirement>(
+      collection: 'docRequirements',
+      itemsOf: (r) => r.watch(docRequirementsProvider),
+      labelOf: (d) => d.title,
+      detailOf: (d) => 'Required for: ${d.appliesTo}',
+      enabledOf: (d) => d.enabled,
+      idOf: (d) => d.id,
+      onEdit: (context, ref, existing) {
+        final title = TextEditingController(text: existing?.title);
+        var appliesTo = existing?.appliesTo ?? 'all';
+        showDialog<void>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: Text(existing == null
+                  ? 'New Required Document'
+                  : 'Edit Required Document'),
+              content: SizedBox(
+                width: 480,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: title,
+                      decoration: const InputDecoration(
+                          labelText:
+                              'Document title (e.g. Passport front page)'),
+                    ),
+                    const SizedBox(height: AppSpace.md),
+                    DropdownButtonFormField<String>(
+                      initialValue: appliesTo,
+                      decoration: const InputDecoration(
+                          labelText: 'Required for bookings of'),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'all', child: Text('All bookings')),
+                        DropdownMenuItem(
+                            value: 'umrah',
+                            child: Text('Umrah packages only')),
+                        DropdownMenuItem(
+                            value: 'tours', child: Text('Tours only')),
+                      ],
+                      onChanged: (v) =>
+                          setDialogState(() => appliesTo = v ?? 'all'),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel')),
+                FilledButton(
+                  onPressed: () async {
+                    await ref.read(adminRepoProvider).saveDoc(
+                        'docRequirements',
+                        existing?.id,
+                        DocRequirement(
+                          title: title.text.trim(),
+                          appliesTo: appliesTo,
+                          order: existing?.order ??
+                              DateTime.now().millisecondsSinceEpoch ~/
+                                  1000,
+                          enabled: existing?.enabled ?? true,
+                        ).toMap(),
+                        logAs:
+                            'Booking document "${title.text.trim()}"');
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Booking calculator settings: tax % and discount % applied live in the
+/// booking summary. Stored as numbers in settings/pricing.
+class _PricingTab extends ConsumerStatefulWidget {
+  const _PricingTab();
+
+  @override
+  ConsumerState<_PricingTab> createState() => _PricingTabState();
+}
+
+class _PricingTabState extends ConsumerState<_PricingTab> {
+  final _tax = TextEditingController();
+  final _discount = TextEditingController();
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _tax.dispose();
+    _discount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(pricingSettingsProvider).value;
+    if (!_loaded && settings != null) {
+      _tax.text = '${(settings['taxPct'] as num?) ?? 0}';
+      _discount.text = '${(settings['discountPct'] as num?) ?? 0}';
+      _loaded = true;
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Booking price calculator', style: AppType.h3()),
+            const SizedBox(height: 4),
+            Text(
+                'Applied live in the booking summary: subtotal − discount, '
+                'then tax on the remainder. Set 0 to hide a line.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.lg),
+            TextField(
+              controller: _tax,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Tax %', suffixText: '%'),
+            ),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+              controller: _discount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Discount %', suffixText: '%'),
+            ),
+            const SizedBox(height: AppSpace.lg),
+            FilledButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      setState(() => _saving = true);
+                      try {
+                        await ref
+                            .read(adminRepoProvider)
+                            .saveSettings('pricing', {
+                          'taxPct':
+                              double.tryParse(_tax.text.trim()) ?? 0,
+                          'discountPct':
+                              double.tryParse(_discount.text.trim()) ?? 0,
+                        });
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('Saved — live now.')));
+                        }
+                      } finally {
+                        if (mounted) setState(() => _saving = false);
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'Saving…' : 'Save'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

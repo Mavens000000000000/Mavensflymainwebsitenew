@@ -49,13 +49,13 @@ class _GoldButtonState extends State<GoldButton> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, size: 19, color: AppColors.ink950),
+                Icon(widget.icon, size: 19, color: Colors.white),
                 const SizedBox(width: AppSpace.sm + 2),
               ],
               Text(
                 widget.label,
                 style: AppType.button().copyWith(
-                    color: AppColors.ink950, fontWeight: FontWeight.w700),
+                    color: Colors.white, fontWeight: FontWeight.w700),
               ),
             ],
           ),

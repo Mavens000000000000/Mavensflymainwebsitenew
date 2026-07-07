@@ -28,14 +28,16 @@ abstract final class AppColors {
   static const ink100 = Color(0xFFD6E1EE);
   static const ink50 = Color(0xFFEEF3F9);
 
-  // Champagne gold — accent scale
-  static const gold700 = Color(0xFF8A6B1F);
-  static const gold600 = Color(0xFFA6842B);
-  static const gold500 = Color(0xFFC09A3E);
-  static const gold400 = Color(0xFFD3B160);
-  static const gold300 = Color(0xFFE2C784);
-  static const gold200 = Color(0xFFEFDCAC);
-  static const gold100 = Color(0xFFF8EFD6);
+  // Accent scale — ICE BLUE (owner directive 2026-07-07: no yellow/gold
+  // fonts; premium white + deep blue + navy). Token names kept as gold*
+  // for compatibility across the codebase.
+  static const gold700 = Color(0xFF00509B);
+  static const gold600 = Color(0xFF0B63AE);
+  static const gold500 = Color(0xFF1E78C8);
+  static const gold400 = Color(0xFF4D9BE0);
+  static const gold300 = Color(0xFF8FC1F0);
+  static const gold200 = Color(0xFFC4DFF8);
+  static const gold100 = Color(0xFFE8F2FC);
 
   // Cool light neutrals — matched to mavensflytravel.com's light sections
   // (#F2F6FC family) for brand continuity.
@@ -67,11 +69,11 @@ abstract final class AppColors {
     stops: [0.0, 0.5, 1.0],
   );
 
-  /// Champagne shimmer for premium CTAs.
+  /// Bright-blue gradient for premium CTAs.
   static const goldGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [gold400, gold500, gold600],
+    colors: [gold400, gold500, ink500],
   );
 }
 
@@ -108,7 +110,7 @@ abstract final class AppShadows {
   ];
 
   static const goldGlow = [
-    BoxShadow(color: Color(0x33C09A3E), blurRadius: 32, offset: Offset(0, 10)),
+    BoxShadow(color: Color(0x331E78C8), blurRadius: 32, offset: Offset(0, 10)),
   ];
 }
 

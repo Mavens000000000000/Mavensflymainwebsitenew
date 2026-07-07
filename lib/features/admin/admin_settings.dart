@@ -196,6 +196,29 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
                 controller: _iban,
                 decoration:
                     const InputDecoration(labelText: 'IBAN / Account no.')),
+            const SizedBox(height: AppSpace.md),
+            Row(children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Card payments',
+                        style: AppType.h3().copyWith(fontSize: 15)),
+                    Text(
+                        'Turn on once your PayFast merchant account is '
+                        'live. Off = shown as "Coming soon" at checkout.',
+                        style: AppType.bodySmall()),
+                  ],
+                ),
+              ),
+              Switch(
+                value: (settings?['cardEnabled'] as bool?) ?? false,
+                activeThumbColor: AppColors.gold600,
+                onChanged: (v) => ref
+                    .read(adminRepoProvider)
+                    .savePayment({'cardEnabled': v}),
+              ),
+            ]),
             const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
               onPressed: _saving ? null : _save,

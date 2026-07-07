@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -14,6 +15,98 @@ import 'admin_providers.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
 String _when(DateTime? dt) => dt == null ? '—' : _fmt.format(dt);
+
+/// "Travel: 3 Aug → 15 Aug 2026 · Total: PKR 890,000" — from wizard fields.
+String _tripLine(Map<String, dynamic> raw) {
+  final d = DateFormat('d MMM y');
+  final ci = DateTime.tryParse(raw['checkIn'] as String? ?? '');
+  final co = DateTime.tryParse(raw['checkOut'] as String? ?? '');
+  final total = (raw['totalPkr'] as num?)?.toInt();
+  return [
+    if (ci != null && co != null)
+      'Travel: ${d.format(ci.toLocal())} → ${d.format(co.toLocal())}',
+    if (total != null && total > 0)
+      'Total: PKR ${NumberFormat('#,##0').format(total)}',
+  ].join('   ·   ');
+}
+
+/// Uploaded customer documents (bookings/{id}/documents subcollection).
+void _showBookingDocuments(BuildContext context, String bookingId) {
+  showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Customer documents'),
+      content: SizedBox(
+        width: 480,
+        child: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          future: FirebaseFirestore.instance
+              .collection('bookings')
+              .doc(bookingId)
+              .collection('documents')
+              .get(),
+          builder: (context, snap) {
+            if (!snap.hasData) {
+              return const SizedBox(
+                  height: 90,
+                  child: Center(child: CircularProgressIndicator()));
+            }
+            final docs = snap.data!.docs;
+            if (docs.isEmpty) {
+              return Text('No documents were uploaded with this booking.',
+                  style: AppType.bodySmall());
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final d in docs)
+                  Builder(builder: (context) {
+                    final data = d.data();
+                    final content = data['data'] as String? ?? '';
+                    final isImage = content.startsWith('data:image');
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                          isImage
+                              ? Icons.image_outlined
+                              : Icons.picture_as_pdf_outlined,
+                          color: AppColors.gold600),
+                      title: Text(data['title'] as String? ?? 'Document',
+                          style: AppType.h3().copyWith(fontSize: 14)),
+                      subtitle: Text(data['fileName'] as String? ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall()),
+                      trailing: isImage
+                          ? const Icon(Icons.zoom_out_map, size: 16)
+                          : null,
+                      onTap: isImage
+                          ? () => showDialog<void>(
+                                context: context,
+                                builder: (_) => Dialog(
+                                  child: InteractiveViewer(
+                                    child: Image.memory(base64Decode(
+                                        content.substring(
+                                            content.indexOf(',') + 1))),
+                                  ),
+                                ),
+                              )
+                          : null,
+                    );
+                  }),
+              ],
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+      ],
+    ),
+  );
+}
 
 Color _statusColor(LeadStatus s) => switch (s) {
       LeadStatus.fresh => AppColors.gold600,
@@ -368,6 +461,12 @@ class _LeadDetailDialogState extends ConsumerState<_LeadDetailDialog> {
                   style: AppType.bodySmall()),
               const SizedBox(height: AppSpace.sm),
               Text(lead.summary, style: AppType.body()),
+              if (_tripLine(lead.raw).isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(_tripLine(lead.raw),
+                    style: AppType.bodySmall(color: AppColors.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              ],
               const Divider(height: AppSpace.lg * 2),
               Wrap(
                 spacing: AppSpace.sm,
@@ -452,6 +551,14 @@ class _LeadDetailDialogState extends ConsumerState<_LeadDetailDialog> {
                           ),
                         ),
                       ),
+                    ),
+                  if (lead.kind == LeadKind.booking)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.folder_open_outlined,
+                          size: 16),
+                      label: const Text('Documents'),
+                      onPressed: () =>
+                          _showBookingDocuments(context, lead.id),
                     ),
                 ],
               ),

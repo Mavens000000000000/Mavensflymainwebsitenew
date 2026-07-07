@@ -126,12 +126,8 @@ class MobileActionBar extends ConsumerWidget {
               openPhone),
           action(Icons.chat, 'WhatsApp', AppColors.whatsapp,
               () => openWhatsApp()),
-          action(
-              Icons.card_travel,
-              L.t(lang, 'bar.packages'),
-              AppColors.gold500,
-              () => context.go('/umrah-packages'),
-              foreground: AppColors.ink950),
+          action(Icons.card_travel, L.t(lang, 'bar.packages'),
+              AppColors.gold500, () => context.go('/umrah-packages')),
         ],
       ),
     );

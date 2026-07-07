@@ -14,19 +14,23 @@ import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart' show PriceText, formatPkr;
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
+import '../../data/cms_providers.dart';
 import '../../data/models/booking.dart';
+import '../../data/models/cms_models.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
 
-/// Gateway availability — flips to enabled as merchant accounts go live.
-const _gateways = [
-  (PaymentMethod.bankTransfer, true, 'Transfer to our bank account and attach the receipt — verified by our team, usually same day.'),
-  (PaymentMethod.payfast, false, 'Pay online with debit/credit card. Coming soon.'),
-  (PaymentMethod.jazzcash, false, 'Pay from your JazzCash wallet. Coming soon.'),
-  (PaymentMethod.easypaisa, false, 'Pay from your EasyPaisa wallet. Coming soon.'),
+/// Built-in document checklist used until the admin defines their own in
+/// the Documents tab (docRequirements collection).
+const _builtinDocs = [
+  DocRequirement(id: 'passport', title: 'Passport (front page scan)'),
+  DocRequirement(id: 'cnic', title: 'CNIC (front & back)'),
+  DocRequirement(id: 'photo', title: 'Passport-size photograph'),
 ];
 
+/// 5-step booking wizard: trip details → documents → payment → done.
+/// Live summary with taxes/discounts (settings/pricing) alongside.
 class BookingScreen extends ConsumerStatefulWidget {
   const BookingScreen({super.key, required this.packageId});
 
@@ -36,62 +40,169 @@ class BookingScreen extends ConsumerStatefulWidget {
   ConsumerState<BookingScreen> createState() => _BookingScreenState();
 }
 
+class _UploadedDoc {
+  _UploadedDoc(this.fileName, this.bytes, this.mime);
+  final String fileName;
+  final Uint8List bytes;
+  final String mime;
+}
+
 class _BookingScreenState extends ConsumerState<BookingScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
-  final _month = TextEditingController();
   final _notes = TextEditingController();
+  final _txnRef = TextEditingController();
+
+  int _step = 0;
   int _travelers = 2;
+  DateTimeRange? _dates;
+  final Map<String, _UploadedDoc> _docs = {};
   PaymentMethod _method = PaymentMethod.bankTransfer;
   Uint8List? _receiptBytes;
   String? _receiptName;
   bool _submitting = false;
   String? _confirmedId;
+  int _confirmedTotal = 0;
 
   @override
   void dispose() {
     _name.dispose();
     _phone.dispose();
     _email.dispose();
-    _month.dispose();
     _notes.dispose();
+    _txnRef.dispose();
     super.dispose();
   }
 
-  Future<void> _pickReceipt() async {
-    const typeGroup = XTypeGroup(
-        label: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp']);
+  // ---- pricing -----------------------------------------------------------
+
+  ({int subtotal, int discount, int tax, int total}) _pricing(
+      TravelPackage package, double taxPct, double discountPct) {
+    final subtotal = package.pricePkr * _travelers;
+    final discount = (subtotal * discountPct / 100).round();
+    final taxable = subtotal - discount;
+    final tax = (taxable * taxPct / 100).round();
+    return (
+      subtotal: subtotal,
+      discount: discount,
+      tax: tax,
+      total: taxable + tax
+    );
+  }
+
+  // ---- pickers -----------------------------------------------------------
+
+  Future<Uint8List?> _pickFile({bool allowPdf = false}) async {
+    final typeGroup = XTypeGroup(
+        label: allowPdf ? 'Images & PDF' : 'Images',
+        extensions: [
+          'png', 'jpg', 'jpeg', 'webp', if (allowPdf) 'pdf' //
+        ]);
     final file = await openFile(acceptedTypeGroups: [typeGroup]);
-    if (file == null) return;
+    if (file == null) return null;
     final bytes = await file.readAsBytes();
     if (bytes.length > 600 * 1024) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text(
-                'Receipt image too large (max 600 KB). A phone screenshot '
-                'works best.')));
+            content: Text('File too large (max 600 KB). A phone photo or '
+                'screenshot works best.')));
       }
-      return;
+      return null;
     }
+    _lastPickedName = file.name;
+    return bytes;
+  }
+
+  String _lastPickedName = '';
+
+  static String _mimeFor(String name) {
+    final n = name.toLowerCase();
+    if (n.endsWith('.png')) return 'image/png';
+    if (n.endsWith('.webp')) return 'image/webp';
+    if (n.endsWith('.pdf')) return 'application/pdf';
+    return 'image/jpeg';
+  }
+
+  Future<void> _pickDoc(DocRequirement req) async {
+    final bytes = await _pickFile(allowPdf: true);
+    if (bytes == null) return;
+    setState(() => _docs[req.id] =
+        _UploadedDoc(_lastPickedName, bytes, _mimeFor(_lastPickedName)));
+  }
+
+  Future<void> _pickReceipt() async {
+    final bytes = await _pickFile();
+    if (bytes == null) return;
     setState(() {
       _receiptBytes = bytes;
-      _receiptName = file.name;
+      _receiptName = _lastPickedName;
     });
   }
 
-  Future<void> _submit(TravelPackage package) async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _pickDates() async {
+    final now = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 540)),
+      initialDateRange: _dates,
+      helpText: 'Select check-in and check-out',
+      saveText: 'CONFIRM DATES',
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: Theme.of(context).colorScheme.copyWith(
+              primary: AppColors.ink500, onPrimary: Colors.white),
+        ),
+        child: child!,
+      ),
+    );
+    if (range != null) setState(() => _dates = range);
+  }
+
+  // ---- step gating -------------------------------------------------------
+
+  String? _stepBlocker(List<DocRequirement> requirements, bool cardEnabled) {
+    switch (_step) {
+      case 0:
+        if (!(_formKey.currentState?.validate() ?? false)) {
+          return 'Please complete your details.';
+        }
+        if (_dates == null) return 'Please select your travel dates.';
+        return null;
+      case 1:
+        final missing =
+            requirements.where((r) => !_docs.containsKey(r.id)).length;
+        return missing == 0
+            ? null
+            : 'Please upload all required documents ($missing remaining).';
+      case 2:
+        if (_method == PaymentMethod.bankTransfer && _receiptBytes == null) {
+          return 'Please attach your bank transfer receipt.';
+        }
+        if (_method == PaymentMethod.payfast &&
+            _txnRef.text.trim().length < 4) {
+          return 'Please enter the transaction reference from your card '
+              'payment.';
+        }
+        return null;
+    }
+    return null;
+  }
+
+  // ---- submit ------------------------------------------------------------
+
+  Future<void> _submit(
+      TravelPackage package, List<DocRequirement> requirements, int total)
+      async {
     setState(() => _submitting = true);
-    final monthNote =
-        _month.text.trim().isEmpty ? '' : 'Preferred: ${_month.text.trim()}. ';
     String? receiptData;
     if (_receiptBytes != null) {
-      final mime = (_receiptName ?? '').toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : 'image/jpeg';
-      receiptData = 'data:$mime;base64,${base64Encode(_receiptBytes!)}';
+      receiptData =
+          'data:${_mimeFor(_receiptName ?? '')};base64,${base64Encode(_receiptBytes!)}';
+    } else if (_method == PaymentMethod.payfast) {
+      receiptData = 'Card transaction ref: ${_txnRef.text.trim()}';
     }
     final booking = Booking(
       packageId: package.id,
@@ -101,25 +212,40 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       phone: _phone.text.trim(),
       email: _email.text.trim().isEmpty ? null : _email.text.trim(),
       travelers: _travelers,
-      notes: '$monthNote${_notes.text.trim()}'.trim().isEmpty
-          ? null
-          : '$monthNote${_notes.text.trim()}'.trim(),
-      status: receiptData != null
-          ? BookingStatus.paymentReview
-          : BookingStatus.pending,
+      notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+      status: BookingStatus.paymentReview,
       paymentMethod: _method,
       receiptUrl: receiptData,
+      checkIn: _dates?.start,
+      checkOut: _dates?.end,
+      totalPkr: total,
     );
     try {
-      final id =
-          await ref.read(customerActionsProvider).createBooking(booking);
-      if (mounted) setState(() => _confirmedId = id);
+      final actions = ref.read(customerActionsProvider);
+      final id = await actions.createBooking(booking);
+      for (final req in requirements) {
+        final doc = _docs[req.id];
+        if (doc == null) continue;
+        await actions.addBookingDocument(id, {
+          'title': req.title,
+          'fileName': doc.fileName,
+          'data': 'data:${doc.mime};base64,${base64Encode(doc.bytes)}',
+          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      if (mounted) {
+        setState(() {
+          _confirmedId = id;
+          _confirmedTotal = total;
+          _step = 3;
+        });
+      }
     } on BackendOfflineException {
       await openWhatsApp(
         message: 'Assalam o Alaikum! I want to book "${package.title}" '
             '(${package.durationLabel}, from ${formatPkr(package.pricePkr)}). '
             'Name: ${booking.customerName}, phone: ${booking.phone}, '
-            'travelers: $_travelers. $monthNote${_notes.text.trim()}',
+            'travelers: $_travelers.',
       );
     } catch (e) {
       if (mounted) {
@@ -131,6 +257,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     }
   }
 
+  // ---- build -------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(packageByIdProvider(widget.packageId));
@@ -141,164 +269,491 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         child: Center(child: Text('Package not found.')),
       );
     }
+
+    final dept =
+        package.category == PackageCategory.umrah ? 'umrah' : 'tours';
+    final cmsDocs = ref.watch(docRequirementsProvider).value ?? const [];
+    final activeDocs = cmsDocs
+        .where((d) =>
+            d.enabled && (d.appliesTo == 'all' || d.appliesTo == dept))
+        .toList();
+    final requirements = activeDocs.isEmpty ? _builtinDocs : activeDocs;
+
+    final pricingDoc = ref.watch(pricingSettingsProvider).value;
+    final taxPct = (pricingDoc?['taxPct'] as num?)?.toDouble() ?? 0;
+    final discountPct =
+        (pricingDoc?['discountPct'] as num?)?.toDouble() ?? 0;
+    final p = _pricing(package, taxPct, discountPct);
+
+    final paymentDoc = ref.watch(paymentSettingsProvider).value;
+    final cardEnabled = paymentDoc?['cardEnabled'] as bool? ?? false;
+
     if (_confirmedId != null) {
       return _Confirmation(
-          package: package,
-          bookingId: _confirmedId!,
-          method: _method,
-          hasReceipt: _receiptBytes != null);
+        package: package,
+        bookingId: _confirmedId!,
+        method: _method,
+        total: _confirmedTotal,
+      );
     }
+
     final mobile = context.isMobile;
+    final summary = _SummaryCard(
+      package: package,
+      travelers: _travelers,
+      dates: _dates,
+      pricing: p,
+      taxPct: taxPct,
+      discountPct: discountPct,
+    );
+
     return Column(
       children: [
         PageHeader(
-          eyebrow: 'Booking request',
+          eyebrow: 'Secure booking',
           title: 'Book: ${package.title}',
           subtitle:
               '${package.durationLabel} · from ${formatPkr(package.pricePkr)} per person',
           imageUrl: package.imageUrl,
         ),
-        const SizedBox(height: 40),
+        const SizedBox(height: 36),
         ContentContainer(
-          child: Form(
-            key: _formKey,
-            child: Flex(
-              direction: mobile ? Axis.vertical : Axis.horizontal,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: mobile ? 0 : 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Your details', style: AppType.h2()),
-                      const SizedBox(height: AppSpace.lg),
-                      TextFormField(
-                        controller: _name,
-                        decoration: const InputDecoration(
-                            hintText: 'Full name (as on passport) *'),
-                        validator: (v) =>
-                            (v == null || v.trim().length < 3)
-                                ? 'Please enter your name'
-                                : null,
-                      ),
-                      const SizedBox(height: AppSpace.md),
-                      Row(children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _phone,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                                hintText: 'WhatsApp number *'),
-                            validator: (v) =>
-                                (v == null || v.trim().length < 10)
-                                    ? 'Valid number required'
-                                    : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _StepIndicator(current: _step),
+              const SizedBox(height: AppSpace.xl),
+              Form(
+                key: _formKey,
+                child: Flex(
+                  direction: mobile ? Axis.vertical : Axis.horizontal,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: mobile ? 0 : 3,
+                      child: AnimatedSwitcher(
+                        duration: AppMotion.base,
+                        switchInCurve: Curves.easeOutCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween(
+                                    begin: const Offset(0, .03),
+                                    end: Offset.zero)
+                                .animate(anim),
+                            child: child,
                           ),
                         ),
-                        const SizedBox(width: AppSpace.md),
-                        SizedBox(
-                          width: 140,
-                          child: DropdownButtonFormField<int>(
-                            initialValue: _travelers,
-                            decoration: const InputDecoration(),
-                            items: [
-                              for (var i = 1; i <= 15; i++)
-                                DropdownMenuItem(
-                                    value: i,
-                                    child: Text(
-                                        '$i traveler${i > 1 ? 's' : ''}')),
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _travelers = v ?? 1),
-                          ),
+                        child: KeyedSubtree(
+                          key: ValueKey(_step),
+                          child: switch (_step) {
+                            0 => _buildTripStep(),
+                            1 => _buildDocsStep(requirements),
+                            _ => _buildPaymentStep(cardEnabled),
+                          },
                         ),
-                      ]),
-                      const SizedBox(height: AppSpace.md),
-                      TextFormField(
-                        controller: _email,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                            hintText: 'Email (optional)'),
                       ),
-                      const SizedBox(height: AppSpace.md),
-                      TextFormField(
-                        controller: _month,
-                        decoration: const InputDecoration(
-                            hintText:
-                                'Preferred travel month (e.g. Ramadan, December)'),
-                      ),
-                      const SizedBox(height: AppSpace.md),
-                      TextFormField(
-                        controller: _notes,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                            hintText:
-                                'Anything we should know? (room preferences, '
-                                'elderly travelers, wheelchair…)'),
-                      ),
-                      const SizedBox(height: AppSpace.xl),
-                      Text('Payment method', style: AppType.h2()),
-                      const SizedBox(height: AppSpace.lg),
-                      for (final (method, enabled, description)
-                          in _gateways)
-                        _GatewayTile(
-                          method: method,
-                          enabled: enabled,
-                          description: description,
-                          selected: _method == method,
-                          onTap: enabled
-                              ? () => setState(() => _method = method)
-                              : null,
-                        ),
-                      if (_method == PaymentMethod.bankTransfer) ...[
-                        const SizedBox(height: AppSpace.lg),
-                        _BankDetailsCard(),
-                        const SizedBox(height: AppSpace.md),
-                        _ReceiptPicker(
-                          receiptName: _receiptName,
-                          onPick: _pickReceipt,
-                          onClear: () => setState(() {
-                            _receiptBytes = null;
-                            _receiptName = null;
-                          }),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpace.xl),
-                      GoldButton(
-                        label: _submitting
-                            ? 'Submitting…'
-                            : 'Submit Booking Request',
-                        icon: Icons.event_available,
-                        onPressed: _submitting
-                            ? () {}
-                            : () => _submit(package),
-                      ),
-                      const SizedBox(height: AppSpace.md),
-                      Text(
-                        'No payment is charged by this form. Our team '
-                        'confirms availability and final price before '
-                        'anything is due.',
-                        style: AppType.bodySmall(
-                            color: AppColors.textTertiary),
-                      ),
-                    ],
-                  ),
+                    ),
+                    SizedBox(
+                        width: mobile ? 0 : AppSpace.xl,
+                        height: mobile ? AppSpace.xl : 0),
+                    Expanded(flex: mobile ? 0 : 2, child: summary),
+                  ],
                 ),
-                SizedBox(
-                    width: mobile ? 0 : AppSpace.xl,
-                    height: mobile ? AppSpace.xl : 0),
-                Expanded(
-                  flex: mobile ? 0 : 2,
-                  child: _SummaryCard(
-                      package: package, travelers: _travelers),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppSpace.xl),
+              _buildNavButtons(package, requirements, cardEnabled, p.total),
+            ],
           ),
         ),
         const SizedBox(height: 56),
       ],
+    );
+  }
+
+  Widget _buildNavButtons(TravelPackage package,
+      List<DocRequirement> requirements, bool cardEnabled, int total) {
+    final last = _step == 2;
+    return Row(
+      children: [
+        if (_step > 0)
+          OutlinedButton.icon(
+            onPressed:
+                _submitting ? null : () => setState(() => _step -= 1),
+            icon: const Icon(Icons.arrow_back, size: 18),
+            label: const Text('Back'),
+          ),
+        const Spacer(),
+        GoldButton(
+          label: _submitting
+              ? 'Submitting…'
+              : last
+                  ? 'Submit Booking'
+                  : 'Continue',
+          icon: last ? Icons.verified_outlined : Icons.arrow_forward,
+          onPressed: _submitting
+              ? () {}
+              : () {
+                  final blocker = _stepBlocker(requirements, cardEnabled);
+                  if (blocker != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(blocker)));
+                    return;
+                  }
+                  if (last) {
+                    _submit(package, requirements, total);
+                  } else {
+                    setState(() => _step += 1);
+                  }
+                },
+        ),
+      ],
+    );
+  }
+
+  // ---- step 1: trip details ---------------------------------------------
+
+  Widget _buildTripStep() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Trip details', style: AppType.h2()),
+        const SizedBox(height: AppSpace.lg),
+        TextFormField(
+          controller: _name,
+          decoration:
+              const InputDecoration(hintText: 'Full name (as on passport) *'),
+          validator: (v) => (v == null || v.trim().length < 3)
+              ? 'Please enter your name'
+              : null,
+        ),
+        const SizedBox(height: AppSpace.md),
+        Row(children: [
+          Expanded(
+            child: TextFormField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration:
+                  const InputDecoration(hintText: 'WhatsApp number *'),
+              validator: (v) => (v == null || v.trim().length < 10)
+                  ? 'Valid number required'
+                  : null,
+            ),
+          ),
+          const SizedBox(width: AppSpace.md),
+          SizedBox(
+            width: 150,
+            child: DropdownButtonFormField<int>(
+              initialValue: _travelers,
+              decoration: const InputDecoration(),
+              items: [
+                for (var i = 1; i <= 20; i++)
+                  DropdownMenuItem(
+                      value: i,
+                      child: Text('$i traveler${i > 1 ? 's' : ''}')),
+              ],
+              onChanged: (v) => setState(() => _travelers = v ?? 1),
+            ),
+          ),
+        ]),
+        const SizedBox(height: AppSpace.md),
+        TextFormField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(hintText: 'Email (optional)'),
+        ),
+        const SizedBox(height: AppSpace.md),
+        _DateRangeField(dates: _dates, onTap: _pickDates),
+        const SizedBox(height: AppSpace.md),
+        TextFormField(
+          controller: _notes,
+          maxLines: 3,
+          decoration: const InputDecoration(
+              hintText: 'Anything we should know? (room preferences, '
+                  'elderly travelers, wheelchair…)'),
+        ),
+      ],
+    );
+  }
+
+  // ---- step 2: documents --------------------------------------------------
+
+  Widget _buildDocsStep(List<DocRequirement> requirements) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Required documents', style: AppType.h2()),
+        const SizedBox(height: AppSpace.sm),
+        Text(
+          'Upload a clear photo or scan of each document below. Your '
+          'documents are shared only with our processing team.',
+          style: AppType.bodySmall(),
+        ),
+        const SizedBox(height: AppSpace.lg),
+        for (final req in requirements)
+          _DocTile(
+            requirement: req,
+            uploaded: _docs[req.id],
+            onPick: () => _pickDoc(req),
+            onClear: () => setState(() => _docs.remove(req.id)),
+          ),
+      ],
+    );
+  }
+
+  // ---- step 3: payment ----------------------------------------------------
+
+  Widget _buildPaymentStep(bool cardEnabled) {
+    final gateways = [
+      (
+        PaymentMethod.bankTransfer,
+        true,
+        'Transfer to our bank account and attach the receipt — verified '
+            'by our team, usually same day.'
+      ),
+      (
+        PaymentMethod.payfast,
+        cardEnabled,
+        cardEnabled
+            ? 'Pay online with debit/credit card, then enter your '
+                'transaction reference below.'
+            : 'Pay online with debit/credit card. Coming soon.'
+      ),
+      (PaymentMethod.jazzcash, false, 'Pay from your JazzCash wallet. Coming soon.'),
+      (PaymentMethod.easypaisa, false, 'Pay from your EasyPaisa wallet. Coming soon.'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Payment', style: AppType.h2()),
+        const SizedBox(height: AppSpace.lg),
+        for (final (method, enabled, description) in gateways)
+          _GatewayTile(
+            method: method,
+            enabled: enabled,
+            description: description,
+            selected: _method == method,
+            onTap: enabled ? () => setState(() => _method = method) : null,
+          ),
+        if (_method == PaymentMethod.bankTransfer) ...[
+          const SizedBox(height: AppSpace.lg),
+          _BankDetailsCard(),
+          const SizedBox(height: AppSpace.md),
+          _ReceiptPicker(
+            receiptName: _receiptName,
+            onPick: _pickReceipt,
+            onClear: () => setState(() {
+              _receiptBytes = null;
+              _receiptName = null;
+            }),
+          ),
+        ],
+        if (_method == PaymentMethod.payfast && cardEnabled) ...[
+          const SizedBox(height: AppSpace.lg),
+          TextFormField(
+            controller: _txnRef,
+            decoration: const InputDecoration(
+                hintText: 'Transaction reference from your card payment *'),
+          ),
+        ],
+        const SizedBox(height: AppSpace.md),
+        Text(
+          'Your booking is confirmed after our team verifies the payment. '
+          'You will receive a WhatsApp confirmation.',
+          style: AppType.bodySmall(color: AppColors.textTertiary),
+        ),
+      ],
+    );
+  }
+}
+
+// ---- widgets --------------------------------------------------------------
+
+class _StepIndicator extends StatelessWidget {
+  const _StepIndicator({required this.current});
+
+  final int current;
+
+  static const _labels = ['Trip details', 'Documents', 'Payment'];
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = context.isMobile;
+    return Row(
+      children: [
+        for (var i = 0; i < _labels.length; i++) ...[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 2,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(2),
+                  gradient: i <= current ? AppColors.goldGradient : null,
+                  color: i <= current ? null : AppColors.line,
+                ),
+              ),
+            ),
+          AnimatedContainer(
+            duration: AppMotion.base,
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: i <= current ? AppColors.goldGradient : null,
+              color: i <= current ? null : Colors.white,
+              border: i <= current
+                  ? null
+                  : Border.all(color: AppColors.line, width: 1.4),
+              boxShadow: i == current ? AppShadows.goldGlow : null,
+            ),
+            child: Center(
+              child: i < current
+                  ? const Icon(Icons.check, size: 18, color: Colors.white)
+                  : Text('${i + 1}',
+                      style: AppType.h3().copyWith(
+                          fontSize: 14,
+                          color: i <= current
+                              ? Colors.white
+                              : AppColors.textTertiary)),
+            ),
+          ),
+          if (!mobile) ...[
+            const SizedBox(width: 10),
+            Text(_labels[i],
+                style: AppType.bodySmall(
+                        color: i <= current
+                            ? AppColors.textPrimary
+                            : AppColors.textTertiary)
+                    .copyWith(
+                        fontWeight:
+                            i == current ? FontWeight.w800 : FontWeight.w600)),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _DateRangeField extends StatelessWidget {
+  const _DateRangeField({required this.dates, required this.onTap});
+
+  final DateTimeRange? dates;
+  final VoidCallback onTap;
+
+  static String _fmt(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final nights = dates == null ? 0 : dates!.duration.inDays;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(
+              color: dates == null ? AppColors.line : AppColors.gold400,
+              width: dates == null ? 1 : 1.4),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.calendar_month_outlined,
+                size: 20,
+                color:
+                    dates == null ? AppColors.textTertiary : AppColors.gold600),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: Text(
+                dates == null
+                    ? 'Select travel dates (check-in → check-out) *'
+                    : '${_fmt(dates!.start)}  →  ${_fmt(dates!.end)}   ·   '
+                        '$nights night${nights == 1 ? '' : 's'}',
+                style: dates == null
+                    ? AppType.body(color: AppColors.textTertiary)
+                    : AppType.body(color: AppColors.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const Icon(Icons.edit_calendar_outlined,
+                size: 18, color: AppColors.textTertiary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DocTile extends StatelessWidget {
+  const _DocTile(
+      {required this.requirement,
+      required this.uploaded,
+      required this.onPick,
+      required this.onClear});
+
+  final DocRequirement requirement;
+  final _UploadedDoc? uploaded;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = uploaded != null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm + 2),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpace.md),
+        decoration: BoxDecoration(
+          color: done
+              ? AppColors.success.withValues(alpha: .06)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(
+              color: done ? AppColors.success : AppColors.line,
+              width: done ? 1.4 : 1),
+        ),
+        child: Row(
+          children: [
+            Icon(
+                done
+                    ? Icons.check_circle
+                    : Icons.upload_file_outlined,
+                color: done ? AppColors.success : AppColors.gold600,
+                size: 22),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(requirement.title,
+                      style: AppType.h3().copyWith(fontSize: 15)),
+                  if (done)
+                    Text(uploaded!.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall()),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            if (done)
+              IconButton(
+                  onPressed: onClear,
+                  tooltip: 'Remove',
+                  icon: const Icon(Icons.close, size: 18))
+            else
+              OutlinedButton(
+                  onPressed: onPick, child: const Text('Upload')),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -447,12 +902,16 @@ class _ReceiptPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        OutlinedButton.icon(
-          onPressed: onPick,
-          icon: const Icon(Icons.receipt_long_outlined, size: 18),
-          label: Text(receiptName == null
-              ? 'Attach payment receipt (optional)'
-              : 'Receipt: $receiptName'),
+        Flexible(
+          child: OutlinedButton.icon(
+            onPressed: onPick,
+            icon: const Icon(Icons.receipt_long_outlined, size: 18),
+            label: Text(
+                receiptName == null
+                    ? 'Attach payment receipt *'
+                    : 'Receipt: $receiptName',
+                overflow: TextOverflow.ellipsis),
+          ),
         ),
         if (receiptName != null)
           IconButton(
@@ -465,51 +924,80 @@ class _ReceiptPicker extends StatelessWidget {
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.package, required this.travelers});
+  const _SummaryCard({
+    required this.package,
+    required this.travelers,
+    required this.dates,
+    required this.pricing,
+    required this.taxPct,
+    required this.discountPct,
+  });
 
   final TravelPackage package;
   final int travelers;
+  final DateTimeRange? dates;
+  final ({int subtotal, int discount, int tax, int total}) pricing;
+  final double taxPct;
+  final double discountPct;
 
   @override
   Widget build(BuildContext context) {
+    final nights = dates?.duration.inDays ?? 0;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('SUMMARY',
+            Text('BOOKING SUMMARY',
                 style: AppType.eyebrow(color: AppColors.gold600)),
             const SizedBox(height: AppSpace.md),
             Text(package.title, style: AppType.h3()),
             const SizedBox(height: 4),
             Text(package.durationLabel, style: AppType.bodySmall()),
+            if (dates != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              Row(children: [
+                const Icon(Icons.calendar_month_outlined,
+                    size: 15, color: AppColors.gold600),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${_DateRangeField._fmt(dates!.start)} → '
+                    '${_DateRangeField._fmt(dates!.end)} '
+                    '($nights night${nights == 1 ? '' : 's'})',
+                    style: AppType.bodySmall(color: AppColors.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ]),
+            ],
             const Divider(height: AppSpace.lg * 2),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Per person', style: AppType.bodySmall()),
-                PriceText(amount: package.pricePkr, size: 20),
-              ],
-            ),
+            _line('Per person', PriceText(amount: package.pricePkr, size: 18)),
             const SizedBox(height: AppSpace.sm),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Travelers', style: AppType.bodySmall()),
-                Text('× $travelers',
+            _line('Travelers',
+                Text('× $travelers', style: AppType.h3().copyWith(fontSize: 15))),
+            const SizedBox(height: AppSpace.sm),
+            _line('Subtotal', PriceText(amount: pricing.subtotal, size: 18)),
+            if (pricing.discount > 0) ...[
+              const SizedBox(height: AppSpace.sm),
+              _line(
+                'Discount (${discountPct.toStringAsFixed(discountPct % 1 == 0 ? 0 : 1)}%)',
+                Text('− ${formatPkr(pricing.discount)}',
+                    style: AppType.h3()
+                        .copyWith(fontSize: 15, color: AppColors.success)),
+              ),
+            ],
+            if (pricing.tax > 0) ...[
+              const SizedBox(height: AppSpace.sm),
+              _line(
+                'Tax (${taxPct.toStringAsFixed(taxPct % 1 == 0 ? 0 : 1)}%)',
+                Text('+ ${formatPkr(pricing.tax)}',
                     style: AppType.h3().copyWith(fontSize: 15)),
-              ],
-            ),
+              ),
+            ],
             const Divider(height: AppSpace.lg * 2),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Indicative total', style: AppType.body()),
-                PriceText(
-                    amount: package.pricePkr * travelers, size: 24),
-              ],
-            ),
+            _line('Total payable', PriceText(amount: pricing.total, size: 24)),
             const SizedBox(height: AppSpace.sm),
             Text(
               'Final quote confirmed by our team based on dates, hotels '
@@ -521,6 +1009,11 @@ class _SummaryCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _line(String label, Widget value) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [Text(label, style: AppType.bodySmall()), value],
+      );
 }
 
 class _Confirmation extends StatelessWidget {
@@ -528,12 +1021,12 @@ class _Confirmation extends StatelessWidget {
       {required this.package,
       required this.bookingId,
       required this.method,
-      required this.hasReceipt});
+      required this.total});
 
   final TravelPackage package;
   final String bookingId;
   final PaymentMethod method;
-  final bool hasReceipt;
+  final int total;
 
   @override
   Widget build(BuildContext context) {
@@ -560,20 +1053,20 @@ class _Confirmation extends StatelessWidget {
                         color: AppColors.success, size: 36),
                   ),
                   const SizedBox(height: AppSpace.lg),
-                  Text('Booking request received!',
+                  Text('Booking received!',
                       textAlign: TextAlign.center, style: AppType.h2()),
                   const SizedBox(height: AppSpace.sm),
                   Text('Reference: MF-$reference',
                       style: AppType.h3(color: AppColors.gold700)),
+                  const SizedBox(height: 4),
+                  Text('Amount: ${formatPkr(total)}',
+                      style: AppType.bodySmall()),
                   const SizedBox(height: AppSpace.md),
                   Text(
-                    hasReceipt
-                        ? 'Your receipt is with our verification team. '
-                            'You\'ll get a WhatsApp confirmation for '
-                            '"${package.title}" shortly.'
-                        : 'Our team will contact you on WhatsApp to '
-                            'confirm availability of "${package.title}" '
-                            'and share payment details.',
+                    'Your payment and documents are with our verification '
+                    'team — the relevant department has been notified. '
+                    'You\'ll get a WhatsApp confirmation for '
+                    '"${package.title}" shortly.',
                     textAlign: TextAlign.center,
                     style: AppType.body(),
                   ),

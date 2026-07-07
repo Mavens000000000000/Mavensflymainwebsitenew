@@ -34,6 +34,11 @@ service cloud.firestore {
     match /offers/{id} { allow read: if true; allow write: if isStaff(); }
     match /posts/{id} { allow read: if true; allow write: if isStaff(); }
     match /botRules/{id} { allow read: if true; allow write: if isStaff(); }
+    match /airlines/{id} { allow read: if true; allow write: if isStaff(); }
+    match /docRequirements/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
 
     // Invoices & receipts — internal documents, staff only.
     match /invoices/{id} {
@@ -64,6 +69,12 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
         allow read, create: if isStaff();
+        allow update, delete: if isSuperAdmin();
+      }
+      // Customer-uploaded booking documents (passport/CNIC/photo scans).
+      match /documents/{docId} {
+        allow create: if true;
+        allow read: if isStaff();
         allow update, delete: if isSuperAdmin();
       }
     }

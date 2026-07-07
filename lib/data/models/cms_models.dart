@@ -185,6 +185,8 @@ class Review {
     this.stars = 5,
     this.order = 0,
     this.enabled = true,
+    this.imageData,
+    this.videoUrl,
   });
 
   final String id;
@@ -195,6 +197,12 @@ class Review {
   final int order;
   final bool enabled;
 
+  /// Customer photo or review screenshot (base64 data URI, ≤600 KB).
+  final String? imageData;
+
+  /// Video testimonial link (YouTube or direct MP4).
+  final String? videoUrl;
+
   Map<String, dynamic> toMap() => {
         'name': name,
         'detail': detail,
@@ -202,6 +210,8 @@ class Review {
         'stars': stars,
         'order': order,
         'enabled': enabled,
+        'imageData': imageData,
+        'videoUrl': videoUrl,
       };
 
   factory Review.fromMap(String id, Map<String, dynamic> m) => Review(
@@ -210,6 +220,65 @@ class Review {
         detail: m['detail'] as String? ?? '',
         quote: m['quote'] as String? ?? '',
         stars: (m['stars'] as num?)?.toInt() ?? 5,
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+        imageData: m['imageData'] as String?,
+        videoUrl: m['videoUrl'] as String?,
+      );
+}
+
+/// Airline shown in the partners section (admin-managed).
+class Airline {
+  const Airline(
+      {this.id = '',
+      required this.name,
+      this.order = 0,
+      this.enabled = true});
+
+  final String id;
+  final String name;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() =>
+      {'name': name, 'order': order, 'enabled': enabled};
+
+  factory Airline.fromMap(String id, Map<String, dynamic> m) => Airline(
+        id: id,
+        name: m['name'] as String? ?? '',
+        order: (m['order'] as num?)?.toInt() ?? 0,
+        enabled: m['enabled'] as bool? ?? true,
+      );
+}
+
+/// Admin-configurable required document for the booking flow.
+class DocRequirement {
+  const DocRequirement({
+    this.id = '',
+    required this.title,
+    this.appliesTo = 'all', // all | umrah | tours
+    this.order = 0,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String title;
+  final String appliesTo;
+  final int order;
+  final bool enabled;
+
+  Map<String, dynamic> toMap() => {
+        'title': title,
+        'appliesTo': appliesTo,
+        'order': order,
+        'enabled': enabled,
+      };
+
+  factory DocRequirement.fromMap(String id, Map<String, dynamic> m) =>
+      DocRequirement(
+        id: id,
+        title: m['title'] as String? ?? '',
+        appliesTo: m['appliesTo'] as String? ?? 'all',
         order: (m['order'] as num?)?.toInt() ?? 0,
         enabled: m['enabled'] as bool? ?? true,
       );

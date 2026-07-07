@@ -27,10 +27,20 @@ class Booking {
     this.receiptUrl,
     this.createdAt,
     this.dept = 'umrah',
+    this.checkIn,
+    this.checkOut,
+    this.totalPkr,
   });
 
   /// CRM routing department.
   final String dept;
+
+  /// Travel window selected in the booking wizard.
+  final DateTime? checkIn;
+  final DateTime? checkOut;
+
+  /// Indicative total computed at booking time (incl. tax/discount).
+  final int? totalPkr;
 
   final String id;
   final String packageId;
@@ -58,6 +68,9 @@ class Booking {
         'status': status.name,
         'paymentMethod': paymentMethod?.name,
         'receiptUrl': receiptUrl,
+        'checkIn': checkIn?.toUtc().toIso8601String(),
+        'checkOut': checkOut?.toUtc().toIso8601String(),
+        'totalPkr': totalPkr,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
       };
@@ -76,6 +89,11 @@ class Booking {
         paymentMethod:
             PaymentMethod.values.asNameMap()[map['paymentMethod']],
         receiptUrl: map['receiptUrl'] as String?,
+        checkIn:
+            DateTime.tryParse(map['checkIn'] as String? ?? '')?.toLocal(),
+        checkOut:
+            DateTime.tryParse(map['checkOut'] as String? ?? '')?.toLocal(),
+        totalPkr: (map['totalPkr'] as num?)?.toInt(),
         createdAt:
             DateTime.tryParse(map['createdAt'] as String? ?? '')?.toLocal(),
       );

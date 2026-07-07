@@ -13,12 +13,13 @@ import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/package_card.dart';
 import '../../core/widgets/premium_details.dart';
-import '../../core/widgets/premium_effects.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
+import '../../core/widgets/review_card.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../data/cms_providers.dart';
+import '../../data/models/cms_models.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
 import 'hero_search.dart';
@@ -97,34 +98,20 @@ class _Hero extends ConsumerStatefulWidget {
 }
 
 class _HeroState extends ConsumerState<_Hero> {
-  Offset _parallax = Offset.zero;
-
   @override
   Widget build(BuildContext context) {
     final mobile = context.isMobile;
-    return MouseRegion(
-      onHover: (e) {
-        final size = MediaQuery.sizeOf(context);
-        setState(() => _parallax = Offset(
-              (e.position.dx / size.width) - 0.5,
-              (e.position.dy / size.height) - 0.5,
-            ));
-      },
-      child: Container(
+    return Container(
       width: double.infinity,
       decoration: const BoxDecoration(gradient: AppColors.inkGradient),
       child: Stack(
         children: [
-          // Photography backdrop: cinematic zoom + cursor parallax.
-          Positioned.fill(
+          // Photography backdrop with slow cinematic zoom.
+          const Positioned.fill(
             child: ClipRect(
-              child: Transform.translate(
-                offset: Offset(_parallax.dx * -16, _parallax.dy * -10),
-                child: Transform.scale(
-                  scale: 1.03,
-                  child: const KenBurns(
-                    child: SmartImage(url: BrandImages.heroNabawi),
-                  ),
+              child: RepaintBoundary(
+                child: KenBurns(
+                  child: SmartImage(url: BrandImages.heroNabawi),
                 ),
               ),
             ),
@@ -162,14 +149,8 @@ class _HeroState extends ConsumerState<_Hero> {
               ),
             ),
           ),
-          Positioned.fill(
-            child: Transform.translate(
-              offset: Offset(_parallax.dx * 10, _parallax.dy * 7),
-              child: const GeometricPattern(opacity: 0.035),
-            ),
-          ),
+          const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
           const Positioned.fill(child: GrainOverlay(opacity: 0.05)),
-          const Positioned.fill(child: GoldParticles()),
           Padding(
             padding: EdgeInsets.only(
                 top: (mobile ? 72 : 128) + 64,
@@ -194,7 +175,6 @@ class _HeroState extends ConsumerState<_Hero> {
             ),
           ),
         ],
-      ),
       ),
     );
   }
@@ -253,10 +233,9 @@ class _HeroState extends ConsumerState<_Hero> {
                         children: [
                           Text(titleLines.first, style: titleStyle),
                           if (titleLines.length > 1)
-                            LiquidGoldText(
+                            GradientText(
                               titleLines.sublist(1).join(' '),
-                              style: titleStyle.copyWith(
-                                  fontStyle: FontStyle.italic),
+                              style: titleStyle,
                             ),
                         ],
                       ),
@@ -527,8 +506,7 @@ class _MarketTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TiltHover(
-      child: HoverLift(
+    return HoverLift(
       goldBorderOnHover: true,
       onTap: onTap,
       child: SizedBox(
@@ -593,7 +571,6 @@ class _MarketTile extends StatelessWidget {
             ),
           ],
         ),
-      ),
       ),
     );
   }
@@ -710,24 +687,24 @@ class _WhyUsBand extends ConsumerWidget {
 class _Testimonials extends ConsumerWidget {
   const _Testimonials();
 
-  static const _quotes = [
-    (
-      'From visa to Ziyarat, everything was arranged perfectly. We only had '
-      'to focus on our ibadah.',
-      'Ahmed R.',
-      'Executive Umrah, Lahore'
+  static const _builtin = [
+    Review(
+      quote: 'From visa to Ziyarat, everything was arranged perfectly. We '
+          'only had to focus on our ibadah.',
+      name: 'Ahmed R.',
+      detail: 'Executive Umrah, Lahore',
     ),
-    (
-      'The Baku trip exceeded every expectation. The itinerary was smooth '
-      'and the hotels were excellent.',
-      'Fatima S.',
-      'Baku Tour, Karachi'
+    Review(
+      quote: 'The Baku trip exceeded every expectation. The itinerary was '
+          'smooth and the hotels were excellent.',
+      name: 'Fatima S.',
+      detail: 'Baku Tour, Karachi',
     ),
-    (
-      'Their travel assistant answered us at 2 AM when our flight changed. '
-      'That is service you remember.',
-      'Usman K.',
-      'Economy Umrah, Islamabad'
+    Review(
+      quote: 'Their travel assistant answered us at 2 AM when our flight '
+          'changed. That is service you remember.',
+      name: 'Usman K.',
+      detail: 'Economy Umrah, Islamabad',
     ),
   ];
 
@@ -738,9 +715,7 @@ class _Testimonials extends ConsumerWidget {
     final cmsReviews = (ref.watch(reviewsProvider).value ?? const [])
         .where((r) => r.enabled)
         .toList(growable: false);
-    final quotes = cmsReviews.isNotEmpty
-        ? [for (final r in cmsReviews) (r.quote, r.name, r.detail)]
-        : _quotes;
+    final reviews = cmsReviews.isNotEmpty ? cmsReviews : _builtin;
     return ContentContainer(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -759,56 +734,8 @@ class _Testimonials extends ConsumerWidget {
               spacing: AppSpace.lg,
               runSpacing: AppSpace.lg,
               children: [
-                for (final (quote, name, detail) in quotes.take(6))
-                  SizedBox(
-                    width: width,
-                    child: HoverLift(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.lg + 4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('“',
-                                style: AppType.display(
-                                        color: AppColors.gold400)
-                                    .copyWith(fontSize: 54, height: 0.6)),
-                            const SizedBox(height: AppSpace.sm),
-                            Text(quote,
-                                style: AppType.body().copyWith(
-                                    fontStyle: FontStyle.italic)),
-                            const SizedBox(height: AppSpace.lg),
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: AppColors.ink100,
-                                  child: Text(name[0],
-                                      style: AppType.h3(
-                                              color: AppColors.ink800)
-                                          .copyWith(fontSize: 15)),
-                                ),
-                                const SizedBox(width: 12),
-                                Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Text(name,
-                                        style: AppType.h3()
-                                            .copyWith(fontSize: 14)),
-                                    Text(detail,
-                                        style: AppType.bodySmall(
-                                                color: AppColors
-                                                    .textTertiary)
-                                            .copyWith(fontSize: 12)),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                for (final r in reviews.take(6))
+                  SizedBox(width: width, child: ReviewCard(review: r)),
               ],
             );
           }),
@@ -824,13 +751,14 @@ class _CtaPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
-    return GlowBorder(
-      radius: AppRadius.xl,
-      child: Container(
+    return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         gradient: AppColors.inkGradient,
         borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(
+            color: AppColors.gold400.withValues(alpha: 0.35)),
+        boxShadow: AppShadows.rest,
       ),
       child: Stack(
         children: [
@@ -866,7 +794,6 @@ class _CtaPanel extends ConsumerWidget {
             ),
           ),
         ],
-      ),
       ),
     );
   }

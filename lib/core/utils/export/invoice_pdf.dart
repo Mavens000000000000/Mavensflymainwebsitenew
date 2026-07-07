@@ -13,8 +13,8 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
     {Map<String, dynamic>? bankDetails}) async {
   const navy = PdfColor.fromInt(0xFF102748);
   const blue = PdfColor.fromInt(0xFF004577);
-  const gold = PdfColor.fromInt(0xFFC09A3E);
-  const paper = PdfColor.fromInt(0xFFF6F4EF);
+  const gold = PdfColor.fromInt(0xFF1E78C8); // brand accent (ice blue)
+  const paper = PdfColor.fromInt(0xFFF2F6FC);
 
   final isReceipt = doc.kind == 'receipt';
   final pdf = pw.Document();

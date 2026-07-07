@@ -85,6 +85,15 @@ class CustomerActions {
     final doc = await _db.collection('bookings').add(booking.toMap());
     return doc.id;
   }
+
+  /// Attach an uploaded customer document (base64 data URI) to a booking.
+  Future<void> addBookingDocument(
+          String bookingId, Map<String, dynamic> data) =>
+      _db
+          .collection('bookings')
+          .doc(bookingId)
+          .collection('documents')
+          .add(data);
 }
 
 final customerActionsProvider = Provider((_) => CustomerActions());
