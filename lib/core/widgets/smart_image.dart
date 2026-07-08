@@ -57,10 +57,13 @@ class KenBurns extends StatefulWidget {
 
 class _KenBurnsState extends State<KenBurns>
     with SingleTickerProviderStateMixin {
+  // One slow cinematic zoom on load, then STOP. An endless loop keeps
+  // re-rasterizing the full-viewport photo every frame — the biggest
+  // main-thread drain on low-end machines.
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 24),
-  )..repeat(reverse: true);
+  )..forward();
 
   @override
   void dispose() {

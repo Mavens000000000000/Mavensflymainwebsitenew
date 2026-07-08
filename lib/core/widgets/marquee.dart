@@ -71,7 +71,10 @@ class _MarqueeState extends State<Marquee>
   Widget build(BuildContext context) {
     return SizedBox(
       height: widget.height,
-      child: ClipRect(
+      // RepaintBoundary: the drift repaints only this strip, never the
+      // surrounding page.
+      child: RepaintBoundary(
+        child: ClipRect(
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
@@ -93,6 +96,7 @@ class _MarqueeState extends State<Marquee>
               ),
             );
           },
+        ),
         ),
       ),
     );
