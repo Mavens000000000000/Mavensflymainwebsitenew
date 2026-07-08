@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/import_preview.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/seed_frontend_data.dart';
 import 'admin_providers.dart';
 
 /// Category → Service → Rate options manager.
@@ -44,12 +47,50 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Services & Rates', style: AppType.h2()),
-          const SizedBox(height: 4),
-          Text(
-              'Categories → services → rate options. Everything here shows '
-              'live on the public site (Services pages).',
-              style: AppType.bodySmall()),
+          Row(children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Services & Rates', style: AppType.h2()),
+                  const SizedBox(height: 4),
+                  Text(
+                      'Categories → services → rate options. Everything '
+                      'here shows live on the public site (Services '
+                      'pages).',
+                      style: AppType.bodySmall()),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _import(context),
+              icon: const Icon(Icons.upload_file_outlined, size: 16),
+              label: const Text('Import Excel'),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  _export(categories, services, rates),
+              icon: const Icon(Icons.grid_on, size: 16),
+              label: const Text('Excel'),
+            ),
+            if (categories.isEmpty) ...[
+              const SizedBox(width: AppSpace.sm),
+              FilledButton.icon(
+                onPressed: () async {
+                  final n = await seedFrontendData();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text('$n records imported from the '
+                            'website content.')));
+                  }
+                },
+                icon: const Icon(Icons.cloud_download_outlined,
+                    size: 16),
+                label: const Text('Import website content'),
+              ),
+            ],
+          ]),
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: Row(
@@ -127,6 +168,120 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Flat export: one row per rate (or per service without rates).
+  Future<void> _export(List<ServiceCategory> categories,
+      List<ServiceItem> services, List<RateOption> rates) {
+    const headers = [
+      'Category', 'Department', 'Service', 'Description', 'Rate label',
+      'Price PKR', 'Rate detail'
+    ];
+    final rows = <List<String>>[];
+    for (final c in categories) {
+      final catServices =
+          services.where((s) => s.categoryId == c.id);
+      for (final s in catServices) {
+        final svcRates =
+            rates.where((r) => r.serviceId == s.id).toList();
+        if (svcRates.isEmpty) {
+          rows.add([c.title, c.dept, s.title, s.description, '', '', '']);
+        }
+        for (final r in svcRates) {
+          rows.add([
+            c.title, c.dept, s.title, s.description, r.label,
+            '${r.pricePkr}', r.detail
+          ]);
+        }
+      }
+    }
+    return exportCsv('mavensfly-services-rates.csv', headers, rows);
+  }
+
+  /// Import: categories and services are created (or matched by title,
+  /// case-insensitively); each row with a rate label adds a rate.
+  Future<void> _import(BuildContext context) {
+    return showCsvImportDialog(
+      context,
+      title: 'Import Services & Rates',
+      templateFilename: 'mavensfly-services-template.csv',
+      columns: const [
+        ImportColumn('Category', required: true, example: 'Umrah Visa'),
+        ImportColumn('Department', example: 'visas'),
+        ImportColumn('Service',
+            required: true, example: 'Saudi Umrah Visa'),
+        ImportColumn('Description',
+            example: 'E-visa processing with insurance'),
+        ImportColumn('Rate label', example: '28 Days Visa'),
+        ImportColumn('Price PKR',
+            example: '32000', validator: optionalNumber),
+        ImportColumn('Rate detail', example: 'Processing 3–7 days'),
+      ],
+      onImport: (rows) async {
+        final repo = ref.read(adminRepoProvider);
+        final categories = [
+          ...ref.read(categoriesProvider).value ??
+              const <ServiceCategory>[]
+        ];
+        final services = [
+          ...ref.read(servicesProvider).value ?? const <ServiceItem>[]
+        ];
+        // title(lower) → id caches so repeated rows reuse new parents.
+        final catIds = {
+          for (final c in categories) c.title.toLowerCase(): c.id
+        };
+        final svcIds = {
+          for (final s in services)
+            '${s.categoryId}|${s.title.toLowerCase()}': s.id
+        };
+        var n = 0;
+        for (final r in rows) {
+          final catTitle = r['Category']!.trim();
+          var catId = catIds[catTitle.toLowerCase()];
+          if (catId == null) {
+            catId = await repo.addDoc(
+                'categories',
+                ServiceCategory(
+                  title: catTitle,
+                  dept: Department.byId(r['Department']).id,
+                ).toMap(),
+                logAs: 'Category "$catTitle" imported');
+            catIds[catTitle.toLowerCase()] = catId;
+            n++;
+          }
+          final svcTitle = r['Service']!.trim();
+          final svcKey = '$catId|${svcTitle.toLowerCase()}';
+          var svcId = svcIds[svcKey];
+          if (svcId == null) {
+            svcId = await repo.addDoc(
+                'services',
+                ServiceItem(
+                  categoryId: catId,
+                  title: svcTitle,
+                  description: r['Description'] ?? '',
+                ).toMap(),
+                logAs: 'Service "$svcTitle" imported');
+            svcIds[svcKey] = svcId;
+            n++;
+          }
+          if ((r['Rate label'] ?? '').isNotEmpty) {
+            await repo.addDoc(
+                'rates',
+                RateOption(
+                  serviceId: svcId,
+                  label: r['Rate label']!,
+                  pricePkr: int.tryParse(
+                          (r['Price PKR'] ?? '').replaceAll(',', '')) ??
+                      0,
+                  detail: r['Rate detail'] ?? '',
+                ).toMap(),
+                logAs: 'Rate "${r['Rate label']}" imported');
+            n++;
+          }
+        }
+        return n;
+      },
     );
   }
 

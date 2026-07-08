@@ -56,6 +56,33 @@ class PackageDetailScreen extends ConsumerWidget {
                   children: [
                     _InfoChips(package: package),
                     const SizedBox(height: 28),
+                    if (package.description.isNotEmpty) ...[
+                      Text(package.description),
+                      const SizedBox(height: 28),
+                    ],
+                    if (package.customFields.isNotEmpty) ...[
+                      const _SectionLabel('Details'),
+                      const SizedBox(height: 12),
+                      for (final f in package.customFields)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 150,
+                                child: Text(f.label,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: BrandColors.navy)),
+                              ),
+                              Expanded(child: Text(f.value)),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 28),
+                    ],
                     if (package.makkahHotel != null) ...[
                       const _SectionLabel('Hotels'),
                       const SizedBox(height: 12),
@@ -81,6 +108,24 @@ class PackageDetailScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
+                    if (package.exclusions.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      const _SectionLabel('Not Included'),
+                      const SizedBox(height: 12),
+                      for (final item in package.exclusions)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.remove_circle_outline,
+                                  color: BrandColors.navy, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(item)),
+                            ],
+                          ),
+                        ),
+                    ],
                     if (package.itinerary.isNotEmpty) ...[
                       const SizedBox(height: 28),
                       const _SectionLabel('Itinerary'),
@@ -98,6 +143,51 @@ class PackageDetailScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
+                    ],
+                    if (package.requiredDocs.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      const _SectionLabel('Required Documents'),
+                      const SizedBox(height: 12),
+                      for (final d in package.requiredDocs)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.description_outlined,
+                                  color: BrandColors.navy, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(d)),
+                            ],
+                          ),
+                        ),
+                    ],
+                    if (package.faqs.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      const _SectionLabel('FAQs'),
+                      const SizedBox(height: 12),
+                      for (final f in package.faqs)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            children: [
+                              Text(f.question,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: BrandColors.navy)),
+                              const SizedBox(height: 3),
+                              Text(f.answer),
+                            ],
+                          ),
+                        ),
+                    ],
+                    if (package.terms.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      const _SectionLabel('Terms & Conditions'),
+                      const SizedBox(height: 12),
+                      Text(package.terms),
                     ],
                   ],
                 ),

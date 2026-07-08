@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/seed_frontend_data.dart';
 import 'admin_providers.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
@@ -212,6 +213,33 @@ class AdminDashboardHome extends ConsumerWidget {
                     ),
                     const SizedBox(
                         width: AppSpace.lg, height: AppSpace.md),
+                    if (isSuper) ...[
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                              color:
+                                  Colors.white.withValues(alpha: .5)),
+                        ),
+                        onPressed: () async {
+                          final n = await seedFrontendData();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(n == 0
+                                        ? 'Website content is already '
+                                            'in the backend.'
+                                        : '$n records imported from '
+                                            'the website content.')));
+                          }
+                        },
+                        icon: const Icon(Icons.cloud_download_outlined,
+                            size: 16),
+                        label: const Text('Sync website content'),
+                      ),
+                      const SizedBox(
+                          width: AppSpace.sm, height: AppSpace.sm),
+                    ],
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.white,

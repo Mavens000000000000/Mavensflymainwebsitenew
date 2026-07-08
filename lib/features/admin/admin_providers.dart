@@ -272,6 +272,15 @@ class AdminRepo {
     await _log('save', logAs ?? '$collection updated');
   }
 
+  /// Creates a document and returns its id (used by importers that
+  /// need to link children to freshly created parents).
+  Future<String> addDoc(String collection, Map<String, dynamic> data,
+      {String? logAs}) async {
+    final doc = await _db.collection(collection).add(data);
+    await _log('save', logAs ?? '$collection added');
+    return doc.id;
+  }
+
   Future<void> deleteDoc(String collection, String id,
       {String? logAs}) async {
     await _db.collection(collection).doc(id).delete();
