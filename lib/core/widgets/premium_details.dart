@@ -74,50 +74,18 @@ class GlassCard extends StatelessWidget {
   }
 }
 
-/// Subtle photographic film grain for dark sections — kills the "flat
-/// digital" look.
+/// RETIRED film-grain effect. The thousands of translucent white dots
+/// accumulated into a uniform white film over the whole page on some
+/// GPUs after the web layer restructuring (recurring "page veil" bug).
+/// The widget is kept as a no-op so call sites stay harmless — never
+/// reintroduce full-viewport particle paints on web.
 class GrainOverlay extends StatelessWidget {
   const GrainOverlay({super.key, this.opacity = 0.05});
 
   final double opacity;
 
   @override
-  Widget build(BuildContext context) {
-    // No RepaintBoundary: a boundary layer here reordered compositing on
-    // web (page veil). KenBurns is one-shot now, so the grain no longer
-    // repaints continuously anyway.
-    return IgnorePointer(
-      child: CustomPaint(
-        painter: _GrainPainter(opacity: opacity),
-        size: Size.infinite,
-      ),
-    );
-  }
-}
-
-class _GrainPainter extends CustomPainter {
-  _GrainPainter({required this.opacity});
-  final double opacity;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rnd = math.Random(7);
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: opacity);
-    final count = (size.width * size.height / 900).clamp(400, 4000).toInt();
-    for (var i = 0; i < count; i++) {
-      canvas.drawCircle(
-        Offset(rnd.nextDouble() * size.width,
-            rnd.nextDouble() * size.height),
-        rnd.nextDouble() * 0.7 + 0.2,
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GrainPainter oldDelegate) =>
-      opacity != oldDelegate.opacity;
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 /// Warm radial spotlight — placed behind headings on dark bands.
