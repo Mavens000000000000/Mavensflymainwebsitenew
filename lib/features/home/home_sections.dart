@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -639,84 +638,52 @@ class PartnersStrip extends ConsumerWidget {
         children: [
           Text(L.t(lang, 'home.partners').toUpperCase(),
               style: AppType.eyebrow(color: AppColors.textTertiary)),
-          const SizedBox(height: AppSpace.xl),
-          _FloatingAirlineCards(airlines: airlines),
+          const SizedBox(height: AppSpace.lg),
+          // Quiet logo cloud: hairline rules above and below, muted
+          // wordmarks that come to full strength on hover. No boxes,
+          // no badges, no movement — the restraint IS the premium.
+          Container(
+            padding: const EdgeInsets.symmetric(
+                vertical: AppSpace.lg, horizontal: AppSpace.md),
+            decoration: const BoxDecoration(
+              border: Border(
+                top: BorderSide(color: AppColors.line),
+                bottom: BorderSide(color: AppColors.line),
+              ),
+            ),
+            child: Wrap(
+              spacing: AppSpace.xl + 8,
+              runSpacing: AppSpace.lg,
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final a in airlines) _AirlineMark(airline: a),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Wrap of glass airline cards drifting on a gentle staggered sine wave.
-class _FloatingAirlineCards extends StatefulWidget {
-  const _FloatingAirlineCards({required this.airlines});
-
-  final List<Airline> airlines;
-
-  @override
-  State<_FloatingAirlineCards> createState() => _FloatingAirlineCardsState();
-}
-
-class _FloatingAirlineCardsState extends State<_FloatingAirlineCards>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-      vsync: this, duration: const Duration(seconds: 6))
-    ..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final t = _controller.value * 2 * math.pi;
-          return Wrap(
-            spacing: AppSpace.md + 2,
-            runSpacing: AppSpace.md + 2,
-            alignment: WrapAlignment.center,
-            children: [
-              for (var i = 0; i < widget.airlines.length; i++)
-                Transform.translate(
-                  offset: Offset(0, math.sin(t + i * .8) * 5),
-                  child: _AirlineCard(airline: widget.airlines[i]),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _AirlineCard extends StatelessWidget {
-  const _AirlineCard({required this.airline});
+/// One partner mark: the admin-uploaded logo at a small fixed height,
+/// or a refined typographic wordmark until a logo exists. Rendered
+/// muted; hover restores full ink — the classic "trusted by" treatment.
+class _AirlineMark extends StatefulWidget {
+  const _AirlineMark({required this.airline});
 
   final Airline airline;
 
-  /// "QATAR AIRWAYS" → "QA"; "PIA" → "PI".
-  String get _monogram {
-    final words = airline.name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    if (words.isEmpty) return '✈';
-    if (words.length == 1) {
-      return words.first
-          .substring(0, math.min(2, words.first.length))
-          .toUpperCase();
-    }
-    return (words[0][0] + words[1][0]).toUpperCase();
-  }
+  @override
+  State<_AirlineMark> createState() => _AirlineMarkState();
+}
+
+class _AirlineMarkState extends State<_AirlineMark> {
+  bool _hovered = false;
 
   Uint8List? get _logoBytes {
-    final data = airline.logoData;
+    final data = widget.airline.logoData;
     if (data == null || !data.contains(',')) return null;
     try {
       return base64Decode(data.split(',').last);
@@ -728,67 +695,23 @@ class _AirlineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final logo = _logoBytes;
-    return HoverLift(
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.lg, vertical: AppSpace.md),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.white,
-              AppColors.gold100.withValues(alpha: .55),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(
-              color: AppColors.gold300.withValues(alpha: .55)),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x14104577),
-                blurRadius: 22,
-                offset: Offset(0, 10)),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (logo != null)
-              // Real airline logo, admin-uploaded.
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.memory(logo,
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true),
-              )
-            else
-              // Premium monogram roundel until a logo is uploaded.
-              Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: AppColors.inkGradient,
-                ),
-                child: Center(
-                  child: Text(_monogram,
-                      style: AppType.h3(color: Colors.white).copyWith(
-                          fontSize: 13,
-                          letterSpacing: 1,
-                          fontWeight: FontWeight.w800)),
-                ),
-              ),
-            const SizedBox(width: AppSpace.sm + 2),
-            Text(airline.name.toUpperCase(),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      cursor: SystemMouseCursors.basic,
+      child: AnimatedOpacity(
+        duration: AppMotion.fast,
+        opacity: _hovered ? 1 : .55,
+        child: logo != null
+            ? Image.memory(logo,
+                height: 30,
+                fit: BoxFit.contain,
+                gaplessPlayback: true)
+            : Text(widget.airline.name.toUpperCase(),
                 style: AppType.h3(color: AppColors.ink800).copyWith(
-                    fontSize: 14.5,
-                    letterSpacing: 1.8,
-                    fontWeight: FontWeight.w800)),
-          ],
-        ),
+                    fontSize: 13,
+                    letterSpacing: 3,
+                    fontWeight: FontWeight.w700)),
       ),
     );
   }
