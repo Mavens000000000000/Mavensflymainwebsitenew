@@ -10,6 +10,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/inquiry.dart';
 import 'admin_invoices.dart';
 import 'admin_providers.dart';
 
@@ -130,6 +131,162 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   String? _dept;
   LeadKind? _kind;
 
+  /// Manual CRM entry: walk-ins, phone calls, Meta/campaign leads.
+  void _newManualLead(BuildContext context, StaffMember? me) {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final email = TextEditingController();
+    final city = TextEditingController();
+    final service = TextEditingController();
+    final campaign = TextEditingController();
+    final message = TextEditingController();
+    var dept = me?.department == Department.superAdmin ||
+            me?.department == Department.accounts
+        ? 'sales'
+        : (me?.department.id ?? 'sales');
+    var source = 'manual';
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('New Lead'),
+          content: SizedBox(
+            width: 500,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                          controller: name,
+                          decoration: const InputDecoration(
+                              labelText: 'Customer name *')),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: TextField(
+                          controller: phone,
+                          decoration: const InputDecoration(
+                              labelText: 'Phone / WhatsApp *')),
+                    ),
+                  ]),
+                  const SizedBox(height: AppSpace.md),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                          controller: email,
+                          decoration: const InputDecoration(
+                              labelText: 'Email')),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: TextField(
+                          controller: city,
+                          decoration: const InputDecoration(
+                              labelText: 'City')),
+                    ),
+                  ]),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                      controller: service,
+                      decoration: const InputDecoration(
+                          labelText:
+                              'Required service (Umrah 15-day, Turkey '
+                              'visa…)')),
+                  const SizedBox(height: AppSpace.md),
+                  Row(children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: dept,
+                        decoration: const InputDecoration(
+                            labelText: 'Department'),
+                        items: [
+                          for (final d in Department.values)
+                            if (d != Department.superAdmin &&
+                                d != Department.hr)
+                              DropdownMenuItem(
+                                  value: d.id, child: Text(d.label)),
+                        ],
+                        onChanged: (v) =>
+                            setDialogState(() => dept = v ?? 'sales'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: source,
+                        decoration:
+                            const InputDecoration(labelText: 'Source'),
+                        items: const [
+                          DropdownMenuItem(
+                              value: 'manual', child: Text('Manual')),
+                          DropdownMenuItem(
+                              value: 'meta', child: Text('Meta ads')),
+                          DropdownMenuItem(
+                              value: 'campaign',
+                              child: Text('Campaign form')),
+                          DropdownMenuItem(
+                              value: 'referral',
+                              child: Text('Referral')),
+                          DropdownMenuItem(
+                              value: 'walk-in',
+                              child: Text('Walk-in')),
+                          DropdownMenuItem(
+                              value: 'call', child: Text('Phone call')),
+                        ],
+                        onChanged: (v) =>
+                            setDialogState(() => source = v ?? 'manual'),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                      controller: campaign,
+                      decoration: const InputDecoration(
+                          labelText: 'Campaign name (if from ads)')),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                      controller: message,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                          labelText: 'Notes / requirement details')),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                if (name.text.trim().isEmpty ||
+                    phone.text.trim().length < 7) {
+                  return;
+                }
+                await ref.read(adminRepoProvider).createManualLead(
+                    Inquiry(
+                      name: name.text.trim(),
+                      phone: phone.text.trim(),
+                      email: email.text.trim(),
+                      city: city.text.trim(),
+                      service: service.text.trim(),
+                      campaign: campaign.text.trim(),
+                      source: source,
+                      message: message.text.trim(),
+                      dept: dept,
+                    ).toMap());
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Add Lead'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Lead> _filter(List<Lead> all, StaffMember? me) {
     Iterable<Lead> out = all;
     // Department scoping: non-super/non-accounts staff see their own dept.
@@ -182,6 +339,13 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   icon: const Icon(Icons.picture_as_pdf_outlined,
                       size: 16),
                   label: const Text('PDF / Print'),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                FilledButton.icon(
+                  onPressed: () => _newManualLead(context, me),
+                  icon: const Icon(Icons.person_add_alt_outlined,
+                      size: 18),
+                  label: const Text('New Lead'),
                 ),
               ]),
               const SizedBox(height: AppSpace.md),
@@ -289,8 +453,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
 
   Future<void> _export(List<Lead> leads, {required bool pdf}) async {
     final headers = [
-      'Date', 'Type', 'Name', 'Phone', 'Department', 'Status',
-      'Follow-up', 'Details'
+      'Date', 'Type', 'Name', 'Phone', 'Email', 'City', 'Service',
+      'Source', 'Campaign', 'Department', 'Assigned', 'Status',
+      'Payment', 'Docs', 'Follow-up', 'Details'
     ];
     final rows = [
       for (final l in leads)
@@ -299,8 +464,16 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           l.kind.name,
           l.name,
           l.phone,
+          l.email,
+          l.city,
+          l.service,
+          l.source,
+          l.campaign,
           Department.byId(l.dept).label,
+          l.assignedTo,
           l.status.label,
+          l.paymentStatus,
+          l.docsStatus,
           _when(l.followUpAt),
           l.summary,
         ]
@@ -459,6 +632,17 @@ class _LeadDetailDialogState extends ConsumerState<_LeadDetailDialog> {
             children: [
               Text('${lead.phone} · created ${_when(lead.createdAt)}',
                   style: AppType.bodySmall()),
+              const SizedBox(height: 2),
+              Text(
+                  [
+                    if (lead.email.isNotEmpty) lead.email,
+                    if (lead.city.isNotEmpty) lead.city,
+                    if (lead.service.isNotEmpty) lead.service,
+                    'source: ${lead.source}',
+                    if (lead.campaign.isNotEmpty)
+                      'campaign: ${lead.campaign}',
+                  ].join(' · '),
+                  style: AppType.bodySmall().copyWith(fontSize: 11.5)),
               const SizedBox(height: AppSpace.sm),
               Text(lead.summary, style: AppType.body()),
               if (_tripLine(lead.raw).isNotEmpty) ...[
@@ -560,6 +744,75 @@ class _LeadDetailDialogState extends ConsumerState<_LeadDetailDialog> {
                       onPressed: () =>
                           _showBookingDocuments(context, lead.id),
                     ),
+                  // Assigned staff member — drives staff performance.
+                  Builder(builder: (context) {
+                    final staff =
+                        ref.watch(staffListProvider).value ?? const [];
+                    return DropdownButton<String>(
+                      value: lead.assignedTo.isEmpty
+                          ? ''
+                          : lead.assignedTo,
+                      underline: const SizedBox(),
+                      items: [
+                        const DropdownMenuItem(
+                            value: '',
+                            child: Text('Assign: nobody')),
+                        for (final s in staff.where((s) => s.enabled))
+                          DropdownMenuItem(
+                              value: s.email,
+                              child: Text('Assign: ${s.email}')),
+                      ],
+                      onChanged: (v) {
+                        repo.setLeadFields(lead, {'assignedTo': v},
+                            logAs:
+                                '${lead.name} assigned to ${v!.isEmpty ? 'nobody' : v}');
+                        Navigator.pop(context);
+                      },
+                    );
+                  }),
+                  // Payment + documents tracking.
+                  OutlinedButton.icon(
+                    icon: Icon(
+                        lead.paymentStatus == 'received'
+                            ? Icons.paid
+                            : Icons.paid_outlined,
+                        size: 16,
+                        color: lead.paymentStatus == 'received'
+                            ? AppColors.success
+                            : AppColors.error),
+                    label: Text(lead.paymentStatus == 'received'
+                        ? 'Payment received'
+                        : 'Payment pending'),
+                    onPressed: () {
+                      final next = lead.paymentStatus == 'received'
+                          ? 'pending'
+                          : 'received';
+                      repo.setLeadFields(lead, {'paymentStatus': next},
+                          logAs: '${lead.name} payment → $next');
+                      Navigator.pop(context);
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    icon: Icon(
+                        lead.docsStatus == 'received'
+                            ? Icons.task
+                            : Icons.task_outlined,
+                        size: 16,
+                        color: lead.docsStatus == 'received'
+                            ? AppColors.success
+                            : AppColors.error),
+                    label: Text(lead.docsStatus == 'received'
+                        ? 'Docs received'
+                        : 'Docs pending'),
+                    onPressed: () {
+                      final next = lead.docsStatus == 'received'
+                          ? 'pending'
+                          : 'received';
+                      repo.setLeadFields(lead, {'docsStatus': next},
+                          logAs: '${lead.name} documents → $next');
+                      Navigator.pop(context);
+                    },
+                  ),
                 ],
               ),
               const Divider(height: AppSpace.lg * 2),

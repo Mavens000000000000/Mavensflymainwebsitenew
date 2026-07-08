@@ -83,15 +83,13 @@ class GrainOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // RepaintBoundary: without it the grain (up to 4000 circles) repaints
-    // on every frame of any animating sibling (KenBurns etc.) — a major
-    // scroll-jank source on web.
+    // No RepaintBoundary: a boundary layer here reordered compositing on
+    // web (page veil). KenBurns is one-shot now, so the grain no longer
+    // repaints continuously anyway.
     return IgnorePointer(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _GrainPainter(opacity: opacity),
-          size: Size.infinite,
-        ),
+      child: CustomPaint(
+        painter: _GrainPainter(opacity: opacity),
+        size: Size.infinite,
       ),
     );
   }

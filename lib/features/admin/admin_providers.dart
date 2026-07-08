@@ -327,6 +327,19 @@ class AdminRepo {
         '${lead.name} follow-up ${at == null ? 'cleared' : at.toString().substring(0, 16)}');
   }
 
+  /// Generic CRM field update (assignedTo, paymentStatus, docsStatus…).
+  Future<void> setLeadFields(Lead lead, Map<String, Object?> fields,
+      {String? logAs}) async {
+    await _db.collection(lead.collection).doc(lead.id).update(fields);
+    await _log('update', logAs ?? '${lead.name} updated');
+  }
+
+  /// Manual CRM lead entry (walk-in, phone call, Meta campaign…).
+  Future<void> createManualLead(Map<String, dynamic> data) async {
+    await _db.collection('inquiries').add(data);
+    await _log('lead', 'Manual lead "${data['name']}" added');
+  }
+
   Future<void> addNote(Lead lead, String text) async {
     final me = _me;
     await _db

@@ -84,31 +84,19 @@ class _AppShellState extends ConsumerState<AppShell> {
       bottomNavigationBar: wide ? null : const MobileActionBar(),
       body: Stack(
         children: [
+          // NO SelectionArea (hidden platform view splits web rendering)
+          // and NO full-page gradient DecoratedBox here: a viewport-sized
+          // decoration around the scroll content got composited OVER the
+          // page on web (uniform pale veil). The scaffold's paper
+          // background provides the same light-blue tone safely.
           Positioned.fill(
-            child: SelectionArea(
-              child: SingleChildScrollView(
-                controller: _controller,
-                child: DecoratedBox(
-                  // Soft blue wash over light areas — kills the flat
-                  // all-white feel without touching dark bands.
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFFE9F1FA),
-                        Color(0xFFF4F8FD),
-                        Color(0xFFE9F1FA),
-                      ],
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      widget.child,
-                      const AppFooter(),
-                    ],
-                  ),
-                ),
+            child: SingleChildScrollView(
+              controller: _controller,
+              child: Column(
+                children: [
+                  widget.child,
+                  const AppFooter(),
+                ],
               ),
             ),
           ),

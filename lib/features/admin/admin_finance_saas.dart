@@ -9,6 +9,7 @@ import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/travel_package.dart';
+import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
 
 /// SaaS-layer accounting screens: service costing (backend costs hidden
@@ -43,6 +44,207 @@ class _AdminOnly extends StatelessWidget {
                 style: AppType.bodySmall()),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Posting Center — one tile per business posting; each opens the voucher
+// dialog preset to the right type, department and party kind. Every
+// posting flows into ledgers, statements and reports automatically.
+// ---------------------------------------------------------------------------
+
+class PostingCenterScreen extends ConsumerWidget {
+  const PostingCenterScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final perms = ref.watch(finPermsProvider);
+    if (!perms.can('post')) return const _AdminOnly();
+
+    final groups = <(String, List<(IconData, String, String, VoidCallback)>)>[
+      (
+        'SALES POSTING',
+        [
+          (
+            Icons.airplane_ticket_outlined,
+            'Ticketing Sale',
+            'Air ticket sold — receivable up, ticketing sales up.',
+            () => showVoucherDialog(context, VoucherType.sale,
+                dept: 'ticketing')
+          ),
+          (
+            Icons.approval_outlined,
+            'Visa Sale',
+            'Visa service sold (Umrah / visit / any country).',
+            () =>
+                showVoucherDialog(context, VoucherType.sale, dept: 'visas')
+          ),
+          (
+            Icons.mosque_outlined,
+            'Umrah Package Sale',
+            'Umrah package sold to a customer or group.',
+            () =>
+                showVoucherDialog(context, VoucherType.sale, dept: 'umrah')
+          ),
+          (
+            Icons.hotel_outlined,
+            'Hotel Sale',
+            'Hotel booking sold.',
+            () =>
+                showVoucherDialog(context, VoucherType.sale, dept: 'hotels')
+          ),
+          (
+            Icons.directions_bus_outlined,
+            'Transport Sale',
+            'Transport / transfer service sold.',
+            () => showVoucherDialog(context, VoucherType.sale,
+                dept: 'transport')
+          ),
+          (
+            Icons.travel_explore_outlined,
+            'Tour Sale',
+            'International tour sold.',
+            () =>
+                showVoucherDialog(context, VoucherType.sale, dept: 'tours')
+          ),
+        ]
+      ),
+      (
+        'RECEIPTS (MONEY IN)',
+        [
+          (
+            Icons.person_outline,
+            'Customer Receipt (B2C)',
+            'Payment received from a retail customer.',
+            () => showVoucherDialog(context, VoucherType.receipt,
+                partyType: 'customer')
+          ),
+          (
+            Icons.support_agent_outlined,
+            'Agent Receipt (B2B)',
+            'Payment received from a sub-agent.',
+            () => showVoucherDialog(context, VoucherType.receipt,
+                partyType: 'agent')
+          ),
+        ]
+      ),
+      (
+        'PURCHASES & PAYMENTS (MONEY OUT)',
+        [
+          (
+            Icons.receipt_long_outlined,
+            'Vendor Bill / Cost',
+            'Cost booked from airline, hotel supplier or operator.',
+            () => showVoucherDialog(context, VoucherType.bill)
+          ),
+          (
+            Icons.payments_outlined,
+            'Vendor Payment',
+            'Payment made to a supplier — payable settled.',
+            () => showVoucherDialog(context, VoucherType.payment)
+          ),
+          (
+            Icons.request_quote_outlined,
+            'Office Expense',
+            'Rent, salaries, utilities, marketing…',
+            () => showVoucherDialog(context, VoucherType.expense)
+          ),
+        ]
+      ),
+      (
+        'GENERAL VOUCHERS',
+        [
+          (
+            Icons.swap_horiz,
+            'Bank ↔ Cash Transfer',
+            'Move money between your cash/bank accounts.',
+            () => showVoucherDialog(context, VoucherType.transfer)
+          ),
+          (
+            Icons.edit_note_outlined,
+            'Journal Voucher',
+            'Manual double entry against any two accounts.',
+            () => showVoucherDialog(context, VoucherType.journal)
+          ),
+        ]
+      ),
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Posting Center', style: AppType.h3()),
+          const SizedBox(height: 4),
+          Text(
+              'Every posting writes a proper double entry and updates '
+              'ledgers, statements and reports instantly.',
+              style: AppType.bodySmall()),
+          const SizedBox(height: AppSpace.md),
+          for (final (title, tiles) in groups) ...[
+            Padding(
+              padding: const EdgeInsets.only(
+                  top: AppSpace.md, bottom: AppSpace.sm),
+              child: Text(title,
+                  style: AppType.eyebrow(color: AppColors.gold600)),
+            ),
+            Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.md,
+              children: [
+                for (final (icon, label, hint, onTap) in tiles)
+                  SizedBox(
+                    width: 300,
+                    child: Card(
+                      child: InkWell(
+                        onTap: onTap,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpace.md + 2),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  gradient: AppColors.inkGradient,
+                                  borderRadius: BorderRadius.circular(
+                                      AppRadius.sm),
+                                ),
+                                child: Icon(icon,
+                                    size: 19, color: AppColors.gold300),
+                              ),
+                              const SizedBox(width: AppSpace.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(label,
+                                        style: AppType.h3()
+                                            .copyWith(fontSize: 14.5)),
+                                    const SizedBox(height: 2),
+                                    Text(hint,
+                                        style: AppType.bodySmall()
+                                            .copyWith(fontSize: 11.5)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -120,7 +322,7 @@ class _ServiceCostingScreenState
       final c = costByKey['${i.type}_${i.id}'];
       totalSell += i.sellPkr;
       if (c != null) {
-        totalCost += c.costPkr;
+        totalCost += c.totalCost;
         costedCount++;
       }
     }
@@ -172,7 +374,10 @@ class _ServiceCostingScreenState
                       final cost =
                           costByKey['${item.type}_${item.id}'];
                       final margin =
-                          item.sellPkr - (cost?.costPkr ?? 0);
+                          item.sellPkr - (cost?.totalCost ?? 0);
+                      final marginPct = cost == null || item.sellPkr == 0
+                          ? null
+                          : (margin * 100 / item.sellPkr);
                       return Card(
                         child: ListTile(
                           dense: true,
@@ -199,13 +404,15 @@ class _ServiceCostingScreenState
                                 children: [
                                   Text(
                                       'Sell ${_rs(item.sellPkr)} · '
-                                      'Cost ${cost == null ? '—' : _rs(cost.costPkr)}',
+                                      'Cost ${cost == null ? '—' : _rs(cost.totalCost)}'
+                                      '${cost != null && cost.items.isNotEmpty ? ' (${cost.items.length} lines)' : ''}',
                                       style: AppType.bodySmall()
                                           .copyWith(fontSize: 11.5)),
                                   Text(
                                       cost == null
                                           ? 'no cost set'
-                                          : 'Margin ${_rs(margin)}',
+                                          : 'Margin ${_rs(margin)}'
+                                              '${marginPct == null ? '' : ' (${marginPct.toStringAsFixed(1)}%)'}',
                                       style: AppType.h3().copyWith(
                                           fontSize: 13,
                                           color: cost == null
@@ -239,69 +446,172 @@ class _ServiceCostingScreenState
         int sellPkr
       }) item,
       ServiceCost? existing) {
-    final cost =
-        TextEditingController(text: '${existing?.costPkr ?? ''}');
     final note = TextEditingController(text: existing?.note);
+    // Existing breakdown, or the legacy single figure as one line.
+    final lines = <(TextEditingController, TextEditingController,
+        TextEditingController)>[
+      for (final c in existing?.items ?? const <CostLine>[])
+        (
+          TextEditingController(text: c.description),
+          TextEditingController(text: c.vendor),
+          TextEditingController(text: '${c.amountPkr}'),
+        ),
+      if ((existing?.items.isEmpty ?? true) &&
+          (existing?.costPkr ?? 0) > 0)
+        (
+          TextEditingController(text: 'Backend cost'),
+          TextEditingController(),
+          TextEditingController(text: '${existing!.costPkr}'),
+        ),
+    ];
+    if (lines.isEmpty) {
+      lines.add((
+        TextEditingController(),
+        TextEditingController(),
+        TextEditingController(),
+      ));
+    }
+    int totalOf() => lines.fold(
+        0,
+        (s, l) =>
+            s + (int.tryParse(l.$3.text.replaceAll(',', '').trim()) ?? 0));
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Backend cost — ${item.label}'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                    'Selling price: ${_rs(item.sellPkr)} (set by the '
-                    'department)',
-                    style: AppType.bodySmall()),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final total = totalOf();
+          final margin = item.sellPkr - total;
+          return AlertDialog(
+            title: Row(children: [
+              Expanded(child: Text('Costing — ${item.label}')),
+              Text(
+                  'Margin ${_rs(margin)}'
+                  '${item.sellPkr == 0 ? '' : ' (${(margin * 100 / item.sellPkr).toStringAsFixed(1)}%)'}',
+                  style: AppType.h3(
+                      color: margin >= 0
+                          ? AppColors.success
+                          : AppColors.error)),
+            ]),
+            content: SizedBox(
+              width: 560,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        'Selling price ${_rs(item.sellPkr)} (set by the '
+                        'department) · Total cost ${_rs(total)}',
+                        style: AppType.bodySmall()),
+                    const SizedBox(height: AppSpace.md),
+                    Row(children: [
+                      Text('COST BREAKDOWN',
+                          style: AppType.eyebrow(
+                              color: AppColors.gold600)),
+                      const Spacer(),
+                      OutlinedButton.icon(
+                        onPressed: () => setDialogState(() => lines.add((
+                              TextEditingController(),
+                              TextEditingController(),
+                              TextEditingController(),
+                            ))),
+                        icon: const Icon(Icons.add, size: 14),
+                        label: const Text('Add line'),
+                      ),
+                    ]),
+                    const SizedBox(height: AppSpace.sm),
+                    for (var i = 0; i < lines.length; i++)
+                      Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSpace.sm),
+                        child: Row(children: [
+                          Expanded(
+                            flex: 3,
+                            child: TextField(
+                                controller: lines[i].$1,
+                                decoration: const InputDecoration(
+                                    hintText: 'Item (visa / hotel / '
+                                        'ticket / transport / other)',
+                                    isDense: true)),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                                controller: lines[i].$2,
+                                decoration: const InputDecoration(
+                                    hintText: 'Supplier / vendor',
+                                    isDense: true)),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          SizedBox(
+                            width: 110,
+                            child: TextField(
+                                controller: lines[i].$3,
+                                keyboardType: TextInputType.number,
+                                onChanged: (_) => setDialogState(() {}),
+                                decoration: const InputDecoration(
+                                    hintText: 'PKR', isDense: true)),
+                          ),
+                          IconButton(
+                            iconSize: 16,
+                            onPressed: () =>
+                                setDialogState(() => lines.removeAt(i)),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ]),
+                      ),
+                    const SizedBox(height: AppSpace.sm),
+                    TextField(
+                      controller: note,
+                      decoration: const InputDecoration(
+                          labelText: 'Notes (season, validity, '
+                              'conditions…)'),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                controller: cost,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                decoration: const InputDecoration(
-                    labelText: 'Backend cost (PKR) *',
-                    prefixText: 'Rs '),
-              ),
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                controller: note,
-                decoration: const InputDecoration(
-                    labelText:
-                        'Note (vendor breakdown, season, etc.)'),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () async {
+                  final items = <CostLine>[
+                    for (final (desc, vendor, amount) in lines)
+                      if (desc.text.trim().isNotEmpty ||
+                          (int.tryParse(amount.text.trim()) ?? 0) != 0)
+                        CostLine(
+                          description: desc.text.trim(),
+                          vendor: vendor.text.trim(),
+                          amountPkr: int.tryParse(amount.text
+                                  .replaceAll(',', '')
+                                  .trim()) ??
+                              0,
+                        ),
+                  ];
+                  await ref.read(adminRepoProvider).saveDoc(
+                      'serviceCosts',
+                      '${item.type}_${item.id}',
+                      ServiceCost(
+                        linkedType: item.type,
+                        linkedId: item.id,
+                        label: item.label,
+                        items: items,
+                        note: note.text.trim(),
+                        attachmentData: existing?.attachmentData,
+                        attachmentName: existing?.attachmentName ?? '',
+                      ).toMap(),
+                      logAs:
+                          'Costing "${item.label}" = ${_rs(totalOf())}');
+                  if (context.mounted) Navigator.pop(context);
+                },
+                child: const Text('Save Costing'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              final v = int.tryParse(
-                      cost.text.replaceAll(',', '').trim()) ??
-                  0;
-              await ref.read(adminRepoProvider).saveDoc(
-                  'serviceCosts',
-                  '${item.type}_${item.id}',
-                  ServiceCost(
-                    linkedType: item.type,
-                    linkedId: item.id,
-                    label: item.label,
-                    costPkr: v,
-                    note: note.text.trim(),
-                  ).toMap(),
-                  logAs: 'Cost for "${item.label}" = ${_rs(v)}');
-              if (context.mounted) Navigator.pop(context);
-            },
-            child: const Text('Save'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -713,11 +1023,9 @@ class FinanceUsersScreen extends ConsumerWidget {
                               style:
                                   AppType.h3().copyWith(fontSize: 14)),
                           subtitle: Text(
-                              u.admin
-                                  ? 'ACCOUNTS ADMIN — full control'
-                                  : '$grantCount/${FinanceUser.allPerms.length} '
-                                      'permissions granted'
-                                      '${u.enabled ? '' : ' · DISABLED'}',
+                              '${FinanceUser.rolePresets[u.role]?.$1 ?? 'Custom'}'
+                              '${u.admin ? ' — full authority in Accounts & Finance' : ' · $grantCount/${FinanceUser.allPerms.length} permissions'}'
+                              '${u.enabled ? '' : ' · DISABLED'}',
                               style: AppType.bodySmall()
                                   .copyWith(fontSize: 11)),
                           trailing:
@@ -735,10 +1043,21 @@ class FinanceUsersScreen extends ConsumerWidget {
   void _editUser(BuildContext context, WidgetRef ref,
       FinanceUser? existing, List<StaffMember> staff) {
     final email = TextEditingController(text: existing?.email);
-    var admin = existing?.admin ?? false;
+    var role = existing?.role ??
+        (existing?.admin == true ? 'accountsAdmin' : 'custom');
     var enabled = existing?.enabled ?? true;
     final perms = Map<String, bool>.from(existing?.perms ??
         {for (final (key, _) in FinanceUser.allPerms) key: false});
+    bool isAdminRole() =>
+        role == 'financeManager' || role == 'accountsAdmin';
+    void applyPreset(String r) {
+      final preset = FinanceUser.rolePresets[r]!.$2;
+      if (preset.contains('*') || preset.isEmpty) return;
+      for (final (key, _) in FinanceUser.allPerms) {
+        perms[key] = preset.contains(key);
+      }
+    }
+
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -747,7 +1066,7 @@ class FinanceUsersScreen extends ConsumerWidget {
               ? 'Add Finance User'
               : existing.email),
           content: SizedBox(
-            width: 460,
+            width: 480,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -758,7 +1077,7 @@ class FinanceUsersScreen extends ConsumerWidget {
                       DropdownButtonFormField<String>(
                         decoration: const InputDecoration(
                             labelText:
-                                'Accounts-department staff member'),
+                                'Accounts & Finance staff member'),
                         items: [
                           for (final s in staff)
                             DropdownMenuItem(
@@ -771,24 +1090,38 @@ class FinanceUsersScreen extends ConsumerWidget {
                         controller: email,
                         decoration: const InputDecoration(
                             labelText: 'Staff email (add them under '
-                                'Staff first)'),
+                                'Staff first, department '
+                                '"Accounts & Finance")'),
                       ),
                     const SizedBox(height: AppSpace.md),
                   ],
-                  SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: admin,
-                    activeThumbColor: AppColors.gold600,
-                    onChanged: (v) => setDialogState(() => admin = v),
-                    title: Text('Accounts Admin (full control)',
-                        style: AppType.h3().copyWith(fontSize: 14)),
-                    subtitle: Text(
-                        'Manages chart of accounts, costing, users '
-                        'and approvals.',
-                        style:
-                            AppType.bodySmall().copyWith(fontSize: 11)),
+                  // Role — presets fill the permission set. Finance
+                  // Manager / Accounts Admin = full authority INSIDE
+                  // Accounts & Finance only.
+                  DropdownButtonFormField<String>(
+                    initialValue: role,
+                    decoration:
+                        const InputDecoration(labelText: 'Role'),
+                    items: [
+                      for (final e in FinanceUser.rolePresets.entries)
+                        DropdownMenuItem(
+                            value: e.key, child: Text(e.value.$1)),
+                    ],
+                    onChanged: (v) => setDialogState(() {
+                      role = v ?? 'custom';
+                      applyPreset(role);
+                    }),
                   ),
+                  if (isAdminRole()) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                        'Full authority inside Accounts & Finance: all '
+                        'postings, approvals, chart of accounts, '
+                        'costing and sub-user management. No authority '
+                        'over other departments or the website.',
+                        style: AppType.bodySmall()
+                            .copyWith(fontSize: 11.5)),
+                  ],
                   SwitchListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
@@ -799,7 +1132,7 @@ class FinanceUsersScreen extends ConsumerWidget {
                     title: Text('Account enabled',
                         style: AppType.h3().copyWith(fontSize: 14)),
                   ),
-                  if (!admin) ...[
+                  if (!isAdminRole()) ...[
                     const Divider(height: AppSpace.lg * 2),
                     Text('PERMISSIONS',
                         style:
@@ -810,8 +1143,10 @@ class FinanceUsersScreen extends ConsumerWidget {
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         value: perms[key] ?? false,
-                        onChanged: (v) => setDialogState(
-                            () => perms[key] = v ?? false),
+                        onChanged: (v) => setDialogState(() {
+                          perms[key] = v ?? false;
+                          role = 'custom';
+                        }),
                         title: Text(label,
                             style: AppType.bodySmall(
                                 color: AppColors.textPrimary)),
@@ -834,7 +1169,8 @@ class FinanceUsersScreen extends ConsumerWidget {
                     e,
                     FinanceUser(
                             email: e,
-                            admin: admin,
+                            admin: isAdminRole(),
+                            role: role,
                             perms: perms,
                             enabled: enabled)
                         .toMap(),

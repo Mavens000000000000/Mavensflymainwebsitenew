@@ -259,8 +259,10 @@ class FinTxn {
       );
 }
 
-/// Backend cost for a sellable item — visible ONLY to Accounts Admin and
-/// Super Admin. Department users see selling prices, never costs.
+/// Backend cost for a sellable item — visible ONLY to Finance Manager /
+/// Accounts Admin / Super Admin. Department users see selling prices,
+/// never costs. Supports a full cost breakdown (visa, hotel, transport,
+/// ticket, supplier, other) with an attachment.
 class ServiceCost {
   const ServiceCost({
     this.id = '',
@@ -268,7 +270,10 @@ class ServiceCost {
     required this.linkedId,
     required this.label,
     this.costPkr = 0,
+    this.items = const [],
     this.note = '',
+    this.attachmentData,
+    this.attachmentName = '',
   });
 
   final String id;
@@ -277,15 +282,30 @@ class ServiceCost {
 
   /// Denormalized display label ("15-Day Economy Umrah") for reports.
   final String label;
+
+  /// Legacy single figure — used when [items] is empty.
   final int costPkr;
+
+  /// Cost breakdown lines: visa / hotel / transport / ticket / supplier…
+  final List<CostLine> items;
   final String note;
+  final String? attachmentData;
+  final String attachmentName;
+
+  /// Effective total backend cost.
+  int get totalCost => items.isEmpty
+      ? costPkr
+      : items.fold(0, (s, c) => s + c.amountPkr);
 
   Map<String, dynamic> toMap() => {
         'linkedType': linkedType,
         'linkedId': linkedId,
         'label': label,
-        'costPkr': costPkr,
+        'costPkr': totalCost, // keep legacy readers correct
+        'items': [for (final c in items) c.toMap()],
         'note': note,
+        'attachmentData': attachmentData,
+        'attachmentName': attachmentName,
       };
 
   factory ServiceCost.fromMap(String id, Map<String, dynamic> m) =>
@@ -295,50 +315,85 @@ class ServiceCost {
         linkedId: m['linkedId'] as String? ?? '',
         label: m['label'] as String? ?? '',
         costPkr: (m['costPkr'] as num?)?.toInt() ?? 0,
+        items: [
+          for (final c in (m['items'] as List? ?? const []))
+            CostLine.fromMap(Map<String, dynamic>.from(c as Map))
+        ],
         note: m['note'] as String? ?? '',
+        attachmentData: m['attachmentData'] as String?,
+        attachmentName: m['attachmentName'] as String? ?? '',
       );
 }
 
-/// Finance sub-user: an accounts-department staff member with granular
-/// permissions assigned by the Accounts Admin.
+/// Finance sub-user: an Accounts & Finance staff member with a role and
+/// granular permissions, managed by the Finance Manager (or Super Admin).
+/// Authority is scoped to Accounts & Finance only — a Finance Manager
+/// has full control HERE, never over the rest of the system.
 class FinanceUser {
   const FinanceUser({
     required this.email,
     this.admin = false,
+    this.role = 'custom',
     this.perms = const {},
     this.enabled = true,
   });
 
   final String email;
 
-  /// Accounts Admin: full control incl. user management and costing.
+  /// Finance Manager / Accounts Admin: full control of Accounts &
+  /// Finance incl. sub-users and costing (still nothing outside it).
   final bool admin;
+
+  /// financeManager | accountsAdmin | accountant | posting | viewOnly |
+  /// custom — presets that fill [perms]; custom keeps manual choices.
+  final String role;
   final Map<String, bool> perms;
   final bool enabled;
 
   static const allPerms = [
-    ('view', 'View ledgers & vouchers'),
+    ('view', 'View dashboard, ledgers & vouchers'),
     ('post', 'Create vouchers & entries'),
-    ('approve', 'Approve entries'),
+    ('journal', 'Create journal entries'),
+    ('approve', 'Approve postings'),
     ('invoice', 'Create invoices & receipts'),
     ('reports', 'View reports'),
     ('export', 'Export & print documents'),
     ('coa', 'Manage chart of accounts'),
-    ('parties', 'Manage customers/agents/vendors'),
-    ('costing', 'Manage costing (see backend costs)'),
+    ('parties', 'Manage customers / agents / vendors (B2B & B2C)'),
+    ('costingView', 'View backend costing'),
+    ('costing', 'Manage costing (edit backend costs)'),
     ('edit', 'Edit entries'),
     ('void', 'Void entries'),
+    ('users', 'Manage finance sub-users'),
   ];
+
+  /// Role presets — Finance Manager & Accounts Admin map to [admin].
+  static const rolePresets = <String, (String, List<String>)>{
+    'financeManager': ('Finance Manager', ['*']),
+    'accountsAdmin': ('Accounts Admin', ['*']),
+    'accountant': ('Accountant', [
+      'view', 'post', 'journal', 'invoice', 'reports', 'export',
+      'parties', 'edit' //
+    ]),
+    'posting': ('Posting User', ['view', 'post', 'invoice']),
+    'viewOnly': ('View Only', ['view', 'reports']),
+    'custom': ('Custom', []),
+  };
 
   bool can(String perm) => admin || (perms[perm] ?? false);
 
-  Map<String, dynamic> toMap() =>
-      {'admin': admin, 'perms': perms, 'enabled': enabled};
+  Map<String, dynamic> toMap() => {
+        'admin': admin,
+        'role': role,
+        'perms': perms,
+        'enabled': enabled,
+      };
 
   factory FinanceUser.fromMap(String email, Map<String, dynamic> m) =>
       FinanceUser(
         email: email,
         admin: m['admin'] as bool? ?? false,
+        role: m['role'] as String? ?? 'custom',
         perms: Map<String, bool>.from(m['perms'] as Map? ?? const {}),
         enabled: m['enabled'] as bool? ?? true,
       );

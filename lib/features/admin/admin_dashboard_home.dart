@@ -33,6 +33,7 @@ class AdminDashboardHome extends ConsumerWidget {
             : all;
         final now = DateTime.now();
         final monthStart = DateTime(now.year, now.month);
+        final todayStart = DateTime(now.year, now.month, now.day);
         int count(LeadStatus s) =>
             scoped.where((l) => l.status == s).length;
         final wonThisMonth = scoped
@@ -40,6 +41,52 @@ class AdminDashboardHome extends ConsumerWidget {
                 l.status == LeadStatus.won &&
                 (l.createdAt ?? DateTime(2000)).isAfter(monthStart))
             .length;
+        final leadsToday = scoped
+            .where((l) =>
+                (l.createdAt ?? DateTime(2000)).isAfter(todayStart))
+            .length;
+        final paymentPending = scoped
+            .where((l) =>
+                l.status == LeadStatus.won &&
+                l.paymentStatus != 'received')
+            .length;
+
+        // Staff-wise performance from lead assignments.
+        final byStaff = <String, ({int total, int won, int open})>{};
+        for (final l in scoped) {
+          final key =
+              l.assignedTo.isEmpty ? '(unassigned)' : l.assignedTo;
+          final prev = byStaff[key] ?? (total: 0, won: 0, open: 0);
+          byStaff[key] = (
+            total: prev.total + 1,
+            won: prev.won + (l.status == LeadStatus.won ? 1 : 0),
+            open: prev.open +
+                (l.status != LeadStatus.won &&
+                        l.status != LeadStatus.lost
+                    ? 1
+                    : 0),
+          );
+        }
+        final staffKeys = byStaff.keys.toList()
+          ..sort((a, b) => byStaff[b]!.total.compareTo(byStaff[a]!.total));
+
+        // Campaign-wise performance (source + campaign).
+        final byCampaign = <String, ({int total, int won})>{};
+        for (final l in scoped) {
+          final key = l.campaign.isNotEmpty
+              ? l.campaign
+              : l.source.isNotEmpty
+                  ? l.source
+                  : 'organic';
+          final prev = byCampaign[key] ?? (total: 0, won: 0);
+          byCampaign[key] = (
+            total: prev.total + 1,
+            won: prev.won + (l.status == LeadStatus.won ? 1 : 0),
+          );
+        }
+        final campaignKeys = byCampaign.keys.toList()
+          ..sort((a, b) =>
+              byCampaign[b]!.total.compareTo(byCampaign[a]!.total));
         final dueFollowUps = scoped
             .where((l) =>
                 l.followUpAt != null &&
@@ -96,6 +143,8 @@ class AdminDashboardHome extends ConsumerWidget {
                   spacing: AppSpace.md,
                   runSpacing: AppSpace.md,
                   children: [
+                    kpi('Leads today', '$leadsToday',
+                        AppColors.gold700, Icons.today_outlined),
                     kpi('New leads', '${count(LeadStatus.fresh)}',
                         AppColors.gold600, Icons.bolt_outlined),
                     kpi('Contacted', '${count(LeadStatus.contacted)}',
@@ -104,11 +153,100 @@ class AdminDashboardHome extends ConsumerWidget {
                         AppColors.ink800, Icons.request_quote_outlined),
                     kpi('Won this month', '$wonThisMonth',
                         AppColors.success, Icons.emoji_events_outlined),
+                    kpi('Converted (all)', '${count(LeadStatus.won)}',
+                        AppColors.success, Icons.verified_outlined),
+                    kpi('Lost', '${count(LeadStatus.lost)}',
+                        AppColors.error, Icons.trending_down),
+                    kpi('Payment pending', '$paymentPending',
+                        AppColors.error, Icons.paid_outlined),
                     kpi('Follow-ups due', '${dueFollowUps.length}',
                         AppColors.error, Icons.alarm),
                   ],
                 );
               }),
+              const SizedBox(height: AppSpace.xl),
+              // Staff & campaign performance — the Main Admin's view of
+              // who is handling what and which marketing pays off.
+              Flex(
+                direction: MediaQuery.sizeOf(context).width > 1000
+                    ? Axis.horizontal
+                    : Axis.vertical,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: MediaQuery.sizeOf(context).width > 1000 ? 1 : 0,
+                    child: _Panel(
+                      title: 'Staff performance',
+                      child: byStaff.isEmpty
+                          ? Text('Assign leads to staff to see '
+                              'performance here.',
+                              style: AppType.bodySmall())
+                          : Column(children: [
+                              for (final k in staffKeys.take(8))
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 4),
+                                  child: Row(children: [
+                                    Expanded(
+                                      child: Text(k,
+                                          maxLines: 1,
+                                          overflow:
+                                              TextOverflow.ellipsis,
+                                          style: AppType.bodySmall(
+                                                  color: AppColors
+                                                      .textPrimary)
+                                              .copyWith(
+                                                  fontSize: 12.5)),
+                                    ),
+                                    Text(
+                                        '${byStaff[k]!.total} leads · '
+                                        '${byStaff[k]!.won} won · '
+                                        '${byStaff[k]!.open} open',
+                                        style: AppType.bodySmall()
+                                            .copyWith(fontSize: 11.5)),
+                                  ]),
+                                ),
+                            ]),
+                    ),
+                  ),
+                  const SizedBox(
+                      width: AppSpace.lg, height: AppSpace.lg),
+                  Expanded(
+                    flex: MediaQuery.sizeOf(context).width > 1000 ? 1 : 0,
+                    child: _Panel(
+                      title: 'Campaign & source performance',
+                      child: byCampaign.isEmpty
+                          ? Text('No leads yet.',
+                              style: AppType.bodySmall())
+                          : Column(children: [
+                              for (final k in campaignKeys.take(8))
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 4),
+                                  child: Row(children: [
+                                    Expanded(
+                                      child: Text(k,
+                                          maxLines: 1,
+                                          overflow:
+                                              TextOverflow.ellipsis,
+                                          style: AppType.bodySmall(
+                                                  color: AppColors
+                                                      .textPrimary)
+                                              .copyWith(
+                                                  fontSize: 12.5)),
+                                    ),
+                                    Text(
+                                        '${byCampaign[k]!.total} leads · '
+                                        '${byCampaign[k]!.won} converted',
+                                        style: AppType.bodySmall()
+                                            .copyWith(fontSize: 11.5)),
+                                  ]),
+                                ),
+                            ]),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpace.xl),
               Flex(
                 direction: MediaQuery.sizeOf(context).width > 1000
@@ -146,14 +284,33 @@ class AdminDashboardHome extends ConsumerWidget {
                   Expanded(
                     flex: MediaQuery.sizeOf(context).width > 1000 ? 1 : 0,
                     child: _Panel(
-                      title: 'Team activity',
+                      title: 'Daily work report',
                       child: activity.when(
                         loading: () => const LinearProgressIndicator(),
                         error: (e, _) => Text('$e'),
-                        data: (items) => items.isEmpty
+                        data: (allItems) {
+                          final today = allItems
+                              .where((a) =>
+                                  a.at != null &&
+                                  a.at!.isAfter(todayStart))
+                              .toList(growable: false);
+                          final items =
+                              today.isNotEmpty ? today : allItems;
+                          return items.isEmpty
                             ? Text('No activity yet.',
                                 style: AppType.bodySmall())
                             : Column(children: [
+                                if (today.isNotEmpty)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                        '${today.length} actions by the '
+                                        'team today',
+                                        style: AppType.bodySmall()
+                                            .copyWith(
+                                                fontWeight:
+                                                    FontWeight.w700)),
+                                  ),
                                 for (final a in items.take(10))
                                   ListTile(
                                     dense: true,
@@ -177,7 +334,8 @@ class AdminDashboardHome extends ConsumerWidget {
                                         style: AppType.bodySmall()
                                             .copyWith(fontSize: 10.5)),
                                   ),
-                              ]),
+                              ]);
+                        },
                       ),
                     ),
                   ),

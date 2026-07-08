@@ -92,17 +92,22 @@ Future<void> exportPdf(
                   fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 6),
         ],
+        // Light premium table: pale blue header band with navy text —
+        // no heavy dark fills anywhere on the page.
         pw.TableHelper.fromTextArray(
           headers: headers,
           data: rows,
           headerStyle: pw.TextStyle(
-              color: PdfColors.white,
-              fontSize: 9,
-              fontWeight: pw.FontWeight.bold),
-          headerDecoration: const pw.BoxDecoration(color: navy),
+              color: navy, fontSize: 9, fontWeight: pw.FontWeight.bold),
+          headerDecoration: const pw.BoxDecoration(
+            color: PdfColor.fromInt(0xFFE8F2FC),
+            border: pw.Border(
+                bottom: pw.BorderSide(color: gold, width: 0.8)),
+          ),
           cellStyle: const pw.TextStyle(fontSize: 8.5),
           oddRowDecoration:
-              const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF1F4F8)),
+              const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF7FAFD)),
+          border: null,
           cellPadding:
               const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         ),

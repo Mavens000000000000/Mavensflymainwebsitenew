@@ -393,6 +393,7 @@ class _VouchersTab extends ConsumerStatefulWidget {
 class _VouchersTabState extends ConsumerState<_VouchersTab> {
   VoucherType? _filter;
   String _search = '';
+  DateTimeRange? _range;
 
   @override
   void initState() {
@@ -411,6 +412,13 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     var shown = _filter == null
         ? txns
         : txns.where((t) => t.voucher == _filter).toList();
+    if (_range != null) {
+      final end = _range!.end.add(const Duration(days: 1));
+      shown = shown
+          .where((t) =>
+              !t.date.isBefore(_range!.start) && t.date.isBefore(end))
+          .toList();
+    }
     if (_search.trim().isNotEmpty) {
       final q = _search.trim().toLowerCase();
       shown = shown
@@ -498,6 +506,32 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                 ),
               ),
             ),
+            IconButton(
+              tooltip: _range == null
+                  ? 'Filter by date range'
+                  : '${_d(_range!.start)} → ${_d(_range!.end)} (tap to '
+                      'change, long-press to clear)',
+              onPressed: () async {
+                final r = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime.now().add(const Duration(days: 1)),
+                  initialDateRange: _range,
+                );
+                if (r != null) setState(() => _range = r);
+              },
+              icon: Icon(Icons.date_range,
+                  size: 20,
+                  color: _range == null
+                      ? AppColors.textSecondary
+                      : AppColors.gold600),
+            ),
+            if (_range != null)
+              IconButton(
+                tooltip: 'Clear date filter',
+                onPressed: () => setState(() => _range = null),
+                icon: const Icon(Icons.close, size: 16),
+              ),
             if (perms.can('export')) ...[
               IconButton(
                 tooltip: 'Export CSV (Excel)',
@@ -737,12 +771,30 @@ class _VoucherTile extends ConsumerWidget {
   }
 }
 
+/// Opens the posting dialog for [type], optionally preset to a
+/// department (ticketing/visa/umrah… postings) and a party type
+/// ('customer' B2C / 'agent' B2B receipts & sales).
+void showVoucherDialog(BuildContext context, VoucherType type,
+    {String? dept, String? partyType}) {
+  showDialog<void>(
+    context: context,
+    builder: (_) =>
+        _VoucherDialog(type: type, initialDept: dept, partyType: partyType),
+  );
+}
+
 /// One dialog for all voucher types — shows exactly the fields the
 /// selected voucher needs and writes the correct debit/credit pair.
 class _VoucherDialog extends ConsumerStatefulWidget {
-  const _VoucherDialog({required this.type});
+  const _VoucherDialog(
+      {required this.type, this.initialDept, this.partyType});
 
   final VoucherType type;
+  final String? initialDept;
+
+  /// Restrict the receivable-party picker: 'customer' (B2C) or 'agent'
+  /// (B2B). Null = both.
+  final String? partyType;
 
   @override
   ConsumerState<_VoucherDialog> createState() => _VoucherDialogState();
@@ -753,7 +805,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   final _desc = TextEditingController();
   DateTime _date = DateTime.now();
   String? _partyId;
-  String _dept = 'umrah';
+  late String _dept = widget.initialDept ?? 'umrah';
   String _cashAccountId = kCashId;
   String? _debitId;
   String? _creditId;
@@ -790,7 +842,11 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         .toList();
     final partyList = parties
         .where((p) =>
-            p.enabled && (p.isReceivable ? _needsCustomer : _needsVendor))
+            p.enabled &&
+            (p.isReceivable ? _needsCustomer : _needsVendor) &&
+            (widget.partyType == null ||
+                !p.isReceivable ||
+                p.type == widget.partyType))
         .toList();
 
     return AlertDialog(
@@ -2518,6 +2574,12 @@ class _ReportsTab extends ConsumerWidget {
         () => _deptSales(context, ref)
       ),
       (
+        Icons.groups_outlined,
+        'B2B vs B2C Sales',
+        'Agent sales vs retail customer sales for any period.',
+        () => _b2bB2cSales(context, ref)
+      ),
+      (
         Icons.workspaces_outline,
         'Department-wise Profit',
         'Booking-file margins grouped by department.',
@@ -2812,6 +2874,52 @@ class _ReportsTab extends ConsumerWidget {
         rows,
         note: 'Total margin: ${_rs(sell - cost)} on ${files.length} '
             'file${files.length == 1 ? '' : 's'}');
+  }
+
+  Future<void> _b2bB2cSales(BuildContext context, WidgetRef ref) async {
+    final range = await _pickRange(context);
+    if (range == null || !context.mounted) return;
+    final txns = ref.read(finTxnsProvider).value ?? const [];
+    final parties = ref.read(partiesProvider).value ?? const [];
+    final typeById = {for (final p in parties) p.id: p.type};
+    final buckets = <String, ({int amount, int count})>{};
+    for (final t in txns) {
+      if (t.voided ||
+          !t.approved ||
+          t.voucher != VoucherType.sale ||
+          t.date.isBefore(range.$1) ||
+          t.date.isAfter(range.$2)) {
+        continue;
+      }
+      final kind = switch (typeById[t.partyId]) {
+        'agent' => 'B2B (agents)',
+        'customer' => 'B2C (customers)',
+        _ => 'Direct / unlinked',
+      };
+      final prev = buckets[kind] ?? (amount: 0, count: 0);
+      buckets[kind] =
+          (amount: prev.amount + t.amountPkr, count: prev.count + 1);
+    }
+    final total =
+        buckets.values.fold(0, (s, b) => s + b.amount);
+    final rows = [
+      for (final e in buckets.entries)
+        [
+          e.key,
+          '${e.value.count}',
+          _n.format(e.value.amount),
+          total == 0
+              ? ''
+              : '${(e.value.amount * 100 / total).toStringAsFixed(1)}%',
+        ],
+      ['TOTAL', '', _n.format(total), '100%'],
+    ];
+    _showReport(
+        context,
+        'B2B vs B2C Sales (${_d(range.$1)} → ${_d(range.$2)})',
+        const ['Channel', 'Vouchers', 'Sales PKR', 'Share'],
+        rows,
+        note: 'Total sales: ${_rs(total)}');
   }
 
   void _outstanding(BuildContext context, WidgetRef ref,

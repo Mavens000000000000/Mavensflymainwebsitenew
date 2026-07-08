@@ -4,13 +4,15 @@
 /// Departments — also the permission unit for staff access.
 enum Department {
   superAdmin('super', 'Super Admin'),
+  sales('sales', 'Sales Department'),
   umrah('umrah', 'Umrah Packages'),
   visas('visas', 'Visa Department'),
   hotels('hotels', 'Hotels Department'),
   ticketing('ticketing', 'Ticketing Department'),
   transport('transport', 'Transport Department'),
   tours('tours', 'International Tours'),
-  accounts('accounts', 'Accounts Department');
+  accounts('accounts', 'Accounts & Finance'),
+  hr('hr', 'HR Department');
 
   const Department(this.id, this.label);
   final String id;
@@ -581,6 +583,21 @@ class Lead {
 
   String get collection =>
       kind == LeadKind.inquiry ? 'inquiries' : 'bookings';
+
+  // ── CRM extras carried in [raw] so both inquiries and bookings share
+  //    one lead pipeline without schema migrations.
+  String get email => raw['email'] as String? ?? '';
+  String get city => raw['city'] as String? ?? '';
+  String get service =>
+      raw['service'] as String? ?? raw['packageTitle'] as String? ?? '';
+  String get campaign => raw['campaign'] as String? ?? '';
+  String get source =>
+      raw['source'] as String? ??
+      (kind == LeadKind.booking ? 'website booking' : 'website');
+  String get assignedTo => raw['assignedTo'] as String? ?? '';
+  String get paymentStatus =>
+      raw['paymentStatus'] as String? ?? 'pending';
+  String get docsStatus => raw['docsStatus'] as String? ?? 'pending';
 }
 
 class LeadNote {
