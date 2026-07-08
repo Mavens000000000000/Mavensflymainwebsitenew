@@ -10,28 +10,62 @@ unread count; the notification center tracks per-user read state. The
 CEO/Super Admin sees every event across all departments; everyone else
 only sees events for their department or addressed to them personally.
 
-## External delivery (push + WhatsApp) — server component required
+Every notification is also mirrored into `notificationOutbox` — the
+queue the Cloud Function below drains for WhatsApp + push delivery.
 
-Real mobile push (FCM) and WhatsApp messages **cannot be sent securely
-from a browser/client app** — they require server credentials that must
-never ship inside the app. The groundwork is already in place:
+## WhatsApp via Twilio + FCM push — READY TO DEPLOY
 
-- Every notification is mirrored into `notificationOutbox` with
-  `channels: [push, whatsapp]` and `delivered: false`.
-- Staff profiles carry `phone` and `phoneVerified` fields; once OTP
-  verification is wired to a provider, the verified number becomes the
-  official WhatsApp destination.
+The dispatcher is implemented in **`functions/index.js`** (Node 20,
+Firebase Functions v2). It triggers on each new outbox document and:
 
-To go live, deploy a small Cloud Function (Blaze plan) that:
+1. Resolves recipients: the specific target user, or all enabled staff
+   of the target department, plus System Admins — and always the CEO
+   WhatsApp number from **Admin → Settings → WhatsApp & Push
+   Notifications**. Test accounts are excluded. WhatsApp goes **only to
+   verified numbers** (`staff.phoneVerified == true`).
+2. Sends WhatsApp through the **Twilio API** (plain REST — no heavy
+   SDK), normalising Pakistani numbers (`0300…` → `+92300…`).
+3. Sends FCM push (sound, vibration, badge) to any device tokens the
+   mobile app registers into `staff/{email}.fcmTokens`.
+4. Marks the outbox document `delivered: true` with per-recipient
+   results for auditing.
 
-1. Triggers on `notificationOutbox` document creation.
-2. Sends FCM push to the target users' device tokens (store tokens in
-   `staff/{email}.fcmTokens` from the mobile app) — sound, vibration,
-   badge and deep link are configured in the FCM payload.
-3. Sends the WhatsApp template message via the WhatsApp Business Cloud
-   API (or Twilio) to each target user's **verified** number.
-4. Marks the outbox document `delivered: true`.
+### One-time deployment steps
 
-Mobile OTP verification similarly needs either Firebase Phone Auth or
-an SMS/WhatsApp OTP provider; the profile fields and UI flags are ready
-for it.
+```bash
+# 1. Firebase project must be on the Blaze plan (functions requirement).
+
+# 2. Store Twilio credentials as SECRETS — never in Firestore/app code:
+firebase functions:secrets:set TWILIO_ACCOUNT_SID
+firebase functions:secrets:set TWILIO_AUTH_TOKEN
+firebase functions:secrets:set TWILIO_WHATSAPP_FROM
+#    TWILIO_WHATSAPP_FROM example:  whatsapp:+14155238886
+#    (Twilio sandbox number for testing, your approved WhatsApp
+#     Business sender for production.)
+
+# 3. Deploy:
+cd functions && npm install && cd ..
+firebase deploy --only functions
+```
+
+### Twilio checklist
+
+- Create a Twilio account → get the Account SID + Auth Token.
+- For testing: use the **WhatsApp Sandbox** (recipients join once by
+  sending the sandbox code).
+- For production: register a **WhatsApp Business sender** through
+  Twilio and get message templates approved — required for
+  business-initiated messages outside the 24-hour session window.
+
+### In-portal controls (no code changes needed)
+
+**Admin → Settings → WhatsApp & Push Notifications**: enable/disable
+WhatsApp, enable/disable push, and set the CEO WhatsApp number that
+receives everything.
+
+## Mobile OTP verification
+
+Staff profiles already carry `phone` + `phoneVerified`. To activate
+real OTP verification, wire either Firebase Phone Auth or a Twilio
+Verify flow in a callable function; once `phoneVerified` is set, that
+number automatically becomes the user's WhatsApp destination.

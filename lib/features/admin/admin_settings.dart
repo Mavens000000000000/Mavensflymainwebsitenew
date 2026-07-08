@@ -8,6 +8,8 @@ import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../data/notifications.dart'
+    show notificationSettingsProvider;
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_providers.dart';
 
@@ -375,6 +377,8 @@ class _AdminSettingsSectionState
           const SizedBox(height: AppSpace.lg),
           const _CurrencyRatesCard(),
           const SizedBox(height: AppSpace.lg),
+          const _NotificationsCard(),
+          const SizedBox(height: AppSpace.lg),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpace.lg),
@@ -394,6 +398,115 @@ class _AdminSettingsSectionState
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// WhatsApp (Twilio) + push delivery controls (settings/notifications).
+/// Twilio SECRETS are never stored here — they live in Cloud Function
+/// secrets; this card only holds routing preferences.
+class _NotificationsCard extends ConsumerStatefulWidget {
+  const _NotificationsCard();
+
+  @override
+  ConsumerState<_NotificationsCard> createState() =>
+      _NotificationsCardState();
+}
+
+class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
+  final _ceoWhatsApp = TextEditingController();
+  bool _whatsappEnabled = true;
+  bool _pushEnabled = true;
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _ceoWhatsApp.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(notificationSettingsProvider).value;
+    if (!_loaded && settings != null) {
+      _loaded = true;
+      _ceoWhatsApp.text = settings['ceoWhatsApp'] as String? ?? '';
+      _whatsappEnabled = settings['whatsappEnabled'] as bool? ?? true;
+      _pushEnabled = settings['pushEnabled'] as bool? ?? true;
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('WhatsApp & Push Notifications',
+                style: AppType.h3().copyWith(fontSize: 18)),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'Delivery is handled by the Twilio Cloud Function '
+                '(functions/index.js). WhatsApp messages go to the CEO '
+                'number below and to staff whose mobile number is '
+                'verified. Twilio credentials are set as secure '
+                'function secrets — never here (see '
+                'docs/NOTIFICATIONS.md).',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.md),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('WhatsApp notifications (Twilio)',
+                  style: AppType.body()),
+              value: _whatsappEnabled,
+              onChanged: (v) => setState(() => _whatsappEnabled = v),
+            ),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title:
+                  Text('Mobile push notifications', style: AppType.body()),
+              value: _pushEnabled,
+              onChanged: (v) => setState(() => _pushEnabled = v),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            TextField(
+              controller: _ceoWhatsApp,
+              decoration: const InputDecoration(
+                  labelText: 'CEO WhatsApp number (always notified)',
+                  hintText: '+92 300 1234567'),
+            ),
+            const SizedBox(height: AppSpace.md),
+            FilledButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      setState(() => _saving = true);
+                      try {
+                        await ref
+                            .read(adminRepoProvider)
+                            .saveSettings('notifications', {
+                          'whatsappEnabled': _whatsappEnabled,
+                          'pushEnabled': _pushEnabled,
+                          'ceoWhatsApp': _ceoWhatsApp.text.trim(),
+                        });
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text(
+                                      'Notification settings saved.')));
+                        }
+                      } finally {
+                        if (mounted) setState(() => _saving = false);
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined, size: 16),
+              label: Text(
+                  _saving ? 'Saving…' : 'Save notification settings'),
+            ),
+          ],
+        ),
       ),
     );
   }

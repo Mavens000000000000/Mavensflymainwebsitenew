@@ -107,9 +107,12 @@ service cloud.firestore {
       allow create, update, delete: if isFinanceAdmin();
     }
 
-    // Site-wide settings: only the super admin changes them.
+    // Site-wide settings: only the super admin changes them. The
+    // integrations doc (API keys) is readable by staff only — real
+    // delivery secrets (Twilio) live in Cloud Function secrets and are
+    // never stored in Firestore at all.
     match /settings/{id} {
-      allow read: if true;
+      allow read: if id != 'integrations' || isStaff();
       allow write: if isSuperAdmin();
     }
 

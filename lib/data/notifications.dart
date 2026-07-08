@@ -95,6 +95,16 @@ final notificationsProvider =
           .toList(growable: false));
 });
 
+/// settings/notifications — delivery toggles + CEO WhatsApp number.
+final notificationSettingsProvider =
+    StreamProvider<Map<String, dynamic>?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .doc('settings/notifications')
+      .snapshots()
+      .map((d) => d.data());
+});
+
 /// Writes a notification (and mirrors it to the external-delivery
 /// outbox). Fire-and-forget safe.
 Future<void> pushNotification({
