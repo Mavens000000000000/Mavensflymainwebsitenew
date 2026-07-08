@@ -96,16 +96,142 @@ class AdminDashboardHome extends ConsumerWidget {
                 l.status != LeadStatus.lost)
             .toList(growable: false);
 
+        final hour = now.hour;
+        final greeting = hour < 5
+            ? 'Good night'
+            : hour < 12
+                ? 'Good morning'
+                : hour < 17
+                    ? 'Good afternoon'
+                    : hour < 21
+                        ? 'Good evening'
+                        : 'Good night';
+        final firstName = (me?.name.isNotEmpty ?? false)
+            ? me!.name.split(' ').first
+            : (me?.email.split('@').first ?? '');
+        final isSuper = me?.department == Department.superAdmin;
+
         return SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                  'Welcome, ${me?.name ?? ''} — '
-                  '${me?.department.label ?? ''}',
-                  style: AppType.h2()),
-              const SizedBox(height: AppSpace.lg),
+              // Gradient greeting hero — the console's signature moment.
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.xl, vertical: AppSpace.xl),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      AppColors.ink950,
+                      AppColors.ink800,
+                      AppColors.gold500,
+                    ],
+                    stops: [0.0, 0.55, 1.0],
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  boxShadow: AppShadows.rest,
+                ),
+                child: Flex(
+                  direction: MediaQuery.sizeOf(context).width > 760
+                      ? Axis.horizontal
+                      : Axis.vertical,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: MediaQuery.sizeOf(context).width > 760
+                          ? 1
+                          : 0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color:
+                                  Colors.white.withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(
+                                  AppRadius.pill),
+                            ),
+                            child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                      Icons
+                                          .workspace_premium_outlined,
+                                      size: 12,
+                                      color: AppColors.gold300),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                      isSuper
+                                          ? 'CEO · SUPER ADMIN'
+                                          : (me?.department.label ?? '')
+                                              .toUpperCase(),
+                                      style: AppType.eyebrow(
+                                              color:
+                                                  AppColors.gold300)
+                                          .copyWith(
+                                              fontSize: 9,
+                                              letterSpacing: 1.6)),
+                                ]),
+                          ),
+                          const SizedBox(height: AppSpace.md),
+                          RichText(
+                            text: TextSpan(
+                              style: AppType.h1(color: Colors.white)
+                                  .copyWith(fontSize: 34),
+                              children: [
+                                TextSpan(text: '$greeting, '),
+                                TextSpan(
+                                    text: firstName,
+                                    style: const TextStyle(
+                                        fontStyle: FontStyle.italic,
+                                        color: AppColors.gold200)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpace.sm),
+                          Text(
+                              isSuper
+                                  ? 'You have full authority across the '
+                                      'entire portal — real-time '
+                                      'visibility into bookings, leads, '
+                                      'payments, agents, vendors, '
+                                      'accounting & operations.'
+                                  : 'Your ${me?.department.label} '
+                                      'workspace — leads, follow-ups '
+                                      'and documents in real time.',
+                              style: AppType.bodySmall(
+                                  color: const Color(0xFFC9D9EC))),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(
+                        width: AppSpace.lg, height: AppSpace.md),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                            color: Colors.white.withValues(alpha: .5)),
+                      ),
+                      onPressed: () {
+                        ref.invalidate(leadsProvider);
+                        ref.invalidate(activityProvider);
+                      },
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('Refresh'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpace.xl),
+              const _GroupHeader(
+                  icon: Icons.bolt_outlined, title: 'Leads Pulse'),
+              const SizedBox(height: AppSpace.md),
               LayoutBuilder(builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 1000 ? 5 : 2;
                 final width = (constraints.maxWidth -
@@ -114,53 +240,54 @@ class AdminDashboardHome extends ConsumerWidget {
                 Widget kpi(String label, String value, Color color,
                         IconData icon) =>
                     SizedBox(
-                      width: width,
-                      child: Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.md),
-                          child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                            children: [
-                              Icon(icon, color: color, size: 20),
-                              const SizedBox(height: AppSpace.sm),
-                              Text(value,
-                                  style: AppType.price(color: color)
-                                      .copyWith(fontSize: 26)),
-                              Text(label.toUpperCase(),
-                                  style: AppType.eyebrow(
-                                          color:
-                                              AppColors.textTertiary)
-                                      .copyWith(
-                                          fontSize: 9.5,
-                                          letterSpacing: 1.4)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                return Wrap(
-                  spacing: AppSpace.md,
-                  runSpacing: AppSpace.md,
+                        width: width,
+                        child: _KpiCard(
+                            label: label,
+                            value: value,
+                            color: color,
+                            icon: icon));
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    kpi('Leads today', '$leadsToday',
-                        AppColors.gold700, Icons.today_outlined),
-                    kpi('New leads', '${count(LeadStatus.fresh)}',
-                        AppColors.gold600, Icons.bolt_outlined),
-                    kpi('Contacted', '${count(LeadStatus.contacted)}',
-                        AppColors.ink500, Icons.chat_outlined),
-                    kpi('Quoted', '${count(LeadStatus.quoted)}',
-                        AppColors.ink800, Icons.request_quote_outlined),
-                    kpi('Won this month', '$wonThisMonth',
-                        AppColors.success, Icons.emoji_events_outlined),
-                    kpi('Converted (all)', '${count(LeadStatus.won)}',
-                        AppColors.success, Icons.verified_outlined),
-                    kpi('Lost', '${count(LeadStatus.lost)}',
-                        AppColors.error, Icons.trending_down),
-                    kpi('Payment pending', '$paymentPending',
-                        AppColors.error, Icons.paid_outlined),
-                    kpi('Follow-ups due', '${dueFollowUps.length}',
-                        AppColors.error, Icons.alarm),
+                    Wrap(
+                      spacing: AppSpace.md,
+                      runSpacing: AppSpace.md,
+                      children: [
+                        kpi('Leads today', '$leadsToday',
+                            AppColors.gold700, Icons.today_outlined),
+                        kpi('New leads', '${count(LeadStatus.fresh)}',
+                            AppColors.gold600, Icons.bolt_outlined),
+                        kpi('Contacted',
+                            '${count(LeadStatus.contacted)}',
+                            AppColors.ink500, Icons.chat_outlined),
+                        kpi('Quoted', '${count(LeadStatus.quoted)}',
+                            AppColors.ink800,
+                            Icons.request_quote_outlined),
+                        kpi('Won this month', '$wonThisMonth',
+                            AppColors.success,
+                            Icons.emoji_events_outlined),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.xl),
+                    const _GroupHeader(
+                        icon: Icons.timeline_outlined,
+                        title: 'Pipeline & Payments'),
+                    const SizedBox(height: AppSpace.md),
+                    Wrap(
+                      spacing: AppSpace.md,
+                      runSpacing: AppSpace.md,
+                      children: [
+                        kpi('Converted (all)',
+                            '${count(LeadStatus.won)}',
+                            AppColors.success, Icons.verified_outlined),
+                        kpi('Lost', '${count(LeadStatus.lost)}',
+                            AppColors.error, Icons.trending_down),
+                        kpi('Payment pending', '$paymentPending',
+                            AppColors.error, Icons.paid_outlined),
+                        kpi('Follow-ups due', '${dueFollowUps.length}',
+                            AppColors.error, Icons.alarm),
+                      ],
+                    ),
                   ],
                 );
               }),
@@ -345,6 +472,87 @@ class AdminDashboardHome extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Section group header: icon in a navy roundel + bold title — the
+/// "Bookings Pulse"-style grouping that structures the dashboard.
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({required this.icon, required this.title});
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      Container(
+        width: 30,
+        height: 30,
+        decoration: const BoxDecoration(
+            gradient: AppColors.inkGradient, shape: BoxShape.circle),
+        child: Icon(icon, size: 15, color: AppColors.gold300),
+      ),
+      const SizedBox(width: AppSpace.sm + 2),
+      Text(title, style: AppType.h3().copyWith(fontSize: 17)),
+    ]);
+  }
+}
+
+/// SaaS stat card: tiny uppercase label + big number on the left, soft
+/// tinted icon chip on the right.
+class _KpiCard extends StatelessWidget {
+  const _KpiCard(
+      {required this.label,
+      required this.value,
+      required this.color,
+      required this.icon});
+  final String label;
+  final String value;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md + 2),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+        boxShadow: AppShadows.rest,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                        .copyWith(fontSize: 9, letterSpacing: 1.4)),
+                const SizedBox(height: 6),
+                Text(value,
+                    style: AppType.price().copyWith(fontSize: 30)),
+              ],
+            ),
+          ),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .1),
+              shape: BoxShape.circle,
+              border:
+                  Border.all(color: color.withValues(alpha: .25)),
+            ),
+            child: Icon(icon, size: 17, color: color),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -9,9 +9,12 @@ import 'package:go_router/go_router.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/i18n/app_lang.dart';
+import '../../core/constants/brand_images.dart';
 import '../../core/widgets/animated_counter.dart';
 import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/marquee.dart';
+import '../../core/widgets/premium_details.dart';
+import '../../core/widgets/smart_image.dart';
 import '../../core/widgets/package_card.dart' show PriceText;
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
@@ -222,7 +225,8 @@ class DestinationMarquee extends StatelessWidget {
   }
 }
 
-/// Animated statistics band.
+/// Cinematic statistics band — full-bleed photography under a deep
+/// scrim with large gold counters. The visual anchor of the mid-page.
 class StatsBand extends StatelessWidget {
   const StatsBand({super.key});
 
@@ -235,47 +239,80 @@ class StatsBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final mobile = MediaQuery.sizeOf(context).width < 760;
+    return SizedBox(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppColors.ink950,
-        border: Border(top: BorderSide(color: Color(0x1AC09A3E))),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
-      child: ContentContainer(
-        child: LayoutBuilder(builder: (context, constraints) {
-          final columns = constraints.maxWidth >= 760 ? 4 : 2;
-          final width =
-              (constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                  columns;
-          return Wrap(
-            spacing: AppSpace.lg,
-            runSpacing: AppSpace.lg,
-            children: [
-              for (final (value, suffix, label) in _stats)
-                SizedBox(
-                  width: width,
-                  child: Column(
-                    children: [
-                      AnimatedCounter(
-                        value: value,
-                        suffix: suffix,
-                        style: AppType.price(color: AppColors.gold400)
-                            .copyWith(fontSize: 32),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(label.toUpperCase(),
-                          textAlign: TextAlign.center,
-                          style: AppType.eyebrow(
-                                  color: AppColors.textOnDarkFaint)
-                              .copyWith(
-                                  fontSize: 10.5, letterSpacing: 2)),
-                    ],
-                  ),
+      child: Stack(
+        children: [
+          const Positioned.fill(
+              child: SmartImage(url: BrandImages.bannerSheikhZayed)),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppColors.ink950.withValues(alpha: 0.92),
+                    AppColors.ink900.withValues(alpha: 0.78),
+                    AppColors.ink950.withValues(alpha: 0.92),
+                  ],
                 ),
-            ],
-          );
-        }),
+              ),
+            ),
+          ),
+          const Positioned.fill(child: GrainOverlay(opacity: 0.04)),
+          Padding(
+            padding: EdgeInsets.symmetric(
+                vertical: mobile ? AppSpace.xl + 8 : AppSpace.section - 16),
+            child: ContentContainer(
+              child: LayoutBuilder(builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 760 ? 4 : 2;
+                final width = (constraints.maxWidth -
+                        (columns - 1) * AppSpace.lg) /
+                    columns;
+                return Wrap(
+                  spacing: AppSpace.lg,
+                  runSpacing: AppSpace.xl,
+                  children: [
+                    for (final (value, suffix, label) in _stats)
+                      SizedBox(
+                        width: width,
+                        child: Column(
+                          children: [
+                            AnimatedCounter(
+                              value: value,
+                              suffix: suffix,
+                              style: AppType.price(
+                                      color: AppColors.gold300)
+                                  .copyWith(
+                                      fontSize: mobile ? 34 : 48,
+                                      letterSpacing: -1),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                                width: 26,
+                                height: 2,
+                                decoration: const BoxDecoration(
+                                    gradient: AppColors.goldGradient)),
+                            const SizedBox(height: 8),
+                            Text(label.toUpperCase(),
+                                textAlign: TextAlign.center,
+                                style: AppType.eyebrow(
+                                        color:
+                                            AppColors.textOnDarkMuted)
+                                    .copyWith(
+                                        fontSize: 11,
+                                        letterSpacing: 2.4)),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              }),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -449,84 +486,123 @@ class ProcessTimeline extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
-    return Container(
+    // Full-bleed cinematic band: wing-over-clouds photography under a
+    // deep scrim — breaks the long light stretch of the mid-page.
+    return SizedBox(
       width: double.infinity,
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.section - 24),
-      child: ContentContainer(
-        child: Column(
-          children: [
-            SectionHeader(
-              eyebrow: L.t(lang, 'home.process.eyebrow'),
-              title: L.t(lang, 'home.process.title'),
-              center: true,
+      child: Stack(
+        children: [
+          const Positioned.fill(
+              child: SmartImage(url: BrandImages.bannerWing)),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppColors.ink950.withValues(alpha: 0.94),
+                    AppColors.ink900.withValues(alpha: 0.82),
+                    AppColors.ink950.withValues(alpha: 0.94),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: AppSpace.xl + 8),
-            LayoutBuilder(builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 900 ? 4 : 2;
-              final width = (constraints.maxWidth -
-                      (columns - 1) * AppSpace.lg) /
-                  columns;
-              return Wrap(
-                spacing: AppSpace.lg,
-                runSpacing: AppSpace.xl,
+          ),
+          const Positioned.fill(child: GrainOverlay(opacity: 0.04)),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+                vertical: AppSpace.section - 16),
+            child: ContentContainer(
+              child: Column(
                 children: [
-                  for (final (i, step) in _steps.indexed)
-                    SizedBox(
-                      width: width,
-                      child: Column(
-                        children: [
-                          Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: 68,
-                                height: 68,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: AppColors.inkGradient,
-                                  boxShadow: AppShadows.rest,
-                                ),
-                                child: Icon(step.$1,
-                                    color: AppColors.gold300, size: 28),
-                              ),
-                              Positioned(
-                                top: 0,
-                                right: width / 2 - 46,
-                                child: Container(
-                                  width: 24,
-                                  height: 24,
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: AppColors.goldGradient,
-                                  ),
+                  SectionHeader(
+                    eyebrow: L.t(lang, 'home.process.eyebrow'),
+                    title: L.t(lang, 'home.process.title'),
+                    center: true,
+                    onDark: true,
+                  ),
+                  const SizedBox(height: AppSpace.xl + 8),
+                  LayoutBuilder(builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 900 ? 4 : 2;
+                    final width = (constraints.maxWidth -
+                            (columns - 1) * AppSpace.lg) /
+                        columns;
+                    return Wrap(
+                      spacing: AppSpace.lg,
+                      runSpacing: AppSpace.xl,
+                      children: [
+                        for (final (i, step) in _steps.indexed)
+                          SizedBox(
+                            width: width,
+                            child: Column(
+                              children: [
+                                Stack(
                                   alignment: Alignment.center,
-                                  child: Text('${i + 1}',
-                                      style: AppType.button().copyWith(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.ink950)),
+                                  children: [
+                                    Container(
+                                      width: 72,
+                                      height: 72,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: Colors.white
+                                            .withValues(alpha: .06),
+                                        border: Border.all(
+                                            color: AppColors.gold400
+                                                .withValues(alpha: .5)),
+                                        boxShadow: AppShadows.goldGlow,
+                                      ),
+                                      child: Icon(step.$1,
+                                          color: AppColors.gold300,
+                                          size: 30),
+                                    ),
+                                    Positioned(
+                                      top: 0,
+                                      right: width / 2 - 48,
+                                      child: Container(
+                                        width: 24,
+                                        height: 24,
+                                        decoration: const BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient:
+                                              AppColors.goldGradient,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text('${i + 1}',
+                                            style: AppType.button()
+                                                .copyWith(
+                                                    fontSize: 12,
+                                                    fontWeight:
+                                                        FontWeight.w800,
+                                                    color:
+                                                        Colors.white)),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: AppSpace.md),
+                                Text(step.$2,
+                                    textAlign: TextAlign.center,
+                                    style: AppType.h3(
+                                            color: Colors.white)
+                                        .copyWith(fontSize: 16)),
+                                const SizedBox(height: 6),
+                                Text(step.$3,
+                                    textAlign: TextAlign.center,
+                                    style: AppType.bodySmall(
+                                        color: AppColors
+                                            .textOnDarkMuted)),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: AppSpace.md),
-                          Text(step.$2,
-                              textAlign: TextAlign.center,
-                              style:
-                                  AppType.h3().copyWith(fontSize: 16)),
-                          const SizedBox(height: 6),
-                          Text(step.$3,
-                              textAlign: TextAlign.center,
-                              style: AppType.bodySmall()),
-                        ],
-                      ),
-                    ),
+                      ],
+                    );
+                  }),
                 ],
-              );
-            }),
-          ],
-        ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

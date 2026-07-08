@@ -307,8 +307,10 @@ class _Kpi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Matches the dashboard's SaaS stat cards: tiny uppercase label +
+    // big figure left, soft tinted icon chip right.
     return Container(
-      width: 240,
+      width: 250,
       padding: const EdgeInsets.all(AppSpace.md + 2),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -316,34 +318,39 @@ class _Kpi extends StatelessWidget {
         border: Border.all(color: AppColors.line),
         boxShadow: AppShadows.rest,
       ),
-      child: Row(children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .1),
-            borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.eyebrow(
+                            color: AppColors.textTertiary)
+                        .copyWith(fontSize: 8.5, letterSpacing: 1.2)),
+                const SizedBox(height: 6),
+                Text(value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.price().copyWith(fontSize: 21)),
+              ],
+            ),
           ),
-          child: Icon(icon, color: color, size: 20),
-        ),
-        const SizedBox(width: AppSpace.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.h3().copyWith(fontSize: 17)),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(color: AppColors.textTertiary)
-                      .copyWith(fontSize: 11)),
-            ],
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .1),
+              shape: BoxShape.circle,
+              border: Border.all(color: color.withValues(alpha: .25)),
+            ),
+            child: Icon(icon, size: 17, color: color),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }

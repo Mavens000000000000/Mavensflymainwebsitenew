@@ -49,15 +49,20 @@ bool _accountsOnly(Department d) =>
 
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
-      () => const AdminDashboardHome(), _any),
-  _Section(Icons.people_alt_outlined, 'Leads',
-      () => const AdminLeadsSection(), _any),
+      () => const AdminDashboardHome(), _any,
+      group: 'OPERATIONS'),
+  _Section(Icons.people_alt_outlined, 'Leads & CRM',
+      () => const AdminLeadsSection(), _any,
+      group: 'OPERATIONS'),
   _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
-      () => const AdminInvoicesSection(), _any),
+      () => const AdminInvoicesSection(), _any,
+      group: 'OPERATIONS'),
   _Section(Icons.card_travel, 'Packages',
-      () => const AdminPackagesSection(), _contentDepts),
+      () => const AdminPackagesSection(), _contentDepts,
+      group: 'OPERATIONS'),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
-      () => const AdminServicesCms(), _serviceDepts),
+      () => const AdminServicesCms(), _serviceDepts,
+      group: 'OPERATIONS'),
   // ── Accounting: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',
       () => const FinanceDashboardScreen(), _accountsOnly,
@@ -201,7 +206,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               children: [
                 _TopBar(
                     title: visible[index].label,
-                    email: me.email,
+                    me: me,
                     showMenu: !wide),
                 const Divider(height: 1),
                 Expanded(child: visible[index].builder()),
@@ -214,19 +219,30 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   }
 }
 
-/// Slim white header above the content area.
-class _TopBar extends StatelessWidget {
+/// SaaS-grade top bar: breadcrumb trail, notification bell, avatar with
+/// name + role chip, website & sign-out actions.
+class _TopBar extends ConsumerWidget {
   const _TopBar(
-      {required this.title, required this.email, required this.showMenu});
+      {required this.title, required this.me, required this.showMenu});
 
   final String title;
-  final String email;
+  final StaffMember me;
   final bool showMenu;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wide = MediaQuery.sizeOf(context).width > 760;
+    final isSuper = me.department == Department.superAdmin;
+    final dueCount = (ref.watch(leadsProvider).value ?? const [])
+        .where((l) =>
+            l.followUpAt != null &&
+            l.followUpAt!
+                .isBefore(DateTime.now().add(const Duration(days: 1))) &&
+            l.status != LeadStatus.won &&
+            l.status != LeadStatus.lost)
+        .length;
     return Container(
-      height: 58,
+      height: 62,
       color: Colors.white,
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
       child: Row(
@@ -236,11 +252,50 @@ class _TopBar extends StatelessWidget {
               onPressed: () => Scaffold.of(context).openDrawer(),
               icon: const Icon(Icons.menu, color: AppColors.ink800),
             ),
-          Text(title, style: AppType.h3().copyWith(fontSize: 17)),
+          // Breadcrumb trail.
+          const Icon(Icons.home_outlined,
+              size: 16, color: AppColors.textTertiary),
+          const SizedBox(width: 6),
+          Text('Admin',
+              style: AppType.bodySmall(color: AppColors.textTertiary)
+                  .copyWith(fontSize: 12.5)),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6),
+            child: Icon(Icons.chevron_right,
+                size: 15, color: AppColors.textTertiary),
+          ),
+          Text(title,
+              style: AppType.h3().copyWith(fontSize: 14.5)),
           const Spacer(),
-          if (MediaQuery.sizeOf(context).width > 640)
-            Text(email,
-                style: AppType.bodySmall(color: AppColors.textTertiary)),
+          // Follow-ups bell with badge.
+          Stack(children: [
+            IconButton(
+              tooltip: dueCount == 0
+                  ? 'No follow-ups due'
+                  : '$dueCount follow-ups due',
+              onPressed: () {},
+              icon: const Icon(Icons.notifications_none,
+                  color: AppColors.ink800),
+            ),
+            if (dueCount > 0)
+              Positioned(
+                right: 9,
+                top: 9,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: const BoxDecoration(
+                      color: AppColors.error, shape: BoxShape.circle),
+                  constraints:
+                      const BoxConstraints(minWidth: 15, minHeight: 15),
+                  child: Text('$dueCount',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800)),
+                ),
+              ),
+          ]),
           IconButton(
             tooltip: 'View website',
             onPressed: () => context.go('/'),
@@ -251,6 +306,48 @@ class _TopBar extends StatelessWidget {
             tooltip: 'Sign out',
             onPressed: () => FirebaseAuth.instance.signOut(),
             icon: const Icon(Icons.logout, color: AppColors.ink800),
+          ),
+          const SizedBox(width: 4),
+          // Identity: avatar + name + role chip.
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.mist,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+            ),
+            child: Row(children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: const BoxDecoration(
+                    gradient: AppColors.goldGradient,
+                    shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Text(
+                    (me.name.isNotEmpty ? me.name : me.email)[0]
+                        .toUpperCase(),
+                    style: AppType.h3(color: Colors.white)
+                        .copyWith(fontSize: 14)),
+              ),
+              if (wide) ...[
+                const SizedBox(width: 8),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        me.name.isNotEmpty
+                            ? me.name
+                            : me.email.split('@').first,
+                        style: AppType.h3().copyWith(fontSize: 12.5)),
+                    Text(isSuper ? 'CEO / SUPER ADMIN' : me.department.label.toUpperCase(),
+                        style: AppType.eyebrow(color: AppColors.gold700)
+                            .copyWith(fontSize: 8, letterSpacing: 1.2)),
+                  ],
+                ),
+              ],
+            ]),
           ),
         ],
       ),
@@ -283,24 +380,27 @@ class _SideNav extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                  AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
+                  AppSpace.md, AppSpace.lg, AppSpace.md, AppSpace.md),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const BrandLogo(height: 42, onDark: true),
-                  const SizedBox(height: AppSpace.sm),
+                  // Logo on a white card — reads crisp on the dark rail.
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
+                        horizontal: AppSpace.md, vertical: AppSpace.md),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .08),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(
-                          color: AppColors.gold400.withValues(alpha: .4)),
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      boxShadow: AppShadows.rest,
                     ),
-                    child: Text(me.department.label.toUpperCase(),
-                        style: AppType.eyebrow(color: AppColors.gold300)
-                            .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+                    child: const Center(child: BrandLogo(height: 46)),
+                  ),
+                  const SizedBox(height: AppSpace.sm + 2),
+                  Center(
+                    child: Text('ADMIN CONSOLE',
+                        style: AppType.eyebrow(
+                                color: const Color(0xFF6E8FB5))
+                            .copyWith(fontSize: 9, letterSpacing: 3)),
                   ),
                 ],
               ),

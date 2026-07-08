@@ -42,11 +42,21 @@ class SectionHeader extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpace.md),
+        // Editorial scale: magazine-size titles on desktop, compact on
+        // phones. Small headings read "textbook"; scale sells premium.
         Text(
           title,
           textAlign: textAlign,
-          style: AppType.h2(
-              color: onDark ? AppColors.textOnDark : AppColors.textPrimary),
+          style: (MediaQuery.sizeOf(context).width >= 900
+                  ? AppType.h1(
+                      color: onDark
+                          ? AppColors.textOnDark
+                          : AppColors.textPrimary)
+                  : AppType.h2(
+                      color: onDark
+                          ? AppColors.textOnDark
+                          : AppColors.textPrimary))
+              .copyWith(height: 1.12),
         ),
         if (center) ...[
           const SizedBox(height: AppSpace.md),
