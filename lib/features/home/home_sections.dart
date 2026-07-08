@@ -868,6 +868,7 @@ class HeroServiceChips extends StatelessWidget {
     ('Visas', '/visas', Icons.approval_outlined),
     ('Hotels', '/hotels', Icons.hotel_outlined),
     ('Tickets', '/flights', Icons.flight_takeoff),
+    ('Group Tickets', '/group-tickets', Icons.airplane_ticket_outlined),
     ('Transport', '/transport', Icons.airport_shuttle_outlined),
     ('Tours', '/tours', Icons.travel_explore_outlined),
   ];

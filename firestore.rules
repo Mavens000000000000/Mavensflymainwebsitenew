@@ -39,6 +39,25 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isStaff();
     }
+    // Group ticket inventory — public storefront reads, staff manage.
+    match /groupTickets/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    // ── Integrations & notifications ─────────────────────────────────────
+    match /sheetConnections/{id} {
+      allow read, write: if isStaff();
+    }
+    match /notifications/{id} {
+      allow read, create, update: if isStaff(); // update = read receipts
+      allow delete: if isSuperAdmin();
+    }
+    // Outbox drained by a future Cloud Function (push/WhatsApp).
+    match /notificationOutbox/{id} {
+      allow create: if isStaff();
+      allow read, update, delete: if isSuperAdmin();
+    }
 
     // Invoices & receipts — internal documents, staff only.
     match /invoices/{id} {
@@ -127,9 +146,28 @@ service cloud.firestore {
     }
 
     // ── Internal ─────────────────────────────────────────────────────────
+    // Accounts are created ONLY from the portal (no public sign-up UI).
+    // Delegated administration: System Admins manage everyone;
+    // Department Admins holding users.create manage their own
+    // department and can never mint a System Admin (no escalation).
+    function myStaff() {
+      return get(staffPath()).data;
+    }
     match /staff/{email} {
       allow read: if isStaff();
-      allow write: if isSuperAdmin();
+      allow create, update: if isSuperAdmin()
+        || (isStaff() && myStaff().role == 'systemAdmin')
+        || (isStaff()
+            && myStaff().role == 'deptAdmin'
+            && myStaff().perms['users.create'] == true
+            && request.resource.data.department == myStaff().department
+            && request.resource.data.role != 'systemAdmin')
+        // Self-service: first-login password-change flag only.
+        || (request.auth != null
+            && request.auth.token.email == email
+            && request.resource.data.diff(resource.data)
+                .affectedKeys().hasOnly(['mustChangePassword']));
+      allow delete: if isSuperAdmin();
     }
     match /activity/{id} {
       allow create: if isStaff();

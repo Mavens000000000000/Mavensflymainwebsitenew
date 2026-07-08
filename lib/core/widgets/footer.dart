@@ -109,6 +109,7 @@ class AppFooter extends ConsumerWidget {
                             'International Tours': '/tours',
                             'Hotels': '/hotels',
                             'Air Tickets': '/flights',
+                            'Group Tickets': '/group-tickets',
                             'Transport': '/transport',
                             'Visa Assistance': '/visas',
                             'All Services & Rates': '/services',

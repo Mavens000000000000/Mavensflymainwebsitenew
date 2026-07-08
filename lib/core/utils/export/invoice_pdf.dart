@@ -9,25 +9,33 @@ import 'pdf_branding.dart';
 final _money = NumberFormat('#,##0', 'en_PK');
 final _date = DateFormat('d MMMM y');
 
+const _navy = PdfColor.fromInt(0xFF102748);
+const _blue = PdfColor.fromInt(0xFF004577);
+const _accent = PdfColor.fromInt(0xFF1E78C8);
+const _accentSoft = PdfColor.fromInt(0xFF8FC1F0);
+const _band = PdfColor.fromInt(0xFFE8F2FC);
+const _paper = PdfColor.fromInt(0xFFF7FAFD);
+
 /// Branded A4 invoice/receipt → browser print & save-as-PDF dialog.
-/// [docSettings] (settings/docs) carries the admin-controlled terms and
-/// footers: terms, invoiceFooter, receiptFooter, signatureLabel.
+///
+/// Light premium layout: color logo left, a clean document heading
+/// right (Invoice / Official Receipt — never repeating the company name
+/// beside the logo), one accent rule, airy tables, full B2B/B2C and
+/// discount/margin/tax/paid/balance support.
 Future<void> printInvoicePdf(InvoiceDoc doc,
     {Map<String, dynamic>? bankDetails,
     Map<String, dynamic>? docSettings}) async {
-  const navy = PdfColor.fromInt(0xFF102748);
-  const blue = PdfColor.fromInt(0xFF004577);
-  const gold = PdfColor.fromInt(0xFF1E78C8); // brand accent (ice blue)
-  const paper = PdfColor.fromInt(0xFFF2F6FC);
-
   final isReceipt = doc.kind == 'receipt';
+  final isB2b = doc.isB2b;
   final logo = await mfLogoImage();
   String setting(String key, String fallback) {
     final v = (docSettings?[key] as String?)?.trim();
     return (v == null || v.isEmpty) ? fallback : v;
   }
 
-  final terms = setting('terms', kDefaultTerms);
+  final terms = doc.terms.isNotEmpty
+      ? doc.terms
+      : setting('terms', kDefaultTerms);
   final footerLine = setting(
       isReceipt ? 'receiptFooter' : 'invoiceFooter',
       isReceipt
@@ -35,8 +43,33 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
           : 'This invoice is valid for 7 days.');
   final signatureLabel =
       setting('signatureLabel', 'Authorized Signature');
-  final pdf = pw.Document();
+  final heading = isReceipt ? 'OFFICIAL RECEIPT' : 'INVOICE';
 
+  pw.Widget totalLine(String label, int amount,
+      {bool bold = false, PdfColor? color}) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(label,
+              style: pw.TextStyle(
+                  fontSize: bold ? 10 : 9,
+                  color: color ?? (bold ? _navy : PdfColors.grey800),
+                  fontWeight:
+                      bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          pw.Text('PKR ${_money.format(amount)}',
+              style: pw.TextStyle(
+                  fontSize: bold ? 10.5 : 9,
+                  color: color ?? (bold ? _navy : PdfColors.grey800),
+                  fontWeight:
+                      bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+        ],
+      ),
+    );
+  }
+
+  final pdf = pw.Document();
   pdf.addPage(
     pw.Page(
       pageFormat: PdfPageFormat.a4,
@@ -44,77 +77,82 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          // Header — light premium: white ground, color logo, navy type,
-          // single ice-blue rule. No dark fills.
+          // Header: logo left, clean document heading right.
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               if (logo != null)
-                pw.Image(logo, height: 46)
+                pw.Image(logo, height: 48)
               else
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text('MAVENS FLY',
-                        style: pw.TextStyle(
-                            color: navy,
-                            fontSize: 22,
-                            fontWeight: pw.FontWeight.bold,
-                            letterSpacing: 2)),
-                    pw.Text('TRAVEL AND TOURS PVT LTD',
-                        style: const pw.TextStyle(
-                            color: blue, fontSize: 8, letterSpacing: 3)),
-                  ],
-                ),
+                pw.Text('MAVENS FLY',
+                    style: pw.TextStyle(
+                        color: _navy,
+                        fontSize: 22,
+                        fontWeight: pw.FontWeight.bold,
+                        letterSpacing: 2)),
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
-                  pw.Text(isReceipt ? 'PAYMENT RECEIPT' : 'INVOICE',
+                  pw.Text(heading,
                       style: pw.TextStyle(
-                          color: navy,
-                          fontSize: 18,
+                          color: _navy,
+                          fontSize: 20,
                           fontWeight: pw.FontWeight.bold,
-                          letterSpacing: 2)),
-                  pw.SizedBox(height: 2),
+                          letterSpacing: 2.5)),
+                  pw.SizedBox(height: 3),
                   pw.Text(doc.number,
                       style: const pw.TextStyle(
-                          color: blue, fontSize: 10)),
-                  pw.Text(
-                      'WhatsApp +92 325 7359610 · mavensflytravel.com',
-                      style: const pw.TextStyle(
-                          fontSize: 7.5, color: PdfColors.grey700)),
+                          color: _blue, fontSize: 10)),
+                  if (isB2b)
+                    pw.Text('B2B — TRAVEL TRADE',
+                        style: const pw.TextStyle(
+                            color: _accent, fontSize: 7.5,
+                            letterSpacing: 2)),
                 ],
               ),
             ],
           ),
-          pw.SizedBox(height: 10),
+          pw.SizedBox(height: 12),
           pw.Container(
-              height: 2,
+              height: 2.2,
               decoration: const pw.BoxDecoration(
                   gradient: pw.LinearGradient(
-                      colors: [gold, PdfColor.fromInt(0xFF8FC1F0)]))),
+                      colors: [_accent, _accentSoft]))),
           pw.SizedBox(height: 18),
-          // Meta row
+          // Party + meta row
           pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text(isReceipt ? 'RECEIVED FROM' : 'BILLED TO',
+                  pw.Text(
+                      isReceipt
+                          ? 'RECEIVED FROM'
+                          : (isB2b ? 'AGENT' : 'BILLED TO'),
                       style: pw.TextStyle(
-                          color: gold,
+                          color: _accent,
                           fontSize: 8,
                           fontWeight: pw.FontWeight.bold,
                           letterSpacing: 1.5)),
                   pw.SizedBox(height: 3),
                   pw.Text(doc.customerName,
                       style: pw.TextStyle(
-                          fontSize: 13, fontWeight: pw.FontWeight.bold,
-                          color: navy)),
-                  pw.Text(doc.phone,
-                      style: const pw.TextStyle(fontSize: 10)),
+                          fontSize: 13,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _navy)),
+                  if (doc.agencyName.isNotEmpty)
+                    pw.Text(doc.agencyName,
+                        style: const pw.TextStyle(
+                            fontSize: 10, color: _blue)),
+                  if (doc.phone.isNotEmpty)
+                    pw.Text(doc.phone,
+                        style: const pw.TextStyle(fontSize: 9.5)),
+                  if (doc.email.isNotEmpty)
+                    pw.Text(doc.email,
+                        style: const pw.TextStyle(fontSize: 9.5)),
                 ],
               ),
               pw.Column(
@@ -122,15 +160,19 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
                 children: [
                   pw.Text(
                       'Date: ${_date.format(doc.createdAt ?? DateTime.now())}',
-                      style: const pw.TextStyle(fontSize: 10)),
-                  pw.Text('Department: ${Department.byId(doc.dept).label}',
-                      style: const pw.TextStyle(fontSize: 10)),
+                      style: const pw.TextStyle(fontSize: 9.5)),
+                  pw.Text(
+                      'Department: ${Department.byId(doc.dept).label}',
+                      style: const pw.TextStyle(fontSize: 9.5)),
+                  if (doc.serviceCategory.isNotEmpty)
+                    pw.Text('Service: ${doc.serviceCategory}',
+                        style: const pw.TextStyle(fontSize: 9.5)),
                   if (isReceipt && doc.relatedNumber != null)
                     pw.Text('Against invoice: ${doc.relatedNumber}',
-                        style: const pw.TextStyle(fontSize: 10)),
-                  if (isReceipt && doc.paymentMethod != null)
+                        style: const pw.TextStyle(fontSize: 9.5)),
+                  if (doc.paymentMethod != null)
                     pw.Text('Method: ${doc.paymentMethod}',
-                        style: const pw.TextStyle(fontSize: 10)),
+                        style: const pw.TextStyle(fontSize: 9.5)),
                 ],
               ),
             ],
@@ -138,7 +180,9 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
           pw.SizedBox(height: 16),
           // Items table
           pw.TableHelper.fromTextArray(
-            headers: ['#', 'Description', 'Qty', 'Unit (PKR)', 'Total (PKR)'],
+            headers: [
+              '#', 'Description', 'Qty', 'Price (PKR)', 'Total (PKR)'
+            ],
             data: [
               for (final (i, item) in doc.items.indexed)
                 [
@@ -150,14 +194,14 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
                 ],
             ],
             headerStyle: pw.TextStyle(
-                color: navy, fontSize: 9, fontWeight: pw.FontWeight.bold),
+                color: _navy, fontSize: 9, fontWeight: pw.FontWeight.bold),
             headerDecoration: const pw.BoxDecoration(
-              color: PdfColor.fromInt(0xFFE8F2FC),
+              color: _band,
               border: pw.Border(
-                  bottom: pw.BorderSide(color: gold, width: 0.8)),
+                  bottom: pw.BorderSide(color: _accent, width: 0.8)),
             ),
             cellStyle: const pw.TextStyle(fontSize: 9.5),
-            oddRowDecoration: const pw.BoxDecoration(color: paper),
+            oddRowDecoration: const pw.BoxDecoration(color: _paper),
             border: null,
             cellAlignments: {
               0: pw.Alignment.center,
@@ -175,49 +219,73 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
             cellPadding: const pw.EdgeInsets.symmetric(
                 horizontal: 8, vertical: 6),
           ),
-          pw.SizedBox(height: 10),
-          // Total
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Container(
-              padding: const pw.EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 8),
-              decoration: pw.BoxDecoration(
-                color: const PdfColor.fromInt(0xFFE8F2FC),
-                borderRadius: pw.BorderRadius.circular(6),
-                border: pw.Border.all(color: gold, width: 0.8),
+          pw.SizedBox(height: 12),
+          // Totals block
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(
+                child: doc.notes.isEmpty
+                    ? pw.SizedBox()
+                    : pw.Padding(
+                        padding: const pw.EdgeInsets.only(right: 16),
+                        child: pw.Text('Notes: ${doc.notes}',
+                            style: const pw.TextStyle(fontSize: 8.5)),
+                      ),
               ),
-              child: pw.Text(
-                '${isReceipt ? 'AMOUNT RECEIVED' : 'TOTAL DUE'}:  '
-                'PKR ${_money.format(doc.totalPkr)}',
-                style: pw.TextStyle(
-                    color: navy,
-                    fontSize: 12,
-                    fontWeight: pw.FontWeight.bold),
+              pw.Container(
+                width: 220,
+                padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 14, vertical: 10),
+                decoration: pw.BoxDecoration(
+                  color: _paper,
+                  borderRadius: pw.BorderRadius.circular(6),
+                  border: pw.Border.all(color: _accentSoft, width: 0.8),
+                ),
+                child: pw.Column(children: [
+                  totalLine('Subtotal', doc.subtotalPkr),
+                  if (doc.discountTotalPkr > 0)
+                    totalLine(
+                        'Discount'
+                        '${doc.discountPct > 0 ? ' (${doc.discountPct.toStringAsFixed(doc.discountPct.truncateToDouble() == doc.discountPct ? 0 : 1)}%)' : ''}',
+                        -doc.discountTotalPkr),
+                  if (doc.marginPkr > 0)
+                    totalLine('Service charges', doc.marginPkr),
+                  if (doc.taxPkr > 0)
+                    totalLine('Tax & fees', doc.taxPkr),
+                  pw.Divider(color: _accentSoft, thickness: .6),
+                  totalLine(
+                      isReceipt ? 'Amount received' : 'Total',
+                      doc.totalPkr,
+                      bold: true),
+                  if (!isReceipt && doc.paidPkr > 0) ...[
+                    totalLine('Paid', doc.paidPkr),
+                    totalLine('Balance due', doc.balancePkr,
+                        bold: true,
+                        color: doc.balancePkr > 0
+                            ? const PdfColor.fromInt(0xFFB3442E)
+                            : const PdfColor.fromInt(0xFF1E8E5A)),
+                  ],
+                ]),
               ),
-            ),
+            ],
           ),
-          if (doc.notes.isNotEmpty) ...[
-            pw.SizedBox(height: 12),
-            pw.Text('Notes: ${doc.notes}',
-                style: const pw.TextStyle(fontSize: 9)),
-          ],
           pw.Spacer(),
           // Bank + footer
           if (!isReceipt && bankDetails != null) ...[
             pw.Container(
               padding: const pw.EdgeInsets.all(10),
               decoration: pw.BoxDecoration(
-                color: paper,
+                color: _paper,
                 borderRadius: pw.BorderRadius.circular(6),
-                border: pw.Border.all(color: gold, width: 0.6),
+                border: pw.Border.all(color: _accentSoft, width: 0.6),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text('PAYMENT — BANK TRANSFER',
                       style: pw.TextStyle(
-                          color: navy,
+                          color: _navy,
                           fontSize: 8.5,
                           fontWeight: pw.FontWeight.bold,
                           letterSpacing: 1.2)),
@@ -233,7 +301,6 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
             ),
             pw.SizedBox(height: 8),
           ],
-          // Terms & signature
           pw.Container(
             padding: const pw.EdgeInsets.all(8),
             decoration: pw.BoxDecoration(
@@ -245,7 +312,7 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
               children: [
                 pw.Text('TERMS & CONDITIONS',
                     style: pw.TextStyle(
-                        color: navy,
+                        color: _navy,
                         fontSize: 7.5,
                         fontWeight: pw.FontWeight.bold,
                         letterSpacing: 1.2)),
@@ -274,7 +341,7 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
             ],
           ),
           pw.SizedBox(height: 8),
-          pw.Divider(color: gold, thickness: 0.6),
+          pw.Divider(color: _accent, thickness: 0.6),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [

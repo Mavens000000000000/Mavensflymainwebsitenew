@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/finance_providers.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/notifications.dart';
 import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
@@ -303,12 +304,20 @@ class AdminRepo {
   }
 
   // ── Leads (CRM) ────────────────────────────────────────────────────────
+  /// Appends an entry to the lead's own history thread.
+  Future<void> _leadHistory(Lead lead, String text) => _db
+      .collection(lead.collection)
+      .doc(lead.id)
+      .collection('notes')
+      .add(LeadNote(text: text, byEmail: _me?.email ?? 'system').toMap());
+
   Future<void> setLeadStatus(Lead lead, LeadStatus status) async {
     await _db.collection(lead.collection).doc(lead.id).update({
       lead.kind == LeadKind.booking ? 'crmStatus' : 'status': status.id,
       if (lead.kind == LeadKind.inquiry)
         'handled': status == LeadStatus.won || status == LeadStatus.lost,
     });
+    await _leadHistory(lead, 'Status → ${status.label}');
     await _log('status', '${lead.name} → ${status.label}');
   }
 
@@ -317,6 +326,8 @@ class AdminRepo {
         .collection(lead.collection)
         .doc(lead.id)
         .update({'dept': dept});
+    await _leadHistory(
+        lead, 'Assigned to ${Department.byId(dept).label}');
     await _log('assign', '${lead.name} → $dept department');
   }
 
@@ -329,8 +340,9 @@ class AdminRepo {
 
   /// Generic CRM field update (assignedTo, paymentStatus, docsStatus…).
   Future<void> setLeadFields(Lead lead, Map<String, Object?> fields,
-      {String? logAs}) async {
+      {String? logAs, bool history = true}) async {
     await _db.collection(lead.collection).doc(lead.id).update(fields);
+    if (history && logAs != null) await _leadHistory(lead, logAs);
     await _log('update', logAs ?? '${lead.name} updated');
   }
 
@@ -338,6 +350,85 @@ class AdminRepo {
   Future<void> createManualLead(Map<String, dynamic> data) async {
     await _db.collection('inquiries').add(data);
     await _log('lead', 'Manual lead "${data['name']}" added');
+    await pushNotification(
+      title: 'New lead: ${data['name']}',
+      body: [
+        if ('${data['service'] ?? ''}'.isNotEmpty) data['service'],
+        if ('${data['campaign'] ?? ''}'.isNotEmpty)
+          'campaign ${data['campaign']}',
+      ].join(' · '),
+      type: 'lead',
+      dept: data['dept'] as String? ?? '',
+      byEmail: _me?.email ?? '',
+    );
+  }
+
+  /// Bulk lead import (Excel) — writes straight into the CRM pipeline.
+  Future<int> importLeads(List<Map<String, dynamic>> docs) async {
+    var batch = _db.batch();
+    var pending = 0;
+    for (final d in docs) {
+      batch.set(_db.collection('inquiries').doc(), d);
+      if (++pending >= 400) {
+        await batch.commit();
+        batch = _db.batch();
+        pending = 0;
+      }
+    }
+    if (pending > 0) await batch.commit();
+    await _log('lead', '${docs.length} lead(s) imported from Excel');
+    return docs.length;
+  }
+
+  /// Bulk assignment: department and/or staff member for many leads at
+  /// once. Every touched lead gets a system note so the history shows
+  /// who moved it where.
+  Future<void> bulkAssignLeads(List<Lead> leads,
+      {String? dept, String? staffEmail}) async {
+    if (dept == null && staffEmail == null) return;
+    final batch = _db.batch();
+    for (final lead in leads) {
+      batch.update(_db.collection(lead.collection).doc(lead.id), {
+        'dept': ?dept,
+        'assignedTo': ?staffEmail,
+        'assignedAt': DateTime.now().toUtc().toIso8601String(),
+        'assignedBy': _me?.email ?? '',
+      });
+      batch.set(
+        _db
+            .collection(lead.collection)
+            .doc(lead.id)
+            .collection('notes')
+            .doc(),
+        LeadNote(
+          text: [
+            if (dept != null)
+              'Assigned to ${Department.byId(dept).label}',
+            if (staffEmail != null)
+              staffEmail.isEmpty
+                  ? 'Staff assignment cleared'
+                  : 'Assigned to $staffEmail',
+          ].join(' · '),
+          byEmail: _me?.email ?? 'system',
+        ).toMap(),
+      );
+    }
+    await batch.commit();
+    await _log(
+        'assign',
+        '${leads.length} lead(s) assigned'
+        '${dept != null ? ' → ${Department.byId(dept).label}' : ''}'
+        '${staffEmail != null && staffEmail.isNotEmpty ? ' → $staffEmail' : ''}');
+    await pushNotification(
+      title: '${leads.length} lead(s) assigned to you'
+          '${dept != null ? 'r department' : ''}',
+      body: leads.take(4).map((l) => l.name).join(', ') +
+          (leads.length > 4 ? '…' : ''),
+      type: 'assignment',
+      dept: dept ?? '',
+      toEmail: staffEmail ?? '',
+      byEmail: _me?.email ?? '',
+    );
   }
 
   Future<void> addNote(Lead lead, String text) async {
@@ -366,6 +457,15 @@ class AdminRepo {
     await _log('invoice',
         '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
         '— ${doc.customerName} (PKR ${doc.totalPkr})');
+    await pushNotification(
+      title:
+          '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
+          'created',
+      body: '${doc.customerName} · PKR ${doc.totalPkr}',
+      type: 'invoice',
+      dept: 'accounts',
+      byEmail: _me?.email ?? '',
+    );
   }
 
   /// Marks an invoice paid and issues its numbered receipt.
@@ -373,17 +473,28 @@ class AdminRepo {
       InvoiceDoc invoice, String method) async {
     await _db.collection('invoices').doc(invoice.id).update({
       'status': 'paid',
+      'paidPkr': invoice.totalPkr,
       'paidAt': DateTime.now().toUtc().toIso8601String(),
       'paymentMethod': method,
     });
     final receipt = InvoiceDoc(
       number: invoice.number.replaceFirst('INV', 'RCP'),
       kind: 'receipt',
+      partyType: invoice.partyType,
       customerName: invoice.customerName,
+      agencyName: invoice.agencyName,
       phone: invoice.phone,
+      email: invoice.email,
       dept: invoice.dept,
+      serviceCategory: invoice.serviceCategory,
       items: invoice.items,
+      discountPkr: invoice.discountPkr,
+      discountPct: invoice.discountPct,
+      marginPkr: invoice.marginPkr,
+      taxPkr: invoice.taxPkr,
+      paidPkr: invoice.totalPkr,
       status: 'paid',
+      terms: invoice.terms,
       createdBy: _me?.email ?? '',
       paidAt: DateTime.now(),
       paymentMethod: method,
@@ -392,6 +503,14 @@ class AdminRepo {
     await _db.collection('invoices').add(receipt.toMap());
     await _log('payment',
         '${invoice.number} PAID (PKR ${invoice.totalPkr}, $method)');
+    await pushNotification(
+      title: 'Payment received — ${invoice.number}',
+      body: '${invoice.customerName} · PKR ${invoice.totalPkr} '
+          'via $method',
+      type: 'payment',
+      dept: 'accounts',
+      byEmail: _me?.email ?? '',
+    );
     return receipt;
   }
 

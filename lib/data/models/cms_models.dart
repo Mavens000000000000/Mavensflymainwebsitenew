@@ -9,6 +9,7 @@ enum Department {
   visas('visas', 'Visa Department'),
   hotels('hotels', 'Hotels Department'),
   ticketing('ticketing', 'Ticketing Department'),
+  groupTickets('groupTickets', 'Group Tickets'),
   transport('transport', 'Transport Department'),
   tours('tours', 'International Tours'),
   accounts('accounts', 'Accounts & Finance'),
@@ -29,6 +30,17 @@ class StaffMember {
     required this.department,
     this.enabled = true,
     this.createdAt,
+    this.phone = '',
+    this.jobTitle = '',
+    this.branch = '',
+    this.reportingManager = '',
+    this.role = 'staff', // systemAdmin | deptAdmin | staff
+    this.perms = const {},
+    this.mustChangePassword = false,
+    this.phoneVerified = false,
+    this.photoData,
+    this.createdBy = '',
+    this.isTestAccount = false,
   });
 
   final String email;
@@ -37,12 +49,52 @@ class StaffMember {
   final bool enabled;
   final DateTime? createdAt;
 
+  /// Mobile number — becomes the notification number once verified.
+  final String phone;
+  final String jobTitle;
+  final String branch;
+
+  /// Reporting manager's email.
+  final String reportingManager;
+
+  /// System role (administration scope). Feature access is governed by
+  /// [perms] — see permissions.dart.
+  final String role;
+
+  /// Granular permissions: 'module.action' → granted. Empty = legacy
+  /// account keeping its pre-upgrade department access.
+  final Map<String, bool> perms;
+
+  /// Forces a password change on the next login (set on new accounts
+  /// and admin resets).
+  final bool mustChangePassword;
+  final bool phoneVerified;
+
+  /// Profile photo (base64 data URI, ≤300 KB).
+  final String? photoData;
+  final String createdBy;
+
+  /// Development/testing credential — clearly marked, never for
+  /// production use.
+  final bool isTestAccount;
+
   Map<String, dynamic> toMap() => {
         'name': name,
         'department': department.id,
         'enabled': enabled,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
+        'phone': phone,
+        'jobTitle': jobTitle,
+        'branch': branch,
+        'reportingManager': reportingManager,
+        'role': role,
+        'perms': perms,
+        'mustChangePassword': mustChangePassword,
+        'phoneVerified': phoneVerified,
+        'photoData': photoData,
+        'createdBy': createdBy,
+        'isTestAccount': isTestAccount,
       };
 
   factory StaffMember.fromMap(String email, Map<String, dynamic> m) =>
@@ -53,6 +105,17 @@ class StaffMember {
         enabled: m['enabled'] as bool? ?? false,
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        phone: m['phone'] as String? ?? '',
+        jobTitle: m['jobTitle'] as String? ?? '',
+        branch: m['branch'] as String? ?? '',
+        reportingManager: m['reportingManager'] as String? ?? '',
+        role: m['role'] as String? ?? 'staff',
+        perms: Map<String, bool>.from(m['perms'] as Map? ?? const {}),
+        mustChangePassword: m['mustChangePassword'] as bool? ?? false,
+        phoneVerified: m['phoneVerified'] as bool? ?? false,
+        photoData: m['photoData'] as String?,
+        createdBy: m['createdBy'] as String? ?? '',
+        isTestAccount: m['isTestAccount'] as bool? ?? false,
       );
 }
 
@@ -428,17 +491,31 @@ class InvoiceItem {
 }
 
 /// Invoice (kind=invoice) or payment receipt (kind=receipt).
+///
+/// [partyType] switches between B2C (retail customer) and B2B (travel
+/// agent) documents. For B2B, [customerName] carries the agent name and
+/// [agencyName] the agency; the PDFs label the fields accordingly.
 class InvoiceDoc {
   const InvoiceDoc({
     this.id = '',
     required this.number,
     this.kind = 'invoice',
+    this.partyType = 'b2c', // b2c | b2b
     required this.customerName,
+    this.agencyName = '',
     required this.phone,
+    this.email = '',
     required this.dept,
+    this.serviceCategory = '',
     required this.items,
+    this.discountPkr = 0,
+    this.discountPct = 0,
+    this.marginPkr = 0,
+    this.taxPkr = 0,
+    this.paidPkr = 0,
     this.status = 'unpaid',
     this.notes = '',
+    this.terms = '',
     this.createdBy = '',
     this.createdAt,
     this.paidAt,
@@ -449,30 +526,73 @@ class InvoiceDoc {
   final String id;
   final String number;
   final String kind; // invoice | receipt
-  final String customerName;
+  final String partyType; // b2c | b2b
+  final String customerName; // B2B: agent name
+  final String agencyName; // B2B only
   final String phone;
+  final String email;
   final String dept;
+  final String serviceCategory;
   final List<InvoiceItem> items;
-  final String status; // unpaid | paid | cancelled (invoices)
+
+  /// Flat discount in PKR, applied after the percentage discount.
+  final int discountPkr;
+
+  /// Percentage discount on the subtotal (0–100).
+  final double discountPct;
+
+  /// Extra margin / service charges added on top.
+  final int marginPkr;
+
+  /// Tax / government fees.
+  final int taxPkr;
+
+  /// Amount already received against this document.
+  final int paidPkr;
+  final String status; // unpaid | partial | paid | cancelled
   final String notes;
+
+  /// Per-document terms override ('' = branding default).
+  final String terms;
   final String createdBy;
   final DateTime? createdAt;
   final DateTime? paidAt;
   final String? paymentMethod;
   final String? relatedNumber; // receipt → its invoice number
 
-  int get totalPkr =>
+  bool get isB2b => partyType == 'b2b';
+
+  int get subtotalPkr =>
       items.fold(0, (sum, item) => sum + item.totalPkr);
+
+  int get discountTotalPkr =>
+      (subtotalPkr * discountPct / 100).round() + discountPkr;
+
+  /// Grand total: subtotal − discounts + margin + tax.
+  int get totalPkr =>
+      subtotalPkr - discountTotalPkr + marginPkr + taxPkr;
+
+  int get balancePkr => totalPkr - paidPkr;
 
   Map<String, dynamic> toMap() => {
         'number': number,
         'kind': kind,
+        'partyType': partyType,
         'customerName': customerName,
+        'agencyName': agencyName,
         'phone': phone,
+        'email': email,
         'dept': dept,
+        'serviceCategory': serviceCategory,
         'items': items.map((i) => i.toMap()).toList(),
+        'discountPkr': discountPkr,
+        'discountPct': discountPct,
+        'marginPkr': marginPkr,
+        'taxPkr': taxPkr,
+        'paidPkr': paidPkr,
         'status': status,
         'notes': notes,
+        'terms': terms,
         'createdBy': createdBy,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
@@ -486,15 +606,25 @@ class InvoiceDoc {
         id: id,
         number: m['number'] as String? ?? '',
         kind: m['kind'] as String? ?? 'invoice',
+        partyType: m['partyType'] as String? ?? 'b2c',
         customerName: m['customerName'] as String? ?? '',
+        agencyName: m['agencyName'] as String? ?? '',
         phone: m['phone'] as String? ?? '',
+        email: m['email'] as String? ?? '',
         dept: m['dept'] as String? ?? 'accounts',
+        serviceCategory: m['serviceCategory'] as String? ?? '',
         items: [
           for (final i in (m['items'] as List? ?? const []))
             InvoiceItem.fromMap(Map<String, dynamic>.from(i)),
         ],
+        discountPkr: (m['discountPkr'] as num?)?.toInt() ?? 0,
+        discountPct: (m['discountPct'] as num?)?.toDouble() ?? 0,
+        marginPkr: (m['marginPkr'] as num?)?.toInt() ?? 0,
+        taxPkr: (m['taxPkr'] as num?)?.toInt() ?? 0,
+        paidPkr: (m['paidPkr'] as num?)?.toInt() ?? 0,
         status: m['status'] as String? ?? 'unpaid',
         notes: m['notes'] as String? ?? '',
+        terms: m['terms'] as String? ?? '',
         createdBy: m['createdBy'] as String? ?? '',
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
@@ -598,6 +728,26 @@ class Lead {
   String get paymentStatus =>
       raw['paymentStatus'] as String? ?? 'pending';
   String get docsStatus => raw['docsStatus'] as String? ?? 'pending';
+
+  /// Google Sheet the lead was imported from ('' = not sheet-imported).
+  String get sheetSource => raw['sheetSource'] as String? ?? '';
+
+  /// Customer requirements captured by the handling department.
+  String get requirements => raw['requirements'] as String? ?? '';
+
+  /// Final outcome/result noted by the department.
+  String get finalResult => raw['finalResult'] as String? ?? '';
+
+  /// Custom form questions & answers (unmapped sheet columns, campaign
+  /// form extras) — header → answer.
+  Map<String, String> get formAnswers {
+    final m = raw['formAnswers'];
+    if (m is! Map) return const {};
+    return {
+      for (final e in m.entries)
+        if ('${e.value}'.trim().isNotEmpty) '${e.key}': '${e.value}'
+    };
+  }
 }
 
 class LeadNote {

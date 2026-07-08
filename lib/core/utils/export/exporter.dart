@@ -40,47 +40,46 @@ Future<void> exportPdf(
       header: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
+          // Logo left, clean document heading right — the logo already
+          // carries the company name, so it is never repeated in text.
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              if (logo != null) pw.Image(logo, height: 30),
-              if (logo != null) pw.SizedBox(width: 10),
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text('MavensFly Travel And Tours Pvt Ltd',
-                        style: pw.TextStyle(
-                            color: navy,
-                            fontSize: 13,
-                            fontWeight: pw.FontWeight.bold)),
-                    pw.Text(
-                        'WhatsApp +92 325 7359610 · '
-                        'mavensflytravel.com',
-                        style: const pw.TextStyle(
-                            fontSize: 8, color: PdfColors.grey700)),
-                  ],
-                ),
-              ),
+              if (logo != null)
+                pw.Image(logo, height: 32)
+              else
+                pw.Text('MavensFly Travel And Tours',
+                    style: pw.TextStyle(
+                        color: navy,
+                        fontSize: 13,
+                        fontWeight: pw.FontWeight.bold)),
+              pw.Spacer(),
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
-                  pw.Text(refNo,
-                      style: const pw.TextStyle(fontSize: 8.5)),
-                  pw.Text(now.toString().substring(0, 16),
+                  pw.Text(title.toUpperCase(),
+                      style: pw.TextStyle(
+                          color: navy,
+                          fontSize: 13,
+                          fontWeight: pw.FontWeight.bold,
+                          letterSpacing: 1.6)),
+                  pw.Text(
+                      '$refNo  ·  ${now.toString().substring(0, 16)}',
                       style: const pw.TextStyle(
-                          fontSize: 8.5, color: PdfColors.grey700)),
+                          fontSize: 8, color: PdfColors.grey700)),
                 ],
               ),
             ],
           ),
-          pw.SizedBox(height: 4),
-          pw.Text(title,
-              style: pw.TextStyle(
-                  color: gold,
-                  fontSize: 11,
-                  fontWeight: pw.FontWeight.bold)),
-          pw.Divider(color: gold, thickness: 0.8),
+          pw.SizedBox(height: 6),
+          pw.Container(
+              height: 1.8,
+              decoration: const pw.BoxDecoration(
+                  gradient: pw.LinearGradient(colors: [
+                gold,
+                PdfColor.fromInt(0xFF8FC1F0)
+              ]))),
+          pw.SizedBox(height: 6),
         ],
       ),
       build: (context) => [

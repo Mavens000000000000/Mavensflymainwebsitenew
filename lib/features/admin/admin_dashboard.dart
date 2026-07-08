@@ -8,16 +8,21 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/models/permissions.dart';
+import '../../data/notifications.dart';
 import 'admin_content_cms.dart';
+import 'admin_crm_insights.dart';
 import 'admin_dashboard_home.dart';
 import 'admin_finance.dart';
 import 'admin_finance_saas.dart';
+import 'admin_group_tickets.dart';
 import 'admin_invoices.dart';
 import 'admin_leads.dart';
 import 'admin_packages.dart';
 import 'admin_providers.dart';
 import 'admin_services_cms.dart';
 import 'admin_settings.dart';
+import 'admin_sheets.dart';
 import 'admin_staff.dart';
 
 class _Section {
@@ -26,26 +31,36 @@ class _Section {
   final IconData icon;
   final String label;
   final Widget Function() builder;
-  final bool Function(Department) allowed;
+  final bool Function(StaffMember) allowed;
 
   /// Sidebar group header (e.g. "ACCOUNTING"); '' = main group.
   final String group;
 }
 
-bool _any(Department d) => true;
-bool _superOnly(Department d) => d == Department.superAdmin;
-bool _contentDepts(Department d) =>
-    d == Department.superAdmin ||
-    d == Department.umrah ||
-    d == Department.tours;
-bool _serviceDepts(Department d) =>
-    d == Department.superAdmin ||
-    d == Department.visas ||
-    d == Department.hotels ||
-    d == Department.ticketing ||
-    d == Department.transport;
-bool _accountsOnly(Department d) =>
-    d == Department.superAdmin || d == Department.accounts;
+bool _any(StaffMember m) => true;
+bool _superOnly(StaffMember m) =>
+    m.department == Department.superAdmin ||
+    m.role == StaffRole.systemAdmin.id;
+bool _contentDepts(StaffMember m) =>
+    _superOnly(m) ||
+    m.department == Department.umrah ||
+    m.department == Department.tours;
+bool _serviceDepts(StaffMember m) =>
+    _superOnly(m) ||
+    m.department == Department.visas ||
+    m.department == Department.hotels ||
+    m.department == Department.ticketing ||
+    m.department == Department.transport;
+bool _accountsOnly(StaffMember m) =>
+    _superOnly(m) || m.department == Department.accounts;
+bool _ticketingDepts(StaffMember m) =>
+    _accountsOnly(m) ||
+    m.department == Department.ticketing ||
+    m.department == Department.groupTickets;
+bool _userAdmins(StaffMember m) =>
+    _superOnly(m) ||
+    (m.role == StaffRole.deptAdmin.id &&
+        (m.perms['users.view'] ?? false));
 
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
@@ -54,11 +69,20 @@ final _sections = <_Section>[
   _Section(Icons.people_alt_outlined, 'Leads & CRM',
       () => const AdminLeadsSection(), _any,
       group: 'OPERATIONS'),
+  _Section(Icons.insights_outlined, 'CRM Insights',
+      () => const AdminCrmInsights(), _accountsOnly,
+      group: 'OPERATIONS'),
+  _Section(Icons.table_chart_outlined, 'Google Sheets',
+      () => const AdminSheetsSection(), _superOnly,
+      group: 'OPERATIONS'),
   _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
       () => const AdminInvoicesSection(), _any,
       group: 'OPERATIONS'),
-  _Section(Icons.card_travel, 'Packages',
+  _Section(Icons.card_travel, 'Packages & Services',
       () => const AdminPackagesSection(), _contentDepts,
+      group: 'OPERATIONS'),
+  _Section(Icons.airplane_ticket_outlined, 'Group Tickets',
+      () => const AdminGroupTicketsSection(), _ticketingDepts,
       group: 'OPERATIONS'),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
       () => const AdminServicesCms(), _serviceDepts,
@@ -121,8 +145,8 @@ final _sections = <_Section>[
   // ── Site management ──
   _Section(Icons.article_outlined, 'Website Content',
       () => const AdminContentCms(), _superOnly, group: 'MANAGE'),
-  _Section(Icons.badge_outlined, 'Staff',
-      () => const AdminStaffSection(), _superOnly, group: 'MANAGE'),
+  _Section(Icons.badge_outlined, 'User Management',
+      () => const AdminStaffSection(), _userAdmins, group: 'MANAGE'),
   _Section(Icons.settings_outlined, 'Settings',
       () => const AdminSettingsSection(), _superOnly, group: 'MANAGE'),
 ];
@@ -180,7 +204,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     }
 
     final visible = _sections
-        .where((s) => s.allowed(me.department))
+        .where((s) => s.allowed(me))
         .toList(growable: false);
     final index = _index.clamp(0, visible.length - 1);
     final wide = MediaQuery.sizeOf(context).width >= 980;
@@ -233,14 +257,13 @@ class _TopBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width > 760;
     final isSuper = me.department == Department.superAdmin;
-    final dueCount = (ref.watch(leadsProvider).value ?? const [])
-        .where((l) =>
-            l.followUpAt != null &&
-            l.followUpAt!
-                .isBefore(DateTime.now().add(const Duration(days: 1))) &&
-            l.status != LeadStatus.won &&
-            l.status != LeadStatus.lost)
-        .length;
+    final notifications = [
+      for (final n in ref.watch(notificationsProvider).value ??
+          const <AppNotification>[])
+        if (n.visibleTo(me)) n
+    ];
+    final dueCount =
+        notifications.where((n) => !n.readFor(me.email)).length;
     return Container(
       height: 62,
       color: Colors.white,
@@ -267,13 +290,14 @@ class _TopBar extends ConsumerWidget {
           Text(title,
               style: AppType.h3().copyWith(fontSize: 14.5)),
           const Spacer(),
-          // Follow-ups bell with badge.
+          // Notification center bell with unread badge.
           Stack(children: [
             IconButton(
               tooltip: dueCount == 0
-                  ? 'No follow-ups due'
-                  : '$dueCount follow-ups due',
-              onPressed: () {},
+                  ? 'Notifications'
+                  : '$dueCount unread notifications',
+              onPressed: () => _openNotifications(
+                  context, me, notifications),
               icon: const Icon(Icons.notifications_none,
                   color: AppColors.ink800),
             ),
@@ -349,6 +373,104 @@ class _TopBar extends ConsumerWidget {
               ],
             ]),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Notification center: newest first, per-user read state, mark-all.
+  void _openNotifications(BuildContext context, StaffMember me,
+      List<AppNotification> items) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(children: [
+          const Expanded(child: Text('Notifications')),
+          TextButton(
+            onPressed: () {
+              for (final n in items) {
+                if (!n.readFor(me.email)) {
+                  markNotificationRead(n.id, me.email);
+                }
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('Mark all read'),
+          ),
+        ]),
+        content: SizedBox(
+          width: 460,
+          height: 480,
+          child: items.isEmpty
+              ? Center(
+                  child: Text('Nothing yet — events from leads, '
+                      'invoices, payments and sheet imports appear '
+                      'here.',
+                      textAlign: TextAlign.center,
+                      style: AppType.bodySmall()))
+              : ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    final n = items[i];
+                    final unread = !n.readFor(me.email);
+                    return ListTile(
+                      dense: true,
+                      onTap: () =>
+                          markNotificationRead(n.id, me.email),
+                      leading: Icon(
+                        switch (n.type) {
+                          'lead' => Icons.person_add_alt_outlined,
+                          'assignment' =>
+                            Icons.assignment_ind_outlined,
+                          'invoice' => Icons.request_quote_outlined,
+                          'payment' => Icons.payments_outlined,
+                          'sheet' => Icons.table_chart_outlined,
+                          _ => Icons.notifications_none,
+                        },
+                        size: 18,
+                        color: unread
+                            ? AppColors.gold600
+                            : AppColors.textTertiary,
+                      ),
+                      title: Text(n.title,
+                          style: AppType.bodySmall().copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: unread
+                                  ? FontWeight.w700
+                                  : FontWeight.w500)),
+                      subtitle: Text(
+                          [
+                            if (n.body.isNotEmpty) n.body,
+                            if (n.dept.isNotEmpty)
+                              Department.byId(n.dept).label,
+                            if (n.at != null)
+                              n.at
+                                  .toString()
+                                  .substring(0, 16),
+                          ].join(' · '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                                  color: AppColors.textTertiary)
+                              .copyWith(fontSize: 10.5)),
+                      trailing: unread
+                          ? Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                  color: AppColors.gold500,
+                                  shape: BoxShape.circle))
+                          : null,
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
         ],
       ),
     );

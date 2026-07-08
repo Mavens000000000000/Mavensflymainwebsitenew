@@ -1,3 +1,9 @@
+/// Invoices & Receipts — B2C (retail customer) and B2B (travel agent)
+/// documents with discounts, margins, tax, partial payments and
+/// balances. Every document opens into a full detail view with print,
+/// PDF, edit and status actions.
+library;
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,19 +15,32 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
-import '../../data/finance_providers.dart' show docSettingsProvider;
+import '../../data/finance_providers.dart'
+    show docSettingsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart' show Party;
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 final _fmt = DateFormat('d MMM y');
 
-String newInvoiceNumber() {
+String newInvoiceNumber({bool b2b = false}) {
   final now = DateTime.now();
   final rand = math.Random().nextInt(9000) + 1000;
-  return 'MF-INV-${now.year % 100}${now.month.toString().padLeft(2, '0')}'
+  return 'MF-INV${b2b ? '-B2B' : ''}-'
+      '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
       '${now.day.toString().padLeft(2, '0')}-$rand';
 }
+
+Color _docColor(InvoiceDoc d) => d.kind == 'receipt'
+    ? AppColors.success
+    : switch (d.status) {
+        'paid' => AppColors.success,
+        'partial' => AppColors.ink500,
+        'cancelled' => AppColors.textTertiary,
+        _ => AppColors.gold600,
+      };
 
 class AdminInvoicesSection extends ConsumerStatefulWidget {
   const AdminInvoicesSection({super.key});
@@ -34,18 +53,25 @@ class AdminInvoicesSection extends ConsumerStatefulWidget {
 class _AdminInvoicesSectionState
     extends ConsumerState<AdminInvoicesSection> {
   String _kind = 'all'; // all | invoice | receipt
-  String _status = 'all'; // all | unpaid | paid
+  String _status = 'all'; // all | unpaid | partial | paid
+  String _party = 'all'; // all | b2c | b2b
+  String _search = '';
 
   Future<void> _exportList(List<InvoiceDoc> list, {required bool csv}) {
     const headers = [
-      'Number', 'Kind', 'Customer', 'Phone', 'Dept', 'Total PKR',
-      'Status', 'Created', 'Paid' //
+      'Number', 'Kind', 'B2B/B2C', 'Name', 'Agency', 'Phone', 'Email',
+      'Dept', 'Category', 'Subtotal', 'Discount', 'Margin', 'Tax',
+      'Total', 'Paid', 'Balance', 'Status', 'Created', 'Paid on' //
     ];
     final rows = [
       for (final d in list)
         [
-          d.number, d.kind, d.customerName, d.phone, d.dept,
-          '${d.totalPkr}', d.status,
+          d.number, d.kind, d.partyType.toUpperCase(), d.customerName,
+          d.agencyName, d.phone, d.email,
+          Department.byId(d.dept).label, d.serviceCategory,
+          '${d.subtotalPkr}', '${d.discountTotalPkr}', '${d.marginPkr}',
+          '${d.taxPkr}', '${d.totalPkr}', '${d.paidPkr}',
+          '${d.balancePkr}', d.status,
           d.createdAt == null ? '' : _fmt.format(d.createdAt!),
           d.paidAt == null ? '' : _fmt.format(d.paidAt!),
         ]
@@ -59,109 +85,266 @@ class _AdminInvoicesSectionState
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
     final invoicesAsync = ref.watch(invoicesProvider);
-    return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      child: invoicesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Cannot load: $e')),
-        data: (all) {
-          var docs = all;
-          // Department scoping (accounts/super see everything).
-          if (me != null &&
-              me.department != Department.superAdmin &&
-              me.department != Department.accounts) {
-            docs = docs
-                .where((d) => d.dept == me.department.id)
-                .toList(growable: false);
-          }
-          if (_kind != 'all') {
-            docs =
-                docs.where((d) => d.kind == _kind).toList(growable: false);
-          }
-          if (_status != 'all') {
-            docs = docs
-                .where((d) => d.status == _status)
-                .toList(growable: false);
-          }
-          final unpaidTotal = all
-              .where((d) => d.kind == 'invoice' && d.status == 'unpaid')
-              .fold(0, (s, d) => s + d.totalPkr);
-          return Column(
+    return invoicesAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Cannot load: $e')),
+      data: (all) {
+        var docs = all;
+        // Department scoping (accounts/super see everything).
+        if (me != null &&
+            me.department != Department.superAdmin &&
+            me.department != Department.accounts) {
+          docs = docs
+              .where((d) => d.dept == me.department.id)
+              .toList(growable: false);
+        }
+        if (_kind != 'all') {
+          docs = docs.where((d) => d.kind == _kind).toList(growable: false);
+        }
+        if (_status != 'all') {
+          docs = docs
+              .where((d) => d.status == _status)
+              .toList(growable: false);
+        }
+        if (_party != 'all') {
+          docs = docs
+              .where((d) => d.partyType == _party)
+              .toList(growable: false);
+        }
+        if (_search.isNotEmpty) {
+          final q = _search.toLowerCase();
+          docs = docs
+              .where((d) =>
+                  d.number.toLowerCase().contains(q) ||
+                  d.customerName.toLowerCase().contains(q) ||
+                  d.agencyName.toLowerCase().contains(q) ||
+                  d.phone.contains(q))
+              .toList(growable: false);
+        }
+        final invoices =
+            all.where((d) => d.kind == 'invoice').toList(growable: false);
+        final outstanding = invoices
+            .where((d) => d.status != 'cancelled')
+            .fold(0, (s, d) => s + (d.balancePkr > 0 ? d.balancePkr : 0));
+        final collectedTotal = all
+            .where((d) => d.kind == 'receipt')
+            .fold(0, (s, d) => s + d.totalPkr);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
-                Text('Invoices & Receipts', style: AppType.h2()),
-                const SizedBox(width: AppSpace.md),
-                Chip(
-                    label: Text(
-                        'Outstanding: ${formatPkr(unpaidTotal)}')),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Export CSV (Excel)',
-                  onPressed: () => _exportList(docs, csv: true),
-                  icon: const Icon(Icons.grid_on_outlined, size: 20),
-                ),
-                IconButton(
-                  tooltip: 'Export / print PDF',
-                  onPressed: () => _exportList(docs, csv: false),
-                  icon: const Icon(Icons.picture_as_pdf_outlined,
-                      size: 20),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                FilledButton.icon(
-                  onPressed: () => showInvoiceEditor(context, ref),
-                  icon: const Icon(Icons.add),
-                  label: const Text('New Invoice'),
-                ),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              Row(children: [
-                _seg('All', 'all', _kind, (v) => setState(() => _kind = v)),
-                _seg('Invoices', 'invoice', _kind,
-                    (v) => setState(() => _kind = v)),
-                _seg('Receipts', 'receipt', _kind,
-                    (v) => setState(() => _kind = v)),
-                const SizedBox(width: AppSpace.lg),
-                _seg('Any status', 'all', _status,
-                    (v) => setState(() => _status = v)),
-                _seg('Unpaid', 'unpaid', _status,
-                    (v) => setState(() => _status = v)),
-                _seg('Paid', 'paid', _status,
-                    (v) => setState(() => _status = v)),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              Expanded(
-                child: docs.isEmpty
-                    ? Center(
-                        child: Text(
-                            'No documents yet — create your first '
-                            'invoice.',
-                            style: AppType.body()))
-                    : ListView.separated(
-                        itemCount: docs.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpace.sm),
-                        itemBuilder: (context, i) =>
-                            _InvoiceTile(doc: docs[i]),
-                      ),
+              SectionToolbar(
+                title: 'Invoices & Receipts',
+                subtitle:
+                    'B2C customer and B2B agent billing with payment '
+                    'tracking.',
+                count: docs.length,
+                actions: [
+                  OutlinedButton.icon(
+                    onPressed: () => _exportList(docs, csv: true),
+                    icon: const Icon(Icons.grid_on, size: 16),
+                    label: const Text('Excel'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _exportList(docs, csv: false),
+                    icon: const Icon(Icons.picture_as_pdf_outlined,
+                        size: 16),
+                    label: const Text('PDF'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => _newDocument(context),
+                    icon: const Icon(Icons.add),
+                    label: const Text('New Invoice'),
+                  ),
+                ],
               ),
+              const SizedBox(height: AppSpace.md),
+              Wrap(
+                spacing: AppSpace.sm + 4,
+                runSpacing: AppSpace.sm + 4,
+                children: [
+                  StatCard(
+                      label: 'Outstanding',
+                      value: formatPkr(outstanding),
+                      icon: Icons.hourglass_bottom_outlined,
+                      color: AppColors.error),
+                  StatCard(
+                      label: 'Collected (receipts)',
+                      value: formatPkr(collectedTotal),
+                      icon: Icons.payments_outlined,
+                      color: AppColors.success),
+                  StatCard(
+                      label: 'Invoices',
+                      value: '${invoices.length}',
+                      icon: Icons.request_quote_outlined),
+                  StatCard(
+                      label: 'B2B documents',
+                      value:
+                          '${all.where((d) => d.isB2b).length}',
+                      icon: Icons.support_agent_outlined,
+                      color: AppColors.ink500),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ToolbarSearch(
+                    hint: 'Search number / name / phone…',
+                    onChanged: (v) => setState(() => _search = v),
+                  ),
+                  FilterDropdown<String>(
+                    label: 'Type',
+                    value: _kind,
+                    items: const ['all', 'invoice', 'receipt'],
+                    display: (v) => switch (v) {
+                      'invoice' => 'Invoices',
+                      'receipt' => 'Receipts',
+                      _ => 'All',
+                    },
+                    onChanged: (v) => setState(() => _kind = v),
+                  ),
+                  FilterDropdown<String>(
+                    label: 'Status',
+                    value: _status,
+                    items: const [
+                      'all', 'unpaid', 'partial', 'paid', 'cancelled'
+                    ],
+                    display: (v) => v == 'all' ? 'Any' : v,
+                    onChanged: (v) => setState(() => _status = v),
+                  ),
+                  FilterDropdown<String>(
+                    label: 'Party',
+                    value: _party,
+                    items: const ['all', 'b2c', 'b2b'],
+                    display: (v) => switch (v) {
+                      'b2c' => 'B2C — Customers',
+                      'b2b' => 'B2B — Agents',
+                      _ => 'All',
+                    },
+                    onChanged: (v) => setState(() => _party = v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
+              if (docs.isEmpty)
+                SizedBox(
+                  height: 300,
+                  child: EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: 'No documents yet',
+                    message:
+                        'Create your first B2C or B2B invoice — '
+                        'receipts are issued automatically when '
+                        'payments are recorded.',
+                    action: FilledButton.icon(
+                      onPressed: () => _newDocument(context),
+                      icon: const Icon(Icons.add),
+                      label: const Text('New Invoice'),
+                    ),
+                  ),
+                )
+              else
+                for (final d in docs)
+                  Padding(
+                    padding:
+                        const EdgeInsets.only(bottom: AppSpace.sm),
+                    child: _InvoiceTile(doc: d),
+                  ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _seg(String label, String value, String group,
-      void Function(String) onTap) {
-    final selected = value == group;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        selectedColor: AppColors.gold100,
-        onSelected: (_) => onTap(value),
+  /// Step 1 of creation: pick B2C or B2B.
+  void _newDocument(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('New Invoice'),
+        content: SizedBox(
+          width: 460,
+          child: Row(children: [
+            Expanded(
+              child: _PartyTypeButton(
+                icon: Icons.person_outline,
+                title: 'B2C Invoice',
+                subtitle: 'Retail customer — walk-in, website, '
+                    'campaign lead',
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  showInvoiceEditor(context, ref, partyType: 'b2c');
+                },
+              ),
+            ),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: _PartyTypeButton(
+                icon: Icons.support_agent_outlined,
+                title: 'B2B Invoice',
+                subtitle: 'Travel agent / agency — trade billing',
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  showInvoiceEditor(context, ref, partyType: 'b2b');
+                },
+              ),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel')),
+        ],
+      ),
+    );
+  }
+}
+
+class _PartyTypeButton extends StatelessWidget {
+  const _PartyTypeButton(
+      {required this.icon,
+      required this.title,
+      required this.subtitle,
+      required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.line),
+          color: AppColors.paper,
+        ),
+        child: Column(children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: const BoxDecoration(
+                gradient: AppColors.goldGradient,
+                shape: BoxShape.circle),
+            child: Icon(icon, color: Colors.white, size: 24),
+          ),
+          const SizedBox(height: AppSpace.sm + 2),
+          Text(title, style: AppType.h3().copyWith(fontSize: 15)),
+          const SizedBox(height: 4),
+          Text(subtitle,
+              textAlign: TextAlign.center,
+              style: AppType.bodySmall().copyWith(fontSize: 11)),
+        ]),
       ),
     );
   }
@@ -173,18 +356,15 @@ class _InvoiceTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final repo = ref.read(adminRepoProvider);
-    final me = ref.watch(staffSelfProvider).value;
-    final bank = ref.watch(paymentSettingsProvider).value;
-    final docs = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
-    final color = isReceipt
-        ? AppColors.success
-        : doc.status == 'paid'
-            ? AppColors.success
-            : AppColors.gold600;
-    return Card(
+    final color = _docColor(doc);
+    return AdminPanel(
       child: ListTile(
+        onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => _InvoiceDetailDialog(docId: doc.id)),
+        contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md, vertical: 4),
         leading: Container(
           width: 42,
           height: 42,
@@ -204,68 +384,231 @@ class _InvoiceTile extends ConsumerWidget {
           Text(doc.number,
               style: AppType.h3().copyWith(fontSize: 14.5)),
           const SizedBox(width: 8),
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .1),
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              border: Border.all(color: color.withValues(alpha: .45)),
-            ),
-            child: Text(
-                isReceipt ? 'RECEIPT' : doc.status.toUpperCase(),
-                style: AppType.eyebrow(color: color)
-                    .copyWith(fontSize: 8.5, letterSpacing: 1)),
-          ),
+          StatusPill(
+              isReceipt ? 'receipt' : doc.status, color),
+          const SizedBox(width: 6),
+          StatusPill(doc.partyType,
+              doc.isB2b ? AppColors.ink500 : AppColors.textTertiary),
         ]),
         subtitle: Text(
-            '${doc.customerName} · ${doc.phone} · '
-            '${Department.byId(doc.dept).label} · '
+            '${doc.isB2b ? 'Agent: ' : ''}${doc.customerName}'
+            '${doc.agencyName.isEmpty ? '' : ' · ${doc.agencyName}'}'
+            ' · ${doc.phone} · ${Department.byId(doc.dept).label} · '
             '${_fmt.format(doc.createdAt ?? DateTime.now())}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppType.bodySmall()),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(formatPkr(doc.totalPkr),
-                style: AppType.price().copyWith(fontSize: 16)),
-            const SizedBox(width: AppSpace.sm),
-            IconButton(
-              tooltip: 'Print / PDF',
-              icon: const Icon(Icons.print_outlined, size: 18),
-              onPressed: () => printInvoicePdf(doc,
-                  bankDetails: bank, docSettings: docs),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(formatPkr(doc.totalPkr),
+                    style: AppType.price().copyWith(fontSize: 15)),
+                if (!isReceipt && doc.balancePkr > 0)
+                  Text('due ${formatPkr(doc.balancePkr)}',
+                      style: AppType.bodySmall(color: AppColors.error)
+                          .copyWith(fontSize: 10)),
+              ],
             ),
-            if (!isReceipt && doc.status == 'unpaid')
-              IconButton(
-                tooltip: 'Mark paid → issue receipt',
-                icon: const Icon(Icons.task_alt,
-                    size: 18, color: AppColors.success),
-                onPressed: () async {
-                  final method = await _askMethod(context);
-                  if (method == null) return;
-                  final receipt =
-                      await repo.markInvoicePaid(doc, method);
-                  await printInvoicePdf(receipt,
-                      bankDetails: bank, docSettings: docs);
-                },
-              ),
-            if (!isReceipt)
-              IconButton(
-                tooltip: 'Edit',
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                onPressed: () =>
-                    showInvoiceEditor(context, ref, existing: doc),
-              ),
-            if (me?.department == Department.superAdmin)
-              IconButton(
-                tooltip: 'Delete',
-                icon: const Icon(Icons.delete_outline,
-                    size: 18, color: AppColors.error),
-                onPressed: () => repo.deleteInvoice(doc.id),
-              ),
+            const SizedBox(width: AppSpace.sm),
+            const Icon(Icons.chevron_right,
+                size: 18, color: AppColors.textTertiary),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Full document view — opens on click, with every action in one place.
+class _InvoiceDetailDialog extends ConsumerWidget {
+  const _InvoiceDetailDialog({required this.docId});
+
+  final String docId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Watch the live list so edits/status changes refresh in place.
+    final all = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final matches = all.where((d) => d.id == docId);
+    if (matches.isEmpty) return const SizedBox.shrink();
+    final doc = matches.first;
+    final me = ref.watch(staffSelfProvider).value;
+    final repo = ref.read(adminRepoProvider);
+    final bank = ref.watch(paymentSettingsProvider).value;
+    final settings = ref.watch(docSettingsProvider).value;
+    final isReceipt = doc.kind == 'receipt';
+    return AlertDialog(
+      title: Row(children: [
+        Expanded(
+            child: Text(
+                isReceipt ? 'Official Receipt' : 'Invoice',
+                style: AppType.h2())),
+        StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
+      ]),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DetailRow('Number', doc.number),
+              DetailRow('Type',
+                  doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),
+              DetailRow(
+                  doc.isB2b ? 'Agent name' : 'Customer name',
+                  doc.customerName),
+              DetailRow('Agency', doc.agencyName),
+              DetailRow('Phone', doc.phone),
+              DetailRow('Email', doc.email),
+              DetailRow('Department', Department.byId(doc.dept).label),
+              DetailRow('Service / category', doc.serviceCategory),
+              DetailRow('Created',
+                  _fmt.format(doc.createdAt ?? DateTime.now())),
+              if (doc.paidAt != null)
+                DetailRow('Paid on', _fmt.format(doc.paidAt!)),
+              DetailRow('Payment method', doc.paymentMethod ?? ''),
+              DetailRow('Against invoice', doc.relatedNumber ?? ''),
+              const Divider(height: AppSpace.lg * 2),
+              Text('LINE ITEMS',
+                  style: AppType.eyebrow(color: AppColors.gold600)),
+              const SizedBox(height: AppSpace.sm),
+              for (final item in doc.items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(children: [
+                    Expanded(
+                        child: Text(item.title,
+                            style: AppType.bodySmall().copyWith(
+                                color: AppColors.textPrimary))),
+                    Text(
+                        '${item.qty} × ${formatPkr(item.unitPkr)}'
+                        '  =  ${formatPkr(item.totalPkr)}',
+                        style: AppType.bodySmall()),
+                  ]),
+                ),
+              const Divider(height: AppSpace.lg),
+              _totalRow('Subtotal', doc.subtotalPkr),
+              if (doc.discountTotalPkr > 0)
+                _totalRow('Discount'
+                    '${doc.discountPct > 0 ? ' (${doc.discountPct}% + flat)' : ''}',
+                    -doc.discountTotalPkr),
+              if (doc.marginPkr > 0)
+                _totalRow('Margin / charges', doc.marginPkr),
+              if (doc.taxPkr > 0) _totalRow('Tax / fees', doc.taxPkr),
+              _totalRow('Total', doc.totalPkr, bold: true),
+              if (!isReceipt) ...[
+                _totalRow('Paid', doc.paidPkr),
+                _totalRow('Balance', doc.balancePkr,
+                    bold: true,
+                    color: doc.balancePkr > 0
+                        ? AppColors.error
+                        : AppColors.success),
+              ],
+              if (doc.notes.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.sm),
+                DetailRow('Notes', doc.notes),
+              ],
+              if (doc.terms.isNotEmpty) DetailRow('Terms', doc.terms),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        IconButton(
+          tooltip: 'Print / download PDF',
+          icon: const Icon(Icons.picture_as_pdf_outlined),
+          onPressed: () => printInvoicePdf(doc,
+              bankDetails: bank, docSettings: settings),
+        ),
+        IconButton(
+          tooltip: 'Export this document to Excel',
+          icon: const Icon(Icons.grid_on),
+          onPressed: () => exportCsv(
+            '${doc.number}.csv',
+            const ['Item', 'Qty', 'Unit PKR', 'Total PKR'],
+            [
+              for (final i in doc.items)
+                [i.title, '${i.qty}', '${i.unitPkr}', '${i.totalPkr}'],
+              ['Subtotal', '', '', '${doc.subtotalPkr}'],
+              ['Discount', '', '', '-${doc.discountTotalPkr}'],
+              ['Margin', '', '', '${doc.marginPkr}'],
+              ['Tax', '', '', '${doc.taxPkr}'],
+              ['Total', '', '', '${doc.totalPkr}'],
+              ['Paid', '', '', '${doc.paidPkr}'],
+              ['Balance', '', '', '${doc.balancePkr}'],
+            ],
+          ),
+        ),
+        if (!isReceipt)
+          IconButton(
+            tooltip: 'Edit',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () {
+              Navigator.pop(context);
+              showInvoiceEditor(context, ref,
+                  existing: doc, partyType: doc.partyType);
+            },
+          ),
+        if (!isReceipt && doc.status != 'paid')
+          FilledButton.icon(
+            icon: const Icon(Icons.task_alt, size: 16),
+            label: const Text('Mark paid → receipt'),
+            onPressed: () async {
+              final method = await _askMethod(context);
+              if (method == null) return;
+              final receipt = await repo.markInvoicePaid(doc, method);
+              if (context.mounted) Navigator.pop(context);
+              await printInvoicePdf(receipt,
+                  bankDetails: bank, docSettings: settings);
+            },
+          ),
+        if (me?.department == Department.superAdmin)
+          TextButton(
+            onPressed: () async {
+              final ok = await confirmDialog(context,
+                  title: 'Delete ${doc.number}?',
+                  message: 'This permanently removes the document.');
+              if (!ok) return;
+              await repo.deleteInvoice(doc.id);
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: const Text('Delete',
+                style: TextStyle(color: AppColors.error)),
+          ),
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+      ],
+    );
+  }
+
+  Widget _totalRow(String label, int amount,
+      {bool bold = false, Color? color}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(children: [
+        const Spacer(),
+        Text('$label:  ',
+            style: AppType.bodySmall().copyWith(
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
+        SizedBox(
+          width: 120,
+          child: Text(formatPkr(amount),
+              textAlign: TextAlign.right,
+              style: (bold ? AppType.h3() : AppType.bodySmall())
+                  .copyWith(
+                      fontSize: bold ? 14 : 12,
+                      color: color ??
+                          (bold
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary))),
+        ),
+      ]),
     );
   }
 
@@ -293,18 +636,34 @@ class _InvoiceTile extends ConsumerWidget {
 }
 
 /// Invoice editor — also used by the Leads screen (prefilled).
+/// [partyType] chooses the B2C/B2B field set.
 Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
     {InvoiceDoc? existing,
+    String partyType = 'b2c',
     String? prefillName,
     String? prefillPhone,
     String? prefillDept,
     String? prefillItem}) {
   final me = ref.read(staffSelfProvider).value;
+  final isB2b = (existing?.partyType ?? partyType) == 'b2b';
   final name =
       TextEditingController(text: existing?.customerName ?? prefillName);
+  final agency = TextEditingController(text: existing?.agencyName);
   final phone =
       TextEditingController(text: existing?.phone ?? prefillPhone);
+  final email = TextEditingController(text: existing?.email);
+  final category =
+      TextEditingController(text: existing?.serviceCategory);
+  final discount =
+      TextEditingController(text: '${existing?.discountPkr ?? 0}');
+  final discountPct =
+      TextEditingController(text: '${existing?.discountPct ?? 0}');
+  final margin =
+      TextEditingController(text: '${existing?.marginPkr ?? 0}');
+  final tax = TextEditingController(text: '${existing?.taxPkr ?? 0}');
+  final paid = TextEditingController(text: '${existing?.paidPkr ?? 0}');
   final notes = TextEditingController(text: existing?.notes);
+  final terms = TextEditingController(text: existing?.terms);
   var dept = existing?.dept ??
       prefillDept ??
       (me != null && me.department != Department.superAdmin
@@ -333,43 +692,120 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) => AlertDialog(
-        title: Text(existing == null
-            ? 'New Invoice'
-            : 'Edit ${existing.number}'),
+        title: Row(children: [
+          Expanded(
+            child: Text(existing == null
+                ? 'New ${isB2b ? 'B2B' : 'B2C'} Invoice'
+                : 'Edit ${existing.number}'),
+          ),
+          StatusPill(isB2b ? 'b2b — agent' : 'b2c — customer',
+              isB2b ? AppColors.ink500 : AppColors.gold600),
+        ]),
         content: SizedBox(
-          width: 600,
+          width: 640,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (isB2b)
+                  // Quick-fill from the B2B agents book (accounting).
+                  Consumer(builder: (context, ref2, _) {
+                    final parties =
+                        ref2.watch(partiesProvider).value ??
+                            const <Party>[];
+                    final agents = parties
+                        .where((p) => p.isAgent && p.enabled)
+                        .toList(growable: false);
+                    if (agents.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.md),
+                      child: DropdownButtonFormField<Party>(
+                        decoration: const InputDecoration(
+                            labelText:
+                                'Pick from registered travel agents'),
+                        items: [
+                          for (final a in agents)
+                            DropdownMenuItem(
+                                value: a, child: Text(a.name)),
+                        ],
+                        onChanged: (a) {
+                          if (a == null) return;
+                          setLocal(() {
+                            name.text = a.name;
+                            phone.text = a.phone;
+                            email.text = a.email;
+                          });
+                        },
+                      ),
+                    );
+                  }),
                 Row(children: [
                   Expanded(
                     child: TextField(
                         controller: name,
-                        decoration: const InputDecoration(
-                            labelText: 'Customer name')),
+                        decoration: InputDecoration(
+                            labelText: isB2b
+                                ? 'Agent name *'
+                                : 'Customer name *')),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: isB2b
+                        ? TextField(
+                            controller: agency,
+                            decoration: const InputDecoration(
+                                labelText: 'Agency name'))
+                        : TextField(
+                            controller: phone,
+                            decoration: const InputDecoration(
+                                labelText: 'Phone / WhatsApp')),
+                  ),
+                ]),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  if (isB2b) ...[
+                    Expanded(
+                      child: TextField(
+                          controller: phone,
+                          decoration: const InputDecoration(
+                              labelText: 'Agent phone')),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                  ],
+                  Expanded(
+                    child: TextField(
+                        controller: email,
+                        decoration: InputDecoration(
+                            labelText:
+                                isB2b ? 'Agent email' : 'Email')),
+                  ),
+                ]),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: dept,
+                      decoration:
+                          const InputDecoration(labelText: 'Department'),
+                      items: [
+                        for (final d in Department.values)
+                          if (d != Department.superAdmin)
+                            DropdownMenuItem(
+                                value: d.id, child: Text(d.label)),
+                      ],
+                      onChanged: (v) => dept = v ?? dept,
+                    ),
                   ),
                   const SizedBox(width: AppSpace.md),
                   Expanded(
                     child: TextField(
-                        controller: phone,
+                        controller: category,
                         decoration: const InputDecoration(
-                            labelText: 'Phone / WhatsApp')),
+                            labelText: 'Service / category',
+                            hintText: 'Umrah package, Dubai visa…')),
                   ),
                 ]),
-                const SizedBox(height: AppSpace.md),
-                DropdownButtonFormField<String>(
-                  initialValue: dept,
-                  decoration:
-                      const InputDecoration(labelText: 'Department'),
-                  items: [
-                    for (final d in Department.values)
-                      if (d != Department.superAdmin)
-                        DropdownMenuItem(
-                            value: d.id, child: Text(d.label)),
-                  ],
-                  onChanged: (v) => dept = v ?? dept,
-                ),
                 const SizedBox(height: AppSpace.lg),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -387,7 +823,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                         child: TextField(
                             controller: row.$1,
                             decoration: InputDecoration(
-                                labelText: 'Item ${i + 1}',
+                                labelText: 'Item ${i + 1} description',
                                 isDense: true)),
                       ),
                       const SizedBox(width: 8),
@@ -406,7 +842,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                             controller: row.$3,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
-                                labelText: 'Unit PKR', isDense: true)),
+                                labelText: 'Price PKR', isDense: true)),
                       ),
                       IconButton(
                         onPressed: items.length == 1
@@ -424,11 +860,69 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                     label: const Text('Add line'),
                   ),
                 ),
+                const SizedBox(height: AppSpace.sm),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                        controller: discountPct,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Discount %', isDense: true)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                        controller: discount,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Discount PKR', isDense: true)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                        controller: margin,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Margin / charges',
+                            isDense: true)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                        controller: tax,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Tax / fees', isDense: true)),
+                  ),
+                ]),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                        controller: paid,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Paid amount (advance)',
+                            isDense: true)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                        controller: notes,
+                        decoration: const InputDecoration(
+                            labelText: 'Notes (shown on the PDF)',
+                            isDense: true)),
+                  ),
+                ]),
+                const SizedBox(height: AppSpace.md),
                 TextField(
-                    controller: notes,
+                    controller: terms,
                     maxLines: 2,
                     decoration: const InputDecoration(
-                        labelText: 'Notes (shown on the PDF)')),
+                        labelText:
+                            'Terms & conditions (blank = company '
+                            'default)')),
               ],
             ),
           ),
@@ -451,19 +945,42 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               if (name.text.trim().isEmpty || parsedItems.isEmpty) {
                 return;
               }
-              final doc = InvoiceDoc(
-                number: existing?.number ?? newInvoiceNumber(),
+              final paidAmount = int.tryParse(paid.text) ?? 0;
+              final draft = InvoiceDoc(
+                number: existing?.number ??
+                    newInvoiceNumber(b2b: isB2b),
+                partyType: isB2b ? 'b2b' : 'b2c',
                 customerName: name.text.trim(),
+                agencyName: agency.text.trim(),
                 phone: phone.text.trim(),
+                email: email.text.trim(),
                 dept: dept,
+                serviceCategory: category.text.trim(),
                 items: parsedItems,
-                status: existing?.status ?? 'unpaid',
+                discountPkr: int.tryParse(discount.text) ?? 0,
+                discountPct:
+                    double.tryParse(discountPct.text) ?? 0,
+                marginPkr: int.tryParse(margin.text) ?? 0,
+                taxPkr: int.tryParse(tax.text) ?? 0,
+                paidPkr: paidAmount,
+                status: existing?.status == 'paid'
+                    ? 'paid'
+                    : paidAmount <= 0
+                        ? 'unpaid'
+                        : 'partial',
                 notes: notes.text.trim(),
+                terms: terms.text.trim(),
                 createdBy: me?.email ?? '',
                 createdAt: existing?.createdAt,
                 paidAt: existing?.paidAt,
                 paymentMethod: existing?.paymentMethod,
               );
+              // Full payment upfront → paid.
+              final doc = draft.balancePkr <= 0 && paidAmount > 0
+                  ? InvoiceDoc.fromMap(
+                      existing?.id ?? '',
+                      {...draft.toMap(), 'status': 'paid'})
+                  : draft;
               await ref
                   .read(adminRepoProvider)
                   .saveInvoice(doc, existingId: existing?.id);

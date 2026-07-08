@@ -23,7 +23,9 @@ final packagesProvider = StreamProvider<List<TravelPackage>>((ref) {
       .map((snap) {
     final items = snap.docs
         .map((d) => TravelPackage.fromMap(d.id, d.data()))
-        .toList(growable: false);
+        .where((p) => p.enabled)
+        .toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
     // An empty live collection means data entry hasn't happened yet —
     // keep showing samples so the storefront is never blank.
     return items.isEmpty ? SampleData.packages : items;

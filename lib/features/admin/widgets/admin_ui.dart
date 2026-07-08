@@ -1,0 +1,369 @@
+/// Shared premium admin components — stat cards, toolbars, pills,
+/// filters, empty states and table chrome. Every admin section composes
+/// these so the whole console reads as one product.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+
+/// KPI stat card for dashboard headers.
+class StatCard extends StatelessWidget {
+  const StatCard({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.color = AppColors.gold600,
+    this.caption,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final String? caption;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        width: 190,
+        padding: const EdgeInsets.all(AppSpace.md),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.line),
+          boxShadow: AppShadows.rest,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Icon(icon, size: 17, color: color),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                        .copyWith(fontSize: 9, letterSpacing: 1.2)),
+              ),
+            ]),
+            const SizedBox(height: AppSpace.sm + 2),
+            Text(value,
+                style: AppType.h2().copyWith(fontSize: 24, height: 1)),
+            if (caption != null) ...[
+              const SizedBox(height: 3),
+              Text(caption!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 10.5)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact colored status pill.
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.text, this.color, {super.key});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: color.withValues(alpha: .4)),
+      ),
+      child: Text(text.toUpperCase(),
+          style: AppType.eyebrow(color: color)
+              .copyWith(fontSize: 8.5, letterSpacing: 1)),
+    );
+  }
+}
+
+/// Section header row: title, count, then right-aligned actions.
+class SectionToolbar extends StatelessWidget {
+  const SectionToolbar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.count,
+    this.actions = const [],
+  });
+
+  final String title;
+  final String? subtitle;
+  final int? count;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Flexible(
+                    child: Text(title,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.h2())),
+                if (count != null) ...[
+                  const SizedBox(width: AppSpace.sm + 2),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 9, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold100,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text('$count',
+                        style: AppType.h3(color: AppColors.gold700)
+                            .copyWith(fontSize: 12)),
+                  ),
+                ],
+              ]),
+              if (subtitle != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(subtitle!,
+                      style: AppType.bodySmall(
+                          color: AppColors.textTertiary)),
+                ),
+            ],
+          ),
+        ),
+        Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            children: actions),
+      ],
+    );
+  }
+}
+
+/// Bordered dropdown filter used across list toolbars.
+class FilterDropdown<T> extends StatelessWidget {
+  const FilterDropdown({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.items,
+    required this.display,
+    required this.onChanged,
+  });
+
+  final String label;
+  final T value;
+  final List<T> items;
+  final String Function(T) display;
+  final void Function(T) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        color: Colors.white,
+      ),
+      child: DropdownButton<T>(
+        value: value,
+        underline: const SizedBox(),
+        isDense: true,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        hint: Text(label),
+        items: [
+          for (final item in items)
+            DropdownMenuItem(
+                value: item,
+                child: Text('$label: ${display(item)}',
+                    style: AppType.bodySmall()
+                        .copyWith(color: AppColors.textPrimary))),
+        ],
+        onChanged: (v) => onChanged(v as T),
+      ),
+    );
+  }
+}
+
+/// Search field for list toolbars.
+class ToolbarSearch extends StatelessWidget {
+  const ToolbarSearch(
+      {super.key, required this.hint, required this.onChanged,
+      this.width = 230});
+
+  final String hint;
+  final double width;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: TextField(
+        decoration: InputDecoration(
+          hintText: hint,
+          prefixIcon: const Icon(Icons.search, size: 18),
+          isDense: true,
+        ),
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+/// Considered empty state with a friendly prompt and optional CTA.
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.gold100,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 34, color: AppColors.gold600),
+            ),
+            const SizedBox(height: AppSpace.md),
+            Text(title, style: AppType.h3(), textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            Text(message,
+                textAlign: TextAlign.center,
+                style:
+                    AppType.bodySmall(color: AppColors.textTertiary)),
+            if (action != null) ...[
+              const SizedBox(height: AppSpace.md),
+              action!,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// White card shell for tables and panels.
+class AdminPanel extends StatelessWidget {
+  const AdminPanel({super.key, required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+        boxShadow: AppShadows.rest,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Simple confirmation dialog; resolves true when confirmed.
+Future<bool> confirmDialog(BuildContext context,
+    {required String title,
+    required String message,
+    String confirmLabel = 'Delete',
+    bool destructive = true}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message, style: AppType.body()),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel')),
+        FilledButton(
+          style: destructive
+              ? FilledButton.styleFrom(backgroundColor: AppColors.error)
+              : null,
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+/// Label/value pair used in detail dialogs.
+class DetailRow extends StatelessWidget {
+  const DetailRow(this.label, this.value, {super.key});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    if (value.trim().isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 150,
+            child: Text(label,
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 11.5)),
+          ),
+          Expanded(
+              child: SelectableText(value,
+                  style: AppType.bodySmall()
+                      .copyWith(color: AppColors.textPrimary))),
+        ],
+      ),
+    );
+  }
+}

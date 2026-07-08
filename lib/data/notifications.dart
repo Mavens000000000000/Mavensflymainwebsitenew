@@ -1,0 +1,130 @@
+/// In-app notification center.
+///
+/// Every important event (new lead, assignment, invoice, payment,
+/// booking, sheet import…) writes a notification targeted at a
+/// department and/or a specific user. The CEO/Super Admin sees
+/// everything. Read state is tracked per user.
+///
+/// Push (FCM) and WhatsApp delivery need a server component (Cloud
+/// Functions / WhatsApp Business API). Every notification is also
+/// mirrored into `notificationOutbox` so a future Cloud Function can
+/// deliver externally without any client change — see
+/// docs/NOTIFICATIONS.md.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'firebase/firebase_bootstrap.dart';
+import 'models/cms_models.dart';
+
+class AppNotification {
+  const AppNotification({
+    this.id = '',
+    required this.title,
+    this.body = '',
+    this.type = 'general',
+    this.dept = '',
+    this.toEmail = '',
+    this.byEmail = '',
+    this.at,
+    this.readBy = const [],
+  });
+
+  final String id;
+  final String title;
+  final String body;
+
+  /// lead | assignment | invoice | payment | booking | sheet | system…
+  final String type;
+
+  /// Target department id ('' = all staff).
+  final String dept;
+
+  /// Target user email ('' = whole department).
+  final String toEmail;
+  final String byEmail;
+  final DateTime? at;
+  final List<String> readBy;
+
+  bool readFor(String email) => readBy.contains(email);
+
+  bool visibleTo(StaffMember me) {
+    if (me.department == Department.superAdmin) return true;
+    if (toEmail.isNotEmpty) return toEmail == me.email;
+    return dept.isEmpty || dept == me.department.id;
+  }
+
+  Map<String, dynamic> toMap() => {
+        'title': title,
+        'body': body,
+        'type': type,
+        'dept': dept,
+        'toEmail': toEmail,
+        'byEmail': byEmail,
+        'at': at?.toUtc().toIso8601String() ??
+            DateTime.now().toUtc().toIso8601String(),
+        'readBy': readBy,
+      };
+
+  factory AppNotification.fromMap(String id, Map<String, dynamic> m) =>
+      AppNotification(
+        id: id,
+        title: m['title'] as String? ?? '',
+        body: m['body'] as String? ?? '',
+        type: m['type'] as String? ?? 'general',
+        dept: m['dept'] as String? ?? '',
+        toEmail: m['toEmail'] as String? ?? '',
+        byEmail: m['byEmail'] as String? ?? '',
+        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+        readBy: List<String>.from(m['readBy'] as List? ?? const []),
+      );
+}
+
+/// Latest notifications (raw stream, filtered per user in the UI).
+final notificationsProvider =
+    StreamProvider<List<AppNotification>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('notifications')
+      .orderBy('at', descending: true)
+      .limit(120)
+      .snapshots()
+      .map((s) => s.docs
+          .map((d) => AppNotification.fromMap(d.id, d.data()))
+          .toList(growable: false));
+});
+
+/// Writes a notification (and mirrors it to the external-delivery
+/// outbox). Fire-and-forget safe.
+Future<void> pushNotification({
+  required String title,
+  String body = '',
+  String type = 'general',
+  String dept = '',
+  String toEmail = '',
+  String byEmail = '',
+}) async {
+  if (!FirebaseBootstrap.initialized) return;
+  final db = FirebaseFirestore.instance;
+  final n = AppNotification(
+    title: title,
+    body: body,
+    type: type,
+    dept: dept,
+    toEmail: toEmail,
+    byEmail: byEmail,
+  );
+  await db.collection('notifications').add(n.toMap());
+  // Outbox for future push/WhatsApp delivery by a Cloud Function.
+  await db.collection('notificationOutbox').add({
+    ...n.toMap(),
+    'channels': ['push', 'whatsapp'],
+    'delivered': false,
+  });
+}
+
+Future<void> markNotificationRead(String id, String email) =>
+    FirebaseFirestore.instance.collection('notifications').doc(id).update({
+      'readBy': FieldValue.arrayUnion([email])
+    });

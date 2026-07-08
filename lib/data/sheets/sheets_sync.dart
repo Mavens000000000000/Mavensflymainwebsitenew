@@ -1,0 +1,321 @@
+/// Google Sheets → CRM lead sync.
+///
+/// Two fetch modes, tried in order:
+///  1. Google Sheets API v4 (when the admin pasted an API key in
+///     settings/integrations.googleSheetsApiKey) — works for any sheet
+///     shared "anyone with the link can view".
+///  2. The public gviz CSV endpoint — needs the sheet to be link-shared
+///     or published; no key required.
+///
+/// Imported rows become `inquiries` documents (the CRM lead pipeline
+/// already unifies inquiries + bookings), stamped with campaign, sheet
+/// source and every unmapped column as a custom form answer. A content
+/// fingerprint per row makes the sync idempotent — re-running only
+/// imports new rows.
+library;
+
+import 'dart:convert' show json;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import '../../core/utils/export/csv_import.dart' show parseCsv;
+import '../firebase/firebase_bootstrap.dart';
+import '../models/sheet_connection.dart';
+import '../notifications.dart';
+
+/// All configured sheet connections, ordered newest first.
+final sheetConnectionsProvider =
+    StreamProvider<List<SheetConnection>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('sheetConnections')
+      .snapshots()
+      .map((s) {
+    final items = s.docs
+        .map((d) => SheetConnection.fromMap(d.id, d.data()))
+        .toList();
+    items.sort((a, b) => (b.createdAt ?? DateTime(2000))
+        .compareTo(a.createdAt ?? DateTime(2000)));
+    return List<SheetConnection>.unmodifiable(items);
+  });
+});
+
+/// settings/integrations — Google Sheets API key etc. (super admin).
+final integrationSettingsProvider =
+    StreamProvider<Map<String, dynamic>?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .doc('settings/integrations')
+      .snapshots()
+      .map((d) => d.data());
+});
+
+class SheetSyncResult {
+  const SheetSyncResult({
+    required this.imported,
+    required this.skipped,
+    required this.headers,
+    this.error,
+  });
+
+  final int imported;
+  final int skipped;
+  final List<String> headers;
+  final String? error;
+
+  bool get ok => error == null;
+}
+
+class SheetsSyncService {
+  SheetsSyncService({this.apiKey});
+
+  /// Optional Google Sheets API v4 key (settings/integrations).
+  final String? apiKey;
+
+  FirebaseFirestore get _db => FirebaseFirestore.instance;
+
+  /// Fetches the sheet as rows of cells (first row = headers).
+  Future<List<List<String>>> fetchRows(SheetConnection c) async {
+    final key = apiKey?.trim() ?? '';
+    Object? apiError;
+    if (key.isNotEmpty) {
+      try {
+        return await _fetchViaApi(c, key);
+      } catch (e) {
+        apiError = e; // fall through to the public CSV endpoint
+      }
+    }
+    try {
+      return await _fetchViaCsv(c);
+    } catch (e) {
+      throw Exception(
+          'Could not read the sheet. Make sure it is shared as "Anyone '
+          'with the link can view"${key.isEmpty ? ' or add a Google '
+              'Sheets API key in Integrations' : ''}. '
+          '(${apiError ?? e})');
+    }
+  }
+
+  Future<List<List<String>>> _fetchViaApi(
+      SheetConnection c, String key) async {
+    final range = c.tabName.isNotEmpty
+        ? Uri.encodeComponent(c.tabName)
+        : 'A1:ZZ100000';
+    final uri = Uri.parse(
+        'https://sheets.googleapis.com/v4/spreadsheets/${c.sheetId}'
+        '/values/$range?key=$key');
+    final res = await http.get(uri).timeout(const Duration(seconds: 30));
+    if (res.statusCode != 200) {
+      throw Exception('Sheets API HTTP ${res.statusCode}');
+    }
+    final body = res.body;
+    // Minimal JSON pick without a full model: use dart:convert.
+    final values = (const JsonValuesParser()).parse(body);
+    return values;
+  }
+
+  Future<List<List<String>>> _fetchViaCsv(SheetConnection c) async {
+    final gidPart = c.gid.isNotEmpty ? '&gid=${c.gid}' : '';
+    final tabPart = c.tabName.isNotEmpty
+        ? '&sheet=${Uri.encodeComponent(c.tabName)}'
+        : '';
+    final uri = Uri.parse(
+        'https://docs.google.com/spreadsheets/d/${c.sheetId}/gviz/tq'
+        '?tqx=out:csv$gidPart$tabPart');
+    final res = await http.get(uri).timeout(const Duration(seconds: 30));
+    if (res.statusCode != 200) {
+      throw Exception('CSV export HTTP ${res.statusCode}');
+    }
+    if (res.body.trimLeft().startsWith('<')) {
+      throw Exception('sheet is not link-shared (got a sign-in page)');
+    }
+    return parseCsv(res.body);
+  }
+
+  /// Imports new rows from [c] into the CRM. Idempotent per row content.
+  Future<SheetSyncResult> syncConnection(SheetConnection c) async {
+    List<List<String>> rows;
+    try {
+      rows = await fetchRows(c);
+    } catch (e) {
+      await _db.collection('sheetConnections').doc(c.id).set({
+        'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
+        'lastError': '$e',
+      }, SetOptions(merge: true));
+      return SheetSyncResult(
+          imported: 0, skipped: 0, headers: const [], error: '$e');
+    }
+    if (rows.isEmpty) {
+      return const SheetSyncResult(
+          imported: 0, skipped: 0, headers: []);
+    }
+
+    final headers =
+        rows.first.map((h) => h.trim()).toList(growable: false);
+    final dataRows = rows.skip(1).toList(growable: false);
+
+    // Keys of rows already imported for this connection.
+    final existing = await _db
+        .collection('inquiries')
+        .where('sheetConnectionId', isEqualTo: c.id)
+        .get();
+    final seen = <String>{
+      for (final d in existing.docs)
+        if (d.data()['sheetRowKey'] is String)
+          d.data()['sheetRowKey'] as String
+    };
+
+    // Column index per mapped CRM field.
+    int colOf(String field) {
+      final header = c.mapping[field];
+      if (header == null || header.isEmpty) return -1;
+      return headers.indexWhere(
+          (h) => h.toLowerCase() == header.toLowerCase());
+    }
+
+    final nameCol = colOf('name');
+    final phoneCol = colOf('phone');
+    final emailCol = colOf('email');
+    final cityCol = colOf('city');
+    final serviceCol = colOf('service');
+    final messageCol = colOf('message');
+    final createdCol = colOf('createdAt');
+    final mappedCols = {
+      nameCol, phoneCol, emailCol, cityCol, serviceCol, messageCol,
+      createdCol
+    }..remove(-1);
+
+    String cell(List<String> row, int i) =>
+        (i >= 0 && i < row.length) ? row[i].trim() : '';
+
+    var imported = 0, skipped = 0;
+    final duplicateCounter = <String, int>{};
+    var batch = _db.batch();
+    var pending = 0;
+
+    for (final row in dataRows) {
+      if (row.every((v) => v.trim().isEmpty)) continue;
+      final base = _fingerprint(row.join(''));
+      final n = (duplicateCounter[base] ?? 0) + 1;
+      duplicateCounter[base] = n;
+      final key = n == 1 ? base : '$base#$n';
+      if (seen.contains(key)) {
+        skipped++;
+        continue;
+      }
+
+      final answers = <String, String>{
+        for (var i = 0; i < headers.length; i++)
+          if (!mappedCols.contains(i) &&
+              headers[i].isNotEmpty &&
+              cell(row, i).isNotEmpty)
+            headers[i]: cell(row, i),
+      };
+      final submitted =
+          DateTime.tryParse(cell(row, createdCol))?.toUtc() ??
+              DateTime.now().toUtc();
+      final name = cell(row, nameCol);
+      final phone = cell(row, phoneCol);
+      if (name.isEmpty && phone.isEmpty) {
+        skipped++;
+        continue; // unusable row — nothing to contact
+      }
+
+      batch.set(_db.collection('inquiries').doc(), {
+        'name': name.isEmpty ? 'Sheet lead' : name,
+        'phone': phone,
+        'email': cell(row, emailCol),
+        'city': cell(row, cityCol),
+        'service': cell(row, serviceCol),
+        'message': cell(row, messageCol),
+        'campaign': c.campaign.isNotEmpty ? c.campaign : c.name,
+        'source': 'google-sheet',
+        'sheetSource': c.name,
+        'sheetConnectionId': c.id,
+        'sheetRowKey': key,
+        'formAnswers': answers,
+        'dept': c.dept,
+        'status': 'new',
+        'handled': false,
+        'paymentStatus': 'pending',
+        'docsStatus': 'pending',
+        'createdAt': submitted.toIso8601String(),
+        'importedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+      imported++;
+      pending++;
+      if (pending >= 400) {
+        await batch.commit();
+        batch = _db.batch();
+        pending = 0;
+      }
+    }
+    if (pending > 0) await batch.commit();
+
+    await _db.collection('sheetConnections').doc(c.id).set({
+      'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
+      'lastError': '',
+      'headers': headers,
+      'importedCount': FieldValue.increment(imported),
+    }, SetOptions(merge: true));
+
+    if (imported > 0) {
+      await pushNotification(
+        title: '$imported new lead(s) from "${c.name}"',
+        body: c.campaign.isEmpty
+            ? 'Google Sheet sync'
+            : 'Campaign: ${c.campaign}',
+        type: 'sheet',
+        dept: c.dept,
+      );
+    }
+
+    return SheetSyncResult(
+        imported: imported, skipped: skipped, headers: headers);
+  }
+
+  /// Double 32-bit FNV-style hash over the row content — stable, fast,
+  /// no crypto dependency, and safe for the web (JS number) runtime.
+  static String _fingerprint(String s) {
+    var h1 = 0x811c9dc5;
+    var h2 = 0x01000193;
+    for (final code in s.codeUnits) {
+      h1 = ((h1 ^ code) * 16777619) & 0x7FFFFFFF;
+      h2 = ((h2 + code) * 31 + code) & 0x7FFFFFFF;
+    }
+    return '${h1.toRadixString(36)}-${h2.toRadixString(36)}';
+  }
+}
+
+final sheetsSyncProvider = Provider<SheetsSyncService>((ref) {
+  final settings = ref.watch(integrationSettingsProvider).value;
+  return SheetsSyncService(
+      apiKey: settings?['googleSheetsApiKey'] as String?);
+});
+
+/// Tiny JSON extractor for the Sheets API `values` response, avoiding a
+/// second JSON model layer.
+class JsonValuesParser {
+  const JsonValuesParser();
+
+  List<List<String>> parse(String body) {
+    final decoded = jsonDecodeSafe(body);
+    final values = decoded?['values'];
+    if (values is! List) return const [];
+    return [
+      for (final row in values)
+        if (row is List) [for (final v in row) '$v'],
+    ];
+  }
+
+  Map<String, dynamic>? jsonDecodeSafe(String body) {
+    try {
+      final v = json.decode(body);
+      return v is Map<String, dynamic> ? v : null;
+    } catch (_) {
+      return null;
+    }
+  }
+}

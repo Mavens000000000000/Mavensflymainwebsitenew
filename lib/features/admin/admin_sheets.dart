@@ -1,0 +1,571 @@
+/// Google Sheets → CRM integration console.
+///
+/// The CEO/admin connects each campaign's Google Sheet, maps its columns
+/// onto CRM fields, and every new row lands in Leads & CRM — synced
+/// automatically while the console is open, or on demand.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/models/sheet_connection.dart';
+import '../../data/sheets/sheets_sync.dart';
+import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
+
+final _fmt = DateFormat('d MMM, h:mm a');
+
+class AdminSheetsSection extends ConsumerStatefulWidget {
+  const AdminSheetsSection({super.key});
+
+  @override
+  ConsumerState<AdminSheetsSection> createState() =>
+      _AdminSheetsSectionState();
+}
+
+class _AdminSheetsSectionState
+    extends ConsumerState<AdminSheetsSection> {
+  Timer? _autoTimer;
+  final _syncing = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    // Auto-sync every 5 minutes while this screen is open.
+    _autoTimer = Timer.periodic(
+        const Duration(minutes: 5), (_) => _syncAll(auto: true));
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _syncAll({bool auto = false}) async {
+    final connections =
+        ref.read(sheetConnectionsProvider).value ?? const [];
+    for (final c in connections) {
+      if (c.enabled && (!auto || c.autoSync)) {
+        await _sync(c, quiet: auto);
+      }
+    }
+  }
+
+  Future<void> _sync(SheetConnection c, {bool quiet = false}) async {
+    if (_syncing.contains(c.id)) return;
+    setState(() => _syncing.add(c.id));
+    try {
+      final result =
+          await ref.read(sheetsSyncProvider).syncConnection(c);
+      if (!mounted || quiet) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(result.ok
+              ? '"${c.name}": ${result.imported} new lead(s) imported, '
+                  '${result.skipped} already in CRM.'
+              : 'Sync failed: ${result.error}')));
+    } finally {
+      if (mounted) setState(() => _syncing.remove(c.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connections = ref.watch(sheetConnectionsProvider);
+    final settings = ref.watch(integrationSettingsProvider).value;
+    final me = ref.watch(staffSelfProvider).value;
+    final isSuper = me?.department == Department.superAdmin;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: connections.when(
+        loading: () =>
+            const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Cannot load: $e')),
+        data: (list) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionToolbar(
+              title: 'Google Sheets Integration',
+              subtitle:
+                  'Campaign sheets connected to Leads & CRM — new rows '
+                  'import automatically every 5 minutes.',
+              count: list.length,
+              actions: [
+                if (isSuper)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.key_outlined, size: 16),
+                    label: Text(
+                        (settings?['googleSheetsApiKey'] as String?)
+                                    ?.isNotEmpty ==
+                                true
+                            ? 'API key set'
+                            : 'Add API key'),
+                    onPressed: () => _editApiKey(context, settings),
+                  ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.sync, size: 16),
+                  label: const Text('Sync all now'),
+                  onPressed: list.isEmpty ? null : () => _syncAll(),
+                ),
+                FilledButton.icon(
+                  icon: const Icon(Icons.add_link, size: 18),
+                  label: const Text('Connect Sheet'),
+                  onPressed: () => _editConnection(context, null),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+            Expanded(
+              child: list.isEmpty
+                  ? EmptyState(
+                      icon: Icons.table_chart_outlined,
+                      title: 'No sheets connected yet',
+                      message:
+                          'Connect the Google Sheet behind a campaign '
+                          'form and its leads will appear in Leads & '
+                          'CRM automatically.',
+                      action: FilledButton.icon(
+                        icon: const Icon(Icons.add_link, size: 18),
+                        label: const Text('Connect your first sheet'),
+                        onPressed: () =>
+                            _editConnection(context, null),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: list.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpace.sm),
+                      itemBuilder: (context, i) =>
+                          _connectionTile(list[i]),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _connectionTile(SheetConnection c) {
+    final busy = _syncing.contains(c.id);
+    final hasError = c.lastError.isNotEmpty;
+    return AdminPanel(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md, vertical: 4),
+        leading: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: (c.enabled ? AppColors.success : AppColors.textTertiary)
+                .withValues(alpha: .1),
+            border: Border.all(
+                color: c.enabled
+                    ? AppColors.success
+                    : AppColors.textTertiary),
+          ),
+          child: Icon(Icons.table_chart_outlined,
+              size: 19,
+              color: c.enabled
+                  ? AppColors.success
+                  : AppColors.textTertiary),
+        ),
+        title: Row(children: [
+          Flexible(
+              child: Text(c.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.h3().copyWith(fontSize: 15))),
+          const SizedBox(width: 8),
+          StatusPill(
+              c.enabled ? (c.autoSync ? 'auto-sync' : 'manual') : 'off',
+              c.enabled ? AppColors.success : AppColors.textTertiary),
+          if (hasError) ...[
+            const SizedBox(width: 6),
+            const StatusPill('sync error', AppColors.error),
+          ],
+        ]),
+        subtitle: Text(
+          [
+            if (c.campaign.isNotEmpty) 'Campaign: ${c.campaign}',
+            'Dept: ${Department.byId(c.dept).label}',
+            '${c.importedCount} lead(s) imported',
+            c.lastSyncAt == null
+                ? 'never synced'
+                : 'last sync ${_fmt.format(c.lastSyncAt!)}',
+            if (hasError) c.lastError,
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodySmall().copyWith(fontSize: 11.5),
+        ),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: 'Sync now',
+            onPressed: busy ? null : () => _sync(c),
+            icon: busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.sync, size: 18),
+          ),
+          IconButton(
+            tooltip: 'Column mapping',
+            onPressed: () => _editMapping(context, c),
+            icon: const Icon(Icons.account_tree_outlined, size: 18),
+          ),
+          IconButton(
+            tooltip: 'Edit',
+            onPressed: () => _editConnection(context, c),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+          ),
+          IconButton(
+            tooltip: c.enabled ? 'Disable' : 'Enable',
+            onPressed: () => ref.read(adminRepoProvider).saveDoc(
+                'sheetConnections', c.id, {'enabled': !c.enabled},
+                logAs:
+                    'Sheet "${c.name}" ${c.enabled ? 'disabled' : 'enabled'}'),
+            icon: Icon(
+                c.enabled
+                    ? Icons.toggle_on_outlined
+                    : Icons.toggle_off_outlined,
+                size: 20,
+                color: c.enabled
+                    ? AppColors.success
+                    : AppColors.textTertiary),
+          ),
+          IconButton(
+            tooltip: 'Remove',
+            onPressed: () async {
+              final ok = await confirmDialog(context,
+                  title: 'Remove sheet connection?',
+                  message:
+                      'Leads already imported from "${c.name}" stay in '
+                      'the CRM. Only the connection is removed.');
+              if (ok) {
+                await ref.read(adminRepoProvider).deleteDoc(
+                    'sheetConnections', c.id,
+                    logAs: 'Sheet connection "${c.name}" removed');
+              }
+            },
+            icon: const Icon(Icons.delete_outline,
+                size: 18, color: AppColors.error),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _editApiKey(BuildContext context, Map<String, dynamic>? settings) {
+    final key = TextEditingController(
+        text: settings?['googleSheetsApiKey'] as String? ?? '');
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Google Sheets API key'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  'Optional but recommended. Create a free API key in '
+                  'Google Cloud Console (Sheets API enabled) and paste '
+                  'it here — connections then read reliably from any '
+                  'link-shared sheet. Without a key, sheets must be '
+                  'shared as "Anyone with the link can view".',
+                  style: AppType.bodySmall()),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                controller: key,
+                decoration:
+                    const InputDecoration(labelText: 'API key'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              await ref.read(adminRepoProvider).saveSettings(
+                  'integrations',
+                  {'googleSheetsApiKey': key.text.trim()});
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _editConnection(BuildContext context, SheetConnection? existing) {
+    final name = TextEditingController(text: existing?.name);
+    final url = TextEditingController(text: existing?.sheetUrl);
+    final tab = TextEditingController(text: existing?.tabName);
+    final campaign = TextEditingController(text: existing?.campaign);
+    var dept = existing?.dept ?? 'sales';
+    var autoSync = existing?.autoSync ?? true;
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: Text(existing == null
+              ? 'Connect Google Sheet'
+              : 'Edit "${existing.name}"'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                      controller: name,
+                      decoration: const InputDecoration(
+                          labelText: 'Connection name *',
+                          hintText:
+                              'Umrah Ramadan Campaign — Meta form')),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                      controller: url,
+                      decoration: const InputDecoration(
+                          labelText: 'Google Sheet link *',
+                          hintText:
+                              'https://docs.google.com/spreadsheets/d/…')),
+                  const SizedBox(height: AppSpace.md),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                          controller: tab,
+                          decoration: const InputDecoration(
+                              labelText: 'Tab name (optional)',
+                              hintText: 'Form Responses 1')),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: TextField(
+                          controller: campaign,
+                          decoration: const InputDecoration(
+                              labelText: 'Campaign name')),
+                    ),
+                  ]),
+                  const SizedBox(height: AppSpace.md),
+                  Row(children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: dept,
+                        decoration: const InputDecoration(
+                            labelText: 'Default department'),
+                        items: [
+                          for (final d in Department.values)
+                            if (d != Department.superAdmin &&
+                                d != Department.hr)
+                              DropdownMenuItem(
+                                  value: d.id, child: Text(d.label)),
+                        ],
+                        onChanged: (v) =>
+                            setLocal(() => dept = v ?? 'sales'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('Auto-sync',
+                            style: AppType.bodySmall()),
+                        value: autoSync,
+                        onChanged: (v) =>
+                            setLocal(() => autoSync = v),
+                      ),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final sheetId =
+                    SheetConnection.parseSheetId(url.text.trim());
+                if (name.text.trim().isEmpty || sheetId.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'Enter a name and a valid Google Sheet '
+                              'link.')));
+                  return;
+                }
+                final data = SheetConnection(
+                  name: name.text.trim(),
+                  sheetUrl: url.text.trim(),
+                  sheetId: sheetId,
+                  gid: SheetConnection.parseGid(url.text.trim()),
+                  tabName: tab.text.trim(),
+                  campaign: campaign.text.trim(),
+                  dept: dept,
+                  autoSync: autoSync,
+                  mapping: existing?.mapping ?? const {},
+                  headers: existing?.headers ?? const [],
+                  importedCount: existing?.importedCount ?? 0,
+                  lastSyncAt: existing?.lastSyncAt,
+                  createdAt: existing?.createdAt,
+                ).toMap();
+                await ref.read(adminRepoProvider).saveDoc(
+                    'sheetConnections', existing?.id, data,
+                    logAs:
+                        'Sheet connection "${name.text.trim()}" saved');
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save connection'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Column-mapping editor: fetches the live header row, then lets the
+  /// admin bind each CRM field to a sheet column.
+  Future<void> _editMapping(
+      BuildContext context, SheetConnection c) async {
+    List<String> headers = c.headers;
+    try {
+      final rows = await ref.read(sheetsSyncProvider).fetchRows(c);
+      if (rows.isNotEmpty) {
+        headers =
+            rows.first.map((h) => h.trim()).toList(growable: false);
+      }
+    } catch (e) {
+      if (context.mounted && headers.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Could not read the sheet headers: $e')));
+        return;
+      }
+    }
+    if (!context.mounted) return;
+    final mapping = Map<String, String>.from(c.mapping);
+    // First-time convenience: guess obvious matches.
+    if (mapping.isEmpty) {
+      for (final (field, _) in kSheetMappableFields) {
+        for (final h in headers) {
+          final l = h.toLowerCase();
+          final match = switch (field) {
+            'name' => l.contains('name'),
+            'phone' =>
+              l.contains('phone') || l.contains('whatsapp') ||
+                  l.contains('number'),
+            'email' => l.contains('mail'),
+            'city' => l.contains('city'),
+            'service' =>
+              l.contains('service') || l.contains('package'),
+            'message' =>
+              l.contains('message') || l.contains('detail'),
+            'createdAt' =>
+              l.contains('timestamp') || l.contains('date'),
+            _ => false,
+          };
+          if (match) {
+            mapping[field] = h;
+            break;
+          }
+        }
+      }
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: Text('Column mapping — ${c.name}'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'Bind each CRM field to a column of the sheet. '
+                      'Every unmapped column is still imported as a '
+                      'custom question & answer on the lead.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.md),
+                  for (final (field, label) in kSheetMappableFields)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.sm),
+                      child: Row(children: [
+                        SizedBox(
+                            width: 160,
+                            child: Text(label,
+                                style: AppType.bodySmall().copyWith(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600))),
+                        Expanded(
+                          child:
+                              DropdownButtonFormField<String>(
+                            initialValue: headers
+                                    .contains(mapping[field])
+                                ? mapping[field]
+                                : '',
+                            isDense: true,
+                            decoration: const InputDecoration(
+                                isDense: true),
+                            items: [
+                              const DropdownMenuItem(
+                                  value: '',
+                                  child: Text('— not mapped —')),
+                              for (final h in headers)
+                                DropdownMenuItem(
+                                    value: h, child: Text(h)),
+                            ],
+                            onChanged: (v) => setLocal(() {
+                              if (v == null || v.isEmpty) {
+                                mapping.remove(field);
+                              } else {
+                                mapping[field] = v;
+                              }
+                            }),
+                          ),
+                        ),
+                      ]),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                await ref.read(adminRepoProvider).saveDoc(
+                    'sheetConnections',
+                    c.id,
+                    {'mapping': mapping, 'headers': headers},
+                    logAs: 'Sheet "${c.name}" mapping updated');
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save mapping'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

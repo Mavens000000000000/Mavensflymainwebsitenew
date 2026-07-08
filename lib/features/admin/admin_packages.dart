@@ -1,296 +1,416 @@
+/// Packages & Services — fully dynamic catalogue management.
+///
+/// Any service type (Umrah package, international tour, honeymoon tour,
+/// visa service, transport, ticketing…) with manual control of every
+/// field: pricing, inclusions/exclusions, itinerary, required documents,
+/// terms, FAQs and free-form custom fields. Enable/disable, reorder,
+/// feature, per-package PDF, and Excel import/export with a template.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/import_preview.dart';
+import '../../core/utils/export/package_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/models/travel_package.dart';
-import '../../data/repositories.dart' show seedSamplePackages;
+import '../../data/seed_frontend_data.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
-const _csvHeaders = [
-  'title', 'subtitle', 'category', 'pricePkr', 'nights',
-  'inclusions', 'makkahHotel', 'madinahHotel', 'destination',
-  'imageUrl' //
+/// Common service types offered as suggestions — the field stays free
+/// text so any future type works without a code change.
+const kPackageTypes = [
+  'Umrah Package',
+  'International Tour',
+  'Honeymoon Tour',
+  'Family Tour',
+  'Visa Service',
+  'Transport Service',
+  'Ticketing Service',
+  'Group Ticket',
+  'Hotel Package',
 ];
 
-class AdminPackagesSection extends ConsumerWidget {
+class AdminPackagesSection extends ConsumerStatefulWidget {
   const AdminPackagesSection({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final packages = ref.watch(adminPackagesProvider);
-    return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text('Packages & Tours', style: AppType.h2()),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Import from Excel/CSV',
-                onPressed: () => _import(context, ref),
-                icon: const Icon(Icons.upload_file_outlined, size: 20),
-              ),
-              IconButton(
-                tooltip: 'Export CSV (Excel)',
-                onPressed: () => _export(ref, csv: true),
-                icon: const Icon(Icons.grid_on_outlined, size: 20),
-              ),
-              IconButton(
-                tooltip: 'Export / print PDF',
-                onPressed: () => _export(ref, csv: false),
-                icon:
-                    const Icon(Icons.picture_as_pdf_outlined, size: 20),
-              ),
-              const SizedBox(width: AppSpace.sm),
-              FilledButton.icon(
-                onPressed: () => _edit(context, ref, null),
-                icon: const Icon(Icons.add),
-                label: const Text('New Package'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.md),
-          Expanded(
-            child: packages.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(
-                  child: Text('Cannot load packages: $e',
-                      style: AppType.body())),
-              data: (items) => items.isEmpty
-                  ? _EmptyState(
-                      onSeed: () async {
-                        await seedSamplePackages();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text(
-                                      'Sample packages imported — edit them freely.')));
-                        }
-                      },
-                    )
-                  : ListView.separated(
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: AppSpace.sm),
-                      itemBuilder: (context, i) {
-                        final p = items[i];
-                        return Card(
-                          child: ListTile(
-                            leading: Icon(
-                              p.category == PackageCategory.umrah
-                                  ? Icons.mosque_outlined
-                                  : Icons.travel_explore,
-                              color: AppColors.ink800,
-                            ),
-                            title: Text(p.title,
-                                style: AppType.h3()
-                                    .copyWith(fontSize: 16)),
-                            subtitle: Text(
-                                '${p.category.name} · ${p.durationLabel} · '
-                                'from ${formatPkr(p.pricePkr)}'
-                                '${p.featured ? ' · FEATURED' : ''}',
-                                style: AppType.bodySmall()),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Edit',
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: () =>
-                                      _edit(context, ref, p),
-                                ),
-                                IconButton(
-                                  tooltip: 'Delete',
-                                  icon: const Icon(
-                                      Icons.delete_outline,
-                                      color: AppColors.error),
-                                  onPressed: () =>
-                                      _confirmDelete(context, ref, p),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmDelete(
-      BuildContext context, WidgetRef ref, TravelPackage p) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete package?'),
-        content: Text('"${p.title}" will be removed from the website.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.error),
-              child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (yes == true) await ref.read(adminRepoProvider).deletePackage(p.id);
-  }
-
-  void _edit(BuildContext context, WidgetRef ref, TravelPackage? existing) {
-    showDialog(
-      context: context,
-      builder: (_) => _PackageEditor(existing: existing),
-    );
-  }
-
-  Future<void> _export(WidgetRef ref, {required bool csv}) async {
-    final items = ref.read(adminPackagesProvider).value ?? const [];
-    final rows = [
-      for (final p in items)
-        [
-          p.title, p.subtitle, p.category.name, '${p.pricePkr}',
-          '${p.nights}', p.inclusions.join('; '), p.makkahHotel ?? '',
-          p.madinahHotel ?? '', p.destination ?? '', p.imageUrl ?? '' //
-        ]
-    ];
-    if (csv) {
-      await exportCsv('mavensfly-packages.csv', _csvHeaders, rows);
-    } else {
-      await exportPdf('Packages & Tours', _csvHeaders, rows);
-    }
-  }
-
-  /// Import packages from a CSV exported here or written in Excel with
-  /// the same column names (first row = headers, any order).
-  Future<void> _import(BuildContext context, WidgetRef ref) async {
-    final rows = await pickCsvRows();
-    if (rows == null || rows.length < 2) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('CSV needs a header row plus data rows. '
-                'Tip: use "Export CSV" as the template.')));
-      }
-      return;
-    }
-    final header = [for (final h in rows.first) h.trim()];
-    String cell(List<String> row, String name) {
-      final i = header.indexOf(name);
-      return i < 0 || i >= row.length ? '' : row[i].trim();
-    }
-
-    final packages = <TravelPackage>[];
-    for (final row in rows.skip(1)) {
-      final title = cell(row, 'title');
-      if (title.isEmpty) continue;
-      packages.add(TravelPackage(
-        id: '',
-        title: title,
-        subtitle: cell(row, 'subtitle'),
-        category: cell(row, 'category') == 'tour'
-            ? PackageCategory.tour
-            : PackageCategory.umrah,
-        pricePkr: int.tryParse(
-                cell(row, 'pricePkr').replaceAll(',', '')) ??
-            0,
-        nights: int.tryParse(cell(row, 'nights')) ?? 0,
-        inclusions: cell(row, 'inclusions')
-            .split(';')
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toList(),
-        makkahHotel: cell(row, 'makkahHotel').isEmpty
-            ? null
-            : cell(row, 'makkahHotel'),
-        madinahHotel: cell(row, 'madinahHotel').isEmpty
-            ? null
-            : cell(row, 'madinahHotel'),
-        destination: cell(row, 'destination').isEmpty
-            ? null
-            : cell(row, 'destination'),
-        imageUrl:
-            cell(row, 'imageUrl').isEmpty ? null : cell(row, 'imageUrl'),
-      ));
-    }
-    if (packages.isEmpty || !context.mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Import packages?'),
-        content: Text(
-            '${packages.length} package${packages.length == 1 ? '' : 's'} '
-            'found in the file:\n\n'
-            '${packages.take(5).map((p) => '• ${p.title}').join('\n')}'
-            '${packages.length > 5 ? '\n…' : ''}'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text('Import ${packages.length}')),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    final repo = ref.read(adminRepoProvider);
-    for (final p in packages) {
-      await repo.savePackage(p);
-    }
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text('${packages.length} packages imported — live now.')));
-    }
-  }
+  ConsumerState<AdminPackagesSection> createState() =>
+      _AdminPackagesSectionState();
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onSeed});
-  final Future<void> Function() onSeed;
+class _AdminPackagesSectionState
+    extends ConsumerState<AdminPackagesSection> {
+  String _search = '';
+  String? _type;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.inventory_2_outlined,
-              size: 56, color: AppColors.textTertiary),
-          const SizedBox(height: AppSpace.md),
-          Text('No packages in the database yet', style: AppType.h3()),
-          const SizedBox(height: AppSpace.sm),
-          Text(
-              'The website is currently showing built-in samples.\n'
-              'Import them here as a starting point, then edit freely.',
-              textAlign: TextAlign.center,
-              style: AppType.bodySmall()),
-          const SizedBox(height: AppSpace.lg),
-          FilledButton.icon(
-            onPressed: onSeed,
-            icon: const Icon(Icons.download),
-            label: const Text('Import sample packages'),
+    final packagesAsync = ref.watch(adminPackagesProvider);
+    return packagesAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(
+          child:
+              Text('Cannot load packages: $e', style: AppType.body())),
+      data: (all) {
+        final sorted = [...all]..sort((a, b) {
+            final byOrder = a.order.compareTo(b.order);
+            return byOrder != 0
+                ? byOrder
+                : a.title.compareTo(b.title);
+          });
+        var items = sorted;
+        if (_type != null) {
+          items = items
+              .where((p) => p.typeLabel == _type)
+              .toList(growable: false);
+        }
+        if (_search.isNotEmpty) {
+          final q = _search.toLowerCase();
+          items = items
+              .where((p) =>
+                  p.title.toLowerCase().contains(q) ||
+                  p.typeLabel.toLowerCase().contains(q) ||
+                  (p.destination ?? '').toLowerCase().contains(q))
+              .toList(growable: false);
+        }
+        final types = {for (final p in sorted) p.typeLabel}.toList()
+          ..sort();
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionToolbar(
+                title: 'Packages & Services',
+                subtitle:
+                    'Every sellable product — flexible for any '
+                    'service type, fully manual fields.',
+                count: items.length,
+                actions: [
+                  OutlinedButton.icon(
+                    onPressed: () => _import(context),
+                    icon: const Icon(Icons.upload_file_outlined,
+                        size: 16),
+                    label: const Text('Import Excel'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _export(sorted, csv: true),
+                    icon: const Icon(Icons.grid_on, size: 16),
+                    label: const Text('Excel'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _export(sorted, csv: false),
+                    icon: const Icon(Icons.picture_as_pdf_outlined,
+                        size: 16),
+                    label: const Text('PDF'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => _edit(context, null),
+                    icon: const Icon(Icons.add),
+                    label: const Text('New Package / Service'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ToolbarSearch(
+                    hint: 'Search title / type / destination…',
+                    onChanged: (v) => setState(() => _search = v),
+                  ),
+                  FilterDropdown<String?>(
+                    label: 'Type',
+                    value: _type,
+                    items: [null, ...types],
+                    display: (t) => t ?? 'All',
+                    onChanged: (v) => setState(() => _type = v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
+              if (items.isEmpty)
+                SizedBox(
+                  height: 320,
+                  child: EmptyState(
+                    icon: Icons.card_travel,
+                    title: 'No packages in the backend yet',
+                    message:
+                        'Import everything currently shown on the '
+                        'website with one click, then edit freely — '
+                        'or start from a blank package.',
+                    action: FilledButton.icon(
+                      onPressed: () async {
+                        final n = await seedFrontendData();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(
+                                      '$n records imported from the '
+                                      'website content.')));
+                        }
+                      },
+                      icon: const Icon(Icons.cloud_download_outlined,
+                          size: 18),
+                      label:
+                          const Text('Import website content'),
+                    ),
+                  ),
+                )
+              else
+                for (final (i, p) in items.indexed)
+                  Padding(
+                    padding:
+                        const EdgeInsets.only(bottom: AppSpace.sm),
+                    child: _tile(p, i, items),
+                  ),
+            ],
           ),
-        ],
+        );
+      },
+    );
+  }
+
+  Widget _tile(TravelPackage p, int index, List<TravelPackage> view) {
+    final repo = ref.read(adminRepoProvider);
+    return AdminPanel(
+      child: ListTile(
+        onTap: () => _edit(context, p),
+        contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md, vertical: 4),
+        leading: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: (p.enabled ? AppColors.gold600 : AppColors.textTertiary)
+                .withValues(alpha: .1),
+            border: Border.all(
+                color: p.enabled
+                    ? AppColors.gold600
+                    : AppColors.textTertiary),
+          ),
+          child: Icon(
+              p.category == PackageCategory.umrah
+                  ? Icons.mosque_outlined
+                  : Icons.travel_explore_outlined,
+              size: 19,
+              color: p.enabled
+                  ? AppColors.gold600
+                  : AppColors.textTertiary),
+        ),
+        title: Row(children: [
+          Flexible(
+              child: Text(p.title,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.h3().copyWith(fontSize: 15))),
+          const SizedBox(width: 8),
+          StatusPill(p.typeLabel, AppColors.ink500),
+          if (p.featured) ...[
+            const SizedBox(width: 6),
+            const StatusPill('featured', AppColors.gold600),
+          ],
+          if (!p.enabled) ...[
+            const SizedBox(width: 6),
+            const StatusPill('hidden', AppColors.error),
+          ],
+        ]),
+        subtitle: Text(
+            [
+              if (p.subtitle.isNotEmpty) p.subtitle,
+              if (p.nights > 0) p.durationLabel,
+              if ((p.destination ?? '').isNotEmpty) p.destination!,
+            ].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodySmall()),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(formatPkr(p.pricePkr),
+              style: AppType.price().copyWith(fontSize: 15)),
+          const SizedBox(width: AppSpace.sm),
+          IconButton(
+            tooltip: 'Move up',
+            icon: const Icon(Icons.arrow_upward, size: 16),
+            onPressed: index == 0
+                ? null
+                : () => _swapOrder(p, view[index - 1]),
+          ),
+          IconButton(
+            tooltip: 'Move down',
+            icon: const Icon(Icons.arrow_downward, size: 16),
+            onPressed: index == view.length - 1
+                ? null
+                : () => _swapOrder(p, view[index + 1]),
+          ),
+          IconButton(
+            tooltip: 'Download PDF',
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            onPressed: () => printPackagePdf(p),
+          ),
+          IconButton(
+            tooltip: p.enabled ? 'Hide from website' : 'Show on website',
+            icon: Icon(
+                p.enabled
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 18,
+                color: p.enabled
+                    ? AppColors.success
+                    : AppColors.textTertiary),
+            onPressed: () => repo.saveDoc(
+                'packages', p.id, {'enabled': !p.enabled},
+                logAs:
+                    '"${p.title}" ${p.enabled ? 'hidden' : 'published'}'),
+          ),
+          IconButton(
+            tooltip: 'Delete',
+            icon: const Icon(Icons.delete_outline,
+                size: 18, color: AppColors.error),
+            onPressed: () async {
+              final ok = await confirmDialog(context,
+                  title: 'Delete "${p.title}"?',
+                  message:
+                      'The package is removed from the backend and '
+                      'the website.');
+              if (ok) await repo.deletePackage(p.id);
+            },
+          ),
+        ]),
       ),
+    );
+  }
+
+  Future<void> _swapOrder(TravelPackage a, TravelPackage b) async {
+    final repo = ref.read(adminRepoProvider);
+    // Orders may collide (legacy data) — write distinct values.
+    final ai = a.order == b.order ? b.order + 1 : a.order;
+    await repo.saveDoc('packages', a.id, {'order': b.order});
+    await repo.saveDoc('packages', b.id, {'order': ai});
+  }
+
+  Future<void> _export(List<TravelPackage> items,
+      {required bool csv}) {
+    final headers = [
+      'Title', 'Type', 'Category', 'Subtitle', 'Price PKR', 'Nights',
+      'Destination', 'Makkah hotel', 'Madinah hotel', 'Inclusions',
+      'Exclusions', 'Itinerary', 'Required documents', 'Terms',
+      'Featured', 'Enabled'
+    ];
+    final rows = [
+      for (final p in items)
+        [
+          p.title, p.typeLabel, p.category.name, p.subtitle,
+          '${p.pricePkr}', '${p.nights}', p.destination ?? '',
+          p.makkahHotel ?? '', p.madinahHotel ?? '',
+          p.inclusions.join(' | '), p.exclusions.join(' | '),
+          p.itinerary.join(' | '), p.requiredDocs.join(' | '),
+          p.terms, p.featured ? 'yes' : 'no', p.enabled ? 'yes' : 'no',
+        ]
+    ];
+    return csv
+        ? exportCsv('mavensfly-packages.csv', headers, rows)
+        : exportPdf(
+            'Packages & Services Catalogue',
+            [
+              'Title', 'Type', 'Price', 'Nights', 'Destination',
+              'Featured', 'Live'
+            ],
+            [
+              for (final p in items)
+                [
+                  p.title, p.typeLabel, formatPkr(p.pricePkr),
+                  '${p.nights}', p.destination ?? '—',
+                  p.featured ? 'Yes' : '—', p.enabled ? 'Yes' : 'Hidden',
+                ]
+            ]);
+  }
+
+  Future<void> _import(BuildContext context) {
+    List<String> splitList(String? v) => [
+          for (final part in (v ?? '').split('|'))
+            if (part.trim().isNotEmpty) part.trim()
+        ];
+    return showCsvImportDialog(
+      context,
+      title: 'Import Packages & Services',
+      templateFilename: 'mavensfly-packages-template.csv',
+      columns: const [
+        ImportColumn('Title',
+            required: true, example: 'Economy Umrah Package'),
+        ImportColumn('Type', example: 'Umrah Package'),
+        ImportColumn('Category', example: 'umrah'),
+        ImportColumn('Subtitle',
+            example: 'Comfortable pilgrimage for families'),
+        ImportColumn('Price PKR',
+            required: true, example: '285000',
+            validator: requiredNumber),
+        ImportColumn('Nights', example: '14',
+            validator: optionalNumber),
+        ImportColumn('Destination', example: 'Makkah & Madinah'),
+        ImportColumn('Makkah hotel', example: 'Al Kiswah Towers'),
+        ImportColumn('Madinah hotel', example: 'Manazil Al Madinah'),
+        ImportColumn('Inclusions',
+            example: 'Visa processing | Return airfare | Transfers'),
+        ImportColumn('Exclusions', example: 'Lunch & dinner'),
+        ImportColumn('Itinerary',
+            example: 'Day 1 — Arrival | Day 2 — Ziyarat'),
+        ImportColumn('Required documents',
+            example: 'Passport (6+ months) | CNIC copy'),
+        ImportColumn('Terms', example: 'Rates subject to availability'),
+        ImportColumn('Featured', example: 'yes'),
+      ],
+      onImport: (rows) async {
+        final repo = ref.read(adminRepoProvider);
+        var n = 0;
+        for (final r in rows) {
+          await repo.savePackage(TravelPackage(
+            id: '',
+            category: (r['Category'] ?? '').toLowerCase() == 'tour'
+                ? PackageCategory.tour
+                : PackageCategory.umrah,
+            type: r['Type'] ?? '',
+            title: r['Title'] ?? '',
+            subtitle: r['Subtitle'] ?? '',
+            pricePkr:
+                int.tryParse((r['Price PKR'] ?? '').replaceAll(',', '')) ??
+                    0,
+            nights: int.tryParse(r['Nights'] ?? '') ?? 0,
+            destination: r['Destination'],
+            makkahHotel: r['Makkah hotel'],
+            madinahHotel: r['Madinah hotel'],
+            inclusions: splitList(r['Inclusions']),
+            exclusions: splitList(r['Exclusions']),
+            itinerary: splitList(r['Itinerary']),
+            requiredDocs: splitList(r['Required documents']),
+            terms: r['Terms'] ?? '',
+            featured:
+                (r['Featured'] ?? '').toLowerCase().startsWith('y'),
+          ));
+          n++;
+        }
+        return n;
+      },
+    );
+  }
+
+  void _edit(BuildContext context, TravelPackage? existing) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => _PackageEditor(existing: existing),
     );
   }
 }
 
 class _PackageEditor extends ConsumerStatefulWidget {
   const _PackageEditor({this.existing});
+
   final TravelPackage? existing;
 
   @override
@@ -298,99 +418,232 @@ class _PackageEditor extends ConsumerStatefulWidget {
 }
 
 class _PackageEditorState extends ConsumerState<_PackageEditor> {
-  final _formKey = GlobalKey<FormState>();
-  late final p = widget.existing;
-  late final _title = TextEditingController(text: p?.title);
-  late final _subtitle = TextEditingController(text: p?.subtitle);
+  TravelPackage? get e => widget.existing;
+
+  late PackageCategory _category =
+      e?.category ?? PackageCategory.umrah;
+  late final _type = TextEditingController(text: e?.type);
+  late final _title = TextEditingController(text: e?.title);
+  late final _subtitle = TextEditingController(text: e?.subtitle);
+  late final _description =
+      TextEditingController(text: e?.description);
   late final _price =
-      TextEditingController(text: p == null ? '' : '${p!.pricePkr}');
-  late final _nights =
-      TextEditingController(text: p == null ? '' : '${p!.nights}');
-  late final _makkah = TextEditingController(text: p?.makkahHotel);
-  late final _madinah = TextEditingController(text: p?.madinahHotel);
-  late final _destination = TextEditingController(text: p?.destination);
-  late final _imageUrl = TextEditingController(text: p?.imageUrl);
+      TextEditingController(text: '${e?.pricePkr ?? 0}');
+  late final _currency =
+      TextEditingController(text: e?.currency ?? 'PKR');
+  late final _nights = TextEditingController(text: '${e?.nights ?? 0}');
+  late final _destination =
+      TextEditingController(text: e?.destination);
+  late final _makkah = TextEditingController(text: e?.makkahHotel);
+  late final _madinah = TextEditingController(text: e?.madinahHotel);
+  late final _image = TextEditingController(text: e?.imageUrl);
   late final _inclusions =
-      TextEditingController(text: p?.inclusions.join('\n'));
+      TextEditingController(text: (e?.inclusions ?? []).join('\n'));
+  late final _exclusions =
+      TextEditingController(text: (e?.exclusions ?? []).join('\n'));
   late final _itinerary =
-      TextEditingController(text: p?.itinerary.join('\n'));
-  late PackageCategory _category = p?.category ?? PackageCategory.umrah;
-  late bool _featured = p?.featured ?? false;
-  bool _saving = false;
+      TextEditingController(text: (e?.itinerary ?? []).join('\n'));
+  late final _requiredDocs =
+      TextEditingController(text: (e?.requiredDocs ?? []).join('\n'));
+  late final _terms = TextEditingController(text: e?.terms);
+  late bool _featured = e?.featured ?? false;
+  late final List<(TextEditingController, TextEditingController)> _faqs = [
+    for (final f in e?.faqs ?? const <PackageFaq>[])
+      (
+        TextEditingController(text: f.question),
+        TextEditingController(text: f.answer)
+      )
+  ];
+  late final List<(TextEditingController, TextEditingController)>
+      _custom = [
+    for (final f in e?.customFields ?? const <CustomField>[])
+      (
+        TextEditingController(text: f.label),
+        TextEditingController(text: f.value)
+      )
+  ];
+
+  List<String> _lines(TextEditingController c) => [
+        for (final l in c.text.split('\n'))
+          if (l.trim().isNotEmpty) l.trim()
+      ];
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(p == null ? 'New Package' : 'Edit Package'),
+      title: Text(e == null
+          ? 'New Package / Service'
+          : 'Edit "${e!.title}"'),
       content: SizedBox(
-        width: 560,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: DropdownButtonFormField<PackageCategory>(
-                      initialValue: _category,
-                      items: const [
-                        DropdownMenuItem(
-                            value: PackageCategory.umrah,
-                            child: Text('Umrah package')),
-                        DropdownMenuItem(
-                            value: PackageCategory.tour,
-                            child: Text('International tour')),
-                      ],
-                      onChanged: (v) =>
-                          setState(() => _category = v!),
-                    ),
+        width: 700,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(
+                  flex: 2,
+                  child: _typeField(),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: DropdownButtonFormField<PackageCategory>(
+                    initialValue: _category,
+                    decoration: const InputDecoration(
+                        labelText: 'Storefront section'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: PackageCategory.umrah,
+                          child: Text('Umrah pages')),
+                      DropdownMenuItem(
+                          value: PackageCategory.tour,
+                          child: Text('Tours pages')),
+                    ],
+                    onChanged: (v) => setState(
+                        () => _category = v ?? PackageCategory.umrah),
                   ),
-                  const SizedBox(width: AppSpace.md),
-                  Row(children: [
-                    Switch(
-                        value: _featured,
-                        activeThumbColor: AppColors.gold600,
-                        onChanged: (v) =>
-                            setState(() => _featured = v)),
-                    const Text('Featured'),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                SizedBox(
+                  width: 130,
+                  child: SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title:
+                        Text('Featured', style: AppType.bodySmall()),
+                    value: _featured,
+                    onChanged: (v) => setState(() => _featured = v),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: _title,
+                  decoration:
+                      const InputDecoration(labelText: 'Title *')),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: _subtitle,
+                  decoration:
+                      const InputDecoration(labelText: 'Subtitle')),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: _description,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                      labelText: 'Description')),
+              const SizedBox(height: AppSpace.md),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                      controller: _price,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'Price *')),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                SizedBox(
+                  width: 90,
+                  child: TextField(
+                      controller: _currency,
+                      decoration: const InputDecoration(
+                          labelText: 'Currency')),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: TextField(
+                      controller: _nights,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'Nights (0 = n/a)')),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                      controller: _destination,
+                      decoration: const InputDecoration(
+                          labelText: 'Destination')),
+                ),
+              ]),
+              const SizedBox(height: AppSpace.md),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                      controller: _makkah,
+                      decoration: const InputDecoration(
+                          labelText: 'Makkah hotel (Umrah)')),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: TextField(
+                      controller: _madinah,
+                      decoration: const InputDecoration(
+                          labelText: 'Madinah hotel (Umrah)')),
+                ),
+              ]),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: _image,
+                  decoration: const InputDecoration(
+                      labelText: 'Image URL')),
+              const SizedBox(height: AppSpace.md),
+              Row(crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                          controller: _inclusions,
+                          maxLines: 5,
+                          decoration: const InputDecoration(
+                              labelText: 'Inclusions (one per line)')),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: TextField(
+                          controller: _exclusions,
+                          maxLines: 5,
+                          decoration: const InputDecoration(
+                              labelText: 'Exclusions (one per line)')),
+                    ),
                   ]),
-                ]),
-                const SizedBox(height: AppSpace.md),
-                _field(_title, 'Title *',
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Required'
-                        : null),
-                _field(_subtitle, 'Short subtitle'),
-                Row(children: [
-                  Expanded(
-                      child: _field(_price, 'Price PKR *',
-                          keyboard: TextInputType.number,
-                          validator: (v) =>
-                              int.tryParse(v ?? '') == null
-                                  ? 'Number required'
-                                  : null)),
-                  const SizedBox(width: AppSpace.md),
-                  Expanded(
-                      child: _field(_nights, 'Nights *',
-                          keyboard: TextInputType.number,
-                          validator: (v) =>
-                              int.tryParse(v ?? '') == null
-                                  ? 'Number required'
-                                  : null)),
-                ]),
-                if (_category == PackageCategory.umrah) ...[
-                  _field(_makkah, 'Makkah hotel'),
-                  _field(_madinah, 'Madinah hotel'),
-                ] else
-                  _field(_destination, 'Destination'),
-                _field(_imageUrl, 'Photo URL (https://…)'),
-                _field(_inclusions, 'Inclusions — one per line',
-                    lines: 4),
-                _field(_itinerary, 'Itinerary — one day per line',
-                    lines: 4),
-              ],
-            ),
+              const SizedBox(height: AppSpace.md),
+              Row(crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                          controller: _itinerary,
+                          maxLines: 5,
+                          decoration: const InputDecoration(
+                              labelText:
+                                  'Itinerary / plan (one per line)')),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: TextField(
+                          controller: _requiredDocs,
+                          maxLines: 5,
+                          decoration: const InputDecoration(
+                              labelText:
+                                  'Required documents (one per '
+                                  'line)')),
+                    ),
+                  ]),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: _terms,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                      labelText: 'Terms & conditions')),
+              const SizedBox(height: AppSpace.md),
+              _pairSection('FAQS', 'Question', 'Answer', _faqs),
+              const SizedBox(height: AppSpace.md),
+              _pairSection(
+                  'CUSTOM FIELDS — any structure this service needs',
+                  'Label (e.g. Visa validity)',
+                  'Value (e.g. 90 days)',
+                  _custom),
+            ],
           ),
         ),
       ),
@@ -399,70 +652,129 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Saving…' : 'Save'),
+          onPressed: () async {
+            if (_title.text.trim().isEmpty) return;
+            final pkg = TravelPackage(
+              id: e?.id ?? '',
+              category: _category,
+              type: _type.text.trim(),
+              title: _title.text.trim(),
+              subtitle: _subtitle.text.trim(),
+              description: _description.text.trim(),
+              pricePkr: int.tryParse(
+                      _price.text.replaceAll(',', '')) ??
+                  0,
+              currency: _currency.text.trim().isEmpty
+                  ? 'PKR'
+                  : _currency.text.trim(),
+              nights: int.tryParse(_nights.text) ?? 0,
+              destination: _destination.text.trim().isEmpty
+                  ? null
+                  : _destination.text.trim(),
+              makkahHotel: _makkah.text.trim().isEmpty
+                  ? null
+                  : _makkah.text.trim(),
+              madinahHotel: _madinah.text.trim().isEmpty
+                  ? null
+                  : _madinah.text.trim(),
+              imageUrl: _image.text.trim().isEmpty
+                  ? null
+                  : _image.text.trim(),
+              inclusions: _lines(_inclusions),
+              exclusions: _lines(_exclusions),
+              itinerary: _lines(_itinerary),
+              requiredDocs: _lines(_requiredDocs),
+              terms: _terms.text.trim(),
+              faqs: [
+                for (final (q, a) in _faqs)
+                  if (q.text.trim().isNotEmpty)
+                    PackageFaq(
+                        question: q.text.trim(),
+                        answer: a.text.trim()),
+              ],
+              customFields: [
+                for (final (l, v) in _custom)
+                  if (l.text.trim().isNotEmpty)
+                    CustomField(
+                        label: l.text.trim(), value: v.text.trim()),
+              ],
+              featured: _featured,
+              enabled: e?.enabled ?? true,
+              order: e?.order ?? 0,
+            );
+            await ref
+                .read(adminRepoProvider)
+                .savePackage(pkg, existingId: e?.id);
+            if (context.mounted) Navigator.pop(context);
+          },
+          child: const Text('Save'),
         ),
       ],
     );
   }
 
-  Widget _field(TextEditingController c, String label,
-      {TextInputType? keyboard,
-      int lines = 1,
-      String? Function(String?)? validator}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.md),
-      child: TextFormField(
-        controller: c,
-        maxLines: lines,
-        keyboardType: keyboard,
-        validator: validator,
-        decoration: InputDecoration(labelText: label),
-      ),
+  Widget _typeField() {
+    return Autocomplete<String>(
+      initialValue: TextEditingValue(text: e?.type ?? ''),
+      optionsBuilder: (v) => v.text.isEmpty
+          ? kPackageTypes
+          : kPackageTypes.where((t) =>
+              t.toLowerCase().contains(v.text.toLowerCase())),
+      onSelected: (v) => _type.text = v,
+      fieldViewBuilder:
+          (context, controller, focusNode, onFieldSubmitted) {
+        controller.addListener(() => _type.text = controller.text);
+        return TextField(
+          controller: controller,
+          focusNode: focusNode,
+          decoration: const InputDecoration(
+              labelText: 'Service type (any — e.g. Honeymoon Tour)'),
+        );
+      },
     );
   }
 
-  List<String> _lines(TextEditingController c) => c.text
-      .split('\n')
-      .map((l) => l.trim())
-      .where((l) => l.isNotEmpty)
-      .toList(growable: false);
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
-    final pkg = TravelPackage(
-      id: p?.id ?? '',
-      category: _category,
-      title: _title.text.trim(),
-      subtitle: _subtitle.text.trim(),
-      pricePkr: int.parse(_price.text.trim()),
-      nights: int.parse(_nights.text.trim()),
-      inclusions: _lines(_inclusions),
-      makkahHotel:
-          _makkah.text.trim().isEmpty ? null : _makkah.text.trim(),
-      madinahHotel:
-          _madinah.text.trim().isEmpty ? null : _madinah.text.trim(),
-      destination: _destination.text.trim().isEmpty
-          ? null
-          : _destination.text.trim(),
-      itinerary: _lines(_itinerary),
-      featured: _featured,
-      imageUrl:
-          _imageUrl.text.trim().isEmpty ? null : _imageUrl.text.trim(),
+  Widget _pairSection(
+      String title,
+      String leftLabel,
+      String rightLabel,
+      List<(TextEditingController, TextEditingController)> rows) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: AppType.eyebrow(color: AppColors.gold600)),
+        const SizedBox(height: AppSpace.sm),
+        for (final (i, row) in rows.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.sm),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                    controller: row.$1,
+                    decoration: InputDecoration(
+                        labelText: leftLabel, isDense: true)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                    controller: row.$2,
+                    decoration: InputDecoration(
+                        labelText: rightLabel, isDense: true)),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 15),
+                onPressed: () => setState(() => rows.removeAt(i)),
+              ),
+            ]),
+          ),
+        TextButton.icon(
+          onPressed: () => setState(() => rows
+              .add((TextEditingController(), TextEditingController()))),
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('Add row'),
+        ),
+      ],
     );
-    try {
-      await ref
-          .read(adminRepoProvider)
-          .savePackage(pkg, existingId: p?.id);
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Save failed: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 }
