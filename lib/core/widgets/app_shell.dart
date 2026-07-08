@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -188,19 +186,18 @@ class _GlassNav extends ConsumerWidget {
     final onDark = !scrolled;
     final lang = ref.watch(langProvider);
     final currency = ref.watch(currencyProvider);
+    // No BackdropFilter: full-width backdrop blur re-rasterizes the whole
+    // page every scrolled frame on Flutter web — the main source of jank.
+    // A near-opaque fill keeps the frosted look at zero cost.
     return ClipRect(
-      child: BackdropFilter(
-        filter: scrolled
-            ? ImageFilter.blur(sigmaX: 16, sigmaY: 16)
-            : ImageFilter.blur(sigmaX: 0, sigmaY: 0),
-        child: AnimatedContainer(
+      child: AnimatedContainer(
           duration: AppMotion.base,
           curve: AppMotion.easeOut,
           height: 76,
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
           decoration: BoxDecoration(
             color: scrolled
-                ? Colors.white.withValues(alpha: 0.86)
+                ? Colors.white.withValues(alpha: 0.97)
                 : Colors.transparent,
             border: Border(
               bottom: BorderSide(
@@ -285,7 +282,6 @@ class _GlassNav extends ConsumerWidget {
               _WhatsAppPill(compact: !wide),
             ],
           ),
-        ),
       ),
     );
   }

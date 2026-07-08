@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -61,15 +60,14 @@ class GlassCard extends StatelessWidget {
         ),
       ),
       padding: const EdgeInsets.all(1.2), // gradient hairline border
+      // No BackdropFilter (very expensive on Flutter web) — a deep navy
+      // translucent fill gives the same glass read over photography.
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius - 1),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
-            padding: padding,
-            color: Colors.white.withValues(alpha: tint),
-            child: child,
-          ),
+        child: Container(
+          padding: padding,
+          color: AppColors.ink900.withValues(alpha: 0.55 + tint),
+          child: child,
         ),
       ),
     );
@@ -85,10 +83,15 @@ class GrainOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // RepaintBoundary: without it the grain (up to 4000 circles) repaints
+    // on every frame of any animating sibling (KenBurns etc.) — a major
+    // scroll-jank source on web.
     return IgnorePointer(
-      child: CustomPaint(
-        painter: _GrainPainter(opacity: opacity),
-        size: Size.infinite,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _GrainPainter(opacity: opacity),
+          size: Size.infinite,
+        ),
       ),
     );
   }

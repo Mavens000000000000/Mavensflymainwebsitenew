@@ -2,9 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/finance_providers.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart';
 import '../../data/models/inquiry.dart';
 import '../../data/models/travel_package.dart';
 
@@ -47,6 +49,28 @@ bool canAccessDept(StaffMember? me, String dept) =>
     (me.department == Department.superAdmin ||
         me.department == Department.accounts ||
         me.department.id == dept);
+
+/// Resolved finance permissions for the signed-in user.
+/// Super admins are always full Accounts Admins. Accounts-department
+/// staff get the granular permissions assigned in Finance Users; with
+/// no record yet they default to full access (so the first accounts
+/// hire isn't locked out before the admin configures permissions).
+final finPermsProvider = Provider<FinanceUser>((ref) {
+  final me = ref.watch(staffSelfProvider).value;
+  if (me == null) return const FinanceUser(email: '', enabled: false);
+  if (me.department == Department.superAdmin) {
+    return FinanceUser(email: me.email, admin: true);
+  }
+  if (me.department != Department.accounts) {
+    return FinanceUser(email: me.email, enabled: false);
+  }
+  final users = ref.watch(financeUsersProvider).value;
+  final mine = users?.where((u) => u.email == me.email).toList();
+  if (users == null || mine == null || mine.isEmpty) {
+    return FinanceUser(email: me.email, admin: true);
+  }
+  return mine.first;
+});
 
 /// All staff (super admin management screen).
 final staffListProvider = StreamProvider<List<StaffMember>>((ref) {

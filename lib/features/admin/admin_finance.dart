@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +11,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../data/finance_providers.dart';
+import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
@@ -23,52 +28,157 @@ String _d(DateTime? d) => d == null ? '—' : _dFmt.format(d);
 
 const _depts = ['umrah', 'tours', 'visas', 'ticketing', 'hotels', 'transport'];
 
-class AdminFinanceSection extends ConsumerStatefulWidget {
-  const AdminFinanceSection({super.key});
+/// Finance dashboard — first screen of the accounting module. Seeds the
+/// default travel chart of accounts on first run.
+class FinanceDashboardScreen extends ConsumerStatefulWidget {
+  const FinanceDashboardScreen({super.key});
 
   @override
-  ConsumerState<AdminFinanceSection> createState() =>
-      _AdminFinanceSectionState();
+  ConsumerState<FinanceDashboardScreen> createState() =>
+      _FinanceDashboardScreenState();
 }
 
-class _AdminFinanceSectionState extends ConsumerState<AdminFinanceSection> {
+class _FinanceDashboardScreenState
+    extends ConsumerState<FinanceDashboardScreen> {
   bool _seedTried = false;
 
   @override
   Widget build(BuildContext context) {
-    // First run: lay down the travel chart of accounts automatically.
     final accounts = ref.watch(finAccountsProvider);
     if (!_seedTried && accounts.hasValue && accounts.value!.isEmpty) {
       _seedTried = true;
       Future.microtask(seedDefaultAccounts);
     }
-    return DefaultTabController(
-      length: 6,
+    return const _OverviewTab();
+  }
+}
+
+/// Voucher register. [only] pins the screen to one voucher type — used
+/// by the Journal Entries / Payments / Receipts sidebar sections.
+class VouchersScreen extends StatelessWidget {
+  const VouchersScreen({super.key, this.only});
+
+  final VoucherType? only;
+
+  @override
+  Widget build(BuildContext context) => _VouchersTab(only: only);
+}
+
+/// Master records screen for one party type: customer | agent | vendor.
+class FinPartiesScreen extends StatelessWidget {
+  const FinPartiesScreen({super.key, required this.type});
+
+  final String type;
+
+  @override
+  Widget build(BuildContext context) => _PartiesTab(fixedType: type);
+}
+
+class FileCostingScreen extends StatelessWidget {
+  const FileCostingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _FilesTab();
+}
+
+class ChartOfAccountsScreen extends StatelessWidget {
+  const ChartOfAccountsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _AccountsTab();
+}
+
+class FinanceReportsScreen extends StatelessWidget {
+  const FinanceReportsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _ReportsTab();
+}
+
+/// Bank & cash accounts: balances at a glance, tap for the full ledger,
+/// quick transfer between accounts.
+class BankCashScreen extends ConsumerWidget {
+  const BankCashScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final perms = ref.watch(finPermsProvider);
+    final accounts = ref.watch(finAccountsProvider).value ?? const [];
+    final txns = ref.watch(finTxnsProvider).value ?? const [];
+    final cashAccounts =
+        accounts.where((a) => a.isCash && a.enabled).toList();
+    final total = cashAccounts.fold(
+        0, (s, a) => s + accountDisplayBalance(a, txns));
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const TabBar(
-            isScrollable: true,
-            labelColor: AppColors.ink900,
-            indicatorColor: AppColors.gold500,
-            tabs: [
-              Tab(text: 'Overview'),
-              Tab(text: 'Vouchers'),
-              Tab(text: 'Customers & Vendors'),
-              Tab(text: 'File Costing'),
-              Tab(text: 'Chart of Accounts'),
-              Tab(text: 'Reports'),
-            ],
-          ),
+          Row(children: [
+            Text('Bank & Cash Accounts', style: AppType.h3()),
+            const SizedBox(width: AppSpace.md),
+            Text('Total ${_rs(total)}',
+                style: AppType.bodySmall(color: AppColors.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w800)),
+            const Spacer(),
+            if (perms.can('post'))
+              FilledButton.icon(
+                onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) =>
+                        const _VoucherDialog(type: VoucherType.transfer)),
+                icon: const Icon(Icons.swap_horiz, size: 18),
+                label: const Text('Transfer'),
+              ),
+          ]),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+              'Add more bank or cash accounts from Chart of Accounts '
+              '(mark them "Cash or bank account").',
+              style: AppType.bodySmall()),
+          const SizedBox(height: AppSpace.md),
           Expanded(
-            child: TabBarView(
-              children: [
-                const _OverviewTab(),
-                const _VouchersTab(),
-                const _PartiesTab(),
-                const _FilesTab(),
-                const _AccountsTab(),
-                const _ReportsTab(),
-              ],
+            child: ListView.separated(
+              itemCount: cashAccounts.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              itemBuilder: (context, i) {
+                final a = cashAccounts[i];
+                final bal = accountDisplayBalance(a, txns);
+                return Card(
+                  child: ListTile(
+                    onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => _LedgerDialog(account: a)),
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.inkGradient,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Icon(
+                          a.name.toLowerCase().contains('bank')
+                              ? Icons.account_balance_outlined
+                              : Icons.payments_outlined,
+                          color: AppColors.gold300,
+                          size: 20),
+                    ),
+                    title: Text(a.name,
+                        style: AppType.h3().copyWith(fontSize: 15)),
+                    subtitle: Text(
+                        '${a.currency} · tap for full ledger',
+                        style:
+                            AppType.bodySmall().copyWith(fontSize: 11)),
+                    trailing: Text(_rs(bal),
+                        style: AppType.h3().copyWith(
+                            fontSize: 16,
+                            color: bal >= 0
+                                ? AppColors.textPrimary
+                                : AppColors.error)),
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -94,19 +204,19 @@ class _OverviewTab extends ConsumerWidget {
     final cashAccounts =
         accounts.where((a) => a.isCash && a.enabled).toList();
     final cashTotal = cashAccounts.fold(
-        0, (sum, a) => sum + accountDisplayBalance(a, txns));
+        0, (acc, a) => acc + accountDisplayBalance(a, txns));
     final receivable = parties
-        .where((p) => p.isCustomer && p.enabled)
-        .fold(0, (sum, p) => sum + partyBalance(p, txns));
+        .where((p) => p.isReceivable && p.enabled)
+        .fold(0, (acc, p) => acc + partyBalance(p, txns));
     final payable = parties
-        .where((p) => !p.isCustomer && p.enabled)
-        .fold(0, (sum, p) => sum + partyBalance(p, txns));
+        .where((p) => !p.isReceivable && p.enabled)
+        .fold(0, (acc, p) => acc + partyBalance(p, txns));
 
     final now = DateTime.now();
     final monthStart = DateTime(now.year, now.month, 1);
     final pnl = profitAndLoss(accounts, txns, monthStart, now);
     final openFiles = files.where((f) => f.status == 'open').toList();
-    final fileProfit = files.fold(0, (sum, f) => sum + f.profit);
+    final fileProfit = files.fold(0, (acc, f) => acc + f.profit);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -270,7 +380,11 @@ class _PanelCard extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _VouchersTab extends ConsumerStatefulWidget {
-  const _VouchersTab();
+  const _VouchersTab({this.only});
+
+  /// Pins the register to one voucher type (Journal / Payment / Receipt
+  /// sidebar sections). Null = full register with a type filter.
+  final VoucherType? only;
 
   @override
   ConsumerState<_VouchersTab> createState() => _VouchersTabState();
@@ -278,82 +392,127 @@ class _VouchersTab extends ConsumerStatefulWidget {
 
 class _VouchersTabState extends ConsumerState<_VouchersTab> {
   VoucherType? _filter;
+  String _search = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _filter = widget.only;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final perms = ref.watch(finPermsProvider);
     final txns = ref.watch(finTxnsProvider).value ?? const [];
     final accounts = ref.watch(finAccountsProvider).value ?? const [];
     final parties = ref.watch(partiesProvider).value ?? const [];
     final byId = {for (final a in accounts) a.id: a};
     final partyById = {for (final p in parties) p.id: p};
-    final shown = _filter == null
+    var shown = _filter == null
         ? txns
         : txns.where((t) => t.voucher == _filter).toList();
+    if (_search.trim().isNotEmpty) {
+      final q = _search.trim().toLowerCase();
+      shown = shown
+          .where((t) =>
+              t.refNo.toLowerCase().contains(q) ||
+              t.description.toLowerCase().contains(q) ||
+              (partyById[t.partyId]?.name.toLowerCase().contains(q) ??
+                  false) ||
+              '${t.amountPkr}'.contains(q))
+          .toList();
+    }
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
           Row(children: [
-            PopupMenuButton<VoucherType>(
-              onSelected: (t) => showDialog<void>(
-                  context: context,
-                  builder: (_) => _VoucherDialog(type: t)),
-              itemBuilder: (context) => [
-                for (final t in VoucherType.values)
-                  PopupMenuItem(
-                    value: t,
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(t.label),
-                      subtitle: Text(t.hint,
-                          style: AppType.bodySmall()
-                              .copyWith(fontSize: 11)),
+            if (perms.can('post'))
+              PopupMenuButton<VoucherType>(
+                onSelected: (t) => showDialog<void>(
+                    context: context,
+                    builder: (_) => _VoucherDialog(type: t)),
+                itemBuilder: (context) => [
+                  for (final t in widget.only == null
+                      ? VoucherType.values
+                      : [widget.only!])
+                    PopupMenuItem(
+                      value: t,
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(t.label),
+                        subtitle: Text(t.hint,
+                            style: AppType.bodySmall()
+                                .copyWith(fontSize: 11)),
+                      ),
                     ),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    gradient: AppColors.goldGradient,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
-              ],
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  gradient: AppColors.goldGradient,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.add, size: 18, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Text(
+                        widget.only == null
+                            ? 'New Voucher'
+                            : 'New ${widget.only!.label}',
+                        style: AppType.button().copyWith(
+                            fontSize: 13, color: Colors.white)),
+                  ]),
                 ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.add, size: 18, color: Colors.white),
-                  const SizedBox(width: 6),
-                  Text('New Voucher',
-                      style: AppType.button()
-                          .copyWith(fontSize: 13, color: Colors.white)),
-                ]),
+              ),
+            const SizedBox(width: AppSpace.md),
+            if (widget.only == null)
+              DropdownButton<VoucherType?>(
+                value: _filter,
+                hint: const Text('All types'),
+                underline: const SizedBox(),
+                items: [
+                  const DropdownMenuItem(
+                      value: null, child: Text('All types')),
+                  for (final t in VoucherType.values)
+                    DropdownMenuItem(value: t, child: Text(t.label)),
+                ],
+                onChanged: (t) => setState(() => _filter = t),
+              ),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: TextField(
+                  onChanged: (v) => setState(() => _search = v),
+                  decoration: const InputDecoration(
+                    hintText: 'Search ref / party / amount…',
+                    prefixIcon: Icon(Icons.search, size: 18),
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: AppSpace.md),
-            DropdownButton<VoucherType?>(
-              value: _filter,
-              hint: const Text('All types'),
-              underline: const SizedBox(),
-              items: [
-                const DropdownMenuItem(
-                    value: null, child: Text('All types')),
-                for (final t in VoucherType.values)
-                  DropdownMenuItem(value: t, child: Text(t.label)),
-              ],
-              onChanged: (t) => setState(() => _filter = t),
-            ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Export CSV (Excel)',
-              onPressed: () => _export(shown, byId, partyById, csv: true),
-              icon: const Icon(Icons.grid_on_outlined, size: 20),
-            ),
-            IconButton(
-              tooltip: 'Export / print PDF',
-              onPressed: () =>
-                  _export(shown, byId, partyById, csv: false),
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
-            ),
+            if (perms.can('export')) ...[
+              IconButton(
+                tooltip: 'Export CSV (Excel)',
+                onPressed: () =>
+                    _export(shown, byId, partyById, csv: true),
+                icon: const Icon(Icons.grid_on_outlined, size: 20),
+              ),
+              IconButton(
+                tooltip: 'Export / print PDF',
+                onPressed: () =>
+                    _export(shown, byId, partyById, csv: false),
+                icon:
+                    const Icon(Icons.picture_as_pdf_outlined, size: 20),
+              ),
+            ],
           ]),
           const SizedBox(height: AppSpace.md),
           Expanded(
@@ -410,6 +569,32 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
         ? exportCsv('mavensfly-vouchers.csv', headers, rows)
         : exportPdf('Voucher Register', headers, rows);
   }
+}
+
+/// Shows a voucher's attached document (image preview; other types show
+/// the file name).
+void _viewAttachment(BuildContext context, FinTxn txn) {
+  final data = txn.attachmentData ?? '';
+  final isImage = data.startsWith('data:image');
+  showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      child: isImage
+          ? InteractiveViewer(
+              child: Image.memory(
+                  base64Decode(data.substring(data.indexOf(',') + 1))),
+            )
+          : Padding(
+              padding: const EdgeInsets.all(AppSpace.xl),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.picture_as_pdf_outlined, size: 40),
+                const SizedBox(height: AppSpace.sm),
+                Text(txn.attachmentName, style: AppType.h3()),
+                Text('Attached document', style: AppType.bodySmall()),
+              ]),
+            ),
+    ),
+  );
 }
 
 Color _voucherColor(VoucherType t) => switch (t) {
@@ -472,6 +657,31 @@ class _VoucherTile extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: AppType.bodySmall().copyWith(fontSize: 11)),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (!txn.approved && !txn.voided)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(
+                      color: AppColors.error.withValues(alpha: .4)),
+                ),
+                child: Text('PENDING',
+                    style: AppType.eyebrow(color: AppColors.error)
+                        .copyWith(fontSize: 8.5, letterSpacing: 1)),
+              ),
+            ),
+          if (txn.attachmentData != null)
+            IconButton(
+              iconSize: 16,
+              tooltip: 'View attachment (${txn.attachmentName})',
+              onPressed: () => _viewAttachment(context, txn),
+              icon: const Icon(Icons.attach_file,
+                  color: AppColors.ink500),
+            ),
           Text(_rs(txn.amountPkr),
               style: AppType.h3().copyWith(
                   fontSize: 15,
@@ -480,7 +690,18 @@ class _VoucherTile extends ConsumerWidget {
                       : AppColors.textPrimary,
                   decoration:
                       txn.voided ? TextDecoration.lineThrough : null)),
-          if (!txn.voided)
+          if (!txn.approved &&
+              !txn.voided &&
+              ref.watch(finPermsProvider).can('approve'))
+            IconButton(
+              iconSize: 18,
+              tooltip: 'Approve entry',
+              onPressed: () => ref.read(adminRepoProvider).saveDoc(
+                  'finTxns', txn.id, {'approved': true},
+                  logAs: 'Voucher ${txn.refNo} approved'),
+              icon: const Icon(Icons.task_alt, color: AppColors.success),
+            ),
+          if (!txn.voided && ref.watch(finPermsProvider).can('void'))
             IconButton(
               iconSize: 16,
               tooltip: 'Void voucher (kept for audit)',
@@ -536,6 +757,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   String _cashAccountId = kCashId;
   String? _debitId;
   String? _creditId;
+  String? _attachmentData;
+  String _attachmentName = '';
   bool _saving = false;
 
   VoucherType get type => widget.type;
@@ -567,7 +790,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         .toList();
     final partyList = parties
         .where((p) =>
-            p.enabled && (p.isCustomer ? _needsCustomer : _needsVendor))
+            p.enabled && (p.isReceivable ? _needsCustomer : _needsVendor))
         .toList();
 
     return AlertDialog(
@@ -739,6 +962,67 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 decoration: const InputDecoration(
                     labelText: 'Description / narration'),
               ),
+              const SizedBox(height: AppSpace.md),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      const typeGroup = XTypeGroup(
+                          label: 'Images & PDF',
+                          extensions: [
+                            'png', 'jpg', 'jpeg', 'webp', 'pdf' //
+                          ]);
+                      final file =
+                          await openFile(acceptedTypeGroups: [typeGroup]);
+                      if (file == null) return;
+                      final bytes = await file.readAsBytes();
+                      if (bytes.length > 600 * 1024) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text(
+                                      'File too large (max 600 KB).')));
+                        }
+                        return;
+                      }
+                      final mime =
+                          file.name.toLowerCase().endsWith('.pdf')
+                              ? 'application/pdf'
+                              : file.name.toLowerCase().endsWith('.png')
+                                  ? 'image/png'
+                                  : 'image/jpeg';
+                      setState(() {
+                        _attachmentData =
+                            'data:$mime;base64,${base64Encode(bytes)}';
+                        _attachmentName = file.name;
+                      });
+                    },
+                    icon: const Icon(Icons.attach_file, size: 16),
+                    label: Text(
+                        _attachmentData == null
+                            ? 'Attach document (optional)'
+                            : 'Attached: $_attachmentName',
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+                if (_attachmentData != null)
+                  IconButton(
+                    tooltip: 'Remove attachment',
+                    onPressed: () => setState(() {
+                      _attachmentData = null;
+                      _attachmentName = '';
+                    }),
+                    icon: const Icon(Icons.close, size: 16),
+                  ),
+              ]),
+              if (!ref.watch(finPermsProvider).can('approve')) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                    'Your entries post as PENDING until an approver '
+                    'confirms them.',
+                    style: AppType.bodySmall(color: AppColors.error)
+                        .copyWith(fontSize: 11)),
+              ],
             ],
           ),
         ),
@@ -795,6 +1079,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
         '${now.day.toString().padLeft(2, '0')}-'
         '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    final perms = ref.read(finPermsProvider);
     final txn = FinTxn(
       voucher: type,
       date: _date,
@@ -807,6 +1092,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
           : null,
       description: _desc.text.trim(),
       refNo: refNo,
+      createdBy: perms.email,
+      approved: perms.can('approve'),
+      attachmentData: _attachmentData,
+      attachmentName: _attachmentName,
     );
     try {
       await ref.read(adminRepoProvider).saveDoc(
@@ -824,81 +1113,107 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
 // ---------------------------------------------------------------------------
 
 class _PartiesTab extends ConsumerStatefulWidget {
-  const _PartiesTab();
+  const _PartiesTab({required this.fixedType});
+
+  /// customer | agent | vendor — each has its own sidebar section.
+  final String fixedType;
 
   @override
   ConsumerState<_PartiesTab> createState() => _PartiesTabState();
 }
 
 class _PartiesTabState extends ConsumerState<_PartiesTab> {
-  String _type = 'customer';
+  String _search = '';
+
+  String get _type => widget.fixedType;
 
   @override
   Widget build(BuildContext context) {
+    final perms = ref.watch(finPermsProvider);
     final parties = ref.watch(partiesProvider).value ?? const [];
     final txns = ref.watch(finTxnsProvider).value ?? const [];
-    final shown = parties
+    var shown = parties
         .where((p) => p.type == _type && p.enabled)
         .toList(growable: false);
+    if (_search.trim().isNotEmpty) {
+      final q = _search.trim().toLowerCase();
+      shown = shown
+          .where((p) =>
+              p.name.toLowerCase().contains(q) ||
+              p.phone.contains(q) ||
+              p.email.toLowerCase().contains(q))
+          .toList(growable: false);
+    }
+    final typeLabel = Party.labelFor(_type);
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
           Row(children: [
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                    value: 'customer',
-                    label: Text('Customers'),
-                    icon: Icon(Icons.person_outline, size: 16)),
-                ButtonSegment(
-                    value: 'vendor',
-                    label: Text('Vendors / Suppliers'),
-                    icon: Icon(Icons.storefront_outlined, size: 16)),
-              ],
-              selected: {_type},
-              onSelectionChanged: (s) =>
-                  setState(() => _type = s.first),
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: TextField(
+                  onChanged: (v) => setState(() => _search = v),
+                  decoration: InputDecoration(
+                    hintText: 'Search ${typeLabel.toLowerCase()}s…',
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                  ),
+                ),
+              ),
             ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Import from Excel/CSV '
-                  '(columns: name, phone, note, openingPkr)',
-              onPressed: () => _importParties(context),
-              icon: const Icon(Icons.upload_file_outlined, size: 20),
-            ),
-            IconButton(
-              tooltip: 'Export CSV (Excel)',
-              onPressed: () => _exportParties(csv: true),
-              icon: const Icon(Icons.grid_on_outlined, size: 20),
-            ),
-            IconButton(
-              tooltip: 'Export / print PDF',
-              onPressed: () => _exportParties(csv: false),
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
-            ),
+            if (perms.can('parties'))
+              IconButton(
+                tooltip: 'Import from Excel/CSV '
+                    '(columns: name, phone, email, address, cnic, note, '
+                    'openingPkr)',
+                onPressed: () => _importParties(context),
+                icon: const Icon(Icons.upload_file_outlined, size: 20),
+              ),
+            if (perms.can('export')) ...[
+              IconButton(
+                tooltip: 'Export CSV (Excel)',
+                onPressed: () => _exportParties(csv: true),
+                icon: const Icon(Icons.grid_on_outlined, size: 20),
+              ),
+              IconButton(
+                tooltip: 'Export / print PDF',
+                onPressed: () => _exportParties(csv: false),
+                icon:
+                    const Icon(Icons.picture_as_pdf_outlined, size: 20),
+              ),
+            ],
             const SizedBox(width: AppSpace.sm),
-            FilledButton.icon(
-              onPressed: () => showPartyDialog(context, ref, null,
-                  forceType: _type),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(
-                  _type == 'customer' ? 'New Customer' : 'New Vendor'),
-            ),
+            if (perms.can('parties'))
+              FilledButton.icon(
+                onPressed: () => showPartyDialog(context, ref, null,
+                    forceType: _type),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text('New $typeLabel'),
+              ),
           ]),
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: shown.isEmpty
                 ? Center(
                     child: Text(
-                        _type == 'customer'
-                            ? 'No customers yet. Customers appear here '
-                                'with their receivable balance and full '
-                                'ledger statement.'
-                            : 'No vendors yet — add your airlines, '
+                        switch (_type) {
+                          'vendor' =>
+                            'No vendors yet — add your airlines, '
                                 'consolidators, hotel suppliers and '
                                 'ground operators.',
+                          'agent' =>
+                            'No agents yet — add your B2B sub-agents '
+                                'here with opening balances; each gets '
+                                'a full ledger and statement.',
+                          _ => 'No customers yet. Customers appear '
+                              'here with their receivable balance and '
+                              'full ledger statement.',
+                        },
                         textAlign: TextAlign.center,
                         style: AppType.bodySmall()))
                 : ListView.separated(
@@ -947,13 +1262,13 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                       style: AppType.h3().copyWith(
                                           fontSize: 15,
                                           color: bal > 0
-                                              ? (p.isCustomer
+                                              ? (p.isReceivable
                                                   ? AppColors.success
                                                   : AppColors.error)
                                               : AppColors
                                                   .textTertiary)),
                                   Text(
-                                      p.isCustomer
+                                      p.isReceivable
                                           ? 'owes us'
                                           : 'we owe',
                                       style: AppType.bodySmall()
@@ -986,15 +1301,18 @@ extension on _PartiesTabState {
     final txns = ref.read(finTxnsProvider).value ?? const [];
     final shown =
         parties.where((p) => p.type == _type && p.enabled).toList();
-    const headers = ['name', 'phone', 'note', 'openingPkr', 'balance'];
+    const headers = [
+      'name', 'phone', 'email', 'address', 'cnic', 'note',
+      'openingPkr', 'balance' //
+    ];
     final rows = [
       for (final p in shown)
         [
-          p.name, p.phone, p.note, '${p.openingPkr}',
-          '${partyBalance(p, txns)}' //
+          p.name, p.phone, p.email, p.address, p.cnic, p.note,
+          '${p.openingPkr}', '${partyBalance(p, txns)}' //
         ]
     ];
-    final label = _type == 'customer' ? 'Customers' : 'Vendors';
+    final label = '${Party.labelFor(_type)}s';
     if (csv) {
       await exportCsv(
           'mavensfly-${label.toLowerCase()}.csv', headers, rows);
@@ -1026,6 +1344,9 @@ extension on _PartiesTabState {
             name: cell(row, 'name'),
             type: _type,
             phone: cell(row, 'phone'),
+            email: cell(row, 'email'),
+            address: cell(row, 'address'),
+            cnic: cell(row, 'cnic'),
             note: cell(row, 'note'),
             openingPkr: int.tryParse(
                     cell(row, 'openingPkr').replaceAll(',', '')) ??
@@ -1036,8 +1357,7 @@ extension on _PartiesTabState {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(
-            'Import ${_type == 'customer' ? 'customers' : 'vendors'}?'),
+        title: Text('Import ${Party.labelFor(_type).toLowerCase()}s?'),
         content: Text('${parties.length} found:\n\n'
             '${parties.take(5).map((p) => '• ${p.name}').join('\n')}'
             '${parties.length > 5 ? '\n…' : ''}'),
@@ -1064,53 +1384,89 @@ extension on _PartiesTabState {
   }
 }
 
-/// Add/edit a customer or vendor.
+/// Add/edit a customer, agent or vendor master record.
 void showPartyDialog(BuildContext context, WidgetRef ref, Party? existing,
     {required String forceType}) {
   final name = TextEditingController(text: existing?.name);
   final phone = TextEditingController(text: existing?.phone);
+  final email = TextEditingController(text: existing?.email);
+  final address = TextEditingController(text: existing?.address);
+  final cnic = TextEditingController(text: existing?.cnic);
   final note = TextEditingController(text: existing?.note);
   final opening =
       TextEditingController(text: '${existing?.openingPkr ?? 0}');
+  final typeLabel = Party.labelFor(forceType);
   showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(existing == null
-          ? (forceType == 'customer' ? 'New Customer' : 'New Vendor')
+          ? 'New $typeLabel'
           : 'Edit ${existing.name}'),
       content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-                controller: name,
-                decoration: InputDecoration(
-                    labelText: forceType == 'customer'
-                        ? 'Customer name *'
-                        : 'Vendor name (airline / hotel supplier / '
-                            'operator) *')),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-                controller: phone,
-                decoration:
-                    const InputDecoration(labelText: 'Phone / contact')),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-                controller: note,
-                decoration: const InputDecoration(
-                    labelText: 'Note (e.g. IATA / PIA GSA / Makkah '
-                        'hotels)')),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-                controller: opening,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                    labelText: forceType == 'customer'
-                        ? 'Opening balance they owe (PKR)'
-                        : 'Opening balance we owe (PKR)',
-                    prefixText: 'Rs ')),
-          ],
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                  controller: name,
+                  decoration: InputDecoration(
+                      labelText: switch (forceType) {
+                    'vendor' =>
+                      'Vendor name (airline / hotel supplier / '
+                          'operator) *',
+                    'agent' => 'Agent / sub-agent name *',
+                    _ => 'Customer name *',
+                  })),
+              const SizedBox(height: AppSpace.md),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                      controller: phone,
+                      decoration: const InputDecoration(
+                          labelText: 'Phone / WhatsApp')),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: TextField(
+                      controller: email,
+                      decoration:
+                          const InputDecoration(labelText: 'Email')),
+                ),
+              ]),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: address,
+                  decoration:
+                      const InputDecoration(labelText: 'Address')),
+              const SizedBox(height: AppSpace.md),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                      controller: cnic,
+                      decoration: const InputDecoration(
+                          labelText: 'CNIC / Passport no.')),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: TextField(
+                      controller: opening,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                          labelText: forceType == 'vendor'
+                              ? 'Opening we owe (PKR)'
+                              : 'Opening they owe (PKR)',
+                          prefixText: 'Rs ')),
+                ),
+              ]),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: note,
+                  decoration: const InputDecoration(
+                      labelText: 'Note (e.g. IATA / PIA GSA / Makkah '
+                          'hotels)')),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -1127,6 +1483,9 @@ void showPartyDialog(BuildContext context, WidgetRef ref, Party? existing,
                   name: name.text.trim(),
                   type: forceType,
                   phone: phone.text.trim(),
+                  email: email.text.trim(),
+                  address: address.text.trim(),
+                  cnic: cnic.text.trim(),
                   note: note.text.trim(),
                   openingPkr: int.tryParse(
                           opening.text.replaceAll(',', '').trim()) ??
@@ -1165,7 +1524,7 @@ class _PartyStatementDialog extends ConsumerWidget {
         ['—', 'Opening balance', '', _n.format(party.openingPkr)],
     ];
     for (final t in mine) {
-      final signed = party.isCustomer
+      final signed = party.isReceivable
           ? (t.voucher == VoucherType.sale
               ? t.amountPkr
               : t.voucher == VoucherType.receipt
@@ -1191,7 +1550,7 @@ class _PartyStatementDialog extends ConsumerWidget {
         Text(_rs(balance),
             style: AppType.h3(
                 color: balance > 0
-                    ? (party.isCustomer
+                    ? (party.isReceivable
                         ? AppColors.success
                         : AppColors.error)
                     : AppColors.textTertiary)),
@@ -1250,8 +1609,13 @@ class _PartyStatementDialog extends ConsumerWidget {
           label: const Text('CSV'),
         ),
         TextButton.icon(
-          onPressed: () => exportPdf('Ledger — ${party.name}',
-              const ['Date', 'Voucher', 'Amount', 'Balance'], rows),
+          onPressed: () => exportPdf(
+              'Statement of Account — ${party.name} '
+              '(${Party.labelFor(party.type)})',
+              const ['Date', 'Voucher', 'Amount', 'Balance'],
+              rows,
+              note: 'Closing balance: ${_rs(balance)}',
+              signature: true),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
           label: const Text('PDF'),
         ),
@@ -1276,6 +1640,149 @@ class _FilesTab extends ConsumerStatefulWidget {
 
 class _FilesTabState extends ConsumerState<_FilesTab> {
   String _status = 'all';
+
+  /// Pull a confirmed website booking into file costing: creates the
+  /// booking file (sell = booking total), pre-fills the backend cost
+  /// from Service Costing when the package has one, and optionally
+  /// posts the sale voucher — the automatic accounting link.
+  Future<void> _newFromBooking(BuildContext context) async {
+    final snap = await FirebaseFirestore.instance
+        .collection('bookings')
+        .limit(100)
+        .get();
+    final bookings = snap.docs
+        .map((d) => Booking.fromMap(d.id, d.data()))
+        .toList()
+      ..sort((a, b) => (b.createdAt ?? DateTime(2000))
+          .compareTo(a.createdAt ?? DateTime(2000)));
+    if (!context.mounted) return;
+    if (bookings.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('No website bookings yet.')));
+      return;
+    }
+    final costs = ref.read(serviceCostsProvider).value ?? const [];
+    var postSale = true;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Create file from booking'),
+          content: SizedBox(
+            width: 520,
+            height: 420,
+            child: Column(children: [
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: postSale,
+                onChanged: (v) =>
+                    setDialogState(() => postSale = v ?? true),
+                title: Text(
+                    'Also post the Sale voucher (updates ledgers, '
+                    'P&L and receivables)',
+                    style: AppType.bodySmall()),
+              ),
+              const Divider(),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: bookings.length,
+                  itemBuilder: (context, i) {
+                    final b = bookings[i];
+                    return ListTile(
+                      dense: true,
+                      title: Text(
+                          '${b.packageTitle} — ${b.phone}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.h3().copyWith(fontSize: 13.5)),
+                      subtitle: Text(
+                          '${b.travelers} travelers · '
+                          '${b.totalPkr == null ? 'no total' : _rs(b.totalPkr!)} · '
+                          '${_d(b.createdAt)}',
+                          style: AppType.bodySmall()
+                              .copyWith(fontSize: 11)),
+                      trailing: const Icon(Icons.arrow_forward, size: 16),
+                      onTap: () async {
+                        Navigator.pop(context);
+                        await _importBooking(b, costs, postSale);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _importBooking(
+      Booking b, List<ServiceCost> costs, bool postSale) async {
+    final repo = ref.read(adminRepoProvider);
+    final now = DateTime.now();
+    final fileNo = 'MF-FILE-${now.year % 100}'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    final match = costs
+        .where((c) =>
+            c.linkedType == 'package' && c.linkedId == b.packageId)
+        .toList();
+    final sell = b.totalPkr ?? 0;
+    final file = BookingFile(
+      fileNo: fileNo,
+      customerName: b.customerName,
+      phone: b.phone,
+      dept: b.dept,
+      packageTitle: b.packageTitle,
+      sellPkr: sell,
+      costs: [
+        if (match.isNotEmpty)
+          CostLine(
+              description: 'Backend cost (Service Costing)',
+              vendor: '',
+              amountPkr: match.first.costPkr * b.travelers),
+      ],
+      notes: 'Imported from website booking ${b.id.substring(0, 8)}',
+    );
+    await repo.saveDoc('bookingFiles', null, file.toMap(),
+        logAs: 'File $fileNo from booking');
+    if (postSale && sell > 0) {
+      await seedDefaultAccounts();
+      final refNo = 'MF-VCH-${now.year % 100}'
+          '${now.month.toString().padLeft(2, '0')}'
+          '${now.day.toString().padLeft(2, '0')}-'
+          '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+      await repo.saveDoc(
+          'finTxns',
+          null,
+          FinTxn(
+            voucher: VoucherType.sale,
+            date: now,
+            debitAccountId: kAccountsReceivableId,
+            creditAccountId: salesAccountFor(b.dept),
+            amountPkr: sell,
+            dept: b.dept,
+            description:
+                '${b.packageTitle} · ${b.travelers} travelers · '
+                'booking ${b.id.substring(0, 8)}',
+            refNo: refNo,
+            createdBy: ref.read(finPermsProvider).email,
+          ).toMap(),
+          logAs: 'Sale $refNo from booking');
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('File $fileNo created'
+              '${postSale && sell > 0 ? ' + sale posted' : ''}.')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1308,6 +1815,12 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                 style: AppType.bodySmall(color: AppColors.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(width: AppSpace.md),
+            OutlinedButton.icon(
+              onPressed: () => _newFromBooking(context),
+              icon: const Icon(Icons.download_outlined, size: 16),
+              label: const Text('From Booking'),
+            ),
+            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: () => showDialog<void>(
                   context: context,
@@ -1932,8 +2445,9 @@ class _LedgerDialog extends ConsumerWidget {
           label: const Text('CSV'),
         ),
         TextButton.icon(
-          onPressed: () =>
-              exportPdf('Ledger — ${account.name}', headers, rows),
+          onPressed: () => exportPdf(
+              'Ledger — ${account.name}', headers, rows,
+              signature: true),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
           label: const Text('PDF'),
         ),
@@ -1956,22 +2470,64 @@ class _ReportsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final reports = <(IconData, String, String, VoidCallback)>[
       (
-        Icons.balance_outlined,
-        'Trial Balance',
-        'Every account with its net debit/credit — must always balance.',
-        () => _trialBalance(context, ref)
-      ),
-      (
         Icons.assessment_outlined,
         'Profit & Loss',
         'Income vs cost of sales vs expenses for any period.',
         () => _pnl(context, ref)
       ),
       (
+        Icons.account_balance_outlined,
+        'Balance Sheet',
+        'Assets vs liabilities & equity with retained profit.',
+        () => _balanceSheet(context, ref)
+      ),
+      (
+        Icons.balance_outlined,
+        'Trial Balance',
+        'Every account with its net debit/credit — must always balance.',
+        () => _trialBalance(context, ref)
+      ),
+      (
         Icons.menu_book_outlined,
         'Cash Book',
         'Every rupee in and out of cash & bank accounts, day by day.',
-        () => _cashBook(context, ref)
+        () => _cashBook(context, ref, bankOnly: false)
+      ),
+      (
+        Icons.account_balance_wallet_outlined,
+        'Bank Book',
+        'Bank-account movements only, with in/out totals.',
+        () => _cashBook(context, ref, bankOnly: true)
+      ),
+      (
+        Icons.today_outlined,
+        'Daily Sales Report',
+        'Sales voucher totals per day for any date range.',
+        () => _salesReport(context, ref, byMonth: false)
+      ),
+      (
+        Icons.calendar_month_outlined,
+        'Monthly Sales Report',
+        'Sales voucher totals per month for any range.',
+        () => _salesReport(context, ref, byMonth: true)
+      ),
+      (
+        Icons.donut_small_outlined,
+        'Sales by Department',
+        'Umrah, tours, visas, ticketing, hotels, transport — any period.',
+        () => _deptSales(context, ref)
+      ),
+      (
+        Icons.workspaces_outline,
+        'Department-wise Profit',
+        'Booking-file margins grouped by department.',
+        () => _fileProfit(context, ref, byDept: true)
+      ),
+      (
+        Icons.category_outlined,
+        'Service-wise Profit',
+        'Booking-file margins grouped by package/service.',
+        () => _fileProfit(context, ref, byDept: false)
       ),
       (
         Icons.receipt_long_outlined,
@@ -1986,10 +2542,16 @@ class _ReportsTab extends ConsumerWidget {
         () => _aging(context, ref, customers: false)
       ),
       (
-        Icons.donut_small_outlined,
-        'Sales by Department',
-        'Umrah, tours, visas, ticketing, hotels, transport — any period.',
-        () => _deptSales(context, ref)
+        Icons.call_received,
+        'Outstanding Receivables',
+        'Every customer/agent balance still due, largest first.',
+        () => _outstanding(context, ref, receivable: true)
+      ),
+      (
+        Icons.call_made,
+        'Outstanding Payables',
+        'Every vendor balance you still owe, largest first.',
+        () => _outstanding(context, ref, receivable: false)
       ),
     ];
 
@@ -2112,12 +2674,20 @@ class _ReportsTab extends ConsumerWidget {
         note: 'Net profit: ${_rs(pnl.netProfit)}');
   }
 
-  Future<void> _cashBook(BuildContext context, WidgetRef ref) async {
+  Future<void> _cashBook(BuildContext context, WidgetRef ref,
+      {required bool bankOnly}) async {
     final range = await _pickRange(context);
     if (range == null || !context.mounted) return;
     final accounts = ref.read(finAccountsProvider).value ?? const [];
     final txns = ref.read(finTxnsProvider).value ?? const [];
-    final book = cashBook(accounts, txns, range.$1, range.$2);
+    var book = cashBook(accounts, txns, range.$1, range.$2);
+    if (bankOnly) {
+      book = book
+          .where((r) =>
+              r.account.name.toLowerCase().contains('bank') ||
+              r.account.group.toLowerCase().contains('bank'))
+          .toList();
+    }
     final inflow =
         book.where((r) => r.signed > 0).fold(0, (s, r) => s + r.signed);
     final outflow =
@@ -2136,10 +2706,136 @@ class _ReportsTab extends ConsumerWidget {
     ];
     _showReport(
         context,
-        'Cash Book (${_d(range.$1)} → ${_d(range.$2)})',
+        '${bankOnly ? 'Bank' : 'Cash'} Book '
+        '(${_d(range.$1)} → ${_d(range.$2)})',
         const ['Date', 'Account', 'Voucher', 'In', 'Out'],
         rows,
-        note: 'Net cash movement: ${_rs(inflow - outflow)}');
+        note: 'Net movement: ${_rs(inflow - outflow)}');
+  }
+
+  void _balanceSheet(BuildContext context, WidgetRef ref) {
+    final accounts = ref.read(finAccountsProvider).value ?? const [];
+    final txns = ref.read(finTxnsProvider).value ?? const [];
+    final bs = balanceSheet(accounts, txns);
+    final rows = <List<String>>[
+      ['ASSETS', ''],
+      for (final e in bs.assets.entries)
+        ['  ${e.key.name}', _n.format(e.value)],
+      ['Total Assets', _n.format(bs.totalAssets)],
+      ['LIABILITIES', ''],
+      for (final e in bs.liabilities.entries)
+        ['  ${e.key.name}', _n.format(e.value)],
+      ['Total Liabilities', _n.format(bs.totalLiabilities)],
+      ['EQUITY', ''],
+      for (final e in bs.equity.entries)
+        ['  ${e.key.name}', _n.format(e.value)],
+      ['  Retained Profit', _n.format(bs.retainedProfit)],
+      ['Total Equity', _n.format(bs.totalEquity)],
+      [
+        'LIABILITIES + EQUITY',
+        _n.format(bs.totalLiabilities + bs.totalEquity)
+      ],
+    ];
+    _showReport(context, 'Balance Sheet (as of ${_d(DateTime.now())})',
+        const ['', 'PKR'], rows,
+        note: bs.totalAssets == bs.totalLiabilities + bs.totalEquity
+            ? 'Balanced ✓ — Assets ${_rs(bs.totalAssets)}'
+            : 'Assets ${_rs(bs.totalAssets)} vs L+E '
+                '${_rs(bs.totalLiabilities + bs.totalEquity)}');
+  }
+
+  Future<void> _salesReport(BuildContext context, WidgetRef ref,
+      {required bool byMonth}) async {
+    final range = await _pickRange(context);
+    if (range == null || !context.mounted) return;
+    final txns = ref.read(finTxnsProvider).value ?? const [];
+    final data = salesByPeriod(txns, range.$1, range.$2, byMonth: byMonth);
+    final total = data.fold(0, (s, r) => s + r.amount);
+    final count = data.fold(0, (s, r) => s + r.count);
+    final rows = [
+      for (final r in data)
+        [r.period, '${r.count}', _n.format(r.amount)],
+      ['TOTAL', '$count', _n.format(total)],
+    ];
+    _showReport(
+        context,
+        '${byMonth ? 'Monthly' : 'Daily'} Sales '
+        '(${_d(range.$1)} → ${_d(range.$2)})',
+        [byMonth ? 'Month' : 'Date', 'Vouchers', 'Sales PKR'],
+        rows,
+        note: 'Total sales: ${_rs(total)}');
+  }
+
+  void _fileProfit(BuildContext context, WidgetRef ref,
+      {required bool byDept}) {
+    final files = ref.read(bookingFilesProvider).value ?? const [];
+    final groups = <String, ({int sell, int cost, int count})>{};
+    for (final f in files) {
+      final key = byDept
+          ? Department.byId(f.dept).label
+          : (f.packageTitle.isEmpty ? '(unspecified)' : f.packageTitle);
+      final prev = groups[key] ?? (sell: 0, cost: 0, count: 0);
+      groups[key] = (
+        sell: prev.sell + f.sellPkr,
+        cost: prev.cost + f.totalCost,
+        count: prev.count + 1
+      );
+    }
+    final keys = groups.keys.toList()
+      ..sort((a, b) => (groups[b]!.sell - groups[b]!.cost)
+          .compareTo(groups[a]!.sell - groups[a]!.cost));
+    var sell = 0, cost = 0;
+    final rows = <List<String>>[];
+    for (final k in keys) {
+      final g = groups[k]!;
+      sell += g.sell;
+      cost += g.cost;
+      rows.add([
+        k,
+        '${g.count}',
+        _n.format(g.sell),
+        _n.format(g.cost),
+        _n.format(g.sell - g.cost),
+      ]);
+    }
+    rows.add([
+      'TOTAL', '${files.length}', _n.format(sell), _n.format(cost),
+      _n.format(sell - cost) //
+    ]);
+    _showReport(
+        context,
+        byDept ? 'Department-wise Profit' : 'Service-wise Profit',
+        [
+          byDept ? 'Department' : 'Service / Package',
+          'Files', 'Sell', 'Cost', 'Margin' //
+        ],
+        rows,
+        note: 'Total margin: ${_rs(sell - cost)} on ${files.length} '
+            'file${files.length == 1 ? '' : 's'}');
+  }
+
+  void _outstanding(BuildContext context, WidgetRef ref,
+      {required bool receivable}) {
+    final parties = ref.read(partiesProvider).value ?? const [];
+    final txns = ref.read(finTxnsProvider).value ?? const [];
+    final entries = <(Party, int)>[
+      for (final p
+          in parties.where((p) => p.enabled && p.isReceivable == receivable))
+        (p, partyBalance(p, txns)),
+    ]..removeWhere((e) => e.$2 <= 0);
+    entries.sort((a, b) => b.$2.compareTo(a.$2));
+    final total = entries.fold(0, (s, e) => s + e.$2);
+    final rows = [
+      for (final (p, bal) in entries)
+        [p.name, Party.labelFor(p.type), p.phone, _n.format(bal)],
+      ['TOTAL', '', '', _n.format(total)],
+    ];
+    _showReport(
+        context,
+        receivable ? 'Outstanding Receivables' : 'Outstanding Payables',
+        const ['Party', 'Type', 'Phone', 'Balance PKR'],
+        rows,
+        note: '${entries.length} parties · total ${_rs(total)}');
   }
 
   void _aging(BuildContext context, WidgetRef ref,
@@ -2148,7 +2844,7 @@ class _ReportsTab extends ConsumerWidget {
     final txns = ref.read(finTxnsProvider).value ?? const [];
     final now = DateTime.now();
     final shown = parties
-        .where((p) => p.enabled && p.isCustomer == customers)
+        .where((p) => p.enabled && p.isReceivable == customers)
         .toList();
     final totals = [0, 0, 0, 0];
     final rows = <List<String>>[];
@@ -2238,7 +2934,8 @@ class _ReportsTab extends ConsumerWidget {
             label: const Text('CSV'),
           ),
           TextButton.icon(
-            onPressed: () => exportPdf(title, headers, rows),
+            onPressed: () =>
+                exportPdf(title, headers, rows, note: note),
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
             label: const Text('PDF'),
           ),

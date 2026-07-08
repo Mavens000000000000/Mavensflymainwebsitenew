@@ -7,9 +7,11 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart';
 import 'admin_content_cms.dart';
 import 'admin_dashboard_home.dart';
 import 'admin_finance.dart';
+import 'admin_finance_saas.dart';
 import 'admin_invoices.dart';
 import 'admin_leads.dart';
 import 'admin_packages.dart';
@@ -19,11 +21,15 @@ import 'admin_settings.dart';
 import 'admin_staff.dart';
 
 class _Section {
-  const _Section(this.icon, this.label, this.builder, this.allowed);
+  const _Section(this.icon, this.label, this.builder, this.allowed,
+      {this.group = ''});
   final IconData icon;
   final String label;
   final Widget Function() builder;
   final bool Function(Department) allowed;
+
+  /// Sidebar group header (e.g. "ACCOUNTING"); '' = main group.
+  final String group;
 }
 
 bool _any(Department d) => true;
@@ -46,20 +52,71 @@ final _sections = <_Section>[
       () => const AdminDashboardHome(), _any),
   _Section(Icons.people_alt_outlined, 'Leads',
       () => const AdminLeadsSection(), _any),
-  _Section(Icons.receipt_long_outlined, 'Invoices',
+  _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
       () => const AdminInvoicesSection(), _any),
-  _Section(Icons.account_balance_outlined, 'Accounting',
-      () => const AdminFinanceSection(), _accountsOnly),
   _Section(Icons.card_travel, 'Packages',
       () => const AdminPackagesSection(), _contentDepts),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
       () => const AdminServicesCms(), _serviceDepts),
+  // ── Accounting: full SaaS finance module, one button per section ──
+  _Section(Icons.speed_outlined, 'Finance Dashboard',
+      () => const FinanceDashboardScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.account_tree_outlined, 'Chart of Accounts',
+      () => const ChartOfAccountsScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.person_outline, 'Customers',
+      () => const FinPartiesScreen(type: 'customer'), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.support_agent_outlined, 'Agents',
+      () => const FinPartiesScreen(type: 'agent'), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.storefront_outlined, 'Vendors',
+      () => const FinPartiesScreen(type: 'vendor'), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.receipt_outlined, 'Vouchers',
+      () => const VouchersScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.edit_note_outlined, 'Journal Entries',
+      () => const VouchersScreen(only: VoucherType.journal),
+      _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.call_received, 'Receipt Vouchers',
+      () => const VouchersScreen(only: VoucherType.receipt),
+      _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.call_made, 'Payment Vouchers',
+      () => const VouchersScreen(only: VoucherType.payment),
+      _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.account_balance_outlined, 'Bank & Cash',
+      () => const BankCashScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.folder_open_outlined, 'File Costing',
+      () => const FileCostingScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.price_change_outlined, 'Service Costing',
+      () => const ServiceCostingScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.assessment_outlined, 'Reports & Statements',
+      () => const FinanceReportsScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.percent_outlined, 'Tax & Charges',
+      () => const TaxChargesScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.branding_watermark_outlined, 'Document Branding',
+      () => const DocBrandingScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.manage_accounts_outlined, 'Finance Users',
+      () => const FinanceUsersScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  // ── Site management ──
   _Section(Icons.article_outlined, 'Website Content',
-      () => const AdminContentCms(), _superOnly),
+      () => const AdminContentCms(), _superOnly, group: 'MANAGE'),
   _Section(Icons.badge_outlined, 'Staff',
-      () => const AdminStaffSection(), _superOnly),
+      () => const AdminStaffSection(), _superOnly, group: 'MANAGE'),
   _Section(Icons.settings_outlined, 'Settings',
-      () => const AdminSettingsSection(), _superOnly),
+      () => const AdminSettingsSection(), _superOnly, group: 'MANAGE'),
 ];
 
 class AdminDashboard extends ConsumerStatefulWidget {
@@ -256,13 +313,35 @@ class _SideNav extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                 children: [
-                  for (var i = 0; i < sections.length; i++)
+                  for (var i = 0; i < sections.length; i++) ...[
+                    if (sections[i].group.isNotEmpty &&
+                        (i == 0 ||
+                            sections[i - 1].group != sections[i].group))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpace.md, AppSpace.md, AppSpace.md, 6),
+                        child: Row(children: [
+                          Text(sections[i].group,
+                              style: AppType.eyebrow(
+                                      color: const Color(0xFF6E8FB5))
+                                  .copyWith(
+                                      fontSize: 9, letterSpacing: 2)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Container(
+                                height: 1,
+                                color: Colors.white
+                                    .withValues(alpha: .07)),
+                          ),
+                        ]),
+                      ),
                     _NavItem(
                       icon: sections[i].icon,
                       label: sections[i].label,
                       selected: i == selected,
                       onTap: () => onSelect(i),
                     ),
+                  ],
                 ],
               ),
             ),

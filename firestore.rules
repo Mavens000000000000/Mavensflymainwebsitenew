@@ -70,6 +70,23 @@ service cloud.firestore {
       allow read, create, update: if isAccounts();
       allow delete: if isAccounts();
     }
+    // Backend costing — Accounts Admin / Super Admin territory. Other
+    // departments cannot even read costs.
+    match /serviceCosts/{id} {
+      allow read, create, update: if isAccounts();
+      allow delete: if isFinanceAdmin();
+    }
+    // Finance sub-users & permissions.
+    function isFinanceAdmin() {
+      return isSuperAdmin()
+        || (request.auth != null
+            && exists(/databases/$(database)/documents/financeUsers/$(request.auth.token.email))
+            && get(/databases/$(database)/documents/financeUsers/$(request.auth.token.email)).data.admin == true);
+    }
+    match /financeUsers/{email} {
+      allow read: if isAccounts();
+      allow create, update, delete: if isFinanceAdmin();
+    }
 
     // Site-wide settings: only the super admin changes them.
     match /settings/{id} {

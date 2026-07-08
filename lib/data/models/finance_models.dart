@@ -23,6 +23,9 @@ class FinAccount {
     required this.name,
     required this.type,
     this.group = '',
+    this.parentId = '',
+    this.currency = 'PKR',
+    this.notes = '',
     this.openingPkr = 0,
     this.isCash = false,
     this.order = 0,
@@ -35,6 +38,11 @@ class FinAccount {
 
   /// Grouping for reports, e.g. "Cash & Bank", "Sales", "Cost of Sales".
   final String group;
+
+  /// Optional parent account head (sub-account hierarchy).
+  final String parentId;
+  final String currency;
+  final String notes;
 
   /// Opening balance in the account's natural direction
   /// (debit for assets/expenses, credit for the rest).
@@ -49,6 +57,9 @@ class FinAccount {
         'name': name,
         'type': type.name,
         'group': group,
+        'parentId': parentId,
+        'currency': currency,
+        'notes': notes,
         'openingPkr': openingPkr,
         'isCash': isCash,
         'order': order,
@@ -61,6 +72,9 @@ class FinAccount {
         name: m['name'] as String? ?? '',
         type: AccountType.byName(m['type'] as String?),
         group: m['group'] as String? ?? '',
+        parentId: m['parentId'] as String? ?? '',
+        currency: m['currency'] as String? ?? 'PKR',
+        notes: m['notes'] as String? ?? '',
         openingPkr: (m['openingPkr'] as num?)?.toInt() ?? 0,
         isCash: m['isCash'] as bool? ?? false,
         order: (m['order'] as num?)?.toInt() ?? 0,
@@ -68,14 +82,17 @@ class FinAccount {
       );
 }
 
-/// A customer (receivable) or vendor (payable) — airlines, hotel
-/// suppliers, ground operators, consolidators, corporate clients.
+/// A customer or B2B agent (receivable) or vendor (payable) — airlines,
+/// hotel suppliers, ground operators, consolidators, corporate clients.
 class Party {
   const Party({
     this.id = '',
     required this.name,
-    this.type = 'customer', // customer | vendor
+    this.type = 'customer', // customer | agent | vendor
     this.phone = '',
+    this.email = '',
+    this.address = '',
+    this.cnic = '',
     this.note = '',
     this.openingPkr = 0,
     this.order = 0,
@@ -86,19 +103,37 @@ class Party {
   final String name;
   final String type;
   final String phone;
+  final String email;
+  final String address;
+
+  /// CNIC / passport number for KYC where needed.
+  final String cnic;
   final String note;
 
-  /// Opening balance: what the customer owes us / what we owe the vendor.
+  /// Opening balance: what they owe us / what we owe the vendor.
   final int openingPkr;
   final int order;
   final bool enabled;
 
   bool get isCustomer => type == 'customer';
+  bool get isAgent => type == 'agent';
+
+  /// Customers and agents sit on the receivable side; vendors on payable.
+  bool get isReceivable => type != 'vendor';
+
+  static String labelFor(String type) => switch (type) {
+        'agent' => 'Agent',
+        'vendor' => 'Vendor',
+        _ => 'Customer',
+      };
 
   Map<String, dynamic> toMap() => {
         'name': name,
         'type': type,
         'phone': phone,
+        'email': email,
+        'address': address,
+        'cnic': cnic,
         'note': note,
         'openingPkr': openingPkr,
         'order': order,
@@ -110,6 +145,9 @@ class Party {
         name: m['name'] as String? ?? '',
         type: m['type'] as String? ?? 'customer',
         phone: m['phone'] as String? ?? '',
+        email: m['email'] as String? ?? '',
+        address: m['address'] as String? ?? '',
+        cnic: m['cnic'] as String? ?? '',
         note: m['note'] as String? ?? '',
         openingPkr: (m['openingPkr'] as num?)?.toInt() ?? 0,
         order: (m['order'] as num?)?.toInt() ?? 0,
@@ -151,6 +189,9 @@ class FinTxn {
     this.createdBy = '',
     this.createdAt,
     this.voided = false,
+    this.approved = true,
+    this.attachmentData,
+    this.attachmentName = '',
   });
 
   final String id;
@@ -169,6 +210,14 @@ class FinTxn {
   /// Vouchers are never deleted — they are voided (audit trail).
   final bool voided;
 
+  /// Entries posted by users with "posting only" permission arrive
+  /// unapproved; an approver confirms before they count in reports.
+  final bool approved;
+
+  /// Supporting document (receipt scan etc.) — base64 data URI ≤600 KB.
+  final String? attachmentData;
+  final String attachmentName;
+
   Map<String, dynamic> toMap() => {
         'voucher': voucher.name,
         'date': date.toUtc().toIso8601String(),
@@ -183,6 +232,9 @@ class FinTxn {
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
         'voided': voided,
+        'approved': approved,
+        'attachmentData': attachmentData,
+        'attachmentName': attachmentName,
       };
 
   factory FinTxn.fromMap(String id, Map<String, dynamic> m) => FinTxn(
@@ -201,6 +253,94 @@ class FinTxn {
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
         voided: m['voided'] as bool? ?? false,
+        approved: m['approved'] as bool? ?? true,
+        attachmentData: m['attachmentData'] as String?,
+        attachmentName: m['attachmentName'] as String? ?? '',
+      );
+}
+
+/// Backend cost for a sellable item — visible ONLY to Accounts Admin and
+/// Super Admin. Department users see selling prices, never costs.
+class ServiceCost {
+  const ServiceCost({
+    this.id = '',
+    required this.linkedType, // package | rate | category | custom
+    required this.linkedId,
+    required this.label,
+    this.costPkr = 0,
+    this.note = '',
+  });
+
+  final String id;
+  final String linkedType;
+  final String linkedId;
+
+  /// Denormalized display label ("15-Day Economy Umrah") for reports.
+  final String label;
+  final int costPkr;
+  final String note;
+
+  Map<String, dynamic> toMap() => {
+        'linkedType': linkedType,
+        'linkedId': linkedId,
+        'label': label,
+        'costPkr': costPkr,
+        'note': note,
+      };
+
+  factory ServiceCost.fromMap(String id, Map<String, dynamic> m) =>
+      ServiceCost(
+        id: id,
+        linkedType: m['linkedType'] as String? ?? 'custom',
+        linkedId: m['linkedId'] as String? ?? '',
+        label: m['label'] as String? ?? '',
+        costPkr: (m['costPkr'] as num?)?.toInt() ?? 0,
+        note: m['note'] as String? ?? '',
+      );
+}
+
+/// Finance sub-user: an accounts-department staff member with granular
+/// permissions assigned by the Accounts Admin.
+class FinanceUser {
+  const FinanceUser({
+    required this.email,
+    this.admin = false,
+    this.perms = const {},
+    this.enabled = true,
+  });
+
+  final String email;
+
+  /// Accounts Admin: full control incl. user management and costing.
+  final bool admin;
+  final Map<String, bool> perms;
+  final bool enabled;
+
+  static const allPerms = [
+    ('view', 'View ledgers & vouchers'),
+    ('post', 'Create vouchers & entries'),
+    ('approve', 'Approve entries'),
+    ('invoice', 'Create invoices & receipts'),
+    ('reports', 'View reports'),
+    ('export', 'Export & print documents'),
+    ('coa', 'Manage chart of accounts'),
+    ('parties', 'Manage customers/agents/vendors'),
+    ('costing', 'Manage costing (see backend costs)'),
+    ('edit', 'Edit entries'),
+    ('void', 'Void entries'),
+  ];
+
+  bool can(String perm) => admin || (perms[perm] ?? false);
+
+  Map<String, dynamic> toMap() =>
+      {'admin': admin, 'perms': perms, 'enabled': enabled};
+
+  factory FinanceUser.fromMap(String email, Map<String, dynamic> m) =>
+      FinanceUser(
+        email: email,
+        admin: m['admin'] as bool? ?? false,
+        perms: Map<String, bool>.from(m['perms'] as Map? ?? const {}),
+        enabled: m['enabled'] as bool? ?? true,
       );
 }
 

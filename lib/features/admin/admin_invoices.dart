@@ -9,6 +9,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/finance_providers.dart' show docSettingsProvider;
 import '../../data/models/cms_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_providers.dart';
@@ -175,6 +176,7 @@ class _InvoiceTile extends ConsumerWidget {
     final repo = ref.read(adminRepoProvider);
     final me = ref.watch(staffSelfProvider).value;
     final bank = ref.watch(paymentSettingsProvider).value;
+    final docs = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
     final color = isReceipt
         ? AppColors.success
@@ -230,8 +232,8 @@ class _InvoiceTile extends ConsumerWidget {
             IconButton(
               tooltip: 'Print / PDF',
               icon: const Icon(Icons.print_outlined, size: 18),
-              onPressed: () =>
-                  printInvoicePdf(doc, bankDetails: bank),
+              onPressed: () => printInvoicePdf(doc,
+                  bankDetails: bank, docSettings: docs),
             ),
             if (!isReceipt && doc.status == 'unpaid')
               IconButton(
@@ -243,7 +245,8 @@ class _InvoiceTile extends ConsumerWidget {
                   if (method == null) return;
                   final receipt =
                       await repo.markInvoicePaid(doc, method);
-                  await printInvoicePdf(receipt, bankDetails: bank);
+                  await printInvoicePdf(receipt,
+                      bankDetails: bank, docSettings: docs);
                 },
               ),
             if (!isReceipt)

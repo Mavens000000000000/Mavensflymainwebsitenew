@@ -41,12 +41,40 @@ final bookingFilesProvider = StreamProvider<List<BookingFile>>((ref) =>
         sort: (a, b) => (b.createdAt ?? DateTime(2000))
             .compareTo(a.createdAt ?? DateTime(2000))));
 
+/// Backend costs per package/rate/category — Accounts Admin only.
+final serviceCostsProvider = StreamProvider<List<ServiceCost>>((ref) =>
+    _col('serviceCosts', ServiceCost.fromMap,
+        sort: (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase())));
+
+/// Finance sub-users and their permissions.
+final financeUsersProvider = StreamProvider<List<FinanceUser>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('financeUsers')
+      .snapshots()
+      .map((s) => List<FinanceUser>.unmodifiable(
+          s.docs.map((d) => FinanceUser.fromMap(d.id, d.data()))));
+});
+
+/// settings/docs — branding for generated documents (terms, footers,
+/// signature label) controlled by the admin.
+final docSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .doc('settings/docs')
+      .snapshots()
+      .map((d) => d.data());
+});
+
 // ---------------------------------------------------------------------------
 // Accounting math
 // ---------------------------------------------------------------------------
 
+/// True when a voucher counts toward balances and reports.
+bool _live(FinTxn t) => !t.voided && t.approved;
+
 /// Raw ledger balance of an account: opening + Σdebits − Σcredits,
-/// expressed debit-positive. Voided vouchers never count.
+/// expressed debit-positive. Voided/unapproved vouchers never count.
 int accountLedgerBalance(FinAccount a, List<FinTxn> txns) {
   final openingSigned = switch (a.type) {
     AccountType.asset || AccountType.expense => a.openingPkr,
@@ -54,7 +82,7 @@ int accountLedgerBalance(FinAccount a, List<FinTxn> txns) {
   };
   var bal = openingSigned;
   for (final t in txns) {
-    if (t.voided) continue;
+    if (!_live(t)) continue;
     if (t.debitAccountId == a.id) bal += t.amountPkr;
     if (t.creditAccountId == a.id) bal -= t.amountPkr;
   }
@@ -78,14 +106,15 @@ int accountDisplayBalance(FinAccount a, List<FinTxn> txns) {
 int partyBalance(Party p, List<FinTxn> txns) {
   var bal = p.openingPkr;
   for (final t in txns) {
-    if (t.voided || t.partyId != p.id) continue;
+    if (!_live(t) || t.partyId != p.id) continue;
     bal += _partySigned(p, t);
   }
   return bal;
 }
 
 int _partySigned(Party p, FinTxn t) {
-  if (p.isCustomer) {
+  if (p.isReceivable) {
+    // Customers and B2B agents.
     return switch (t.voucher) {
       VoucherType.sale => t.amountPkr,
       VoucherType.receipt => -t.amountPkr,
@@ -118,7 +147,7 @@ List<int> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
   } else {
     payments += -p.openingPkr;
   }
-  final mine = txns.where((t) => !t.voided && t.partyId == p.id).toList()
+  final mine = txns.where((t) => _live(t) && t.partyId == p.id).toList()
     ..sort((a, b) => a.date.compareTo(b.date));
   for (final t in mine) {
     final signed = _partySigned(p, t);
@@ -191,7 +220,7 @@ PnlResult profitAndLoss(List<FinAccount> accounts, List<FinTxn> txns,
     }
     var movement = 0;
     for (final t in txns) {
-      if (t.voided || t.date.isBefore(from) || t.date.isAfter(to)) {
+      if (!_live(t) || t.date.isBefore(from) || t.date.isAfter(to)) {
         continue;
       }
       if (t.debitAccountId == a.id) movement += t.amountPkr;
@@ -219,7 +248,7 @@ List<({FinTxn txn, FinAccount account, int signed})> cashBook(
   };
   final rows = <({FinTxn txn, FinAccount account, int signed})>[];
   for (final t in txns) {
-    if (t.voided || t.date.isBefore(from) || t.date.isAfter(to)) continue;
+    if (!_live(t) || t.date.isBefore(from) || t.date.isAfter(to)) continue;
     final dr = cashAccounts[t.debitAccountId];
     final cr = cashAccounts[t.creditAccountId];
     if (dr != null) rows.add((txn: t, account: dr, signed: t.amountPkr));
@@ -227,6 +256,75 @@ List<({FinTxn txn, FinAccount account, int signed})> cashBook(
   }
   rows.sort((a, b) => a.txn.date.compareTo(b.txn.date));
   return rows;
+}
+
+/// Balance sheet as of a date: assets vs liabilities + equity, with
+/// retained profit balancing the two sides.
+class BalanceSheetResult {
+  const BalanceSheetResult(this.assets, this.liabilities, this.equity,
+      this.retainedProfit);
+  final Map<FinAccount, int> assets;
+  final Map<FinAccount, int> liabilities;
+  final Map<FinAccount, int> equity;
+  final int retainedProfit;
+
+  int get totalAssets => assets.values.fold(0, (a, b) => a + b);
+  int get totalLiabilities =>
+      liabilities.values.fold(0, (a, b) => a + b);
+  int get totalEquity =>
+      equity.values.fold(0, (a, b) => a + b) + retainedProfit;
+}
+
+BalanceSheetResult balanceSheet(
+    List<FinAccount> accounts, List<FinTxn> txns) {
+  final assets = <FinAccount, int>{};
+  final liabilities = <FinAccount, int>{};
+  final equity = <FinAccount, int>{};
+  var profit = 0;
+  for (final a in accounts.where((a) => a.enabled)) {
+    final bal = accountDisplayBalance(a, txns);
+    switch (a.type) {
+      case AccountType.asset:
+        if (bal != 0) assets[a] = bal;
+      case AccountType.liability:
+        if (bal != 0) liabilities[a] = bal;
+      case AccountType.equity:
+        if (bal != 0) equity[a] = bal;
+      case AccountType.income:
+        profit += bal;
+      case AccountType.expense:
+        profit -= bal;
+    }
+  }
+  return BalanceSheetResult(assets, liabilities, equity, profit);
+}
+
+/// Sales vouchers grouped per day (or per month when [byMonth]).
+List<({String period, int amount, int count})> salesByPeriod(
+    List<FinTxn> txns, DateTime from, DateTime to,
+    {bool byMonth = false, String? dept}) {
+  final buckets = <String, ({int amount, int count})>{};
+  for (final t in txns) {
+    if (!_live(t) ||
+        t.voucher != VoucherType.sale ||
+        t.date.isBefore(from) ||
+        t.date.isAfter(to)) {
+      continue;
+    }
+    if (dept != null && t.dept != dept) continue;
+    final key = byMonth
+        ? '${t.date.year}-${t.date.month.toString().padLeft(2, '0')}'
+        : '${t.date.year}-${t.date.month.toString().padLeft(2, '0')}-'
+            '${t.date.day.toString().padLeft(2, '0')}';
+    final prev = buckets[key] ?? (amount: 0, count: 0);
+    buckets[key] =
+        (amount: prev.amount + t.amountPkr, count: prev.count + 1);
+  }
+  final keys = buckets.keys.toList()..sort();
+  return [
+    for (final k in keys)
+      (period: k, amount: buckets[k]!.amount, count: buckets[k]!.count)
+  ];
 }
 
 // ---------------------------------------------------------------------------
