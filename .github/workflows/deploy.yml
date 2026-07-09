@@ -1,0 +1,96 @@
+# Automatic Firebase deployment.
+#
+# ONE-TIME SETUP (project owner, ~5 minutes):
+#   Option A (simplest):
+#     1. On your computer: `npm i -g firebase-tools && firebase login:ci`
+#        (sign in with the Google account that owns the mavensfly
+#        project; it prints a token).
+#     2. GitHub repo → Settings → Secrets and variables → Actions →
+#        New repository secret:  name FIREBASE_TOKEN, value = the token.
+#   Option B (Google-recommended):
+#     1. Firebase console → Project settings → Service accounts →
+#        Generate new private key (JSON).
+#     2. Add it as repository secret GCP_SA_KEY (paste the whole JSON).
+#
+# After that, every push to the branches below builds the Flutter web
+# app and deploys hosting + Firestore rules automatically. Functions
+# deploy too once the project is on the Blaze plan and the Twilio
+# secrets are set (that step is continue-on-error until then).
+
+name: Deploy to Firebase
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - claude/mavens-fly-backend-overhaul-oe8fv2
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check deploy credentials exist
+        id: creds
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -z "$FIREBASE_TOKEN" ] && [ -z "$GCP_SA_KEY" ]; then
+            echo "::error::No FIREBASE_TOKEN or GCP_SA_KEY secret set. \
+          Add one (see comments at the top of this workflow) and re-run."
+            exit 1
+          fi
+          if [ -n "$GCP_SA_KEY" ]; then
+            echo "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp-sa.json"
+            echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Flutter web
+        run: |
+          flutter pub get
+          flutter build web --release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Deploy hosting + Firestore rules
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          firebase deploy \
+            --only hosting,firestore:rules \
+            --project mavensfly \
+            --non-interactive \
+            ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
+
+      # Needs the Blaze plan + Twilio secrets
+      # (firebase functions:secrets:set …) — harmless no-op failure
+      # until then.
+      - name: Deploy notification Cloud Function
+        continue-on-error: true
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          cd functions && npm ci && cd ..
+          firebase deploy \
+            --only functions \
+            --project mavensfly \
+            --non-interactive \
+            ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
