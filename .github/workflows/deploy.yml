@@ -92,22 +92,39 @@ jobs:
             echo "Service account: $(echo "$GCP_SA_KEY" | jq -r .client_email)"
           fi
 
-      - name: Authenticate to Google Cloud
-        id: gauth
-        continue-on-error: true
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-          token_format: access_token
-
       # Deploy rules straight through the Firebase Rules API — avoids
-      # the serviceusage precheck the CLI insists on. Falls back to the
-      # CLI when no service-account token is available.
+      # both the CLI's serviceusage precheck and the (disabled)
+      # iamcredentials API: the OAuth token is self-minted from the
+      # service-account key with openssl. CLI fallback for token auth.
       - name: Deploy Firestore rules
         env:
-          TOKEN: ${{ steps.gauth.outputs.access_token }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: |
+          TOKEN=""
+          if [ -n "$GCP_SA_KEY" ]; then
+            printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/sa.json"
+            jq -r .private_key "$RUNNER_TEMP/sa.json" \
+              > "$RUNNER_TEMP/sa-key.pem"
+            email=$(jq -r .client_email "$RUNNER_TEMP/sa.json")
+            b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+            header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+            now=$(date +%s)
+            claims=$(printf \
+              '{"iss":"%s","scope":"https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/firebase","aud":"https://oauth2.googleapis.com/token","iat":%s,"exp":%s}' \
+              "$email" "$now" $((now + 3600)) | b64url)
+            sig=$(printf '%s.%s' "$header" "$claims" \
+              | openssl dgst -sha256 -sign "$RUNNER_TEMP/sa-key.pem" \
+              | b64url)
+            TOKEN=$(curl -s https://oauth2.googleapis.com/token \
+              -d "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=$header.$claims.$sig" \
+              | jq -r '.access_token // empty')
+            rm -f "$RUNNER_TEMP/sa-key.pem"
+            if [ -z "$TOKEN" ]; then
+              echo "Could not mint an access token from GCP_SA_KEY"
+              exit 1
+            fi
+          fi
           if [ -n "$TOKEN" ]; then
             payload=$(jq -Rs \
               '{source:{files:[{name:"firestore.rules",content:.}]}}' \
