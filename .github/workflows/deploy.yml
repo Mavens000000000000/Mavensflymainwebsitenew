@@ -70,12 +70,24 @@ jobs:
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 
-      - name: Deploy hosting + Firestore rules
+      # Hosting first so the site goes live even if the rules step is
+      # still blocked by IAM propagation.
+      - name: Deploy hosting (website)
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: |
           firebase deploy \
-            --only hosting,firestore:rules \
+            --only hosting \
+            --project mavensfly \
+            --non-interactive \
+            ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
+
+      - name: Deploy Firestore rules
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          firebase deploy \
+            --only firestore:rules \
             --project mavensfly \
             --non-interactive \
             ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
