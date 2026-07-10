@@ -82,15 +82,63 @@ jobs:
             --non-interactive \
             ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
 
+      # Which identity is deploying — shown in the logs so IAM issues
+      # can be diagnosed without opening the key file.
+      - name: Show deploy identity
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_SA_KEY" ]; then
+            echo "Service account: $(echo "$GCP_SA_KEY" | jq -r .client_email)"
+          fi
+
+      - name: Authenticate to Google Cloud
+        id: gauth
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          token_format: access_token
+
+      # Deploy rules straight through the Firebase Rules API — avoids
+      # the serviceusage precheck the CLI insists on. Falls back to the
+      # CLI when no service-account token is available.
       - name: Deploy Firestore rules
         env:
+          TOKEN: ${{ steps.gauth.outputs.access_token }}
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: |
-          firebase deploy \
-            --only firestore:rules \
-            --project mavensfly \
-            --non-interactive \
-            ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
+          if [ -n "$TOKEN" ]; then
+            payload=$(jq -Rs \
+              '{source:{files:[{name:"firestore.rules",content:.}]}}' \
+              firestore.rules)
+            resp=$(curl -s -X POST \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$payload" \
+              "https://firebaserules.googleapis.com/v1/projects/mavensfly/rulesets")
+            ruleset=$(echo "$resp" | jq -r '.name // empty')
+            if [ -z "$ruleset" ]; then
+              echo "Ruleset creation failed:"; echo "$resp"; exit 1
+            fi
+            echo "Created ruleset: $ruleset"
+            rel=$(curl -s -X PATCH \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "{\"release\":{\"name\":\"projects/mavensfly/releases/cloud.firestore\",\"rulesetName\":\"$ruleset\"}}" \
+              "https://firebaserules.googleapis.com/v1/projects/mavensfly/releases/cloud.firestore")
+            if [ "$(echo "$rel" | jq -r '.rulesetName // empty')" = "$ruleset" ]; then
+              echo "✔ Firestore rules released: $ruleset"
+            else
+              echo "Release update failed:"; echo "$rel"; exit 1
+            fi
+          else
+            firebase deploy \
+              --only firestore:rules \
+              --project mavensfly \
+              --non-interactive \
+              ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
+          fi
 
       # Needs the Blaze plan + Twilio secrets
       # (firebase functions:secrets:set …) — harmless no-op failure
