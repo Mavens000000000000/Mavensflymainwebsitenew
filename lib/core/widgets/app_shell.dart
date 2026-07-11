@@ -63,6 +63,12 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     _controller.addListener(() {
+      // The controller notifies as soon as a position ATTACHES — before
+      // layout has produced pixels. Guard or this crashes the shell.
+      if (!_controller.hasClients ||
+          !_controller.position.hasPixels) {
+        return;
+      }
       final scrolled = _controller.offset > 24;
       if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
     });
@@ -114,8 +120,15 @@ class _AppShellState extends ConsumerState<AppShell> {
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) {
+                // CRASH FIX (the recurring white-page bug): the
+                // controller fires when the position attaches, BEFORE
+                // layout sets the content dimensions — reading
+                // maxScrollExtent then null-crashes the whole shell
+                // build and the site renders as a blank white page.
                 double progress = 0;
                 if (_controller.hasClients &&
+                    _controller.position.hasContentDimensions &&
+                    _controller.position.hasPixels &&
                     _controller.position.maxScrollExtent > 0) {
                   progress = (_controller.offset /
                           _controller.position.maxScrollExtent)

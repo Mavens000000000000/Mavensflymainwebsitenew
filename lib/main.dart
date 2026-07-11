@@ -14,7 +14,16 @@ Future<void> main() async {
   // Clean URLs on web (no /#/ prefix) — matters for SEO and shared links.
   usePathUrlStrategy();
   // Connects to Firebase when configured; sample-data mode otherwise.
-  await FirebaseBootstrap.ensureInitialized();
+  // HARD TIMEOUT: the Firebase JS SDK is fetched from gstatic.com at
+  // runtime — on networks where that stalls, an unbounded await kept
+  // the site on a blank white canvas forever. Better to open in
+  // sample-data mode than to never open.
+  try {
+    await FirebaseBootstrap.ensureInitialized()
+        .timeout(const Duration(seconds: 8));
+  } catch (_) {
+    // Offline / blocked backend — storefront still works on samples.
+  }
   runApp(const ProviderScope(child: MavensFlyApp()));
 }
 

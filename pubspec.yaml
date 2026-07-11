@@ -37,3 +37,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    # Bundled brand fonts: google_fonts prefers these over its runtime
+    # CDN download, so text renders even where fonts.gstatic.com is
+    # blocked or slow (previously: invisible text → "white page").
+    - assets/google_fonts/

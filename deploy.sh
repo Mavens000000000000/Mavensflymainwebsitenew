@@ -14,7 +14,7 @@ command -v firebase >/dev/null || { echo "Install the Firebase CLI first: npm i 
 
 echo "▸ Building Flutter web (release)…"
 flutter pub get
-flutter build web --release
+flutter build web --release --no-web-resources-cdn
 
 echo "▸ Deploying hosting + Firestore rules…"
 firebase deploy --only hosting,firestore:rules --project mavensfly

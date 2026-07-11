@@ -122,12 +122,20 @@
         var s = document.getElementById('mf-splash');
         if (s) { s.classList.add('mf-hidden'); setTimeout(function(){ s.remove(); }, 600); }
       }
-      // Hide ONLY when Flutter has painted its first frame. On slow
-      // connections the bundle can take 60s+; hiding earlier exposes a
-      // blank page that reads as "site is broken".
+      // Hide when Flutter has painted its first frame…
       window.addEventListener('flutter-first-frame', hideSplash);
-      // Last-resort fallback if the event is somehow missed.
-      setTimeout(hideSplash, 180000);
+      // …but 'flutter-first-frame' no longer fires reliably in recent
+      // Chrome, which left the splash covering a fully rendered site.
+      // Poll for the engine's view element as the primary signal.
+      var mfPoll = setInterval(function () {
+        if (document.querySelector('flutter-view, flt-glass-pane')) {
+          clearInterval(mfPoll);
+          // One frame of grace so the first paint lands beneath.
+          setTimeout(hideSplash, 300);
+        }
+      }, 250);
+      // Last-resort fallback.
+      setTimeout(hideSplash, 30000);
     })();
   </script>
   <noscript>
