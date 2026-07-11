@@ -201,6 +201,33 @@ class ReviewCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    // Reviews are collected from real bookings and
+                    // published by staff — say so at a glance.
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.ink50,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(color: AppColors.ink100),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.verified,
+                              size: 12, color: AppColors.ink500),
+                          const SizedBox(width: 4),
+                          Text('VERIFIED',
+                              style: AppType.eyebrow(
+                                      color: AppColors.ink500)
+                                  .copyWith(
+                                      fontSize: 8.5,
+                                      letterSpacing: 1.1)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ],

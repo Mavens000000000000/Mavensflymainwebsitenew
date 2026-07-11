@@ -1,5 +1,20 @@
 enum PackageCategory { umrah, tour }
 
+/// One package-specific FAQ entry.
+class PackageFaq {
+  const PackageFaq({required this.question, required this.answer});
+
+  final String question;
+  final String answer;
+
+  factory PackageFaq.fromMap(Map<String, dynamic> map) => PackageFaq(
+        question: map['q'] as String? ?? '',
+        answer: map['a'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toMap() => {'q': question, 'a': answer};
+}
+
 /// A sellable package (Umrah package or international tour).
 ///
 /// Field shapes mirror the planned Firestore `packages` documents so the
@@ -19,6 +34,10 @@ class TravelPackage {
     this.itinerary = const [],
     this.featured = false,
     this.imageUrl,
+    this.galleryUrls = const [],
+    this.exclusions = const [],
+    this.faqs = const [],
+    this.terms,
   });
 
   final String id;
@@ -35,7 +54,25 @@ class TravelPackage {
   final bool featured;
   final String? imageUrl;
 
+  /// Additional photos shown in the package gallery (hero excluded).
+  final List<String> galleryUrls;
+
+  /// What is NOT covered — shown beside inclusions for honest selling.
+  final List<String> exclusions;
+
+  /// Package-specific FAQs (expandable on the detail page).
+  final List<PackageFaq> faqs;
+
+  /// Booking / cancellation terms shown inline on the detail page.
+  final String? terms;
+
   String get durationLabel => '$nights nights / ${nights + 1} days';
+
+  /// Hero + gallery, deduplicated, for the detail-page gallery strip.
+  List<String> get allImages => [
+        if (imageUrl != null && imageUrl!.isNotEmpty) imageUrl!,
+        ...galleryUrls.where((g) => g.isNotEmpty && g != imageUrl),
+      ];
 
   factory TravelPackage.fromMap(String id, Map<String, dynamic> map) {
     return TravelPackage(
@@ -54,6 +91,15 @@ class TravelPackage {
       itinerary: List<String>.from(map['itinerary'] as List? ?? const []),
       featured: map['featured'] as bool? ?? false,
       imageUrl: map['imageUrl'] as String?,
+      galleryUrls:
+          List<String>.from(map['galleryUrls'] as List? ?? const []),
+      exclusions:
+          List<String>.from(map['exclusions'] as List? ?? const []),
+      faqs: [
+        for (final f in (map['faqs'] as List? ?? const []))
+          if (f is Map) PackageFaq.fromMap(Map<String, dynamic>.from(f)),
+      ],
+      terms: map['terms'] as String?,
     );
   }
 
@@ -70,5 +116,9 @@ class TravelPackage {
         'itinerary': itinerary,
         'featured': featured,
         'imageUrl': imageUrl,
+        'galleryUrls': galleryUrls,
+        'exclusions': exclusions,
+        'faqs': [for (final f in faqs) f.toMap()],
+        'terms': terms,
       };
 }

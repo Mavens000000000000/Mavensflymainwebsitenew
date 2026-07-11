@@ -314,6 +314,15 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
       TextEditingController(text: p?.inclusions.join('\n'));
   late final _itinerary =
       TextEditingController(text: p?.itinerary.join('\n'));
+  late final _gallery =
+      TextEditingController(text: p?.galleryUrls.join('\n'));
+  late final _exclusions =
+      TextEditingController(text: p?.exclusions.join('\n'));
+  late final _faqs = TextEditingController(
+      text: p?.faqs
+          .map((f) => '${f.question} | ${f.answer}')
+          .join('\n'));
+  late final _terms = TextEditingController(text: p?.terms);
   late PackageCategory _category = p?.category ?? PackageCategory.umrah;
   late bool _featured = p?.featured ?? false;
   bool _saving = false;
@@ -387,8 +396,17 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                 _field(_imageUrl, 'Photo URL (https://…)'),
                 _field(_inclusions, 'Inclusions — one per line',
                     lines: 4),
+                _field(_exclusions, 'NOT included — one per line',
+                    lines: 3),
                 _field(_itinerary, 'Itinerary — one day per line',
                     lines: 4),
+                _field(_gallery,
+                    'Gallery photo URLs — one per line', lines: 3),
+                _field(_faqs,
+                    'FAQs — one per line as: Question | Answer',
+                    lines: 3),
+                _field(_terms, 'Booking & cancellation terms',
+                    lines: 3),
               ],
             ),
           ),
@@ -450,6 +468,19 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
       featured: _featured,
       imageUrl:
           _imageUrl.text.trim().isEmpty ? null : _imageUrl.text.trim(),
+      galleryUrls: _lines(_gallery),
+      exclusions: _lines(_exclusions),
+      faqs: [
+        // One per line: "Question | Answer".
+        for (final line in _lines(_faqs))
+          if (line.contains('|'))
+            PackageFaq(
+              question: line.split('|').first.trim(),
+              answer:
+                  line.substring(line.indexOf('|') + 1).trim(),
+            ),
+      ],
+      terms: _terms.text.trim().isEmpty ? null : _terms.text.trim(),
     );
     try {
       await ref

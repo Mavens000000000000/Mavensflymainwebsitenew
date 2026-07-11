@@ -621,6 +621,43 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 hintText: 'Transaction reference from your card payment *'),
           ),
         ],
+        const SizedBox(height: AppSpace.lg),
+        // Trust signals AT the payment decision, not only on the homepage.
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: AppColors.ink50,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.ink100),
+          ),
+          child: Wrap(
+            spacing: AppSpace.md + 4,
+            runSpacing: 8,
+            children: [
+              for (final (icon, label) in const [
+                (Icons.lock_outline, 'Secure checkout'),
+                (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+                (Icons.account_balance_outlined,
+                    'Bank-verified payments'),
+                (Icons.support_agent, '24/7 human support'),
+              ])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 15, color: AppColors.ink500),
+                    const SizedBox(width: 6),
+                    Text(label,
+                        style: AppType.bodySmall(
+                                color: AppColors.textSecondary)
+                            .copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600)),
+                  ],
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: AppSpace.md),
         Text(
           'Your booking is confirmed after our team verifies the payment. '

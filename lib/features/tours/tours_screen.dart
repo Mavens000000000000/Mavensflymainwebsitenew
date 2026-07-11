@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/brand_images.dart';
 import '../../core/widgets/package_card.dart';
+import '../../core/widgets/package_filter.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/repositories.dart';
@@ -25,9 +26,10 @@ class ToursScreen extends ConsumerWidget {
         const SizedBox(height: 40),
         ContentContainer(
           child: tours.when(
-            data: (items) => PackageGrid(packages: items),
+            data: (items) => FilterablePackageGrid(packages: items),
             loading: () => const PackageGridSkeleton(),
-            error: (_, _) => PackageGrid(packages: SampleData.tours),
+            error: (_, _) =>
+                FilterablePackageGrid(packages: SampleData.tours),
           ),
         ),
         const SizedBox(height: 56),
