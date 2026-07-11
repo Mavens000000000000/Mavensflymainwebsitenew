@@ -24,31 +24,15 @@ import '../../features/umrah/umrah_packages_screen.dart';
 import '../../features/umrah/umrah_visa_screen.dart';
 import '../../features/visas/visa_assistance_screen.dart';
 import '../../features/visas/visa_country_screen.dart';
-import '../design/tokens.dart';
 import '../widgets/app_shell.dart';
 
-/// Fade-through + gentle rise between routes.
-CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
-  return CustomTransitionPage<void>(
-    key: state.pageKey,
-    child: child,
-    transitionDuration: AppMotion.slow,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved =
-          CurvedAnimation(parent: animation, curve: AppMotion.easeOut);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.015),
-            end: Offset.zero,
-          ).animate(curved),
-          child: child,
-        ),
-      );
-    },
-  );
-}
+/// Instant page swaps. The previous fade/slide transition rendered
+/// every page through an opacity layer — when the animation ticker
+/// stalled on web (backgrounded tab, heavy first paint) the page froze
+/// half-transparent over the white scaffold: the "washed-out site" bug.
+/// Instant navigation is also simply faster.
+NoTransitionPage<void> _page(GoRouterState state, Widget child) =>
+    NoTransitionPage<void>(key: state.pageKey, child: child);
 
 final appRouter = GoRouter(
   routes: [
