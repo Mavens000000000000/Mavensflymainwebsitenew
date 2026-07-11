@@ -22,7 +22,8 @@ abstract final class SampleData {
         'Ziyarat in Makkah & Madinah',
         '24/7 travel assistant support',
       ],
-      featured: true,
+      // Only ONE package per category carries "MOST POPULAR" — a badge
+      // on every card communicates nothing and reads as fake.
       imageUrl: BrandImages.mosqueBlueDomes,
     ),
     TravelPackage(

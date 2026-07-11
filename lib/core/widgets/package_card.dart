@@ -261,7 +261,8 @@ class _PackageGridSkeletonState extends State<PackageGridSkeleton>
               ? 2
               : 1;
       final width =
-          (constraints.maxWidth - (columns - 1) * AppSpace.lg) / columns;
+          ((constraints.maxWidth - (columns - 1) * AppSpace.lg) / columns)
+              .clamp(0.0, double.infinity);
       return FadeTransition(
         opacity: Tween(begin: 0.55, end: 1.0).animate(_pulse),
         child: Wrap(
@@ -305,9 +306,10 @@ class PackageGrid extends StatelessWidget {
           children: [
             for (final p in packages)
               SizedBox(
-                width: (constraints.maxWidth -
-                        (columns - 1) * AppSpace.lg) /
-                    columns,
+                width: ((constraints.maxWidth -
+                            (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity),
                 child: PackageCard(package: p),
               ),
           ],

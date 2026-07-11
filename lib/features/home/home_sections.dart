@@ -268,9 +268,12 @@ class StatsBand extends StatelessWidget {
             child: ContentContainer(
               child: LayoutBuilder(builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 760 ? 4 : 2;
-                final width = (constraints.maxWidth -
-                        (columns - 1) * AppSpace.lg) /
-                    columns;
+                // Mid-route-transition the incoming page can measure ~0
+                // wide; unclamped this goes negative and crashes layout.
+                final width = ((constraints.maxWidth -
+                            (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity);
                 return Wrap(
                   spacing: AppSpace.lg,
                   runSpacing: AppSpace.xl,
@@ -280,15 +283,25 @@ class StatsBand extends StatelessWidget {
                         width: width,
                         child: Column(
                           children: [
-                            AnimatedCounter(
-                              value: value,
-                              suffix: suffix,
-                              style: AppType.price(
-                                      color: AppColors.gold300)
-                                  .copyWith(
-                                      fontSize: mobile ? 34 : 48,
-                                      letterSpacing: -1),
-                            ),
+                            // "24/7" must never count up — a screenshot
+                            // mid-animation reads "23/7" and looks fake.
+                            if (suffix == '/7')
+                              Text('$value$suffix',
+                                  style: AppType.price(
+                                          color: AppColors.gold300)
+                                      .copyWith(
+                                          fontSize: mobile ? 34 : 48,
+                                          letterSpacing: -1))
+                            else
+                              AnimatedCounter(
+                                value: value,
+                                suffix: suffix,
+                                style: AppType.price(
+                                        color: AppColors.gold300)
+                                    .copyWith(
+                                        fontSize: mobile ? 34 : 48,
+                                        letterSpacing: -1),
+                              ),
                             const SizedBox(height: 6),
                             Container(
                                 width: 26,
@@ -339,8 +352,9 @@ class RatesSection extends ConsumerWidget {
           LayoutBuilder(builder: (context, constraints) {
             final columns = constraints.maxWidth >= 1024 ? 3 : 1;
             final width =
-                (constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                    columns;
+                ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity);
             return Wrap(
               spacing: AppSpace.lg,
               runSpacing: AppSpace.lg,
@@ -525,9 +539,10 @@ class ProcessTimeline extends ConsumerWidget {
                   const SizedBox(height: AppSpace.xl + 8),
                   LayoutBuilder(builder: (context, constraints) {
                     final columns = constraints.maxWidth >= 900 ? 4 : 2;
-                    final width = (constraints.maxWidth -
-                            (columns - 1) * AppSpace.lg) /
-                        columns;
+                    final width = ((constraints.maxWidth -
+                                (columns - 1) * AppSpace.lg) /
+                            columns)
+                        .clamp(0.0, double.infinity);
                     return Wrap(
                       spacing: AppSpace.lg,
                       runSpacing: AppSpace.xl,

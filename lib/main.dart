@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'core/constants/app_constants.dart';
+import 'core/debug_flags.dart';
 import 'core/i18n/app_lang.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -11,6 +12,8 @@ import 'data/firebase/firebase_bootstrap.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Freeze ?layer=0 diagnostic switches before the router rewrites the URL.
+  captureDebugFlags(Uri.base);
   // Clean URLs on web (no /#/ prefix) — matters for SEO and shared links.
   usePathUrlStrategy();
   // Connects to Firebase when configured; sample-data mode otherwise.

@@ -74,8 +74,9 @@ class _CityRates extends StatelessWidget {
                   ? 2
                   : 1;
           final width =
-              (constraints.maxWidth - (columns - 1) * AppSpace.md) /
-                  columns;
+              ((constraints.maxWidth - (columns - 1) * AppSpace.md) /
+                      columns)
+                  .clamp(0.0, double.infinity);
           return Wrap(
             spacing: AppSpace.md,
             runSpacing: AppSpace.md,
@@ -176,9 +177,10 @@ class FlightsScreen extends StatelessWidget {
                       : constraints.maxWidth >= 680
                           ? 2
                           : 1;
-                  final width = (constraints.maxWidth -
-                          (columns - 1) * AppSpace.md) /
-                      columns;
+                  final width = ((constraints.maxWidth -
+                              (columns - 1) * AppSpace.md) /
+                          columns)
+                      .clamp(0.0, double.infinity);
                   return Wrap(
                     spacing: AppSpace.md,
                     runSpacing: AppSpace.md,
@@ -226,16 +228,32 @@ class _RouteCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(route.from,
-                    style: AppType.h3().copyWith(fontSize: 16)),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Icon(Icons.flight_takeoff,
-                      size: 18, color: AppColors.gold600),
+                Expanded(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(route.from,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                AppType.h3().copyWith(fontSize: 16)),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Icon(Icons.flight_takeoff,
+                            size: 18, color: AppColors.gold600),
+                      ),
+                      Flexible(
+                        child: Text(route.to,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                AppType.h3().copyWith(fontSize: 16)),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(route.to,
-                    style: AppType.h3().copyWith(fontSize: 16)),
-                const Spacer(),
                 if (route.tag != null)
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -316,9 +334,10 @@ class TransportScreen extends StatelessWidget {
                       : constraints.maxWidth >= 680
                           ? 2
                           : 1;
-                  final width = (constraints.maxWidth -
-                          (columns - 1) * AppSpace.md) /
-                      columns;
+                  final width = ((constraints.maxWidth -
+                              (columns - 1) * AppSpace.md) /
+                          columns)
+                      .clamp(0.0, double.infinity);
                   return Wrap(
                     spacing: AppSpace.md,
                     runSpacing: AppSpace.md,

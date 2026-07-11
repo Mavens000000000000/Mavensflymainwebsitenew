@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/brand_images.dart';
+import '../../core/debug_flags.dart';
 import '../../core/design/tokens.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/design/typography.dart';
@@ -98,6 +99,10 @@ class _Hero extends ConsumerStatefulWidget {
 }
 
 class _HeroState extends ConsumerState<_Hero> {
+  // Diagnostic layer switches (?p=0 photo, ?s=0 scrims, ?g=0 pattern) —
+  // used to bisect web compositor issues live without rebuilding.
+  static bool _on(String k) => layerOn(k);
+
   @override
   Widget build(BuildContext context) {
     final mobile = context.isMobile;
@@ -107,50 +112,53 @@ class _HeroState extends ConsumerState<_Hero> {
       child: Stack(
         children: [
           // Photography backdrop with slow cinematic zoom.
-          const Positioned.fill(
-            child: ClipRect(
-              child: RepaintBoundary(
-                child: KenBurns(
-                  child: SmartImage(url: BrandImages.heroNabawi),
+          if (_on('p'))
+            const Positioned.fill(
+              child: ClipRect(
+                child: RepaintBoundary(
+                  child: KenBurns(
+                    child: SmartImage(url: BrandImages.heroNabawi),
+                  ),
                 ),
               ),
             ),
-          ),
           // Scrim: keeps the serif headline legible over the photo.
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    AppColors.ink950.withValues(alpha: 0.88),
-                    AppColors.ink900.withValues(alpha: 0.72),
-                    AppColors.ink900.withValues(alpha: 0.30),
-                  ],
-                  stops: const [0.0, 0.45, 1.0],
+          if (_on('s')) ...[
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      AppColors.ink950.withValues(alpha: 0.88),
+                      AppColors.ink900.withValues(alpha: 0.72),
+                      AppColors.ink900.withValues(alpha: 0.30),
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
                 ),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    AppColors.ink950.withValues(alpha: 0.55),
-                    Colors.transparent,
-                    AppColors.ink950.withValues(alpha: 0.35),
-                  ],
-                  stops: const [0.0, 0.35, 1.0],
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.ink950.withValues(alpha: 0.55),
+                      Colors.transparent,
+                      AppColors.ink950.withValues(alpha: 0.35),
+                    ],
+                    stops: const [0.0, 0.35, 1.0],
+                  ),
                 ),
               ),
             ),
-          ),
-          const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
-          const Positioned.fill(child: GrainOverlay(opacity: 0.05)),
+          ],
+          if (_on('g'))
+            const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
           Padding(
             padding: EdgeInsets.only(
                 top: (mobile ? 72 : 128) + 64,
@@ -161,6 +169,7 @@ class _HeroState extends ConsumerState<_Hero> {
                 children: [
                   Expanded(child: _heroContent(context)),
                   if (!mobile &&
+                      _on('q') &&
                       MediaQuery.sizeOf(context).width > 1080) ...[
                     const SizedBox(width: AppSpace.xxl),
                     const Reveal(
@@ -418,9 +427,23 @@ class _ServicesSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
-    // Admin-created categories join the marketplace grid automatically.
+    // Admin-created categories join the marketplace grid automatically —
+    // but only when they add a service the built-in photo tiles don't
+    // already cover. Repeating "Air Tickets"/"Hotels" as a second flat
+    // tile reads as an unfinished merge of two designs.
+    final builtInWords = <String>{
+      for (final (_, title, _, _, _) in _services)
+        for (final w in title.toLowerCase().split(RegExp(r'[^a-z]+')))
+          if (w.length > 3) w.endsWith('s') ? w.substring(0, w.length - 1) : w,
+    };
+    bool coveredByBuiltIn(String title) => title
+        .toLowerCase()
+        .split(RegExp(r'[^a-z]+'))
+        .where((w) => w.length > 3)
+        .map((w) => w.endsWith('s') ? w.substring(0, w.length - 1) : w)
+        .any(builtInWords.contains);
     final cmsCategories = (ref.watch(categoriesProvider).value ?? const [])
-        .where((c) => c.enabled)
+        .where((c) => c.enabled && !coveredByBuiltIn(c.title))
         .toList(growable: false);
     return ContentContainer(
       child: Column(
@@ -439,8 +462,9 @@ class _ServicesSection extends ConsumerWidget {
                     ? 2
                     : 1;
             final width =
-                (constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                    columns;
+                ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity);
             return Wrap(
               spacing: AppSpace.lg,
               runSpacing: AppSpace.lg,
@@ -632,9 +656,10 @@ class _WhyUsBand extends ConsumerWidget {
                 const SizedBox(height: AppSpace.xl + 8),
                 LayoutBuilder(builder: (context, constraints) {
                   final columns = constraints.maxWidth >= 900 ? 4 : 2;
-                  final width = (constraints.maxWidth -
-                          (columns - 1) * AppSpace.lg) /
-                      columns;
+                  final width = ((constraints.maxWidth -
+                              (columns - 1) * AppSpace.lg) /
+                          columns)
+                      .clamp(0.0, double.infinity);
                   return Wrap(
                     spacing: AppSpace.lg,
                     runSpacing: AppSpace.xl,
@@ -728,8 +753,9 @@ class _Testimonials extends ConsumerWidget {
           LayoutBuilder(builder: (context, constraints) {
             final columns = constraints.maxWidth >= 960 ? 3 : 1;
             final width =
-                (constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                    columns;
+                ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity);
             return Wrap(
               spacing: AppSpace.lg,
               runSpacing: AppSpace.lg,

@@ -234,9 +234,10 @@ class AdminDashboardHome extends ConsumerWidget {
               const SizedBox(height: AppSpace.md),
               LayoutBuilder(builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 1000 ? 5 : 2;
-                final width = (constraints.maxWidth -
-                        (columns - 1) * AppSpace.md) /
-                    columns;
+                final width = ((constraints.maxWidth -
+                            (columns - 1) * AppSpace.md) /
+                        columns)
+                    .clamp(0.0, double.infinity);
                 Widget kpi(String label, String value, Color color,
                         IconData icon) =>
                     SizedBox(

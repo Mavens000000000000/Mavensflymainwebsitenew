@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/assistant/assistant_widget.dart';
 import '../constants/app_constants.dart';
 import '../currency/app_currency.dart';
+import '../debug_flags.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
 import '../i18n/app_lang.dart';
@@ -100,13 +101,16 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: _GlassNav(scrolled: _scrolled, wide: wide, path: path),
-          ),
+          if (layerOn('n'))
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child:
+                  _GlassNav(scrolled: _scrolled, wide: wide, path: path),
+            ),
           // Gold reading-progress bar.
+          if (layerOn('b'))
           Positioned(
             top: 0,
             left: 0,
@@ -114,12 +118,20 @@ class _AppShellState extends ConsumerState<AppShell> {
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) {
+                // hasContentDimensions is the ONLY safe gate here:
+                // before the first scroll layout, maxScrollExtent/pixels
+                // THROW (null-check inside Flutter). That crash replaced
+                // this full-viewport subtree with release-mode's gray
+                // ErrorWidget — the recurring "page veil".
                 double progress = 0;
-                if (_controller.hasClients &&
-                    _controller.position.maxScrollExtent > 0) {
-                  progress = (_controller.offset /
-                          _controller.position.maxScrollExtent)
-                      .clamp(0.0, 1.0);
+                if (_controller.hasClients) {
+                  final pos = _controller.positions.first;
+                  if (pos.hasContentDimensions &&
+                      pos.hasPixels &&
+                      pos.maxScrollExtent > 0) {
+                    progress = (pos.pixels / pos.maxScrollExtent)
+                        .clamp(0.0, 1.0);
+                  }
                 }
                 return Align(
                   alignment: Alignment.centerLeft,

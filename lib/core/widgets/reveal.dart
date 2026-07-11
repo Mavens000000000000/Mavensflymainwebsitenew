@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../debug_flags.dart';
 import '../design/tokens.dart';
 
 /// Fades and slides its child up when it scrolls into the viewport —
@@ -57,12 +58,20 @@ class _RevealState extends State<Reveal>
     _position = scrollable.position;
     _position!.addListener(_check);
     _check();
+    // Fail-open: if the scroll trigger never fires (detached listener,
+    // replaced position, missed layout), a section must NEVER stay
+    // invisible — that reads as a broken blank gap in the page.
+    Future.delayed(const Duration(milliseconds: 2500), () {
+      if (mounted && !_played) _start();
+    });
   }
 
   void _check() {
     if (_played || !mounted) return;
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return;
+    // viewportDimension throws before the scrollable's first layout.
+    if (!(_position?.hasViewportDimension ?? false)) return;
     final viewportHeight = _position!.viewportDimension;
     final top = box.localToGlobal(Offset.zero).dy;
     if (top < viewportHeight * 0.92) _start();
@@ -87,15 +96,23 @@ class _RevealState extends State<Reveal>
 
   @override
   Widget build(BuildContext context) {
+    // Diagnostic kill-switch: load any page with ?r=0 to bypass every
+    // Reveal (no Opacity layer at all) while hunting compositor bugs.
+    if (!layerOn('r')) return widget.child;
     return AnimatedBuilder(
       animation: _curve,
-      builder: (context, child) => Opacity(
-        opacity: _curve.value,
-        child: Transform.translate(
-          offset: Offset(0, (1 - _curve.value) * widget.offset),
-          child: child,
-        ),
-      ),
+      builder: (context, child) {
+        // Fully revealed → return the child directly: no Opacity
+        // saveLayer lingers after the entrance finishes.
+        if (_curve.value >= 1.0) return child!;
+        return Opacity(
+          opacity: _curve.value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - _curve.value) * widget.offset),
+            child: child,
+          ),
+        );
+      },
       child: widget.child,
     );
   }

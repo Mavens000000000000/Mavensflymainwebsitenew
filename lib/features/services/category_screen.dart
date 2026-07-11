@@ -47,9 +47,10 @@ class ServiceCategoriesScreen extends ConsumerWidget {
                 )
               : LayoutBuilder(builder: (context, constraints) {
                   final columns = constraints.maxWidth >= 900 ? 3 : 1;
-                  final width = (constraints.maxWidth -
-                          (columns - 1) * AppSpace.lg) /
-                      columns;
+                  final width = ((constraints.maxWidth -
+                              (columns - 1) * AppSpace.lg) /
+                          columns)
+                      .clamp(0.0, double.infinity);
                   return Wrap(
                     spacing: AppSpace.lg,
                     runSpacing: AppSpace.lg,

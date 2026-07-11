@@ -71,7 +71,8 @@ class _VisaGrid extends StatelessWidget {
               ? 2
               : 1;
       final width =
-          (constraints.maxWidth - (columns - 1) * AppSpace.md) / columns;
+          ((constraints.maxWidth - (columns - 1) * AppSpace.md) / columns)
+              .clamp(0.0, double.infinity);
       return Wrap(
         spacing: AppSpace.md,
         runSpacing: AppSpace.md,
