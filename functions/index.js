@@ -87,6 +87,16 @@ exports.deliverNotification = onDocumentCreated(
       return;
     }
 
+    // Per-event WhatsApp template, editable in Admin → WhatsApp
+    // Templates (settings/waTemplates). Placeholders: {title} {body}
+    // {department} {by} {date}.
+    const templates =
+      ((await db.doc("settings/waTemplates").get()).data() || {})
+        .events || {};
+    const tpl =
+      templates[n.type || "general"] || templates["general"] || {};
+    const eventEnabled = tpl.enabled !== false;
+
     // ── Resolve recipients ────────────────────────────────────────────
     const staffSnap = await db
       .collection("staff")
@@ -100,13 +110,36 @@ exports.deliverNotification = onDocumentCreated(
       return !n.dept || s.department === n.dept;
     });
 
-    const text = [`*${n.title}*`, n.body, "— MavensFly Portal"]
-      .filter(Boolean)
+    const dateLabel = new Date().toLocaleString("en-GB", {
+      timeZone: "Asia/Karachi",
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    const deptNames = {
+      super: "Super Admin", sales: "Sales Department",
+      umrah: "Umrah Packages", visas: "Visa Department",
+      hotels: "Hotels Department", ticketing: "Ticketing Department",
+      groupTickets: "Group Tickets", transport: "Transport Department",
+      tours: "International Tours", accounts: "Accounts & Finance",
+      hr: "HR Department",
+    };
+    const text = (tpl.template ||
+      "🔔 *MavensFly Portal*\n{title}\n{body}\n{date}")
+      .replaceAll("{title}", n.title || "")
+      .replaceAll("{body}", n.body || "")
+      .replaceAll("{department}", deptNames[n.dept] || n.dept || "")
+      .replaceAll("{by}", n.byEmail || "the portal")
+      .replaceAll("{date}", dateLabel)
+      .split("\n")
+      .filter((l) => l.trim() !== "")
       .join("\n");
 
     // ── WhatsApp via Twilio ───────────────────────────────────────────
     const waResults = [];
-    if (whatsappOn) {
+    if (whatsappOn && eventEnabled) {
       const numbers = new Set();
       const ceo = normalizePhone(settings.ceoWhatsApp);
       if (ceo) numbers.add(ceo);

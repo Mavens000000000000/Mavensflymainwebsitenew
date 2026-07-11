@@ -24,6 +24,7 @@ import 'admin_services_cms.dart';
 import 'admin_settings.dart';
 import 'admin_sheets.dart';
 import 'admin_staff.dart';
+import 'admin_whatsapp_templates.dart';
 
 class _Section {
   const _Section(this.icon, this.label, this.builder, this.allowed,
@@ -147,6 +148,9 @@ final _sections = <_Section>[
       () => const AdminContentCms(), _superOnly, group: 'MANAGE'),
   _Section(Icons.badge_outlined, 'User Management',
       () => const AdminStaffSection(), _userAdmins, group: 'MANAGE'),
+  _Section(Icons.chat_outlined, 'WhatsApp Templates',
+      () => const AdminWhatsAppTemplates(), _superOnly,
+      group: 'MANAGE'),
   _Section(Icons.settings_outlined, 'Settings',
       () => const AdminSettingsSection(), _superOnly, group: 'MANAGE'),
 ];

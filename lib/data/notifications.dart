@@ -105,6 +105,17 @@ final notificationSettingsProvider =
       .map((d) => d.data());
 });
 
+/// settings/waTemplates — per-event WhatsApp message templates:
+/// `{ events: { eventId: { template: String, enabled: bool } } }`
+final waTemplatesProvider =
+    StreamProvider<Map<String, dynamic>?>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .doc('settings/waTemplates')
+      .snapshots()
+      .map((d) => d.data());
+});
+
 /// Writes a notification (and mirrors it to the external-delivery
 /// outbox). Fire-and-forget safe.
 Future<void> pushNotification({

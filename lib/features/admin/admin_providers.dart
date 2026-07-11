@@ -328,6 +328,18 @@ class AdminRepo {
     });
     await _leadHistory(lead, 'Status → ${status.label}');
     await _log('status', '${lead.name} → ${status.label}');
+    // Outcome changes matter beyond the department — notify.
+    if (status == LeadStatus.won || status == LeadStatus.lost) {
+      await pushNotification(
+        title:
+            'Lead ${status == LeadStatus.won ? 'CONVERTED' : 'lost'}: '
+            '${lead.name}',
+        body: lead.service.isNotEmpty ? lead.service : lead.summary,
+        type: 'status',
+        dept: lead.dept,
+        byEmail: _me?.email ?? '',
+      );
+    }
   }
 
   Future<void> setLeadDept(Lead lead, String dept) async {
