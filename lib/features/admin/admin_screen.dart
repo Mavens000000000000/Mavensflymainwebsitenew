@@ -124,19 +124,11 @@ class _AdminLoginState extends State<_AdminLogin> {
                     onPressed: _busy ? () {} : _signIn,
                   ),
                   const SizedBox(height: AppSpace.sm),
+                  // Accounts are created by the administrator inside
+                  // the panel (Staff section) — no self-registration.
                   TextButton(
-                    onPressed: _busy ? null : _createAccount,
-                    child: const Text(
-                        'First time here? Create the admin account'),
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  Text(
-                    'Note: only the registered owner email receives admin '
-                    'permissions. Other accounts can sign in but cannot '
-                    'read or change anything.',
-                    textAlign: TextAlign.center,
-                    style: AppType.bodySmall(color: AppColors.textTertiary)
-                        .copyWith(fontSize: 12),
+                    onPressed: _busy ? null : _resetPassword,
+                    child: const Text('Forgot password?'),
                   ),
                 ],
               ),
@@ -151,7 +143,29 @@ class _AdminLoginState extends State<_AdminLogin> {
       .signInWithEmailAndPassword(
           email: _email.text.trim(), password: _password.text));
 
-  void _createAccount() => _run(() => FirebaseAuth.instance
-      .createUserWithEmailAndPassword(
-          email: _email.text.trim(), password: _password.text));
+  Future<void> _resetPassword() async {
+    final email = _email.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      setState(
+          () => _error = 'Enter your email above, then tap Forgot '
+              'password.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (mounted) {
+        setState(() =>
+            _error = 'Password reset link sent to $email — check '
+                'your inbox.');
+      }
+    } on FirebaseAuthException catch (e) {
+      setState(() => _error = e.message ?? e.code);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 }
