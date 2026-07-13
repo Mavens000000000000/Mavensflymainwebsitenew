@@ -21,6 +21,7 @@ import '../../features/tours/tours_screen.dart';
 import '../../features/travel_assistant/travel_assistant_screen.dart';
 import '../../features/umrah/umrah_packages_screen.dart';
 import '../../features/umrah/umrah_visa_screen.dart';
+import '../../features/visas/visa_apply_screen.dart';
 import '../../features/visas/visa_assistance_screen.dart';
 import '../../features/visas/visa_country_screen.dart';
 import '../design/tokens.dart';
@@ -111,6 +112,13 @@ final appRouter = GoRouter(
           pageBuilder: (_, state) => _page(
             state,
             VisaCountryScreen(slug: state.pathParameters['slug']!),
+          ),
+        ),
+        GoRoute(
+          path: '/apply-visa/:slug',
+          pageBuilder: (_, state) => _page(
+            state,
+            VisaApplyScreen(slug: state.pathParameters['slug']!),
           ),
         ),
 

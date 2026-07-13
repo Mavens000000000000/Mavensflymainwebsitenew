@@ -33,10 +33,13 @@ void main() {
     '/faqs',
     '/reviews',
     '/info/privacy-policy',
+    '/visas/uae',
+    '/apply-visa/uae',
     // Unknown detail slugs must show a graceful fallback, never crash.
     '/destinations/unknown-place',
     '/guides/unknown-guide',
     '/visas/unknown-country',
+    '/apply-visa/unknown-country',
   ];
 
   testWidgets('all storefront routes build and animate without exceptions',

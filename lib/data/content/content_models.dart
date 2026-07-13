@@ -54,6 +54,22 @@ class Destination {
       );
 }
 
+/// One duration-based visa price tier ("30 days" → PKR 25,000). Visas
+/// commonly price by length of stay — the admin manages these per visa.
+class VisaTier {
+  const VisaTier({required this.label, required this.pricePkr});
+
+  final String label;
+  final int pricePkr;
+
+  Map<String, dynamic> toMap() => {'label': label, 'pricePkr': pricePkr};
+
+  factory VisaTier.fromMap(Map<String, dynamic> m) => VisaTier(
+        label: m['label'] as String? ?? '',
+        pricePkr: (m['pricePkr'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class VisaCountry {
   const VisaCountry({
     required this.slug,
@@ -66,6 +82,8 @@ class VisaCountry {
     this.notes,
     this.popular = false,
     this.imageUrl,
+    this.tiers = const [],
+    this.enabled = true,
   });
 
   final String slug;
@@ -79,6 +97,15 @@ class VisaCountry {
   final bool popular;
   final String? imageUrl;
 
+  /// Duration-based rates, admin-controlled. Empty = "quoted on inquiry".
+  final List<VisaTier> tiers;
+  final bool enabled;
+
+  /// Lowest tier price for "From PKR X" on cards; null when no tiers.
+  int? get fromPricePkr => tiers.isEmpty
+      ? null
+      : tiers.map((t) => t.pricePkr).reduce((a, b) => a < b ? a : b);
+
   Map<String, dynamic> toMap() => {
         'country': country,
         'visaType': visaType,
@@ -89,6 +116,8 @@ class VisaCountry {
         'notes': notes,
         'popular': popular,
         'imageUrl': imageUrl,
+        'tiers': [for (final t in tiers) t.toMap()],
+        'enabled': enabled,
       };
 
   factory VisaCountry.fromMap(String slug, Map<String, dynamic> map) =>
@@ -103,6 +132,11 @@ class VisaCountry {
         notes: map['notes'],
         popular: map['popular'] ?? false,
         imageUrl: map['imageUrl'],
+        tiers: [
+          for (final t in (map['tiers'] as List? ?? const []))
+            if (t is Map) VisaTier.fromMap(Map<String, dynamic>.from(t)),
+        ],
+        enabled: map['enabled'] as bool? ?? true,
       );
 }
 

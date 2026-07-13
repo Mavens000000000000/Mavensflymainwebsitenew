@@ -1,0 +1,293 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/cms_providers.dart';
+import '../../data/content/content_models.dart';
+import 'admin_providers.dart';
+
+/// Visas manager — Super Admin + Visa department. Every visa's rates
+/// (day-based tiers), requirements, cover photo, processing info and
+/// visibility is edited here. Saves override the built-in defaults per
+/// slug; deleting an override reverts that visa to the built-in values.
+class AdminVisasScreen extends ConsumerWidget {
+  const AdminVisasScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final visas = ref.watch(visaProductsProvider).value ?? const [];
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                    'Visa rates, requirements and covers — customers '
+                    'see changes instantly. "Visa is charged as per '
+                    'number of days" — manage the day tiers per visa.',
+                    style: AppType.bodySmall(
+                        color: AppColors.textTertiary)),
+              ),
+              const SizedBox(width: AppSpace.md),
+              FilledButton.icon(
+                onPressed: () => _edit(context, ref, null),
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('New Visa'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.lg),
+          for (final v in visas)
+            Card(
+              margin: const EdgeInsets.only(bottom: AppSpace.sm + 2),
+              child: ListTile(
+                leading: Icon(
+                    v.enabled
+                        ? Icons.approval_outlined
+                        : Icons.visibility_off_outlined,
+                    color: v.enabled
+                        ? AppColors.ink600
+                        : AppColors.textTertiary),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(v.country,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.h3().copyWith(fontSize: 15)),
+                    ),
+                    if (v.popular) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold100,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Text('POPULAR',
+                            style: AppType.eyebrow(
+                                    color: AppColors.gold700)
+                                .copyWith(fontSize: 8.5)),
+                      ),
+                    ],
+                  ],
+                ),
+                subtitle: Text(
+                  '${v.visaType} · '
+                  '${v.tiers.isEmpty ? 'no rates set' : v.tiers.map((t) => '${t.label}: ${formatPkr(t.pricePkr)}').join(' · ')}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(),
+                ),
+                trailing: IconButton(
+                  tooltip: 'Edit',
+                  icon: const Icon(Icons.edit_outlined, size: 19),
+                  onPressed: () => _edit(context, ref, v),
+                ),
+                onTap: () => _edit(context, ref, v),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _edit(BuildContext context, WidgetRef ref, VisaCountry? v) {
+    showDialog(
+      context: context,
+      builder: (_) => _VisaEditor(existing: v),
+    );
+  }
+}
+
+class _VisaEditor extends ConsumerStatefulWidget {
+  const _VisaEditor({this.existing});
+  final VisaCountry? existing;
+
+  @override
+  ConsumerState<_VisaEditor> createState() => _VisaEditorState();
+}
+
+class _VisaEditorState extends ConsumerState<_VisaEditor> {
+  final _formKey = GlobalKey<FormState>();
+  late final v = widget.existing;
+  late final _slug = TextEditingController(text: v?.slug);
+  late final _country = TextEditingController(text: v?.country);
+  late final _type = TextEditingController(text: v?.visaType);
+  late final _processing =
+      TextEditingController(text: v?.processingTime);
+  late final _stay = TextEditingController(text: v?.stayLength);
+  late final _cover = TextEditingController(text: v?.imageUrl);
+  late final _overview = TextEditingController(text: v?.overview);
+  late final _tiers = TextEditingController(
+      text: v?.tiers
+          .map((t) => '${t.label} | ${t.pricePkr}')
+          .join('\n'));
+  late final _requirements =
+      TextEditingController(text: v?.requirements.join('\n'));
+  late final _notes = TextEditingController(text: v?.notes);
+  late bool _popular = v?.popular ?? false;
+  late bool _enabled = v?.enabled ?? true;
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(v == null ? 'New Visa' : 'Edit ${v!.country}'),
+      content: SizedBox(
+        width: 560,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(children: [
+                  Row(children: [
+                    Switch(
+                        value: _enabled,
+                        onChanged: (x) =>
+                            setState(() => _enabled = x)),
+                    const Text('Visible'),
+                  ]),
+                  const SizedBox(width: AppSpace.lg),
+                  Row(children: [
+                    Switch(
+                        value: _popular,
+                        activeThumbColor: AppColors.gold600,
+                        onChanged: (x) =>
+                            setState(() => _popular = x)),
+                    const Text('Popular'),
+                  ]),
+                ]),
+                const SizedBox(height: AppSpace.sm),
+                _field(_country, 'Country / destination *',
+                    validator: (x) => (x == null || x.trim().isEmpty)
+                        ? 'Required'
+                        : null),
+                _field(_slug, 'URL slug * (e.g. uae — cannot change later)',
+                    enabled: v == null,
+                    validator: (x) {
+                      final t = (x ?? '').trim();
+                      if (t.isEmpty) return 'Required';
+                      if (!RegExp(r'^[a-z0-9-]+$').hasMatch(t)) {
+                        return 'Lowercase letters, numbers and dashes only';
+                      }
+                      return null;
+                    }),
+                _field(_type, 'Visa type (e.g. Visit visa 30/60 day)'),
+                _field(_processing, 'Processing time'),
+                _field(_stay, 'Length of stay'),
+                _field(_cover, 'Cover photo URL (https://…)'),
+                _field(_tiers,
+                    'Rates by days — one per line as: 30 days | 32000',
+                    lines: 3),
+                _field(_requirements,
+                    'Required documents — one per line', lines: 4),
+                _field(_overview, 'Overview (customer-facing)',
+                    lines: 3),
+                _field(_notes, 'Note banner (optional)', lines: 2),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        if (v != null)
+          TextButton(
+            onPressed: _saving
+                ? null
+                : () async {
+                    // Removes the override; built-in defaults return.
+                    await ref.read(adminRepoProvider).deleteDoc(
+                        'visas', v!.slug,
+                        logAs: 'visa ${v!.country}');
+                    if (context.mounted) Navigator.pop(context);
+                  },
+            child: const Text('Reset to defaults',
+                style: TextStyle(color: AppColors.error)),
+          ),
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Saving…' : 'Save'),
+        ),
+      ],
+    );
+  }
+
+  Widget _field(TextEditingController c, String label,
+      {int lines = 1,
+      bool enabled = true,
+      String? Function(String?)? validator}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.md),
+      child: TextFormField(
+        controller: c,
+        maxLines: lines,
+        enabled: enabled,
+        validator: validator,
+        decoration: InputDecoration(labelText: label),
+      ),
+    );
+  }
+
+  List<String> _lines(TextEditingController c) => c.text
+      .split('\n')
+      .map((l) => l.trim())
+      .where((l) => l.isNotEmpty)
+      .toList(growable: false);
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final slug = (v?.slug ?? _slug.text.trim());
+    final visa = VisaCountry(
+      slug: slug,
+      country: _country.text.trim(),
+      visaType: _type.text.trim(),
+      processingTime: _processing.text.trim(),
+      stayLength: _stay.text.trim(),
+      overview: _overview.text.trim(),
+      requirements: _lines(_requirements),
+      notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+      popular: _popular,
+      enabled: _enabled,
+      imageUrl:
+          _cover.text.trim().isEmpty ? null : _cover.text.trim(),
+      tiers: [
+        // One per line: "30 days | 32000".
+        for (final line in _lines(_tiers))
+          if (line.contains('|'))
+            VisaTier(
+              label: line.split('|').first.trim(),
+              pricePkr: int.tryParse(line
+                      .substring(line.indexOf('|') + 1)
+                      .replaceAll(RegExp(r'[^0-9]'), '')) ??
+                  0,
+            ),
+      ],
+    );
+    try {
+      await ref.read(adminRepoProvider).saveDoc(
+          'visas', slug, visa.toMap(),
+          logAs: 'visa ${visa.country}');
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Save failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+}

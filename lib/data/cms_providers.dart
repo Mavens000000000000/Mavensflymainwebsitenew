@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'content/content_models.dart';
+import 'content/visa_countries_data.dart';
 import 'firebase/firebase_bootstrap.dart';
 import 'models/cms_models.dart';
 
@@ -81,6 +83,35 @@ final airlinesProvider = StreamProvider<List<Airline>>(
 final docRequirementsProvider = StreamProvider<List<DocRequirement>>(
     (ref) => _col('docRequirements', DocRequirement.fromMap,
         sort: _byOrder));
+
+/// Visa products — rates/tiers/requirements/covers, admin + Visa
+/// department controlled. Firestore docs (keyed by slug) OVERRIDE the
+/// built-in country list one by one, so editing a single visa in the
+/// admin never hides the others; brand-new slugs are added alongside.
+final visaProductsProvider = StreamProvider<List<VisaCountry>>((ref) {
+  List<VisaCountry> merge(List<VisaCountry> overrides) {
+    final bySlug = {for (final v in visaCountries) v.slug: v};
+    for (final o in overrides) {
+      bySlug[o.slug] = o;
+    }
+    final items = bySlug.values.toList()
+      ..sort((a, b) {
+        if (a.popular != b.popular) return a.popular ? -1 : 1;
+        return a.country.compareTo(b.country);
+      });
+    return List<VisaCountry>.unmodifiable(items);
+  }
+
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(merge(const []));
+  }
+  return FirebaseFirestore.instance
+      .collection('visas')
+      .snapshots()
+      .map((s) => merge([
+            for (final d in s.docs) VisaCountry.fromMap(d.id, d.data()),
+          ]));
+});
 
 /// settings/pricing — taxPct, discountPct for the booking calculator.
 final pricingSettingsProvider =

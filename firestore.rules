@@ -35,6 +35,7 @@ service cloud.firestore {
     match /posts/{id} { allow read: if true; allow write: if isStaff(); }
     match /botRules/{id} { allow read: if true; allow write: if isStaff(); }
     match /airlines/{id} { allow read: if true; allow write: if isStaff(); }
+    match /visas/{id} { allow read: if true; allow write: if isStaff(); }
     match /docRequirements/{id} {
       allow read: if true;
       allow write: if isStaff();

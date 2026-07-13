@@ -19,6 +19,7 @@ import 'admin_providers.dart';
 import 'admin_services_cms.dart';
 import 'admin_settings.dart';
 import 'admin_staff.dart';
+import 'admin_visas.dart';
 
 class _Section {
   const _Section(this.icon, this.label, this.builder, this.allowed,
@@ -46,6 +47,8 @@ bool _serviceDepts(Department d) =>
     d == Department.transport;
 bool _accountsOnly(Department d) =>
     d == Department.superAdmin || d == Department.accounts;
+bool _visaDept(Department d) =>
+    d == Department.superAdmin || d == Department.visas;
 
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
@@ -62,6 +65,9 @@ final _sections = <_Section>[
       group: 'OPERATIONS'),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
       () => const AdminServicesCms(), _serviceDepts,
+      group: 'OPERATIONS'),
+  _Section(Icons.approval_outlined, 'Visas',
+      () => const AdminVisasScreen(), _visaDept,
       group: 'OPERATIONS'),
   // ── Accounting: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',

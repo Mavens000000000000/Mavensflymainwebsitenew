@@ -1,7 +1,12 @@
 import 'content_models.dart';
 
 /// Visa assistance content per country. Fees and timelines are indicative
-/// placeholders — the owner sets current figures via the admin panel.
+/// placeholders — the owner sets current figures via the admin panel
+/// (Visas section), where every rate tier, requirement and cover photo
+/// is editable per visa.
+const _u = 'https://images.unsplash.com';
+const _q = '?auto=format&fit=crop&w=1200&q=70';
+
 const visaCountries = <VisaCountry>[
   VisaCountry(
     slug: 'saudi-arabia-umrah',
@@ -9,6 +14,12 @@ const visaCountries = <VisaCountry>[
     visaType: 'Umrah e-visa',
     processingTime: 'Typically 3–7 working days',
     stayLength: 'Up to 90 days',
+    imageUrl: '$_u/photo-1591604129939-f1efa4d9f7fa$_q',
+    tiers: [
+      VisaTier(label: '14 days', pricePkr: 32000),
+      VisaTier(label: '30 days', pricePkr: 38000),
+      VisaTier(label: '90 days', pricePkr: 55000),
+    ],
     overview:
         'The Umrah visa is processed electronically through licensed '
         'operators. As a registered travel company we file your Nusuk '
@@ -21,7 +32,8 @@ const visaCountries = <VisaCountry>[
       'Polio vaccination certificate (as applicable)',
       'For women under 45: mahram details per current policy',
     ],
-    notes: 'Umrah visas are included in all our Umrah packages.',
+    notes: 'Umrah visas are included in all our Umrah packages. '
+        'Visa is charged as per the number of days of your stay.',
     popular: true,
   ),
   VisaCountry(
@@ -30,6 +42,11 @@ const visaCountries = <VisaCountry>[
     visaType: 'e-Visa / sticker visa',
     processingTime: 'e-Visa 2–4 days; sticker visa 10–15 working days',
     stayLength: 'Up to 30 days (single entry)',
+    imageUrl: '$_u/photo-1541432901042-2d8bd64b4a9b$_q',
+    tiers: [
+      VisaTier(label: 'e-Visa · 30 days', pricePkr: 24000),
+      VisaTier(label: 'Sticker visa · 90 days', pricePkr: 45000),
+    ],
     overview:
         'Pakistani passport holders with a valid US/UK/Schengen visa or '
         'residence can obtain the Turkey e-visa quickly; otherwise a '
@@ -50,6 +67,11 @@ const visaCountries = <VisaCountry>[
     visaType: 'ASAN e-Visa',
     processingTime: '3 working days (standard) / 3 hours (urgent)',
     stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1596306499317-8490232098fa$_q',
+    tiers: [
+      VisaTier(label: 'Standard · 30 days', pricePkr: 18000),
+      VisaTier(label: 'Urgent (3 hours) · 30 days', pricePkr: 26000),
+    ],
     overview:
         'Azerbaijan\'s ASAN e-visa is one of the easiest for Pakistani '
         'travelers — fully online, fast, and reliable. It is the reason '
@@ -69,6 +91,11 @@ const visaCountries = <VisaCountry>[
     visaType: 'Visit visa (30/60 day)',
     processingTime: '3–5 working days',
     stayLength: '30 or 60 days',
+    imageUrl: '$_u/photo-1512453979798-5ea266f8880c$_q',
+    tiers: [
+      VisaTier(label: '30 days', pricePkr: 32000),
+      VisaTier(label: '60 days', pricePkr: 52000),
+    ],
     overview:
         'UAE visit visas for Dubai and Abu Dhabi are processed online '
         'through sponsors. We handle the application end-to-end, including '
@@ -79,6 +106,7 @@ const visaCountries = <VisaCountry>[
       'CNIC copy',
       'Confirmed return ticket (we can arrange)',
     ],
+    notes: 'Visa is charged as per the number of days of your stay.',
     popular: true,
   ),
   VisaCountry(
@@ -87,6 +115,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'e-Visa',
     processingTime: '3–5 working days',
     stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1508062878650-88b52897f298$_q',
+    tiers: [
+      VisaTier(label: '30 days (single entry)', pricePkr: 20000),
+    ],
     overview:
         'Malaysia\'s e-visa for Pakistani nationals is applied online with '
         'straightforward requirements — a favorite first long-haul trip '
@@ -105,6 +137,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'Tourist visa / e-visa',
     processingTime: '5–10 working days',
     stayLength: 'Up to 60 days',
+    imageUrl: '$_u/photo-1528181304800-259b08848526$_q',
+    tiers: [
+      VisaTier(label: '60 days (tourist)', pricePkr: 25000),
+    ],
     overview:
         'Thailand\'s tourist visa is filed through the e-visa portal with '
         'biometric submission where required. We prepare the financial and '
@@ -123,6 +159,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'Visit visa (via authorized agent)',
     processingTime: '5–7 working days',
     stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1525625293386-3f8f99389edd$_q',
+    tiers: [
+      VisaTier(label: '30 days', pricePkr: 28000),
+    ],
     overview:
         'Singapore visas for Pakistani passports must be lodged through '
         'authorized agents — exactly what we do. Clean, complete files see '
@@ -141,6 +181,11 @@ const visaCountries = <VisaCountry>[
     visaType: 'e-Visa on Arrival / B211 visit visa',
     processingTime: 'e-VoA instant–2 days; B211 5–7 days',
     stayLength: '30 days (extendable)',
+    imageUrl: '$_u/photo-1537996194471-e657df975ab4$_q',
+    tiers: [
+      VisaTier(label: 'e-VoA · 30 days', pricePkr: 18000),
+      VisaTier(label: 'B211 · 60 days', pricePkr: 35000),
+    ],
     overview:
         'Bali and Jakarta are increasingly popular — Indonesia offers '
         'e-visa-on-arrival for eligible travelers and a sponsored visit '
@@ -152,6 +197,7 @@ const visaCountries = <VisaCountry>[
       'Proof of funds',
       'Sponsor letter (B211 route)',
     ],
+    notes: 'Visa is charged as per the number of days of your stay.',
   ),
   VisaCountry(
     slug: 'qatar',
@@ -159,6 +205,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'Hayya / tourist visa',
     processingTime: '3–7 working days',
     stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1563299796-17596ed6b017$_q',
+    tiers: [
+      VisaTier(label: '30 days', pricePkr: 26000),
+    ],
     overview:
         'Qatar\'s Hayya platform handles tourist entry. With confirmed '
         'hotels and return flights, approval is straightforward — ideal '
@@ -176,6 +226,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'Tourist visa',
     processingTime: '10–15 working days',
     stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1568322445389-f64ac2515020$_q',
+    tiers: [
+      VisaTier(label: '30 days', pricePkr: 25000),
+    ],
     overview:
         'Egypt tourist visas for Pakistani nationals are filed through the '
         'embassy with supporting documents. We assemble the file and track '
@@ -195,6 +249,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'Short-stay Schengen visa (Type C)',
     processingTime: '15–45 calendar days',
     stayLength: 'Up to 90 days in 180',
+    imageUrl: '$_u/photo-1502602898657-3e91760cbb34$_q',
+    tiers: [
+      VisaTier(label: 'Type C · up to 90 days', pricePkr: 42000),
+    ],
     overview:
         'One visa, 29 European countries. Schengen files are '
         'documentation-heavy and appointment slots are scarce — our team '
@@ -218,6 +276,11 @@ const visaCountries = <VisaCountry>[
     visaType: 'Standard Visitor visa',
     processingTime: '3–6 weeks (priority options exist)',
     stayLength: 'Up to 6 months',
+    imageUrl: '$_u/photo-1513635269975-59663e0ac1ad$_q',
+    tiers: [
+      VisaTier(label: '6 months', pricePkr: 55000),
+      VisaTier(label: '2 years (multiple entry)', pricePkr: 195000),
+    ],
     overview:
         'UK visit visas are decided on the strength of your ties and the '
         'clarity of your file. We structure your finances, sponsorship and '
@@ -239,6 +302,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'B1/B2 visitor visa',
     processingTime: 'Interview wait varies; plan months ahead',
     stayLength: 'Typically 6 months per entry',
+    imageUrl: '$_u/photo-1496442226666-8d4d0e62e6e9$_q',
+    tiers: [
+      VisaTier(label: 'B1/B2 (fee + our service)', pricePkr: 65000),
+    ],
     overview:
         'The US B1/B2 process centers on the DS-160 and the consular '
         'interview. We complete your DS-160 accurately, schedule your '
@@ -259,6 +326,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'Visitor visa (TRV)',
     processingTime: 'Several weeks–months; biometrics required',
     stayLength: 'Up to 6 months',
+    imageUrl: '$_u/photo-1517935706615-2717063c2225$_q',
+    tiers: [
+      VisaTier(label: 'TRV (fee + our service)', pricePkr: 72000),
+    ],
     overview:
         'Canada\'s visitor visa is filed online through IRCC with '
         'biometrics at the VAC. Purpose of travel, funds and home ties '
@@ -279,6 +350,10 @@ const visaCountries = <VisaCountry>[
     visaType: 'L (tourist) visa',
     processingTime: '5–10 working days',
     stayLength: '30 days (single/double entry)',
+    imageUrl: '$_u/photo-1508804185872-d7badad00f7d$_q',
+    tiers: [
+      VisaTier(label: '30 days (single entry)', pricePkr: 38000),
+    ],
     overview:
         'China\'s L visa is submitted through the visa center with '
         'itinerary and invitation documents. Business travelers and '
