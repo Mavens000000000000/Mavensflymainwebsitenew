@@ -11,6 +11,7 @@ import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
 import '../../data/content/services_data.dart';
+import '../flights/flight_inquiry_section.dart';
 
 /// ── Hotels ───────────────────────────────────────────────────────────────
 class HotelsScreen extends StatelessWidget {
@@ -165,6 +166,9 @@ class FlightsScreen extends StatelessWidget {
               'and flexible dates through IATA partners',
           imageUrl: BrandImages.bannerWing,
         ),
+        const SizedBox(height: 48),
+        const ContentContainer(
+            child: Reveal(child: FlightInquirySection())),
         const SizedBox(height: 48),
         ContentContainer(
           child: Column(

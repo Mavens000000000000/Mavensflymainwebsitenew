@@ -236,7 +236,8 @@ class Airline {
       required this.name,
       this.order = 0,
       this.enabled = true,
-      this.logoData});
+      this.logoData,
+      this.logoAsset});
 
   final String id;
   final String name;
@@ -245,6 +246,10 @@ class Airline {
 
   /// Airline logo uploaded by the admin (base64 data URI, ≤600 KB).
   final String? logoData;
+
+  /// Bundled logo asset for the built-in airline list (real airline
+  /// marks shipped with the app; admin uploads take priority).
+  final String? logoAsset;
 
   Map<String, dynamic> toMap() => {
         'name': name,

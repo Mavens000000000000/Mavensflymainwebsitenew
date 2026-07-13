@@ -8,6 +8,7 @@ import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
+import 'umrah_customizer_section.dart';
 
 class UmrahPackagesScreen extends ConsumerWidget {
   const UmrahPackagesScreen({super.key});
@@ -32,6 +33,10 @@ class UmrahPackagesScreen extends ConsumerWidget {
                 FilterablePackageGrid(packages: SampleData.umrahPackages),
           ),
         ),
+        const SizedBox(height: 56),
+        // Didn't find an exact fit? The 5-step customizer files a
+        // lead with the Umrah department for a tailored plan.
+        const UmrahCustomizerBand(),
         const SizedBox(height: 56),
       ],
     );

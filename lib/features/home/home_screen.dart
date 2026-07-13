@@ -23,6 +23,8 @@ import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
+import '../flights/flight_inquiry_section.dart';
+import '../umrah/umrah_customizer_section.dart';
 import 'hero_search.dart';
 import 'home_sections.dart';
 
@@ -70,7 +72,16 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
         SizedBox(height: gap),
+        // The signature lead-gen module from the owner's original
+        // site: 5-step Umrah plan customizer on a Nabawi photo band.
+        const Reveal(child: UmrahCustomizerBand()),
+        SizedBox(height: gap),
         const Reveal(child: RatesSection()),
+        SizedBox(height: gap),
+        // Flight inquiry right after indicative fares: see a fare →
+        // request the exact quote.
+        const ContentContainer(
+            child: Reveal(child: FlightInquirySection())),
         SizedBox(height: gap),
         const Reveal(child: _ServicesSection()),
         SizedBox(height: gap),

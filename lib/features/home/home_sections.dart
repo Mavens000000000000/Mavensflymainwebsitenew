@@ -628,16 +628,19 @@ class ProcessTimeline extends ConsumerWidget {
 class PartnersStrip extends ConsumerWidget {
   const PartnersStrip({super.key});
 
+  // Real airline marks bundled as assets (assets/airlines/, 64px PNGs)
+  // so the trust strip never shows placeholder monograms; admin-managed
+  // airlines with uploaded logos take priority when present.
   static const _builtin = [
-    'SAUDIA',
-    'PIA',
-    'EMIRATES',
-    'QATAR AIRWAYS',
-    'TURKISH AIRLINES',
-    'FLYNAS',
-    'FLYDUBAI',
-    'SERENE AIR',
-    'AZAL',
+    ('SAUDIA', 'assets/airlines/sv.png'),
+    ('PIA', 'assets/airlines/pk.png'),
+    ('EMIRATES', 'assets/airlines/ek.png'),
+    ('QATAR AIRWAYS', 'assets/airlines/qr.png'),
+    ('TURKISH AIRLINES', 'assets/airlines/tk.png'),
+    ('FLYNAS', 'assets/airlines/xy.png'),
+    ('FLYDUBAI', 'assets/airlines/fz.png'),
+    ('SERENE AIR', 'assets/airlines/er.png'),
+    ('AZAL', 'assets/airlines/j2.png'),
   ];
 
   @override
@@ -648,7 +651,10 @@ class PartnersStrip extends ConsumerWidget {
         .toList(growable: false);
     final airlines = cms.isNotEmpty
         ? cms
-        : [for (final n in _builtin) Airline(name: n)];
+        : [
+            for (final (n, asset) in _builtin)
+              Airline(name: n, logoAsset: asset)
+          ];
     return ContentContainer(
       child: Column(
         children: [
@@ -779,6 +785,13 @@ class _AirlineCard extends StatelessWidget {
                     fit: BoxFit.contain,
                     gaplessPlayback: true),
               )
+            else if (airline.logoAsset != null)
+              // Real airline mark bundled with the app.
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(airline.logoAsset!,
+                    width: 36, height: 36, fit: BoxFit.contain),
+              )
             else
               // Premium monogram roundel until a logo is uploaded.
               Container(
@@ -878,13 +891,21 @@ class FaqPreview extends ConsumerWidget {
 class HeroServiceChips extends StatelessWidget {
   const HeroServiceChips({super.key});
 
+  // One button for EVERY section of the site (owner directive) — the
+  // hero is the master switchboard.
   static const _chips = [
     ('Umrah', '/umrah-packages', Icons.mosque_outlined),
+    ('Umrah Visa', '/umrah-visa-assistance', Icons.how_to_reg_outlined),
+    ('Tours', '/tours', Icons.travel_explore_outlined),
     ('Visas', '/visas', Icons.approval_outlined),
     ('Hotels', '/hotels', Icons.hotel_outlined),
-    ('Tickets', '/flights', Icons.flight_takeoff),
+    ('Air Tickets', '/flights', Icons.flight_takeoff),
     ('Transport', '/transport', Icons.airport_shuttle_outlined),
-    ('Tours', '/tours', Icons.travel_explore_outlined),
+    ('Destinations', '/destinations', Icons.public),
+    ('Guides', '/guides', Icons.menu_book_outlined),
+    ('Rates & Services', '/services', Icons.grid_view_rounded),
+    ('Reviews', '/reviews', Icons.star_border_rounded),
+    ('Travel Assistant', '/travel-assistant', Icons.support_agent),
   ];
 
   @override

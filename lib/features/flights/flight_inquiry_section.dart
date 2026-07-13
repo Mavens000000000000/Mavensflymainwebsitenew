@@ -1,0 +1,868 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/widgets/external_links.dart';
+import '../../data/content/flight_data.dart';
+import '../../data/models/inquiry.dart';
+import '../../data/repositories.dart';
+
+enum _TripType { oneWay, roundTrip, multiCity }
+
+class _Segment {
+  final from = TextEditingController();
+  final to = TextEditingController();
+  final fromFocus = FocusNode();
+  final toFocus = FocusNode();
+  DateTime? date;
+
+  void dispose() {
+    from.dispose();
+    to.dispose();
+    fromFocus.dispose();
+    toFocus.dispose();
+  }
+}
+
+/// "Find Your Perfect Flights" — flight inquiry form (NOT a live
+/// booking engine). Collects every segment the traveler needs and
+/// files a Ticketing-department CRM lead; the team quotes back on
+/// WhatsApp or email.
+class FlightInquirySection extends ConsumerStatefulWidget {
+  const FlightInquirySection({super.key});
+
+  @override
+  ConsumerState<FlightInquirySection> createState() =>
+      _FlightInquirySectionState();
+}
+
+class _FlightInquirySectionState
+    extends ConsumerState<FlightInquirySection> {
+  final _formKey = GlobalKey<FormState>();
+  _TripType _trip = _TripType.oneWay;
+  final List<_Segment> _segments = [_Segment()];
+  DateTime? _returnDate;
+  String? _airline;
+  final _otherAirline = TextEditingController();
+  int _adults = 1, _children = 0, _infants = 0;
+  String _travelClass = 'Economy';
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _email = TextEditingController();
+  bool _submitting = false;
+  bool _submitted = false;
+
+  @override
+  void dispose() {
+    for (final s in _segments) {
+      s.dispose();
+    }
+    _otherAirline.dispose();
+    _name.dispose();
+    _phone.dispose();
+    _email.dispose();
+    super.dispose();
+  }
+
+  void _setTrip(_TripType t) {
+    setState(() {
+      _trip = t;
+      if (t == _TripType.multiCity && _segments.length < 2) {
+        _segments.add(_Segment());
+      }
+      if (t != _TripType.multiCity && _segments.length > 1) {
+        for (final s in _segments.sublist(1)) {
+          s.dispose();
+        }
+        _segments.removeRange(1, _segments.length);
+      }
+    });
+  }
+
+  String _fmt(DateTime? d) => d == null
+      ? ''
+      : '${d.day.toString().padLeft(2, '0')}-'
+          '${d.month.toString().padLeft(2, '0')}-${d.year}';
+
+  String _composeMessage() {
+    final b = StringBuffer('FLIGHT INQUIRY — ');
+    b.writeln(switch (_trip) {
+      _TripType.oneWay => 'One Way',
+      _TripType.roundTrip => 'Round Trip',
+      _TripType.multiCity => 'Multi-City',
+    });
+    for (final (i, s) in _segments.indexed) {
+      b.writeln('${i + 1}) ${s.from.text.trim()} → ${s.to.text.trim()}'
+          ' — ${_fmt(s.date)}');
+    }
+    if (_trip == _TripType.roundTrip) {
+      b.writeln('Return: ${_fmt(_returnDate)}');
+    }
+    b.writeln('Travelers: $_adults adult${_adults == 1 ? '' : 's'}, '
+        '$_children child${_children == 1 ? '' : 'ren'}, '
+        '$_infants infant${_infants == 1 ? '' : 's'} — $_travelClass');
+    final other = _otherAirline.text.trim();
+    b.writeln('Preferred airline: '
+        '${_airline ?? (other.isEmpty ? 'Any' : other)}'
+        '${_airline != null && other.isNotEmpty ? ' / $other' : ''}');
+    return b.toString();
+  }
+
+  bool get _segmentsComplete =>
+      _segments.every((s) =>
+          s.from.text.trim().isNotEmpty &&
+          s.to.text.trim().isNotEmpty &&
+          s.date != null) &&
+      (_trip != _TripType.roundTrip || _returnDate != null);
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (!_segmentsComplete) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Please complete every segment: from, to and travel date.')));
+      return;
+    }
+    setState(() => _submitting = true);
+    final inquiry = Inquiry(
+      name: _name.text.trim(),
+      phone: _phone.text.trim(),
+      email: _email.text.trim(),
+      city: _segments.first.from.text.trim(),
+      service: 'Air Ticketing',
+      dept: 'ticketing',
+      message: _composeMessage(),
+    );
+    try {
+      await ref.read(customerActionsProvider).submitInquiry(inquiry);
+      if (mounted) setState(() => _submitted = true);
+    } on BackendOfflineException {
+      await openWhatsApp(
+          message: '${_composeMessage()}\nName: ${_name.text.trim()} '
+              '/ ${_phone.text.trim()} / ${_email.text.trim()}');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content:
+                Text('Could not submit — please try WhatsApp. ($e)')));
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.lg + 4),
+        border: Border.all(color: AppColors.ink100),
+        boxShadow: AppShadows.rest,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Navy header band.
+          Container(
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg + 4, vertical: AppSpace.lg),
+            decoration:
+                const BoxDecoration(gradient: AppColors.inkGradient),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Find Your Perfect Flights',
+                    style: AppType.h2(color: Colors.white)
+                        .copyWith(fontSize: 24)),
+                const SizedBox(height: 4),
+                Text(
+                    'Share your travel details and we\'ll get back to '
+                    'you within 3–4 hours.',
+                    style: AppType.bodySmall(
+                        color: AppColors.textOnDarkMuted)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpace.lg + 4),
+            child: _submitted ? _confirmation() : _form(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- success state -------------------------------------------------------
+
+  Widget _confirmation() {
+    return Column(
+      children: [
+        const Icon(Icons.mark_email_read_outlined,
+            size: 46, color: AppColors.ink500),
+        const SizedBox(height: AppSpace.md),
+        Text('Inquiry received!',
+            style: AppType.h2().copyWith(fontSize: 20)),
+        const SizedBox(height: 6),
+        Text(
+          'Our ticketing team is preparing your quote — you\'ll hear '
+          'from us on WhatsApp or email, usually within 3–4 hours '
+          'during working hours.',
+          textAlign: TextAlign.center,
+          style: AppType.bodySmall(color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: AppSpace.md),
+        OutlinedButton.icon(
+          onPressed: () => setState(() {
+            _submitted = false;
+          }),
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('Submit another inquiry'),
+        ),
+      ],
+    );
+  }
+
+  // ---- form ----------------------------------------------------------------
+
+  Widget _form() {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Honest-expectations notice (owner directive: say clearly
+          // this is not live ticketing).
+          Container(
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              color: AppColors.gold100.withValues(alpha: .55),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: AppColors.gold200),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.info_outline,
+                    size: 18, color: AppColors.ink500),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'This is not live air-ticketing. Submit every '
+                    'flight segment you need — our ticketing team '
+                    'replies with a quote on WhatsApp or email. '
+                    'Please make sure your contact details are correct.',
+                    style: AppType.bodySmall(
+                        color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          // Trip type tabs.
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.ink50,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+            ),
+            child: Row(
+              children: [
+                for (final (t, label) in const [
+                  (_TripType.oneWay, 'One Way'),
+                  (_TripType.roundTrip, 'Round Trip'),
+                  (_TripType.multiCity, 'Multi-City'),
+                ])
+                  Expanded(
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        onTap: () => _setTrip(t),
+                        child: AnimatedContainer(
+                          duration: AppMotion.fast,
+                          padding:
+                              const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            color: _trip == t
+                                ? Colors.white
+                                : Colors.transparent,
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
+                            boxShadow:
+                                _trip == t ? AppShadows.rest : null,
+                          ),
+                          child: Text(label,
+                              textAlign: TextAlign.center,
+                              style: AppType.button().copyWith(
+                                  fontSize: 13.5,
+                                  color: _trip == t
+                                      ? AppColors.ink800
+                                      : AppColors.textTertiary)),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          // Preferred airline + other.
+          Flex(
+            direction: wide ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: wide ? 1 : 0,
+                child: _labeled(
+                  Icons.airlines_outlined,
+                  'PREFERRED AIRLINE',
+                  DropdownButtonFormField<String>(
+                    initialValue: _airline,
+                    isExpanded: true,
+                    hint: const Text('Any airline'),
+                    items: [
+                      const DropdownMenuItem<String>(
+                          value: null, child: Text('Any airline')),
+                      for (final a in FlightData.airlines)
+                        DropdownMenuItem(value: a, child: Text(a)),
+                    ],
+                    onChanged: (v) => setState(() => _airline = v),
+                    decoration: _dec(null),
+                  ),
+                ),
+              ),
+              SizedBox(
+                  width: wide ? AppSpace.md : 0,
+                  height: wide ? 0 : AppSpace.md),
+              Expanded(
+                flex: wide ? 1 : 0,
+                child: _labeled(
+                  Icons.edit_outlined,
+                  'OTHER AIRLINE',
+                  TextFormField(
+                    controller: _otherAirline,
+                    decoration: _dec('e.g., Qatar Airways'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          // Segments.
+          for (final (i, s) in _segments.indexed) ...[
+            _SegmentCard(
+              segment: s,
+              index: i,
+              showIndex: _trip == _TripType.multiCity,
+              onRemove: _trip == _TripType.multiCity &&
+                      _segments.length > 2
+                  ? () => setState(() {
+                        _segments.removeAt(i).dispose();
+                      })
+                  : null,
+              onPickDate: () async {
+                final now = DateTime.now();
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: s.date ?? now.add(const Duration(days: 7)),
+                  firstDate: now,
+                  lastDate: now.add(const Duration(days: 540)),
+                );
+                if (picked != null) setState(() => s.date = picked);
+              },
+              dateLabel:
+                  s.date == null ? 'Travel date' : _fmt(s.date),
+            ),
+            const SizedBox(height: AppSpace.sm + 4),
+          ],
+          if (_trip == _TripType.roundTrip)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm + 4),
+              child: _labeled(
+                Icons.event_repeat,
+                'RETURN DATE',
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _returnDate ??
+                          now.add(const Duration(days: 14)),
+                      firstDate: now,
+                      lastDate: now.add(const Duration(days: 540)),
+                    );
+                    if (picked != null) {
+                      setState(() => _returnDate = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_month_outlined,
+                      size: 17),
+                  label: Text(_returnDate == null
+                      ? 'Select return date'
+                      : _fmt(_returnDate)),
+                ),
+              ),
+            ),
+          if (_trip == _TripType.multiCity)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _segments.length >= 6
+                    ? null
+                    : () => setState(() => _segments.add(_Segment())),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add another flight segment'),
+              ),
+            ),
+          const SizedBox(height: AppSpace.md),
+          // Passengers + class.
+          LayoutBuilder(builder: (context, c) {
+            final compact = c.maxWidth < 760;
+            final children = [
+              _Stepper(
+                  label: 'Adults',
+                  icon: Icons.person_outline,
+                  value: _adults,
+                  min: 1,
+                  onChanged: (v) => setState(() => _adults = v)),
+              _Stepper(
+                  label: 'Children',
+                  icon: Icons.child_care_outlined,
+                  value: _children,
+                  onChanged: (v) => setState(() => _children = v)),
+              _Stepper(
+                  label: 'Infants',
+                  icon: Icons.baby_changing_station_outlined,
+                  value: _infants,
+                  onChanged: (v) => setState(() => _infants = v)),
+              _labeled(
+                Icons.airline_seat_recline_extra_outlined,
+                'TRAVEL CLASS',
+                DropdownButtonFormField<String>(
+                  initialValue: _travelClass,
+                  isExpanded: true,
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'Economy', child: Text('Economy')),
+                    DropdownMenuItem(
+                        value: 'Premium Economy',
+                        child: Text('Premium Economy')),
+                    DropdownMenuItem(
+                        value: 'Business', child: Text('Business')),
+                    DropdownMenuItem(
+                        value: 'First', child: Text('First')),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _travelClass = v ?? 'Economy'),
+                  decoration: _dec(null),
+                ),
+              ),
+            ];
+            if (compact) {
+              return Column(children: [
+                for (final w in children)
+                  Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.sm + 4),
+                      child: w),
+              ]);
+            }
+            return Row(children: [
+              for (final w in children) ...[
+                Expanded(child: w),
+                if (w != children.last)
+                  const SizedBox(width: AppSpace.md),
+              ],
+            ]);
+          }),
+          const SizedBox(height: AppSpace.md),
+          // Contact details.
+          LayoutBuilder(builder: (context, c) {
+            final compact = c.maxWidth < 760;
+            final fields = [
+              _labeled(
+                Icons.badge_outlined,
+                'FULL NAME *',
+                TextFormField(
+                  controller: _name,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Required'
+                      : null,
+                  decoration: _dec('Your full name (required)'),
+                ),
+              ),
+              _labeled(
+                Icons.chat_outlined,
+                'WHATSAPP NUMBER *',
+                TextFormField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  validator: (v) {
+                    final digits =
+                        (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+                    return digits.length < 10
+                        ? 'Valid WhatsApp number required'
+                        : null;
+                  },
+                  decoration: _dec('+92 3XX XXXXXXX (required)'),
+                ),
+              ),
+              _labeled(
+                Icons.mail_outline,
+                'EMAIL ADDRESS *',
+                TextFormField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) =>
+                      (v == null || !v.contains('@') || !v.contains('.'))
+                          ? 'Valid email required'
+                          : null,
+                  decoration: _dec('youremail@gmail.com (required)'),
+                ),
+              ),
+            ];
+            if (compact) {
+              return Column(children: [
+                for (final w in fields)
+                  Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.sm + 4),
+                      child: w),
+              ]);
+            }
+            return Row(children: [
+              for (final w in fields) ...[
+                Expanded(child: w),
+                if (w != fields.last) const SizedBox(width: AppSpace.md),
+              ],
+            ]);
+          }),
+          const SizedBox(height: AppSpace.lg),
+          FilledButton.icon(
+            onPressed: _submitting ? null : _submit,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.ink800,
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.pill)),
+            ),
+            icon: const Icon(Icons.send, size: 17),
+            label: Text(_submitting ? 'Submitting…' : 'Submit Inquiry',
+                style: AppType.button().copyWith(fontSize: 15)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static InputDecoration _dec(String? hint) => InputDecoration(
+        hintText: hint,
+        isDense: true,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderSide: const BorderSide(color: AppColors.ink100)),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderSide: const BorderSide(color: AppColors.ink100)),
+      );
+
+  static Widget _labeled(IconData icon, String label, Widget child) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Icon(icon, size: 13, color: AppColors.ink500),
+          const SizedBox(width: 5),
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                  color: AppColors.ink800)),
+        ]),
+        const SizedBox(height: 7),
+        child,
+      ],
+    );
+  }
+}
+
+/// One flight segment: from + to (worldwide autocomplete) + date.
+class _SegmentCard extends StatelessWidget {
+  const _SegmentCard({
+    required this.segment,
+    required this.index,
+    required this.showIndex,
+    required this.onPickDate,
+    required this.dateLabel,
+    this.onRemove,
+  });
+
+  final _Segment segment;
+  final int index;
+  final bool showIndex;
+  final VoidCallback onPickDate;
+  final String dateLabel;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final fields = Flex(
+      direction: wide ? Axis.horizontal : Axis.vertical,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: wide ? 3 : 0,
+          child: _FlightInquirySectionState._labeled(
+              Icons.flight_takeoff,
+              'FROM',
+              _PlaceField(
+                  controller: segment.from,
+                  focusNode: segment.fromFocus,
+                  hint: 'City or country')),
+        ),
+        SizedBox(
+            width: wide ? AppSpace.md : 0,
+            height: wide ? 0 : AppSpace.sm + 4),
+        Expanded(
+          flex: wide ? 3 : 0,
+          child: _FlightInquirySectionState._labeled(
+              Icons.flight_land,
+              'TO',
+              _PlaceField(
+                  controller: segment.to,
+                  focusNode: segment.toFocus,
+                  hint: 'Destination')),
+        ),
+        SizedBox(
+            width: wide ? AppSpace.md : 0,
+            height: wide ? 0 : AppSpace.sm + 4),
+        Expanded(
+          flex: wide ? 2 : 0,
+          child: _FlightInquirySectionState._labeled(
+            Icons.calendar_month_outlined,
+            'TRAVEL DATE',
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: onPickDate,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 15),
+                  alignment: Alignment.centerLeft,
+                  side: const BorderSide(color: AppColors.ink100),
+                  shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.md)),
+                ),
+                child: Text(dateLabel,
+                    style: AppType.bodySmall(
+                        color: dateLabel == 'Travel date'
+                            ? AppColors.textTertiary
+                            : AppColors.textPrimary)),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: AppColors.ink50.withValues(alpha: .6),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.ink100),
+      ),
+      child: showIndex
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text('SEGMENT ${index + 1}',
+                        style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.4,
+                            color: AppColors.ink500)),
+                    const Spacer(),
+                    if (onRemove != null)
+                      IconButton(
+                        tooltip: 'Remove segment',
+                        onPressed: onRemove,
+                        icon: const Icon(Icons.close,
+                            size: 16, color: AppColors.textTertiary),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                fields,
+              ],
+            )
+          : fields,
+    );
+  }
+}
+
+/// Autocomplete over every country and major city on Earth; free text
+/// is also accepted for anything not in the list.
+class _PlaceField extends StatelessWidget {
+  const _PlaceField(
+      {required this.controller,
+      required this.focusNode,
+      required this.hint});
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return RawAutocomplete<String>(
+      textEditingController: controller,
+      focusNode: focusNode,
+      optionsBuilder: (value) {
+        final q = value.text.trim().toLowerCase();
+        if (q.length < 2) return const Iterable<String>.empty();
+        return FlightData.places
+            .where((p) => p.toLowerCase().contains(q))
+            .take(8);
+      },
+      onSelected: (_) {},
+      fieldViewBuilder:
+          (context, textController, focus, onFieldSubmitted) {
+        return TextFormField(
+          controller: textController,
+          focusNode: focus,
+          onFieldSubmitted: (_) => onFieldSubmitted(),
+          decoration: _FlightInquirySectionState._dec(hint),
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) {
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 6,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints:
+                  const BoxConstraints(maxHeight: 260, maxWidth: 340),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, i) {
+                  final option = options.elementAt(i);
+                  return InkWell(
+                    onTap: () => onSelected(option),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 11),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.place_outlined,
+                              size: 15, color: AppColors.ink500),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(option,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppType.bodySmall()),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// − value + stepper matching the reference design.
+class _Stepper extends StatelessWidget {
+  const _Stepper(
+      {required this.label,
+      required this.icon,
+      required this.value,
+      required this.onChanged,
+      this.min = 0});
+
+  final String label;
+  final IconData icon;
+  final int value;
+  final int min;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget btn(IconData i, VoidCallback? onTap) => InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+              border: Border.all(color: AppColors.ink100),
+            ),
+            child: Icon(i,
+                size: 15,
+                color: onTap == null
+                    ? AppColors.ink100
+                    : AppColors.ink800),
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.sm + 4),
+      decoration: BoxDecoration(
+        color: AppColors.ink50.withValues(alpha: .6),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.ink100),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(icon, size: 13, color: AppColors.ink500),
+            const SizedBox(width: 5),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                    color: AppColors.ink800)),
+          ]),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              btn(Icons.remove,
+                  value > min ? () => onChanged(value - 1) : null),
+              Text('$value',
+                  style: AppType.h3().copyWith(fontSize: 16)),
+              btn(Icons.add,
+                  value < 9 ? () => onChanged(value + 1) : null),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
