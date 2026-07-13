@@ -78,12 +78,18 @@ class _UmrahCustomizerSectionState
     '4th Week',
     'Flexible'
   ];
-  static const _packages = [
-    ('Economy', 'Comfortable & affordable', Icons.savings_outlined),
-    ('Executive', 'Closer hotels, more comfort', Icons.star_outline),
-    ('VIP', 'Five-star, Haram view', Icons.diamond_outlined),
-    ('Not sure yet', 'Recommend the best fit', Icons.help_outline),
+  static const _hotelCategories = [
+    'Economy',
+    '3★ Comfort',
+    '4★ Premium',
+    '5★ Luxury'
   ];
+  static const _distances = [
+    'Near Haram',
+    'Standard (shuttle)',
+    'Premium location'
+  ];
+  static const _transports = ['Private Transport', 'Sharing Bus'];
   static const _durations = [
     '7 nights',
     '10 nights',
@@ -98,7 +104,11 @@ class _UmrahCustomizerSectionState
   late String _month = _months.first;
   String _week = '3rd Week';
   int _adults = 2, _children = 0, _infants = 0;
-  String _package = 'Executive';
+  String _hotelCategory = 'Economy';
+  final _makkahHotel = TextEditingController();
+  final _madinahHotel = TextEditingController();
+  String _distance = 'Near Haram';
+  String _transport = 'Private Transport';
   String _duration = '10 nights';
   final _name = TextEditingController();
   final _phone = TextEditingController();
@@ -123,6 +133,8 @@ class _UmrahCustomizerSectionState
   void dispose() {
     _city.dispose();
     _cityFocus.dispose();
+    _makkahHotel.dispose();
+    _madinahHotel.dispose();
     _name.dispose();
     _phone.dispose();
     _email.dispose();
@@ -168,8 +180,13 @@ class _UmrahCustomizerSectionState
       'Travelers: $_adults adult${_adults == 1 ? '' : 's'}, '
       '$_children child${_children == 1 ? '' : 'ren'}, '
       '$_infants infant${_infants == 1 ? '' : 's'}\n'
-      'Package preference: $_package\n'
-      'Duration: $_duration';
+      'Hotel category: $_hotelCategory\n'
+      '${_makkahHotel.text.trim().isEmpty ? '' : 'Makkah hotel wish: ${_makkahHotel.text.trim()}\n'}'
+      '${_madinahHotel.text.trim().isEmpty ? '' : 'Madinah hotel wish: ${_madinahHotel.text.trim()}\n'}'
+      'Distance to Haram: $_distance\n'
+      'Transport: $_transport\n'
+      'Duration: $_duration '
+      '(customer informed: visa charged as per number of days)';
 
   Future<void> _submit() async {
     setState(() => _submitting = true);
@@ -468,28 +485,130 @@ class _UmrahCustomizerSectionState
         });
       case 2:
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final (name, caption, icon) in _packages)
-              _ChoiceTile(
-                title: '$name${name == 'Not sure yet' ? '' : ' Package'}',
-                caption: caption,
-                icon: icon,
-                selected: _package == name,
-                onTap: () => setState(() => _package = name),
-              ),
+            _label(Icons.apartment_outlined, 'HOTEL CATEGORY'),
+            Wrap(
+              spacing: AppSpace.sm + 2,
+              runSpacing: AppSpace.sm + 2,
+              children: [
+                for (final c in _hotelCategories)
+                  _DurationChip(
+                    label: c,
+                    selected: _hotelCategory == c,
+                    onTap: () => setState(() => _hotelCategory = c),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+            LayoutBuilder(builder: (context, c) {
+              final wide = c.maxWidth >= 560;
+              final makkah = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label(Icons.mosque_outlined, 'MAKKAH HOTEL'),
+                  TextFormField(
+                      controller: _makkahHotel,
+                      decoration: _dec('e.g. Swissotel')),
+                ],
+              );
+              final madinah = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label(Icons.account_balance_outlined,
+                      'MADINAH HOTEL'),
+                  TextFormField(
+                      controller: _madinahHotel,
+                      decoration: _dec('e.g. Pullman')),
+                ],
+              );
+              if (!wide) {
+                return Column(children: [
+                  makkah,
+                  const SizedBox(height: AppSpace.md),
+                  madinah
+                ]);
+              }
+              return Row(children: [
+                Expanded(child: makkah),
+                const SizedBox(width: AppSpace.md),
+                Expanded(child: madinah),
+              ]);
+            }),
+            const SizedBox(height: AppSpace.md),
+            _label(Icons.map_outlined, 'DISTANCE TO HARAM'),
+            Wrap(
+              spacing: AppSpace.sm + 2,
+              runSpacing: AppSpace.sm + 2,
+              children: [
+                for (final d in _distances)
+                  _DurationChip(
+                    label: d,
+                    selected: _distance == d,
+                    onTap: () => setState(() => _distance = d),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+            _label(Icons.directions_bus_outlined,
+                'TRANSPORT PREFERENCE'),
+            Wrap(
+              spacing: AppSpace.sm + 2,
+              runSpacing: AppSpace.sm + 2,
+              children: [
+                for (final t in _transports)
+                  _DurationChip(
+                    label: t,
+                    selected: _transport == t,
+                    onTap: () => setState(() => _transport = t),
+                  ),
+              ],
+            ),
           ],
         );
       case 3:
-        return Wrap(
-          spacing: AppSpace.sm + 2,
-          runSpacing: AppSpace.sm + 2,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final d in _durations)
-              _DurationChip(
-                label: d,
-                selected: _duration == d,
-                onTap: () => setState(() => _duration = d),
+            Wrap(
+              spacing: AppSpace.sm + 2,
+              runSpacing: AppSpace.sm + 2,
+              children: [
+                for (final d in _durations)
+                  _DurationChip(
+                    label: d,
+                    selected: _duration == d,
+                    onTap: () => setState(() => _duration = d),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+            // Owner directive: set the visa-cost expectation here,
+            // where the customer picks the number of days.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpace.md),
+              decoration: BoxDecoration(
+                color: AppColors.gold100.withValues(alpha: .55),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: AppColors.gold200),
               ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.info_outline,
+                      size: 16, color: AppColors.ink500),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        'Visa will be charged as per the number of '
+                        'days of your stay.',
+                        style: AppType.bodySmall(
+                            color: AppColors.textSecondary)),
+                  ),
+                ],
+              ),
+            ),
           ],
         );
       default:
@@ -734,79 +853,6 @@ class _CounterTile extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ChoiceTile extends StatelessWidget {
-  const _ChoiceTile(
-      {required this.title,
-      required this.caption,
-      required this.icon,
-      required this.selected,
-      required this.onTap});
-
-  final String title;
-  final String caption;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.sm + 2),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: AppMotion.fast,
-            padding: const EdgeInsets.all(AppSpace.md),
-            decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.ink50
-                  : Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                  color:
-                      selected ? AppColors.ink500 : AppColors.ink100,
-                  width: selected ? 1.6 : 1),
-            ),
-            child: Row(
-              children: [
-                Icon(icon,
-                    size: 22,
-                    color: selected
-                        ? AppColors.ink500
-                        : AppColors.textTertiary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          style: AppType.h3().copyWith(fontSize: 14.5)),
-                      Text(caption,
-                          style: AppType.bodySmall(
-                                  color: AppColors.textTertiary)
-                              .copyWith(fontSize: 12)),
-                    ],
-                  ),
-                ),
-                Icon(
-                    selected
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 19,
-                    color: selected
-                        ? AppColors.ink500
-                        : AppColors.ink100),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

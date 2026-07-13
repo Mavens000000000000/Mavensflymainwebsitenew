@@ -320,18 +320,9 @@ class _FlightInquirySectionState
                 child: _labeled(
                   Icons.airlines_outlined,
                   'PREFERRED AIRLINE',
-                  DropdownButtonFormField<String>(
-                    initialValue: _airline,
-                    isExpanded: true,
-                    hint: const Text('Any airline'),
-                    items: [
-                      const DropdownMenuItem<String>(
-                          value: null, child: Text('Any airline')),
-                      for (final a in FlightData.airlines)
-                        DropdownMenuItem(value: a, child: Text(a)),
-                    ],
+                  _AirlinePickerField(
+                    value: _airline,
                     onChanged: (v) => setState(() => _airline = v),
-                    decoration: _dec(null),
                   ),
                 ),
               ),
@@ -790,6 +781,241 @@ class _PlaceField extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Compact airline avatar: bundled logo where available, monogram
+/// roundel otherwise.
+class _AirlineAvatar extends StatelessWidget {
+  const _AirlineAvatar({required this.name, this.size = 26});
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = FlightData.airlineLogo[name];
+    if (asset != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Image.asset(asset,
+            width: size, height: size, fit: BoxFit.contain),
+      );
+    }
+    final letters = name
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty && RegExp(r'[A-Za-z]').hasMatch(w[0]))
+        .take(2)
+        .map((w) => w[0].toUpperCase())
+        .join();
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+          shape: BoxShape.circle, gradient: AppColors.inkGradient),
+      child: Text(letters.isEmpty ? '✈' : letters,
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: size * 0.36,
+              fontWeight: FontWeight.w800)),
+    );
+  }
+}
+
+/// Airline field that opens a searchable, height-capped picker —
+/// a 120-airline dropdown was unusable on the landing page.
+class _AirlinePickerField extends StatelessWidget {
+  const _AirlinePickerField(
+      {required this.value, required this.onChanged});
+
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  Future<void> _open(BuildContext context) async {
+    // '' = "Any airline"; null = dismissed without choosing.
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => const _AirlinePickerDialog(),
+    );
+    if (picked == null) return;
+    onChanged(picked.isEmpty ? null : picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => _open(context),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+              horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.ink100),
+          ),
+          child: Row(
+            children: [
+              if (value != null) ...[
+                _AirlineAvatar(name: value!, size: 22),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(value ?? 'Any airline',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(
+                        color: value == null
+                            ? AppColors.textTertiary
+                            : AppColors.textPrimary)),
+              ),
+              const Icon(Icons.arrow_drop_down,
+                  color: AppColors.textTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AirlinePickerDialog extends StatefulWidget {
+  const _AirlinePickerDialog();
+
+  @override
+  State<_AirlinePickerDialog> createState() =>
+      _AirlinePickerDialogState();
+}
+
+class _AirlinePickerDialogState extends State<_AirlinePickerDialog> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _search.text.trim().toLowerCase();
+    final matches = FlightData.airlines
+        .where((a) => q.isEmpty || a.toLowerCase().contains(q))
+        .toList(growable: false);
+    return Dialog(
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 540),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.md, AppSpace.md, AppSpace.md, AppSpace.sm),
+              child: TextField(
+                controller: _search,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Search airlines…',
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.search, size: 19),
+                  suffixIcon: q.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close, size: 17),
+                          onPressed: () => setState(_search.clear),
+                        ),
+                  border: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                      borderSide:
+                          const BorderSide(color: AppColors.ink100)),
+                  enabledBorder: OutlineInputBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                      borderSide:
+                          const BorderSide(color: AppColors.ink100)),
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 10),
+                ),
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.ink100),
+            Expanded(
+              child: matches.isEmpty
+                  ? Center(
+                      child: Text(
+                          'No airline matches "$q" — use the '
+                          '"Other airline" box instead.',
+                          textAlign: TextAlign.center,
+                          style: AppType.bodySmall(
+                              color: AppColors.textTertiary)),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: AppSpace.sm),
+                      itemCount: matches.length + (q.isEmpty ? 1 : 0),
+                      itemBuilder: (context, i) {
+                        if (q.isEmpty && i == 0) {
+                          return _row(
+                            context,
+                            leading: Container(
+                              width: 26,
+                              height: 26,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.ink50,
+                                border: Border.all(
+                                    color: AppColors.ink100),
+                              ),
+                              child: const Icon(Icons.flight,
+                                  size: 14, color: AppColors.ink500),
+                            ),
+                            label: 'Any airline',
+                            value: '',
+                          );
+                        }
+                        final name = matches[i - (q.isEmpty ? 1 : 0)];
+                        return _row(context,
+                            leading: _AirlineAvatar(name: name),
+                            label: name,
+                            value: name);
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context,
+      {required Widget leading,
+      required String label,
+      required String value}) {
+    return InkWell(
+      onTap: () => Navigator.pop(context, value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md + 2, vertical: 9),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall()),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
