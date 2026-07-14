@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -5,6 +7,8 @@ import 'package:printing/printing.dart';
 
 import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
+import 'pdf_open_stub.dart'
+    if (dart.library.js_interop) 'pdf_open_web.dart';
 
 /// One line of a party account statement (already signed/aggregated by
 /// the caller; this file only renders).
@@ -46,6 +50,55 @@ String _d(DateTime d) => DateFormat('dd MMM yyyy').format(d);
 /// party account statement (agent or customer), typically scoped to
 /// Visa services per the owner's directive.
 Future<void> printPartyStatementPdf({
+  required Party party,
+  required DateTime from,
+  required DateTime to,
+  required String scopeLabel,
+  required int opening,
+  required List<StatementLine> lines,
+  required List<int> aging,
+  Map<String, dynamic>? docSettings,
+}) async {
+  final bytes = await buildPartyStatementPdfBytes(
+      party: party,
+      from: from,
+      to: to,
+      scopeLabel: scopeLabel,
+      opening: opening,
+      lines: lines,
+      aging: aging,
+      docSettings: docSettings);
+  await Printing.layoutPdf(
+      onLayout: (_) async => bytes,
+      name: 'statement-${party.name.replaceAll(' ', '-')}.pdf');
+}
+
+/// Opens the statement in a SEPARATE browser tab (browser PDF viewer)
+/// instead of the print dialog — owner-requested option.
+Future<void> openPartyStatementPdfInTab({
+  required Party party,
+  required DateTime from,
+  required DateTime to,
+  required String scopeLabel,
+  required int opening,
+  required List<StatementLine> lines,
+  required List<int> aging,
+  Map<String, dynamic>? docSettings,
+}) async {
+  final bytes = await buildPartyStatementPdfBytes(
+      party: party,
+      from: from,
+      to: to,
+      scopeLabel: scopeLabel,
+      opening: opening,
+      lines: lines,
+      aging: aging,
+      docSettings: docSettings);
+  await openPdfInNewTab(
+      bytes, 'statement-${party.name.replaceAll(' ', '-')}.pdf');
+}
+
+Future<Uint8List> buildPartyStatementPdfBytes({
   required Party party,
   required DateTime from,
   required DateTime to,
@@ -441,7 +494,5 @@ Future<void> printPartyStatementPdf({
     ],
   ));
 
-  await Printing.layoutPdf(
-      onLayout: (_) => doc.save(),
-      name: 'statement-${party.name.replaceAll(' ', '-')}.pdf');
+  return doc.save();
 }

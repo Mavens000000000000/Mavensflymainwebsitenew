@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/statement_pdf.dart';
 import '../../data/finance_providers.dart';
@@ -152,6 +153,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       : 'Account Statements',
                   style: AppType.h2()),
             ),
+            if (perms.can('post'))
+              OutlinedButton.icon(
+                onPressed: () => _importVisaEntries(context),
+                icon: const Icon(Icons.upload_file, size: 16),
+                label: const Text('Import Visa Entries'),
+              ),
+            const SizedBox(width: AppSpace.sm),
             if (party != null && perms.can('export')) ...[
               IconButton(
                 tooltip: 'Export CSV',
@@ -176,6 +184,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   ],
                 ),
               ),
+              FilledButton.tonalIcon(
+                onPressed: () => openPartyStatementPdfInTab(
+                  party: party,
+                  from: range.start,
+                  to: range.end,
+                  scopeLabel:
+                      _visasOnly ? 'Visa services' : 'All departments',
+                  opening: opening,
+                  lines: lines,
+                  aging: aging,
+                  docSettings:
+                      ref.read(docSettingsProvider).value,
+                ),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('PDF in new tab'),
+              ),
+              const SizedBox(width: AppSpace.sm),
               FilledButton.icon(
                 onPressed: () => printPartyStatementPdf(
                   party: party,
@@ -378,6 +403,203 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           ),
         ],
       ],
+    );
+  }
+
+  /// Bulk-imports visa sale entries from CSV, one voucher per
+  /// passenger — columns: Date, Party, Passenger, Passport No,
+  /// Visa Type, Ref, Amount. Party is matched by name against
+  /// existing customers/agents.
+  Future<void> _importVisaEntries(BuildContext context) async {
+    const headers = [
+      'Date', 'Party', 'Passenger', 'Passport No', //
+      'Visa Type', 'Ref', 'Amount'
+    ];
+    final proceed = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import Visa Entries (bulk)'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  'CSV columns, in this order:\n'
+                  'Date (dd/mm/yyyy) · Party (existing customer/agent '
+                  'name) · Passenger · Passport No · Visa Type · Ref '
+                  '(optional) · Amount (PKR)\n\n'
+                  'Each row posts one Sale voucher to the Visas '
+                  'department with the passenger named in the details '
+                  '— exactly what the statement prints.',
+                  style: AppType.bodySmall()),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(context, 'template'),
+            icon: const Icon(Icons.download, size: 16),
+            label: const Text('Download template'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, 'pick'),
+            icon: const Icon(Icons.upload_file, size: 16),
+            label: const Text('Choose CSV'),
+          ),
+        ],
+      ),
+    );
+    if (proceed == 'template') {
+      await exportCsv('visa-entries-template', headers, [
+        [
+          '14/07/2026',
+          'Al Noor Travels',
+          'Muhammad Ahmed',
+          'AB1234567',
+          'UAE 30 days',
+          'INV-1001',
+          '32000'
+        ],
+      ]);
+      return;
+    }
+    if (proceed != 'pick') return;
+
+    final rows = await pickCsvRows();
+    if (rows == null || rows.isEmpty) return;
+    var start = 0;
+    if (rows.first
+        .join(',')
+        .toLowerCase()
+        .contains('date')) {
+      start = 1; // skip header row
+    }
+
+    final parties = (ref.read(partiesProvider).value ?? const [])
+        .where((p) => p.enabled && p.type != 'vendor')
+        .toList(growable: false);
+    Party? findParty(String name) {
+      final n = name.trim().toLowerCase();
+      for (final p in parties) {
+        if (p.name.trim().toLowerCase() == n) return p;
+      }
+      return null;
+    }
+
+    DateTime? parseDate(String s) {
+      final t = s.trim();
+      for (final f in ['dd/MM/yyyy', 'd/M/yyyy', 'yyyy-MM-dd']) {
+        try {
+          return DateFormat(f).parseStrict(t);
+        } catch (_) {/* next format */}
+      }
+      return null;
+    }
+
+    final perms = ref.read(finPermsProvider);
+    final repo = ref.read(adminRepoProvider);
+    await seedDefaultAccounts();
+    final now = DateTime.now();
+    final batchTag =
+        '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
+        '${now.day.toString().padLeft(2, '0')}';
+
+    var posted = 0;
+    final errors = <String>[];
+    for (var i = start; i < rows.length; i++) {
+      final r = rows[i];
+      String cell(int idx) => idx < r.length ? r[idx].trim() : '';
+      final rowNo = i + 1;
+      final date = parseDate(cell(0));
+      final party = findParty(cell(1));
+      final passenger = cell(2);
+      final passport = cell(3);
+      final visaType = cell(4);
+      final refNo = cell(5);
+      final amount =
+          int.tryParse(cell(6).replaceAll(RegExp(r'[^0-9]'), ''));
+      if (date == null) {
+        errors.add('Row $rowNo: invalid date "${cell(0)}"');
+        continue;
+      }
+      if (party == null) {
+        errors.add('Row $rowNo: party "${cell(1)}" not found — '
+            'create the customer/agent first');
+        continue;
+      }
+      if (amount == null || amount <= 0) {
+        errors.add('Row $rowNo: invalid amount "${cell(6)}"');
+        continue;
+      }
+      final txn = FinTxn(
+        voucher: VoucherType.sale,
+        date: date,
+        debitAccountId: kAccountsReceivableId,
+        creditAccountId: salesAccountFor('visas'),
+        amountPkr: amount,
+        partyId: party.id,
+        dept: 'visas',
+        description: [
+          if (passenger.isNotEmpty) passenger,
+          if (passport.isNotEmpty) 'PP $passport',
+          if (visaType.isNotEmpty) visaType,
+        ].join(' · '),
+        refNo: refNo.isEmpty ? 'MF-IMP-$batchTag-$rowNo' : refNo,
+        createdBy: perms.email,
+        approved: perms.can('approve'),
+      );
+      try {
+        await repo.saveDoc('finTxns', null, txn.toMap(),
+            logAs: 'Visa import ${txn.refNo} — ${_rs(amount)}');
+        posted++;
+      } catch (e) {
+        errors.add('Row $rowNo: save failed ($e)');
+      }
+    }
+
+    if (!context.mounted) return;
+    await showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Import finished — $posted posted'
+            '${errors.isEmpty ? '' : ', ${errors.length} skipped'}'),
+        content: SizedBox(
+          width: 460,
+          child: errors.isEmpty
+              ? Text(
+                  perms.can('approve')
+                      ? 'All entries are live in the ledger and the '
+                          'visa statements.'
+                      : 'Entries are posted as PENDING — a finance '
+                          'admin must approve them before they count.',
+                  style: AppType.bodySmall())
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 300),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final e in errors)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(e,
+                              style: AppType.bodySmall(
+                                  color: AppColors.error)),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done')),
+        ],
+      ),
     );
   }
 
