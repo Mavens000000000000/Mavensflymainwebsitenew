@@ -20,6 +20,7 @@ import 'admin_services_cms.dart';
 import 'admin_settings.dart';
 import 'admin_staff.dart';
 import 'admin_visas.dart';
+import 'finance_statement.dart';
 
 class _Section {
   const _Section(this.icon, this.label, this.builder, this.allowed,
@@ -84,6 +85,9 @@ final _sections = <_Section>[
       group: 'ACCOUNTING'),
   _Section(Icons.storefront_outlined, 'Vendors',
       () => const FinPartiesScreen(type: 'vendor'), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.description_outlined, 'Statements',
+      () => const PartyStatementsScreen(), _accountsOnly,
       group: 'ACCOUNTING'),
   _Section(Icons.point_of_sale_outlined, 'Posting Center',
       () => const PostingCenterScreen(), _accountsOnly,

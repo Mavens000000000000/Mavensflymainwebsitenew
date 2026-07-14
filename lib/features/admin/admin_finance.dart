@@ -15,6 +15,7 @@ import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
+import 'finance_statement.dart';
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -1337,6 +1338,15 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                       style: AppType.bodySmall()
                                           .copyWith(fontSize: 10)),
                                 ],
+                              ),
+                              IconButton(
+                                iconSize: 16,
+                                tooltip: 'Visa statement (PDF)',
+                                onPressed: () =>
+                                    showPartyStatementDialog(
+                                        context, p),
+                                icon: const Icon(
+                                    Icons.description_outlined),
                               ),
                               IconButton(
                                 iconSize: 16,
