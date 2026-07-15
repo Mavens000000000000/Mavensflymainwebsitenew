@@ -21,6 +21,7 @@ import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/travel_package.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
 import '../flights/flight_inquiry_section.dart';
@@ -158,9 +159,9 @@ class _HeroState extends ConsumerState<_Hero> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      AppColors.ink950.withValues(alpha: 0.55),
+                      AppColors.ink950.withValues(alpha: 0.58),
                       Colors.transparent,
-                      AppColors.ink950.withValues(alpha: 0.35),
+                      AppColors.ink950.withValues(alpha: 0.48),
                     ],
                     stops: const [0.0, 0.35, 1.0],
                   ),
@@ -405,34 +406,66 @@ class _QuickPlanCard extends ConsumerWidget {
 class _ServicesSection extends ConsumerWidget {
   const _ServicesSection();
 
+  // Every service is a PRODUCT: photo, pitch, proof bullets, a live
+  // From-price where one exists, and two actions — Book Now (the
+  // transactional flow) + View Details (the full one-page service view).
+  // (icon, title, tagline, bullet1, bullet2, image, detailsRoute,
+  //  bookRoute, bookLabel, priceKey)
   static const _services = [
     (Icons.mosque_outlined, 'Umrah Packages',
-        'Economy to VIP with visa, flights, hotels and Ziyarat.',
-        '/umrah-packages', BrandImages.mosqueBlueDomes),
+        'Complete pilgrimage, planned to perfection.',
+        'Visa, flights, hotels & Ziyarat included',
+        'Economy · Executive · VIP tiers',
+        BrandImages.mosqueBlueDomes, '/umrah-packages',
+        '/umrah-packages', 'Book Now', 'umrah'),
     (Icons.badge_outlined, 'Umrah Visa',
-        'Fast, reliable Umrah e-visa processing.',
-        '/umrah-visa-assistance', BrandImages.heroNabawi),
+        'Fast, reliable Nusuk e-visa processing.',
+        'Typically approved in 3–7 working days',
+        'Charged as per your days of stay',
+        BrandImages.heroNabawi, '/umrah-visa-assistance',
+        '/apply-visa/saudi-arabia-umrah', 'Apply Now', 'umrahVisa'),
     (Icons.travel_explore_outlined, 'International Tours',
-        'Baku, Türkiye, Dubai, Europe and beyond.', '/tours',
-        BrandImages.parisDusk),
+        'Baku, Türkiye, Dubai, Europe and beyond.',
+        'Visa + hotels + guided itineraries',
+        'Family groups and honeymoons welcome',
+        BrandImages.parisDusk, '/tours', '/tours', 'Book Now',
+        'tours'),
     (Icons.approval_outlined, 'Visa Assistance',
-        '15+ countries — embassy-grade files.', '/visas',
-        BrandImages.wingSunset),
+        'Embassy-grade files for 15+ countries.',
+        'Day-based rates, shown upfront',
+        'Apply online in three steps',
+        BrandImages.wingSunset, '/visas', '/visas', 'Apply Now',
+        'visas'),
     (Icons.hotel_outlined, 'Hotel Reservations',
-        'Makkah & Madinah at trade rates.', '/hotels',
-        BrandImages.mosqueSheikhZayed),
+        'Makkah & Madinah at trade rates.',
+        'Near-Haram to five-star Haram view',
+        'Live indicative rates on the site',
+        BrandImages.mosqueSheikhZayed, '/hotels', '/hotels',
+        'Get Rates', ''),
     (Icons.flight_takeoff, 'Air Tickets',
-        'Group fares through IATA partners.', '/flights',
-        BrandImages.wingSunset),
+        'Group fares through IATA partners.',
+        'One-way, round trip & multi-city',
+        'Quote on WhatsApp within 3–4 hours',
+        BrandImages.wingSunset, '/flights', '/flights',
+        'Get Fare Quote', ''),
     (Icons.airport_shuttle_outlined, 'Saudi Transport',
-        'Transfers, intercity and Ziyarat fleets.', '/transport',
-        BrandImages.mosqueBlueIstanbul),
+        'Transfers, intercity and Ziyarat fleets.',
+        'Private cars to sharing buses',
+        'Jeddah, Makkah & Madinah routes',
+        BrandImages.mosqueBlueIstanbul, '/transport', '/transport',
+        'Book Transfer', ''),
     (Icons.support_agent_outlined, 'Travel Assistant',
-        '24/7 human support, before to after.', '/travel-assistant',
-        BrandImages.heroNabawi),
+        '24/7 human support, before to after.',
+        'Real people, not bots, on WhatsApp',
+        'Included free with every booking',
+        BrandImages.heroNabawi, '/travel-assistant',
+        '/travel-assistant', 'Talk to Us', ''),
     (Icons.business_center_outlined, 'B2B Partner Program',
-        'Agents: wholesale rates on our portal.',
-        AppConstants.b2bPortalUrl, BrandImages.mosqueSheikhZayed),
+        'Wholesale rates for travel agents.',
+        'Dedicated agent portal access',
+        'Priority group inventory',
+        BrandImages.mosqueSheikhZayed, AppConstants.b2bPortalUrl,
+        AppConstants.b2bPortalUrl, 'Join B2B', ''),
   ];
 
   @override
@@ -443,8 +476,8 @@ class _ServicesSection extends ConsumerWidget {
     // already cover. Repeating "Air Tickets"/"Hotels" as a second flat
     // tile reads as an unfinished merge of two designs.
     final builtInWords = <String>{
-      for (final (_, title, _, _, _) in _services)
-        for (final w in title.toLowerCase().split(RegExp(r'[^a-z]+')))
+      for (final s in _services)
+        for (final w in s.$2.toLowerCase().split(RegExp(r'[^a-z]+')))
           if (w.length > 3) w.endsWith('s') ? w.substring(0, w.length - 1) : w,
     };
     bool coveredByBuiltIn(String title) => title
@@ -456,156 +489,344 @@ class _ServicesSection extends ConsumerWidget {
     final cmsCategories = (ref.watch(categoriesProvider).value ?? const [])
         .where((c) => c.enabled && !coveredByBuiltIn(c.title))
         .toList(growable: false);
-    return ContentContainer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionHeader(
-            eyebrow: L.t(lang, 'home.services.eyebrow'),
-            title: L.t(lang, 'home.services.title'),
-            subtitle: L.t(lang, 'home.services.subtitle'),
-          ),
-          const SizedBox(height: AppSpace.xl),
-          LayoutBuilder(builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 1024
-                ? 3
-                : constraints.maxWidth >= 680
-                    ? 2
-                    : 1;
-            final width =
-                ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                        columns)
-                    .clamp(0.0, double.infinity);
-            return Wrap(
-              spacing: AppSpace.lg,
-              runSpacing: AppSpace.lg,
-              children: [
-                for (final (icon, title, text, target, image)
-                    in _services)
-                  SizedBox(
-                    width: width,
-                    child: _MarketTile(
-                      icon: icon,
-                      title: title,
-                      text: text,
-                      image: image,
-                      onTap: () => target.startsWith('http')
-                          ? openExternal(target)
-                          : context.go(target),
-                    ),
-                  ),
-                for (final c in cmsCategories)
-                  SizedBox(
-                    width: width,
-                    child: _MarketTile(
-                      icon: Icons.miscellaneous_services_outlined,
-                      title: c.title,
-                      text: c.subtitle.isEmpty
-                          ? 'Rates & options inside'
-                          : c.subtitle,
-                      image: null,
-                      onTap: () => context.go('/services/${c.id}'),
-                    ),
-                  ),
-              ],
-            );
-          }),
-          const SizedBox(height: AppSpace.lg),
-          Center(
-            child: OutlinedButton.icon(
-              onPressed: () => context.go('/services'),
-              icon: const Icon(Icons.grid_view_rounded, size: 17),
-              label: const Text('Browse the full service directory'),
+
+    // Live From-prices — the grid reads like a product catalog, not a
+    // brochure. Falls back to sample data before the CMS loads.
+    final pkgs = ref.watch(packagesProvider).value ?? SampleData.packages;
+    int? minPrice(PackageCategory cat) {
+      int? best;
+      for (final p in pkgs) {
+        if (p.category != cat) continue;
+        if (best == null || p.pricePkr < best) best = p.pricePkr;
+      }
+      return best;
+    }
+
+    final visas = ref.watch(visaProductsProvider).value ?? const [];
+    int? visaMin;
+    int? umrahVisaMin;
+    for (final v in visas) {
+      final f = v.fromPricePkr;
+      if (f == null) continue;
+      if (visaMin == null || f < visaMin) visaMin = f;
+      if (v.slug == 'saudi-arabia-umrah') umrahVisaMin = f;
+    }
+    int? priceFor(String key) => switch (key) {
+          'umrah' => minPrice(PackageCategory.umrah),
+          'tours' => minPrice(PackageCategory.tour),
+          'visas' => visaMin,
+          'umrahVisa' => umrahVisaMin,
+          _ => null,
+        };
+
+    // App-panel band: visible edges + tinted ground so the white
+    // product cards read crisp, not washed into the page.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 56),
+      decoration: BoxDecoration(
+        color: AppColors.ink50.withValues(alpha: 0.55),
+        border: const Border(
+          top: BorderSide(color: AppColors.ink100),
+          bottom: BorderSide(color: AppColors.ink100),
+        ),
+      ),
+      child: ContentContainer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionHeader(
+              eyebrow: L.t(lang, 'home.services.eyebrow'),
+              title: L.t(lang, 'home.services.title'),
+              subtitle:
+                  'Every service works like an app: see the details, '
+                  'see the price, book in one flow.',
             ),
-          ),
-        ],
+            const SizedBox(height: AppSpace.xl),
+            LayoutBuilder(builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 1024
+                  ? 3
+                  : constraints.maxWidth >= 680
+                      ? 2
+                      : 1;
+              final width =
+                  ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                          columns)
+                      .clamp(0.0, double.infinity);
+              return Wrap(
+                spacing: AppSpace.lg,
+                runSpacing: AppSpace.lg,
+                children: [
+                  for (final (icon, title, tagline, b1, b2, image,
+                          details, book, bookLabel, priceKey)
+                      in _services)
+                    SizedBox(
+                      width: width,
+                      child: _ServiceProductCard(
+                        icon: icon,
+                        title: title,
+                        tagline: tagline,
+                        bullets: [b1, b2],
+                        image: image,
+                        fromPrice: priceFor(priceKey),
+                        bookLabel: bookLabel,
+                        onDetails: () => details.startsWith('http')
+                            ? openExternal(details)
+                            : context.go(details),
+                        onBook: () => book.startsWith('http')
+                            ? openExternal(book)
+                            : context.go(book),
+                      ),
+                    ),
+                  for (final c in cmsCategories)
+                    SizedBox(
+                      width: width,
+                      child: _ServiceProductCard(
+                        icon: Icons.miscellaneous_services_outlined,
+                        title: c.title,
+                        tagline: c.subtitle.isEmpty
+                            ? 'Rates & options inside'
+                            : c.subtitle,
+                        bullets: const [
+                          'Live rates managed by our team',
+                          'Instant quote on WhatsApp',
+                        ],
+                        image: null,
+                        fromPrice: null,
+                        bookLabel: 'Book Now',
+                        onDetails: () =>
+                            context.go('/services/${c.id}'),
+                        onBook: () => context.go('/services/${c.id}'),
+                      ),
+                    ),
+                ],
+              );
+            }),
+            const SizedBox(height: AppSpace.lg + 4),
+            Center(
+              child: OutlinedButton.icon(
+                onPressed: () => context.go('/services'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(
+                      color: AppColors.ink300, width: 1.2),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 26, vertical: 16),
+                ),
+                icon: const Icon(Icons.grid_view_rounded, size: 17),
+                label:
+                    const Text('Browse the full service directory'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Marketplace-style photo tile.
-class _MarketTile extends StatelessWidget {
-  const _MarketTile(
-      {required this.icon,
-      required this.title,
-      required this.text,
-      required this.image,
-      required this.onTap});
+/// App-style product card: photo header with icon + From-price chips,
+/// pitch and proof bullets, then the two actions the owner mandated —
+/// Book Now and View Details — on every service.
+class _ServiceProductCard extends StatelessWidget {
+  const _ServiceProductCard({
+    required this.icon,
+    required this.title,
+    required this.tagline,
+    required this.bullets,
+    required this.image,
+    required this.fromPrice,
+    required this.bookLabel,
+    required this.onDetails,
+    required this.onBook,
+  });
 
   final IconData icon;
   final String title;
-  final String text;
+  final String tagline;
+  final List<String> bullets;
   final String? image;
-  final VoidCallback onTap;
+  final int? fromPrice;
+  final String bookLabel;
+  final VoidCallback onDetails;
+  final VoidCallback onBook;
 
   @override
   Widget build(BuildContext context) {
     return HoverLift(
       goldBorderOnHover: true,
-      onTap: onTap,
-      child: SizedBox(
-        height: 200,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (image != null)
-              SmartImage(url: image!)
-            else
-              const DecoratedBox(
-                decoration: BoxDecoration(gradient: AppColors.inkGradient),
-                child: GeometricPattern(opacity: 0.07, cell: 60),
-              ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    AppColors.ink950.withValues(alpha: 0.30),
-                    AppColors.ink950.withValues(alpha: 0.86),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      onTap: onDetails,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Photo header with crisp legibility scrim.
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppRadius.lg)),
+            child: SizedBox(
+              height: 124,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
+                  if (image != null)
+                    SmartImage(url: image!)
+                  else
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                          gradient: AppColors.inkGradient),
+                      child: GeometricPattern(opacity: 0.07, cell: 60),
+                    ),
+                  DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      border: Border.all(
-                          color: AppColors.gold400
-                              .withValues(alpha: 0.6)),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          AppColors.ink950.withValues(alpha: 0.18),
+                          AppColors.ink950.withValues(alpha: 0.62),
+                        ],
+                      ),
                     ),
-                    child:
-                        Icon(icon, color: AppColors.gold300, size: 20),
                   ),
-                  const Spacer(),
-                  Text(title,
-                      style: AppType.h3(color: Colors.white)
-                          .copyWith(fontSize: 18)),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    Expanded(
-                      child: Text(text,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.bodySmall(
-                              color: AppColors.textOnDarkMuted)),
+                  Positioned(
+                    left: AppSpace.sm + 4,
+                    top: AppSpace.sm + 4,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.94),
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Icon(icon,
+                          color: AppColors.ink700, size: 18),
                     ),
-                    const Icon(Icons.arrow_forward,
-                        size: 16, color: AppColors.gold400),
-                  ]),
+                  ),
+                  if (fromPrice != null)
+                    Positioned(
+                      right: AppSpace.sm + 4,
+                      top: AppSpace.sm + 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.95),
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill),
+                          border:
+                              Border.all(color: AppColors.ink100),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('From ',
+                                style: AppType.bodySmall(
+                                        color: AppColors.textTertiary)
+                                    .copyWith(fontSize: 10)),
+                            PriceText(amount: fromPrice!, size: 13),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.md + 2, AppSpace.md, AppSpace.md + 2,
+                AppSpace.md + 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3(color: AppColors.ink950)
+                        .copyWith(fontSize: 17)),
+                const SizedBox(height: 3),
+                Text(tagline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(
+                        color: AppColors.textSecondary)),
+                const SizedBox(height: AppSpace.sm + 2),
+                for (final b in bullets)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Icon(Icons.check_circle,
+                              size: 13, color: AppColors.gold600),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(b,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodySmall(
+                                      color: AppColors.textSecondary)
+                                  .copyWith(fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: AppSpace.sm + 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: onBook,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.ink800,
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12),
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                  AppRadius.sm + 2)),
+                        ),
+                        child: Text(bookLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: onDetails,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.ink800,
+                          side: const BorderSide(
+                              color: AppColors.ink200, width: 1.1),
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12),
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                  AppRadius.sm + 2)),
+                        ),
+                        child: const Text('View Details',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
