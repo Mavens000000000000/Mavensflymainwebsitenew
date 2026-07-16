@@ -59,6 +59,13 @@ service cloud.firestore {
       allow create: if isStaff();
       allow read, update, delete: if isSuperAdmin();
     }
+    // Integration credential vault (Twilio…): WRITE-ONLY from the
+    // portal. No client — not even the super admin — can read it back;
+    // only the Cloud Function (Admin SDK, bypasses rules) consumes it.
+    match /secrets/{id} {
+      allow read: if false;
+      allow write: if isSuperAdmin();
+    }
 
     // Invoices & receipts — internal documents, staff only.
     match /invoices/{id} {

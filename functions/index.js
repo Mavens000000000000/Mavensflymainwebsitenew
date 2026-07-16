@@ -26,14 +26,26 @@
  */
 
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
-const { defineSecret } = require("firebase-functions/params");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
 
-const TWILIO_ACCOUNT_SID = defineSecret("TWILIO_ACCOUNT_SID");
-const TWILIO_AUTH_TOKEN = defineSecret("TWILIO_AUTH_TOKEN");
-const TWILIO_WHATSAPP_FROM = defineSecret("TWILIO_WHATSAPP_FROM");
+/**
+ * Twilio credentials come from the write-only Firestore vault
+ * (`secrets/twilio`), which the CEO fills in from Admin → Twilio /
+ * WhatsApp Setup. Firestore rules make the document unreadable by any
+ * client; only this function (Admin SDK) can consume it. Environment
+ * variables act as a fallback for anyone preferring CLI secrets.
+ */
+async function twilioConfig(db) {
+  const doc = await db.doc("secrets/twilio").get();
+  const d = doc.data() || {};
+  return {
+    sid: d.accountSid || process.env.TWILIO_ACCOUNT_SID || "",
+    token: d.authToken || process.env.TWILIO_AUTH_TOKEN || "",
+    from: d.whatsappFrom || process.env.TWILIO_WHATSAPP_FROM || "",
+  };
+}
 
 /** Normalises "0300 1234567" / "3001234567" → "+923001234567". */
 function normalizePhone(raw) {
@@ -68,7 +80,6 @@ exports.deliverNotification = onDocumentCreated(
   {
     document: "notificationOutbox/{id}",
     region: "us-central1",
-    secrets: [TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM],
     retry: false,
   },
   async (event) => {
@@ -149,9 +160,7 @@ exports.deliverNotification = onDocumentCreated(
           if (p) numbers.add(p);
         }
       }
-      const sid = TWILIO_ACCOUNT_SID.value();
-      const token = TWILIO_AUTH_TOKEN.value();
-      const from = TWILIO_WHATSAPP_FROM.value();
+      const { sid, token, from } = await twilioConfig(db);
       if (sid && token && from) {
         for (const to of numbers) {
           try {
@@ -160,6 +169,11 @@ exports.deliverNotification = onDocumentCreated(
             waResults.push({ to, ok: false, error: String(e) });
           }
         }
+      } else {
+        waResults.push({
+          ok: false,
+          error: "Twilio not configured — Admin → Twilio / WhatsApp Setup",
+        });
       }
     }
 

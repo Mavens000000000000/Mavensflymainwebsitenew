@@ -600,6 +600,14 @@ class AdminRepo {
     await _log('settings', 'settings/$doc updated');
   }
 
+  /// Writes into the write-only credential vault (secrets/{doc}) —
+  /// Firestore rules block ALL client reads; only the Cloud Function
+  /// consumes these. The activity log never records values.
+  Future<void> saveSecret(String doc, Map<String, Object?> data) async {
+    await _db.doc('secrets/$doc').set(data, SetOptions(merge: true));
+    await _log('settings', 'Integration credentials for "$doc" updated');
+  }
+
   Future<void> saveBranding(Map<String, Object?> data) =>
       saveSettings('branding', data);
   Future<void> savePayment(Map<String, Object?> data) =>
