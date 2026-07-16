@@ -164,10 +164,20 @@ class AdminDashboard extends ConsumerStatefulWidget {
 
 class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   int _index = 0;
+  bool _remindersSent = false;
 
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
+    // Fire follow-up-due reminders once per console session, as soon
+    // as the lead pipeline has loaded.
+    ref.listen(leadsProvider, (_, next) {
+      final leads = next.value;
+      if (leads != null && !_remindersSent) {
+        _remindersSent = true;
+        ref.read(adminRepoProvider).sendFollowUpReminders(leads);
+      }
+    });
     if (me == null) {
       // Signed in but not (yet) whitelisted staff.
       return Scaffold(

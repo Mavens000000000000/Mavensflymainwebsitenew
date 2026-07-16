@@ -836,6 +836,15 @@ class _GroupTicketEditorState
                           'Add at least one flight segment.')));
               return;
             }
+            final seatsAvailable =
+                int.tryParse(_seatsAvailable.text) ?? 0;
+            // Seats gone → sold out automatically; seats added back to
+            // a sold-out group → available again. 'closed' stays manual.
+            final status = _status == 'closed'
+                ? 'closed'
+                : seatsAvailable <= 0
+                    ? 'soldOut'
+                    : (_status == 'soldOut' ? 'available' : _status);
             final ticket = GroupTicket(
               tripType: _tripType,
               segments: segments,
@@ -843,14 +852,13 @@ class _GroupTicketEditorState
               cabinClass: _cabin,
               baggage: _baggage.text.trim(),
               seatsTotal: int.tryParse(_seatsTotal.text) ?? 0,
-              seatsAvailable:
-                  int.tryParse(_seatsAvailable.text) ?? 0,
+              seatsAvailable: seatsAvailable,
               costPrice: int.tryParse(_cost.text) ?? 0,
               sellingPrice: int.tryParse(_sell.text) ?? 0,
               currency: _currency.text.trim().isEmpty
                   ? 'PKR'
                   : _currency.text.trim(),
-              status: _status,
+              status: status,
               notes: _notes.text.trim(),
               terms: _terms.text.trim(),
               order: widget.existing?.order ?? 0,

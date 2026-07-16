@@ -452,6 +452,48 @@ class AdminRepo {
     );
   }
 
+  /// Follow-up reminders: notifies the assigned staff member (or the
+  /// whole department) for every open lead whose follow-up is due
+  /// today or overdue. Runs when the admin console opens; a per-day
+  /// stamp on the lead keeps it to one reminder per lead per day.
+  Future<void> sendFollowUpReminders(List<Lead> leads) async {
+    final now = DateTime.now();
+    final dayKey =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    var sent = 0;
+    for (final lead in leads) {
+      if (sent >= 15) break; // don't flood after a long weekend
+      final due = lead.followUpAt;
+      if (due == null ||
+          lead.status == LeadStatus.won ||
+          lead.status == LeadStatus.lost) {
+        continue;
+      }
+      if (due.isAfter(DateTime(now.year, now.month, now.day, 23, 59))) {
+        continue;
+      }
+      if (lead.raw['followupNotified'] == dayKey) continue;
+      await _db
+          .collection(lead.collection)
+          .doc(lead.id)
+          .update({'followupNotified': dayKey});
+      await pushNotification(
+        title: 'Follow-up due: ${lead.name}',
+        body: [
+          if (lead.phone.isNotEmpty) lead.phone,
+          if (lead.service.isNotEmpty) lead.service,
+          if (due.isBefore(DateTime(now.year, now.month, now.day)))
+            'OVERDUE since ${due.day}/${due.month}',
+        ].join(' · '),
+        type: 'followup',
+        dept: lead.dept,
+        toEmail: lead.assignedTo,
+      );
+      sent++;
+    }
+  }
+
   Future<void> addNote(Lead lead, String text) async {
     final me = _me;
     await _db

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
@@ -53,6 +54,17 @@ abstract final class FirebaseBootstrap {
         ),
       );
       _initialized = true;
+      // Local persistent cache: pages and the admin console render
+      // instantly from the on-device copy while fresh data streams in —
+      // and keep working through short network drops.
+      try {
+        FirebaseFirestore.instance.settings = const Settings(
+          persistenceEnabled: true,
+          cacheSizeBytes: 40 * 1024 * 1024,
+        );
+      } catch (e) {
+        debugPrint('Firestore persistence unavailable: $e');
+      }
     } catch (e) {
       // Never let a backend hiccup take the storefront down.
       debugPrint('Firebase init failed, continuing with sample data: $e');
