@@ -260,8 +260,13 @@ class _ContactRow extends StatelessWidget {
         children: [
           Icon(icon, color: AppColors.gold400, size: 17),
           const SizedBox(width: AppSpace.sm + 2),
-          Text(text,
-              style: AppType.bodySmall(color: AppColors.textOnDarkMuted)),
+          Flexible(
+            child: Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall(
+                    color: AppColors.textOnDarkMuted)),
+          ),
         ],
       ),
     );

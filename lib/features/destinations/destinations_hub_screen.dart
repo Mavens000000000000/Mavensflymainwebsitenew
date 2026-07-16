@@ -66,7 +66,8 @@ class _DestinationGrid extends StatelessWidget {
               ? 2
               : 1;
       final width =
-          (constraints.maxWidth - (columns - 1) * AppSpace.lg) / columns;
+          ((constraints.maxWidth - (columns - 1) * AppSpace.lg) / columns)
+              .clamp(0.0, double.infinity);
       return Wrap(
         spacing: AppSpace.lg,
         runSpacing: AppSpace.lg,

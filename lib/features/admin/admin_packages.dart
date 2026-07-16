@@ -437,6 +437,8 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
   late final _makkah = TextEditingController(text: e?.makkahHotel);
   late final _madinah = TextEditingController(text: e?.madinahHotel);
   late final _image = TextEditingController(text: e?.imageUrl);
+  late final _gallery =
+      TextEditingController(text: (e?.galleryUrls ?? []).join('\n'));
   late final _inclusions =
       TextEditingController(text: (e?.inclusions ?? []).join('\n'));
   late final _exclusions =
@@ -589,6 +591,13 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                   decoration: const InputDecoration(
                       labelText: 'Image URL')),
               const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: _gallery,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                      labelText:
+                          'Gallery photo URLs (one per line)')),
+              const SizedBox(height: AppSpace.md),
               Row(crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
@@ -680,6 +689,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               imageUrl: _image.text.trim().isEmpty
                   ? null
                   : _image.text.trim(),
+              galleryUrls: _lines(_gallery),
               inclusions: _lines(_inclusions),
               exclusions: _lines(_exclusions),
               itinerary: _lines(_itinerary),

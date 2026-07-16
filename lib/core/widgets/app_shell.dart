@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/assistant/assistant_widget.dart';
 import '../constants/app_constants.dart';
 import '../currency/app_currency.dart';
+import '../debug_flags.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
 import '../i18n/app_lang.dart';
@@ -34,8 +35,11 @@ const _navItems = [
 /// Extra links shown in the mobile drawer (and reachable from the footer).
 const _drawerExtraItems = [
   _NavItem('Umrah Visa', '/umrah-visa-assistance', Icons.badge_outlined),
-  _NavItem('Travel Assistant', '/travel-assistant',
-      Icons.support_agent_outlined),
+  _NavItem(
+    'Travel Assistant',
+    '/travel-assistant',
+    Icons.support_agent_outlined,
+  ),
   _NavItem('Contact', '/contact', Icons.call_outlined),
   _NavItem('FAQs', '/faqs', Icons.help_outline),
   _NavItem('Reviews', '/reviews', Icons.star_outline),
@@ -65,8 +69,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _controller.addListener(() {
       // The controller notifies as soon as a position ATTACHES — before
       // layout has produced pixels. Guard or this crashes the shell.
-      if (!_controller.hasClients ||
-          !_controller.position.hasPixels) {
+      if (!_controller.hasClients || !_controller.position.hasPixels) {
         return;
       }
       final scrolled = _controller.offset > 24;
@@ -98,56 +101,57 @@ class _AppShellState extends ConsumerState<AppShell> {
           Positioned.fill(
             child: SingleChildScrollView(
               controller: _controller,
-              child: Column(
-                children: [
-                  widget.child,
-                  const AppFooter(),
-                ],
+              child: Column(children: [widget.child, const AppFooter()]),
+            ),
+          ),
+          if (layerOn('n'))
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _GlassNav(scrolled: _scrolled, wide: wide, path: path),
+            ),
+          // Gold reading-progress bar.
+          if (layerOn('b'))
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  // hasContentDimensions is the ONLY safe gate here:
+                  // before the first scroll layout, maxScrollExtent/pixels
+                  // THROW (null-check inside Flutter). That crash replaced
+                  // this full-viewport subtree with release-mode's gray
+                  // ErrorWidget — the recurring "page veil".
+                  double progress = 0;
+                  if (_controller.hasClients) {
+                    final pos = _controller.positions.first;
+                    if (pos.hasContentDimensions &&
+                        pos.hasPixels &&
+                        pos.maxScrollExtent > 0) {
+                      progress = (pos.pixels / pos.maxScrollExtent).clamp(
+                        0.0,
+                        1.0,
+                      );
+                    }
+                  }
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: progress,
+                      child: Container(
+                        height: 2.5,
+                        decoration: const BoxDecoration(
+                          gradient: AppColors.goldGradient,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: _GlassNav(scrolled: _scrolled, wide: wide, path: path),
-          ),
-          // Gold reading-progress bar.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                // CRASH FIX (the recurring white-page bug): the
-                // controller fires when the position attaches, BEFORE
-                // layout sets the content dimensions — reading
-                // maxScrollExtent then null-crashes the whole shell
-                // build and the site renders as a blank white page.
-                double progress = 0;
-                if (_controller.hasClients &&
-                    _controller.position.hasContentDimensions &&
-                    _controller.position.hasPixels &&
-                    _controller.position.maxScrollExtent > 0) {
-                  progress = (_controller.offset /
-                          _controller.position.maxScrollExtent)
-                      .clamp(0.0, 1.0);
-                }
-                return Align(
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: progress,
-                    child: Container(
-                      height: 2.5,
-                      decoration: const BoxDecoration(
-                          gradient: AppColors.goldGradient),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
           if (wide)
             const Positioned(
               right: 28,
@@ -163,11 +167,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             )
           else
-            const Positioned(
-              right: 12,
-              bottom: 12,
-              child: AssistantBubble(),
-            ),
+            const Positioned(right: 12, bottom: 12, child: AssistantBubble()),
         ],
       ),
     );
@@ -175,8 +175,11 @@ class _AppShellState extends ConsumerState<AppShell> {
 }
 
 class _GlassNav extends ConsumerWidget {
-  const _GlassNav(
-      {required this.scrolled, required this.wide, required this.path});
+  const _GlassNav({
+    required this.scrolled,
+    required this.wide,
+    required this.path,
+  });
 
   final bool scrolled;
   final bool wide;
@@ -192,105 +195,113 @@ class _GlassNav extends ConsumerWidget {
     // A near-opaque fill keeps the frosted look at zero cost.
     return ClipRect(
       child: AnimatedContainer(
-          duration: AppMotion.base,
-          curve: AppMotion.easeOut,
-          height: 76,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-          decoration: BoxDecoration(
-            color: scrolled
-                ? Colors.white.withValues(alpha: 0.97)
-                : Colors.transparent,
-            border: Border(
-              bottom: BorderSide(
-                color: scrolled ? AppColors.line : Colors.transparent,
-              ),
+        duration: AppMotion.base,
+        curve: AppMotion.easeOut,
+        height: 76,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        decoration: BoxDecoration(
+          color: scrolled
+              ? Colors.white.withValues(alpha: 0.97)
+              : Colors.transparent,
+          border: Border(
+            bottom: BorderSide(
+              color: scrolled ? AppColors.line : Colors.transparent,
             ),
           ),
-          child: Row(
-            children: [
-              if (!wide)
-                Builder(
-                  builder: (context) => IconButton(
-                    onPressed: () => Scaffold.of(context).openDrawer(),
-                    icon: Icon(Icons.menu,
-                        color:
-                            onDark ? Colors.white : AppColors.ink900),
+        ),
+        child: Row(
+          children: [
+            if (!wide)
+              Builder(
+                builder: (context) => IconButton(
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                  icon: Icon(
+                    Icons.menu,
+                    color: onDark ? Colors.white : AppColors.ink900,
                   ),
                 ),
-              _Logo(
-                onDark: onDark,
-                onTap: () => context.go('/'),
               ),
-              const Spacer(),
-              if (wide)
-                ..._navItems.map((item) => _NavLink(
-                    item: item,
-                    active: path == item.path,
-                    onDark: onDark)),
-              const SizedBox(width: AppSpace.sm),
-              // Language toggle
-              TextButton(
-                onPressed: () =>
-                    ref.read(langProvider.notifier).toggle(),
-                style: TextButton.styleFrom(
-                  foregroundColor:
-                      onDark ? Colors.white : AppColors.ink800,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+            _Logo(onDark: onDark, onTap: () => context.go('/')),
+            const Spacer(),
+            if (wide)
+              ..._navItems.map(
+                (item) => _NavLink(
+                  item: item,
+                  active: path == item.path,
+                  onDark: onDark,
                 ),
-                child: Text(lang == AppLang.en ? 'اردو' : 'EN',
-                    style: AppType.button().copyWith(
+              ),
+            const SizedBox(width: AppSpace.sm),
+            // Language toggle
+            TextButton(
+              onPressed: () => ref.read(langProvider.notifier).toggle(),
+              style: TextButton.styleFrom(
+                foregroundColor: onDark ? Colors.white : AppColors.ink800,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              child: Text(
+                lang == AppLang.en ? 'اردو' : 'EN',
+                style: AppType.button().copyWith(
+                  fontSize: 13,
+                  color: onDark ? AppColors.gold300 : AppColors.gold700,
+                ),
+              ),
+            ),
+            // Currency selector
+            PopupMenuButton<AppCurrency>(
+              initialValue: currency,
+              tooltip: 'Currency',
+              onSelected: (c) => ref.read(currencyProvider.notifier).set(c),
+              itemBuilder: (context) => [
+                for (final c in AppCurrency.values)
+                  PopupMenuItem(value: c, child: Text(c.code)),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      currency.code,
+                      style: AppType.button().copyWith(
                         fontSize: 13,
-                        color: onDark
-                            ? AppColors.gold300
-                            : AppColors.gold700)),
-              ),
-              // Currency selector
-              PopupMenuButton<AppCurrency>(
-                initialValue: currency,
-                tooltip: 'Currency',
-                onSelected: (c) =>
-                    ref.read(currencyProvider.notifier).set(c),
-                itemBuilder: (context) => [
-                  for (final c in AppCurrency.values)
-                    PopupMenuItem(value: c, child: Text(c.code)),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 8, vertical: 8),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(currency.code,
-                        style: AppType.button().copyWith(
-                            fontSize: 13,
-                            color: onDark
-                                ? Colors.white
-                                : AppColors.ink800)),
-                    Icon(Icons.expand_more,
-                        size: 16,
-                        color:
-                            onDark ? Colors.white70 : AppColors.ink800),
-                  ]),
+                        color: onDark ? Colors.white : AppColors.ink800,
+                      ),
+                    ),
+                    Icon(
+                      Icons.expand_more,
+                      size: 16,
+                      color: onDark ? Colors.white70 : AppColors.ink800,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
-              if (wide)
-                IconButton(
-                  tooltip: 'Call ${AppConstants.whatsappDisplay}',
-                  onPressed: openPhone,
-                  icon: Icon(Icons.call,
-                      size: 20,
-                      color: onDark ? Colors.white : AppColors.ink800),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            if (wide)
+              IconButton(
+                tooltip: 'Call ${AppConstants.whatsappDisplay}',
+                onPressed: openPhone,
+                icon: Icon(
+                  Icons.call,
+                  size: 20,
+                  color: onDark ? Colors.white : AppColors.ink800,
                 ),
-              _WhatsAppPill(compact: !wide),
-            ],
-          ),
+              ),
+            _WhatsAppPill(compact: !wide),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _NavLink extends ConsumerStatefulWidget {
-  const _NavLink(
-      {required this.item, required this.active, required this.onDark});
+  const _NavLink({
+    required this.item,
+    required this.active,
+    required this.onDark,
+  });
   final _NavItem item;
   final bool active;
   final bool onDark;
@@ -329,8 +340,7 @@ class _NavLinkState extends ConsumerState<_NavLink> {
                 style: AppType.button().copyWith(
                   fontSize: 14,
                   color: color,
-                  fontWeight:
-                      widget.active ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: widget.active ? FontWeight.w700 : FontWeight.w500,
                 ),
                 child: Text(_navLabel(lang, widget.item)),
               ),
@@ -365,14 +375,15 @@ class _WhatsAppPill extends ConsumerWidget {
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.whatsapp,
         padding: EdgeInsets.symmetric(
-            horizontal: compact ? 14 : 20, vertical: 14),
+          horizontal: compact ? 14 : 20,
+          vertical: 14,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.pill),
         ),
       ),
       icon: const Icon(Icons.chat, size: 17),
-      label: Text(
-          L.t(lang, compact ? 'nav.chat' : 'nav.whatsapp')),
+      label: Text(L.t(lang, compact ? 'nav.chat' : 'nav.whatsapp')),
     );
   }
 }
@@ -389,33 +400,40 @@ class _MobileDrawer extends ConsumerWidget {
       child: ListView(
         children: [
           Container(
-            decoration:
-                const BoxDecoration(gradient: AppColors.inkGradient),
+            decoration: const BoxDecoration(gradient: AppColors.inkGradient),
             padding: const EdgeInsets.fromLTRB(
-                AppSpace.lg, 56, AppSpace.lg, AppSpace.lg),
+              AppSpace.lg,
+              56,
+              AppSpace.lg,
+              AppSpace.lg,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const BrandLogo(height: 64, onDark: true),
                 const SizedBox(height: AppSpace.sm),
-                Text(AppConstants.tagline,
-                    style: AppType.bodySmall(
-                        color: AppColors.textOnDarkMuted)),
+                Text(
+                  AppConstants.tagline,
+                  style: AppType.bodySmall(color: AppColors.textOnDarkMuted),
+                ),
               ],
             ),
           ),
           const SizedBox(height: AppSpace.sm),
           for (final item in [..._navItems, ..._drawerExtraItems])
             ListTile(
-              leading: Icon(item.icon,
+              leading: Icon(
+                item.icon,
+                color: path == item.path ? AppColors.gold600 : AppColors.ink800,
+              ),
+              title: Text(
+                _navLabel(lang, item),
+                style: AppType.button().copyWith(
                   color: path == item.path
-                      ? AppColors.gold600
-                      : AppColors.ink800),
-              title: Text(_navLabel(lang, item),
-                  style: AppType.button().copyWith(
-                      color: path == item.path
-                          ? AppColors.ink900
-                          : AppColors.textSecondary)),
+                      ? AppColors.ink900
+                      : AppColors.textSecondary,
+                ),
+              ),
               selected: path == item.path,
               selectedTileColor: AppColors.gold100.withValues(alpha: .5),
               onTap: () {

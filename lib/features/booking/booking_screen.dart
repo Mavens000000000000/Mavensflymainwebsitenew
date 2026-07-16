@@ -63,6 +63,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   Uint8List? _receiptBytes;
   String? _receiptName;
   bool _submitting = false;
+  // Customer chose to send passports/CNICs on WhatsApp instead of
+  // uploading — step 2 must not dead-end them.
+  bool _docsViaWhatsApp = false;
   String? _confirmedId;
   int _confirmedTotal = 0;
 
@@ -176,6 +179,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         }
         return null;
       case 1:
+        if (_docsViaWhatsApp) return null;
         final missing =
             requirements.where((r) => !_docs.containsKey(r.id)).length;
         return missing == 0
@@ -234,6 +238,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           'title': req.title,
           'fileName': doc.fileName,
           'data': 'data:${doc.mime};base64,${base64Encode(doc.bytes)}',
+          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      if (_docsViaWhatsApp &&
+          requirements.any((r) => !_docs.containsKey(r.id))) {
+        // Staff-visible marker so the file shows why uploads are missing.
+        await actions.addBookingDocument(id, {
+          'title': 'Documents via WhatsApp',
+          'fileName':
+              'Customer will send remaining documents on WhatsApp.',
           'uploadedAt': DateTime.now().toUtc().toIso8601String(),
         });
       }
@@ -493,6 +507,59 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               onPick: () => _pickDoc(req),
               onClear: () => setState(() => _docs.remove(req.id)),
             ),
+          const SizedBox(height: AppSpace.md),
+          // Trust panel — passports/CNICs are sensitive; say clearly how
+          // they are handled and offer a WhatsApp alternative.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              color: AppColors.ink50,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: AppColors.ink100),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.lock_outline,
+                        size: 16, color: AppColors.ink500),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                          'Your documents are encrypted in transit, '
+                          'visible only to our visa-processing team, and '
+                          'deleted after processing on request.',
+                          style: AppType.bodySmall(
+                              color: AppColors.textSecondary)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() => _docsViaWhatsApp = true);
+                    openWhatsApp(
+                        message:
+                            'Assalam o Alaikum! I am booking online and '
+                            'would prefer to send my documents here on '
+                            'WhatsApp instead of uploading.');
+                  },
+                  icon: Icon(
+                      _docsViaWhatsApp
+                          ? Icons.check_circle
+                          : Icons.chat,
+                      size: 16),
+                  label: Text(_docsViaWhatsApp
+                      ? 'Noted — send your documents on WhatsApp and '
+                          'continue to payment'
+                      : 'Prefer WhatsApp? Send your documents to our '
+                          'team instead'),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -554,6 +621,43 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 hintText: 'Transaction reference from your card payment *'),
           ),
         ],
+        const SizedBox(height: AppSpace.lg),
+        // Trust signals AT the payment decision, not only on the homepage.
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: AppColors.ink50,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.ink100),
+          ),
+          child: Wrap(
+            spacing: AppSpace.md + 4,
+            runSpacing: 8,
+            children: [
+              for (final (icon, label) in const [
+                (Icons.lock_outline, 'Secure checkout'),
+                (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+                (Icons.account_balance_outlined,
+                    'Bank-verified payments'),
+                (Icons.support_agent, '24/7 human support'),
+              ])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 15, color: AppColors.ink500),
+                    const SizedBox(width: 6),
+                    Text(label,
+                        style: AppType.bodySmall(
+                                color: AppColors.textSecondary)
+                            .copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600)),
+                  ],
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: AppSpace.md),
         Text(
           'Your booking is confirmed after our team verifies the payment. '
@@ -780,10 +884,15 @@ class _PackageDetailsCard extends StatelessWidget {
                               const Icon(Icons.check,
                                   size: 13, color: AppColors.gold700),
                               const SizedBox(width: 5),
-                              Text(inc,
-                                  style: AppType.bodySmall(
-                                          color: AppColors.textPrimary)
-                                      .copyWith(fontSize: 12.5)),
+                              Flexible(
+                                child: Text(inc,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.bodySmall(
+                                            color:
+                                                AppColors.textPrimary)
+                                        .copyWith(fontSize: 12.5)),
+                              ),
                             ],
                           ),
                         ),
@@ -803,9 +912,12 @@ class _PackageDetailsCard extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: AppColors.gold600),
           const SizedBox(width: 6),
-          Text(text,
-              style: AppType.bodySmall(color: AppColors.textPrimary)
-                  .copyWith(fontWeight: FontWeight.w700)),
+          Flexible(
+              child: Text(text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: AppColors.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700))),
         ],
       );
 }
@@ -1187,7 +1299,16 @@ class _SummaryCard extends StatelessWidget {
 
   Widget _line(String label, Widget value) => Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [Text(label, style: AppType.bodySmall()), value],
+        children: [
+          Expanded(
+            child: Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall()),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          value,
+        ],
       );
 }
 

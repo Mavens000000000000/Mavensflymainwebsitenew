@@ -25,6 +25,8 @@ import 'admin_settings.dart';
 import 'admin_sheets.dart';
 import 'admin_staff.dart';
 import 'admin_whatsapp_templates.dart';
+import 'admin_visas.dart';
+import 'finance_statement.dart';
 
 class _Section {
   const _Section(this.icon, this.label, this.builder, this.allowed,
@@ -54,6 +56,8 @@ bool _serviceDepts(StaffMember m) =>
     m.department == Department.transport;
 bool _accountsOnly(StaffMember m) =>
     _superOnly(m) || m.department == Department.accounts;
+bool _visaDept(StaffMember m) =>
+    _superOnly(m) || m.department == Department.visas;
 bool _ticketingDepts(StaffMember m) =>
     _accountsOnly(m) ||
     m.department == Department.ticketing ||
@@ -88,6 +92,12 @@ final _sections = <_Section>[
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
       () => const AdminServicesCms(), _serviceDepts,
       group: 'OPERATIONS'),
+  _Section(Icons.approval_outlined, 'Visas',
+      () => const AdminVisasScreen(), _visaDept,
+      group: 'OPERATIONS'),
+  _Section(Icons.approval_outlined, 'Visas',
+      () => const AdminVisasScreen(), _visaDept,
+      group: 'OPERATIONS'),
   // ── Accounting: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',
       () => const FinanceDashboardScreen(), _accountsOnly,
@@ -103,6 +113,12 @@ final _sections = <_Section>[
       group: 'ACCOUNTING'),
   _Section(Icons.storefront_outlined, 'Vendors',
       () => const FinPartiesScreen(type: 'vendor'), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.description_outlined, 'Statements',
+      () => const PartyStatementsScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.description_outlined, 'Statements',
+      () => const PartyStatementsScreen(), _accountsOnly,
       group: 'ACCOUNTING'),
   _Section(Icons.point_of_sale_outlined, 'Posting Center',
       () => const PostingCenterScreen(), _accountsOnly,

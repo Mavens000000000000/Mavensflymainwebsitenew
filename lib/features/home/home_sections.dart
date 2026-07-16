@@ -267,9 +267,12 @@ class StatsBand extends StatelessWidget {
             child: ContentContainer(
               child: LayoutBuilder(builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 760 ? 4 : 2;
-                final width = (constraints.maxWidth -
-                        (columns - 1) * AppSpace.lg) /
-                    columns;
+                // Mid-route-transition the incoming page can measure ~0
+                // wide; unclamped this goes negative and crashes layout.
+                final width = ((constraints.maxWidth -
+                            (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity);
                 return Wrap(
                   spacing: AppSpace.lg,
                   runSpacing: AppSpace.xl,
@@ -279,15 +282,25 @@ class StatsBand extends StatelessWidget {
                         width: width,
                         child: Column(
                           children: [
-                            AnimatedCounter(
-                              value: value,
-                              suffix: suffix,
-                              style: AppType.price(
-                                      color: AppColors.gold300)
-                                  .copyWith(
-                                      fontSize: mobile ? 34 : 48,
-                                      letterSpacing: -1),
-                            ),
+                            // "24/7" must never count up — a screenshot
+                            // mid-animation reads "23/7" and looks fake.
+                            if (suffix == '/7')
+                              Text('$value$suffix',
+                                  style: AppType.price(
+                                          color: AppColors.gold300)
+                                      .copyWith(
+                                          fontSize: mobile ? 34 : 48,
+                                          letterSpacing: -1))
+                            else
+                              AnimatedCounter(
+                                value: value,
+                                suffix: suffix,
+                                style: AppType.price(
+                                        color: AppColors.gold300)
+                                    .copyWith(
+                                        fontSize: mobile ? 34 : 48,
+                                        letterSpacing: -1),
+                              ),
                             const SizedBox(height: 6),
                             Container(
                                 width: 26,
@@ -338,8 +351,9 @@ class RatesSection extends ConsumerWidget {
           LayoutBuilder(builder: (context, constraints) {
             final columns = constraints.maxWidth >= 1024 ? 3 : 1;
             final width =
-                (constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                    columns;
+                ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity);
             return Wrap(
               spacing: AppSpace.lg,
               runSpacing: AppSpace.lg,
@@ -524,9 +538,10 @@ class ProcessTimeline extends ConsumerWidget {
                   const SizedBox(height: AppSpace.xl + 8),
                   LayoutBuilder(builder: (context, constraints) {
                     final columns = constraints.maxWidth >= 900 ? 4 : 2;
-                    final width = (constraints.maxWidth -
-                            (columns - 1) * AppSpace.lg) /
-                        columns;
+                    final width = ((constraints.maxWidth -
+                                (columns - 1) * AppSpace.lg) /
+                            columns)
+                        .clamp(0.0, double.infinity);
                     return Wrap(
                       spacing: AppSpace.lg,
                       runSpacing: AppSpace.xl,
@@ -612,16 +627,19 @@ class ProcessTimeline extends ConsumerWidget {
 class PartnersStrip extends ConsumerWidget {
   const PartnersStrip({super.key});
 
+  // Real airline marks bundled as assets (assets/airlines/, 64px PNGs)
+  // so the trust strip never shows placeholder monograms; admin-managed
+  // airlines with uploaded logos take priority when present.
   static const _builtin = [
-    'SAUDIA',
-    'PIA',
-    'EMIRATES',
-    'QATAR AIRWAYS',
-    'TURKISH AIRLINES',
-    'FLYNAS',
-    'FLYDUBAI',
-    'SERENE AIR',
-    'AZAL',
+    ('SAUDIA', 'assets/airlines/sv.png'),
+    ('PIA', 'assets/airlines/pk.png'),
+    ('EMIRATES', 'assets/airlines/ek.png'),
+    ('QATAR AIRWAYS', 'assets/airlines/qr.png'),
+    ('TURKISH AIRLINES', 'assets/airlines/tk.png'),
+    ('FLYNAS', 'assets/airlines/xy.png'),
+    ('FLYDUBAI', 'assets/airlines/fz.png'),
+    ('SERENE AIR', 'assets/airlines/er.png'),
+    ('AZAL', 'assets/airlines/j2.png'),
   ];
 
   @override
@@ -632,7 +650,10 @@ class PartnersStrip extends ConsumerWidget {
         .toList(growable: false);
     final airlines = cms.isNotEmpty
         ? cms
-        : [for (final n in _builtin) Airline(name: n)];
+        : [
+            for (final (n, asset) in _builtin)
+              Airline(name: n, logoAsset: asset)
+          ];
     return ContentContainer(
       child: Column(
         children: [
@@ -701,17 +722,24 @@ class _AirlineMarkState extends State<_AirlineMark> {
       cursor: SystemMouseCursors.basic,
       child: AnimatedOpacity(
         duration: AppMotion.fast,
-        opacity: _hovered ? 1 : .55,
+        opacity: _hovered ? 1 : .62,
         child: logo != null
+            // Admin-uploaded logo takes precedence…
             ? Image.memory(logo,
                 height: 30,
                 fit: BoxFit.contain,
                 gaplessPlayback: true)
-            : Text(widget.airline.name.toUpperCase(),
-                style: AppType.h3(color: AppColors.ink800).copyWith(
-                    fontSize: 13,
-                    letterSpacing: 3,
-                    fontWeight: FontWeight.w700)),
+            // …then the real airline mark bundled with the app…
+            : widget.airline.logoAsset != null
+                ? Image.asset(widget.airline.logoAsset!,
+                    height: 30, fit: BoxFit.contain)
+                // …and a refined wordmark until either exists.
+                : Text(widget.airline.name.toUpperCase(),
+                    style: AppType.h3(color: AppColors.ink800)
+                        .copyWith(
+                            fontSize: 13,
+                            letterSpacing: 3,
+                            fontWeight: FontWeight.w700)),
       ),
     );
   }
@@ -786,14 +814,22 @@ class FaqPreview extends ConsumerWidget {
 class HeroServiceChips extends StatelessWidget {
   const HeroServiceChips({super.key});
 
+  // One button for EVERY section of the site (owner directive) — the
+  // hero is the master switchboard.
   static const _chips = [
     ('Umrah', '/umrah-packages', Icons.mosque_outlined),
+    ('Umrah Visa', '/umrah-visa-assistance', Icons.how_to_reg_outlined),
+    ('Tours', '/tours', Icons.travel_explore_outlined),
     ('Visas', '/visas', Icons.approval_outlined),
     ('Hotels', '/hotels', Icons.hotel_outlined),
-    ('Tickets', '/flights', Icons.flight_takeoff),
+    ('Air Tickets', '/flights', Icons.flight_takeoff),
     ('Group Tickets', '/group-tickets', Icons.airplane_ticket_outlined),
     ('Transport', '/transport', Icons.airport_shuttle_outlined),
-    ('Tours', '/tours', Icons.travel_explore_outlined),
+    ('Destinations', '/destinations', Icons.public),
+    ('Guides', '/guides', Icons.menu_book_outlined),
+    ('Rates & Services', '/services', Icons.grid_view_rounded),
+    ('Reviews', '/reviews', Icons.star_border_rounded),
+    ('Travel Assistant', '/travel-assistant', Icons.support_agent),
   ];
 
   @override

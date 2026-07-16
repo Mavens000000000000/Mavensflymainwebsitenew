@@ -11,7 +11,7 @@ class AnimatedCounter extends StatefulWidget {
     required this.value,
     this.suffix = '',
     this.style,
-    this.duration = const Duration(milliseconds: 1600),
+    this.duration = const Duration(milliseconds: 950),
   });
 
   final int value;
@@ -55,6 +55,8 @@ class _AnimatedCounterState extends State<AnimatedCounter>
     if (_played || !mounted) return;
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return;
+    // viewportDimension throws before the scrollable's first layout.
+    if (!(_position?.hasViewportDimension ?? false)) return;
     final top = box.localToGlobal(Offset.zero).dy;
     if (top < _position!.viewportDimension * 0.95) _start();
   }

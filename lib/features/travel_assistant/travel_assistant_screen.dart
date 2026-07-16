@@ -44,7 +44,8 @@ class TravelAssistantScreen extends StatelessWidget {
               LayoutBuilder(builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 900 ? 3 : 1;
                 final width =
-                    (constraints.maxWidth - (columns - 1) * 20) / columns;
+                    ((constraints.maxWidth - (columns - 1) * 20) / columns)
+                        .clamp(0.0, double.infinity);
                 return Wrap(
                   spacing: 20,
                   runSpacing: 20,

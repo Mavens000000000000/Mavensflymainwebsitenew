@@ -27,9 +27,11 @@ class PackageFaq {
   Map<String, dynamic> toMap() =>
       {'question': question, 'answer': answer};
 
+  /// Accepts both historic shapes: {question, answer} and {q, a}.
   factory PackageFaq.fromMap(Map<String, dynamic> m) => PackageFaq(
-        question: m['question'] as String? ?? '',
-        answer: m['answer'] as String? ?? '',
+        question:
+            (m['question'] ?? m['q']) as String? ?? '',
+        answer: (m['answer'] ?? m['a']) as String? ?? '',
       );
 }
 
@@ -63,6 +65,7 @@ class TravelPackage {
     this.itinerary = const [],
     this.featured = false,
     this.imageUrl,
+    this.galleryUrls = const [],
     this.enabled = true,
     this.order = 0,
   });
@@ -80,8 +83,14 @@ class TravelPackage {
   final String currency;
   final int nights;
   final List<String> inclusions;
+
+  /// What is NOT covered — shown beside inclusions for honest selling.
   final List<String> exclusions;
+
+  /// Booking / cancellation terms shown inline on the detail page.
   final String terms;
+
+  /// Package-specific FAQs (expandable on the detail page).
   final List<PackageFaq> faqs;
   final List<CustomField> customFields;
   final List<String> requiredDocs;
@@ -91,6 +100,9 @@ class TravelPackage {
   final List<String> itinerary;
   final bool featured;
   final String? imageUrl;
+
+  /// Additional photos shown in the package gallery (hero excluded).
+  final List<String> galleryUrls;
   final bool enabled;
   final int order;
 
@@ -101,6 +113,12 @@ class TravelPackage {
       : (category == PackageCategory.umrah
           ? 'Umrah Package'
           : 'Tour Package');
+
+  /// Hero + gallery, deduplicated, for the detail-page gallery strip.
+  List<String> get allImages => [
+        if (imageUrl != null && imageUrl!.isNotEmpty) imageUrl!,
+        ...galleryUrls.where((g) => g.isNotEmpty && g != imageUrl),
+      ];
 
   factory TravelPackage.fromMap(String id, Map<String, dynamic> map) {
     return TravelPackage(
@@ -120,7 +138,7 @@ class TravelPackage {
       terms: map['terms'] as String? ?? '',
       faqs: [
         for (final f in (map['faqs'] as List? ?? const []))
-          PackageFaq.fromMap(Map<String, dynamic>.from(f as Map))
+          if (f is Map) PackageFaq.fromMap(Map<String, dynamic>.from(f)),
       ],
       customFields: [
         for (final f in (map['customFields'] as List? ?? const []))
@@ -134,6 +152,8 @@ class TravelPackage {
       itinerary: List<String>.from(map['itinerary'] as List? ?? const []),
       featured: map['featured'] as bool? ?? false,
       imageUrl: map['imageUrl'] as String?,
+      galleryUrls:
+          List<String>.from(map['galleryUrls'] as List? ?? const []),
       enabled: map['enabled'] as bool? ?? true,
       order: (map['order'] as num?)?.toInt() ?? 0,
     );
@@ -160,6 +180,7 @@ class TravelPackage {
         'itinerary': itinerary,
         'featured': featured,
         'imageUrl': imageUrl,
+        'galleryUrls': galleryUrls,
         'enabled': enabled,
         'order': order,
       };

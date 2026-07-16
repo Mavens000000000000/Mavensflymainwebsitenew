@@ -12,8 +12,22 @@ const types = {
   '.otf': 'font/otf', '.ttf': 'font/ttf', '.svg': 'image/svg+xml',
 };
 
+// Diagnostic: when scripts/probe.txt contains query flags (e.g. "s=0"),
+// bare "/" requests are redirected to "/?<flags>" so the app boots with
+// those layer switches — lets us bisect rendering bugs without touching
+// the browser. Empty/missing file = no redirect.
+const probeFile = path.join(__dirname, 'probe.txt');
+
 http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/' && !req.url.includes('?') && fs.existsSync(probeFile)) {
+    const flags = fs.readFileSync(probeFile, 'utf8').trim();
+    if (flags) {
+      res.writeHead(302, {Location: '/?' + flags, 'Cache-Control': 'no-cache'});
+      res.end();
+      return;
+    }
+  }
   let file = path.join(root, p);
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     file = path.join(root, 'index.html'); // SPA fallback

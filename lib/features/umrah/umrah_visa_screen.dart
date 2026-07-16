@@ -44,7 +44,8 @@ class UmrahVisaScreen extends StatelessWidget {
               LayoutBuilder(builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 900 ? 4 : 2;
                 final width =
-                    (constraints.maxWidth - (columns - 1) * 16) / columns;
+                    ((constraints.maxWidth - (columns - 1) * 16) / columns)
+                        .clamp(0.0, double.infinity);
                 return Wrap(
                   spacing: 16,
                   runSpacing: 16,

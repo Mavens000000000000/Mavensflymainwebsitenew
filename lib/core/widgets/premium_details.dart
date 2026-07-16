@@ -74,8 +74,11 @@ class GlassCard extends StatelessWidget {
   }
 }
 
-/// Subtle photographic film grain for dark sections — kills the "flat
-/// digital" look.
+/// RETIRED film-grain effect. The thousands of translucent white dots
+/// accumulated into a uniform white film over the whole page on some
+/// GPUs after the web layer restructuring (recurring "page veil" bug).
+/// The widget is kept as a no-op so call sites stay harmless — never
+/// reintroduce full-viewport particle paints on web.
 class GrainOverlay extends StatelessWidget {
   const GrainOverlay({super.key, this.opacity = 0.05});
 

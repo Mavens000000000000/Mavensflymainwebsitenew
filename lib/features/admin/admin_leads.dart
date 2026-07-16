@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -814,12 +815,48 @@ class _LeadTile extends ConsumerWidget {
                 style: AppType.bodySmall(color: AppColors.textTertiary)
                     .copyWith(fontSize: 11)),
             IconButton(
-              tooltip: 'WhatsApp',
+              tooltip: 'Quote on WhatsApp (opens chat with customer)',
               icon: const Icon(Icons.chat,
                   size: 18, color: AppColors.whatsapp),
-              onPressed: () => openWhatsApp(
-                  message: 'Assalam o Alaikum ${lead.name}! '
-                      'MavensFly Travel here regarding your inquiry.'),
+              onPressed: () {
+                // Message the CUSTOMER's number, prefilled with a
+                // quote template that carries their own inquiry back.
+                final digits =
+                    lead.phone.replaceAll(RegExp(r'[^0-9]'), '');
+                final text = Uri.encodeComponent(
+                    'Assalam o Alaikum ${lead.name}! MavensFly Travel '
+                    'here regarding your inquiry'
+                    '${lead.service.isEmpty ? '' : ' (${lead.service})'}.'
+                    '\n\nYour request:\n${lead.summary}\n\nOur quote: ');
+                openExternal(digits.length >= 10
+                    ? 'https://wa.me/$digits?text=$text'
+                    : 'https://wa.me/?text=$text');
+              },
+            ),
+            if (lead.email.isNotEmpty)
+              IconButton(
+                tooltip: 'Quote by email',
+                icon: const Icon(Icons.mail_outline,
+                    size: 18, color: AppColors.ink600),
+                onPressed: () {
+                  final subject = Uri.encodeComponent(
+                      'Your MavensFly quote'
+                      '${lead.service.isEmpty ? '' : ' — ${lead.service}'}');
+                  final body = Uri.encodeComponent(
+                      'Assalam o Alaikum ${lead.name},\n\nThank you '
+                      'for your inquiry with MavensFly Travel & Tours.'
+                      '\n\nYour request:\n${lead.summary}\n\nOur quote:'
+                      '\n\n\nBest regards,\nMavensFly Travel & Tours\n'
+                      'WhatsApp ${AppConstants.whatsappDisplay}');
+                  openExternal(
+                      'mailto:${lead.email}?subject=$subject&body=$body');
+                },
+              ),
+            IconButton(
+              tooltip: 'Call',
+              icon: const Icon(Icons.call,
+                  size: 18, color: AppColors.ink600),
+              onPressed: openPhone,
             ),
             PopupMenuButton<LeadStatus>(
               tooltip: 'Set status',

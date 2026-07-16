@@ -1,0 +1,632 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/export/csv_import.dart';
+import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/statement_pdf.dart';
+import '../../data/finance_providers.dart';
+import '../../data/models/finance_models.dart';
+import 'admin_providers.dart';
+
+/// Party account statements — agent (B2B) and customer (B2C), scoped
+/// to Visa services by default per the owner's directive. Available to
+/// the accounts department and finance sub-users; exports a premium
+/// light PDF plus CSV.
+class PartyStatementsScreen extends StatelessWidget {
+  const PartyStatementsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.all(AppSpace.lg),
+      child: StatementBody(),
+    );
+  }
+}
+
+/// Opens the statement generator pre-locked to one party (used from
+/// the Customers/Agents lists).
+void showPartyStatementDialog(BuildContext context, Party party) {
+  showDialog(
+    context: context,
+    builder: (_) => Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints:
+            const BoxConstraints(maxWidth: 960, maxHeight: 680),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: StatementBody(fixedParty: party),
+        ),
+      ),
+    ),
+  );
+}
+
+class StatementBody extends ConsumerStatefulWidget {
+  const StatementBody({super.key, this.fixedParty});
+
+  final Party? fixedParty;
+
+  @override
+  ConsumerState<StatementBody> createState() => _StatementBodyState();
+}
+
+class _StatementBodyState extends ConsumerState<StatementBody> {
+  String _type = 'agent';
+  String? _partyId;
+  DateTimeRange? _range;
+  bool _visasOnly = true;
+
+  static final _d = DateFormat('d MMM yy');
+  static final _n = NumberFormat('#,##0', 'en_PK');
+  String _rs(int v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
+
+  DateTimeRange get _effectiveRange =>
+      _range ??
+      DateTimeRange(
+        start: DateTime(DateTime.now().year, DateTime.now().month - 2, 1),
+        end: DateTime.now(),
+      );
+
+  bool _inScope(FinTxn t) => !_visasOnly || t.dept == 'visas';
+
+  @override
+  void initState() {
+    super.initState();
+    final fixed = widget.fixedParty;
+    if (fixed != null) {
+      _type = fixed.type;
+      _partyId = fixed.id;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perms = ref.watch(finPermsProvider);
+    final parties = (ref.watch(partiesProvider).value ?? const [])
+        .where((p) => p.enabled && p.type == _type)
+        .toList(growable: false);
+    final txns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+    final party = widget.fixedParty ??
+        parties.where((p) => p.id == _partyId).firstOrNull;
+    final range = _effectiveRange;
+    final rangeEnd = range.end.add(const Duration(days: 1));
+
+    // Statement math: opening = party opening + everything in scope
+    // before the range; lines = in-scope vouchers inside the range.
+    int opening = 0;
+    final lines = <StatementLine>[];
+    List<int> aging = const [0, 0, 0, 0];
+    if (party != null) {
+      opening = party.openingPkr;
+      final mine = txns
+          .where((t) =>
+              !t.voided &&
+              t.approved &&
+              t.partyId == party.id &&
+              _inScope(t))
+          .toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+      var bal = opening;
+      for (final t in mine) {
+        final signed = partySignedAmount(party, t);
+        if (signed == 0) continue;
+        if (t.date.isBefore(range.start)) {
+          opening += signed;
+          bal = opening;
+          continue;
+        }
+        if (!t.date.isBefore(rangeEnd)) continue;
+        bal += signed;
+        lines.add(StatementLine(
+          date: t.date,
+          voucherLabel: t.voucher.label,
+          ref: t.refNo,
+          details: t.description.isEmpty
+              ? t.voucher.label
+              : t.description,
+          debit: signed > 0 ? signed : 0,
+          credit: signed < 0 ? -signed : 0,
+          balance: bal,
+        ));
+      }
+      aging = partyAging(party, txns.where(_inScope).toList(),
+          DateTime.now());
+    }
+    final closing = lines.isEmpty ? opening : lines.last.balance;
+    final totalDebit = lines.fold<int>(0, (a, l) => a + l.debit);
+    final totalCredit = lines.fold<int>(0, (a, l) => a + l.credit);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                  widget.fixedParty != null
+                      ? 'Statement — ${widget.fixedParty!.name}'
+                      : 'Account Statements',
+                  style: AppType.h2()),
+            ),
+            if (perms.can('post'))
+              OutlinedButton.icon(
+                onPressed: () => _importVisaEntries(context),
+                icon: const Icon(Icons.upload_file, size: 16),
+                label: const Text('Import Visa Entries'),
+              ),
+            const SizedBox(width: AppSpace.sm),
+            if (party != null && perms.can('export')) ...[
+              IconButton(
+                tooltip: 'Export CSV',
+                icon: const Icon(Icons.table_view_outlined, size: 20),
+                onPressed: () => exportCsv(
+                  'statement-${party.name}',
+                  const [
+                    'Date', 'Voucher', 'Ref', 'Details', //
+                    'Debit', 'Credit', 'Balance'
+                  ],
+                  [
+                    for (final l in lines)
+                      [
+                        _d.format(l.date),
+                        l.voucherLabel,
+                        l.ref,
+                        l.details,
+                        '${l.debit}',
+                        '${l.credit}',
+                        '${l.balance}',
+                      ],
+                  ],
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: () => openPartyStatementPdfInTab(
+                  party: party,
+                  from: range.start,
+                  to: range.end,
+                  scopeLabel:
+                      _visasOnly ? 'Visa services' : 'All departments',
+                  opening: opening,
+                  lines: lines,
+                  aging: aging,
+                  docSettings:
+                      ref.read(docSettingsProvider).value,
+                ),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('PDF in new tab'),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              FilledButton.icon(
+                onPressed: () => printPartyStatementPdf(
+                  party: party,
+                  from: range.start,
+                  to: range.end,
+                  scopeLabel:
+                      _visasOnly ? 'Visa services' : 'All departments',
+                  opening: opening,
+                  lines: lines,
+                  aging: aging,
+                  docSettings:
+                      ref.read(docSettingsProvider).value,
+                ),
+                icon: const Icon(Icons.picture_as_pdf_outlined,
+                    size: 17),
+                label: const Text('Statement PDF'),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm),
+        // Controls row.
+        Wrap(
+          spacing: AppSpace.sm + 2,
+          runSpacing: AppSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (widget.fixedParty == null) ...[
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                      value: 'agent', label: Text('B2B Agents')),
+                  ButtonSegment(
+                      value: 'customer', label: Text('Customers')),
+                ],
+                selected: {_type},
+                onSelectionChanged: (s) => setState(() {
+                  _type = s.first;
+                  _partyId = null;
+                }),
+              ),
+              SizedBox(
+                width: 260,
+                child: DropdownButtonFormField<String>(
+                  initialValue: _partyId,
+                  isExpanded: true,
+                  hint: Text(
+                      'Select ${_type == 'agent' ? 'agent' : 'customer'}…'),
+                  items: [
+                    for (final p in parties)
+                      DropdownMenuItem(
+                          value: p.id, child: Text(p.name)),
+                  ],
+                  onChanged: (v) => setState(() => _partyId = v),
+                  decoration: const InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10)),
+                ),
+              ),
+            ],
+            OutlinedButton.icon(
+              onPressed: () async {
+                final picked = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2020),
+                  lastDate:
+                      DateTime.now().add(const Duration(days: 1)),
+                  initialDateRange: _range,
+                );
+                if (picked != null) setState(() => _range = picked);
+              },
+              icon: const Icon(Icons.date_range, size: 16),
+              label: Text(
+                  '${_d.format(range.start)} → ${_d.format(range.end)}'),
+            ),
+            FilterChip(
+              label: const Text('Visas only'),
+              selected: _visasOnly,
+              onSelected: (v) => setState(() => _visasOnly = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        if (party == null)
+          Expanded(
+            child: Center(
+              child: Text(
+                  'Select a party to build their visa statement.',
+                  style:
+                      AppType.body(color: AppColors.textTertiary)),
+            ),
+          )
+        else ...[
+          // Summary chips.
+          Wrap(
+            spacing: AppSpace.sm + 2,
+            runSpacing: AppSpace.sm,
+            children: [
+              _chip('Opening', 'Rs ${_rs(opening)}'),
+              _chip('Invoiced', 'Rs ${_rs(totalDebit)}'),
+              _chip(party.isReceivable ? 'Received' : 'Paid',
+                  'Rs ${_rs(totalCredit)}'),
+              _chip('Closing', 'Rs ${_rs(closing)}', strong: true),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: lines.isEmpty
+                ? Center(
+                    child: Text(
+                        'No ${_visasOnly ? 'visa ' : ''}vouchers for '
+                        '${party.name} in this period.',
+                        style: AppType.bodySmall(
+                            color: AppColors.textTertiary)),
+                  )
+                : Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: AppColors.ink100),
+                    ),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.all(AppSpace.sm),
+                      itemCount: lines.length,
+                      separatorBuilder: (_, _) => const Divider(
+                          height: 1, color: AppColors.ink50),
+                      itemBuilder: (context, i) {
+                        final l = lines[i];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpace.sm, vertical: 8),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 64,
+                                child: Text(_d.format(l.date),
+                                    style: AppType.bodySmall()
+                                        .copyWith(fontSize: 11.5)),
+                              ),
+                              SizedBox(
+                                width: 110,
+                                child: Text(l.voucherLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.bodySmall()
+                                        .copyWith(
+                                            fontWeight:
+                                                FontWeight.w700,
+                                            fontSize: 11.5)),
+                              ),
+                              Expanded(
+                                child: Text(
+                                    '${l.ref.isEmpty ? '' : '${l.ref} · '}'
+                                    '${l.details}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.bodySmall()
+                                        .copyWith(fontSize: 11.5)),
+                              ),
+                              SizedBox(
+                                width: 84,
+                                child: Text(
+                                    l.debit == 0
+                                        ? ''
+                                        : _rs(l.debit),
+                                    textAlign: TextAlign.right,
+                                    style: AppType.bodySmall()
+                                        .copyWith(fontSize: 11.5)),
+                              ),
+                              SizedBox(
+                                width: 84,
+                                child: Text(
+                                    l.credit == 0
+                                        ? ''
+                                        : _rs(l.credit),
+                                    textAlign: TextAlign.right,
+                                    style: AppType.bodySmall(
+                                            color:
+                                                AppColors.success)
+                                        .copyWith(fontSize: 11.5)),
+                              ),
+                              SizedBox(
+                                width: 92,
+                                child: Text(_rs(l.balance),
+                                    textAlign: TextAlign.right,
+                                    style: AppType.bodySmall()
+                                        .copyWith(
+                                            fontWeight:
+                                                FontWeight.w800,
+                                            fontSize: 11.5)),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Bulk-imports visa sale entries from CSV, one voucher per
+  /// passenger — columns: Date, Party, Passenger, Passport No,
+  /// Visa Type, Ref, Amount. Party is matched by name against
+  /// existing customers/agents.
+  Future<void> _importVisaEntries(BuildContext context) async {
+    const headers = [
+      'Date', 'Party', 'Passenger', 'Passport No', //
+      'Visa Type', 'Ref', 'Amount'
+    ];
+    final proceed = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import Visa Entries (bulk)'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  'CSV columns, in this order:\n'
+                  'Date (dd/mm/yyyy) · Party (existing customer/agent '
+                  'name) · Passenger · Passport No · Visa Type · Ref '
+                  '(optional) · Amount (PKR)\n\n'
+                  'Each row posts one Sale voucher to the Visas '
+                  'department with the passenger named in the details '
+                  '— exactly what the statement prints.',
+                  style: AppType.bodySmall()),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(context, 'template'),
+            icon: const Icon(Icons.download, size: 16),
+            label: const Text('Download template'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, 'pick'),
+            icon: const Icon(Icons.upload_file, size: 16),
+            label: const Text('Choose CSV'),
+          ),
+        ],
+      ),
+    );
+    if (proceed == 'template') {
+      await exportCsv('visa-entries-template', headers, [
+        [
+          '14/07/2026',
+          'Al Noor Travels',
+          'Muhammad Ahmed',
+          'AB1234567',
+          'UAE 30 days',
+          'INV-1001',
+          '32000'
+        ],
+      ]);
+      return;
+    }
+    if (proceed != 'pick') return;
+
+    final rows = await pickCsvRows();
+    if (rows == null || rows.isEmpty) return;
+    var start = 0;
+    if (rows.first
+        .join(',')
+        .toLowerCase()
+        .contains('date')) {
+      start = 1; // skip header row
+    }
+
+    final parties = (ref.read(partiesProvider).value ?? const [])
+        .where((p) => p.enabled && p.type != 'vendor')
+        .toList(growable: false);
+    Party? findParty(String name) {
+      final n = name.trim().toLowerCase();
+      for (final p in parties) {
+        if (p.name.trim().toLowerCase() == n) return p;
+      }
+      return null;
+    }
+
+    DateTime? parseDate(String s) {
+      final t = s.trim();
+      for (final f in ['dd/MM/yyyy', 'd/M/yyyy', 'yyyy-MM-dd']) {
+        try {
+          return DateFormat(f).parseStrict(t);
+        } catch (_) {/* next format */}
+      }
+      return null;
+    }
+
+    final perms = ref.read(finPermsProvider);
+    final repo = ref.read(adminRepoProvider);
+    await seedDefaultAccounts();
+    final now = DateTime.now();
+    final batchTag =
+        '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
+        '${now.day.toString().padLeft(2, '0')}';
+
+    var posted = 0;
+    final errors = <String>[];
+    for (var i = start; i < rows.length; i++) {
+      final r = rows[i];
+      String cell(int idx) => idx < r.length ? r[idx].trim() : '';
+      final rowNo = i + 1;
+      final date = parseDate(cell(0));
+      final party = findParty(cell(1));
+      final passenger = cell(2);
+      final passport = cell(3);
+      final visaType = cell(4);
+      final refNo = cell(5);
+      final amount =
+          int.tryParse(cell(6).replaceAll(RegExp(r'[^0-9]'), ''));
+      if (date == null) {
+        errors.add('Row $rowNo: invalid date "${cell(0)}"');
+        continue;
+      }
+      if (party == null) {
+        errors.add('Row $rowNo: party "${cell(1)}" not found — '
+            'create the customer/agent first');
+        continue;
+      }
+      if (amount == null || amount <= 0) {
+        errors.add('Row $rowNo: invalid amount "${cell(6)}"');
+        continue;
+      }
+      final txn = FinTxn(
+        voucher: VoucherType.sale,
+        date: date,
+        debitAccountId: kAccountsReceivableId,
+        creditAccountId: salesAccountFor('visas'),
+        amountPkr: amount,
+        partyId: party.id,
+        dept: 'visas',
+        description: [
+          if (passenger.isNotEmpty) passenger,
+          if (passport.isNotEmpty) 'PP $passport',
+          if (visaType.isNotEmpty) visaType,
+        ].join(' · '),
+        refNo: refNo.isEmpty ? 'MF-IMP-$batchTag-$rowNo' : refNo,
+        createdBy: perms.email,
+        approved: perms.can('approve'),
+      );
+      try {
+        await repo.saveDoc('finTxns', null, txn.toMap(),
+            logAs: 'Visa import ${txn.refNo} — ${_rs(amount)}');
+        posted++;
+      } catch (e) {
+        errors.add('Row $rowNo: save failed ($e)');
+      }
+    }
+
+    if (!context.mounted) return;
+    await showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Import finished — $posted posted'
+            '${errors.isEmpty ? '' : ', ${errors.length} skipped'}'),
+        content: SizedBox(
+          width: 460,
+          child: errors.isEmpty
+              ? Text(
+                  perms.can('approve')
+                      ? 'All entries are live in the ledger and the '
+                          'visa statements.'
+                      : 'Entries are posted as PENDING — a finance '
+                          'admin must approve them before they count.',
+                  style: AppType.bodySmall())
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 300),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final e in errors)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(e,
+                              style: AppType.bodySmall(
+                                  color: AppColors.error)),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, String value, {bool strong = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: 8),
+      decoration: BoxDecoration(
+        color: strong ? AppColors.gold100 : AppColors.ink50,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+            color: strong ? AppColors.gold300 : AppColors.ink100),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.toUpperCase(),
+              style: AppType.eyebrow(color: AppColors.textTertiary)
+                  .copyWith(fontSize: 8.5, letterSpacing: 1.4)),
+          Text(value,
+              style: AppType.h3().copyWith(
+                  fontSize: strong ? 16 : 14,
+                  color: strong
+                      ? AppColors.ink500
+                      : AppColors.textPrimary)),
+        ],
+      ),
+    );
+  }
+}

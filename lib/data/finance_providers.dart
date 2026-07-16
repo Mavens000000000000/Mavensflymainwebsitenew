@@ -112,6 +112,10 @@ int partyBalance(Party p, List<FinTxn> txns) {
   return bal;
 }
 
+/// Public wrapper for statement builders: the signed effect of one
+/// voucher on a party's balance (+ = they owe more / we owe more).
+int partySignedAmount(Party p, FinTxn t) => _partySigned(p, t);
+
 int _partySigned(Party p, FinTxn t) {
   if (p.isReceivable) {
     // Customers and B2B agents.
