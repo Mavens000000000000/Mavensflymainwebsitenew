@@ -108,32 +108,45 @@ class _HeroSearchState extends ConsumerState<HeroSearch> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Crystal-solid app search bar — the old translucent pill
+          // read "blurry" against the photo (owner feedback).
           Container(
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.10),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              border:
-                  Border.all(color: Colors.white.withValues(alpha: 0.3)),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x4D030B18),
+                    blurRadius: 26,
+                    offset: Offset(0, 12)),
+              ],
             ),
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(children: [
-              const Padding(
-                padding: EdgeInsets.only(left: 12, right: 8),
-                child:
-                    Icon(Icons.search, color: AppColors.gold300, size: 20),
+              Container(
+                margin: const EdgeInsets.only(left: 6),
+                padding: const EdgeInsets.all(7),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppColors.inkGradient,
+                ),
+                child: const Icon(Icons.search,
+                    color: Colors.white, size: 16),
               ),
+              const SizedBox(width: 10),
               Expanded(
                 child: TextField(
                   controller: _controller,
                   onChanged: _search,
-                  style: AppType.body(color: Colors.white)
-                      .copyWith(fontSize: 15),
-                  cursorColor: AppColors.gold300,
+                  style: AppType.body(color: AppColors.ink900)
+                      .copyWith(
+                          fontSize: 15, fontWeight: FontWeight.w600),
+                  cursorColor: AppColors.ink500,
                   decoration: InputDecoration(
                     hintText:
                         'Where to? Try “Umrah”, “Baku”, “Dubai visa”, “hotel”…',
                     hintStyle: AppType.body(
-                            color: Colors.white.withValues(alpha: 0.55))
+                            color: AppColors.textTertiary)
                         .copyWith(fontSize: 14.5),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -141,7 +154,7 @@ class _HeroSearchState extends ConsumerState<HeroSearch> {
                     filled: false,
                     isDense: true,
                     contentPadding:
-                        const EdgeInsets.symmetric(vertical: 16),
+                        const EdgeInsets.symmetric(vertical: 17),
                   ),
                 ),
               ),

@@ -73,18 +73,18 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
         SizedBox(height: gap),
+        // Owner-ordered flow: Featured Journeys → ALL SERVICES →
+        // flight ticket interface → the rest.
+        const Reveal(child: _ServicesSection()),
+        SizedBox(height: gap),
+        const ContentContainer(
+            child: Reveal(child: FlightInquirySection())),
+        SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
         const Reveal(child: UmrahCustomizerBand()),
         SizedBox(height: gap),
         const Reveal(child: RatesSection()),
-        SizedBox(height: gap),
-        // Flight inquiry right after indicative fares: see a fare →
-        // request the exact quote.
-        const ContentContainer(
-            child: Reveal(child: FlightInquirySection())),
-        SizedBox(height: gap),
-        const Reveal(child: _ServicesSection()),
         SizedBox(height: gap),
         const Reveal(child: ProcessTimeline()),
         SizedBox(height: gap),
@@ -171,6 +171,28 @@ class _HeroState extends ConsumerState<_Hero> {
           ],
           if (_on('g'))
             const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
+          // Static ice-blue depth glow behind the headline — premium
+          // dimensionality with zero animation/repaint cost.
+          if (_on('s'))
+            Positioned(
+              left: -140,
+              top: -60,
+              child: IgnorePointer(
+                child: Container(
+                  width: 640,
+                  height: 640,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        AppColors.gold400.withValues(alpha: 0.16),
+                        AppColors.gold400.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Padding(
             padding: EdgeInsets.only(
                 top: (mobile ? 72 : 128) + 64,
@@ -973,7 +995,19 @@ class _Testimonials extends ConsumerWidget {
         .where((r) => r.enabled)
         .toList(growable: false);
     final reviews = cmsReviews.isNotEmpty ? cmsReviews : _builtin;
-    return ContentContainer(
+    // App-panel band (matching All Services) — deliberate contrast
+    // rhythm instead of endless flat white.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 56),
+      decoration: BoxDecoration(
+        color: AppColors.ink50.withValues(alpha: 0.55),
+        border: const Border(
+          top: BorderSide(color: AppColors.ink100),
+          bottom: BorderSide(color: AppColors.ink100),
+        ),
+      ),
+      child: ContentContainer(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -998,6 +1032,7 @@ class _Testimonials extends ConsumerWidget {
             );
           }),
         ],
+      ),
       ),
     );
   }
