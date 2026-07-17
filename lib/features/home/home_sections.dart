@@ -116,7 +116,8 @@ class _PackageCarouselState extends State<PackageCarousel> {
       alignment: Alignment.center,
       children: [
         SizedBox(
-          height: 470,
+          // Tall enough for cards that now carry inclusions + hotel chips.
+          height: 560,
           child: ListView.separated(
             controller: _controller,
             scrollDirection: Axis.horizontal,

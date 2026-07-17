@@ -189,7 +189,62 @@ class PackageCard extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppType.bodySmall(),
                 ),
-                const SizedBox(height: AppSpace.md),
+                const SizedBox(height: AppSpace.sm + 4),
+                // The details buyers actually compare: what's included
+                // and (for Umrah) which hotels — right on the card.
+                for (final inc in package.inclusions.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Icon(Icons.check_circle,
+                              size: 13, color: AppColors.gold600),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(inc,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodySmall(
+                                      color: AppColors.textSecondary)
+                                  .copyWith(fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (package.inclusions.length > 3)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 20, bottom: 2),
+                    child: Text(
+                        '+ ${package.inclusions.length - 3} more included',
+                        style: AppType.bodySmall(
+                                color: AppColors.gold700)
+                            .copyWith(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700)),
+                  ),
+                if (package.makkahHotel != null ||
+                    package.madinahHotel != null) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (package.makkahHotel != null)
+                        _HotelChip(
+                            city: 'Makkah',
+                            name: package.makkahHotel!),
+                      if (package.madinahHotel != null)
+                        _HotelChip(
+                            city: 'Madinah',
+                            name: package.madinahHotel!),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: AppSpace.sm + 4),
                 const Divider(),
                 const SizedBox(height: AppSpace.md),
                 Row(
@@ -222,6 +277,43 @@ class PackageCard extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact "city · hotel" chip on package cards.
+class _HotelChip extends StatelessWidget {
+  const _HotelChip({required this.city, required this.name});
+
+  final String city;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.ink50,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: AppColors.ink100),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.hotel_outlined,
+              size: 12, color: AppColors.ink600),
+          const SizedBox(width: 5),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Text('$city · $name',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall(color: AppColors.ink700)
+                    .copyWith(
+                        fontSize: 11, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
