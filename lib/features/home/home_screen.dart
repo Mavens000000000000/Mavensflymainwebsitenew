@@ -23,6 +23,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
 import '../flights/flight_inquiry_section.dart';
+import '../flights/flight_search.dart';
 import '../umrah/umrah_customizer_section.dart';
 import 'booking_hub.dart';
 import 'home_sections.dart';
@@ -75,6 +76,9 @@ class HomeScreen extends ConsumerWidget {
         // Owner-ordered flow: Featured Journeys → MARKETPLACE →
         // flight ticket interface → the rest.
         const Reveal(child: MarketplaceSection()),
+        SizedBox(height: gap),
+        const ContentContainer(
+            child: Reveal(child: FlightSearchPanel())),
         SizedBox(height: gap),
         const ContentContainer(
             child: Reveal(child: FlightInquirySection())),
