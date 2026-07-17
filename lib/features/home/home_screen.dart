@@ -99,6 +99,8 @@ class HomeScreen extends ConsumerWidget {
         SizedBox(height: gap),
         const Reveal(child: AppEverywhereBand()),
         SizedBox(height: gap),
+        const Reveal(child: B2bBand()),
+        SizedBox(height: gap),
         const Reveal(child: FaqPreview()),
         SizedBox(height: gap),
         const ContentContainer(child: Reveal(child: _CtaPanel())),

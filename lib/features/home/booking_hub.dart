@@ -121,23 +121,34 @@ class _BookingHubState extends State<BookingHub> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Product tabs — horizontally scrollable so phones never wrap.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final (i, product) in _products.indexed)
-                  Padding(
-                    padding: EdgeInsets.only(
-                        right: i == _products.length - 1 ? 0 : 6),
-                    child: _TabPill(
-                      icon: product.icon,
-                      label: product.label,
-                      active: i == _index,
-                      onTap: () => setState(() => _index = i),
+          // Product tabs — horizontally scrollable on phones, with a
+          // fade at the right edge so the cut-off pill reads as "more
+          // to scroll", not as a layout bug.
+          ShaderMask(
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Colors.white, Colors.white, Colors.transparent],
+              stops: [0.0, 0.92, 1.0],
+            ).createShader(bounds),
+            blendMode: BlendMode.dstIn,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (i, product) in _products.indexed)
+                    Padding(
+                      padding: EdgeInsets.only(
+                          right: i == _products.length - 1 ? 18 : 6),
+                      child: _TabPill(
+                        icon: product.icon,
+                        label: product.label,
+                        active: i == _index,
+                        onTap: () => setState(() => _index = i),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.md),

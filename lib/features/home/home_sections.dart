@@ -9,6 +9,7 @@ import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/i18n/app_lang.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/constants/brand_images.dart';
 import '../../core/widgets/animated_counter.dart';
 import '../../core/widgets/external_links.dart';
@@ -1627,6 +1628,159 @@ class _CurrencyChip extends StatelessWidget {
             style: AppType.button().copyWith(
                 fontSize: 12.5,
                 color: active ? Colors.white : AppColors.ink700)),
+      ),
+    );
+  }
+}
+
+/// B2B band: the trade side of the business gets its own premium
+/// moment — wholesale rates, the dedicated agents portal, and a join
+/// path — so the site clearly serves both B2C families and B2B agents.
+class B2bBand extends StatelessWidget {
+  const B2bBand({super.key});
+
+  static const _perks = [
+    (Icons.sell_outlined, 'Wholesale net rates',
+        'Umrah, tickets, hotels and visas at trade pricing.'),
+    (Icons.dashboard_customize_outlined, 'Dedicated agent portal',
+        'Live inventory, bookings and statements in one login.'),
+    (Icons.workspace_premium_outlined, 'Priority group inventory',
+        'First access to group seats and near-Haram blocks.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return ContentContainer(
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: AppColors.inkGradient,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(
+              color: AppColors.gold400.withValues(alpha: 0.35)),
+          boxShadow: AppShadows.rest,
+        ),
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: ClipRRect(
+                borderRadius:
+                    BorderRadius.all(Radius.circular(AppRadius.xl)),
+                child: GeometricPattern(opacity: 0.05, cell: 90),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpace.xl),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 860;
+                final copy = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.gold500.withValues(alpha: 0.12),
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(
+                            color: AppColors.gold500
+                                .withValues(alpha: 0.4)),
+                      ),
+                      child: Text('FOR TRAVEL AGENTS · B2B',
+                          style: AppType.eyebrow(
+                                  color: AppColors.gold300)
+                              .copyWith(
+                                  fontSize: 10, letterSpacing: 2.2)),
+                    ),
+                    const SizedBox(height: AppSpace.md),
+                    Text('Grow Your Agency With MavensFly',
+                        style: AppType.h2(color: Colors.white)
+                            .copyWith(fontSize: 26)),
+                    const SizedBox(height: AppSpace.md),
+                    for (final (icon, title, text) in _perks)
+                      Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSpace.sm + 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(icon,
+                                size: 18, color: AppColors.gold300),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(children: [
+                                  TextSpan(
+                                      text: '$title — ',
+                                      style: AppType.bodySmall(
+                                              color: Colors.white)
+                                          .copyWith(
+                                              fontWeight:
+                                                  FontWeight.w800)),
+                                  TextSpan(
+                                      text: text,
+                                      style: AppType.bodySmall(
+                                          color: AppColors
+                                              .textOnDarkMuted)),
+                                ]),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+                final actions = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    GoldButton(
+                      label: 'Open Agents Portal',
+                      icon: Icons.dashboard_outlined,
+                      onPressed: () =>
+                          openExternal(AppConstants.b2bPortalUrl),
+                    ),
+                    const SizedBox(height: AppSpace.sm + 4),
+                    OutlinedButton.icon(
+                      onPressed: () => openWhatsApp(
+                          message:
+                              'Assalam o Alaikum! I run a travel agency '
+                              'and want to join the MavensFly B2B '
+                              'partner program.'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(
+                            color: Colors.white38, width: 1.4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 22, vertical: 16),
+                      ),
+                      icon: const Icon(Icons.handshake_outlined,
+                          size: 18),
+                      label: const Text('Become a Partner'),
+                    ),
+                  ],
+                );
+                if (!wide) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      copy,
+                      const SizedBox(height: AppSpace.md),
+                      actions,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(flex: 3, child: copy),
+                    const SizedBox(width: AppSpace.xl),
+                    SizedBox(width: 280, child: actions),
+                  ],
+                );
+              }),
+            ),
+          ],
+        ),
       ),
     );
   }
