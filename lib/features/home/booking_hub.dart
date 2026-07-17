@@ -245,7 +245,7 @@ class _QuickChipState extends State<_QuickChip> {
         child: AnimatedContainer(
           duration: AppMotion.fast,
           padding:
-              const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
             color: _hovered ? AppColors.gold100 : Colors.white,
             borderRadius: BorderRadius.circular(AppRadius.pill),
