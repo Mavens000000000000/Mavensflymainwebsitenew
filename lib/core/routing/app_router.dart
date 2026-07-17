@@ -15,6 +15,7 @@ import '../../features/info/info_page_screen.dart';
 import '../../features/info/reviews_screen.dart';
 import '../../features/news/news_screens.dart';
 import '../../features/packages/package_detail_screen.dart';
+import '../../features/planner/trip_planner_screen.dart';
 import '../../features/services/category_screen.dart';
 import '../../features/services/service_pages.dart';
 import '../../features/tickets/group_tickets_screen.dart';
@@ -81,6 +82,11 @@ final appRouter = GoRouter(
             state,
             PackageDetailScreen(packageId: state.pathParameters['id']!),
           ),
+        ),
+        GoRoute(
+          path: '/plan',
+          pageBuilder: (_, state) =>
+              _page(state, const TripPlannerScreen()),
         ),
         GoRoute(
           path: '/book/:id',

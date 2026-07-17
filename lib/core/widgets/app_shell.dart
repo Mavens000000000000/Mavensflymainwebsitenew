@@ -197,8 +197,9 @@ class _GlassNav extends ConsumerWidget {
       child: AnimatedContainer(
         duration: AppMotion.base,
         curve: AppMotion.easeOut,
-        height: 76,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+        height: wide ? 76 : 60,
+        padding: EdgeInsets.symmetric(
+            horizontal: wide ? AppSpace.md : AppSpace.sm),
         decoration: BoxDecoration(
           color: scrolled
               ? Colors.white.withValues(alpha: 0.97)
@@ -221,7 +222,7 @@ class _GlassNav extends ConsumerWidget {
                   ),
                 ),
               ),
-            _Logo(onDark: onDark, onTap: () => context.go('/')),
+            _Logo(onDark: onDark, wide: wide, onTap: () => context.go('/')),
             const Spacer(),
             if (wide)
               ..._navItems.map(
@@ -278,17 +279,30 @@ class _GlassNav extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: AppSpace.sm),
-            if (wide)
-              IconButton(
-                tooltip: 'Call ${AppConstants.whatsappDisplay}',
-                onPressed: openPhone,
-                icon: Icon(
-                  Icons.call,
-                  size: 20,
-                  color: onDark ? Colors.white : AppColors.ink800,
+            if (wide) ...[
+              // Primary conversion CTA of the whole shell.
+              FilledButton.icon(
+                onPressed: () => context.go('/plan'),
+                style: FilledButton.styleFrom(
+                  backgroundColor:
+                      onDark ? Colors.white : AppColors.ink800,
+                  foregroundColor:
+                      onDark ? AppColors.ink900 : Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 18, vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill)),
                 ),
+                icon: const Icon(Icons.auto_awesome, size: 16),
+                label: Text('Plan My Trip',
+                    style: AppType.button().copyWith(fontSize: 13)),
               ),
-            _WhatsAppPill(compact: !wide),
+              const SizedBox(width: AppSpace.sm),
+              _WhatsAppPill(compact: false),
+            ],
+            // Phones: WhatsApp and Plan live in the bottom nav; the top
+            // bar stays calm (menu · logo · language · currency).
           ],
         ),
       ),
@@ -395,52 +409,171 @@ class _MobileDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
+
+    Widget tile(_NavItem item) {
+      final active = path == item.path;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+        child: Material(
+          color: active
+              ? AppColors.gold100.withValues(alpha: .6)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+            onTap: () {
+              Navigator.of(context).pop();
+              context.go(item.path);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(item.icon,
+                      size: 20,
+                      color: active
+                          ? AppColors.gold700
+                          : AppColors.ink600),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      _navLabel(lang, item),
+                      style: AppType.button().copyWith(
+                        fontSize: 14,
+                        color: active
+                            ? AppColors.ink950
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (active)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: AppColors.goldGradient,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget sectionLabel(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(24, AppSpace.md + 2, 24, 6),
+          child: Text(text.toUpperCase(),
+              style: AppType.eyebrow(color: AppColors.textTertiary)
+                  .copyWith(fontSize: 10, letterSpacing: 2.2)),
+        );
+
     return Drawer(
       backgroundColor: Colors.white,
-      child: ListView(
+      shape: const RoundedRectangleBorder(
+        borderRadius:
+            BorderRadius.horizontal(right: Radius.circular(24)),
+      ),
+      child: Column(
         children: [
+          // Brand header with the primary planner CTA inside.
           Container(
-            decoration: const BoxDecoration(gradient: AppColors.inkGradient),
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.lg,
-              56,
-              AppSpace.lg,
-              AppSpace.lg,
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: AppColors.inkGradient,
+              borderRadius:
+                  BorderRadius.only(topRight: Radius.circular(24)),
             ),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg, 52, AppSpace.lg, AppSpace.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const BrandLogo(height: 64, onDark: true),
+                const BrandLogo(height: 46, onDark: true),
                 const SizedBox(height: AppSpace.sm),
                 Text(
                   AppConstants.tagline,
-                  style: AppType.bodySmall(color: AppColors.textOnDarkMuted),
+                  style: AppType.bodySmall(
+                          color: AppColors.textOnDarkMuted)
+                      .copyWith(fontSize: 12),
+                ),
+                const SizedBox(height: AppSpace.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      context.go('/plan');
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.ink900,
+                      padding:
+                          const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill)),
+                    ),
+                    icon: const Icon(Icons.auto_awesome, size: 16),
+                    label: Text('Plan My Trip',
+                        style: AppType.button()
+                            .copyWith(fontSize: 13.5)),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpace.sm),
-          for (final item in [..._navItems, ..._drawerExtraItems])
-            ListTile(
-              leading: Icon(
-                item.icon,
-                color: path == item.path ? AppColors.gold600 : AppColors.ink800,
-              ),
-              title: Text(
-                _navLabel(lang, item),
-                style: AppType.button().copyWith(
-                  color: path == item.path
-                      ? AppColors.ink900
-                      : AppColors.textSecondary,
-                ),
-              ),
-              selected: path == item.path,
-              selectedTileColor: AppColors.gold100.withValues(alpha: .5),
-              onTap: () {
-                Navigator.of(context).pop();
-                context.go(item.path);
-              },
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: AppSpace.lg),
+              children: [
+                sectionLabel('Explore'),
+                for (final item in _navItems) tile(item),
+                sectionLabel('Services & Help'),
+                for (final item in _drawerExtraItems) tile(item),
+              ],
             ),
+          ),
+          // Contact rail pinned at the bottom.
+          Container(
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: AppColors.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: openPhone,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.ink800,
+                      side: const BorderSide(color: AppColors.ink200),
+                      padding:
+                          const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    icon: const Icon(Icons.call, size: 16),
+                    label: const Text('Call'),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => openWhatsApp(),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.whatsapp,
+                      padding:
+                          const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    icon: const Icon(Icons.chat, size: 16),
+                    label: const Text('WhatsApp'),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -448,17 +581,21 @@ class _MobileDrawer extends ConsumerWidget {
 }
 
 class _Logo extends StatelessWidget {
-  const _Logo({required this.onTap, required this.onDark});
+  const _Logo(
+      {required this.onTap, required this.onDark, required this.wide});
   final VoidCallback onTap;
   final bool onDark;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: BrandLogo(height: 52, onDark: onDark),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        // Phones get a compact lockup so the bar breathes; the full-size
+        // logo belongs to desktop.
+        child: BrandLogo(height: wide ? 52 : 38, onDark: onDark),
       ),
     );
   }

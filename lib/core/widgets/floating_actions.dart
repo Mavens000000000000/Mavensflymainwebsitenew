@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../design/tokens.dart';
 import '../design/typography.dart';
-import '../i18n/app_lang.dart';
 import 'external_links.dart';
 
 /// Desktop: pulsing WhatsApp bubble bottom-right.
@@ -78,57 +77,132 @@ class _WhatsAppBubbleState extends State<WhatsAppBubble>
 }
 
 /// Mobile: sticky bottom conversion bar — Call, WhatsApp, Book.
+/// Premium app-style bottom navigation for phones: one calm white
+/// surface, five destinations, and a raised gradient "Plan" button in
+/// the center — the pattern of world-class consumer travel apps, in
+/// place of the old three loud color blocks.
 class MobileActionBar extends ConsumerWidget {
   const MobileActionBar({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lang = ref.watch(langProvider);
-    Widget action(IconData icon, String label, Color color,
-        VoidCallback onTap,
-        {Color foreground = Colors.white}) {
+    final path = GoRouterState.of(context).uri.path;
+
+    Widget tab(IconData icon, IconData activeIcon, String label,
+        String? route,
+        {Color? tint, VoidCallback? onTap}) {
+      final active = route != null && path == route;
       return Expanded(
-        child: Material(
-          color: color,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, color: foreground, size: 20),
-                  const SizedBox(height: 3),
-                  Text(label,
-                      style: AppType.button().copyWith(
-                          fontSize: 11, color: foreground)),
-                ],
-              ),
+        child: InkWell(
+          onTap: onTap ?? () => context.go(route!),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 9, bottom: 7),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(active ? activeIcon : icon,
+                    size: 23,
+                    color: active
+                        ? AppColors.ink800
+                        : tint ?? AppColors.textTertiary),
+                const SizedBox(height: 3),
+                Text(label,
+                    style: AppType.button().copyWith(
+                        fontSize: 10,
+                        letterSpacing: 0.1,
+                        color: active
+                            ? AppColors.ink800
+                            : AppColors.textTertiary)),
+                const SizedBox(height: 3),
+                AnimatedContainer(
+                  duration: AppMotion.fast,
+                  height: 3,
+                  width: active ? 16 : 0,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.goldGradient,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       );
     }
 
-    return DecoratedBox(
+    return Container(
       decoration: BoxDecoration(
+        color: Colors.white,
+        border: const Border(top: BorderSide(color: AppColors.line)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.ink950.withValues(alpha: 0.25),
-            blurRadius: 16,
-            offset: const Offset(0, -4),
+            color: AppColors.ink950.withValues(alpha: 0.10),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
           ),
         ],
       ),
-      child: Row(
-        children: [
-          action(Icons.call, L.t(lang, 'bar.call'), AppColors.ink800,
-              openPhone),
-          action(Icons.chat, 'WhatsApp', AppColors.whatsapp,
-              () => openWhatsApp()),
-          action(Icons.card_travel, L.t(lang, 'bar.packages'),
-              AppColors.gold500, () => context.go('/umrah-packages')),
-        ],
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 62,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              tab(Icons.home_outlined, Icons.home_rounded, 'Home', '/'),
+              tab(Icons.storefront_outlined, Icons.storefront_rounded,
+                  'Explore', '/services'),
+              // Center: raised Plan button.
+              Expanded(
+                child: Center(
+                  child: GestureDetector(
+                    onTap: () => context.go('/plan'),
+                    child: Transform.translate(
+                      offset: const Offset(0, -12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              gradient: AppColors.inkGradient,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                  color: Colors.white, width: 3),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.ink800
+                                      .withValues(alpha: 0.35),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(Icons.auto_awesome,
+                                color: AppColors.gold300, size: 22),
+                          ),
+                          const SizedBox(height: 2),
+                          Text('Plan Trip',
+                              style: AppType.button().copyWith(
+                                  fontSize: 9.5,
+                                  color: AppColors.ink800)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              tab(Icons.chat_bubble_outline, Icons.chat_bubble, 'WhatsApp',
+                  null,
+                  tint: AppColors.whatsapp,
+                  onTap: () => openWhatsApp()),
+              tab(Icons.grid_view_outlined, Icons.grid_view_rounded,
+                  'Menu', null,
+                  onTap: () => Scaffold.of(context).openDrawer()),
+            ],
+          ),
+        ),
       ),
     );
   }
