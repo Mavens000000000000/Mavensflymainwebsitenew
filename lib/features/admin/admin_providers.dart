@@ -509,6 +509,81 @@ class AdminRepo {
     await _log('delete', 'Lead ${lead.name}');
   }
 
+  // ── Auto-posting bridge (QuickBooks-style) ─────────────────────────────
+  // Operational documents post their own double-entry vouchers, so the
+  // ledgers, party statements, aging and P&L stay live without manual
+  // entry. Idempotent by (voucher, refNo); manual vouchers stay possible.
+
+  /// Finds a system ledger account by exact name, creating it on first
+  /// use so auto-posting never depends on chart-of-accounts setup.
+  Future<String> _ensureAccount(String name, AccountType type,
+      {String group = '', bool isCash = false}) async {
+    final q = await _db
+        .collection('finAccounts')
+        .where('name', isEqualTo: name)
+        .limit(1)
+        .get();
+    if (q.docs.isNotEmpty) return q.docs.first.id;
+    final doc = await _db
+        .collection('finAccounts')
+        .add(FinAccount(name: name, type: type, group: group, isCash: isCash)
+            .toMap());
+    return doc.id;
+  }
+
+  /// Posts one auto voucher unless the same (voucher, refNo) already
+  /// exists — safe to call on every save of the same document.
+  Future<void> autoPost({
+    required VoucherType voucher,
+    required String refNo,
+    required int amountPkr,
+    required String debitAccount,
+    required AccountType debitType,
+    required String creditAccount,
+    required AccountType creditType,
+    String debitGroup = '',
+    String creditGroup = '',
+    bool debitIsCash = false,
+    String description = '',
+    String? dept,
+  }) async {
+    if (amountPkr <= 0 || refNo.isEmpty) return;
+    final dup = await _db
+        .collection('finTxns')
+        .where('refNo', isEqualTo: refNo)
+        .where('voucher', isEqualTo: voucher.name)
+        .limit(1)
+        .get();
+    if (dup.docs.isNotEmpty) return;
+    final debitId = await _ensureAccount(debitAccount, debitType,
+        group: debitGroup, isCash: debitIsCash);
+    final creditId = await _ensureAccount(creditAccount, creditType,
+        group: creditGroup);
+    await _db.collection('finTxns').add(FinTxn(
+          voucher: voucher,
+          date: DateTime.now(),
+          debitAccountId: debitId,
+          creditAccountId: creditId,
+          amountPkr: amountPkr,
+          dept: dept,
+          description: 'AUTO · $description',
+          refNo: refNo,
+          createdBy: _me?.email ?? 'auto-post',
+        ).toMap());
+    await _log('auto-post', '${voucher.label} $refNo (PKR $amountPkr)');
+  }
+
+  /// Cash/bank ledger account for a receipt's payment method.
+  (String, String) _cashAccountFor(String method) =>
+      switch (method.toLowerCase()) {
+        'bank' || 'bank transfer' || 'transfer' => (
+            'Bank Account',
+            'Cash & Bank'
+          ),
+        'card' => ('Bank Account', 'Cash & Bank'),
+        _ => ('Cash in Hand', 'Cash & Bank'),
+      };
+
   // ── Invoices & receipts ────────────────────────────────────────────────
   Future<void> saveInvoice(InvoiceDoc doc, {String? existingId}) async {
     final col = _db.collection('invoices');
@@ -516,6 +591,27 @@ class AdminRepo {
       await col.doc(existingId).set(doc.toMap());
     } else {
       await col.add(doc.toMap());
+    }
+    // Auto-post the sale: receivable up, service revenue up. The revenue
+    // line is per service category, so P&L splits tickets/visas/Umrah
+    // automatically.
+    if (doc.kind == 'invoice' && doc.status != 'cancelled') {
+      final service = doc.serviceCategory.isNotEmpty
+          ? doc.serviceCategory
+          : (doc.dept.isNotEmpty ? doc.dept : 'General');
+      await autoPost(
+        voucher: VoucherType.sale,
+        refNo: doc.number,
+        amountPkr: doc.totalPkr,
+        debitAccount: 'Accounts Receivable',
+        debitType: AccountType.asset,
+        debitGroup: 'Receivables',
+        creditAccount: 'Sales – $service',
+        creditType: AccountType.income,
+        creditGroup: 'Sales',
+        description: 'Invoice ${doc.number} — ${doc.customerName}',
+        dept: doc.dept,
+      );
     }
     await _log('invoice',
         '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
@@ -564,6 +660,23 @@ class AdminRepo {
       relatedNumber: invoice.number,
     );
     await _db.collection('invoices').add(receipt.toMap());
+    // Auto-post the receipt: money in, receivable settled.
+    final (cashName, cashGroup) = _cashAccountFor(method);
+    await autoPost(
+      voucher: VoucherType.receipt,
+      refNo: receipt.number,
+      amountPkr: invoice.totalPkr,
+      debitAccount: cashName,
+      debitType: AccountType.asset,
+      debitGroup: cashGroup,
+      debitIsCash: true,
+      creditAccount: 'Accounts Receivable',
+      creditType: AccountType.asset,
+      creditGroup: 'Receivables',
+      description:
+          'Payment ${invoice.number} — ${invoice.customerName} via $method',
+      dept: invoice.dept,
+    );
     await _log('payment',
         '${invoice.number} PAID (PKR ${invoice.totalPkr}, $method)');
     await pushNotification(
