@@ -26,7 +26,7 @@ import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
 import '../flights/flight_inquiry_section.dart';
 import '../umrah/umrah_customizer_section.dart';
-import 'hero_search.dart';
+import 'booking_hub.dart';
 import 'home_sections.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -84,6 +84,8 @@ class HomeScreen extends ConsumerWidget {
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
         const Reveal(child: UmrahCustomizerBand()),
         SizedBox(height: gap),
+        const Reveal(child: DestinationShowcase()),
+        SizedBox(height: gap),
         const Reveal(child: RatesSection()),
         SizedBox(height: gap),
         const Reveal(child: ProcessTimeline()),
@@ -93,6 +95,8 @@ class HomeScreen extends ConsumerWidget {
         const Reveal(child: PartnersStrip()),
         SizedBox(height: gap),
         const Reveal(child: _Testimonials()),
+        SizedBox(height: gap),
+        const Reveal(child: AppEverywhereBand()),
         SizedBox(height: gap),
         const Reveal(child: FaqPreview()),
         SizedBox(height: gap),
@@ -300,10 +304,13 @@ class _HeroState extends ConsumerState<_Hero> {
                     ),
                   ),
                   const SizedBox(height: AppSpace.xl),
-                  const Reveal(
+                  Reveal(
                     play: true,
-                    delay: Duration(milliseconds: 330),
-                    child: HeroSearch(),
+                    delay: const Duration(milliseconds: 330),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: const BookingHub(),
+                    ),
                   ),
                   const SizedBox(height: AppSpace.lg),
                   Reveal(
@@ -1015,7 +1022,32 @@ class _Testimonials extends ConsumerWidget {
             eyebrow: L.t(lang, 'home.reviews.eyebrow'),
             title: L.t(lang, 'home.reviews.title'),
           ),
-          const SizedBox(height: AppSpace.xl),
+          const SizedBox(height: AppSpace.md + 4),
+          // Aggregate-rating summary: the strongest single trust signal
+          // a travel brand can show above its reviews.
+          Row(
+            children: [
+              Text('4.9',
+                  style: AppType.price(color: AppColors.ink950)
+                      .copyWith(fontSize: 40, letterSpacing: -1)),
+              const SizedBox(width: AppSpace.md),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    for (var i = 0; i < 5; i++)
+                      const Icon(Icons.star_rounded,
+                          size: 18, color: AppColors.gold500),
+                  ]),
+                  const SizedBox(height: 2),
+                  Text('Rated by 1,200+ pilgrims and travelers',
+                      style: AppType.bodySmall(
+                          color: AppColors.textSecondary)),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.lg + 4),
           LayoutBuilder(builder: (context, constraints) {
             final columns = constraints.maxWidth >= 960 ? 3 : 1;
             final width =
@@ -1076,12 +1108,59 @@ class _CtaPanel extends ConsumerWidget {
                     style:
                         AppType.body(color: AppColors.textOnDarkMuted)),
                 const SizedBox(height: AppSpace.lg + 4),
-                GoldButton(
-                  label: 'WhatsApp ${AppConstants.whatsappDisplay}',
-                  icon: Icons.chat,
-                  onPressed: () => openWhatsApp(
-                      message:
-                          'Assalam o Alaikum! I want to plan a trip with MavensFly.'),
+                Wrap(
+                  spacing: AppSpace.md,
+                  runSpacing: AppSpace.md,
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    GoldButton(
+                      label: 'WhatsApp ${AppConstants.whatsappDisplay}',
+                      icon: Icons.chat,
+                      onPressed: () => openWhatsApp(
+                          message:
+                              'Assalam o Alaikum! I want to plan a trip with MavensFly.'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: openPhone,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(
+                            color: Colors.white38, width: 1.4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24, vertical: 17),
+                      ),
+                      icon: const Icon(Icons.call, size: 18),
+                      label: const Text('Call Us Instead'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.md + 4),
+                Wrap(
+                  spacing: AppSpace.lg,
+                  runSpacing: AppSpace.sm,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final (icon, label) in const [
+                      (Icons.bolt_outlined, 'Replies within minutes'),
+                      (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+                      (Icons.request_quote_outlined,
+                          'Free, no-obligation quotes'),
+                    ])
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon,
+                              size: 15, color: AppColors.gold300),
+                          const SizedBox(width: 6),
+                          Text(label,
+                              style: AppType.bodySmall(
+                                      color:
+                                          AppColors.textOnDarkFaint)
+                                  .copyWith(fontSize: 12.5)),
+                        ],
+                      ),
+                  ],
                 ),
               ],
             ),

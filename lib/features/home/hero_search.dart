@@ -21,7 +21,12 @@ class _Hit {
 /// Marketplace-style hero search: one field that finds packages, tours,
 /// destinations, visas, guides and CMS services — with live suggestions.
 class HeroSearch extends ConsumerStatefulWidget {
-  const HeroSearch({super.key});
+  const HeroSearch({super.key, this.elevated = true});
+
+  /// True (default): white pill with a deep drop shadow, for use directly
+  /// on the hero photo. False: quiet bordered field for use INSIDE a white
+  /// panel (the booking hub), where a floating pill would double-stack.
+  final bool elevated;
 
   @override
   ConsumerState<HeroSearch> createState() => _HeroSearchState();
@@ -111,16 +116,22 @@ class _HeroSearchState extends ConsumerState<HeroSearch> {
           // Crystal-solid app search bar — the old translucent pill
           // read "blurry" against the photo (owner feedback).
           Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              boxShadow: const [
-                BoxShadow(
-                    color: Color(0x4D030B18),
-                    blurRadius: 26,
-                    offset: Offset(0, 12)),
-              ],
-            ),
+            decoration: widget.elevated
+                ? BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    boxShadow: const [
+                      BoxShadow(
+                          color: Color(0x4D030B18),
+                          blurRadius: 26,
+                          offset: Offset(0, 12)),
+                    ],
+                  )
+                : BoxDecoration(
+                    color: AppColors.paper,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(color: AppColors.line),
+                  ),
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(children: [
               Container(

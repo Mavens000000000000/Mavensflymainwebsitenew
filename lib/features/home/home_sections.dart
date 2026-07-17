@@ -10,6 +10,9 @@ import '../../core/design/typography.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/constants/brand_images.dart';
 import '../../core/widgets/animated_counter.dart';
+import '../../core/widgets/external_links.dart';
+import '../../core/widgets/geometric_pattern.dart';
+import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/marquee.dart';
 import '../../core/widgets/premium_details.dart';
@@ -156,23 +159,86 @@ class _PackageCarouselState extends State<PackageCarousel> {
       );
 }
 
-/// Trust badges under the hero CTAs.
+/// Trust badges under the hero CTAs: an overlapping traveler-avatar
+/// cluster with the star rating (universal social-proof pattern of
+/// top-tier travel sites), then the hard credentials.
 class HeroTrustStrip extends StatelessWidget {
   const HeroTrustStrip({super.key});
 
   static const _items = [
     (Icons.verified_outlined, 'Licensed Pvt Ltd'),
-    (Icons.star, '4.9★ traveler rated'),
-    (Icons.groups_outlined, '1,200+ pilgrims served'),
     (Icons.support_agent, '24/7 human support'),
+  ];
+
+  // (initials, fill) — abstract travelers, no real identities implied.
+  static const _avatars = [
+    ('AR', AppColors.ink500),
+    ('FS', AppColors.gold600),
+    ('UK', AppColors.ink700),
+    ('MB', AppColors.gold700),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Wrap(
       spacing: AppSpace.lg,
-      runSpacing: AppSpace.sm,
+      runSpacing: AppSpace.sm + 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 34.0 + (_avatars.length - 1) * 22.0,
+              height: 34,
+              child: Stack(
+                children: [
+                  for (final (i, (initials, fill)) in _avatars.indexed)
+                    Positioned(
+                      left: i * 22.0,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: fill,
+                          border: Border.all(
+                              color: AppColors.ink950, width: 2),
+                        ),
+                        child: Text(initials,
+                            style: AppType.button().copyWith(
+                                fontSize: 10.5, color: Colors.white)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < 5; i++)
+                      const Icon(Icons.star_rounded,
+                          size: 14, color: AppColors.gold300),
+                    const SizedBox(width: 5),
+                    Text('4.9',
+                        style: AppType.button().copyWith(
+                            fontSize: 12.5, color: Colors.white)),
+                  ],
+                ),
+                Text('1,200+ pilgrims & travelers served',
+                    style: AppType.bodySmall(
+                            color: AppColors.textOnDarkFaint)
+                        .copyWith(fontSize: 11.5)),
+              ],
+            ),
+          ],
+        ),
         for (final (icon, label) in _items)
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -894,6 +960,547 @@ class _HeroChipState extends State<_HeroChip> {
                       fontSize: 13,
                       color: _hovered ? Colors.white : Colors.white70)),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Editorial destination showcase: one large feature card beside a
+/// stacked pair, then a trio row. A deliberately asymmetric layout
+/// family no other section on the page uses. Cards zoom their photo on
+/// hover and deep-link into the destination guides.
+class DestinationShowcase extends StatelessWidget {
+  const DestinationShowcase({super.key});
+
+  static const _feature = 'makkah';
+  static const _stacked = ['madinah', 'istanbul'];
+  static const _row = ['dubai', 'baku', 'paris'];
+
+  static Destination? _find(String slug) {
+    for (final d in destinations) {
+      if (d.slug == slug) return d;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final feature = _find(_feature);
+    final stacked =
+        _stacked.map(_find).whereType<Destination>().toList(growable: false);
+    final row =
+        _row.map(_find).whereType<Destination>().toList(growable: false);
+    if (feature == null) return const SizedBox.shrink();
+    return ContentContainer(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 760;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: SectionHeader(
+                    eyebrow: 'Destinations',
+                    title: 'Where Will We Take You Next?',
+                    subtitle: 'From the Haramain to the Bosphorus: guides, '
+                        'visas and packages for every route we fly.',
+                  ),
+                ),
+                if (wide)
+                  Padding(
+                    padding: const EdgeInsets.only(
+                        left: AppSpace.lg, bottom: 4),
+                    child: OutlinedButton.icon(
+                      onPressed: () => context.go('/destinations'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.ink800,
+                        side: const BorderSide(
+                            color: AppColors.ink300, width: 1.2),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 22, vertical: 15),
+                      ),
+                      icon: const Icon(Icons.public, size: 17),
+                      label: const Text('All destinations'),
+                    ),
+                  ),
+              ],
+            );
+          }),
+          const SizedBox(height: AppSpace.xl),
+          LayoutBuilder(builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 960;
+            if (!wide) {
+              return Column(children: [
+                for (final d in [feature, ...stacked, ...row])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.md),
+                    child:
+                        _DestinationCard(destination: d, height: 210),
+                  ),
+              ]);
+            }
+            return Column(children: [
+              SizedBox(
+                height: 420,
+                child: Row(children: [
+                  Expanded(
+                    flex: 3,
+                    child: _DestinationCard(
+                        destination: feature,
+                        height: 420,
+                        featured: true),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    flex: 2,
+                    child: Column(children: [
+                      Expanded(
+                          child: _DestinationCard(
+                              destination: stacked[0], height: 202)),
+                      const SizedBox(height: AppSpace.md),
+                      Expanded(
+                          child: _DestinationCard(
+                              destination: stacked[1], height: 202)),
+                    ]),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: AppSpace.md),
+              Row(children: [
+                for (final (i, d) in row.indexed) ...[
+                  if (i > 0) const SizedBox(width: AppSpace.md),
+                  Expanded(
+                      child:
+                          _DestinationCard(destination: d, height: 236)),
+                ],
+              ]),
+            ]);
+          }),
+          const SizedBox(height: AppSpace.lg),
+          // Mobile gets the "all destinations" action below the grid.
+          LayoutBuilder(builder: (context, constraints) {
+            if (constraints.maxWidth >= 760) {
+              return const SizedBox.shrink();
+            }
+            return Center(
+              child: OutlinedButton.icon(
+                onPressed: () => context.go('/destinations'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(
+                      color: AppColors.ink300, width: 1.2),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 15),
+                ),
+                icon: const Icon(Icons.public, size: 17),
+                label: const Text('All destinations'),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+class _DestinationCard extends StatefulWidget {
+  const _DestinationCard({
+    required this.destination,
+    required this.height,
+    this.featured = false,
+  });
+
+  final Destination destination;
+  final double height;
+  final bool featured;
+
+  @override
+  State<_DestinationCard> createState() => _DestinationCardState();
+}
+
+class _DestinationCardState extends State<_DestinationCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.destination;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => context.go('/destinations/${d.slug}'),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: SizedBox(
+            height: widget.height,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Slow photographic zoom on hover; scale is GPU-cheap.
+                AnimatedScale(
+                  scale: _hovered ? 1.06 : 1.0,
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.easeOutCubic,
+                  child: d.imageUrl != null
+                      ? SmartImage(url: d.imageUrl!)
+                      : const DecoratedBox(
+                          decoration: BoxDecoration(
+                              gradient: AppColors.inkGradient)),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.35, 1.0],
+                      colors: [
+                        AppColors.ink950.withValues(alpha: 0.04),
+                        AppColors.ink950
+                            .withValues(alpha: _hovered ? 0.86 : 0.74),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: AppSpace.md + 2,
+                  right: AppSpace.md + 2,
+                  bottom: AppSpace.md,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(d.country.toUpperCase(),
+                          style: AppType.eyebrow(
+                                  color: AppColors.gold300)
+                              .copyWith(
+                                  fontSize: 10, letterSpacing: 2.2)),
+                      const SizedBox(height: 4),
+                      Text(d.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: (widget.featured
+                                  ? AppType.h2(color: Colors.white)
+                                  : AppType.h3(color: Colors.white)
+                                      .copyWith(fontSize: 19))
+                              .copyWith(height: 1.15)),
+                      const SizedBox(height: 3),
+                      Text(d.tagline,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                                  color: AppColors.textOnDarkFaint)
+                              .copyWith(fontSize: 12.5)),
+                    ],
+                  ),
+                ),
+                // Corner action chip surfaces on hover (always visible
+                // on touch devices via the whole-card tap target).
+                Positioned(
+                  top: AppSpace.md,
+                  right: AppSpace.md,
+                  child: AnimatedOpacity(
+                    duration: AppMotion.fast,
+                    opacity: _hovered ? 1 : 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white,
+                      ),
+                      child: const Icon(Icons.north_east,
+                          size: 16, color: AppColors.ink800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "One MavensFly, every screen" band: the same account and live rates
+/// on the web app today and the Android/iOS apps. The device preview is
+/// a genuine miniature of this very landing page built from the same
+/// design tokens, not a fake screenshot.
+class AppEverywhereBand extends StatelessWidget {
+  const AppEverywhereBand({super.key});
+
+  static const _points = [
+    (Icons.devices_outlined, 'Book from any device',
+        'Phone, tablet or desktop. Your plan follows you.'),
+    (Icons.notifications_active_outlined, 'Live rates & updates',
+        'Hotel, flight and visa rates refresh in the app the moment '
+            'our team publishes them.'),
+    (Icons.folder_shared_outlined, 'Documents in your pocket',
+        'Quotes, invoices and visa papers, one tap away when you '
+            'travel.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.section - 24),
+      child: Stack(
+        children: [
+          const Positioned.fill(
+              child: GeometricPattern(opacity: 0.04, cell: 100)),
+          ContentContainer(
+            child: LayoutBuilder(builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 900;
+              final copy = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionHeader(
+                    eyebrow: 'Web, Android & iOS',
+                    title: 'One MavensFly, Every Screen',
+                    onDark: true,
+                  ),
+                  const SizedBox(height: AppSpace.lg),
+                  for (final (icon, title, text) in _points)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: AppSpace.md + 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.sm),
+                              border: Border.all(
+                                  color: AppColors.gold400
+                                      .withValues(alpha: 0.4)),
+                            ),
+                            child: Icon(icon,
+                                size: 20, color: AppColors.gold300),
+                          ),
+                          const SizedBox(width: AppSpace.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                Text(title,
+                                    style: AppType.h3(
+                                            color: Colors.white)
+                                        .copyWith(fontSize: 16)),
+                                const SizedBox(height: 3),
+                                Text(text,
+                                    style: AppType.bodySmall(
+                                        color: AppColors
+                                            .textOnDarkMuted)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(
+                    spacing: AppSpace.md,
+                    runSpacing: AppSpace.md,
+                    children: [
+                      GoldButton(
+                        label: 'Get the App Link',
+                        icon: Icons.smartphone,
+                        onPressed: () => openWhatsApp(
+                            message:
+                                'Assalam o Alaikum! Please send me the '
+                                'MavensFly app link for my phone.'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => context.go('/booking'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(
+                              color: Colors.white38, width: 1.4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 24, vertical: 17),
+                        ),
+                        icon: const Icon(Icons.language, size: 18),
+                        label: const Text('Continue on the Web'),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+              if (!wide) return copy;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(flex: 3, child: copy),
+                  const SizedBox(width: AppSpace.xxl),
+                  const Expanded(flex: 2, child: _PhonePreview()),
+                ],
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Miniature of the landing page inside a phone frame — same tokens,
+/// same hierarchy, purely decorative (excluded from semantics).
+class _PhonePreview extends StatelessWidget {
+  const _PhonePreview();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(IconData icon, String label) => Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 17, color: AppColors.ink600),
+              const SizedBox(height: 5),
+              Text(label,
+                  style: AppType.button().copyWith(
+                      fontSize: 8.5, color: AppColors.ink800)),
+            ],
+          ),
+        );
+
+    return ExcludeSemantics(
+      child: Center(
+        child: Transform.rotate(
+          angle: -0.035,
+          child: Container(
+            width: 250,
+            height: 480,
+            decoration: BoxDecoration(
+              color: AppColors.ink950,
+              borderRadius: BorderRadius.circular(38),
+              border:
+                  Border.all(color: const Color(0x40FFFFFF), width: 1.5),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x66030B18),
+                    blurRadius: 48,
+                    offset: Offset(0, 22)),
+              ],
+            ),
+            padding: const EdgeInsets.all(9),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(29),
+              child: Container(
+                color: AppColors.paper,
+                child: Column(
+                  children: [
+                    // Mini hero.
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+                      decoration: const BoxDecoration(
+                          gradient: AppColors.inkGradient),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              gradient: AppColors.goldGradient,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text('Where Devotion\nMeets Destination',
+                              style: AppType.h3(color: Colors.white)
+                                  .copyWith(fontSize: 13, height: 1.25)),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(children: [
+                              const Icon(Icons.search,
+                                  size: 12, color: AppColors.ink500),
+                              const SizedBox(width: 6),
+                              Text('Where to?',
+                                  style: AppType.bodySmall(
+                                          color:
+                                              AppColors.textTertiary)
+                                      .copyWith(fontSize: 9.5)),
+                            ]),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Mini service grid.
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Row(children: [
+                                Expanded(
+                                    child: tile(Icons.mosque_outlined,
+                                        'Umrah')),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                    child: tile(Icons.flight_takeoff,
+                                        'Flights')),
+                              ]),
+                            ),
+                            const SizedBox(height: 8),
+                            Expanded(
+                              child: Row(children: [
+                                Expanded(
+                                    child: tile(Icons.hotel_outlined,
+                                        'Hotels')),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                    child: tile(
+                                        Icons.approval_outlined,
+                                        'Visas')),
+                              ]),
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 9),
+                              decoration: BoxDecoration(
+                                gradient: AppColors.goldGradient,
+                                borderRadius:
+                                    BorderRadius.circular(999),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text('WhatsApp Us',
+                                  style: AppType.button().copyWith(
+                                      fontSize: 9.5,
+                                      color: Colors.white)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
