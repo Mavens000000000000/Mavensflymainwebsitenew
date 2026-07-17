@@ -43,10 +43,11 @@ abstract final class L {
       'آپ کا مقدس سفر،\nبہترین منصوبہ بندی کے ساتھ'
     ],
     'hero.subtitle': [
-      'Umrah packages, international tours and visa assistance — crafted '
-          'with care, delivered with devotion, trusted across Pakistan.',
-      'عمرہ پیکجز، بین الاقوامی ٹورز اور ویزا سروس — خلوص اور محبت کے '
-          'ساتھ، پورے پاکستان کا اعتماد۔'
+      'Umrah packages, international tours, air tickets and visa '
+          'assistance. Crafted with care, delivered with devotion, '
+          'trusted by families in Pakistan and overseas.',
+      'عمرہ پیکجز، بین الاقوامی ٹورز، ہوائی ٹکٹ اور ویزا سروس۔ خلوص اور '
+          'محبت کے ساتھ، پاکستان اور بیرونِ ملک خاندانوں کا اعتماد۔'
     ],
     'hero.ctaUmrah': ['Explore Umrah Packages', 'عمرہ پیکجز دیکھیں'],
     'hero.ctaTours': ['Browse Tours', 'ٹورز دیکھیں'],
