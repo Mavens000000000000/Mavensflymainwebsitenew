@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/about/about_screen.dart';
-import '../../features/admin/admin_screen.dart';
+// Deferred: the admin portal (the largest subtree in the app, plus the
+// PDF engines it drags in) downloads only when /admin is opened — the
+// public storefront's first paint no longer pays for the back office.
+import '../../features/admin/admin_screen.dart' deferred as admin;
 import '../../features/booking/booking_screen.dart';
 import '../../features/contact/contact_screen.dart';
 import '../../features/destinations/destination_screen.dart';
@@ -57,7 +60,28 @@ final appRouter = GoRouter(
     // Admin panel lives outside the storefront shell (own chrome, no nav).
     GoRoute(
         path: '/admin',
-        pageBuilder: (_, state) => _page(state, const AdminScreen())),
+        pageBuilder: (_, state) => _page(
+            state,
+            FutureBuilder<void>(
+              future: admin.loadLibrary(),
+              builder: (context, snap) =>
+                  snap.connectionState == ConnectionState.done
+                      ? admin.AdminScreen()
+                      : const Scaffold(
+                          backgroundColor: AppColors.paper,
+                          body: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CircularProgressIndicator(
+                                    color: AppColors.gold500),
+                                SizedBox(height: 16),
+                                Text('Opening the MavensFly console…'),
+                              ],
+                            ),
+                          ),
+                        ),
+            ))),
     ShellRoute(
       builder: (context, state, child) => AppShell(child: child),
       routes: [
