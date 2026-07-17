@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/i18n/app_lang.dart';
@@ -1503,6 +1504,128 @@ class _PhonePreview extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// International-readiness strip: welcomes overseas families and lets
+/// them flip the whole site into their currency right here (the same
+/// currencyProvider the top bar uses). One tap makes every price on
+/// the page theirs — the fastest possible "this site is for me" signal.
+class GlobalReachStrip extends ConsumerWidget {
+  const GlobalReachStrip({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(currencyProvider);
+    return ContentContainer(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: AppColors.line),
+          boxShadow: AppShadows.rest,
+        ),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.xl, vertical: AppSpace.lg + 4),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 820;
+          final copy = Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppColors.inkGradient,
+                ),
+                child: const Icon(Icons.public,
+                    color: AppColors.gold300, size: 24),
+              ),
+              const SizedBox(width: AppSpace.md + 2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Planning from the UK, USA or the Gulf?',
+                        style: AppType.h3().copyWith(fontSize: 17)),
+                    const SizedBox(height: 3),
+                    Text(
+                        'We arrange Umrah and tours for overseas '
+                        'families too. See every price in your '
+                        'currency, and reach us on WhatsApp in any '
+                        'time zone.',
+                        style: AppType.bodySmall(
+                            color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final chips = Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            children: [
+              for (final c in AppCurrency.values)
+                _CurrencyChip(
+                  currency: c,
+                  active: c == active,
+                  onTap: () =>
+                      ref.read(currencyProvider.notifier).set(c),
+                ),
+            ],
+          );
+          if (wide) {
+            return Row(children: [
+              Expanded(child: copy),
+              const SizedBox(width: AppSpace.lg),
+              chips,
+            ]);
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              copy,
+              const SizedBox(height: AppSpace.md + 4),
+              chips,
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _CurrencyChip extends StatelessWidget {
+  const _CurrencyChip(
+      {required this.currency,
+      required this.active,
+      required this.onTap});
+
+  final AppCurrency currency;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        padding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        decoration: BoxDecoration(
+          gradient: active ? AppColors.inkGradient : null,
+          color: active ? null : AppColors.paper,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+              color: active ? AppColors.ink800 : AppColors.line),
+        ),
+        child: Text(currency.code,
+            style: AppType.button().copyWith(
+                fontSize: 12.5,
+                color: active ? Colors.white : AppColors.ink700)),
       ),
     );
   }

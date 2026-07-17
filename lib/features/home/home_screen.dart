@@ -92,6 +92,8 @@ class HomeScreen extends ConsumerWidget {
         SizedBox(height: gap),
         const _WhyUsBand(),
         SizedBox(height: gap),
+        const Reveal(child: GlobalReachStrip()),
+        SizedBox(height: gap),
         const Reveal(child: PartnersStrip()),
         SizedBox(height: gap),
         const Reveal(child: _Testimonials()),
