@@ -25,6 +25,9 @@ on:
       - main
       - master
       - claude/mavens-fly-backend-overhaul-oe8fv2
+      # Live design iteration: the owner watches mavensfly.web.app while
+      # the landing-page overhaul lands commit by commit.
+      - claude/travel-agency-landing-page-3nfl8f
   workflow_dispatch:
 
 concurrency:
