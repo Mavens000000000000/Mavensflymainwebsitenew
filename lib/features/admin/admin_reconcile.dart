@@ -63,9 +63,12 @@ class _BankReconcileScreenState
     int signed(FinTxn t) =>
         t.debitAccountId == account!.id ? t.amountPkr : -t.amountPkr;
     final opening = account?.openingPkr ?? 0;
-    final book = opening + rows.fold(0, (s, t) => s + signed(t));
+    final book =
+        opening + rows.fold<int>(0, (s, t) => s + signed(t));
     final cleared = opening +
-        rows.where((t) => t.reconciled).fold(0, (s, t) => s + signed(t));
+        rows
+            .where((t) => t.reconciled)
+            .fold<int>(0, (s, t) => s + signed(t));
     final statement = int.tryParse(
             _statement.text.replaceAll(RegExp(r'[^0-9-]'), '')) ??
         0;
