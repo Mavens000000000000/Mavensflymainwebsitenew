@@ -122,6 +122,12 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     // Save the lead for the CRM; never block the customer on backend
     // availability — WhatsApp handoff happens regardless.
     try {
+      // Market routing: overseas planners are tagged so the CRM can
+      // filter, prioritize and assign them to the international team.
+      const overseas = {
+        'United Kingdom', 'USA / Canada',
+        'Gulf (KSA · UAE · Qatar)', 'Somewhere else',
+      };
       await CustomerActions().submitInquiry(Inquiry(
         name: _name.text.trim(),
         phone: _phone.text.trim(),
@@ -129,6 +135,9 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
         city: _origin ?? '',
         service: _tripType ?? '',
         source: 'trip-planner',
+        campaign: overseas.contains(_origin)
+            ? 'overseas-market'
+            : 'pakistan-market',
       ));
     } catch (_) {
       // Offline backend: the WhatsApp brief still carries everything.

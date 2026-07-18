@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
@@ -807,6 +808,29 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                             '${q.vendorName} approved at ${_rs(q.rate)}',
                         selectedQuoteId: q.id,
                         mirrorExtra: {'tentativeRatePkr': q.rate});
+                    // Procurement → Finance: the approved quote IS the
+                    // vendor bill. Auto-post cost of sales against the
+                    // vendor's payable, idempotent per request.
+                    final serviceLabel = switch (r.service) {
+                      'transport' => 'Transport',
+                      'flight' => 'Air Tickets',
+                      _ => 'Hotels',
+                    };
+                    await ref.read(adminRepoProvider).autoPost(
+                          voucher: VoucherType.bill,
+                          refNo: q.requestNumber,
+                          amountPkr: q.rate,
+                          debitAccount:
+                              'Cost of Sales – $serviceLabel',
+                          debitType: AccountType.expense,
+                          debitGroup: 'Cost of Sales',
+                          creditAccount: 'Payable – ${q.vendorName}',
+                          creditType: AccountType.liability,
+                          creditGroup: 'Payables',
+                          description:
+                              '${q.vendorName} — ${q.requestNumber} '
+                              '(${r.city})',
+                        );
                   }
                 : null,
             style: FilledButton.styleFrom(
