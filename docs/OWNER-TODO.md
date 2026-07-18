@@ -1,0 +1,72 @@
+# Your To-Do List — MavensFly (owner tasks only)
+
+_Everything technical is DONE and live (site, SSL, 94 SEO pages, sitemap, GA4 code, IndexNow). This file is only the handful of things **that need your Google logins / your judgement** — I can't do these for you. Do them in this order. Total time ≈ 1–2 hours, then it's mostly weekly upkeep._
+
+Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKLINKS.md) · [How the site is deployed](COOLIFY-DEPLOY.md)
+
+---
+
+## ✅ Task 1 — Turn on GA4 conversions (2 minutes) — DO THIS FIRST
+The website already sends 4 signals to Google Analytics every time a visitor acts. You just flip them to "conversion" so you can see how many leads your traffic makes.
+
+1. Go to **analytics.google.com** → pick the **MavensFly** property.
+2. Bottom-left **Admin** (gear) → **Key events** → **New key event**.
+3. Type each of these, one at a time, and Create:
+   - `whatsapp_click`
+   - `phone_call`
+   - `generate_lead`
+   - `booking_submit`
+4. To check it works: open **mavensflytravel.com**, tap a WhatsApp button, then in GA4 go **Reports → Realtime** — you'll see it appear within seconds.
+
+---
+
+## ✅ Task 2 — Finish your Google Business Profile (15 minutes + weekly)
+Your profile already exists (5★, verified). It just needs a description, regular posts, and more reviews. Search **"Mavens FLY Travel And Tours"** on Google while logged in as `mavensflytravelandtours@gmail.com` → the **"Your business on Google"** box appears.
+
+**a) Add the description** — click **Edit profile → About** → paste:
+> MavensFly Travel & Tours is a licensed Lahore-based travel agency serving pilgrims and travellers across Pakistan. We specialise in Umrah packages (economy to VIP), Umrah & Hajj visa processing, and international tours to Baku, Turkey, Dubai, Malaysia, Thailand and the Maldives. We also handle visit-visa assistance for 15+ countries (UAE, Turkey, UK, Schengen and more), plus flights, Makkah/Madinah hotels and transport. Departures from Lahore, Karachi, Islamabad and all major cities. Transparent pricing, WhatsApp support, honest guidance. Where Devotion Meets Destination.
+
+**b) Post once a week** — click **Posts → Add update** → paste one of these each week (rotate):
+- 🕋 Umrah Packages 2026 from Pakistan — Economy from PKR 285,000. Nusuk visa, return flights, Makkah & Madinah hotels, transfers & guided Ziyarat included. 👉 mavensflytravel.com/umrah-packages · WhatsApp +92 325 7359610
+- 🌍 Visit-visa assistance — Dubai, Turkey, UK, Schengen, Malaysia, Thailand & more. Honest file prep, fees & refusal-reason guidance. 👉 mavensflytravel.com/visas
+- ✈️ Baku tour from PKR 185,000 (visa included) — plus Turkey, Dubai, Maldives, Malaysia & Thailand packages. 👉 mavensflytravel.com/tours
+- 🌙 Ramadan Umrah 2027 — book early, fills fast. 👉 mavensflytravel.com/ramadan-umrah-packages-2027  _(start posting this from ~November)_
+
+**c) Get reviews** — click **"Ask for reviews"** to copy your review link; send it on WhatsApp to every customer after their trip. You have 4 — aim for 20+. Reply to every review.
+
+**d) Add photos** — 10+ real photos (office, team, Kaaba/Madinah, tour groups). Photos strongly boost local ranking + clicks.
+
+---
+
+## ✅ Task 3 — List the business on the top directories (30–45 minutes)
+These build your "local trust" signals. Use your **exact business details** identically on each (copy-paste, don't retype):
+
+> **Name:** MavensFly Travel And Tours (Pvt) Ltd
+> **Address:** 3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township, Block 1, Sector B1, Lahore 54770
+> **Phone:** +92 325 7359610  ·  **Website:** https://mavensflytravel.com
+> **Category:** Travel agency
+
+Do these **top 5 first** (the rest are in [BACKLINKS.md](BACKLINKS.md)):
+- [ ] **Bing Places** — bingplaces.com (can import straight from your Google profile)
+- [ ] **Apple Business Connect** — businessconnect.apple.com (shows you on Apple Maps/Siri)
+- [ ] **BusinessList.pk** — businesslist.pk (the biggest Pakistani directory)
+- [ ] **Trustpilot** — business.trustpilot.com (collect reviews outside Google too)
+- [ ] **Tripadvisor** — tripadvisor.com/Owners (list as a Travel Agency; search first so you don't make a duplicate)
+
+⛔ **Do NOT** pay anyone for "500 backlinks" or bulk directory submissions — Google penalises that. Slow and genuine wins.
+
+---
+
+## ✅ Task 4 — Bing Webmaster Tools (5 minutes, optional but easy)
+- Go to **bing.com/webmasters** → **Import from Google Search Console** (one click, since GSC is already set up). This gets you on Bing/Copilot too. Your sitemap comes across automatically.
+
+---
+
+## 🔁 Ongoing (light, weekly)
+- 1 Google Business Profile post/week (Task 2b).
+- Ask every booked customer for a Google review.
+- Work down the [BACKLINKS.md](BACKLINKS.md) list — a few per week.
+- Once a month, glance at **GSC → Performance** (are clicks growing?) and **GA4 → Conversions**.
+
+## What's already done for you (no action needed)
+Site live on your server with HTTPS · 94 pages Google can read (incl. Lahore/Karachi/Islamabad Umrah pages, Schengen visa pages, Ramadan page) · sitemap submitted to Google · top pages sent for indexing · Bing/Yandex pinged (IndexNow) · GA4 tracking code live · Business Profile confirmed. Rankings build over **3–6 months** as the tasks above accumulate — weeks 1–4 are about Google *finding* everything (already in motion).
