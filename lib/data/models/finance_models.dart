@@ -190,6 +190,7 @@ class FinTxn {
     this.createdAt,
     this.voided = false,
     this.approved = true,
+    this.reconciled = false,
     this.attachmentData,
     this.attachmentName = '',
   });
@@ -214,6 +215,10 @@ class FinTxn {
   /// unapproved; an approver confirms before they count in reports.
   final bool approved;
 
+  /// Bank reconciliation: ticked once matched against the bank
+  /// statement in the Reconciliation screen.
+  final bool reconciled;
+
   /// Supporting document (receipt scan etc.) — base64 data URI ≤600 KB.
   final String? attachmentData;
   final String attachmentName;
@@ -233,6 +238,7 @@ class FinTxn {
             DateTime.now().toUtc().toIso8601String(),
         'voided': voided,
         'approved': approved,
+        'reconciled': reconciled,
         'attachmentData': attachmentData,
         'attachmentName': attachmentName,
       };
@@ -254,6 +260,7 @@ class FinTxn {
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
         voided: m['voided'] as bool? ?? false,
         approved: m['approved'] as bool? ?? true,
+        reconciled: m['reconciled'] as bool? ?? false,
         attachmentData: m['attachmentData'] as String?,
         attachmentName: m['attachmentName'] as String? ?? '',
       );

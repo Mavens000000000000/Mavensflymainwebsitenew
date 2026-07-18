@@ -28,6 +28,7 @@ import 'admin_twilio.dart';
 import 'admin_whatsapp_templates.dart';
 import 'admin_hotel_desk.dart';
 import 'admin_journal.dart';
+import 'admin_reconcile.dart';
 import 'admin_visas.dart';
 import 'finance_statement.dart';
 
@@ -110,6 +111,9 @@ final _sections = <_Section>[
       group: 'ACCOUNTING'),
   _Section(Icons.edit_note_outlined, 'Journal Entry',
       () => const JournalEntryScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.fact_check_outlined, 'Bank Reconciliation',
+      () => const BankReconcileScreen(), _accountsOnly,
       group: 'ACCOUNTING'),
   _Section(Icons.person_outline, 'Customers',
       () => const FinPartiesScreen(type: 'customer'), _accountsOnly,
