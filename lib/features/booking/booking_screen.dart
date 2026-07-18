@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
+import '../../core/analytics.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
@@ -231,6 +232,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     try {
       final actions = ref.read(customerActionsProvider);
       final id = await actions.createBooking(booking);
+      Analytics.bookingSubmit(package.id); // GA4 booking conversion
+
       for (final req in requirements) {
         final doc = _docs[req.id];
         if (doc == null) continue;

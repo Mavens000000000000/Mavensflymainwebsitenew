@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/analytics.dart';
 import 'firebase/firebase_bootstrap.dart';
 import 'models/booking.dart';
 import 'models/inquiry.dart';
@@ -80,8 +81,10 @@ class CustomerActions {
     return FirebaseFirestore.instance;
   }
 
-  Future<void> submitInquiry(Inquiry inquiry) =>
-      _db.collection('inquiries').add(inquiry.toMap());
+  Future<void> submitInquiry(Inquiry inquiry) async {
+    await _db.collection('inquiries').add(inquiry.toMap());
+    Analytics.inquirySubmit(); // GA4 lead conversion (all inquiry forms)
+  }
 
   Future<String> createBooking(Booking booking) async {
     final doc = await _db.collection('bookings').add(booking.toMap());
