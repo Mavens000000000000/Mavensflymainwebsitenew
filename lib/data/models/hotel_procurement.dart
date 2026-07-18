@@ -57,6 +57,7 @@ class HotelRequest {
     required this.customerName,
     required this.phone,
     this.email = '',
+    this.country = 'Saudi Arabia',
     required this.city,
     this.hotelName = '',
     required this.checkIn,
@@ -83,6 +84,9 @@ class HotelRequest {
   final String customerName;
   final String phone;
   final String email;
+
+  /// Global directory: any country, any city — never Umrah-only.
+  final String country;
   final String city;
   final String hotelName;
   final DateTime checkIn;
@@ -110,6 +114,7 @@ class HotelRequest {
         'customerName': customerName,
         'phone': phone,
         'email': email,
+        'country': country,
         'city': city,
         'hotelName': hotelName,
         'checkIn': checkIn.toUtc().toIso8601String(),
@@ -136,6 +141,7 @@ class HotelRequest {
         customerName: m['customerName'] as String? ?? '',
         phone: m['phone'] as String? ?? '',
         email: m['email'] as String? ?? '',
+        country: m['country'] as String? ?? 'Saudi Arabia',
         city: m['city'] as String? ?? '',
         hotelName: m['hotelName'] as String? ?? '',
         checkIn:

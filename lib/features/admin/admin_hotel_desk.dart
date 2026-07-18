@@ -65,6 +65,7 @@ Future<void> advanceHotelRequest(
   HotelRequestStatus to, {
   String note = '',
   String? selectedQuoteId,
+  Map<String, dynamic> mirrorExtra = const {},
 }) async {
   final db = FirebaseFirestore.instance;
   await db.collection('hotelRequests').doc(r.id).update({
@@ -80,6 +81,7 @@ Future<void> advanceHotelRequest(
     'status': to.name,
     'hotel': r.hotelName.isEmpty ? r.city : r.hotelName,
     'city': r.city,
+    ...mirrorExtra,
     'updatedAt': DateTime.now().toUtc().toIso8601String(),
   }, SetOptions(merge: true));
 }
@@ -588,6 +590,50 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               ),
               const Divider(height: AppSpace.lg),
               Row(children: [
+                FilledButton.icon(
+                  onPressed: () async {
+                    final ctrl = TextEditingController();
+                    final rate = await showDialog<int>(
+                      context: context,
+                      builder: (dctx) => AlertDialog(
+                        title: const Text('Final confirmed rate (PKR)'),
+                        content: TextField(
+                          controller: ctrl,
+                          keyboardType: TextInputType.number,
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                              hintText: 'e.g. 185000'),
+                        ),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(dctx),
+                              child: const Text('Cancel')),
+                          FilledButton(
+                              onPressed: () => Navigator.pop(
+                                  dctx,
+                                  int.tryParse(ctrl.text.replaceAll(
+                                      RegExp(r'[^0-9]'), ''))),
+                              child: const Text('Confirm rate')),
+                        ],
+                      ),
+                    );
+                    if (rate != null && rate > 0) {
+                      // Confirmed rate unlocks Book Now on the
+                      // customer's tracker.
+                      await advanceHotelRequest(
+                          r, HotelRequestStatus.availabilityConfirmed,
+                          note: 'Final rate confirmed: ${_rs(rate)}',
+                          mirrorExtra: {'confirmedRatePkr': rate});
+                    }
+                  },
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.ink800,
+                      visualDensity: VisualDensity.compact),
+                  icon: const Icon(Icons.price_check, size: 15),
+                  label: const Text('Set final rate',
+                      style: TextStyle(fontSize: 12)),
+                ),
+                const SizedBox(width: AppSpace.md),
                 Text('Move to:',
                     style: AppType.bodySmall()
                         .copyWith(fontWeight: FontWeight.w700)),
@@ -725,11 +771,15 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         .update({
                       'acceptedCount': FieldValue.increment(1)
                     });
+                    // Approval publishes the TENTATIVE rate to the
+                    // customer's tracker; Book Now stays locked until
+                    // the final rate is confirmed.
                     await advanceHotelRequest(
                         r, HotelRequestStatus.hotelSelected,
                         note:
                             '${q.vendorName} approved at ${_rs(q.rate)}',
-                        selectedQuoteId: q.id);
+                        selectedQuoteId: q.id,
+                        mirrorExtra: {'tentativeRatePkr': q.rate});
                   }
                 : null,
             style: FilledButton.styleFrom(

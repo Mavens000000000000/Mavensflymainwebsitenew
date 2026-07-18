@@ -60,7 +60,7 @@ service cloud.firestore {
     match /hotelRequestStatus/{number} {
       allow read: if true;
       allow create: if request.resource.data.keys().hasOnly(
-          ['status', 'hotel', 'city', 'updatedAt']);
+          ['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);
       allow update, delete: if isStaff();
     }
     match /hotelVendors/{id} {

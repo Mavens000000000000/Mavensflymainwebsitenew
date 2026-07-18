@@ -22,7 +22,6 @@ import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
-import '../flights/flight_inquiry_section.dart';
 import '../flights/flight_search.dart';
 import '../umrah/umrah_customizer_section.dart';
 import 'booking_hub.dart';
@@ -77,19 +76,18 @@ class HomeScreen extends ConsumerWidget {
         // flight ticket interface → the rest.
         const Reveal(child: MarketplaceSection()),
         SizedBox(height: gap),
+        // One flight module: the live search panel (the old inquiry
+        // form duplicated it and remains on /flights for deep links).
         const ContentContainer(
             child: Reveal(child: FlightSearchPanel())),
-        SizedBox(height: gap),
-        const ContentContainer(
-            child: Reveal(child: FlightInquirySection())),
         SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
         const Reveal(child: UmrahCustomizerBand()),
         SizedBox(height: gap),
+        // (Standalone rates band removed — the marketplace's live
+        // listing rails now carry those exact rates, deduplicated.)
         const Reveal(child: DestinationShowcase()),
-        SizedBox(height: gap),
-        const Reveal(child: RatesSection()),
         SizedBox(height: gap),
         const Reveal(child: ProcessTimeline()),
         SizedBox(height: gap),

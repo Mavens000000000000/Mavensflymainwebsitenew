@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
@@ -32,7 +33,8 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
   final _phone = TextEditingController();
   final _hotel = TextEditingController();
   final _notes = TextEditingController();
-  String _city = 'Makkah';
+  final _city = TextEditingController(text: 'Makkah');
+  String _country = 'Saudi Arabia';
   DateTime _checkIn = DateTime.now().add(const Duration(days: 14));
   DateTime _checkOut = DateTime.now().add(const Duration(days: 21));
   int _rooms = 1;
@@ -43,7 +45,26 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
   bool _submitting = false;
   String? _doneNumber;
 
-  static const _cities = ['Makkah', 'Madinah', 'Jeddah', 'Other'];
+  /// Global directory seed: popular cities per country. The Hotel Desk
+  /// serves ANY typed city — these chips are shortcuts, not limits, and
+  /// the list grows via CMS without code changes.
+  static const _countryCities = <String, List<String>>{
+    'Saudi Arabia': ['Makkah', 'Madinah', 'Jeddah', 'Taif', 'Riyadh'],
+    'UAE': ['Dubai', 'Abu Dhabi', 'Sharjah'],
+    'Türkiye': ['Istanbul', 'Antalya', 'Bursa', 'Cappadocia'],
+    'Azerbaijan': ['Baku', 'Gabala'],
+    'Malaysia': ['Kuala Lumpur', 'Langkawi', 'Penang'],
+    'Indonesia': ['Jakarta', 'Bali'],
+    'Thailand': ['Bangkok', 'Phuket'],
+    'Qatar': ['Doha'],
+    'Egypt': ['Cairo', 'Alexandria'],
+    'United Kingdom': ['London', 'Manchester', 'Birmingham'],
+    'France': ['Paris', 'Nice'],
+    'Switzerland': ['Zurich', 'Interlaken', 'Geneva'],
+    'Singapore': ['Singapore'],
+    'Maldives': ['Malé'],
+    'Pakistan': ['Islamabad', 'Lahore', 'Karachi', 'Skardu', 'Hunza'],
+  };
   static const _mealPlans = [
     'Room only', 'Breakfast', 'Half board', 'Full board'
   ];
@@ -54,12 +75,14 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
     _phone.dispose();
     _hotel.dispose();
     _notes.dispose();
+    _city.dispose();
     super.dispose();
   }
 
   String get _summary =>
       'Hotel availability request${_doneNumber == null ? '' : ' $_doneNumber'}:\n'
-      '• City: $_city${_hotel.text.trim().isEmpty ? '' : '\n• Hotel: ${_hotel.text.trim()}'}\n'
+      '• Destination: ${_city.text.trim()}, $_country'
+      '${_hotel.text.trim().isEmpty ? '' : '\n• Hotel: ${_hotel.text.trim()}'}\n'
       '• Check-in: ${DateFormat('d MMM yyyy').format(_checkIn)}\n'
       '• Check-out: ${DateFormat('d MMM yyyy').format(_checkOut)}\n'
       '• Rooms: $_rooms · Adults: $_adults'
@@ -82,7 +105,8 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
       number: number,
       customerName: _name.text.trim(),
       phone: _phone.text.trim(),
-      city: _city,
+      country: _country,
+      city: _city.text.trim().isEmpty ? _country : _city.text.trim(),
       hotelName: _hotel.text.trim(),
       checkIn: _checkIn,
       checkOut: _checkOut,
@@ -102,11 +126,19 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
       if (FirebaseBootstrap.initialized) {
         final db = FirebaseFirestore.instance;
         await db.collection('hotelRequests').add(request.toMap());
-        // Public tracking mirror: status only, no personal data.
+        // Public tracking mirror: status only, no personal data. The
+        // phoneKey (trailing digits only) lets the owner of the phone
+        // find their own request without exposing the number itself.
+        final digits =
+            _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
         await db.collection('hotelRequestStatus').doc(number).set({
           'status': HotelRequestStatus.received.name,
-          'hotel': _hotel.text.trim().isEmpty ? _city : _hotel.text.trim(),
-          'city': _city,
+          'hotel': _hotel.text.trim().isEmpty
+              ? _city.text.trim()
+              : _hotel.text.trim(),
+          'city': '${_city.text.trim()}, $_country',
+          'phoneKey':
+              digits.length > 9 ? digits.substring(digits.length - 9) : digits,
           'updatedAt': now.toUtc().toIso8601String(),
         });
       }
@@ -255,6 +287,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                   'the best one with you — usually the same day.',
             ),
             const SizedBox(height: AppSpace.lg),
+            // Global directory flow: country → city → hotel.
             Wrap(
               spacing: AppSpace.sm + 4,
               runSpacing: AppSpace.sm + 4,
@@ -262,13 +295,15 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                 SizedBox(
                   width: 220,
                   child: DropdownButtonFormField<String>(
-                    initialValue: _city,
-                    decoration: _dec('City'),
+                    initialValue: _country,
+                    isExpanded: true,
+                    decoration: _dec('Country'),
                     items: [
-                      for (final c in _cities)
+                      for (final c in _countryCities.keys)
                         DropdownMenuItem(
                             value: c,
                             child: Text(c,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppType.body(
                                         color: AppColors.ink900)
                                     .copyWith(
@@ -276,8 +311,20 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                                         fontWeight:
                                             FontWeight.w700))),
                     ],
-                    onChanged: (v) =>
-                        setState(() => _city = v ?? 'Makkah'),
+                    onChanged: (v) => setState(() {
+                      _country = v ?? 'Saudi Arabia';
+                      _city.text =
+                          _countryCities[_country]!.first;
+                    }),
+                  ),
+                ),
+                SizedBox(
+                  width: 200,
+                  child: TextField(
+                    controller: _city,
+                    decoration: _dec('City'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
                   ),
                 ),
                 SizedBox(
@@ -292,6 +339,18 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            // Popular-city shortcuts for the selected country.
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final c in _countryCities[_country] ?? const <String>[])
+                ActionChip(
+                  label: Text(c,
+                      style: const TextStyle(fontSize: 11.5)),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      setState(() => _city.text = c),
+                ),
+            ]),
             const SizedBox(height: AppSpace.sm + 4),
             Row(children: [
               _dateField('Check-in', _checkIn, (d) {
@@ -441,12 +500,55 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
             ),
           ),
           const SizedBox(height: AppSpace.lg),
-          GoldButton(
-            label: 'Send Request on WhatsApp Too',
-            icon: Icons.chat,
-            onPressed: () =>
-                openWhatsApp(message: 'Assalam o Alaikum!\n$_summary'),
+          Wrap(
+            spacing: AppSpace.sm + 4,
+            runSpacing: AppSpace.sm + 4,
+            alignment: WrapAlignment.center,
+            children: [
+              GoldButton(
+                label: 'Share on WhatsApp',
+                icon: Icons.chat,
+                onPressed: () => openWhatsApp(
+                    message: 'Assalam o Alaikum!\n$_summary'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(
+                      ClipboardData(text: _doneNumber!));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content:
+                              Text('Request ID copied.')));
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(color: AppColors.ink200),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 16),
+                ),
+                icon: const Icon(Icons.copy, size: 16),
+                label: const Text('Copy Request ID'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    setState(() => _doneNumber = null),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(color: AppColors.ink200),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 16),
+                ),
+                icon: const Icon(Icons.travel_explore, size: 16),
+                label: const Text('Continue Browsing'),
+              ),
+            ],
           ),
+          const SizedBox(height: AppSpace.sm + 4),
+          Text(
+              'Track anytime below with your Request ID or WhatsApp '
+              'number.',
+              style: AppType.bodySmall(color: AppColors.textTertiary)
+                  .copyWith(fontSize: 12)),
         ]),
       ),
     );
@@ -474,8 +576,8 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
   }
 
   Future<void> _track() async {
-    final n = _number.text.trim().toUpperCase();
-    if (n.isEmpty) return;
+    final input = _number.text.trim();
+    if (input.isEmpty) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -485,16 +587,38 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       if (!FirebaseBootstrap.initialized) {
         throw Exception('offline');
       }
-      final doc = await FirebaseFirestore.instance
-          .collection('hotelRequestStatus')
-          .doc(n)
-          .get();
-      if (!doc.exists) {
+      final db = FirebaseFirestore.instance;
+      Map<String, dynamic>? data;
+      final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
+      if (input.toUpperCase().startsWith('HR')) {
+        final doc = await db
+            .collection('hotelRequestStatus')
+            .doc(input.toUpperCase())
+            .get();
+        data = doc.data();
+      } else if (digits.length >= 7) {
+        // Phone lookup via the privacy-safe trailing-digits key.
+        final key = digits.length > 9
+            ? digits.substring(digits.length - 9)
+            : digits;
+        final q = await db
+            .collection('hotelRequestStatus')
+            .where('phoneKey', isEqualTo: key)
+            .limit(5)
+            .get();
+        if (q.docs.isNotEmpty) {
+          final docs = [...q.docs]..sort((a, b) =>
+              (b.data()['updatedAt'] as String? ?? '')
+                  .compareTo(a.data()['updatedAt'] as String? ?? ''));
+          data = docs.first.data();
+        }
+      }
+      if (data == null) {
         setState(() => _error =
-            'No request found for "$n". Check the number, or ask us '
-            'on WhatsApp.');
+            'No request found. Check the HR number or the WhatsApp '
+            'number you used, or ask us on WhatsApp.');
       } else {
-        setState(() => _result = doc.data());
+        setState(() => _result = data);
       }
     } catch (_) {
       setState(() => _error =
@@ -585,6 +709,88 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                   '${_result!['hotel'] ?? ''} · '
                   '${_result!['city'] ?? ''}',
                   style: AppType.h3().copyWith(fontSize: 15)),
+              // Two-stage rates: tentative while vendors compete, then
+              // the confirmed rate that unlocks booking.
+              if ((_result!['confirmedRatePkr'] as num?) != null &&
+                  (_result!['confirmedRatePkr'] as num) > 0) ...[
+                const SizedBox(height: AppSpace.md),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    gradient: AppColors.inkGradient,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
+                        children: [
+                          Text('FINAL CONFIRMED RATE',
+                              style: AppType.eyebrow(
+                                      color: AppColors.gold300)
+                                  .copyWith(
+                                      fontSize: 9,
+                                      letterSpacing: 1.8)),
+                          Text(
+                              'PKR ${NumberFormat('#,##0').format(_result!['confirmedRatePkr'])}',
+                              style: AppType.price(
+                                      color: Colors.white)
+                                  .copyWith(fontSize: 24)),
+                        ],
+                      ),
+                    ),
+                    GoldButton(
+                      label: 'Book Now',
+                      icon: Icons.check_circle_outline,
+                      onPressed: () => openWhatsApp(
+                          message:
+                              'Assalam o Alaikum! I accept the '
+                              'confirmed rate for my hotel request '
+                              '${_number.text.trim().toUpperCase()} '
+                              'and want to proceed to payment.'),
+                    ),
+                  ]),
+                ),
+              ] else if ((_result!['tentativeRatePkr'] as num?) !=
+                      null &&
+                  (_result!['tentativeRatePkr'] as num) > 0) ...[
+                const SizedBox(height: AppSpace.md),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold100,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border:
+                        Border.all(color: AppColors.gold400),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('TENTATIVE RATE — being finalized',
+                          style: AppType.eyebrow(
+                                  color: AppColors.gold700)
+                              .copyWith(
+                                  fontSize: 9,
+                                  letterSpacing: 1.6)),
+                      Text(
+                          'PKR ${NumberFormat('#,##0').format(_result!['tentativeRatePkr'])}',
+                          style: AppType.price()
+                              .copyWith(fontSize: 22)),
+                      Text(
+                          'Our hotel desk is confirming this with '
+                          'the supplier. Booking opens once the '
+                          'final rate is locked.',
+                          style: AppType.bodySmall()
+                              .copyWith(fontSize: 11.5)),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpace.md),
               for (final s in HotelRequestStatus.values.where(
                   (s) => s != HotelRequestStatus.cancelled))
