@@ -27,6 +27,7 @@ import 'admin_staff.dart';
 import 'admin_twilio.dart';
 import 'admin_whatsapp_templates.dart';
 import 'admin_hotel_desk.dart';
+import 'admin_journal.dart';
 import 'admin_visas.dart';
 import 'finance_statement.dart';
 
@@ -106,6 +107,9 @@ final _sections = <_Section>[
       group: 'ACCOUNTING'),
   _Section(Icons.account_tree_outlined, 'Chart of Accounts',
       () => const ChartOfAccountsScreen(), _accountsOnly,
+      group: 'ACCOUNTING'),
+  _Section(Icons.edit_note_outlined, 'Journal Entry',
+      () => const JournalEntryScreen(), _accountsOnly,
       group: 'ACCOUNTING'),
   _Section(Icons.person_outline, 'Customers',
       () => const FinPartiesScreen(type: 'customer'), _accountsOnly,
