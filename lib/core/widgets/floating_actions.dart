@@ -45,8 +45,7 @@ class _WhatsAppBubbleState extends State<WhatsAppBubble>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: AppColors.whatsapp
-                        .withValues(alpha: (1 - t) * 0.55),
+                    color: AppColors.whatsapp.withValues(alpha: (1 - t) * 0.55),
                     width: 2,
                   ),
                 ),
@@ -60,9 +59,10 @@ class _WhatsAppBubbleState extends State<WhatsAppBubble>
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () => openWhatsApp(
-                  message:
-                      'Assalam o Alaikum! I\'m visiting your website and '
-                      'need assistance.'),
+                message:
+                    'Assalam o Alaikum! I\'m visiting your website and '
+                    'need assistance.',
+              ),
               child: const SizedBox(
                 width: 58,
                 height: 58,
@@ -88,31 +88,47 @@ class MobileActionBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final path = GoRouterState.of(context).uri.path;
 
-    Widget tab(IconData icon, IconData activeIcon, String label,
-        String? route,
-        {Color? tint, VoidCallback? onTap}) {
+    Widget tab(
+      IconData icon,
+      IconData activeIcon,
+      String label,
+      String? route, {
+      Color? tint,
+      VoidCallback? onTap,
+    }) {
       final active = route != null && path == route;
       return Expanded(
         child: InkWell(
           onTap: onTap ?? () => context.go(route!),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           child: Padding(
             padding: const EdgeInsets.only(top: 9, bottom: 7),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(active ? activeIcon : icon,
+                // Active tab breathes: icon scales up with a springy
+                // curve — the micro-motion of premium consumer apps.
+                AnimatedScale(
+                  scale: active ? 1.18 : 1.0,
+                  duration: AppMotion.base,
+                  curve: Curves.easeOutBack,
+                  child: Icon(
+                    active ? activeIcon : icon,
                     size: 23,
                     color: active
                         ? AppColors.ink800
-                        : tint ?? AppColors.textTertiary),
+                        : tint ?? AppColors.textTertiary,
+                  ),
+                ),
                 const SizedBox(height: 3),
-                Text(label,
-                    style: AppType.button().copyWith(
-                        fontSize: 10,
-                        letterSpacing: 0.1,
-                        color: active
-                            ? AppColors.ink800
-                            : AppColors.textTertiary)),
+                Text(
+                  label,
+                  style: AppType.button().copyWith(
+                    fontSize: 10,
+                    letterSpacing: 0.1,
+                    color: active ? AppColors.ink800 : AppColors.textTertiary,
+                  ),
+                ),
                 const SizedBox(height: 3),
                 AnimatedContainer(
                   duration: AppMotion.fast,
@@ -130,77 +146,105 @@ class MobileActionBar extends ConsumerWidget {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: const Border(top: BorderSide(color: AppColors.line)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink950.withValues(alpha: 0.10),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 62,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              tab(Icons.home_outlined, Icons.home_rounded, 'Home', '/'),
-              tab(Icons.storefront_outlined, Icons.storefront_rounded,
-                  'Explore', '/services'),
-              // Center: raised Plan button.
-              Expanded(
-                child: Center(
-                  child: GestureDetector(
-                    onTap: () => context.go('/plan'),
-                    child: Transform.translate(
-                      offset: const Offset(0, -12),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              gradient: AppColors.inkGradient,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: Colors.white, width: 3),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.ink800
-                                      .withValues(alpha: 0.35),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
+    // Floating dock: detached from the edges, fully rounded, deep soft
+    // shadow — the premium travel-app pattern instead of a flat strip.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.line),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.ink950.withValues(alpha: 0.16),
+              blurRadius: 30,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.none,
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 62,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                tab(Icons.home_outlined, Icons.home_rounded, 'Home', '/'),
+                tab(
+                  Icons.storefront_outlined,
+                  Icons.storefront_rounded,
+                  'Explore',
+                  '/services',
+                ),
+                // Center: raised Plan button.
+                Expanded(
+                  child: Center(
+                    child: GestureDetector(
+                      onTap: () => context.go('/plan'),
+                      child: Transform.translate(
+                        offset: const Offset(0, -12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                gradient: AppColors.inkGradient,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 3,
                                 ),
-                              ],
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.ink800.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.auto_awesome,
+                                color: AppColors.gold300,
+                                size: 22,
+                              ),
                             ),
-                            child: const Icon(Icons.auto_awesome,
-                                color: AppColors.gold300, size: 22),
-                          ),
-                          const SizedBox(height: 2),
-                          Text('Plan Trip',
+                            const SizedBox(height: 2),
+                            Text(
+                              'Plan Trip',
                               style: AppType.button().copyWith(
-                                  fontSize: 9.5,
-                                  color: AppColors.ink800)),
-                        ],
+                                fontSize: 9.5,
+                                color: AppColors.ink800,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              tab(Icons.chat_bubble_outline, Icons.chat_bubble, 'WhatsApp',
+                tab(
+                  Icons.chat_bubble_outline,
+                  Icons.chat_bubble,
+                  'WhatsApp',
                   null,
                   tint: AppColors.whatsapp,
-                  onTap: () => openWhatsApp()),
-              tab(Icons.grid_view_outlined, Icons.grid_view_rounded,
-                  'Menu', null,
-                  onTap: () => Scaffold.of(context).openDrawer()),
-            ],
+                  onTap: () => openWhatsApp(),
+                ),
+                tab(
+                  Icons.grid_view_outlined,
+                  Icons.grid_view_rounded,
+                  'Menu',
+                  null,
+                  onTap: () => Scaffold.of(context).openDrawer(),
+                ),
+              ],
+            ),
           ),
         ),
       ),

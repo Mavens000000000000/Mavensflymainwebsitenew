@@ -107,20 +107,39 @@ List<FareResult> searchFares(FlightQuery q) {
     ));
   }
   // 2) Partner metasearch connectors: live prices on the partner site
-  // for this exact route and date.
+  // for this exact route and date. Ordered by MavensFly Smart Rank —
+  // negotiated in-house fares first, then the strongest metasearch
+  // coverage for this market. When affiliate APIs (Wego partners /
+  // Travelpayouts) are connected, their live prices rank in-line here.
+  final route = '${q.from.code} → ${q.to.code}, ${_d(q.date)}';
   results.addAll([
     FareResult(
       source: 'Wego',
       title: 'Compare live prices on Wego',
-      subtitle: 'Opens ${q.from.code} → ${q.to.code}, ${_d(q.date)}',
+      subtitle: 'Opens $route',
       onOpen: () => openExternal(
           'https://www.wego.com/flights/searches/'
           '${q.from.code}-${q.to.code}/${_d(q.date)}'),
     ),
     FareResult(
+      source: 'Sastaticket',
+      title: 'Compare live prices on Sastaticket',
+      subtitle: 'Pakistan\'s OTA · opens flight search',
+      onOpen: () => openExternal('https://www.sastaticket.pk/'),
+    ),
+    FareResult(
+      source: 'Google Flights',
+      title: 'Compare live prices on Google Flights',
+      subtitle: 'Opens $route',
+      onOpen: () => openExternal(
+          'https://www.google.com/travel/flights?q='
+          '${Uri.encodeComponent('Flights from ${q.from.code} to '
+              '${q.to.code} on ${_d(q.date)}')}'),
+    ),
+    FareResult(
       source: 'Skyscanner',
       title: 'Compare live prices on Skyscanner',
-      subtitle: 'Opens ${q.from.code} → ${q.to.code}, ${_d(q.date)}',
+      subtitle: 'Opens $route',
       onOpen: () => openExternal(
           'https://www.skyscanner.net/transport/flights/'
           '${q.from.code.toLowerCase()}/${q.to.code.toLowerCase()}/'
@@ -129,9 +148,17 @@ List<FareResult> searchFares(FlightQuery q) {
     FareResult(
       source: 'Kayak',
       title: 'Compare live prices on Kayak',
-      subtitle: 'Opens ${q.from.code} → ${q.to.code}, ${_d(q.date)}',
+      subtitle: 'Opens $route',
       onOpen: () => openExternal(
           'https://www.kayak.com/flights/'
+          '${q.from.code}-${q.to.code}/${_d(q.date)}'),
+    ),
+    FareResult(
+      source: 'Momondo',
+      title: 'Compare live prices on Momondo',
+      subtitle: 'Opens $route',
+      onOpen: () => openExternal(
+          'https://www.momondo.com/flight-search/'
           '${q.from.code}-${q.to.code}/${_d(q.date)}'),
     ),
   ]);

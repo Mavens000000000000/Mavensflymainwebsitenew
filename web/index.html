@@ -136,6 +136,24 @@
       }, 250);
       // Last-resort fallback.
       setTimeout(hideSplash, 30000);
+
+      // Fresh-deploy guarantee: when a newly deployed service worker
+      // takes control, reload once so visitors always see the latest
+      // version — no more "refresh twice to see changes".
+      if ('serviceWorker' in navigator) {
+        var mfReloaded = false;
+        // First-time visitors gain a controller on install — that must
+        // NOT reload. Only a handover from an OLD worker (= a new
+        // deploy) triggers the one-time refresh.
+        var mfHadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('controllerchange',
+          function () {
+            if (!mfHadController) { mfHadController = true; return; }
+            if (mfReloaded) return;
+            mfReloaded = true;
+            window.location.reload();
+          });
+      }
     })();
   </script>
   <noscript>
