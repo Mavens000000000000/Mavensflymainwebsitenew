@@ -14,6 +14,14 @@
   <meta property="og:title" content="MavensFly Travel & Tours — Umrah Packages, Tours & Visas">
   <meta property="og:description" content="Umrah packages, international tours and visa assistance. Where Devotion Meets Destination.">
   <meta property="og:url" content="https://mavensflytravel.com/">
+  <meta property="og:image" content="https://mavensflytravel.com/logo.png">
+  <meta property="og:image:alt" content="MavensFly Travel & Tours">
+
+  <!-- Twitter Card (per-route title/description are rewritten at build by tool/seo/prerender.mjs) -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="MavensFly Travel & Tours — Umrah Packages, Tours & Visas">
+  <meta name="twitter:description" content="Umrah packages, international tours and visa assistance. Where Devotion Meets Destination.">
+  <meta name="twitter:image" content="https://mavensflytravel.com/logo.png">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -36,6 +44,7 @@
   {
     "@context": "https://schema.org",
     "@type": "TravelAgency",
+    "@id": "https://mavensflytravel.com/#agency",
     "name": "MavensFly Travel And Tours Pvt Ltd",
     "alternateName": "MavensFly",
     "slogan": "Where Devotion Meets Destination",
@@ -56,7 +65,32 @@
   }
   </script>
 
+  <!-- WebSite node so seller/provider/publisher @id references resolve to one entity -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": "https://mavensflytravel.com/#website",
+    "url": "https://mavensflytravel.com/",
+    "name": "MavensFly Travel & Tours",
+    "inLanguage": "en",
+    "publisher": { "@id": "https://mavensflytravel.com/#agency" }
+  }
+  </script>
+
   <style>
+    /* Prerendered per-route SEO content (tool/seo/prerender.mjs) — kept in the
+       DOM for JS-rendering crawlers (rendered-DOM parity) but visually hidden;
+       Flutter paints the real UI over it and the splash covers it during boot. */
+    #mf-seo {
+      position: absolute !important;
+      width: 1px; height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0; margin: -1px; padding: 0;
+    }
     /* Branded splash shown until Flutter paints its first frame. */
     #mf-splash {
       position: fixed;
@@ -123,10 +157,8 @@
       function hideSplash() {
         var s = document.getElementById('mf-splash');
         if (s) { s.classList.add('mf-hidden'); setTimeout(function(){ s.remove(); }, 600); }
-        // Remove the crawler-only prerendered SEO block (tool/seo/prerender.mjs)
-        // once Flutter paints, so users never see the static fallback beneath the app.
-        var seo = document.getElementById('mf-seo');
-        if (seo) { seo.remove(); }
+        // #mf-seo stays in the DOM (CSS-hidden) so a JS-rendering Googlebot keeps
+        // the route H1 + body copy in the rendered DOM; users never see it.
       }
       // Hide when Flutter has painted its first frame…
       window.addEventListener('flutter-first-frame', hideSplash);
@@ -145,7 +177,7 @@
     })();
   </script>
   <noscript>
-    <h1>MavensFly Travel &amp; Tours — Where Devotion Meets Destination</h1>
+    <p><strong>MavensFly Travel &amp; Tours — Where Devotion Meets Destination</strong></p>
     <p>Umrah packages, international tours and visa assistance from
     Pakistan. WhatsApp +92 325 7359610.</p>
     <ul>
