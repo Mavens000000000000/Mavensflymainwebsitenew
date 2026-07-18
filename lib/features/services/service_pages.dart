@@ -13,6 +13,7 @@ import '../../core/widgets/reveal.dart';
 import '../../data/content/services_data.dart';
 import '../flights/flight_inquiry_section.dart';
 import '../hotels/hotel_request.dart';
+import '../procurement/service_request.dart';
 
 /// ── Hotels ───────────────────────────────────────────────────────────────
 class HotelsScreen extends StatelessWidget {
@@ -173,6 +174,11 @@ class FlightsScreen extends StatelessWidget {
           imageUrl: BrandImages.bannerWing,
         ),
         const SizedBox(height: 48),
+        // Vendor-network fare procurement + request tracking.
+        const Reveal(child: ServiceRequestSection(service: 'flight')),
+        const SizedBox(height: 40),
+        const Reveal(child: HotelRequestTracker()),
+        const SizedBox(height: 48),
         const ContentContainer(
             child: Reveal(child: FlightInquirySection())),
         const SizedBox(height: 48),
@@ -332,6 +338,11 @@ class TransportScreen extends StatelessWidget {
               'fleets — clean vehicles, vetted drivers, fixed rates',
           imageUrl: BrandImages.bannerSheikhZayed,
         ),
+        const SizedBox(height: 48),
+        // Vendor-network transfer procurement + request tracking.
+        const Reveal(child: ServiceRequestSection(service: 'transport')),
+        const SizedBox(height: 40),
+        const Reveal(child: HotelRequestTracker()),
         const SizedBox(height: 48),
         ContentContainer(
           child: Column(

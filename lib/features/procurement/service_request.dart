@@ -1,0 +1,468 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/widgets/external_links.dart';
+import '../../core/widgets/gold_button.dart';
+import '../../core/widgets/responsive.dart';
+import '../../core/widgets/section_header.dart';
+import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/hotel_procurement.dart';
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// Generalized procurement request form: the same vendor-network engine
+/// the Hotel Desk runs, for TRANSPORT and AIR TICKETS. Every submission
+/// files a numbered request (TR-/FR-) into the shared procurement
+/// pipeline, distributes to that desk's vendors, and is trackable with
+/// the same public tracker.
+/// ─────────────────────────────────────────────────────────────────────────
+
+class ServiceRequestSection extends StatefulWidget {
+  const ServiceRequestSection({super.key, required this.service});
+
+  /// 'transport' or 'flight'.
+  final String service;
+
+  @override
+  State<ServiceRequestSection> createState() =>
+      _ServiceRequestSectionState();
+}
+
+class _ServiceRequestSectionState extends State<ServiceRequestSection> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _from = TextEditingController();
+  final _to = TextEditingController();
+  final _notes = TextEditingController();
+  DateTime _date = DateTime.now().add(const Duration(days: 14));
+  int _pax = 2;
+  String _option = '';
+  bool _submitting = false;
+  String? _doneNumber;
+
+  bool get _isFlight => widget.service == 'flight';
+
+  List<String> get _options => _isFlight
+      ? const ['Economy', 'Business', 'Group fare', 'Umrah fare']
+      : const ['Car (up to 4)', 'SUV (up to 7)', 'Van (up to 7)',
+          'Coaster (up to 22)', 'Bus'];
+
+  String get _prefix => _isFlight ? 'FR' : 'TR';
+
+  @override
+  void initState() {
+    super.initState();
+    _option = _options.first;
+    if (_isFlight) {
+      _from.text = 'Lahore';
+      _to.text = 'Jeddah';
+    } else {
+      _from.text = 'Jeddah Airport';
+      _to.text = 'Makkah Hotel';
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _from.dispose();
+    _to.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  String get _summary =>
+      '${_isFlight ? 'Air ticket' : 'Transport'} request'
+      '${_doneNumber == null ? '' : ' $_doneNumber'}:\n'
+      '• Route: ${_from.text.trim()} → ${_to.text.trim()}\n'
+      '• Date: ${DateFormat('d MMM yyyy').format(_date)}\n'
+      '• Travelers: $_pax\n'
+      '• ${_isFlight ? 'Cabin' : 'Vehicle'}: $_option\n'
+      '• Name: ${_name.text.trim()}'
+      '${_notes.text.trim().isEmpty ? '' : '\n• Notes: ${_notes.text.trim()}'}';
+
+  Future<void> _submit() async {
+    if (_name.text.trim().isEmpty || _phone.text.trim().length < 7) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Please add your name and WhatsApp number.')));
+      return;
+    }
+    setState(() => _submitting = true);
+    final now = DateTime.now();
+    final number = '$_prefix-${DateFormat('yyMMdd').format(now)}-'
+        '${(now.millisecondsSinceEpoch % 9000 + 1000)}';
+    final route = '${_from.text.trim()} → ${_to.text.trim()}';
+    final request = HotelRequest(
+      service: widget.service,
+      number: number,
+      customerName: _name.text.trim(),
+      phone: _phone.text.trim(),
+      country: _isFlight ? 'Flights' : 'Saudi Arabia',
+      city: route,
+      hotelName: _option,
+      checkIn: _date,
+      checkOut: _date,
+      adults: _pax,
+      notes: _notes.text.trim(),
+      timeline: [
+        StatusEvent(status: HotelRequestStatus.received.name, at: now),
+      ],
+      createdAt: now,
+    );
+    try {
+      if (FirebaseBootstrap.initialized) {
+        final db = FirebaseFirestore.instance;
+        await db.collection('hotelRequests').add(request.toMap());
+        final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
+        await db.collection('hotelRequestStatus').doc(number).set({
+          'status': HotelRequestStatus.received.name,
+          'hotel': '$_option · $route',
+          'city': route,
+          'phoneKey': digits.length > 9
+              ? digits.substring(digits.length - 9)
+              : digits,
+          'updatedAt': now.toUtc().toIso8601String(),
+        });
+      }
+    } catch (_) {
+      // Offline backend — the WhatsApp brief still files the request.
+    }
+    if (!mounted) return;
+    setState(() {
+      _submitting = false;
+      _doneNumber = number;
+    });
+  }
+
+  InputDecoration _dec(String label) => InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: AppColors.paper,
+        isDense: true,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColors.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: const BorderSide(color: AppColors.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide:
+              const BorderSide(color: AppColors.gold500, width: 1.6),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (_doneNumber != null) return _success();
+    return ContentContainer(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: AppColors.line),
+          boxShadow: AppShadows.rest,
+        ),
+        padding: const EdgeInsets.all(AppSpace.lg + 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionHeader(
+              eyebrow: _isFlight
+                  ? 'Fare quotation request'
+                  : 'Transfer quotation request',
+              title: _isFlight
+                  ? 'Every Airline Partner, One Request'
+                  : 'Every Fleet Partner, One Request',
+              subtitle: _isFlight
+                  ? 'Your route goes to our whole ticketing network at '
+                      'once. We compare every fare and confirm the best '
+                      'one with you, usually the same day.'
+                  : 'Your transfer goes to our whole Saudi fleet network '
+                      'at once. We compare every offer and confirm the '
+                      'best one with you.',
+            ),
+            const SizedBox(height: AppSpace.lg),
+            Wrap(
+              spacing: AppSpace.sm + 4,
+              runSpacing: AppSpace.sm + 4,
+              children: [
+                SizedBox(
+                  width: 210,
+                  child: TextField(
+                    controller: _from,
+                    decoration: _dec('From'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
+                  ),
+                ),
+                SizedBox(
+                  width: 210,
+                  child: TextField(
+                    controller: _to,
+                    decoration: _dec('To'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
+                  ),
+                ),
+                SizedBox(
+                  width: 180,
+                  child: InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _date,
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime.now()
+                            .add(const Duration(days: 540)),
+                      );
+                      if (picked != null) {
+                        setState(() => _date = picked);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: InputDecorator(
+                      decoration: _dec('Date'),
+                      child: Row(children: [
+                        const Icon(Icons.event,
+                            size: 16, color: AppColors.ink500),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                              DateFormat('d MMM yyyy').format(_date),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.body(
+                                      color: AppColors.ink900)
+                                  .copyWith(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.line),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Travelers',
+                        style: AppType.bodySmall().copyWith(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700)),
+                    IconButton(
+                      onPressed: _pax > 1
+                          ? () => setState(() => _pax--)
+                          : null,
+                      icon: const Icon(Icons.remove, size: 15),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    Text('$_pax',
+                        style: AppType.h3().copyWith(fontSize: 14)),
+                    IconButton(
+                      onPressed: _pax < 45
+                          ? () => setState(() => _pax++)
+                          : null,
+                      icon: const Icon(Icons.add, size: 15),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ]),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+            Text(_isFlight ? 'Cabin / fare type' : 'Vehicle',
+                style: AppType.h3().copyWith(fontSize: 14)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final o in _options)
+                InkWell(
+                  onTap: () => setState(() => _option = o),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      gradient:
+                          o == _option ? AppColors.inkGradient : null,
+                      color: o == _option ? null : AppColors.paper,
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(
+                          color: o == _option
+                              ? AppColors.ink800
+                              : AppColors.line),
+                    ),
+                    child: Text(o,
+                        style: AppType.button().copyWith(
+                            fontSize: 12.5,
+                            color: o == _option
+                                ? Colors.white
+                                : AppColors.ink700)),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: AppSpace.md),
+            Wrap(
+              spacing: AppSpace.sm + 4,
+              runSpacing: AppSpace.sm + 4,
+              children: [
+                SizedBox(
+                  width: 210,
+                  child: TextField(
+                    controller: _name,
+                    decoration: _dec('Your name'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
+                  ),
+                ),
+                SizedBox(
+                  width: 210,
+                  child: TextField(
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    decoration: _dec('WhatsApp number'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
+                  ),
+                ),
+                SizedBox(
+                  width: 280,
+                  child: TextField(
+                    controller: _notes,
+                    decoration: _dec('Notes (optional)'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.lg),
+            if (_submitting)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 3)),
+              )
+            else
+              GoldButton(
+                label: _isFlight
+                    ? 'Request Fare Quotes'
+                    : 'Request Transfer Quotes',
+                icon: _isFlight
+                    ? Icons.flight_takeoff
+                    : Icons.airport_shuttle_outlined,
+                onPressed: _submit,
+              ),
+            const SizedBox(height: AppSpace.sm + 2),
+            Text(
+              'No payment now. You get a request number instantly and '
+              'our best confirmed quote on WhatsApp.',
+              style: AppType.bodySmall(color: AppColors.textTertiary)
+                  .copyWith(fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _success() {
+    return ContentContainer(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: AppColors.line),
+          boxShadow: AppShadows.rest,
+        ),
+        padding: const EdgeInsets.all(AppSpace.xl),
+        child: Column(children: [
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.success.withValues(alpha: 0.12),
+              border: Border.all(
+                  color: AppColors.success.withValues(alpha: 0.5)),
+            ),
+            child: const Icon(Icons.check_rounded,
+                size: 34, color: AppColors.success),
+          ),
+          const SizedBox(height: AppSpace.md),
+          Text('Request received', style: AppType.h2()),
+          const SizedBox(height: 6),
+          SelectableText('Your request number: $_doneNumber',
+              style: AppType.h3(color: AppColors.gold700)
+                  .copyWith(fontSize: 16)),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Text(
+              'Our ${_isFlight ? 'ticketing' : 'transport'} desk is '
+              'collecting quotes from every partner now. Expect the '
+              'best confirmed offer on WhatsApp, usually within hours.',
+              textAlign: TextAlign.center,
+              style: AppType.body(),
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          Wrap(
+            spacing: AppSpace.sm + 4,
+            runSpacing: AppSpace.sm + 4,
+            alignment: WrapAlignment.center,
+            children: [
+              GoldButton(
+                label: 'Share on WhatsApp',
+                icon: Icons.chat,
+                onPressed: () => openWhatsApp(
+                    message: 'Assalam o Alaikum!\n$_summary'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: _doneNumber!));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Request ID copied.')));
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(color: AppColors.ink200),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 16),
+                ),
+                icon: const Icon(Icons.copy, size: 16),
+                label: const Text('Copy Request ID'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _doneNumber = null),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(color: AppColors.ink200),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 16),
+                ),
+                icon: const Icon(Icons.travel_explore, size: 16),
+                label: const Text('Continue Browsing'),
+              ),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+}

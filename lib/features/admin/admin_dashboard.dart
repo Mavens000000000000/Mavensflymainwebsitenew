@@ -97,7 +97,7 @@ final _sections = <_Section>[
   _Section(Icons.approval_outlined, 'Visas',
       () => const AdminVisasScreen(), _visaDept,
       group: 'OPERATIONS'),
-  _Section(Icons.hotel_outlined, 'Hotel Desk',
+  _Section(Icons.hotel_outlined, 'Procurement Desk',
       () => const AdminHotelDesk(), _any,
       group: 'OPERATIONS'),
   // ── Accounting: full SaaS finance module, one button per section ──

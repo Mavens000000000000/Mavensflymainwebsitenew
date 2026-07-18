@@ -185,8 +185,16 @@ class AdminHotelDesk extends ConsumerStatefulWidget {
 
 class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   String _filter = 'open';
+  String _service = 'all';
   String _search = '';
   bool _syncing = false;
+
+  static const _services = [
+    ('all', 'All desks', Icons.grid_view_rounded),
+    ('hotel', 'Hotels', Icons.hotel_outlined),
+    ('transport', 'Transport', Icons.airport_shuttle_outlined),
+    ('flight', 'Air Tickets', Icons.flight_takeoff),
+  ];
 
   static const _filters = [
     ('open', 'Open'),
@@ -246,6 +254,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     final visible = [
       for (final r in requests)
         if (_inFilter(r) &&
+            (_service == 'all' || r.service == _service) &&
             (_search.isEmpty ||
                 r.number.toLowerCase().contains(_search) ||
                 r.customerName.toLowerCase().contains(_search) ||
@@ -261,9 +270,21 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         children: [
           Row(children: [
             Expanded(
-              child: Text('Hotel Desk',
+              child: Text('Procurement Desk',
                   style: AppType.h2().copyWith(fontSize: 24)),
             ),
+            for (final (key, label, icon) in _services)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  avatar: Icon(icon, size: 15),
+                  label: Text(label,
+                      style: const TextStyle(fontSize: 12)),
+                  selected: _service == key,
+                  onSelected: (_) => setState(() => _service = key),
+                ),
+              ),
+            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: _syncing ? null : _syncAll,
               style: FilledButton.styleFrom(
@@ -905,6 +926,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late final _sheet =
       TextEditingController(text: widget.existing?.sheetUrl ?? '');
   late bool _enabled = widget.existing?.enabled ?? true;
+  late String _vService = widget.existing?.service ?? 'hotel';
 
   @override
   void dispose() {
@@ -918,6 +940,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   Future<void> _save() async {
     final url = _sheet.text.trim();
     final vendor = HotelVendor(
+      service: _vService,
       name: _name.text.trim(),
       contact: _contact.text.trim(),
       phone: _phone.text.trim(),
@@ -943,6 +966,19 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            initialValue: _vService,
+            decoration:
+                const InputDecoration(labelText: 'Supplies which desk?'),
+            items: const [
+              DropdownMenuItem(value: 'hotel', child: Text('Hotels')),
+              DropdownMenuItem(
+                  value: 'transport', child: Text('Transport')),
+              DropdownMenuItem(
+                  value: 'flight', child: Text('Air Tickets')),
+            ],
+            onChanged: (v) => setState(() => _vService = v ?? 'hotel'),
+          ),
           TextField(
               controller: _name,
               decoration:
