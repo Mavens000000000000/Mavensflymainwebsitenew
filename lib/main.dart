@@ -42,7 +42,10 @@ class MavensFlyApp extends ConsumerWidget {
       theme: AppTheme.light,
       routerConfig: appRouter,
       locale: Locale(lang.name),
-      supportedLocales: const [Locale('en'), Locale('ur')],
+      supportedLocales: const [
+        Locale('en'), Locale('ur'), Locale('ar'), Locale('tr'),
+        Locale('id'), Locale('ms'), Locale('bn'), Locale('fr'),
+      ],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

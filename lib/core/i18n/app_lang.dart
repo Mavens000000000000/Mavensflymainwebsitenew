@@ -4,7 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// MaterialApp locale. The brand tagline stays English by design
 /// (brand-locked); long-form page content is English-first and gains Urdu
 /// via the admin panel over time.
-enum AppLang { en, ur }
+enum AppLang {
+  en('English'),
+  ur('اردو'),
+  ar('العربية'),
+  tr('Türkçe'),
+  id('Bahasa Indonesia'),
+  ms('Bahasa Melayu'),
+  bn('বাংলা'),
+  fr('Français');
+
+  const AppLang(this.native);
+
+  /// The language's own name, for the picker.
+  final String native;
+}
 
 class LangNotifier extends Notifier<AppLang> {
   @override
@@ -22,7 +36,10 @@ abstract final class L {
   static String t(AppLang lang, String key) {
     final entry = _strings[key];
     if (entry == null) return key;
-    return entry[lang.index];
+    if (lang.index < 2) return entry[lang.index];
+    // Newer languages translate the high-traffic keys first and fall
+    // back to English elsewhere — the site is never broken mid-rollout.
+    return _extra[lang]?[key] ?? entry[0];
   }
 
   static const _strings = <String, List<String>>{
@@ -126,3 +143,133 @@ abstract final class L {
     ],
   };
 }
+
+/// Per-language overrides for the newer languages — the keys travelers
+/// see first (navigation, hero, core CTAs). Everything else falls back
+/// to English until translated via this table.
+const _extra = <AppLang, Map<String, String>>{
+  AppLang.ar: {
+    'nav.home': 'الرئيسية',
+    'nav.umrah': 'العمرة',
+    'nav.tours': 'الجولات',
+    'nav.destinations': 'الوجهات',
+    'nav.visas': 'التأشيرات',
+    'nav.guides': 'الأدلة',
+    'nav.about': 'من نحن',
+    'nav.whatsapp': 'راسلنا واتساب',
+    'nav.chat': 'دردشة',
+    'hero.title': 'رحلتك المقدسة،\nمخططة بإتقان',
+    'hero.subtitle':
+        'باقات العمرة، الجولات الدولية، تذاكر الطيران والتأشيرات. '
+        'عناية واهتمام، وثقة العائلات في باكستان وحول العالم.',
+    'hero.ctaUmrah': 'استكشف باقات العمرة',
+    'hero.ctaTours': 'تصفح الجولات',
+    'bar.call': 'اتصل',
+    'bar.packages': 'الباقات',
+    'common.from': 'ابتداءً من',
+  },
+  AppLang.tr: {
+    'nav.home': 'Ana Sayfa',
+    'nav.umrah': 'Umre',
+    'nav.tours': 'Turlar',
+    'nav.destinations': 'Destinasyonlar',
+    'nav.visas': 'Vizeler',
+    'nav.guides': 'Rehberler',
+    'nav.about': 'Hakkımızda',
+    'nav.whatsapp': 'WhatsApp\'tan Yazın',
+    'nav.chat': 'Sohbet',
+    'hero.title': 'Kutsal Yolculuğunuz,\nKusursuzca Planlandı',
+    'hero.subtitle':
+        'Umre paketleri, uluslararası turlar, uçak biletleri ve vize '
+        'hizmetleri. Özenle hazırlanır; dünyanın dört bir yanındaki '
+        'ailelerin güveniyle.',
+    'hero.ctaUmrah': 'Umre Paketlerini Keşfet',
+    'hero.ctaTours': 'Turlara Göz At',
+    'bar.call': 'Ara',
+    'bar.packages': 'Paketler',
+    'common.from': 'Başlangıç',
+  },
+  AppLang.id: {
+    'nav.home': 'Beranda',
+    'nav.umrah': 'Umrah',
+    'nav.tours': 'Tur',
+    'nav.destinations': 'Destinasi',
+    'nav.visas': 'Visa',
+    'nav.guides': 'Panduan',
+    'nav.about': 'Tentang Kami',
+    'nav.whatsapp': 'WhatsApp Kami',
+    'nav.chat': 'Obrolan',
+    'hero.title': 'Perjalanan Suci Anda,\nDirencanakan Sempurna',
+    'hero.subtitle':
+        'Paket umrah, tur internasional, tiket pesawat dan layanan '
+        'visa. Disiapkan dengan teliti, dipercaya keluarga di seluruh '
+        'dunia.',
+    'hero.ctaUmrah': 'Lihat Paket Umrah',
+    'hero.ctaTours': 'Jelajahi Tur',
+    'bar.call': 'Telepon',
+    'bar.packages': 'Paket',
+    'common.from': 'Mulai',
+  },
+  AppLang.ms: {
+    'nav.home': 'Laman Utama',
+    'nav.umrah': 'Umrah',
+    'nav.tours': 'Lawatan',
+    'nav.destinations': 'Destinasi',
+    'nav.visas': 'Visa',
+    'nav.guides': 'Panduan',
+    'nav.about': 'Tentang Kami',
+    'nav.whatsapp': 'WhatsApp Kami',
+    'nav.chat': 'Sembang',
+    'hero.title': 'Perjalanan Suci Anda,\nDirancang Sempurna',
+    'hero.subtitle':
+        'Pakej umrah, lawatan antarabangsa, tiket penerbangan dan '
+        'khidmat visa. Disediakan dengan teliti, dipercayai keluarga '
+        'di seluruh dunia.',
+    'hero.ctaUmrah': 'Lihat Pakej Umrah',
+    'hero.ctaTours': 'Terokai Lawatan',
+    'bar.call': 'Hubungi',
+    'bar.packages': 'Pakej',
+    'common.from': 'Dari',
+  },
+  AppLang.bn: {
+    'nav.home': 'হোম',
+    'nav.umrah': 'ওমরাহ',
+    'nav.tours': 'ট্যুর',
+    'nav.destinations': 'গন্তব্য',
+    'nav.visas': 'ভিসা',
+    'nav.guides': 'গাইড',
+    'nav.about': 'আমাদের সম্পর্কে',
+    'nav.whatsapp': 'হোয়াটসঅ্যাপ করুন',
+    'nav.chat': 'চ্যাট',
+    'hero.title': 'আপনার পবিত্র সফর,\nনিখুঁত পরিকল্পনায়',
+    'hero.subtitle':
+        'ওমরাহ প্যাকেজ, আন্তর্জাতিক ট্যুর, বিমান টিকিট ও ভিসা সহায়তা। '
+        'যত্নে তৈরি, বিশ্বজুড়ে পরিবারের আস্থায়।',
+    'hero.ctaUmrah': 'ওমরাহ প্যাকেজ দেখুন',
+    'hero.ctaTours': 'ট্যুর দেখুন',
+    'bar.call': 'কল',
+    'bar.packages': 'প্যাকেজ',
+    'common.from': 'শুরু',
+  },
+  AppLang.fr: {
+    'nav.home': 'Accueil',
+    'nav.umrah': 'Omra',
+    'nav.tours': 'Circuits',
+    'nav.destinations': 'Destinations',
+    'nav.visas': 'Visas',
+    'nav.guides': 'Guides',
+    'nav.about': 'À propos',
+    'nav.whatsapp': 'WhatsApp',
+    'nav.chat': 'Chat',
+    'hero.title': 'Votre Voyage Sacré,\nPlanifié à la Perfection',
+    'hero.subtitle':
+        'Forfaits Omra, circuits internationaux, billets d\'avion et '
+        'visas. Préparés avec soin, avec la confiance des familles du '
+        'monde entier.',
+    'hero.ctaUmrah': 'Découvrir les forfaits Omra',
+    'hero.ctaTours': 'Voir les circuits',
+    'bar.call': 'Appeler',
+    'bar.packages': 'Forfaits',
+    'common.from': 'Dès',
+  },
+};

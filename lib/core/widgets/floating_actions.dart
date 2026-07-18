@@ -106,18 +106,31 @@ class MobileActionBar extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Active tab breathes: icon scales up with a springy
-                // curve — the micro-motion of premium consumer apps.
-                AnimatedScale(
-                  scale: active ? 1.18 : 1.0,
+                // Active tab breathes: a tinted pill grows behind the
+                // icon while it scales with a springy curve — the
+                // micro-motion of premium consumer apps.
+                AnimatedContainer(
                   duration: AppMotion.base,
-                  curve: Curves.easeOutBack,
-                  child: Icon(
-                    active ? activeIcon : icon,
-                    size: 23,
+                  curve: AppMotion.easeOut,
+                  padding: EdgeInsets.symmetric(
+                      horizontal: active ? 14 : 0, vertical: 2),
+                  decoration: BoxDecoration(
                     color: active
-                        ? AppColors.ink800
-                        : tint ?? AppColors.textTertiary,
+                        ? AppColors.gold100.withValues(alpha: 0.8)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: AnimatedScale(
+                    scale: active ? 1.15 : 1.0,
+                    duration: AppMotion.base,
+                    curve: Curves.easeOutBack,
+                    child: Icon(
+                      active ? activeIcon : icon,
+                      size: 23,
+                      color: active
+                          ? AppColors.ink800
+                          : tint ?? AppColors.textTertiary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 3),

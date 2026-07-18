@@ -233,18 +233,39 @@ class _GlassNav extends ConsumerWidget {
                 ),
               ),
             const SizedBox(width: AppSpace.sm),
-            // Language toggle
-            TextButton(
-              onPressed: () => ref.read(langProvider.notifier).toggle(),
-              style: TextButton.styleFrom(
-                foregroundColor: onDark ? Colors.white : AppColors.ink800,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-              child: Text(
-                lang == AppLang.en ? 'اردو' : 'EN',
-                style: AppType.button().copyWith(
-                  fontSize: 13,
-                  color: onDark ? AppColors.gold300 : AppColors.gold700,
+            // Language picker: eight languages across the Muslim-travel
+            // markets (Pakistan, Gulf, Türkiye, Indonesia, Malaysia,
+            // Bangladesh, Francophone) — international by design.
+            PopupMenuButton<AppLang>(
+              initialValue: lang,
+              tooltip: 'Language',
+              onSelected: (l) => ref.read(langProvider.notifier).set(l),
+              itemBuilder: (context) => [
+                for (final l in AppLang.values)
+                  PopupMenuItem(value: l, child: Text(l.native)),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.language,
+                        size: 17,
+                        color: onDark
+                            ? AppColors.gold300
+                            : AppColors.gold700),
+                    const SizedBox(width: 5),
+                    Text(
+                      lang.name.toUpperCase(),
+                      style: AppType.button().copyWith(
+                        fontSize: 13,
+                        color: onDark
+                            ? AppColors.gold300
+                            : AppColors.gold700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
