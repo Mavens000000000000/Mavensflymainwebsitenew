@@ -33,6 +33,7 @@ class HotelRequestSection extends StatefulWidget {
 class _HotelRequestSectionState extends State<HotelRequestSection> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _email = TextEditingController();
   final _hotel = TextEditingController();
   final _notes = TextEditingController();
   final _city = TextEditingController(text: 'Makkah');
@@ -95,6 +96,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
     hotelPrefill.removeListener(_applyPrefill);
     _name.dispose();
     _phone.dispose();
+    _email.dispose();
     _hotel.dispose();
     _notes.dispose();
     _city.dispose();
@@ -127,6 +129,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
       number: number,
       customerName: _name.text.trim(),
       phone: _phone.text.trim(),
+      email: _email.text.trim(),
       country: _country,
       city: _city.text.trim().isEmpty ? _country : _city.text.trim(),
       hotelName: _hotel.text.trim(),
@@ -432,6 +435,17 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                     controller: _phone,
                     keyboardType: TextInputType.phone,
                     decoration: _dec('WhatsApp number'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
+                  ),
+                ),
+                SizedBox(
+                  width: 240,
+                  child: TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration:
+                        _dec('Email (for written confirmation)'),
                     style: AppType.body(color: AppColors.ink900)
                         .copyWith(fontSize: 13.5),
                   ),

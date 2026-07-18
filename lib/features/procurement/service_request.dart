@@ -34,6 +34,7 @@ class ServiceRequestSection extends StatefulWidget {
 class _ServiceRequestSectionState extends State<ServiceRequestSection> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _email = TextEditingController();
   final _from = TextEditingController();
   final _to = TextEditingController();
   final _notes = TextEditingController();
@@ -69,6 +70,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _email.dispose();
     _from.dispose();
     _to.dispose();
     _notes.dispose();
@@ -101,6 +103,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
       number: number,
       customerName: _name.text.trim(),
       phone: _phone.text.trim(),
+      email: _email.text.trim(),
       country: _isFlight ? 'Flights' : 'Saudi Arabia',
       city: route,
       hotelName: _option,
@@ -333,6 +336,17 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                     controller: _phone,
                     keyboardType: TextInputType.phone,
                     decoration: _dec('WhatsApp number'),
+                    style: AppType.body(color: AppColors.ink900)
+                        .copyWith(fontSize: 13.5),
+                  ),
+                ),
+                SizedBox(
+                  width: 240,
+                  child: TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration:
+                        _dec('Email (for written confirmation)'),
                     style: AppType.body(color: AppColors.ink900)
                         .copyWith(fontSize: 13.5),
                   ),
