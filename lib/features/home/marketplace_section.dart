@@ -47,7 +47,6 @@ class _Service {
     required this.image,
     required this.detailsRoute,
     required this.bookRoute,
-    required this.bookLabel,
     required this.priceKey,
   });
 
@@ -59,7 +58,6 @@ class _Service {
   final String? image;
   final String detailsRoute;
   final String bookRoute;
-  final String bookLabel;
   final String priceKey;
 }
 
@@ -99,7 +97,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.mosqueBlueDomes,
       detailsRoute: '/umrah-packages',
       bookRoute: '/umrah-packages',
-      bookLabel: 'Book Now',
       priceKey: 'umrah',
     ),
     _Service(
@@ -115,7 +112,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.heroNabawi,
       detailsRoute: '/umrah-visa-assistance',
       bookRoute: '/apply-visa/saudi-arabia-umrah',
-      bookLabel: 'Apply Now',
       priceKey: 'umrahVisa',
     ),
     _Service(
@@ -131,7 +127,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.parisDusk,
       detailsRoute: '/tours',
       bookRoute: '/tours',
-      bookLabel: 'Book Now',
       priceKey: 'tours',
     ),
     _Service(
@@ -147,7 +142,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.wingSunset,
       detailsRoute: '/visas',
       bookRoute: '/visas',
-      bookLabel: 'Apply Now',
       priceKey: 'visas',
     ),
     _Service(
@@ -163,7 +157,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.mosqueSheikhZayed,
       detailsRoute: '/hotels',
       bookRoute: '/hotels',
-      bookLabel: 'Get Rates',
       priceKey: '',
     ),
     _Service(
@@ -179,7 +172,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.wingSunset,
       detailsRoute: '/flights',
       bookRoute: '/flights',
-      bookLabel: 'Get Fare Quote',
       priceKey: '',
     ),
     _Service(
@@ -195,7 +187,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.mosqueBlueIstanbul,
       detailsRoute: '/transport',
       bookRoute: '/transport',
-      bookLabel: 'Book Transfer',
       priceKey: '',
     ),
     _Service(
@@ -211,7 +202,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.heroNabawi,
       detailsRoute: '/travel-assistant',
       bookRoute: '/travel-assistant',
-      bookLabel: 'Talk to Us',
       priceKey: '',
     ),
     _Service(
@@ -227,7 +217,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.mosqueSheikhZayed,
       detailsRoute: AppConstants.b2bPortalUrl,
       bookRoute: AppConstants.b2bPortalUrl,
-      bookLabel: 'Join B2B',
       priceKey: '',
     ),
   ];
@@ -296,11 +285,13 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 56),
-      decoration: BoxDecoration(
-        color: AppColors.ink50.withValues(alpha: 0.55),
-        border: const Border(
-          top: BorderSide(color: AppColors.ink100),
-          bottom: BorderSide(color: AppColors.ink100),
+      decoration: const BoxDecoration(
+        // Solid tinted ground + firmer edges: the band reads as a
+        // deliberate surface, not a washed-out stripe.
+        color: AppColors.ink50,
+        border: Border(
+          top: BorderSide(color: AppColors.ink200),
+          bottom: BorderSide(color: AppColors.ink200),
         ),
       ),
       child: ContentContainer(
@@ -356,9 +347,7 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
                         bullets: s.bullets,
                         image: s.image,
                         fromPrice: priceFor(s.priceKey),
-                        bookLabel: s.bookLabel,
                         onDetails: () => _open(context, s.detailsRoute),
-                        onBook: () => _open(context, s.bookRoute),
                       ),
                     ),
                   if (_category == 'all')
@@ -377,10 +366,8 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
                           ],
                           image: null,
                           fromPrice: null,
-                          bookLabel: 'Book Now',
                           onDetails: () =>
                               context.go('/services/${c.id}'),
-                          onBook: () => context.go('/services/${c.id}'),
                         ),
                       ),
                 ],
@@ -839,9 +826,7 @@ class _ServiceProductCard extends StatelessWidget {
     required this.bullets,
     required this.image,
     required this.fromPrice,
-    required this.bookLabel,
     required this.onDetails,
-    required this.onBook,
   });
 
   final IconData icon;
@@ -850,9 +835,7 @@ class _ServiceProductCard extends StatelessWidget {
   final List<String> bullets;
   final String? image;
   final int? fromPrice;
-  final String bookLabel;
   final VoidCallback onDetails;
-  final VoidCallback onBook;
 
   @override
   Widget build(BuildContext context) {
@@ -978,52 +961,27 @@ class _ServiceProductCard extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(height: AppSpace.sm + 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: onBook,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.ink800,
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 12),
-                          visualDensity: VisualDensity.compact,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                  AppRadius.sm + 2)),
-                        ),
-                        child: Text(bookLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700)),
-                      ),
+                // One decisive action per card: the detail page carries
+                // the booking flow, so the card stays calm and premium.
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: onDetails,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.ink800,
+                      foregroundColor: Colors.white,
+                      padding:
+                          const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm + 2)),
                     ),
-                    const SizedBox(width: AppSpace.sm),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onDetails,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.ink800,
-                          side: const BorderSide(
-                              color: AppColors.ink200, width: 1.1),
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 12),
-                          visualDensity: VisualDensity.compact,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                  AppRadius.sm + 2)),
-                        ),
-                        child: const Text('View Details',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700)),
-                      ),
-                    ),
-                  ],
+                    icon: const Text('View Details',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700)),
+                    label: const Icon(Icons.arrow_forward, size: 16),
+                  ),
                 ),
               ],
             ),

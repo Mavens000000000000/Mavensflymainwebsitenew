@@ -585,11 +585,11 @@ class _Testimonials extends ConsumerWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 56),
-      decoration: BoxDecoration(
-        color: AppColors.ink50.withValues(alpha: 0.55),
-        border: const Border(
-          top: BorderSide(color: AppColors.ink100),
-          bottom: BorderSide(color: AppColors.ink100),
+      decoration: const BoxDecoration(
+        color: AppColors.ink50,
+        border: Border(
+          top: BorderSide(color: AppColors.ink200),
+          bottom: BorderSide(color: AppColors.ink200),
         ),
       ),
       child: ContentContainer(

@@ -11,6 +11,7 @@ import '../../core/widgets/package_card.dart' show PriceText;
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../data/cms_providers.dart';
+import '../home/marketplace_section.dart';
 
 /// Public hub for all CMS service categories (/services).
 class ServiceCategoriesScreen extends ConsumerWidget {
@@ -30,6 +31,11 @@ class ServiceCategoriesScreen extends ConsumerWidget {
               'Every service, every option, every rate — updated daily by '
               'our team',
         ),
+        const SizedBox(height: 48),
+        // The full marketplace: category tabs, detailed service cards
+        // and live rate listings — the same engine as the landing page,
+        // so Explore always shows the complete catalog.
+        const MarketplaceSection(),
         const SizedBox(height: 48),
         ContentContainer(
           child: cats.isEmpty

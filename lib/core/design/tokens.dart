@@ -47,10 +47,12 @@ abstract final class AppColors {
   static const line = Color(0xFFD9E2EE); // hairlines
   static const lineOnDark = Color(0x2EFFFFFF);
 
-  // Text — tuned darker/brighter for stronger contrast.
+  // Text — tuned darker/brighter for stronger contrast. (Second pass,
+  // owner feedback: light sections read "dim" — body and muted text
+  // deepened again for crisp readability on every band.)
   static const textPrimary = Color(0xFF102748); // logo navy — exact
-  static const textSecondary = Color(0xFF3D5068);
-  static const textTertiary = Color(0xFF69809D);
+  static const textSecondary = Color(0xFF2E425C);
+  static const textTertiary = Color(0xFF54708F);
   static const textOnDark = Colors.white;
   static const textOnDarkMuted = Color(0xE8FFFFFF);
   static const textOnDarkFaint = Color(0xBFFFFFFF);
