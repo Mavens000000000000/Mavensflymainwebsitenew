@@ -3,11 +3,11 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 1 — Build the Flutter web release bundle
 # ─────────────────────────────────────────────────────────────────────────────
-# Pinned to a Flutter release whose bundled Dart satisfies pubspec's
-# `sdk: ^3.12.2`. The floating `:stable` tag resolved to Dart 3.12.0 on the
-# build host (too old → `flutter pub get` version-solving failed); pinning
-# also forces a fresh image pull instead of a cached stale `stable`.
-FROM ghcr.io/cirruslabs/flutter:3.44.6 AS build
+# cirruslabs :stable currently ships Dart 3.12.0; pubspec's SDK floor was
+# relaxed to ^3.12.0 to match (patch releases add no language features, so
+# the app compiles identically). Using the standard :stable tag avoids
+# guessing a version-pinned tag that may not be published.
+FROM ghcr.io/cirruslabs/flutter:stable AS build
 
 # CI=true keeps Flutter/Dart non-interactive and suppresses analytics prompts;
 # the explicit disables below make that intent unmistakable and stable across

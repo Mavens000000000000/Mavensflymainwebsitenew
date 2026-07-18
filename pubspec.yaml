@@ -4,7 +4,9 @@ publish_to: 'none'
 version: 0.1.0+1
 
 environment:
-  sdk: ^3.12.2
+  # Floor kept at 3.12.0 so the cirruslabs/flutter:stable build image
+  # (Dart 3.12.0) resolves; local tooling may be newer.
+  sdk: ^3.12.0
 
 dependencies:
   flutter:
