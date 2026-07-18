@@ -1,0 +1,68 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Keep the Docker build context small and reproducible. Only what
+# `flutter build web` needs (lib/, web/, assets/, pubspec.*) is shipped to the
+# daemon. Nothing here excludes those.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Version control / CI
+.git
+.gitignore
+.github
+.gitattributes
+
+# The deployment artifacts themselves (not needed inside the image)
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# Flutter/Dart build + tooling output (regenerated inside the image)
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# Non-web platform folders — never used by `flutter build web`
+android/
+ios/
+macos/
+linux/
+windows/
+
+# Tests and coverage
+test/
+integration_test/
+coverage/
+
+# Cloud Functions / Node backend (deploys separately to Firebase)
+functions/node_modules/
+node_modules/
+
+# Firebase local state / emulator artifacts
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+database-debug.log
+
+# IDE / editor cruft
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# Local env / secrets (never bake into an image layer)
+.env
+.env.*
+*.pem
+*.key
+
+# Logs & misc
+*.log
