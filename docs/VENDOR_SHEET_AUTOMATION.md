@@ -40,6 +40,7 @@ script both directions are automated.
 ```json
 {
   "timeZone": "Asia/Karachi",
+  "runtimeVersion": "V8",
   "exceptionLogging": "STACKDRIVER",
   "oauthScopes": [
     "https://www.googleapis.com/auth/datastore",
