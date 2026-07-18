@@ -163,6 +163,24 @@ jobs:
               ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
           fi
 
+      # Kicks the Coolify deployment of mavensflytravel.com after each
+      # push. Activates automatically once the COOLIFY_WEBHOOK secret
+      # is set (Coolify app → Webhooks → copy URL → GitHub repo →
+      # Settings → Secrets → Actions → COOLIFY_WEBHOOK). No-op until
+      # then.
+      - name: Trigger Coolify deploy (custom domain)
+        continue-on-error: true
+        env:
+          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+        run: |
+          if [ -n "$COOLIFY_WEBHOOK" ]; then
+            curl -fsS -X GET "$COOLIFY_WEBHOOK" \
+              || curl -fsS -X POST "$COOLIFY_WEBHOOK"
+            echo "Coolify deploy triggered."
+          else
+            echo "COOLIFY_WEBHOOK not set — skipping."
+          fi
+
       # Needs the Blaze plan + Twilio secrets
       # (firebase functions:secrets:set …) — harmless no-op failure
       # until then.
