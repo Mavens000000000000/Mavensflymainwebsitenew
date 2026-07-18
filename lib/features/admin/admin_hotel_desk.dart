@@ -1,0 +1,930 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/hotel_procurement.dart';
+import '../../data/models/sheet_connection.dart';
+import '../../data/sheets/sheets_sync.dart';
+import 'admin_providers.dart';
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// HOTEL DESK — enterprise procurement dashboard.
+///
+/// Requests pipeline → vendor distribution (per-vendor Google Sheets) →
+/// two-way quote sync → comparison with smart sort + AI recommendation →
+/// approval → customer status timeline (public mirror stays in step).
+/// ─────────────────────────────────────────────────────────────────────────
+
+final hotelRequestsProvider = StreamProvider<List<HotelRequest>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('hotelRequests')
+      .orderBy('createdAt', descending: true)
+      .limit(400)
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) HotelRequest.fromMap(d.id, d.data())
+          ]);
+});
+
+final hotelVendorsProvider = StreamProvider<List<HotelVendor>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('hotelVendors')
+      .orderBy('name')
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) HotelVendor.fromMap(d.id, d.data())
+          ]);
+});
+
+final hotelQuotesProvider = StreamProvider<List<VendorQuote>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('hotelQuotes')
+      .limit(2000)
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) VendorQuote.fromMap(d.id, d.data())
+          ]);
+});
+
+String _rs(int v) => 'PKR ${NumberFormat('#,##0').format(v)}';
+String _dt(DateTime? d) =>
+    d == null ? '—' : DateFormat('d MMM, HH:mm').format(d);
+
+/// Advances a request's status, appends the timeline event, and keeps
+/// the customer-facing mirror in step. One choke point = no drift.
+Future<void> advanceHotelRequest(
+  HotelRequest r,
+  HotelRequestStatus to, {
+  String note = '',
+  String? selectedQuoteId,
+}) async {
+  final db = FirebaseFirestore.instance;
+  await db.collection('hotelRequests').doc(r.id).update({
+    'status': to.name,
+    ...?(selectedQuoteId == null
+        ? null
+        : {'selectedQuoteId': selectedQuoteId}),
+    'timeline': FieldValue.arrayUnion([
+      StatusEvent(status: to.name, at: DateTime.now(), note: note).toMap()
+    ]),
+  });
+  await db.collection('hotelRequestStatus').doc(r.number).set({
+    'status': to.name,
+    'hotel': r.hotelName.isEmpty ? r.city : r.hotelName,
+    'city': r.city,
+    'updatedAt': DateTime.now().toUtc().toIso8601String(),
+  }, SetOptions(merge: true));
+}
+
+/// Vendor-sheet contract: header row must contain these columns (any
+/// order, extra columns ignored): Request No, Available, Rate,
+/// Currency, Room Type, Meal Plan, Notes, Validity.
+Future<(int updated, String? error)> syncVendorSheet(
+  HotelVendor vendor,
+  List<HotelRequest> requests,
+  SheetsSyncService sheets,
+) async {
+  try {
+    final rows = await sheets.fetchRows(SheetConnection(
+      name: vendor.name,
+      sheetUrl: vendor.sheetUrl,
+      sheetId: vendor.sheetId,
+      gid: vendor.gid,
+    ));
+    if (rows.isEmpty) return (0, 'Sheet is empty');
+    final headers = [
+      for (final h in rows.first) h.trim().toLowerCase()
+    ];
+    int col(List<String> names) => headers.indexWhere(
+        (h) => names.any((n) => h.contains(n)));
+    final cReq = col(['request']);
+    final cAvail = col(['avail']);
+    final cRate = col(['rate', 'price']);
+    final cCur = col(['currency']);
+    final cRoom = col(['room']);
+    final cMeal = col(['meal']);
+    final cNotes = col(['note']);
+    final cValid = col(['valid']);
+    if (cReq < 0) {
+      return (0, 'No "Request No" column found in the sheet');
+    }
+    final byNumber = {for (final r in requests) r.number: r};
+    final db = FirebaseFirestore.instance;
+    var updated = 0;
+    String cell(List<String> row, int i) =>
+        i >= 0 && i < row.length ? row[i].trim() : '';
+    for (final row in rows.skip(1)) {
+      final number = cell(row, cReq).toUpperCase();
+      final request = byNumber[number];
+      if (request == null) continue;
+      final availText = cell(row, cAvail).toLowerCase();
+      final rateText =
+          cell(row, cRate).replaceAll(RegExp(r'[^0-9]'), '');
+      if (availText.isEmpty && rateText.isEmpty) continue; // no answer yet
+      final quote = VendorQuote(
+        requestNumber: number,
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        available: !availText.startsWith('n'),
+        rate: int.tryParse(rateText) ?? 0,
+        currency:
+            cell(row, cCur).isEmpty ? 'PKR' : cell(row, cCur).toUpperCase(),
+        roomType: cell(row, cRoom),
+        mealPlan: cell(row, cMeal),
+        notes: cell(row, cNotes),
+        validity: cell(row, cValid),
+        respondedAt: DateTime.now(),
+      );
+      // Deterministic id: one quote per vendor per request; re-syncs
+      // update in place, never duplicate.
+      await db
+          .collection('hotelQuotes')
+          .doc('${vendor.id}_$number')
+          .set(quote.toMap(), SetOptions(merge: true));
+      updated++;
+      if (request.status.index <
+          HotelRequestStatus.quotesReceived.index) {
+        await advanceHotelRequest(
+            request, HotelRequestStatus.quotesReceived,
+            note: 'First quotations arrived (${vendor.name})');
+      }
+    }
+    await db.collection('hotelVendors').doc(vendor.id).update({
+      'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
+      'lastError': '',
+      'quotesCount': FieldValue.increment(updated),
+    });
+    return (updated, null);
+  } catch (e) {
+    if (vendor.id.isNotEmpty) {
+      await FirebaseFirestore.instance
+          .collection('hotelVendors')
+          .doc(vendor.id)
+          .update({'lastError': '$e'});
+    }
+    return (0, '$e');
+  }
+}
+
+class AdminHotelDesk extends ConsumerStatefulWidget {
+  const AdminHotelDesk({super.key});
+
+  @override
+  ConsumerState<AdminHotelDesk> createState() => _AdminHotelDeskState();
+}
+
+class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
+  String _filter = 'open';
+  String _search = '';
+  bool _syncing = false;
+
+  static const _filters = [
+    ('open', 'Open'),
+    ('quoted', 'Quoted'),
+    ('approved', 'Approved'),
+    ('done', 'Completed'),
+    ('all', 'All'),
+  ];
+
+  bool _inFilter(HotelRequest r) => switch (_filter) {
+        'open' => r.status.index <
+            HotelRequestStatus.quotesReceived.index,
+        'quoted' => r.status == HotelRequestStatus.quotesReceived ||
+            r.status == HotelRequestStatus.underReview,
+        'approved' => r.status.index >=
+                HotelRequestStatus.hotelSelected.index &&
+            r.status.index < HotelRequestStatus.completed.index,
+        'done' => r.status == HotelRequestStatus.completed ||
+            r.status == HotelRequestStatus.cancelled,
+        _ => true,
+      };
+
+  Future<void> _syncAll() async {
+    setState(() => _syncing = true);
+    final vendors = (ref.read(hotelVendorsProvider).value ?? const [])
+        .where((v) => v.enabled && v.sheetId.isNotEmpty);
+    final requests = ref.read(hotelRequestsProvider).value ?? const [];
+    final sheets = ref.read(sheetsSyncProvider);
+    var total = 0;
+    final errors = <String>[];
+    for (final v in vendors) {
+      final (n, err) = await syncVendorSheet(v, requests, sheets);
+      total += n;
+      if (err != null) errors.add('${v.name}: $err');
+    }
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(errors.isEmpty
+            ? 'Synced $total quotation${total == 1 ? '' : 's'} from all '
+                'vendor sheets.'
+            : 'Synced $total. Issues: ${errors.join(' · ')}')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final requests = ref.watch(hotelRequestsProvider).value ?? const [];
+    final quotes = ref.watch(hotelQuotesProvider).value ?? const [];
+    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final today = DateTime.now();
+    bool isToday(DateTime? d) =>
+        d != null &&
+        d.year == today.year &&
+        d.month == today.month &&
+        d.day == today.day;
+
+    final visible = [
+      for (final r in requests)
+        if (_inFilter(r) &&
+            (_search.isEmpty ||
+                r.number.toLowerCase().contains(_search) ||
+                r.customerName.toLowerCase().contains(_search) ||
+                r.hotelName.toLowerCase().contains(_search) ||
+                r.city.toLowerCase().contains(_search)))
+          r
+    ];
+
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text('Hotel Desk',
+                  style: AppType.h2().copyWith(fontSize: 24)),
+            ),
+            FilledButton.icon(
+              onPressed: _syncing ? null : _syncAll,
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.ink800),
+              icon: _syncing
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.sync, size: 17),
+              label: const Text('Sync all vendor sheets'),
+            ),
+          ]),
+          const SizedBox(height: AppSpace.md),
+          // KPI band.
+          Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+            _kpi('Today', requests.where((r) => isToday(r.createdAt)).length),
+            _kpi(
+                'Waiting on vendors',
+                requests
+                    .where((r) =>
+                        r.status.index <
+                        HotelRequestStatus.quotesReceived.index)
+                    .length),
+            _kpi(
+                'Quotes in',
+                requests
+                    .where((r) =>
+                        r.status == HotelRequestStatus.quotesReceived ||
+                        r.status == HotelRequestStatus.underReview)
+                    .length),
+            _kpi(
+                'Confirmed',
+                requests
+                    .where((r) =>
+                        r.status.index >=
+                        HotelRequestStatus.confirmed.index &&
+                        r.status != HotelRequestStatus.cancelled)
+                    .length),
+            _kpi('Vendors', vendors.where((v) => v.enabled).length),
+          ]),
+          const SizedBox(height: AppSpace.md),
+          const TabBar(
+            isScrollable: true,
+            labelColor: AppColors.ink900,
+            indicatorColor: AppColors.gold500,
+            tabs: [Tab(text: 'REQUESTS'), Tab(text: 'VENDORS')],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: TabBarView(children: [
+              // ── Requests pipeline ─────────────────────────────────
+              Column(children: [
+                Row(children: [
+                  for (final (key, label) in _filters)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(label),
+                        selected: _filter == key,
+                        onSelected: (_) =>
+                            setState(() => _filter = key),
+                      ),
+                    ),
+                  const Spacer(),
+                  SizedBox(
+                    width: 220,
+                    child: TextField(
+                      onChanged: (v) => setState(
+                          () => _search = v.trim().toLowerCase()),
+                      decoration: const InputDecoration(
+                        hintText: 'Search number, name, hotel…',
+                        prefixIcon: Icon(Icons.search, size: 18),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: AppSpace.sm),
+                Expanded(
+                  child: visible.isEmpty
+                      ? Center(
+                          child: Text('No requests here yet.',
+                              style: AppType.body()))
+                      : ListView.separated(
+                          itemCount: visible.length,
+                          separatorBuilder: (_, _) =>
+                              const Divider(height: 1),
+                          itemBuilder: (context, i) {
+                            final r = visible[i];
+                            final rQuotes = quotes
+                                .where((q) =>
+                                    q.requestNumber == r.number)
+                                .length;
+                            return ListTile(
+                              onTap: () => showDialog<void>(
+                                context: context,
+                                builder: (_) => _RequestDialog(
+                                    requestId: r.id),
+                              ),
+                              leading: CircleAvatar(
+                                backgroundColor: AppColors.ink50,
+                                child: const Icon(Icons.hotel_outlined,
+                                    size: 18,
+                                    color: AppColors.ink700),
+                              ),
+                              title: Text(
+                                  '${r.number} · ${r.customerName}',
+                                  style: AppType.h3()
+                                      .copyWith(fontSize: 14.5)),
+                              subtitle: Text(
+                                '${r.hotelName.isEmpty ? r.city : r.hotelName}'
+                                ' · ${DateFormat('d MMM').format(r.checkIn)}'
+                                ' → ${DateFormat('d MMM').format(r.checkOut)}'
+                                ' · ${r.rooms} room${r.rooms == 1 ? '' : 's'}'
+                                ' · $rQuotes quote${rQuotes == 1 ? '' : 's'}',
+                                style: AppType.bodySmall()
+                                    .copyWith(fontSize: 12),
+                              ),
+                              trailing: _statusPill(r.status),
+                            );
+                          },
+                        ),
+                ),
+              ]),
+              // ── Vendors ───────────────────────────────────────────
+              _VendorsTab(requests: requests),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kpi(String label, int value) => Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$value',
+                  style: AppType.price().copyWith(fontSize: 22)),
+              Text(label.toUpperCase(),
+                  style: AppType.eyebrow(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 9, letterSpacing: 1.4)),
+            ]),
+      );
+}
+
+Widget _statusPill(HotelRequestStatus s) {
+  final (bg, fg) = switch (s) {
+    HotelRequestStatus.cancelled => (const Color(0x22B3442E), AppColors.error),
+    HotelRequestStatus.completed ||
+    HotelRequestStatus.confirmed ||
+    HotelRequestStatus.voucherIssued =>
+      (const Color(0x221E8E5A), AppColors.success),
+    _ => (AppColors.gold100, AppColors.gold700),
+  };
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+        color: bg, borderRadius: BorderRadius.circular(AppRadius.pill)),
+    child: Text(s.label.toUpperCase(),
+        style: AppType.eyebrow(color: fg)
+            .copyWith(fontSize: 8.5, letterSpacing: 1.1)),
+  );
+}
+
+/// Full request view: details, quote comparison, approval, timeline.
+class _RequestDialog extends ConsumerStatefulWidget {
+  const _RequestDialog({required this.requestId});
+  final String requestId;
+
+  @override
+  ConsumerState<_RequestDialog> createState() => _RequestDialogState();
+}
+
+class _RequestDialogState extends ConsumerState<_RequestDialog> {
+  String _sort = 'price';
+
+  @override
+  Widget build(BuildContext context) {
+    final r = (ref.watch(hotelRequestsProvider).value ?? const [])
+        .where((x) => x.id == widget.requestId)
+        .firstOrNull;
+    if (r == null) return const SizedBox.shrink();
+    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final vendorById = {for (final v in vendors) v.id: v};
+    var quotes = (ref.watch(hotelQuotesProvider).value ?? const [])
+        .where((q) => q.requestNumber == r.number)
+        .toList(growable: false);
+
+    // Smart sorting: cheapest available first by default.
+    int cmpPrice(VendorQuote a, VendorQuote b) {
+      if (a.available != b.available) return a.available ? -1 : 1;
+      if (a.rate == 0) return 1;
+      if (b.rate == 0) return -1;
+      return a.rate.compareTo(b.rate);
+    }
+
+    quotes = [...quotes]..sort(switch (_sort) {
+        'vendor' => (a, b) => a.vendorName.compareTo(b.vendorName),
+        'response' => (a, b) => (a.respondedAt ?? DateTime(2000))
+            .compareTo(b.respondedAt ?? DateTime(2000)),
+        _ => cmpPrice,
+      });
+
+    // AI recommendation: price (60%), vendor track record (25%),
+    // response speed (15%). Highlight only — humans decide.
+    String? recommendedId;
+    double best = -1;
+    final maxRate = quotes
+        .where((q) => q.available && q.rate > 0)
+        .fold<int>(0, (m, q) => q.rate > m ? q.rate : m);
+    for (final q in quotes.where((q) => q.available && q.rate > 0)) {
+      final v = vendorById[q.vendorId];
+      final priceScore = maxRate == 0 ? 0.0 : 1 - (q.rate / maxRate) + 0.2;
+      final vendorScore = v?.acceptanceRate ?? 0;
+      final speedScore = q.respondedAt == null
+          ? 0.0
+          : (1 -
+                  (DateTime.now()
+                          .difference(q.respondedAt!)
+                          .inHours /
+                      72))
+              .clamp(0.0, 1.0);
+      final score =
+          priceScore * .6 + vendorScore * .25 + speedScore * .15;
+      if (score > best) {
+        best = score;
+        recommendedId = q.id;
+      }
+    }
+
+    return Dialog(
+      insetPadding: const EdgeInsets.all(AppSpace.lg),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900, maxHeight: 640),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(
+                  child: Text('${r.number} — ${r.customerName}',
+                      style: AppType.h3().copyWith(fontSize: 17)),
+                ),
+                _statusPill(r.status),
+                IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close)),
+              ]),
+              Text(
+                '${r.hotelName.isEmpty ? 'Best available' : r.hotelName} · '
+                '${r.city} · '
+                '${DateFormat('d MMM').format(r.checkIn)} → '
+                '${DateFormat('d MMM yyyy').format(r.checkOut)} '
+                '(${r.nights} nights) · ${r.rooms} rooms · '
+                '${r.adults}A${r.children > 0 ? ' ${r.children}C' : ''}'
+                '${r.stars > 0 ? ' · ${r.stars}★' : ''}'
+                '${r.mealPlan.isEmpty ? '' : ' · ${r.mealPlan}'} · '
+                '${r.phone}',
+                style: AppType.bodySmall().copyWith(fontSize: 12.5),
+              ),
+              const Divider(height: AppSpace.lg),
+              Row(children: [
+                Text('Quotations (${quotes.length})',
+                    style: AppType.h3().copyWith(fontSize: 15)),
+                const SizedBox(width: AppSpace.md),
+                DropdownButton<String>(
+                  value: _sort,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'price', child: Text('Lowest price')),
+                    DropdownMenuItem(
+                        value: 'vendor', child: Text('Vendor')),
+                    DropdownMenuItem(
+                        value: 'response',
+                        child: Text('Response time')),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _sort = v ?? 'price'),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    final tsv =
+                        '${r.number}\t${r.hotelName.isEmpty ? r.city : r.hotelName}'
+                        '\t${DateFormat('yyyy-MM-dd').format(r.checkIn)}'
+                        '\t${DateFormat('yyyy-MM-dd').format(r.checkOut)}'
+                        '\t${r.rooms}\t${r.adults + r.children}'
+                        '\t${r.mealPlan}\t${r.notes}';
+                    Clipboard.setData(ClipboardData(text: tsv));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text(
+                                'Request row copied — paste into vendor '
+                                'sheets.')));
+                  },
+                  icon: const Icon(Icons.copy, size: 15),
+                  label: const Text('Copy for vendor sheets'),
+                ),
+              ]),
+              const SizedBox(height: AppSpace.sm),
+              Expanded(
+                child: quotes.isEmpty
+                    ? Center(
+                        child: Text(
+                            'No quotations yet. Sync vendor sheets or '
+                            'copy the request into them.',
+                            style: AppType.body()))
+                    : ListView(children: [
+                        for (final q in quotes)
+                          _quoteTile(context, r, q,
+                              recommended: q.id == recommendedId),
+                      ]),
+              ),
+              const Divider(height: AppSpace.lg),
+              Row(children: [
+                Text('Move to:',
+                    style: AppType.bodySmall()
+                        .copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final s in [
+                      HotelRequestStatus.sentToVendors,
+                      HotelRequestStatus.underReview,
+                      HotelRequestStatus.availabilityConfirmed,
+                      HotelRequestStatus.awaitingCustomer,
+                      HotelRequestStatus.paymentPending,
+                      HotelRequestStatus.paymentReceived,
+                      HotelRequestStatus.confirmed,
+                      HotelRequestStatus.voucherIssued,
+                      HotelRequestStatus.completed,
+                      HotelRequestStatus.cancelled,
+                    ])
+                      ActionChip(
+                        label: Text(s.label,
+                            style: const TextStyle(fontSize: 11)),
+                        onPressed: () async {
+                          await advanceHotelRequest(r, s);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(SnackBar(
+                                    content: Text(
+                                        '${r.number} → ${s.label}')));
+                          }
+                        },
+                      ),
+                  ]),
+                ),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quoteTile(BuildContext context, HotelRequest r, VendorQuote q,
+      {required bool recommended}) {
+    final approved = q.status == 'approved';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: approved
+            ? const Color(0x111E8E5A)
+            : recommended
+                ? AppColors.gold100.withValues(alpha: .5)
+                : AppColors.paper,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+            color: approved
+                ? AppColors.success
+                : recommended
+                    ? AppColors.gold500
+                    : AppColors.line),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Text(q.vendorName,
+                    style: AppType.h3().copyWith(fontSize: 14)),
+                if (recommended && !approved) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      gradient: AppColors.goldGradient,
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: const Text('AI RECOMMENDED',
+                        style: TextStyle(
+                            fontSize: 8.5,
+                            letterSpacing: 1.1,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white)),
+                  ),
+                ],
+                if (approved) ...[
+                  const SizedBox(width: 8),
+                  const Icon(Icons.verified,
+                      size: 15, color: AppColors.success),
+                ],
+              ]),
+              const SizedBox(height: 3),
+              Text(
+                '${q.available ? 'Available' : 'NOT available'}'
+                '${q.roomType.isEmpty ? '' : ' · ${q.roomType}'}'
+                '${q.mealPlan.isEmpty ? '' : ' · ${q.mealPlan}'}'
+                '${q.validity.isEmpty ? '' : ' · valid ${q.validity}'}'
+                '${q.notes.isEmpty ? '' : ' · ${q.notes}'}'
+                ' · synced ${_dt(q.syncedAt)}',
+                style: AppType.bodySmall().copyWith(fontSize: 11.5),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.md),
+        Text(q.rate > 0 ? _rs(q.rate) : '—',
+            style: AppType.price().copyWith(fontSize: 17)),
+        const SizedBox(width: AppSpace.md),
+        if (!approved)
+          FilledButton(
+            onPressed: q.available
+                ? () async {
+                    final db = FirebaseFirestore.instance;
+                    await db
+                        .collection('hotelQuotes')
+                        .doc(q.id)
+                        .update({'status': 'approved'});
+                    // Losing quotes are marked rejected automatically.
+                    final others = await db
+                        .collection('hotelQuotes')
+                        .where('requestNumber',
+                            isEqualTo: q.requestNumber)
+                        .get();
+                    for (final d in others.docs) {
+                      if (d.id != q.id) {
+                        await d.reference
+                            .update({'status': 'rejected'});
+                      }
+                    }
+                    await db
+                        .collection('hotelVendors')
+                        .doc(q.vendorId)
+                        .update({
+                      'acceptedCount': FieldValue.increment(1)
+                    });
+                    await advanceHotelRequest(
+                        r, HotelRequestStatus.hotelSelected,
+                        note:
+                            '${q.vendorName} approved at ${_rs(q.rate)}',
+                        selectedQuoteId: q.id);
+                  }
+                : null,
+            style: FilledButton.styleFrom(
+                backgroundColor: AppColors.ink800,
+                visualDensity: VisualDensity.compact),
+            child: const Text('Approve',
+                style: TextStyle(fontSize: 12)),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Vendor management: CRUD + per-vendor sheet sync + performance.
+class _VendorsTab extends ConsumerWidget {
+  const _VendorsTab({required this.requests});
+  final List<HotelRequest> requests;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    return Column(children: [
+      Row(children: [
+        Text(
+            'Each vendor works in their own Google Sheet — columns: '
+            'Request No · Available · Rate · Currency · Room Type · '
+            'Meal Plan · Notes · Validity.',
+            style: AppType.bodySmall().copyWith(fontSize: 12)),
+        const Spacer(),
+        FilledButton.icon(
+          onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => const _VendorDialog()),
+          style:
+              FilledButton.styleFrom(backgroundColor: AppColors.ink800),
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('Add vendor'),
+        ),
+      ]),
+      const SizedBox(height: AppSpace.sm),
+      Expanded(
+        child: vendors.isEmpty
+            ? Center(
+                child: Text('No vendors yet — add your first supplier.',
+                    style: AppType.body()))
+            : ListView.separated(
+                itemCount: vendors.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, i) {
+                  final v = vendors[i];
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor:
+                          v.enabled ? AppColors.ink50 : AppColors.mist,
+                      child: Text(v.name.isEmpty ? '?' : v.name[0],
+                          style: AppType.h3().copyWith(fontSize: 15)),
+                    ),
+                    title: Text(v.name,
+                        style: AppType.h3().copyWith(fontSize: 14.5)),
+                    subtitle: Text(
+                      '${v.quotesCount} quotes · '
+                      '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
+                      'accepted · last sync ${_dt(v.lastSyncAt)}'
+                      '${v.lastError.isEmpty ? '' : ' · ⚠ ${v.lastError}'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          AppType.bodySmall().copyWith(fontSize: 11.5),
+                    ),
+                    trailing: Row(mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Sync this sheet now',
+                            onPressed: () async {
+                              final sheets =
+                                  ref.read(sheetsSyncProvider);
+                              final (n, err) = await syncVendorSheet(
+                                  v, requests, sheets);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(
+                                        content: Text(err ??
+                                            'Synced $n quotation'
+                                            '${n == 1 ? '' : 's'} from '
+                                            '${v.name}.')));
+                              }
+                            },
+                            icon: const Icon(Icons.sync, size: 19),
+                          ),
+                          IconButton(
+                            tooltip: 'Edit',
+                            onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (_) =>
+                                    _VendorDialog(existing: v)),
+                            icon: const Icon(Icons.edit_outlined,
+                                size: 19),
+                          ),
+                        ]),
+                  );
+                },
+              ),
+      ),
+    ]);
+  }
+}
+
+class _VendorDialog extends ConsumerStatefulWidget {
+  const _VendorDialog({this.existing});
+  final HotelVendor? existing;
+
+  @override
+  ConsumerState<_VendorDialog> createState() => _VendorDialogState();
+}
+
+class _VendorDialogState extends ConsumerState<_VendorDialog> {
+  late final _name =
+      TextEditingController(text: widget.existing?.name ?? '');
+  late final _contact =
+      TextEditingController(text: widget.existing?.contact ?? '');
+  late final _phone =
+      TextEditingController(text: widget.existing?.phone ?? '');
+  late final _sheet =
+      TextEditingController(text: widget.existing?.sheetUrl ?? '');
+  late bool _enabled = widget.existing?.enabled ?? true;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _contact.dispose();
+    _phone.dispose();
+    _sheet.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final url = _sheet.text.trim();
+    final vendor = HotelVendor(
+      name: _name.text.trim(),
+      contact: _contact.text.trim(),
+      phone: _phone.text.trim(),
+      sheetUrl: url,
+      sheetId: SheetConnection.parseSheetId(url),
+      gid: SheetConnection.parseGid(url),
+      enabled: _enabled,
+      quotesCount: widget.existing?.quotesCount ?? 0,
+      acceptedCount: widget.existing?.acceptedCount ?? 0,
+    );
+    await ref.read(adminRepoProvider).saveDoc(
+        'hotelVendors', widget.existing?.id, vendor.toMap(),
+        logAs: 'Hotel vendor ${vendor.name}');
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.existing == null
+          ? 'Add hotel vendor'
+          : 'Edit ${widget.existing!.name}'),
+      content: SizedBox(
+        width: 420,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: _name,
+              decoration:
+                  const InputDecoration(labelText: 'Vendor name')),
+          TextField(
+              controller: _contact,
+              decoration: const InputDecoration(
+                  labelText: 'Contact person / email')),
+          TextField(
+              controller: _phone,
+              decoration:
+                  const InputDecoration(labelText: 'WhatsApp / phone')),
+          TextField(
+              controller: _sheet,
+              decoration: const InputDecoration(
+                  labelText: 'Google Sheet URL (their quote sheet)',
+                  helperText:
+                      'Share the sheet as "Anyone with link can view"')),
+          SwitchListTile(
+            value: _enabled,
+            onChanged: (v) => setState(() => _enabled = v),
+            title: const Text('Active vendor'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}

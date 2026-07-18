@@ -26,6 +26,7 @@ import 'admin_sheets.dart';
 import 'admin_staff.dart';
 import 'admin_twilio.dart';
 import 'admin_whatsapp_templates.dart';
+import 'admin_hotel_desk.dart';
 import 'admin_visas.dart';
 import 'finance_statement.dart';
 
@@ -95,6 +96,9 @@ final _sections = <_Section>[
       group: 'OPERATIONS'),
   _Section(Icons.approval_outlined, 'Visas',
       () => const AdminVisasScreen(), _visaDept,
+      group: 'OPERATIONS'),
+  _Section(Icons.hotel_outlined, 'Hotel Desk',
+      () => const AdminHotelDesk(), _any,
       group: 'OPERATIONS'),
   // ── Accounting: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',
