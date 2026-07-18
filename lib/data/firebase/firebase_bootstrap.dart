@@ -28,6 +28,8 @@ abstract final class FirebaseConfigValues {
   static const storageBucket = 'mavensfly.firebasestorage.app';
   static const messagingSenderId = '273850367248';
   static const appId = '1:273850367248:web:51c95bfd5cdc0a72537995';
+  // GA4 measurement ID — enables Firebase Analytics on web (Google Analytics 4).
+  static const measurementId = 'G-Q15PEVV1XW';
 }
 
 abstract final class FirebaseBootstrap {
@@ -51,6 +53,7 @@ abstract final class FirebaseBootstrap {
           storageBucket: FirebaseConfigValues.storageBucket,
           messagingSenderId: FirebaseConfigValues.messagingSenderId,
           appId: FirebaseConfigValues.appId,
+          measurementId: FirebaseConfigValues.measurementId,
         ),
       );
       _initialized = true;

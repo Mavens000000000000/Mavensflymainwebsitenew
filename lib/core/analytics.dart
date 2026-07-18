@@ -1,0 +1,37 @@
+import 'package:firebase_analytics/firebase_analytics.dart';
+
+import '../data/firebase/firebase_bootstrap.dart';
+
+/// Thin, crash-proof wrapper over Firebase Analytics (Google Analytics 4).
+///
+/// No-ops when Firebase isn't initialized (e.g. the app running on built-in
+/// sample data) and swallows any error, so instrumenting a UI action can never
+/// take the storefront down. Event names follow GA4 conventions where one
+/// exists (`generate_lead`); the rest are custom conversion events you can mark
+/// as "key events" in GA4 → Admin → Events.
+abstract final class Analytics {
+  static void _log(String name, [Map<String, Object>? params]) {
+    if (!FirebaseBootstrap.initialized) return;
+    try {
+      FirebaseAnalytics.instance.logEvent(name: name, parameters: params);
+    } catch (_) {
+      // Analytics must never throw into the UI.
+    }
+  }
+
+  /// A visitor tapped a WhatsApp CTA. [source] = where it was tapped
+  /// (e.g. 'package', 'footer', 'contact').
+  static void whatsappClick([String? source]) =>
+      _log('whatsapp_click', {'source': ?source});
+
+  /// A visitor tapped a call button.
+  static void phoneCall() => _log('phone_call');
+
+  /// A visitor submitted an inquiry/lead form. [form] = which form.
+  static void inquirySubmit([String? form]) =>
+      _log('generate_lead', {'form': ?form});
+
+  /// A visitor completed a booking submission. [package] = booked package id.
+  static void bookingSubmit([String? package]) =>
+      _log('booking_submit', {'package': ?package});
+}
