@@ -54,6 +54,8 @@ COPY tool ./tool
 COPY web ./web
 COPY --from=build /app/build/web ./build/web
 RUN node tool/seo/prerender.mjs
+# Best-effort IndexNow ping (Bing/Yandex) — never fails the build.
+RUN node tool/seo/indexnow.mjs || true
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 3 — Serve the static bundle with nginx

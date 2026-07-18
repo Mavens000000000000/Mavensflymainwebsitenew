@@ -165,6 +165,36 @@ const visas = [
     feePkr: 'Approx PKR 25,000–45,000 incl. consular & service fee (indicative — confirmed before filing)',
     refusalReasons: ['Incomplete flight or hotel itinerary', 'Insufficient financial proof', 'Incomplete or inconsistent COVA form', 'Mismatched invitation details', 'Prior visa issues or overstay'],
     namedSource: 'the Chinese Visa Application Service Center (COVA)' },
+{ slug: 'italy', country: 'Italy', visaType: 'Schengen short-stay (Type C)', processing: '15 calendar days (longer in peak season)', stay: 'Up to 90 days in any 180',
+    overview: 'Italy’s Schengen short-stay (Type C) visa is typically decided in about 15 calendar days for Pakistani tourists, though summer peaks can stretch it to several weeks. Applications go through the VFS Global Italy centres in Islamabad, Lahore and Karachi for the Consulate General of Italy in Karachi and the Embassy in Islamabad — appointment slots fill fast, so book 6–8 weeks ahead. Like every Schengen file it is decided on documentation, not luck; see the shared checklist on our main Schengen visa hub at /visas/schengen. Italy weighs strong ties to Pakistan and a credible, day-by-day itinerary especially heavily.',
+    reqs: ['Passport valid 3+ months beyond return, with 2 blank pages', 'Two biometric photos (35×45mm, ICAO standard)', '6-month personal bank statement with salary slips', 'Employment or business proof (NOC / leave letter / company registration)', 'Travel medical insurance covering €30,000 across all Schengen states', 'Confirmed return flights and hotel bookings for the whole stay', 'Cover letter with a detailed day-by-day itinerary'],
+    feePkr: 'Consular fee EUR 90 (~PKR 28,000) plus VFS Global fee & our service charge; total approx PKR 46,000–72,000 (indicative — confirmed before filing)',
+    refusalReasons: ['Itinerary that does not match hotel and flight dates or the main destination', 'Insufficient or unexplained funds in the 6-month statement', 'Weak ties to Pakistan / doubtful intention to return', 'Travel insurance below the €30,000 Schengen minimum', 'Italy not genuinely the main-destination country of the trip'],
+    namedSource: 'the VFS Global Italy centre, on behalf of the Consulate General of Italy in Karachi and the Embassy in Islamabad' },
+  { slug: 'france', country: 'France', visaType: 'Schengen short-stay (Type C)', processing: '15 working days typically', stay: 'Up to 90 days in any 180',
+    overview: 'France’s Schengen short-stay (Type C) visa is usually decided within about 15 working days for Pakistani applicants. Uniquely, France processes its Pakistan visas through TLScontact — not VFS Global — with centres in Islamabad, Lahore and Karachi for the Embassy of France. A clear, well-argued cover letter that explains your trip, how it is funded and your reasons to return is what French officers read first, so we draft it with you line by line. It sits within the wider Schengen system explained on our Schengen visa hub at /visas/schengen, which lists the documentation every consulate shares.',
+    reqs: ['Passport valid 3+ months beyond return, with 2 blank pages', 'Two biometric photographs (35×45mm)', '6-month bank statement plus tax return / NTN', 'Employment or business proof', 'Travel insurance covering €30,000 across all Schengen states', 'Confirmed return flights and accommodation for every night', 'Signed cover letter stating purpose, itinerary and ties to Pakistan'],
+    feePkr: 'Consular fee EUR 90 (~PKR 28,000) plus TLScontact centre fee & service charge; total approx PKR 46,000–74,000 (indicative — confirmed before filing)',
+    refusalReasons: ['Missing or unconvincing cover letter / purpose of travel', 'Funds not clearly explained or recent unexplained lump-sum deposits', 'Accommodation not booked for the full stay', 'Insurance not valid across all Schengen states', 'Weak ties to Pakistan'],
+    namedSource: 'TLScontact, the appointed centre for the Embassy of France in Islamabad' },
+  { slug: 'spain', country: 'Spain', visaType: 'Schengen short-stay (Type C)', processing: '15 calendar days (can extend to 45)', stay: 'Up to 90 days in any 180',
+    overview: 'Spain’s Schengen short-stay (Type C) visa is normally decided in about 15 calendar days for Pakistani tourists, though the consulate may lawfully extend this to 45 days in busy periods. Spain’s Pakistan applications are handled by BLS International — not VFS Global — with centres in Islamabad, Karachi and Lahore for the Embassy of Spain. Match your hotel and flight dates exactly and show Spain as your genuine main destination, since Spain refuses files where most nights are spent in another Schengen country. The shared documentation checklist is on our Schengen visa hub at /visas/schengen.',
+    reqs: ['Passport valid 3+ months beyond return, with 2 blank pages', 'Two biometric photos (35×45mm)', '6-month personal bank statement', 'Employment or business proof', 'Travel insurance covering €30,000 across all Schengen states', 'Confirmed round-trip flights and hotels for the whole stay', 'Completed national Schengen form and cover letter'],
+    feePkr: 'Consular fee EUR 90 (~PKR 28,000) plus BLS International fee & service charge; total approx PKR 46,000–73,000 (indicative — confirmed before filing)',
+    refusalReasons: ['Spain not clearly the main destination (most nights spent elsewhere)', 'Bank statement showing an insufficient or unstable balance', 'Flights or hotels not confirmed for the full trip', 'Insurance below €30,000 or not valid Schengen-wide', 'Doubt over the intention to leave before the visa expires'],
+    namedSource: 'BLS International, the appointed centre for the Embassy of Spain in Islamabad' },
+  { slug: 'germany', country: 'Germany', visaType: 'Schengen short-stay (Type C)', processing: '15–20 working days', stay: 'Up to 90 days in any 180',
+    overview: 'Germany’s Schengen short-stay (Type C) tourist visa is generally decided in 15–20 working days for Pakistani applicants and filed through the VFS Global Germany centres in Islamabad, Lahore and Karachi for the Embassy in Islamabad and the Consulate General in Karachi. One persistent myth to clear up: a blocked account (Sperrkonto) is only for students and long-stay national visas — it is not required for a short tourist trip, where a healthy 6-month bank statement is what actually matters. It is part of the Schengen system covered on our hub at /visas/schengen.',
+    reqs: ['Passport valid 3+ months beyond return, with 2 blank pages', 'Two biometric photos (35×45mm)', '6-month bank statement with salary slips', 'Employment or business proof (NOC / company documents)', 'Travel medical insurance covering €30,000 across all Schengen states', 'Confirmed return flights and hotel bookings', 'Cover letter with a day-by-day itinerary'],
+    feePkr: 'Consular fee EUR 90 (~PKR 28,000) plus VFS Global fee & service charge; total approx PKR 46,000–72,000 (indicative — confirmed before filing)',
+    refusalReasons: ['Bank statement too low or with unexplained deposits', 'Weak ties to Pakistan / doubtful intention to return', 'Itinerary or purpose of visit not clearly documented', 'Insurance below the €30,000 Schengen minimum', 'Incomplete or inconsistent application form'],
+    namedSource: 'the VFS Global Germany centre, on behalf of the German Embassy in Islamabad and the Consulate General in Karachi' },
+  { slug: 'greece', country: 'Greece', visaType: 'Schengen short-stay (Type C)', processing: '10–15 working days (often faster)', stay: 'Up to 90 days in any 180',
+    overview: 'Greece’s Schengen short-stay (Type C) visa is often one of the quicker Schengen decisions for Pakistani tourists — commonly 10–15 working days when the file is complete. Applications are lodged for the Embassy of Greece in Islamabad through its appointed visa centre, and appointment capacity is limited, so apply early for summer island travel. A clean, consistent file — matching flights, hotels and funds — is exactly what keeps Greek decisions fast, and it draws on the same shared checklist as the rest of the bloc, set out on our Schengen visa hub at /visas/schengen.',
+    reqs: ['Passport valid 3+ months beyond return, with 2 blank pages', 'Two biometric photos (35×45mm)', '6-month personal bank statement', 'Employment or business proof', 'Travel insurance covering €30,000 across all Schengen states', 'Confirmed return flights and hotels for every night', 'Cover letter with itinerary'],
+    feePkr: 'Consular fee EUR 90 (~PKR 28,000) plus visa-centre fee & service charge; total approx PKR 45,000–70,000 (indicative — confirmed before filing)',
+    refusalReasons: ['Inconsistent dates between flights, hotels and itinerary', 'Insufficient funds shown across the 6-month period', 'Insurance not valid Schengen-wide or below €30,000', 'Weak ties to Pakistan', 'Greece not the genuine main destination of the trip'],
+    namedSource: 'the appointed visa centre for the Embassy of Greece in Islamabad' },
 ];
 
 // ------------------------------------------------------------ destinations
@@ -273,6 +303,39 @@ const pkgTable =
   '</table><p>Prices are indicative per person and vary with travel dates, hotel category and group size. Current rates are always confirmed before booking.</p>';
 
 // ------------------------------------------------------------ route list
+const umrahDetailTable =
+  '<h2>Hotel class &amp; distance to Haram by package</h2>' +
+  '<p>The quoted “from” price for each package is the <strong>quad-sharing</strong> rate (four pilgrims per room) — the most economical basis per person. Hotel class and the typical walking distance to the Haram are the main things that change between tiers; the bands below are indicative and confirmed before booking.</p>' +
+  '<table>' +
+    '<tr><th>Package</th><th>Hotel class</th><th>Makkah — distance to Masjid al-Haram</th><th>Madinah — distance to Masjid an-Nabawi</th><th>Typically included</th></tr>' +
+    `<tr><td><a href="/package/umrah-economy-15">Economy</a> (from ${money(285000)})</td>` +
+      '<td>Clean 3-star / economy</td>' +
+      '<td>~800 m–1.5 km, walk or short shuttle</td>' +
+      '<td>~500 m–1 km from the mosque</td>' +
+      '<td>Quad-sharing rooms, breakfast, transfers, guided Ziyarat</td></tr>' +
+    `<tr><td><a href="/package/umrah-executive-10">Executive</a> (from ${money(425000)})</td>` +
+      '<td>Comfortable 4-star</td>' +
+      '<td>~300–700 m, walking distance</td>' +
+      '<td>~200–500 m, walking distance</td>' +
+      '<td>Quad or triple rooms, breakfast/half-board, private transfers, Ziyarat</td></tr>' +
+    `<tr><td><a href="/package/umrah-vip-7">VIP</a> (from ${money(695000)})</td>` +
+      '<td>Five-star, Haram-view</td>' +
+      '<td>~0–300 m, Clock Tower / Haram-facing</td>' +
+      '<td>~0–300 m, facing or beside the mosque</td>' +
+      '<td>Double/twin or triple rooms, board, VIP transfers, dedicated coordinator</td></tr>' +
+  '</table>' +
+  '<p>Distance bands are indicative; exact hotels depend on availability and travel dates and are confirmed in writing before booking.</p>' +
+  '<h2>How room-sharing changes the per-person price</h2>' +
+  '<p>Fewer pilgrims per room means more space and privacy, but the room cost is split between fewer people — so the per-person price rises as you move from quad to double. Each package’s “from” price assumes quad-sharing.</p>' +
+  '<table>' +
+    '<tr><th>Sharing basis</th><th>Pilgrims per room</th><th>Per-person cost</th></tr>' +
+    '<tr><td>Quad (4-sharing)</td><td>4</td><td>Lowest — equals the package “from” price</td></tr>' +
+    '<tr><td>Triple (3-sharing)</td><td>3</td><td>Moderately higher than quad</td></tr>' +
+    '<tr><td>Double / twin (2-sharing)</td><td>2</td><td>Highest — most private, larger uplift over quad</td></tr>' +
+  '</table>' +
+  '<p>The exact uplift for triple and double/twin depends on the hotel and season and is confirmed before booking — message us for your family or group’s per-person rate.</p>' +
+  '<p>Prefer to plan by departure city? See Umrah packages from <a href="/umrah-packages/lahore">Lahore</a>, <a href="/umrah-packages/karachi">Karachi</a>, <a href="/umrah-packages/islamabad">Islamabad</a> and other cities for fares matched to your local airport.</p>';
+
 export const routes = [];
 
 // -- Home
@@ -310,7 +373,7 @@ routes.push({
   h1: 'Umrah Packages 2026 from Pakistan',
   body:
     '<p>Every MavensFly Umrah package includes the Umrah e-visa, return airfare from Pakistan, hotels in Makkah and Madinah, airport transfers and guided Ziyarat. Choose by duration and hotel class — prices below are per person.</p>' +
-    pkgTable +
+    pkgTable + umrahDetailTable +
     '<h2>What is included</h2><ul><li>Umrah e-visa processed via Nusuk (3–7 working days)</li><li>Return international airfare from your departure city</li><li>Makkah and Madinah hotels (distance to Haram varies by package)</li><li>Airport and inter-city transfers</li><li>Guided Ziyarat in both holy cities</li><li>WhatsApp support throughout your journey</li></ul>' +
     faqHtml([
       ['What is the cheapest Umrah package from Pakistan?', 'Our 15-day Economy package at PKR 285,000 per person is the most affordable, with comfortable family-suitable hotels and all essentials included.'],
@@ -502,16 +565,80 @@ for (const g of guides) {
 }
 
 // -- Service verticals & simple pages
+// ============================================================================
+// Replacement BODY strings for the three thin service pages.
+// Each replaces the 5th tuple element (index 4 — the body) of its entry in the
+// `simple` array: '/hotels', '/flights', '/transport'.
+// They reuse existing helpers already defined in routes.mjs (faqHtml, WHATSAPP,
+// esc, money) — do NOT redefine those. Paste each constant in, then set the
+// tuple's 5th element to the matching constant (or inline the expression).
+// ============================================================================
+
+// ---- /hotels : replaces simple[...'/hotels'][4] ----------------------------
+const HOTELS_BODY =
+  '<p>For Makkah, a room inside the Abraj Al Bait complex within ~100m of Masjid al-Haram runs roughly <strong>PKR 55,000–120,000+ per night</strong> in normal season, while a comfortable stay 300–800m out in Jabal Omar sits around <strong>PKR 18,000–40,000</strong>. We book every band in both holy cities, matched to your budget and walking distance from the Haram.</p>' +
+  '<h2>Makkah hotels by distance to Masjid al-Haram</h2>' +
+  '<table><tr><th>Distance band</th><th>Representative hotels</th><th>Indicative PKR / night</th></tr>' +
+  '<tr><td>Under 100m (Haram view)</td><td>Fairmont Clock Royal Tower, Raffles, Swissôtel Al Maqam, Conrad</td><td>55,000–120,000+</td></tr>' +
+  '<tr><td>100–300m</td><td>Hilton Suites, Pullman ZamZam, Makkah Towers, Anjum</td><td>30,000–60,000</td></tr>' +
+  '<tr><td>300–800m (Jabal Omar)</td><td>Hyatt Regency, DoubleTree, Marriott, Voco</td><td>18,000–40,000</td></tr>' +
+  '<tr><td>1km+ (with shuttle)</td><td>Aziziyah &amp; Kudai area hotels</td><td>8,000–18,000</td></tr></table>' +
+  '<h2>Madinah hotels near Masjid an-Nabawi</h2>' +
+  '<table><tr><th>Band</th><th>Representative hotels</th><th>Indicative PKR / night</th></tr>' +
+  '<tr><td>Central, facing the mosque</td><td>Oberoi, Anwar Al Madinah Mövenpick, Pullman ZamZam, Dar Al Taqwa</td><td>25,000–70,000</td></tr>' +
+  '<tr><td>Within ~300m</td><td>Millennium Taiba, Frontel Al Harithia, Crowne Plaza, Shaza</td><td>12,000–30,000</td></tr></table>' +
+  '<p>Distances and prices vary sharply by season — Ramadan and school holidays can run 2–3× higher, and rates are confirmed before booking.</p>' +
+  faqHtml([
+    ['How close to the Haram can you book in Makkah?', 'Right up to the Abraj Al Bait / Clock Tower complex within ~100m of Masjid al-Haram, down to budget hotels 1km+ out with shuttle service. We match the band to your budget.'],
+    ['Why do the same hotels cost so much more in Ramadan?', 'Makkah and Madinah hotel rates are demand-driven; Ramadan and peak weeks routinely price 2–3× the figures above. Book 3–5 months ahead and we lock a confirmed rate.'],
+    ['Can I book a hotel without a full package?', 'Yes — Makkah, Madinah and worldwide hotels are bookable standalone. Send your dates, city and preferred distance band on WhatsApp for same-day options and prices.'],
+  ]) +
+  `<p>Tell us your dates and budget on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> for same-day hotel options in every band, confirmed before you pay.</p>`;
+
+// ---- /flights : replaces simple[...'/flights'][4] --------------------------
+const FLIGHTS_BODY =
+  '<p>A return Umrah ticket from Pakistan to Jeddah or Madinah typically runs <strong>PKR 150,000–230,000</strong> per person in normal season, with one-way fares from about <strong>PKR 75,000</strong> on low-cost carriers. We arrange seats on Saudia, PIA, airblue and flynas from Lahore (LHE), Karachi (KHI) and Islamabad (ISB) to Jeddah (JED) and Madinah (MED).</p>' +
+  '<h2>Airlines & indicative fare bands (LHE / KHI / ISB → JED / MED)</h2>' +
+  '<table><tr><th>Airline</th><th>Typical routes</th><th>One-way (indicative)</th><th>Return (indicative)</th></tr>' +
+  '<tr><td>Saudia</td><td>LHE/KHI/ISB → JED &amp; MED</td><td>PKR 90,000–140,000</td><td>PKR 160,000–230,000</td></tr>' +
+  '<tr><td>PIA</td><td>LHE/KHI/ISB → JED &amp; MED</td><td>PKR 90,000–135,000</td><td>PKR 155,000–220,000</td></tr>' +
+  '<tr><td>airblue</td><td>KHI/LHE/ISB → JED &amp; MED</td><td>PKR 85,000–130,000</td><td>PKR 150,000–210,000</td></tr>' +
+  '<tr><td>flynas (low-cost)</td><td>LHE/KHI/ISB → JED &amp; MED</td><td>PKR 75,000–120,000</td><td>PKR 140,000–200,000</td></tr></table>' +
+  '<p>Fares move with dates, fuel and seat availability; Ramadan and Hajj-season peaks run well above these bands. Every fare is confirmed before ticketing.</p>' +
+  faqHtml([
+    ['Which airlines fly Umrah routes from Pakistan?', 'Saudia and PIA offer the widest direct network to Jeddah (JED) and Madinah (MED); airblue and low-cost flynas add competitively priced options from Lahore, Karachi and Islamabad.'],
+    ['Do you offer group fares for family Umrah?', 'Yes — group fares for 9–10+ passengers are usually cheaper per seat than individual bookings and hold better on peak dates. Share your group size and dates for a group quote.'],
+    ['Should I fly into Jeddah or Madinah?', 'Both work. Jeddah suits itineraries starting in Makkah (about an hour to the Haram); Madinah suits those beginning with Ziyarat. We book whichever fits your plan and budget.'],
+  ]) +
+  `<p>Send your city, dates and passenger count on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> for competitive individual and group fares, confirmed before ticketing.</p>`;
+
+// ---- /transport : replaces simple[...'/transport'][4] ----------------------
+const TRANSPORT_BODY =
+  '<p>A Jeddah airport → Makkah transfer (~90km, about 1–1.5 hours) starts around <strong>PKR 15,000</strong> for a private sedan, while the longer Makkah → Madinah run (~450km, about 4.5–5.5 hours) ranges from roughly <strong>PKR 45,000</strong> by sedan up to coaster rates for large groups. We arrange every vehicle class across Saudi Arabia — included in packages, or bookable separately.</p>' +
+  '<h2>Vehicle types & indicative one-way price bands</h2>' +
+  '<table><tr><th>Vehicle</th><th>Seats</th><th>Jeddah ↔ Makkah (~90km)</th><th>Makkah ↔ Madinah (~450km)</th></tr>' +
+  '<tr><td>Sedan (Camry / Sonata)</td><td>up to 3–4</td><td>PKR 15,000–25,000</td><td>PKR 45,000–70,000</td></tr>' +
+  '<tr><td>GMC SUV (Yukon / Suburban)</td><td>up to 6–7</td><td>PKR 25,000–40,000</td><td>PKR 70,000–110,000</td></tr>' +
+  '<tr><td>Hiace van</td><td>up to 11</td><td>PKR 30,000–50,000</td><td>PKR 85,000–130,000</td></tr>' +
+  '<tr><td>Coaster bus</td><td>up to ~20–28</td><td>PKR 55,000–90,000</td><td>PKR 150,000–250,000</td></tr></table>' +
+  '<p>Journey times assume normal traffic; prices vary by season and are confirmed before booking. Jeddah ↔ Madinah direct is a similar ~430km run.</p>' +
+  faqHtml([
+    ['How long is the drive from Jeddah to Makkah and Makkah to Madinah?', 'Jeddah airport to Makkah is about 90km, roughly 1–1.5 hours. Makkah to Madinah is about 450km, roughly 4.5–5.5 hours with a rest stop.'],
+    ['Which vehicle suits my group?', 'A sedan fits up to 3–4 travelers, a GMC SUV up to 6–7, a Hiace up to 11, and a coaster around 20–28 — we match the vehicle to your group size and luggage.'],
+    ['Is transport included in your Umrah packages?', 'Yes — airport pickups and inter-city transfers are included in all packages. Standalone transfers are also bookable; send your route and passenger count for a confirmed quote.'],
+  ]) +
+  `<p>Share your route, dates and group size on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> for a confirmed transfer quote across Saudi Arabia.</p>`;
+
 const simple = [
   ['/hotels', 'Hotel Bookings in Makkah, Madinah & Worldwide | MavensFly',
     'Hotel reservations for Umrah (Makkah & Madinah, all distances from Haram) and worldwide — booked by a licensed Pakistani travel agency.',
-    'Hotel Bookings', '<p>We book Makkah and Madinah hotels at every budget and distance from Haram, plus hotels worldwide for tours and independent travel. Tell us your dates on WhatsApp for same-day options and prices.</p>'],
+    'Hotel Bookings', HOTELS_BODY],
   ['/flights', 'Flight Bookings from Pakistan — Umrah & International | MavensFly',
     'Flight reservations from Lahore, Karachi, Islamabad and all Pakistani cities — Umrah routes to Jeddah/Madinah and international destinations.',
-    'Flight Bookings', '<p>We arrange competitive fares from all Pakistani cities — Jeddah and Madinah for Umrah, plus Baku, Istanbul, Dubai, Kuala Lumpur and beyond. Group fares available for family Umrah and tours.</p>'],
+    'Flight Bookings', FLIGHTS_BODY],
   ['/transport', 'Umrah Transport: Jeddah–Makkah–Madinah Transfers | MavensFly',
     'Private and shared transfers between Jeddah airport, Makkah and Madinah — sedans, GMCs and coasters for families and groups.',
-    'Transport & Transfers', '<p>Airport pickups and inter-city transfers across Saudi Arabia — sedans, GMC SUVs and coasters for groups. Included in packages; also bookable separately.</p>'],
+    'Transport & Transfers', TRANSPORT_BODY],
   ['/services', 'All Travel Services | MavensFly',
     'Every MavensFly service: Umrah packages, visas, tours, hotels, flights, transport and travel assistance — with current rates.',
     'Our Services', '<p>Browse every service category with current rates — from Umrah packages and visa processing to hotels, flights and transport.</p>'],
