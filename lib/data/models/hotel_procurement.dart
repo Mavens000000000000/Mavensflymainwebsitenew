@@ -49,10 +49,13 @@ class StatusEvent {
       );
 }
 
-/// A customer hotel availability request.
+/// A customer availability request. Despite the historical name, this
+/// powers the WHOLE procurement engine: service = 'hotel' | 'transport'
+/// | 'flight' — same lifecycle, same vendor network, same tracking.
 class HotelRequest {
   const HotelRequest({
     this.id = '',
+    this.service = 'hotel',
     required this.number,
     required this.customerName,
     required this.phone,
@@ -79,7 +82,11 @@ class HotelRequest {
 
   final String id;
 
-  /// Human request number, e.g. HR-260718-4821.
+  /// 'hotel' | 'transport' | 'flight'.
+  final String service;
+
+  /// Human request number, e.g. HR-260718-4821 (TR-/FR- for other
+  /// services).
   final String number;
   final String customerName;
   final String phone;
@@ -110,6 +117,7 @@ class HotelRequest {
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
 
   Map<String, dynamic> toMap() => {
+        'service': service,
         'number': number,
         'customerName': customerName,
         'phone': phone,
@@ -137,6 +145,7 @@ class HotelRequest {
   factory HotelRequest.fromMap(String id, Map<String, dynamic> m) =>
       HotelRequest(
         id: id,
+        service: m['service'] as String? ?? 'hotel',
         number: m['number'] as String? ?? '',
         customerName: m['customerName'] as String? ?? '',
         phone: m['phone'] as String? ?? '',
@@ -174,6 +183,7 @@ class HotelRequest {
 class HotelVendor {
   const HotelVendor({
     this.id = '',
+    this.service = 'hotel',
     required this.name,
     this.contact = '',
     this.phone = '',
@@ -188,6 +198,9 @@ class HotelVendor {
   });
 
   final String id;
+
+  /// Which desk this vendor supplies: hotel | transport | flight.
+  final String service;
   final String name;
   final String contact;
   final String phone;
@@ -206,6 +219,7 @@ class HotelVendor {
       quotesCount == 0 ? 0 : acceptedCount / quotesCount;
 
   Map<String, dynamic> toMap() => {
+        'service': service,
         'name': name,
         'contact': contact,
         'phone': phone,
@@ -222,6 +236,7 @@ class HotelVendor {
   factory HotelVendor.fromMap(String id, Map<String, dynamic> m) =>
       HotelVendor(
         id: id,
+        service: m['service'] as String? ?? 'hotel',
         name: m['name'] as String? ?? '',
         contact: m['contact'] as String? ?? '',
         phone: m['phone'] as String? ?? '',

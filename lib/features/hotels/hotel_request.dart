@@ -426,32 +426,30 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
               ],
             ),
             const SizedBox(height: AppSpace.lg),
-            Row(children: [
-              if (_submitting)
-                const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: SizedBox(
-                      width: 24,
-                      height: 24,
-                      child:
-                          CircularProgressIndicator(strokeWidth: 3)),
-                )
-              else
-                GoldButton(
-                  label: 'Request Availability',
-                  icon: Icons.hotel_outlined,
-                  onPressed: _submit,
-                ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: Text(
-                  'No payment now. You get a request number instantly '
-                  'and our best confirmed rate on WhatsApp.',
-                  style: AppType.bodySmall(color: AppColors.textTertiary)
-                      .copyWith(fontSize: 12),
-                ),
+            // Button and caption stack vertically — a side-by-side Row
+            // squeezed the caption into a 1-char-wide vertical strip on
+            // phones (the giant-blank-card bug).
+            if (_submitting)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 3)),
+              )
+            else
+              GoldButton(
+                label: 'Request Availability',
+                icon: Icons.hotel_outlined,
+                onPressed: _submit,
               ),
-            ]),
+            const SizedBox(height: AppSpace.sm + 2),
+            Text(
+              'No payment now. You get a request number instantly '
+              'and our best confirmed rate on WhatsApp.',
+              style: AppType.bodySmall(color: AppColors.textTertiary)
+                  .copyWith(fontSize: 12),
+            ),
           ],
         ),
       ),
@@ -722,37 +720,32 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                     borderRadius:
                         BorderRadius.circular(AppRadius.md),
                   ),
-                  child: Row(children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                        children: [
-                          Text('FINAL CONFIRMED RATE',
-                              style: AppType.eyebrow(
-                                      color: AppColors.gold300)
-                                  .copyWith(
-                                      fontSize: 9,
-                                      letterSpacing: 1.8)),
-                          Text(
-                              'PKR ${NumberFormat('#,##0').format(_result!['confirmedRatePkr'])}',
-                              style: AppType.price(
-                                      color: Colors.white)
-                                  .copyWith(fontSize: 24)),
-                        ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('FINAL CONFIRMED RATE',
+                          style: AppType.eyebrow(
+                                  color: AppColors.gold300)
+                              .copyWith(
+                                  fontSize: 9,
+                                  letterSpacing: 1.8)),
+                      Text(
+                          'PKR ${NumberFormat('#,##0').format(_result!['confirmedRatePkr'])}',
+                          style: AppType.price(color: Colors.white)
+                              .copyWith(fontSize: 24)),
+                      const SizedBox(height: AppSpace.sm + 4),
+                      GoldButton(
+                        label: 'Book Now',
+                        icon: Icons.check_circle_outline,
+                        onPressed: () => openWhatsApp(
+                            message:
+                                'Assalam o Alaikum! I accept the '
+                                'confirmed rate for my hotel request '
+                                '${_number.text.trim().toUpperCase()} '
+                                'and want to proceed to payment.'),
                       ),
-                    ),
-                    GoldButton(
-                      label: 'Book Now',
-                      icon: Icons.check_circle_outline,
-                      onPressed: () => openWhatsApp(
-                          message:
-                              'Assalam o Alaikum! I accept the '
-                              'confirmed rate for my hotel request '
-                              '${_number.text.trim().toUpperCase()} '
-                              'and want to proceed to payment.'),
-                    ),
-                  ]),
+                    ],
+                  ),
                 ),
               ] else if ((_result!['tentativeRatePkr'] as num?) !=
                       null &&
