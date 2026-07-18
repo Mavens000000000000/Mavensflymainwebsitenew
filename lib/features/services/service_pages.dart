@@ -40,6 +40,10 @@ class HotelsScreen extends StatelessWidget {
         const SizedBox(height: 40),
         const Reveal(child: HotelRequestTracker()),
         const SizedBox(height: 48),
+        // Admin-published hotel profiles (appears once the team adds
+        // hotels in the Procurement Desk).
+        const Reveal(child: HotelDirectorySection()),
+        const SizedBox(height: 48),
         ContentContainer(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -63,6 +63,11 @@ service cloud.firestore {
           ['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);
       allow update, delete: if isStaff();
     }
+    // Public hotel directory content (no personal data).
+    match /hotels/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
     match /hotelVendors/{id} {
       allow read, write: if isStaff();
     }

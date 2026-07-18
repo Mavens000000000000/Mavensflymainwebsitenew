@@ -264,7 +264,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ];
 
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -332,7 +332,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             isScrollable: true,
             labelColor: AppColors.ink900,
             indicatorColor: AppColors.gold500,
-            tabs: [Tab(text: 'REQUESTS'), Tab(text: 'VENDORS')],
+            tabs: [
+              Tab(text: 'REQUESTS'),
+              Tab(text: 'VENDORS'),
+              Tab(text: 'HOTELS'),
+            ],
           ),
           const SizedBox(height: AppSpace.md),
           Expanded(
@@ -413,6 +417,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               ]),
               // ── Vendors ───────────────────────────────────────────
               _VendorsTab(requests: requests),
+              // ── Hotel directory content ───────────────────────────
+              const _HotelsTab(),
             ]),
           ),
         ],
@@ -1004,6 +1010,212 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             contentPadding: EdgeInsets.zero,
           ),
         ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}
+
+/// Admin CRUD for the public hotel directory.
+final adminHotelsProvider = StreamProvider<List<HotelProfile>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('hotels')
+      .orderBy('order')
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) HotelProfile.fromMap(d.id, d.data())
+          ]);
+});
+
+class _HotelsTab extends ConsumerWidget {
+  const _HotelsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hotels = ref.watch(adminHotelsProvider).value ?? const [];
+    return Column(children: [
+      Row(children: [
+        Expanded(
+          child: Text(
+              'Published hotels appear in the public directory on '
+              '/hotels with a one-tap availability request.',
+              style: AppType.bodySmall().copyWith(fontSize: 12)),
+        ),
+        FilledButton.icon(
+          onPressed: () => showDialog<void>(
+              context: context, builder: (_) => const _HotelDialog()),
+          style:
+              FilledButton.styleFrom(backgroundColor: AppColors.ink800),
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('Add hotel'),
+        ),
+      ]),
+      const SizedBox(height: AppSpace.sm),
+      Expanded(
+        child: hotels.isEmpty
+            ? Center(
+                child: Text('No hotels published yet.',
+                    style: AppType.body()))
+            : ListView.separated(
+                itemCount: hotels.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, i) {
+                  final h = hotels[i];
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor:
+                          h.enabled ? AppColors.ink50 : AppColors.mist,
+                      child: const Icon(Icons.hotel_outlined,
+                          size: 18, color: AppColors.ink700),
+                    ),
+                    title: Text(
+                        '${h.name}${h.stars > 0 ? ' · ${h.stars}★' : ''}',
+                        style: AppType.h3().copyWith(fontSize: 14.5)),
+                    subtitle: Text(
+                        '${h.city}, ${h.country}'
+                        '${h.distance.isEmpty ? '' : ' · ${h.distance}'}'
+                        '${h.enabled ? '' : ' · HIDDEN'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall()
+                            .copyWith(fontSize: 11.5)),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.edit_outlined, size: 19),
+                      onPressed: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _HotelDialog(existing: h)),
+                    ),
+                  );
+                },
+              ),
+      ),
+    ]);
+  }
+}
+
+class _HotelDialog extends ConsumerStatefulWidget {
+  const _HotelDialog({this.existing});
+  final HotelProfile? existing;
+
+  @override
+  ConsumerState<_HotelDialog> createState() => _HotelDialogState();
+}
+
+class _HotelDialogState extends ConsumerState<_HotelDialog> {
+  late final _name = TextEditingController(text: widget.existing?.name);
+  late final _country =
+      TextEditingController(text: widget.existing?.country ?? 'Saudi Arabia');
+  late final _city = TextEditingController(text: widget.existing?.city);
+  late final _area = TextEditingController(text: widget.existing?.area);
+  late final _distance =
+      TextEditingController(text: widget.existing?.distance);
+  late final _category =
+      TextEditingController(text: widget.existing?.category);
+  late final _image =
+      TextEditingController(text: widget.existing?.imageUrl ?? '');
+  late final _desc =
+      TextEditingController(text: widget.existing?.description);
+  late final _facilities = TextEditingController(
+      text: widget.existing?.facilities.join(', ') ?? '');
+  late final _rooms = TextEditingController(
+      text: widget.existing?.roomTypes.join(', ') ?? '');
+  late int _stars = widget.existing?.stars ?? 4;
+  late bool _enabled = widget.existing?.enabled ?? true;
+
+  @override
+  void dispose() {
+    for (final c in [
+      _name, _country, _city, _area, _distance, _category, _image,
+      _desc, _facilities, _rooms
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  List<String> _split(String s) => [
+        for (final p in s.split(','))
+          if (p.trim().isNotEmpty) p.trim()
+      ];
+
+  Future<void> _save() async {
+    final hotel = HotelProfile(
+      name: _name.text.trim(),
+      country: _country.text.trim(),
+      city: _city.text.trim(),
+      area: _area.text.trim(),
+      stars: _stars,
+      distance: _distance.text.trim(),
+      description: _desc.text.trim(),
+      facilities: _split(_facilities.text),
+      roomTypes: _split(_rooms.text),
+      imageUrl: _image.text.trim().isEmpty ? null : _image.text.trim(),
+      category: _category.text.trim(),
+      enabled: _enabled,
+      order: widget.existing?.order ?? 0,
+    );
+    await ref.read(adminRepoProvider).saveDoc(
+        'hotels', widget.existing?.id, hotel.toMap(),
+        logAs: 'Hotel ${hotel.name}');
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget f(TextEditingController c, String label, {int lines = 1}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: TextField(
+              controller: c,
+              maxLines: lines,
+              decoration: InputDecoration(labelText: label, isDense: true)),
+        );
+    return AlertDialog(
+      title: Text(widget.existing == null
+          ? 'Add hotel'
+          : 'Edit ${widget.existing!.name}'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            f(_name, 'Hotel name'),
+            f(_country, 'Country'),
+            f(_city, 'City'),
+            f(_area, 'Area (e.g. Ajyad, Central Zone)'),
+            f(_distance, 'Distance (e.g. 450m from Haram)'),
+            f(_category, 'Category (Economy / Premium / 5-Star)'),
+            f(_image, 'Main image URL'),
+            f(_facilities, 'Facilities (comma separated)'),
+            f(_rooms, 'Room types (comma separated)'),
+            f(_desc, 'Description', lines: 3),
+            Row(children: [
+              Text('Stars', style: AppType.bodySmall()),
+              const SizedBox(width: 10),
+              DropdownButton<int>(
+                value: _stars,
+                items: [
+                  for (final s in [0, 2, 3, 4, 5])
+                    DropdownMenuItem(
+                        value: s,
+                        child: Text(s == 0 ? 'Unrated' : '$s-star')),
+                ],
+                onChanged: (v) => setState(() => _stars = v ?? 4),
+              ),
+              const Spacer(),
+              Switch(
+                  value: _enabled,
+                  onChanged: (v) => setState(() => _enabled = v)),
+              Text(_enabled ? 'Visible' : 'Hidden',
+                  style: AppType.bodySmall()),
+            ]),
+          ]),
+        ),
       ),
       actions: [
         TextButton(

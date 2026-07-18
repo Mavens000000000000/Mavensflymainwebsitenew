@@ -323,3 +323,102 @@ class VendorQuote {
             DateTime.tryParse(m['syncedAt'] as String? ?? '')?.toLocal(),
       );
 }
+
+/// A hotel in the public directory — fully admin-managed content: any
+/// country, any city, imagery, facilities, room types. Nothing
+/// hardcoded; the storefront renders whatever the team publishes.
+class HotelProfile {
+  const HotelProfile({
+    this.id = '',
+    required this.name,
+    this.country = 'Saudi Arabia',
+    this.city = '',
+    this.area = '',
+    this.stars = 0,
+    this.distance = '',
+    this.description = '',
+    this.facilities = const [],
+    this.roomTypes = const [],
+    this.mealPlans = const [],
+    this.imageUrl,
+    this.galleryUrls = const [],
+    this.mapUrl = '',
+    this.category = '',
+    this.internalNotes = '',
+    this.enabled = true,
+    this.order = 0,
+  });
+
+  final String id;
+  final String name;
+  final String country;
+  final String city;
+  final String area;
+  final int stars;
+
+  /// e.g. "450m from Haram" / "5 min to Blue Mosque".
+  final String distance;
+  final String description;
+  final List<String> facilities;
+  final List<String> roomTypes;
+  final List<String> mealPlans;
+  final String? imageUrl;
+  final List<String> galleryUrls;
+  final String mapUrl;
+
+  /// Economy | Premium | 5-Star | ... (free-form, admin-defined).
+  final String category;
+  final String internalNotes;
+  final bool enabled;
+  final int order;
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'country': country,
+        'city': city,
+        'area': area,
+        'stars': stars,
+        'distance': distance,
+        'description': description,
+        'facilities': facilities,
+        'roomTypes': roomTypes,
+        'mealPlans': mealPlans,
+        'imageUrl': imageUrl,
+        'galleryUrls': galleryUrls,
+        'mapUrl': mapUrl,
+        'category': category,
+        'internalNotes': internalNotes,
+        'enabled': enabled,
+        'order': order,
+      };
+
+  factory HotelProfile.fromMap(String id, Map<String, dynamic> m) =>
+      HotelProfile(
+        id: id,
+        name: m['name'] as String? ?? '',
+        country: m['country'] as String? ?? 'Saudi Arabia',
+        city: m['city'] as String? ?? '',
+        area: m['area'] as String? ?? '',
+        stars: (m['stars'] as num?)?.toInt() ?? 0,
+        distance: m['distance'] as String? ?? '',
+        description: m['description'] as String? ?? '',
+        facilities: [
+          for (final f in (m['facilities'] as List? ?? const [])) '$f'
+        ],
+        roomTypes: [
+          for (final r in (m['roomTypes'] as List? ?? const [])) '$r'
+        ],
+        mealPlans: [
+          for (final p in (m['mealPlans'] as List? ?? const [])) '$p'
+        ],
+        imageUrl: m['imageUrl'] as String?,
+        galleryUrls: [
+          for (final g in (m['galleryUrls'] as List? ?? const [])) '$g'
+        ],
+        mapUrl: m['mapUrl'] as String? ?? '',
+        category: m['category'] as String? ?? '',
+        internalNotes: m['internalNotes'] as String? ?? '',
+        enabled: m['enabled'] as bool? ?? true,
+        order: (m['order'] as num?)?.toInt() ?? 0,
+      );
+}

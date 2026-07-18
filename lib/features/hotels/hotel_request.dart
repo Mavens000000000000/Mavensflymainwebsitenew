@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
@@ -9,6 +10,7 @@ import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
+import '../../core/widgets/smart_image.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
 
@@ -70,7 +72,27 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    hotelPrefill.addListener(_applyPrefill);
+  }
+
+  /// Directory cards push their hotel here; the form adopts it.
+  void _applyPrefill() {
+    final h = hotelPrefill.value;
+    if (h == null || !mounted) return;
+    setState(() {
+      if (_countryCities.containsKey(h.country)) _country = h.country;
+      _city.text = h.city.isEmpty ? _city.text : h.city;
+      _hotel.text = h.name;
+      if (h.stars > 0) _stars = h.stars;
+      _doneNumber = null;
+    });
+  }
+
+  @override
   void dispose() {
+    hotelPrefill.removeListener(_applyPrefill);
     _name.dispose();
     _phone.dispose();
     _hotel.dispose();
@@ -816,6 +838,229 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// Public hotel directory — admin-published hotel profiles with imagery,
+/// stars, facilities and landmarks. "Request Availability" prefills the
+/// request form above, so browsing flows straight into procurement.
+/// ─────────────────────────────────────────────────────────────────────────
+
+/// Prefill channel between directory cards and the request form.
+final ValueNotifier<HotelProfile?> hotelPrefill = ValueNotifier(null);
+
+final hotelProfilesProvider = StreamProvider<List<HotelProfile>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('hotels')
+      .orderBy('order')
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs)
+              if (d.data()['enabled'] != false)
+                HotelProfile.fromMap(d.id, d.data())
+          ]);
+});
+
+class HotelDirectorySection extends ConsumerWidget {
+  const HotelDirectorySection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hotels = ref.watch(hotelProfilesProvider).value ?? const [];
+    if (hotels.isEmpty) return const SizedBox.shrink();
+    return ContentContainer(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(
+            eyebrow: 'Hotel directory',
+            title: 'Hotels Our Travelers Love',
+            subtitle: 'Curated by our hotel desk, updated by our team. '
+                'Pick one and request availability in a tap.',
+          ),
+          const SizedBox(height: AppSpace.xl),
+          LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 1024
+                ? 3
+                : constraints.maxWidth >= 680
+                    ? 2
+                    : 1;
+            final width =
+                ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
+                        columns)
+                    .clamp(0.0, double.infinity);
+            return Wrap(
+              spacing: AppSpace.lg,
+              runSpacing: AppSpace.lg,
+              children: [
+                for (final h in hotels)
+                  SizedBox(
+                      width: width, child: _HotelCard(hotel: h)),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+class _HotelCard extends StatelessWidget {
+  const _HotelCard({required this.hotel});
+  final HotelProfile hotel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.line),
+        boxShadow: AppShadows.rest,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 150,
+            child: Stack(fit: StackFit.expand, children: [
+              if (hotel.imageUrl != null &&
+                  hotel.imageUrl!.isNotEmpty)
+                SmartImage(url: hotel.imageUrl!)
+              else
+                const DecoratedBox(
+                    decoration:
+                        BoxDecoration(gradient: AppColors.inkGradient),
+                    child: Center(
+                        child: Icon(Icons.hotel_outlined,
+                            size: 40, color: AppColors.gold300))),
+              if (hotel.category.isNotEmpty)
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .94),
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(hotel.category.toUpperCase(),
+                        style: AppType.eyebrow(
+                                color: AppColors.ink700)
+                            .copyWith(
+                                fontSize: 8.5, letterSpacing: 1.4)),
+                  ),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpace.md + 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(hotel.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3().copyWith(fontSize: 16)),
+                const SizedBox(height: 3),
+                Row(children: [
+                  for (var i = 0; i < hotel.stars; i++)
+                    const Icon(Icons.star_rounded,
+                        size: 14, color: AppColors.gold500),
+                  if (hotel.stars > 0) const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                        '${hotel.city}'
+                        '${hotel.area.isEmpty ? '' : ' · ${hotel.area}'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall()
+                            .copyWith(fontSize: 12)),
+                  ),
+                ]),
+                if (hotel.distance.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Row(children: [
+                    const Icon(Icons.place_outlined,
+                        size: 13, color: AppColors.gold600),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(hotel.distance,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall(
+                                  color: AppColors.textSecondary)
+                              .copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+                ],
+                if (hotel.facilities.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Wrap(spacing: 5, runSpacing: 5, children: [
+                    for (final f in hotel.facilities.take(4))
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.ink50,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Text(f,
+                            style: AppType.bodySmall(
+                                    color: AppColors.ink700)
+                                .copyWith(fontSize: 10.5)),
+                      ),
+                  ]),
+                ],
+                if (hotel.description.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Text(hotel.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall()
+                          .copyWith(fontSize: 12)),
+                ],
+                const SizedBox(height: AppSpace.sm + 4),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      hotelPrefill.value = hotel;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                              content: Text(
+                                  '${hotel.name} filled into the '
+                                  'request form above — add your '
+                                  'dates and send.')));
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.ink800,
+                      foregroundColor: Colors.white,
+                      padding:
+                          const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    icon: const Icon(Icons.event_available_outlined,
+                        size: 16),
+                    label: const Text('Request Availability',
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
