@@ -9,6 +9,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
+import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
@@ -562,6 +563,46 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                 ),
                 icon: const Icon(Icons.copy, size: 16),
                 label: const Text('Copy Request ID'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => exportPdf(
+                  'Hotel Availability Request $_doneNumber',
+                  const ['Field', 'Detail'],
+                  [
+                    ['Request ID', _doneNumber!],
+                    ['Destination', '${_city.text.trim()}, $_country'],
+                    if (_hotel.text.trim().isNotEmpty)
+                      ['Hotel', _hotel.text.trim()],
+                    [
+                      'Check-in',
+                      DateFormat('d MMM yyyy').format(_checkIn)
+                    ],
+                    [
+                      'Check-out',
+                      DateFormat('d MMM yyyy').format(_checkOut)
+                    ],
+                    ['Rooms', '$_rooms'],
+                    [
+                      'Guests',
+                      '$_adults adults'
+                          '${_children > 0 ? ', $_children children' : ''}'
+                    ],
+                    ['Meal plan', _mealPlan],
+                    ['Name', _name.text.trim()],
+                  ],
+                  note: 'Availability request received — our hotel desk '
+                      'is collecting offers from the partner network. '
+                      'Track with your Request ID at '
+                      'mavensfly.web.app/hotels.',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(color: AppColors.ink200),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 16),
+                ),
+                icon: const Icon(Icons.download_outlined, size: 16),
+                label: const Text('Download Receipt (PDF)'),
               ),
               OutlinedButton.icon(
                 onPressed: () =>

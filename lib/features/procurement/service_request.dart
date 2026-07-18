@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
@@ -461,6 +462,32 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                 ),
                 icon: const Icon(Icons.copy, size: 16),
                 label: const Text('Copy Request ID'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => exportPdf(
+                  '${_isFlight ? 'Fare' : 'Transfer'} Quotation Request '
+                  '$_doneNumber',
+                  const ['Field', 'Detail'],
+                  [
+                    ['Request ID', _doneNumber!],
+                    ['Route', '${_from.text.trim()} → ${_to.text.trim()}'],
+                    ['Date', DateFormat('d MMM yyyy').format(_date)],
+                    ['Travelers', '$_pax'],
+                    [_isFlight ? 'Cabin / fare' : 'Vehicle', _option],
+                    ['Name', _name.text.trim()],
+                  ],
+                  note: 'Quotation request received — our '
+                      '${_isFlight ? 'ticketing' : 'transport'} desk is '
+                      'collecting offers from the partner network.',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.ink800,
+                  side: const BorderSide(color: AppColors.ink200),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 22, vertical: 16),
+                ),
+                icon: const Icon(Icons.download_outlined, size: 16),
+                label: const Text('Download Receipt (PDF)'),
               ),
               OutlinedButton.icon(
                 onPressed: () => setState(() => _doneNumber = null),
