@@ -15,11 +15,9 @@ import '../../core/widgets/animated_counter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
 import '../../core/widgets/gold_button.dart';
-import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/marquee.dart';
 import '../../core/widgets/premium_details.dart';
 import '../../core/widgets/smart_image.dart';
-import '../../core/widgets/package_card.dart' show PriceText;
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
 import '../../data/cms_providers.dart';
@@ -27,7 +25,6 @@ import '../../data/models/cms_models.dart';
 import '../../data/content/content_models.dart';
 import '../../data/content/destinations_data.dart';
 import '../../data/content/info_pages_data.dart';
-import '../../data/content/services_data.dart';
 
 /// Promotions strip — appears only when the admin publishes offers.
 class OffersStrip extends ConsumerWidget {
@@ -394,157 +391,6 @@ class StatsBand extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// "Today's indicative rates" — hotels · flights · visas, three columns of
-/// compact premium rate rows, each deep-linking to its vertical.
-class RatesSection extends ConsumerWidget {
-  const RatesSection({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final lang = ref.watch(langProvider);
-    return ContentContainer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionHeader(
-            eyebrow: L.t(lang, 'home.rates.eyebrow'),
-            title: L.t(lang, 'home.rates.title'),
-            subtitle: L.t(lang, 'home.rates.subtitle'),
-          ),
-          const SizedBox(height: AppSpace.xl),
-          LayoutBuilder(builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 1024 ? 3 : 1;
-            final width =
-                ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                        columns)
-                    .clamp(0.0, double.infinity);
-            return Wrap(
-              spacing: AppSpace.lg,
-              runSpacing: AppSpace.lg,
-              children: [
-                SizedBox(
-                  width: width,
-                  child: _RateColumn(
-                    icon: Icons.hotel_outlined,
-                    title: 'Haram Hotels / night',
-                    target: '/hotels',
-                    rows: [
-                      for (final h in hotelRates.take(4))
-                        (h.name, h.distance, h.perNightPkr),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  width: width,
-                  child: _RateColumn(
-                    icon: Icons.flight_takeoff,
-                    title: 'Return Airfares',
-                    target: '/flights',
-                    rows: [
-                      for (final f in flightRoutes.take(4))
-                        ('${f.from} → ${f.to}', f.airlineHint, f.fromPkr),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  width: width,
-                  child: _RateColumn(
-                    icon: Icons.approval_outlined,
-                    title: 'Visa Services',
-                    target: '/visas',
-                    rows: [
-                      for (final v in visaRates.take(4))
-                        (v.country, '${v.type} · ${v.days}', v.fromPkr),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-class _RateColumn extends StatelessWidget {
-  const _RateColumn(
-      {required this.icon,
-      required this.title,
-      required this.target,
-      required this.rows});
-
-  final IconData icon;
-  final String title;
-  final String target;
-  final List<(String, String, int)> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return HoverLift(
-      goldBorderOnHover: true,
-      onTap: () => context.go(target),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  gradient: AppColors.inkGradient,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Icon(icon, color: AppColors.gold300, size: 20),
-              ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                  child: Text(title,
-                      style: AppType.h3().copyWith(fontSize: 16))),
-              const Icon(Icons.arrow_forward,
-                  size: 16, color: AppColors.gold600),
-            ]),
-            const SizedBox(height: AppSpace.md),
-            for (final (name, detail, price) in rows) ...[
-              const Divider(),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: AppSpace.sm + 2),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.body().copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary)),
-                          Text(detail,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.bodySmall()
-                                  .copyWith(fontSize: 11.5)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    PriceText(amount: price, size: 16),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
