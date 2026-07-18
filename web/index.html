@@ -23,9 +23,8 @@
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <!-- Canonical host (apex is the preferred domain across OG/JSON-LD/sitemap) -->
-  <link rel="canonical" href="https://mavensflytravel.com/">
+  <!-- Per-route <link rel="canonical"> is injected at build time by
+       tool/seo/prerender.mjs, so none is hard-coded here. -->
 
   <!-- Preconnect for Google Fonts used by the app -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -124,6 +123,10 @@
       function hideSplash() {
         var s = document.getElementById('mf-splash');
         if (s) { s.classList.add('mf-hidden'); setTimeout(function(){ s.remove(); }, 600); }
+        // Remove the crawler-only prerendered SEO block (tool/seo/prerender.mjs)
+        // once Flutter paints, so users never see the static fallback beneath the app.
+        var seo = document.getElementById('mf-seo');
+        if (seo) { seo.remove(); }
       }
       // Hide when Flutter has painted its first frame…
       window.addEventListener('flutter-first-frame', hideSplash);

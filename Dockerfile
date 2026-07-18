@@ -41,15 +41,30 @@ COPY . .
 RUN flutter build web --release --no-web-resources-cdn
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Stage 2 — Serve the static bundle with nginx
+# Stage 2 — Prerender crawlable SEO HTML for every marketing route
+# ─────────────────────────────────────────────────────────────────────────────
+# Flutter/CanvasKit renders no crawlable text, so tool/seo/prerender.mjs stamps
+# build/web/<route>/index.html for each of the 71 sitemap routes (unique title,
+# meta description, canonical, JSON-LD, H1 + body) and regenerates sitemap.xml.
+# nginx's `try_files $uri $uri/ /index.html` then serves these per-route files to
+# crawlers while the Flutter app hydrates over them for users. Needs Node.
+FROM node:20-alpine AS seo
+WORKDIR /app
+COPY tool ./tool
+COPY web ./web
+COPY --from=build /app/build/web ./build/web
+RUN node tool/seo/prerender.mjs
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Stage 3 — Serve the static bundle with nginx
 # ─────────────────────────────────────────────────────────────────────────────
 FROM nginx:alpine AS runtime
 
 # SPA-aware server block (overwrites the stock default.conf).
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 
-# Static site produced by stage 1.
-COPY --from=build /app/build/web /usr/share/nginx/html
+# Prerendered static site (Flutter build + per-route SEO HTML from stage 2).
+COPY --from=seo /app/build/web /usr/share/nginx/html
 
 # Coolify's Traefik terminates TLS and reverse-proxies the domain to this port.
 EXPOSE 80
