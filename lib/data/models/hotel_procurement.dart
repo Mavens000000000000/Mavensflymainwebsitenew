@@ -1,0 +1,304 @@
+/// Hotel procurement & vendor management core: customer availability
+/// requests, hotel vendors (each with their own connected Google Sheet),
+/// vendor quotations, and the full request status timeline.
+library;
+
+/// Lifecycle of one hotel request — from inquiry to voucher.
+enum HotelRequestStatus {
+  received('Request Received'),
+  sentToVendors('Sent to Vendors'),
+  waitingVendors('Waiting for Vendor Response'),
+  quotesReceived('Quotations Received'),
+  underReview('Under Review'),
+  hotelSelected('Hotel Selected'),
+  availabilityConfirmed('Availability Confirmed'),
+  awaitingCustomer('Awaiting Customer Confirmation'),
+  paymentPending('Payment Pending'),
+  paymentReceived('Payment Received'),
+  confirmed('Booking Confirmed'),
+  voucherIssued('Voucher Issued'),
+  completed('Completed'),
+  cancelled('Cancelled');
+
+  const HotelRequestStatus(this.label);
+  final String label;
+
+  static HotelRequestStatus byName(String? n) =>
+      HotelRequestStatus.values.firstWhere((s) => s.name == n,
+          orElse: () => HotelRequestStatus.received);
+}
+
+/// One step in a request's status history.
+class StatusEvent {
+  const StatusEvent({required this.status, required this.at, this.note = ''});
+  final String status;
+  final DateTime at;
+  final String note;
+
+  Map<String, dynamic> toMap() => {
+        'status': status,
+        'at': at.toUtc().toIso8601String(),
+        'note': note,
+      };
+
+  factory StatusEvent.fromMap(Map<String, dynamic> m) => StatusEvent(
+        status: m['status'] as String? ?? '',
+        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal() ??
+            DateTime(2000),
+        note: m['note'] as String? ?? '',
+      );
+}
+
+/// A customer hotel availability request.
+class HotelRequest {
+  const HotelRequest({
+    this.id = '',
+    required this.number,
+    required this.customerName,
+    required this.phone,
+    this.email = '',
+    required this.city,
+    this.hotelName = '',
+    required this.checkIn,
+    required this.checkOut,
+    this.rooms = 1,
+    this.adults = 2,
+    this.children = 0,
+    this.stars = 0,
+    this.mealPlan = '',
+    this.maxDistance = '',
+    this.budgetPkr = 0,
+    this.notes = '',
+    this.status = HotelRequestStatus.received,
+    this.timeline = const [],
+    this.selectedQuoteId = '',
+    this.internalNotes = '',
+    this.createdAt,
+  });
+
+  final String id;
+
+  /// Human request number, e.g. HR-260718-4821.
+  final String number;
+  final String customerName;
+  final String phone;
+  final String email;
+  final String city;
+  final String hotelName;
+  final DateTime checkIn;
+  final DateTime checkOut;
+  final int rooms;
+  final int adults;
+  final int children;
+
+  /// 0 = any.
+  final int stars;
+  final String mealPlan;
+  final String maxDistance;
+  final int budgetPkr;
+  final String notes;
+  final HotelRequestStatus status;
+  final List<StatusEvent> timeline;
+  final String selectedQuoteId;
+  final String internalNotes;
+  final DateTime? createdAt;
+
+  int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
+
+  Map<String, dynamic> toMap() => {
+        'number': number,
+        'customerName': customerName,
+        'phone': phone,
+        'email': email,
+        'city': city,
+        'hotelName': hotelName,
+        'checkIn': checkIn.toUtc().toIso8601String(),
+        'checkOut': checkOut.toUtc().toIso8601String(),
+        'rooms': rooms,
+        'adults': adults,
+        'children': children,
+        'stars': stars,
+        'mealPlan': mealPlan,
+        'maxDistance': maxDistance,
+        'budgetPkr': budgetPkr,
+        'notes': notes,
+        'status': status.name,
+        'timeline': [for (final e in timeline) e.toMap()],
+        'selectedQuoteId': selectedQuoteId,
+        'internalNotes': internalNotes,
+        'createdAt': (createdAt ?? DateTime.now()).toUtc().toIso8601String(),
+      };
+
+  factory HotelRequest.fromMap(String id, Map<String, dynamic> m) =>
+      HotelRequest(
+        id: id,
+        number: m['number'] as String? ?? '',
+        customerName: m['customerName'] as String? ?? '',
+        phone: m['phone'] as String? ?? '',
+        email: m['email'] as String? ?? '',
+        city: m['city'] as String? ?? '',
+        hotelName: m['hotelName'] as String? ?? '',
+        checkIn:
+            DateTime.tryParse(m['checkIn'] as String? ?? '')?.toLocal() ??
+                DateTime(2000),
+        checkOut:
+            DateTime.tryParse(m['checkOut'] as String? ?? '')?.toLocal() ??
+                DateTime(2000),
+        rooms: (m['rooms'] as num?)?.toInt() ?? 1,
+        adults: (m['adults'] as num?)?.toInt() ?? 2,
+        children: (m['children'] as num?)?.toInt() ?? 0,
+        stars: (m['stars'] as num?)?.toInt() ?? 0,
+        mealPlan: m['mealPlan'] as String? ?? '',
+        maxDistance: m['maxDistance'] as String? ?? '',
+        budgetPkr: (m['budgetPkr'] as num?)?.toInt() ?? 0,
+        notes: m['notes'] as String? ?? '',
+        status: HotelRequestStatus.byName(m['status'] as String?),
+        timeline: [
+          for (final e in (m['timeline'] as List? ?? const []))
+            StatusEvent.fromMap(Map<String, dynamic>.from(e as Map))
+        ],
+        selectedQuoteId: m['selectedQuoteId'] as String? ?? '',
+        internalNotes: m['internalNotes'] as String? ?? '',
+        createdAt:
+            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+      );
+}
+
+/// A hotel supplier with a dedicated Google Sheet connection.
+class HotelVendor {
+  const HotelVendor({
+    this.id = '',
+    required this.name,
+    this.contact = '',
+    this.phone = '',
+    this.sheetUrl = '',
+    this.sheetId = '',
+    this.gid = '',
+    this.enabled = true,
+    this.quotesCount = 0,
+    this.acceptedCount = 0,
+    this.lastSyncAt,
+    this.lastError = '',
+  });
+
+  final String id;
+  final String name;
+  final String contact;
+  final String phone;
+  final String sheetUrl;
+  final String sheetId;
+  final String gid;
+  final bool enabled;
+
+  /// Lifetime counters powering the reliability score.
+  final int quotesCount;
+  final int acceptedCount;
+  final DateTime? lastSyncAt;
+  final String lastError;
+
+  double get acceptanceRate =>
+      quotesCount == 0 ? 0 : acceptedCount / quotesCount;
+
+  Map<String, dynamic> toMap() => {
+        'name': name,
+        'contact': contact,
+        'phone': phone,
+        'sheetUrl': sheetUrl,
+        'sheetId': sheetId,
+        'gid': gid,
+        'enabled': enabled,
+        'quotesCount': quotesCount,
+        'acceptedCount': acceptedCount,
+        'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
+        'lastError': lastError,
+      };
+
+  factory HotelVendor.fromMap(String id, Map<String, dynamic> m) =>
+      HotelVendor(
+        id: id,
+        name: m['name'] as String? ?? '',
+        contact: m['contact'] as String? ?? '',
+        phone: m['phone'] as String? ?? '',
+        sheetUrl: m['sheetUrl'] as String? ?? '',
+        sheetId: m['sheetId'] as String? ?? '',
+        gid: m['gid'] as String? ?? '',
+        enabled: m['enabled'] as bool? ?? true,
+        quotesCount: (m['quotesCount'] as num?)?.toInt() ?? 0,
+        acceptedCount: (m['acceptedCount'] as num?)?.toInt() ?? 0,
+        lastSyncAt:
+            DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
+        lastError: m['lastError'] as String? ?? '',
+      );
+}
+
+/// One vendor's quotation for one request. Vendors never see each
+/// other's rows — each quote is imported from that vendor's own sheet.
+class VendorQuote {
+  const VendorQuote({
+    this.id = '',
+    required this.requestNumber,
+    required this.vendorId,
+    required this.vendorName,
+    this.available = true,
+    this.rate = 0,
+    this.currency = 'PKR',
+    this.roomType = '',
+    this.mealPlan = '',
+    this.notes = '',
+    this.validity = '',
+    this.status = 'pending', // pending | approved | rejected
+    this.respondedAt,
+    this.syncedAt,
+  });
+
+  final String id;
+  final String requestNumber;
+  final String vendorId;
+  final String vendorName;
+  final bool available;
+  final int rate;
+  final String currency;
+  final String roomType;
+  final String mealPlan;
+  final String notes;
+  final String validity;
+  final String status;
+  final DateTime? respondedAt;
+  final DateTime? syncedAt;
+
+  Map<String, dynamic> toMap() => {
+        'requestNumber': requestNumber,
+        'vendorId': vendorId,
+        'vendorName': vendorName,
+        'available': available,
+        'rate': rate,
+        'currency': currency,
+        'roomType': roomType,
+        'mealPlan': mealPlan,
+        'notes': notes,
+        'validity': validity,
+        'status': status,
+        'respondedAt': respondedAt?.toUtc().toIso8601String(),
+        'syncedAt': (syncedAt ?? DateTime.now()).toUtc().toIso8601String(),
+      };
+
+  factory VendorQuote.fromMap(String id, Map<String, dynamic> m) =>
+      VendorQuote(
+        id: id,
+        requestNumber: m['requestNumber'] as String? ?? '',
+        vendorId: m['vendorId'] as String? ?? '',
+        vendorName: m['vendorName'] as String? ?? '',
+        available: m['available'] as bool? ?? true,
+        rate: (m['rate'] as num?)?.toInt() ?? 0,
+        currency: m['currency'] as String? ?? 'PKR',
+        roomType: m['roomType'] as String? ?? '',
+        mealPlan: m['mealPlan'] as String? ?? '',
+        notes: m['notes'] as String? ?? '',
+        validity: m['validity'] as String? ?? '',
+        status: m['status'] as String? ?? 'pending',
+        respondedAt:
+            DateTime.tryParse(m['respondedAt'] as String? ?? '')?.toLocal(),
+        syncedAt:
+            DateTime.tryParse(m['syncedAt'] as String? ?? '')?.toLocal(),
+      );
+}

@@ -46,6 +46,30 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ── Hotel procurement ────────────────────────────────────────────────
+    // Customers create availability requests; only staff read the full
+    // documents (they carry personal data). Tracking happens through the
+    // status mirror below.
+    match /hotelRequests/{id} {
+      allow create: if true;
+      allow read, update, delete: if isStaff();
+    }
+    // Privacy-safe public mirror keyed by request number: status + offer
+    // fields only, no personal data. Created once with the request
+    // (whitelisted keys only); all later updates come from staff.
+    match /hotelRequestStatus/{number} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(
+          ['status', 'hotel', 'city', 'updatedAt']);
+      allow update, delete: if isStaff();
+    }
+    match /hotelVendors/{id} {
+      allow read, write: if isStaff();
+    }
+    match /hotelQuotes/{id} {
+      allow read, write: if isStaff();
+    }
+
     // ── Integrations & notifications ─────────────────────────────────────
     match /sheetConnections/{id} {
       allow read, write: if isStaff();

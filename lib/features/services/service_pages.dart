@@ -12,6 +12,7 @@ import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
 import '../../data/content/services_data.dart';
 import '../flights/flight_inquiry_section.dart';
+import '../hotels/hotel_request.dart';
 
 /// ── Hotels ───────────────────────────────────────────────────────────────
 class HotelsScreen extends StatelessWidget {
@@ -32,6 +33,11 @@ class HotelsScreen extends StatelessWidget {
               'booked at trade rates, confirmed in writing',
           imageUrl: BrandImages.bannerMosqueDomes,
         ),
+        const SizedBox(height: 48),
+        // Procurement workflow: request → vendor network → best offer.
+        const Reveal(child: HotelRequestSection()),
+        const SizedBox(height: 40),
+        const Reveal(child: HotelRequestTracker()),
         const SizedBox(height: 48),
         ContentContainer(
           child: Column(
