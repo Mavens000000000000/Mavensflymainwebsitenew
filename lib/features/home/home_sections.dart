@@ -576,19 +576,19 @@ class PartnersStrip extends ConsumerWidget {
       child: Column(
         children: [
           Text(L.t(lang, 'home.partners').toUpperCase(),
-              style: AppType.eyebrow(color: AppColors.textTertiary)),
+              style: AppType.eyebrow(color: AppColors.gold600)),
           const SizedBox(height: AppSpace.lg),
-          // Quiet logo cloud: hairline rules above and below, muted
-          // wordmarks that come to full strength on hover. No boxes,
-          // no badges, no movement — the restraint IS the premium.
+          // Framed logo panel: a crisp white card with a firm border so
+          // the partner marks sit on a sharp, deliberate surface instead
+          // of floating on faint hairlines.
           Container(
             padding: const EdgeInsets.symmetric(
-                vertical: AppSpace.lg, horizontal: AppSpace.md),
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: AppColors.line),
-                bottom: BorderSide(color: AppColors.line),
-              ),
+                vertical: AppSpace.lg, horizontal: AppSpace.lg),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: AppColors.ink200, width: 1.2),
+              boxShadow: AppShadows.rest,
             ),
             child: Wrap(
               spacing: AppSpace.xl + 8,
@@ -640,7 +640,9 @@ class _AirlineMarkState extends State<_AirlineMark> {
       cursor: SystemMouseCursors.basic,
       child: AnimatedOpacity(
         duration: AppMotion.fast,
-        opacity: _hovered ? 1 : .62,
+        // Resting marks stay strong (owner: no dim sections) — hover
+        // only adds the final snap to full ink.
+        opacity: _hovered ? 1 : .85,
         child: logo != null
             // Admin-uploaded logo takes precedence…
             ? Image.memory(logo,
@@ -694,6 +696,11 @@ class FaqPreview extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.sm + 4),
               child: Card(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  side: const BorderSide(
+                      color: AppColors.ink200, width: 1.2),
+                ),
                 child: Theme(
                   data: Theme.of(context)
                       .copyWith(dividerColor: Colors.transparent),
@@ -1375,7 +1382,7 @@ class GlobalReachStrip extends ConsumerWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: AppColors.ink200, width: 1.2),
           boxShadow: AppShadows.rest,
         ),
         padding: const EdgeInsets.symmetric(

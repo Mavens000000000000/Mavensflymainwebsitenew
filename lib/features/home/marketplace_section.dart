@@ -286,12 +286,12 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 56),
       decoration: const BoxDecoration(
-        // Solid tinted ground + firmer edges: the band reads as a
-        // deliberate surface, not a washed-out stripe.
-        color: AppColors.ink50,
+        // Saturated blue wash + firm frame lines: the band reads as a
+        // deliberate framed surface, never a washed-out stripe.
+        gradient: AppColors.bandGradient,
         border: Border(
-          top: BorderSide(color: AppColors.ink200),
-          bottom: BorderSide(color: AppColors.ink200),
+          top: BorderSide(color: AppColors.ink300, width: 1.2),
+          bottom: BorderSide(color: AppColors.ink300, width: 1.2),
         ),
       ),
       child: ContentContainer(

@@ -26,25 +26,28 @@ abstract final class AppColors {
   static const ink300 = Color(0xFF6D94BA);
   static const ink200 = Color(0xFFA8BFD8);
   static const ink100 = Color(0xFFD6E1EE);
-  static const ink50 = Color(0xFFEEF3F9);
+  static const ink50 = Color(0xFFE9F0F9);
 
   // Accent scale — ICE BLUE (owner directive 2026-07-07: no yellow/gold
   // fonts; premium white + deep blue + navy). Token names kept as gold*
-  // for compatibility across the codebase.
-  static const gold700 = Color(0xFF00509B);
-  static const gold600 = Color(0xFF0B63AE);
-  static const gold500 = Color(0xFF1E78C8);
-  static const gold400 = Color(0xFF4D9BE0);
-  static const gold300 = Color(0xFF8FC1F0);
-  static const gold200 = Color(0xFFC4DFF8);
+  // for compatibility across the codebase. Third contrast pass (owner:
+  // "sharp colours in dim sections") — the whole scale is saturated so
+  // eyebrows, stars, icons and accents cut instead of whispering.
+  static const gold700 = Color(0xFF0052A6);
+  static const gold600 = Color(0xFF0063BE);
+  static const gold500 = Color(0xFF0E7BDA);
+  static const gold400 = Color(0xFF3D99EC);
+  static const gold300 = Color(0xFF7FBFF6);
+  static const gold200 = Color(0xFFBFDFFA);
   static const gold100 = Color(0xFFE8F2FC);
 
   // Cool light neutrals — matched to mavensflytravel.com's light sections
-  // (#F2F6FC family) for brand continuity.
+  // (#F2F6FC family) for brand continuity. Hairlines and fills carry a
+  // firmer blue so frames read crisp, never washed-out gray.
   static const paper = Color(0xFFF2F6FC); // page background — site-exact
   static const surface = Colors.white; // cards
-  static const mist = Color(0xFFE7EDF6); // subtle fills
-  static const line = Color(0xFFD9E2EE); // hairlines
+  static const mist = Color(0xFFE2EAF6); // subtle fills
+  static const line = Color(0xFFC9D7E9); // hairlines — crisp, visibly blue
   static const lineOnDark = Color(0x2EFFFFFF);
 
   // Text — tuned darker/brighter for stronger contrast. (Second pass,
@@ -52,7 +55,7 @@ abstract final class AppColors {
   // deepened again for crisp readability on every band.)
   static const textPrimary = Color(0xFF102748); // logo navy — exact
   static const textSecondary = Color(0xFF2E425C);
-  static const textTertiary = Color(0xFF54708F);
+  static const textTertiary = Color(0xFF44607F);
   static const textOnDark = Colors.white;
   static const textOnDarkMuted = Color(0xE8FFFFFF);
   static const textOnDarkFaint = Color(0xBFFFFFFF);
@@ -76,6 +79,15 @@ abstract final class AppColors {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [gold400, gold500, ink500],
+  );
+
+  /// Ground for light full-bleed bands — a deliberate, visible cool-blue
+  /// wash (never a faint gray) so alternating sections read as framed,
+  /// saturated surfaces against the white page.
+  static const bandGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFE6EFFA), Color(0xFFD7E5F5)],
   );
 }
 

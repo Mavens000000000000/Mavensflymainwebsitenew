@@ -32,7 +32,16 @@ class SectionHeader extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(width: 28, height: 1.5, color: AppColors.gold500),
+            // Sharp gradient bar (not a faint hairline) — the section's
+            // opening frame, echoed by every band's border treatment.
+            Container(
+              width: 30,
+              height: 3,
+              decoration: BoxDecoration(
+                gradient: AppColors.goldGradient,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             const SizedBox(width: AppSpace.sm),
             Text(
               eyebrow.toUpperCase(),
