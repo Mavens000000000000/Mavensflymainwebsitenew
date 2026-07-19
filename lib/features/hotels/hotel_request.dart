@@ -298,7 +298,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: AppColors.ink200, width: 1.2),
           boxShadow: AppShadows.rest,
         ),
         padding: const EdgeInsets.all(AppSpace.lg + 4),
@@ -499,7 +499,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: AppColors.ink200, width: 1.2),
           boxShadow: AppShadows.rest,
         ),
         padding: const EdgeInsets.all(AppSpace.xl),
@@ -715,7 +715,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: AppColors.ink200, width: 1.2),
           boxShadow: AppShadows.rest,
         ),
         padding: const EdgeInsets.all(AppSpace.lg),
@@ -974,7 +974,7 @@ class _HotelCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: AppColors.ink200, width: 1.2),
         boxShadow: AppShadows.rest,
       ),
       clipBehavior: Clip.antiAlias,

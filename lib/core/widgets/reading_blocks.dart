@@ -31,7 +31,7 @@ class ReadingSection extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: AppColors.ink200, width: 1.2),
           boxShadow: AppShadows.rest,
         ),
         clipBehavior: Clip.antiAlias,
@@ -93,7 +93,7 @@ class HighlightTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: AppColors.ink200, width: 1.2),
         boxShadow: AppShadows.rest,
       ),
       child: Row(

@@ -229,7 +229,7 @@ class _FactRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label.toUpperCase(),
-                  style: AppType.eyebrow(color: AppColors.textTertiary)
+                  style: AppType.eyebrow(color: AppColors.gold600)
                       .copyWith(fontSize: 10, letterSpacing: 1.6)),
               const SizedBox(height: 4),
               Text(value, style: AppType.bodySmall()),

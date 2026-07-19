@@ -820,9 +820,9 @@ class _CounterTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpace.sm + 4),
       decoration: BoxDecoration(
-        color: AppColors.ink50.withValues(alpha: .6),
+        color: AppColors.ink50,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.ink100),
+        border: Border.all(color: AppColors.ink200),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

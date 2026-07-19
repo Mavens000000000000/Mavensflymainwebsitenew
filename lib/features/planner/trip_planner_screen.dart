@@ -218,7 +218,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: AppColors.ink200, width: 1.2),
         boxShadow: AppShadows.rest,
       ),
       padding: const EdgeInsets.all(AppSpace.lg + 4),
@@ -247,7 +247,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           ),
           const SizedBox(height: AppSpace.md),
           Text('STEP ${_step + 1} OF 5',
-              style: AppType.eyebrow(color: AppColors.textTertiary)
+              style: AppType.eyebrow(color: AppColors.gold600)
                   .copyWith(fontSize: 10, letterSpacing: 2)),
           const SizedBox(height: 6),
           Text(_stepTitles[_step],
@@ -590,7 +590,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: AppColors.ink200, width: 1.2),
         boxShadow: AppShadows.rest,
       ),
       padding: const EdgeInsets.all(AppSpace.xl),
