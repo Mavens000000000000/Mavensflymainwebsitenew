@@ -14,12 +14,19 @@ class Reveal extends StatefulWidget {
     required this.child,
     this.delay = Duration.zero,
     this.offset = 28,
+    this.dx = 0,
     this.play = false,
   });
 
   final Widget child;
   final Duration delay;
   final double offset;
+
+  /// Horizontal slide distance — negative slides in from the left,
+  /// positive from the right. Combine with [offset] for diagonals.
+  /// Alternating directions per section gives the page the layered
+  /// entrance choreography of premium consumer apps.
+  final double dx;
   final bool play;
 
   @override
@@ -105,10 +112,11 @@ class _RevealState extends State<Reveal>
         // Fully revealed → return the child directly: no Opacity
         // saveLayer lingers after the entrance finishes.
         if (_curve.value >= 1.0) return child!;
+        final t = 1 - _curve.value;
         return Opacity(
           opacity: _curve.value,
           child: Transform.translate(
-            offset: Offset(0, (1 - _curve.value) * widget.offset),
+            offset: Offset(t * widget.dx, t * widget.offset),
             child: child,
           ),
         );

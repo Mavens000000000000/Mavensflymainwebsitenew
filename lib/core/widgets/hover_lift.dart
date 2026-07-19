@@ -38,7 +38,14 @@ class _HoverLiftState extends State<HoverLift> {
         child: AnimatedContainer(
           duration: AppMotion.base,
           curve: AppMotion.easeOut,
-          transform: Matrix4.translationValues(0, _hovered ? -5 : 0, 0),
+          // iOS-style hover physics: lift + a whisper of scale. The
+          // transform originates at center via the alignment below.
+          transformAlignment: Alignment.center,
+          transform: _hovered
+              ? (Matrix4.identity()
+                ..translateByDouble(0, -5, 0, 1)
+                ..scaleByDouble(1.015, 1.015, 1, 1))
+              : Matrix4.identity(),
           decoration: BoxDecoration(
             borderRadius: radius,
             boxShadow: _hovered ? AppShadows.hover : AppShadows.rest,

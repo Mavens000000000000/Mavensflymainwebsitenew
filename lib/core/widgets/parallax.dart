@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+
+import 'responsive.dart';
+
+/// Scroll parallax for full-bleed section photography: the image drifts
+/// slightly slower than the page, giving the depth of premium consumer
+/// sites. GPU-cheap by design — the child is over-scaled once and only
+/// TRANSLATED per frame (transform-only, no re-rasterizing, honoring
+/// this app's hard rule against filters and repaint-heavy effects).
+/// Disabled on phones, where parallax reads as jitter.
+class Parallax extends StatefulWidget {
+  const Parallax({
+    super.key,
+    required this.child,
+    this.factor = 0.14,
+    this.maxShift = 46,
+  });
+
+  final Widget child;
+
+  /// How much slower the image moves than the page (0–1).
+  final double factor;
+
+  /// Clamp so extreme scroll positions never expose edges.
+  final double maxShift;
+
+  @override
+  State<Parallax> createState() => _ParallaxState();
+}
+
+class _ParallaxState extends State<Parallax> {
+  ScrollPosition? _position;
+  double _shift = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _attach());
+  }
+
+  void _attach() {
+    if (!mounted) return;
+    _position = Scrollable.maybeOf(context)?.position;
+    _position?.addListener(_update);
+    _update();
+  }
+
+  void _update() {
+    if (!mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    if (!(_position?.hasViewportDimension ?? false)) return;
+    final viewport = _position!.viewportDimension;
+    final center = box.localToGlobal(Offset.zero).dy + box.size.height / 2;
+    final shift = ((viewport / 2 - center) * widget.factor)
+        .clamp(-widget.maxShift, widget.maxShift);
+    if ((shift - _shift).abs() > 0.5) setState(() => _shift = shift);
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.isMobile) return widget.child;
+    return ClipRect(
+      child: Transform.translate(
+        offset: Offset(0, _shift),
+        // Over-scale once so the drifting image never shows gaps.
+        child: Transform.scale(
+          scale: 1.16,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}

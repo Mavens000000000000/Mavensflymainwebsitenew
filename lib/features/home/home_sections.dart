@@ -16,6 +16,7 @@ import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/marquee.dart';
+import '../../core/widgets/parallax.dart';
 import '../../core/widgets/premium_details.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../core/widgets/responsive.dart';
@@ -310,7 +311,8 @@ class StatsBand extends StatelessWidget {
       child: Stack(
         children: [
           const Positioned.fill(
-              child: SmartImage(url: BrandImages.bannerSheikhZayed)),
+              child: Parallax(
+                  child: SmartImage(url: BrandImages.bannerSheikhZayed))),
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -421,7 +423,8 @@ class ProcessTimeline extends ConsumerWidget {
       child: Stack(
         children: [
           const Positioned.fill(
-              child: SmartImage(url: BrandImages.bannerWing)),
+              child: Parallax(
+                  child: SmartImage(url: BrandImages.bannerWing))),
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(

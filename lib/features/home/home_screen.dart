@@ -73,39 +73,40 @@ class HomeScreen extends ConsumerWidget {
         ),
         SizedBox(height: gap),
         // Owner-ordered flow: Featured Journeys → MARKETPLACE →
-        // flight ticket interface → the rest.
-        const Reveal(child: MarketplaceSection()),
+        // flight ticket interface → the rest. Sections enter with
+        // alternating slide directions — the layered choreography of
+        // premium consumer apps (transform+opacity only, GPU-cheap).
+        const Reveal(dx: -48, child: MarketplaceSection()),
         SizedBox(height: gap),
         // One flight module: the live search panel (the old inquiry
         // form duplicated it and remains on /flights for deep links).
         const ContentContainer(
-            child: Reveal(child: FlightSearchPanel())),
+            child: Reveal(dx: 48, child: FlightSearchPanel())),
         SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
         const Reveal(child: UmrahCustomizerBand()),
         SizedBox(height: gap),
-        // (Standalone rates band removed — the marketplace's live
-        // listing rails now carry those exact rates, deduplicated.)
-        const Reveal(child: DestinationShowcase()),
+        const Reveal(dx: -48, child: DestinationShowcase()),
         SizedBox(height: gap),
         const Reveal(child: ProcessTimeline()),
         SizedBox(height: gap),
         const _WhyUsBand(),
         SizedBox(height: gap),
-        const Reveal(child: GlobalReachStrip()),
+        const Reveal(dx: 48, child: GlobalReachStrip()),
         SizedBox(height: gap),
         const Reveal(child: PartnersStrip()),
         SizedBox(height: gap),
-        const Reveal(child: _Testimonials()),
+        const Reveal(dx: -48, child: _Testimonials()),
         SizedBox(height: gap),
         const Reveal(child: AppEverywhereBand()),
         SizedBox(height: gap),
-        const Reveal(child: B2bBand()),
+        const Reveal(dx: 48, child: B2bBand()),
         SizedBox(height: gap),
         const Reveal(child: FaqPreview()),
         SizedBox(height: gap),
-        const ContentContainer(child: Reveal(child: _CtaPanel())),
+        const ContentContainer(
+            child: Reveal(offset: 44, child: _CtaPanel())),
         SizedBox(height: gap),
       ],
     );
