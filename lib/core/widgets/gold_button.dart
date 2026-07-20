@@ -23,6 +23,7 @@ class GoldButton extends StatefulWidget {
 
 class _GoldButtonState extends State<GoldButton> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +33,16 @@ class _GoldButtonState extends State<GoldButton> {
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: widget.onPressed,
-        child: Sheen(
+        // Physical push feedback: the button compresses under the
+        // finger/cursor, then springs back on release.
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.965 : 1.0,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOut,
+          child: Sheen(
           child: AnimatedContainer(
           duration: AppMotion.fast,
           curve: AppMotion.easeOut,
@@ -58,6 +68,7 @@ class _GoldButtonState extends State<GoldButton> {
                     color: Colors.white, fontWeight: FontWeight.w700),
               ),
             ],
+          ),
           ),
           ),
         ),

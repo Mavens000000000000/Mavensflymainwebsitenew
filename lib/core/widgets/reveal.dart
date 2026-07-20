@@ -15,12 +15,17 @@ class Reveal extends StatefulWidget {
     this.delay = Duration.zero,
     this.offset = 28,
     this.dx = 0,
+    this.scaleFrom = 1.0,
     this.play = false,
   });
 
   final Widget child;
   final Duration delay;
   final double offset;
+
+  /// Starting scale for a settle-into-place entrance (e.g. 0.96).
+  /// 1.0 disables the scale channel entirely.
+  final double scaleFrom;
 
   /// Horizontal slide distance — negative slides in from the left,
   /// positive from the right. Combine with [offset] for diagonals.
@@ -113,13 +118,17 @@ class _RevealState extends State<Reveal>
         // saveLayer lingers after the entrance finishes.
         if (_curve.value >= 1.0) return child!;
         final t = 1 - _curve.value;
-        return Opacity(
-          opacity: _curve.value,
-          child: Transform.translate(
-            offset: Offset(t * widget.dx, t * widget.offset),
-            child: child,
-          ),
+        Widget inner = Transform.translate(
+          offset: Offset(t * widget.dx, t * widget.offset),
+          child: child,
         );
+        if (widget.scaleFrom < 1.0) {
+          inner = Transform.scale(
+            scale: widget.scaleFrom + (1 - widget.scaleFrom) * _curve.value,
+            child: inner,
+          );
+        }
+        return Opacity(opacity: _curve.value, child: inner);
       },
       child: widget.child,
     );

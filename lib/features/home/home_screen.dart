@@ -11,6 +11,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
 import '../../core/widgets/gold_button.dart';
+import '../../core/widgets/motion_effects.dart';
 import '../../core/widgets/package_card.dart';
 import '../../core/widgets/premium_details.dart';
 import '../../core/widgets/responsive.dart';
@@ -57,14 +58,22 @@ class HomeScreen extends ConsumerWidget {
               const SizedBox(height: AppSpace.xl),
               Reveal(
                 delay: const Duration(milliseconds: 120),
+                scaleFrom: 0.97,
                 child: featured.when(
+                  // The lead package carries the page's single recurring
+                  // spotlight: a slow light-sweep every few seconds.
                   data: (items) => PackageCarousel(children: [
-                    for (final p in items) PackageCard(package: p),
+                    for (final (i, p) in items.indexed)
+                      i == 0
+                          ? AutoSheen(child: PackageCard(package: p))
+                          : PackageCard(package: p),
                   ]),
                   loading: () => const PackageGridSkeleton(),
                   error: (_, _) => PackageCarousel(children: [
-                    for (final p in SampleData.featured)
-                      PackageCard(package: p),
+                    for (final (i, p) in SampleData.featured.indexed)
+                      i == 0
+                          ? AutoSheen(child: PackageCard(package: p))
+                          : PackageCard(package: p),
                   ]),
                 ),
               ),
@@ -85,28 +94,32 @@ class HomeScreen extends ConsumerWidget {
         SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
-        const Reveal(child: UmrahCustomizerBand()),
+        // Entrance choreography varies per block: slides alternate
+        // direction, full-bleed bands settle with a soft scale, the
+        // finale rises further — no two neighbors move the same way.
+        const Reveal(scaleFrom: 0.98, child: UmrahCustomizerBand()),
         SizedBox(height: gap),
         const Reveal(dx: -48, child: DestinationShowcase()),
         SizedBox(height: gap),
-        const Reveal(child: ProcessTimeline()),
+        const Reveal(scaleFrom: 0.98, child: ProcessTimeline()),
         SizedBox(height: gap),
         const _WhyUsBand(),
         SizedBox(height: gap),
         const Reveal(dx: 48, child: GlobalReachStrip()),
         SizedBox(height: gap),
-        const Reveal(child: PartnersStrip()),
+        const Reveal(scaleFrom: 0.97, child: PartnersStrip()),
         SizedBox(height: gap),
         const Reveal(dx: -48, child: _Testimonials()),
         SizedBox(height: gap),
-        const Reveal(child: AppEverywhereBand()),
+        const Reveal(scaleFrom: 0.98, child: AppEverywhereBand()),
         SizedBox(height: gap),
         const Reveal(dx: 48, child: B2bBand()),
         SizedBox(height: gap),
         const Reveal(child: FaqPreview()),
         SizedBox(height: gap),
         const ContentContainer(
-            child: Reveal(offset: 44, child: _CtaPanel())),
+            child: Reveal(
+                offset: 44, scaleFrom: 0.97, child: _CtaPanel())),
         SizedBox(height: gap),
       ],
     );
@@ -181,28 +194,31 @@ class _HeroState extends ConsumerState<_Hero> {
           ],
           if (_on('g'))
             const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
-          // Static ice-blue depth glow behind the headline — premium
-          // dimensionality with zero animation/repaint cost.
-          if (_on('s'))
-            Positioned(
+          // Living light: two ambient glows drifting on slow, offset
+          // loops behind the headline — depth you feel, not motion you
+          // watch. Static on mobile / reduced motion.
+          if (_on('s')) ...[
+            const Positioned(
               left: -140,
               top: -60,
-              child: IgnorePointer(
-                child: Container(
-                  width: 640,
-                  height: 640,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        AppColors.gold400.withValues(alpha: 0.16),
-                        AppColors.gold400.withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                ),
+              child: DriftingGlow(
+                size: 640,
+                color: AppColors.gold400,
+                opacity: 0.16,
               ),
             ),
+            const Positioned(
+              right: -180,
+              bottom: -160,
+              child: DriftingGlow(
+                size: 520,
+                color: AppColors.gold500,
+                opacity: 0.10,
+                period: Duration(seconds: 23),
+                phase: 2.6,
+              ),
+            ),
+          ],
           Padding(
             padding: EdgeInsets.only(
                 top: (mobile ? 72 : 128) + 64,
@@ -211,7 +227,10 @@ class _HeroState extends ConsumerState<_Hero> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Expanded(child: _heroContent(context)),
+                  // Scroll-linked depth: the hero copy lags behind the
+                  // page and fades as you scroll into the content.
+                  Expanded(
+                      child: ScrollDrift(child: _heroContent(context))),
                   if (!mobile &&
                       _on('q') &&
                       MediaQuery.sizeOf(context).width > 1080) ...[
@@ -276,22 +295,26 @@ class _HeroState extends ConsumerState<_Hero> {
                     ),
                   ),
                   SizedBox(height: mobile ? AppSpace.lg : AppSpace.xl),
-                  Reveal(
-                    play: true,
-                    delay: const Duration(milliseconds: 130),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 720),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(titleLines.first, style: titleStyle),
-                          if (titleLines.length > 1)
-                            GradientText(
+                  // Film-title entrance: each headline line rises out
+                  // of its own mask on a stepped delay.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RiseReveal(
+                          delay: const Duration(milliseconds: 140),
+                          child: Text(titleLines.first, style: titleStyle),
+                        ),
+                        if (titleLines.length > 1)
+                          RiseReveal(
+                            delay: const Duration(milliseconds: 280),
+                            child: GradientText(
                               titleLines.sublist(1).join(' '),
                               style: titleStyle,
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: AppSpace.lg),
@@ -668,6 +691,28 @@ class _CtaPanel extends ConsumerWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.all(Radius.circular(AppRadius.xl)),
               child: GeometricPattern(opacity: 0.05, cell: 90),
+            ),
+          ),
+          // Ambient light drifting behind the closing message — the
+          // panel stays alive while the user decides.
+          const Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(AppRadius.xl)),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -130,
+                    top: -150,
+                    child: DriftingGlow(
+                      size: 480,
+                      color: AppColors.gold400,
+                      opacity: 0.13,
+                      period: Duration(seconds: 21),
+                      phase: 1.4,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           Padding(
