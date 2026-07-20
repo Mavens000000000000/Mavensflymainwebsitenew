@@ -18,6 +18,7 @@ import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/marquee.dart';
 import '../../core/widgets/parallax.dart';
 import '../../core/widgets/premium_details.dart';
+import '../../core/widgets/reveal.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
@@ -464,8 +465,13 @@ class ProcessTimeline extends ConsumerWidget {
                       spacing: AppSpace.lg,
                       runSpacing: AppSpace.xl,
                       children: [
+                        // Steps cascade in left-to-right so the journey
+                        // reads in order, like a story being told.
                         for (final (i, step) in _steps.indexed)
-                          SizedBox(
+                          Reveal(
+                            delay: Duration(milliseconds: i * 110),
+                            offset: 22,
+                            child: SizedBox(
                             width: width,
                             child: Column(
                               children: [
@@ -526,6 +532,7 @@ class ProcessTimeline extends ConsumerWidget {
                                             .textOnDarkMuted)),
                               ],
                             ),
+                          ),
                           ),
                       ],
                     );

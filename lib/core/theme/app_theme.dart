@@ -29,6 +29,16 @@ abstract final class AppTheme {
     final base = ThemeData(useMaterial3: true, colorScheme: scheme);
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.paper,
+      // Routes cross-fade with a whisper of lift instead of the default
+      // platform slide — navigation reads as one continuous surface.
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: _FadeRiseTransitions(),
+        TargetPlatform.iOS: _FadeRiseTransitions(),
+        TargetPlatform.macOS: _FadeRiseTransitions(),
+        TargetPlatform.windows: _FadeRiseTransitions(),
+        TargetPlatform.linux: _FadeRiseTransitions(),
+        TargetPlatform.fuchsia: _FadeRiseTransitions(),
+      }),
       textTheme: AppType.textTheme(),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white,
@@ -133,6 +143,33 @@ abstract final class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: const BorderSide(color: AppColors.gold500, width: 1.6),
         ),
+      ),
+    );
+  }
+}
+
+/// Fade-rise route transition: the incoming page fades in while lifting
+/// ~12px — transform+opacity only, honoring the web-perf rules.
+class _FadeRiseTransitions extends PageTransitionsBuilder {
+  const _FadeRiseTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved =
+        CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+                begin: const Offset(0, 0.012), end: Offset.zero)
+            .animate(curved),
+        child: child,
       ),
     );
   }
