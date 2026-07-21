@@ -323,6 +323,31 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
               ),
             ),
             const SizedBox(height: AppSpace.lg + 4),
+            // Filter transition: when the category changes the results
+            // cross-fade and settle (height eases too) instead of
+            // snapping — the filter feels connected to its results.
+            AnimatedSize(
+              duration: AppMotion.slow,
+              curve: AppMotion.easeOut,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: AppMotion.slow,
+                switchInCurve: AppMotion.easeOut,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                            begin: const Offset(0, 0.015),
+                            end: Offset.zero)
+                        .animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: Column(
+                  key: ValueKey(_category),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
             LayoutBuilder(builder: (context, constraints) {
               final columns = constraints.maxWidth >= 1024
                   ? 3
@@ -376,6 +401,10 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
             // Live listings for the active category — the marketplace
             // moment: real options and real rates on the landing page.
             ..._listingsFor(_category),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: AppSpace.lg + 4),
             Center(
               child: OutlinedButton.icon(
