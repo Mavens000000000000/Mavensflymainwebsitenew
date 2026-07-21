@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -100,21 +101,30 @@ Future<List<LiveFare>> fetchLiveFares({
 }) async {
   if (settings.tpToken.isEmpty) return const [];
   try {
-    final uri = Uri.https(
-      'api.travelpayouts.com',
-      '/aviasales/v3/prices_for_dates',
-      {
-        'origin': origin,
-        'destination': destination,
-        'departure_at': departDate,
-        'return_at': ?returnDate,
-        'currency': 'pkr',
-        'sorting': 'price',
-        'limit': '5',
-        'one_way': returnDate == null ? 'true' : 'false',
-        'token': settings.tpToken,
-      },
-    );
+    final params = {
+      'origin': origin,
+      'destination': destination,
+      'departure_at': departDate,
+      'return_at': ?returnDate,
+      'currency': 'pkr',
+      'sorting': 'price',
+      'limit': '5',
+      'one_way': returnDate == null ? 'true' : 'false',
+      'token': settings.tpToken,
+    };
+    // In the browser the API must be reached same-origin: nginx on
+    // mavensflytravel.com proxies /api/tp/ → api.travelpayouts.com
+    // (the API sends no CORS headers, so a direct call is blocked).
+    // Native apps call the API host directly — no CORS there.
+    final uri = kIsWeb
+        ? Uri.parse(
+                '${Uri.base.origin}/api/tp/aviasales/v3/prices_for_dates')
+            .replace(queryParameters: params)
+        : Uri.https(
+            'api.travelpayouts.com',
+            '/aviasales/v3/prices_for_dates',
+            params,
+          );
     final res =
         await http.get(uri).timeout(const Duration(seconds: 8));
     if (res.statusCode != 200) return const [];
