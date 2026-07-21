@@ -93,20 +93,31 @@ const visaCountries = <VisaCountry>[
     stayLength: '30 or 60 days',
     imageUrl: '$_u/photo-1512453979798-5ea266f8880c$_q',
     tiers: [
-      VisaTier(label: '30 days', pricePkr: 32000),
-      VisaTier(label: '60 days', pricePkr: 52000),
+      VisaTier(label: '30 days · single entry (adult)', pricePkr: 27000),
+      VisaTier(label: '60 days · single entry (adult)', pricePkr: 40000),
+      VisaTier(label: '30 days · multiple entry (adult)', pricePkr: 44000),
+      VisaTier(label: '60 days · multiple entry (adult)', pricePkr: 61000),
+      VisaTier(label: '30 days · child', pricePkr: 10000),
+      VisaTier(label: '60 days · child', pricePkr: 15000),
     ],
     overview:
-        'UAE visit visas for Dubai and Abu Dhabi are processed online '
-        'through sponsors. We handle the application end-to-end, including '
-        'Ok-to-Board where airlines require it.',
+        'UAE visit visas via Dubai Immigration with express 24–48h '
+        'processing available — fast, reliable and fully transparent. '
+        'Sharjah Immigration and family/45+ options are also arranged; '
+        'ask our team for the full rate card. We handle the application '
+        'end-to-end, including Ok-to-Board where airlines require it.',
     requirements: [
-      'Passport copy (valid 6+ months)',
-      'Photograph (white background)',
-      'CNIC copy',
-      'Confirmed return ticket (we can arrange)',
+      'Passport copy — first page (valid 6+ months)',
+      'CNIC front & back',
+      'Passport-size photograph (white background)',
+      'Hotel booking & air ticket (we can arrange)',
+      'Bank statement (last 3–6 months)',
     ],
-    notes: 'Visa is charged as per the number of days of your stay.',
+    notes:
+        'Child discount applies only when applying with parents. Visa '
+        'fee is non-refundable in case of rejection, and travelers must '
+        'exit the UAE within visa validity (overstay fines apply). '
+        'Immigration rules may change; processing time is not guaranteed.',
     popular: true,
   ),
   VisaCountry(
@@ -364,6 +375,75 @@ const visaCountries = <VisaCountry>[
       'Flight & hotel bookings',
       'Bank statement',
       'Invitation letter (business route)',
+    ],
+  ),
+  VisaCountry(
+    slug: 'oman',
+    country: 'Oman',
+    visaType: 'Tourist visa',
+    processingTime: '3–7 working days',
+    stayLength: 'Up to 3 months',
+    imageUrl: '$_u/photo-1621680751216-8bda3c1fcb85$_q',
+    overview:
+        'Oman\'s tourist visa opens up Muscat\'s corniche, Nizwa\'s '
+        'forts and wadi adventures — an easy Gulf escape processed '
+        'through our digital visa hub.',
+    requirements: [
+      'Passport scan — 1st & 2nd page (valid 6+ months)',
+      'Passport-size photograph',
+      'CNIC copy',
+    ],
+    notes: 'Visa validity: 3 months from date of issue.',
+  ),
+  VisaCountry(
+    slug: 'vietnam',
+    country: 'Vietnam',
+    visaType: 'e-Visa',
+    processingTime: '5–10 working days',
+    stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1528127269322-539801943592$_q',
+    overview:
+        'Vietnam\'s e-visa covers Hanoi, Ha Long Bay and Ho Chi Minh '
+        'City — fast, transparent and fully digital processing through '
+        'our visa hub.',
+    requirements: [
+      'Passport scan (valid 6+ months) with signature page',
+      'Passport-size photograph',
+      'Company letterhead or bank statement',
+      'Hotel booking & flight ticket',
+    ],
+  ),
+  VisaCountry(
+    slug: 'cambodia',
+    country: 'Cambodia',
+    visaType: 'e-Visa',
+    processingTime: '3–7 working days',
+    stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1552465011-b4e21bf6e79a$_q',
+    overview:
+        'Cambodia\'s e-visa is one of the region\'s simplest — Angkor '
+        'Wat and Phnom Penh with a minimal document set, processed '
+        'fully online.',
+    requirements: [
+      'Passport scan — 1st page (valid 6+ months)',
+      'CNIC — both sides',
+      'Passport-size photograph',
+    ],
+  ),
+  VisaCountry(
+    slug: 'sri-lanka',
+    country: 'Sri Lanka',
+    visaType: 'ETA (electronic travel authorization)',
+    processingTime: '2–5 working days',
+    stayLength: 'Up to 30 days',
+    imageUrl: '$_u/photo-1546708973-b339540b5162$_q',
+    overview:
+        'Sri Lanka\'s ETA is a quick online authorization — Sigiriya, '
+        'Kandy and the Cultural Triangle within days of applying.',
+    requirements: [
+      'Passport (valid 6+ months) with signature page',
+      'Passport-size photograph',
+      'Confirmed return ticket',
     ],
   ),
 ];

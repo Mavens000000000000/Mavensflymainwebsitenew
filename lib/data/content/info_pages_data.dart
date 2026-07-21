@@ -67,15 +67,27 @@ const infoPages = <StaticPage>[
     title: 'Refund & Cancellation Policy',
     tagline: 'Fair, clear and in writing',
     sections: [
-      GuideSection('Cancellation by you',
-          'Refunds depend on what suppliers return to us: airline tickets '
-          'follow the fare\'s rules, hotel refunds follow the property\'s '
-          'policy, and issued visas are non-refundable. Our service '
-          'charges for work already performed are non-refundable.'),
+      GuideSection('Cancellation by you — the 15-day rule',
+          'If a booking is cancelled 15 days or more before departure, a '
+          'partial refund applies after deducting service charges and '
+          'non-refundable costs (visa fees, confirmed hotel and airline '
+          'charges). Cancellations within 15 days of departure are not '
+          'eligible for a refund, and failure to travel without prior '
+          'notice (no-show) results in zero refund.'),
+      GuideSection('Non-refundable services',
+          'Visa processing fees, hotel bookings once confirmed, airline '
+          'tickets (as per the airline\'s own policy) and any third-party '
+          'services are non-refundable. Our service charges for work '
+          'already performed are also non-refundable.'),
       GuideSection('Cancellation by us',
           'In the rare case we must cancel a confirmed departure, you '
           'choose between a full refund of amounts paid to us or a '
           'transfer to an alternative date/package.'),
+      GuideSection('Changes to a confirmed booking',
+          'Change requests after confirmation may carry additional '
+          'charges depending on availability and supplier policies. In '
+          'genuine emergencies, we review the case for possible '
+          'adjustment at the company\'s discretion.'),
       GuideSection('How refunds are paid',
           'Approved refunds are returned through the original payment '
           'channel within 7–14 working days of supplier settlement, with '
@@ -105,6 +117,14 @@ const infoPages = <StaticPage>[
       GuideSection('JazzCash & EasyPaisa (coming soon)',
           'Mobile wallet payments are on the roadmap for smaller amounts '
           'like visa fees and deposits.'),
+      GuideSection('Corporate accounts — advance or credit',
+          'Businesses choose between two models. Cash base / advance: '
+          'payment before booking confirmation — best for one-time '
+          'bookings and urgent travel. Credit base: approved corporate '
+          'clients can avail an approximate PKR 2,000,000 credit limit '
+          'with payment due 15 days from invoice, plus dedicated '
+          'invoicing and account management for teams that travel '
+          'frequently.'),
       GuideSection('Payment safety',
           'Only pay to accounts communicated through our official '
           'channels. Always insist on a written confirmation for any '
@@ -142,6 +162,29 @@ const faqs = <FaqItem>[
       'Every package lists its inclusions — typically Umrah visa, return '
       'airfare, hotels in Makkah and Madinah, airport transfers, and '
       'guided Ziyarat. Anything not listed is excluded.',
+      category: 'Umrah'),
+  FaqItem('What does an Umrah package from Pakistan cost?',
+      'It depends on duration, hotel category (3/4/5-star), airline and '
+      'season. Typical range: PKR 230,000 – 400,000+ per person. Use the '
+      'package customizer for a quote matched to your budget.',
+      category: 'Umrah'),
+  FaqItem('Which documents are required for an Umrah visa?',
+      'A passport valid for at least 6 months, CNIC number, a '
+      'passport-size photo, and your bank payment receipt. Where KSA '
+      'rules require it, a confirmed hotel voucher and flight receipt '
+      'are added — we prepare the full file for you.',
+      category: 'Umrah'),
+  FaqItem('How do I check my Umrah visa status?',
+      'You can check it yourself on the official Saudi visa website by '
+      'entering your passport number and first name exactly as printed '
+      'in your passport — or message us on WhatsApp and we\'ll confirm '
+      'it for you. "No record found" means it is still under process.',
+      category: 'Umrah'),
+  FaqItem('What do Sharing, Quad, Triple and Double rooms mean?',
+      'Sharing places solo travelers in a clean multi-guest room (most '
+      'affordable). Quad is a private room for 4, Triple for 3 — ideal '
+      'for families — and Double is a private room for two, our '
+      'best-seller for couples and companions.',
       category: 'Umrah'),
   FaqItem('How long does an Umrah visa take?',
       'Typically 3–7 working days once documents are complete. Ramadan '

@@ -44,6 +44,9 @@ class HotelsScreen extends StatelessWidget {
         // hotels in the Procurement Desk).
         const Reveal(child: HotelDirectorySection()),
         const SizedBox(height: 48),
+        // Comfort levels + room types explainer (owner site content).
+        const Reveal(child: _ComfortAndRooms()),
+        const SizedBox(height: 48),
         ContentContainer(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -524,6 +527,219 @@ class _RateDisclaimer extends StatelessWidget {
                     'Assalam o Alaikum! Please share today\'s $service '
                     'rates.'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Comfort levels and room-type explainer — ported from the owner's
+/// original site so guests understand exactly what they're choosing
+/// before they request availability.
+class _ComfortAndRooms extends StatelessWidget {
+  const _ComfortAndRooms();
+
+  static const _tiers = [
+    (
+      'Economy',
+      '3-Star · Smart Choice',
+      [
+        'Most affordable pricing',
+        '500m–1200m from Haram',
+        'Free shuttle service',
+        'High-speed WiFi included',
+      ],
+      false,
+    ),
+    (
+      'Standard',
+      '4-Star · Best Value',
+      [
+        'Superior comfort & design',
+        '300m–700m walking distance',
+        'Family-friendly suites',
+        'On-site dining & lounge',
+      ],
+      true,
+    ),
+    (
+      'VIP Luxury',
+      '5-Star · Elite Experience',
+      [
+        'Haram-view access, steps away',
+        'Priority for elderly & families',
+        '24/7 VIP concierge',
+        'Luxury shuttle & housekeeping',
+      ],
+      false,
+    ),
+  ];
+
+  static const _rooms = [
+    ('Sharing', 'Multi-guest · Solo',
+        'A clean, thoughtfully shared space for solo travelers — the '
+            'most affordable way to stay near the Haram.'),
+    ('Quad', '4 Persons · Private',
+        'Spacious private room for four. Ideal for groups seeking both '
+            'value and comfort.'),
+    ('Triple', '3 Persons · Private',
+        'Perfect for small families or close friends — extra space and '
+            'premium bedding.'),
+    ('Double', '2 Persons · Private',
+        'Our best-seller: elegant privacy for couples or companions.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return ContentContainer(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('CHOOSE YOUR COMFORT LEVEL',
+              style: AppType.eyebrow(color: AppColors.gold600)),
+          const SizedBox(height: AppSpace.sm),
+          Text('From Budget-Smart to Haram View',
+              style: AppType.h2()),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+              'From budget-friendly hotels to premium luxury — select '
+              'the perfect stay for your spiritual journey in Makkah '
+              'and Madinah.',
+              style: AppType.body(color: AppColors.textSecondary)),
+          const SizedBox(height: AppSpace.lg),
+          LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 900
+                ? 3
+                : constraints.maxWidth >= 620
+                    ? 2
+                    : 1;
+            final width = ((constraints.maxWidth -
+                        (columns - 1) * AppSpace.lg) /
+                    columns)
+                .clamp(0.0, double.infinity);
+            return Wrap(
+              spacing: AppSpace.lg,
+              runSpacing: AppSpace.lg,
+              children: [
+                for (final (name, tag, points, popular) in _tiers)
+                  SizedBox(
+                    width: width,
+                    child: HoverLift(
+                      goldBorderOnHover: true,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                    child:
+                                        Text(name, style: AppType.h3())),
+                                if (popular)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      gradient: AppColors.goldGradient,
+                                      borderRadius: BorderRadius.circular(
+                                          AppRadius.pill),
+                                    ),
+                                    child: Text('MOST REQUESTED',
+                                        style: AppType.eyebrow(
+                                                color: Colors.white)
+                                            .copyWith(
+                                                fontSize: 9,
+                                                letterSpacing: 1.4)),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(tag,
+                                style: AppType.bodySmall(
+                                    color: AppColors.gold600)),
+                            const SizedBox(height: AppSpace.md),
+                            for (final p in points)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(bottom: 7),
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(Icons.check_circle,
+                                        size: 15,
+                                        color: AppColors.success),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                        child: Text(p,
+                                            style: AppType.bodySmall(
+                                                color: AppColors
+                                                    .textSecondary))),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          }),
+          const SizedBox(height: AppSpace.xl + 8),
+          Text('ROOM TYPES EXPLAINED',
+              style: AppType.eyebrow(color: AppColors.gold600)),
+          const SizedBox(height: AppSpace.sm),
+          Text('Sharing, Quad, Triple & Double', style: AppType.h2()),
+          const SizedBox(height: AppSpace.lg),
+          LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 900
+                ? 4
+                : constraints.maxWidth >= 620
+                    ? 2
+                    : 1;
+            final width = ((constraints.maxWidth -
+                        (columns - 1) * AppSpace.md) /
+                    columns)
+                .clamp(0.0, double.infinity);
+            return Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.md,
+              children: [
+                for (final (name, tag, body) in _rooms)
+                  SizedBox(
+                    width: width,
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpace.md + 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.ink50,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: AppColors.ink200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name,
+                              style:
+                                  AppType.h3().copyWith(fontSize: 16)),
+                          const SizedBox(height: 2),
+                          Text(tag,
+                              style: AppType.bodySmall(
+                                      color: AppColors.gold600)
+                                  .copyWith(fontSize: 12)),
+                          const SizedBox(height: AppSpace.sm),
+                          Text(body,
+                              style: AppType.bodySmall(
+                                  color: AppColors.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          }),
         ],
       ),
     );

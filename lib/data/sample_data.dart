@@ -173,31 +173,45 @@ abstract final class SampleData {
     TravelPackage(
       id: 'baku-tour',
       category: PackageCategory.tour,
-      title: 'Baku Azerbaijan Tour',
-      subtitle: 'The Land of Fire — city lights, old town & Caspian shores',
-      pricePkr: 185000,
-      nights: 5,
+      type: 'Signature Group Tour 2026',
+      title: 'Azerbaijan Tour Package',
+      subtitle:
+          '4 Nights / 5 Days · Group departure 6th May 2026 · '
+          'per person, twin sharing',
+      description:
+          'Step into the magical world of Azerbaijan — where ancient '
+          'history meets modern architecture. From the charming streets '
+          'of Baku to the scenic beauty of Gabala, this curated '
+          'experience delivers culture, adventure and relaxation in one '
+          'seamless journey.',
+      pricePkr: 240000,
+      nights: 4,
       destination: 'Baku, Azerbaijan',
       inclusions: [
-        'Azerbaijan e-visa',
-        'Return airfare',
-        '4-star hotel with breakfast',
-        'Guided city tour: Old City, Flame Towers, Boulevard',
-        'Gobustan & Absheron day trip',
-        'Airport transfers',
+        'Return air tickets',
+        'Visa processing assistance',
+        '4 nights stay at Maris Hotel Baku',
+        'Airport transfers (arrival & departure)',
+        'Full-day Baku city tour',
+        'Ateshgah Fire Temple excursion',
+        'Yanar Dag (Burning Mountain) visit',
+        'Comfortable transport & guided tours',
       ],
       exclusions: [
-        'Lunch and dinner',
-        'Entry tickets not listed in the itinerary',
-        'Personal shopping and expenses',
-        'Travel insurance (available on request)',
+        'Breakfast and other meals (lunch & dinner)',
+        'Personal expenses',
+        'Tips & gratuities',
+        'Optional tours / activities',
       ],
       itinerary: [
-        'Day 1 — Arrival in Baku, check-in and Boulevard evening walk',
-        'Day 2 — Old City (Icherisheher), Maiden Tower & Flame Towers',
-        'Day 3 — Gobustan rock art, mud volcanoes & Fire Temple',
-        'Day 4 — Shopping at Nizami Street, Heydar Aliyev Center',
-        'Day 5 — Free morning, departure',
+        'Day 1 — Arrival in Baku, check-in at Maris Hotel, Boulevard walk',
+        'Day 2 — Full-day city tour: walled Icherisheher old city, Maiden '
+            'Tower & the futuristic Flame Towers',
+        'Day 3 — Ateshgah Fire Temple — the legendary temple of eternal '
+            'flames, symbol of Azerbaijan\'s fire heritage',
+        'Day 4 — Yanar Dag, the naturally burning mountain of the '
+            'Absheron Peninsula, plus Nizami Street shopping',
+        'Day 5 — Free morning, airport transfer and departure',
       ],
       faqs: [
         PackageFaq(
@@ -231,44 +245,66 @@ abstract final class SampleData {
     TravelPackage(
       id: '4-countries-tour',
       category: PackageCategory.tour,
-      title: '4 Countries Europe Tour',
-      subtitle: 'One journey, four unforgettable destinations',
-      pricePkr: 565000,
-      nights: 11,
-      destination: 'Multi-country',
+      type: 'Signature Group Tour 2026',
+      title: '4 Countries Tour',
+      subtitle:
+          'Sri Lanka · Thailand · Indonesia · Malaysia — group '
+          'departure 15th May 2026 · per person, twin sharing',
+      description:
+          'Explore four stunning countries in one luxury journey. '
+          'Beachfront Pattaya, Bangkok\'s temples and river, Kuala '
+          'Lumpur\'s skyline, Jakarta\'s energy and a coastal Sri Lankan '
+          'welcome — premium hotels, daily breakfast and guided tours '
+          'throughout, in one signature group departure.',
+      pricePkr: 475000,
+      nights: 9,
+      destination: 'Sri Lanka · Thailand · Indonesia · Malaysia',
       inclusions: [
-        'Visa assistance for all four countries',
-        'Return airfare',
-        '3–4 star hotels with breakfast',
-        'Inter-city transport',
-        'Guided tours in every city',
-        'Travel insurance',
+        'Complete visa assistance (all 4 countries)',
+        'International return airfare & all inter-country flights',
+        'Premium hotels with daily breakfast',
+        'Coral Island trip + Alcazar Show (Pattaya)',
+        'Chao Phraya dinner cruise (Bangkok)',
+        'Bangkok city tour',
+        'Genting Highlands excursion & KL shopping tour',
+        'Jakarta city tour',
+        'All airport transfers',
       ],
       exclusions: [
-        'Schengen visa fee (paid to embassy)',
         'Lunch and dinner',
-        'Optional excursions and shows',
-        'Personal shopping and expenses',
+        'Personal expenses',
+        'Tips & gratuities',
+        'Optional tours / activities',
       ],
       itinerary: [
-        'Days 1–3 — Country one: arrival, city tour, local experiences',
-        'Days 4–6 — Country two: historic old town & museums',
-        'Days 7–9 — Country three: scenic countryside excursion',
-        'Days 10–12 — Country four: shopping, farewell dinner, departure',
+        'Negombo, Sri Lanka (1 night) — coastal stay near Colombo, '
+            'beachside seafood and warm Sri Lankan hospitality',
+        'Pattaya, Thailand (2 nights) — beachfront relaxation, Coral '
+            'Island trip and the famous Alcazar Show',
+        'Bangkok, Thailand (2 nights) — city temples, markets and a '
+            'Chao Phraya river dinner cruise',
+        'Kuala Lumpur, Malaysia (3 nights) — Petronas Towers, Batu '
+            'Caves, Genting Highlands and shopping districts',
+        'Jakarta, Indonesia (1 night) — capital-city culture, iconic '
+            'landmarks and vibrant local life',
       ],
       faqs: [
         PackageFaq(
             question: 'Which countries are covered?',
             answer:
-                'The classic routing covers four Schengen countries — '
-                'the exact list is confirmed in your written quote based '
-                'on season and visa appointments.'),
+                'Sri Lanka, Thailand, Indonesia and Malaysia — one '
+                'signature routing with every visa, flight and hotel '
+                'arranged by our team.'),
         PackageFaq(
-            question: 'How strong does my travel history need to be?',
+            question: 'Are visas included?',
             answer:
-                'Schengen approval is easier with previous international '
-                'travel, but our visa team assesses every profile '
-                'individually and prepares the strongest possible file.'),
+                'Complete visa assistance for all four countries is '
+                'included; our team prepares and lodges every file.'),
+        PackageFaq(
+            question: 'Is breakfast included?',
+            answer:
+                'Yes — daily breakfast is included at every hotel on '
+                'this tour. Lunch and dinner are on your own.'),
       ],
       terms: _tourTerms,
       imageUrl: BrandImages.parisDusk,
