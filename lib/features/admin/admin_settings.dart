@@ -11,6 +11,8 @@ import '../../core/widgets/brand_logo.dart';
 import '../../data/notifications.dart'
     show notificationSettingsProvider;
 import '../../data/repositories.dart' show paymentSettingsProvider;
+import '../../data/ticketing_providers.dart'
+    show ticketingSettingsRawProvider;
 import 'admin_providers.dart';
 
 /// Currency conversion rates (PKR per 1 unit) used for indicative display
@@ -379,6 +381,8 @@ class _AdminSettingsSectionState
           const SizedBox(height: AppSpace.lg),
           const _NotificationsCard(),
           const SizedBox(height: AppSpace.lg),
+          const _TicketingCard(),
+          const SizedBox(height: AppSpace.lg),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpace.lg),
@@ -504,6 +508,163 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
               icon: const Icon(Icons.save_outlined, size: 16),
               label: Text(
                   _saving ? 'Saving…' : 'Save notification settings'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Live Ticketing controls (settings/ticketing): partner connector
+/// toggles, affiliate/referral IDs, and the Travelpayouts credentials
+/// that switch on the LIVE price feed in the flight search panel.
+class _TicketingCard extends ConsumerStatefulWidget {
+  const _TicketingCard();
+
+  @override
+  ConsumerState<_TicketingCard> createState() => _TicketingCardState();
+}
+
+class _TicketingCardState extends ConsumerState<_TicketingCard> {
+  final _wegoRef = TextEditingController();
+  final _sastaRef = TextEditingController();
+  final _tpToken = TextEditingController();
+  final _tpMarker = TextEditingController();
+  bool _wego = true;
+  bool _sasta = true;
+  bool _meta = true;
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _wegoRef.dispose();
+    _sastaRef.dispose();
+    _tpToken.dispose();
+    _tpMarker.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(adminRepoProvider).saveSettings('ticketing', {
+        'wegoEnabled': _wego,
+        'sastaticketEnabled': _sasta,
+        'metaEnabled': _meta,
+        'wegoRef': _wegoRef.text.trim(),
+        'sastaticketRef': _sastaRef.text.trim(),
+        'tpToken': _tpToken.text.trim(),
+        'tpMarker': _tpMarker.text.trim(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Live ticketing settings saved — live on the site.')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = ref.watch(ticketingSettingsRawProvider).value;
+    if (!_loaded && raw != null) {
+      _wego = raw['wegoEnabled'] as bool? ?? true;
+      _sasta = raw['sastaticketEnabled'] as bool? ?? true;
+      _meta = raw['metaEnabled'] as bool? ?? true;
+      _wegoRef.text = raw['wegoRef'] as String? ?? '';
+      _sastaRef.text = raw['sastaticketRef'] as String? ?? '';
+      _tpToken.text = raw['tpToken'] as String? ?? '';
+      _tpMarker.text = raw['tpMarker'] as String? ?? '';
+      _loaded = true;
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Live Ticketing',
+                style: AppType.h3().copyWith(fontSize: 18)),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'Controls the flight search panel: which partner '
+                'connectors appear (Wego, Sastaticket, metasearch) and '
+                'the affiliate IDs appended to every handoff. Adding '
+                'your Travelpayouts token switches on the LIVE price '
+                'feed with bookable fares inside the panel.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.md),
+            SwitchListTile(
+              value: _wego,
+              onChanged: (v) => setState(() => _wego = v),
+              title: const Text('Wego connector'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+            SwitchListTile(
+              value: _sasta,
+              onChanged: (v) => setState(() => _sasta = v),
+              title: const Text('Sastaticket connector'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+            SwitchListTile(
+              value: _meta,
+              onChanged: (v) => setState(() => _meta = v),
+              title: const Text(
+                  'Metasearch rail (Google Flights, Skyscanner, Kayak, '
+                  'Momondo)'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _wegoRef,
+                  decoration: const InputDecoration(
+                      labelText: 'Wego affiliate ref (optional)'),
+                ),
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: TextField(
+                  controller: _sastaRef,
+                  decoration: const InputDecoration(
+                      labelText: 'Sastaticket ref (optional)'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: AppSpace.md),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _tpToken,
+                  decoration: const InputDecoration(
+                      labelText: 'Travelpayouts API token',
+                      helperText:
+                          'From travelpayouts.com — enables LIVE fares'),
+                ),
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: TextField(
+                  controller: _tpMarker,
+                  decoration: const InputDecoration(
+                      labelText: 'Travelpayouts marker',
+                      helperText: 'Your partner ID for commissions'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: AppSpace.lg),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: const Icon(Icons.flight_takeoff),
+              label: Text(_saving ? 'Saving…' : 'Save ticketing settings'),
             ),
           ],
         ),

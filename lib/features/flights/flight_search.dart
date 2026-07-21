@@ -8,6 +8,7 @@ import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart' show PriceText;
 import '../../data/content/services_data.dart';
+import '../../data/ticketing_providers.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Live ticketing infrastructure, v1.
@@ -45,14 +46,28 @@ const airports = <Airport>[
 ];
 
 class FlightQuery {
-  const FlightQuery(this.from, this.to, this.date, this.travelers);
+  const FlightQuery(
+    this.from,
+    this.to,
+    this.date,
+    this.travelers, {
+    this.returnDate,
+    this.cabin = 'economy',
+  });
   final Airport from;
   final Airport to;
   final DateTime date;
   final int travelers;
+
+  /// Round trip when set; one-way otherwise.
+  final DateTime? returnDate;
+
+  /// 'economy' | 'business' | 'first'
+  final String cabin;
 }
 
-/// One result row: either an in-house fare or a partner handoff.
+/// One result row: an in-house fare, a LIVE API fare, or a partner
+/// handoff.
 class FareResult {
   const FareResult({
     required this.source,
@@ -61,6 +76,7 @@ class FareResult {
     this.fromPkr,
     this.onOpen,
     this.inHouse = false,
+    this.live = false,
   });
   final String source;
   final String title;
@@ -68,12 +84,15 @@ class FareResult {
   final int? fromPkr;
   final VoidCallback? onOpen;
   final bool inHouse;
+
+  /// True when the price came from a live partner API feed.
+  final bool live;
 }
 
 String _d(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
 String _dShort(DateTime d) => DateFormat('yyMMdd').format(d);
 
-List<FareResult> searchFares(FlightQuery q) {
+List<FareResult> searchFares(FlightQuery q, TicketingSettings s) {
   final results = <FareResult>[];
   // 1) MavensFly inventory: indicative route fares maintained in-house.
   for (final r in flightRoutes) {
@@ -106,62 +125,88 @@ List<FareResult> searchFares(FlightQuery q) {
               '${q.travelers} traveler${q.travelers == 1 ? '' : 's'}.'),
     ));
   }
-  // 2) Partner metasearch connectors: live prices on the partner site
-  // for this exact route and date. Ordered by MavensFly Smart Rank —
-  // negotiated in-house fares first, then the strongest metasearch
-  // coverage for this market. When affiliate APIs (Wego partners /
-  // Travelpayouts) are connected, their live prices rank in-line here.
-  final route = '${q.from.code} → ${q.to.code}, ${_d(q.date)}';
-  results.addAll([
-    FareResult(
+  // 2) Partner connectors: the exact route, dates, travelers and cabin
+  // pre-filled on the partner's live search. Toggles + affiliate IDs
+  // are admin-controlled (Settings → Live Ticketing) so every handoff
+  // is monetized the moment partner accounts are approved.
+  final ret = q.returnDate;
+  final route = '${q.from.code} → ${q.to.code}, ${_d(q.date)}'
+      '${ret == null ? '' : ' – ${_d(ret)}'}';
+  if (s.wegoEnabled) {
+    final wegoUrl = 'https://www.wego.com/flights/searches/'
+        '${q.from.code}-${q.to.code}/${_d(q.date)}'
+        '${ret == null ? '' : '/${_d(ret)}'}'
+        '?adults=${q.travelers}&cabin=${q.cabin}'
+        '${s.wegoRef.isEmpty ? '' : '&ref=${Uri.encodeComponent(s.wegoRef)}'}';
+    results.add(FareResult(
       source: 'Wego',
       title: 'Compare live prices on Wego',
-      subtitle: 'Opens $route',
-      onOpen: () => openExternal(
-          'https://www.wego.com/flights/searches/'
-          '${q.from.code}-${q.to.code}/${_d(q.date)}'),
-    ),
-    FareResult(
+      subtitle: 'Opens $route · ${q.travelers} pax, ${q.cabin}',
+      live: true,
+      onOpen: () => openExternal(wegoUrl),
+    ));
+  }
+  if (s.sastaticketEnabled) {
+    final sastaUrl = 'https://www.sastaticket.pk/air/search'
+        '?origin=${q.from.code}&destination=${q.to.code}'
+        '&departure=${_d(q.date)}'
+        '${ret == null ? '&trip_type=one_way' : '&arrival=${_d(ret)}&trip_type=round_trip'}'
+        '&adult=${q.travelers}&cabin=${q.cabin}'
+        '&utm_source=mavensfly'
+        '${s.sastaticketRef.isEmpty ? '' : '&ref=${Uri.encodeComponent(s.sastaticketRef)}'}';
+    results.add(FareResult(
       source: 'Sastaticket',
       title: 'Compare live prices on Sastaticket',
-      subtitle: 'Pakistan\'s OTA · opens flight search',
-      onOpen: () => openExternal('https://www.sastaticket.pk/'),
-    ),
-    FareResult(
-      source: 'Google Flights',
-      title: 'Compare live prices on Google Flights',
-      subtitle: 'Opens $route',
-      onOpen: () => openExternal(
-          'https://www.google.com/travel/flights?q='
-          '${Uri.encodeComponent('Flights from ${q.from.code} to '
-              '${q.to.code} on ${_d(q.date)}')}'),
-    ),
-    FareResult(
-      source: 'Skyscanner',
-      title: 'Compare live prices on Skyscanner',
-      subtitle: 'Opens $route',
-      onOpen: () => openExternal(
-          'https://www.skyscanner.net/transport/flights/'
-          '${q.from.code.toLowerCase()}/${q.to.code.toLowerCase()}/'
-          '${_dShort(q.date)}/'),
-    ),
-    FareResult(
-      source: 'Kayak',
-      title: 'Compare live prices on Kayak',
-      subtitle: 'Opens $route',
-      onOpen: () => openExternal(
-          'https://www.kayak.com/flights/'
-          '${q.from.code}-${q.to.code}/${_d(q.date)}'),
-    ),
-    FareResult(
-      source: 'Momondo',
-      title: 'Compare live prices on Momondo',
-      subtitle: 'Opens $route',
-      onOpen: () => openExternal(
-          'https://www.momondo.com/flight-search/'
-          '${q.from.code}-${q.to.code}/${_d(q.date)}'),
-    ),
-  ]);
+      subtitle: 'Pakistan\'s OTA · opens $route',
+      live: true,
+      onOpen: () => openExternal(sastaUrl),
+    ));
+  }
+  if (s.metaEnabled) {
+    results.addAll([
+      FareResult(
+        source: 'Google Flights',
+        title: 'Compare live prices on Google Flights',
+        subtitle: 'Opens $route',
+        onOpen: () => openExternal(
+            'https://www.google.com/travel/flights?q='
+            '${Uri.encodeComponent('Flights from ${q.from.code} to '
+                '${q.to.code} on ${_d(q.date)}'
+                '${ret == null ? '' : ' returning ${_d(ret)}'}')}'),
+      ),
+      FareResult(
+        source: 'Skyscanner',
+        title: 'Compare live prices on Skyscanner',
+        subtitle: 'Opens $route',
+        onOpen: () => openExternal(
+            'https://www.skyscanner.net/transport/flights/'
+            '${q.from.code.toLowerCase()}/${q.to.code.toLowerCase()}/'
+            '${_dShort(q.date)}/'
+            '${ret == null ? '' : '${_dShort(ret)}/'}'
+            '?adultsv2=${q.travelers}&cabinclass=${q.cabin}'),
+      ),
+      FareResult(
+        source: 'Kayak',
+        title: 'Compare live prices on Kayak',
+        subtitle: 'Opens $route',
+        onOpen: () => openExternal(
+            'https://www.kayak.com/flights/'
+            '${q.from.code}-${q.to.code}/${_d(q.date)}'
+            '${ret == null ? '' : '/${_d(ret)}'}'
+            '/${q.travelers}adults'
+            '${q.cabin == 'economy' ? '' : '/${q.cabin}'}'),
+      ),
+      FareResult(
+        source: 'Momondo',
+        title: 'Compare live prices on Momondo',
+        subtitle: 'Opens $route',
+        onOpen: () => openExternal(
+            'https://www.momondo.com/flight-search/'
+            '${q.from.code}-${q.to.code}/${_d(q.date)}'
+            '${ret == null ? '' : '/${_d(ret)}'}'),
+      ),
+    ]);
+  }
   return results;
 }
 
@@ -179,8 +224,13 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
   Airport _from = airports[0];
   Airport _to = airports[3];
   DateTime _date = DateTime.now().add(const Duration(days: 14));
+  DateTime _returnDate = DateTime.now().add(const Duration(days: 21));
+  bool _roundTrip = false;
+  String _cabin = 'economy';
   int _travelers = 2;
   List<FareResult>? _results;
+  bool _loadingLive = false;
+  int _searchSeq = 0;
 
   void _swap() => setState(() {
         final t = _from;
@@ -196,7 +246,67 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked != null) {
+      setState(() {
+        _date = picked;
+        if (_returnDate.isBefore(_date)) {
+          _returnDate = _date.add(const Duration(days: 7));
+        }
+      });
+    }
+  }
+
+  Future<void> _pickReturnDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _returnDate.isBefore(_date)
+          ? _date.add(const Duration(days: 7))
+          : _returnDate,
+      firstDate: _date,
+      lastDate: DateTime.now().add(const Duration(days: 400)),
+    );
+    if (picked != null) setState(() => _returnDate = picked);
+  }
+
+  Future<void> _search() async {
+    final settings = ref.read(ticketingSettingsProvider);
+    final q = FlightQuery(_from, _to, _date, _travelers,
+        returnDate: _roundTrip ? _returnDate : null, cabin: _cabin);
+    final seq = ++_searchSeq;
+    setState(() {
+      _results = searchFares(q, settings);
+      _loadingLive = settings.tpToken.isNotEmpty;
+    });
+    if (settings.tpToken.isEmpty) return;
+    // LIVE feed (Travelpayouts / Wego network): real bookable prices
+    // ranked into the list right after our own fares.
+    final live = await fetchLiveFares(
+      origin: q.from.code,
+      destination: q.to.code,
+      departDate: _d(q.date),
+      returnDate: q.returnDate == null ? null : _d(q.returnDate!),
+      settings: settings,
+    );
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      _loadingLive = false;
+      if (live.isEmpty || _results == null) return;
+      final inHouseCount = _results!.where((r) => r.inHouse).length;
+      _results!.insertAll(inHouseCount, [
+        for (final f in live)
+          FareResult(
+            source: 'Live',
+            title: '${f.airline} ${f.flightNumber} · '
+                '${q.from.code} → ${q.to.code}',
+            subtitle:
+                '${f.transfers == 0 ? 'Non-stop' : '${f.transfers} stop${f.transfers == 1 ? '' : 's'}'}'
+                ' · live price, book online now',
+            fromPkr: f.pricePkr,
+            live: true,
+            onOpen: () => openExternal(f.bookUrl),
+          ),
+      ]);
+    });
   }
 
   Widget _airportField(String label, Airport value,
@@ -271,6 +381,55 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                     .copyWith(fontSize: 11.5)),
           ]),
           const SizedBox(height: AppSpace.md),
+          // Trip type + cabin class.
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final (label, round) in const [
+                ('One way', false),
+                ('Round trip', true)
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _roundTrip == round,
+                  onSelected: (_) => setState(() {
+                    _roundTrip = round;
+                    _results = null;
+                  }),
+                  selectedColor: AppColors.ink800,
+                  labelStyle: AppType.button().copyWith(
+                      fontSize: 12.5,
+                      color: _roundTrip == round
+                          ? Colors.white
+                          : AppColors.ink700),
+                ),
+              const SizedBox(width: AppSpace.xs),
+              DropdownButton<String>(
+                value: _cabin,
+                underline: const SizedBox.shrink(),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                items: [
+                  for (final (v, label) in const [
+                    ('economy', 'Economy'),
+                    ('business', 'Business'),
+                    ('first', 'First Class')
+                  ])
+                    DropdownMenuItem(
+                        value: v,
+                        child: Text(label,
+                            style: AppType.button()
+                                .copyWith(fontSize: 13))),
+                ],
+                onChanged: (v) => setState(() {
+                  _cabin = v ?? 'economy';
+                  _results = null;
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm + 4),
           LayoutBuilder(builder: (context, constraints) {
             final narrow = constraints.maxWidth < 620;
             final routeRow = Row(children: [
@@ -322,6 +481,51 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                   ),
                 ),
               ),
+              if (_roundTrip) ...[
+                const SizedBox(width: AppSpace.sm + 4),
+                Expanded(
+                  child: InkWell(
+                    onTap: _pickReturnDate,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Return',
+                        filled: true,
+                        fillColor: AppColors.paper,
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.md),
+                          borderSide:
+                              const BorderSide(color: AppColors.line),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.md),
+                          borderSide:
+                              const BorderSide(color: AppColors.line),
+                        ),
+                      ),
+                      child: Row(children: [
+                        const Icon(Icons.event_repeat,
+                            size: 17, color: AppColors.ink500),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                              DateFormat('EEE, d MMM yyyy')
+                                  .format(_returnDate),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.body(
+                                      color: AppColors.ink900)
+                                  .copyWith(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(width: AppSpace.sm + 4),
               Container(
                 padding:
@@ -356,9 +560,7 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
               child: GoldButton(
                 label: 'Search Fares',
                 icon: Icons.search,
-                onPressed: () => setState(() => _results =
-                    searchFares(
-                        FlightQuery(_from, _to, _date, _travelers))),
+                onPressed: _search,
               ),
             );
             if (narrow) {
@@ -465,6 +667,29 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                                                       letterSpacing:
                                                           1.1)),
                                         ),
+                                      ] else if (r.live) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets
+                                              .symmetric(
+                                              horizontal: 8,
+                                              vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: const Color(
+                                                0xFFDCF3E6),
+                                            borderRadius:
+                                                BorderRadius.circular(
+                                                    AppRadius.pill),
+                                          ),
+                                          child: Text('LIVE',
+                                              style: AppType.eyebrow(
+                                                      color: AppColors
+                                                          .success)
+                                                  .copyWith(
+                                                      fontSize: 8.5,
+                                                      letterSpacing:
+                                                          1.4)),
+                                        ),
                                       ],
                                     ]),
                                     Text(r.subtitle,
@@ -487,6 +712,24 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                                     color: AppColors.gold600),
                             ]),
                           ),
+                        ),
+                      if (_loadingLive)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: AppSpace.sm),
+                          child: Row(children: [
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.gold500),
+                            ),
+                            const SizedBox(width: 10),
+                            Text('Fetching live fares…',
+                                style: AppType.bodySmall(
+                                    color: AppColors.textSecondary)),
+                          ]),
                         ),
                       const SizedBox(height: 4),
                       Text(
