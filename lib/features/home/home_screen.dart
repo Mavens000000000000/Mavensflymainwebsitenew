@@ -28,6 +28,7 @@ import '../umrah/umrah_customizer_section.dart';
 import 'booking_hub.dart';
 import 'home_sections.dart';
 import 'marketplace_section.dart';
+import 'share_journey.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -625,26 +626,38 @@ class _Testimonials extends ConsumerWidget {
           const SizedBox(height: AppSpace.md + 4),
           // Aggregate-rating summary: the strongest single trust signal
           // a travel brand can show above its reviews.
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: AppSpace.sm + 4,
+            spacing: AppSpace.md,
             children: [
-              Text('4.9',
-                  style: AppType.price(color: AppColors.ink950)
-                      .copyWith(fontSize: 40, letterSpacing: -1)),
-              const SizedBox(width: AppSpace.md),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(children: [
-                    for (var i = 0; i < 5; i++)
-                      const Icon(Icons.star_rounded,
-                          size: 18, color: AppColors.gold500),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text('Rated by 1,200+ pilgrims and travelers',
-                      style: AppType.bodySmall(
-                          color: AppColors.textSecondary)),
+                  Text('4.9',
+                      style: AppType.price(color: AppColors.ink950)
+                          .copyWith(fontSize: 40, letterSpacing: -1)),
+                  const SizedBox(width: AppSpace.md),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        for (var i = 0; i < 5; i++)
+                          const Icon(Icons.star_rounded,
+                              size: 18, color: AppColors.gold500),
+                      ]),
+                      const SizedBox(height: 2),
+                      Text('Rated by 1,200+ pilgrims and travelers',
+                          style: AppType.bodySmall(
+                              color: AppColors.textSecondary)),
+                    ],
+                  ),
                 ],
               ),
+              // Public review submission — approved in admin before it
+              // appears here.
+              const ShareJourneyButton(),
             ],
           ),
           const SizedBox(height: AppSpace.lg + 4),

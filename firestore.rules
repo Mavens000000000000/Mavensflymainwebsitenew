@@ -29,7 +29,22 @@ service cloud.firestore {
     match /categories/{id} { allow read: if true; allow write: if isStaff(); }
     match /services/{id} { allow read: if true; allow write: if isStaff(); }
     match /rates/{id} { allow read: if true; allow write: if isStaff(); }
-    match /reviews/{id} { allow read: if true; allow write: if isStaff(); }
+    // Reviews: anyone may SUBMIT one, but it always lands disabled
+    // (enabled=false) with a strict field shape — the team approves it
+    // in the admin CMS before it appears on the site.
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if isStaff()
+        || (request.resource.data.keys().hasOnly(
+              ['name', 'detail', 'quote', 'stars', 'order', 'enabled',
+               'createdAt'])
+            && request.resource.data.enabled == false
+            && request.resource.data.name is string
+            && request.resource.data.name.size() <= 80
+            && request.resource.data.quote is string
+            && request.resource.data.quote.size() <= 1200);
+      allow update, delete: if isStaff();
+    }
     match /faqs/{id} { allow read: if true; allow write: if isStaff(); }
     match /offers/{id} { allow read: if true; allow write: if isStaff(); }
     match /posts/{id} { allow read: if true; allow write: if isStaff(); }
