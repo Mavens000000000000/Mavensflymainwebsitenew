@@ -563,6 +563,15 @@ class _TicketingCardState extends ConsumerState<_TicketingCard> {
             content:
                 Text('Live ticketing settings saved — live on the site.')));
       }
+    } catch (e) {
+      // Surface failures loudly — a silent permission error here makes
+      // the owner believe the token was saved when it wasn't.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text('Save FAILED: $e — check you are signed in '
+                'with the super-admin email.')));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
