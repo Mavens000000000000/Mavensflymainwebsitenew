@@ -56,7 +56,7 @@ class _DriftingGlowState extends State<DriftingGlow>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.isMobile || _motionOff(context)) {
+    if (_motionOff(context)) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
@@ -86,7 +86,10 @@ class _DriftingGlowState extends State<DriftingGlow>
         ),
       ),
     );
-    if (context.isMobile || _motionOff(context)) return orb;
+    if (_motionOff(context)) return orb;
+    // Phones get the same living light at reduced travel.
+    final drift =
+        context.isMobile ? widget.drift * 0.6 : widget.drift;
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: _controller,
@@ -95,8 +98,8 @@ class _DriftingGlowState extends State<DriftingGlow>
           final t = _controller.value * 2 * math.pi + widget.phase;
           return Transform.translate(
             offset: Offset(
-              math.sin(t) * widget.drift,
-              math.sin(2 * t + 1.1) * widget.drift * 0.6,
+              math.sin(t) * drift,
+              math.sin(2 * t + 1.1) * drift * 0.6,
             ),
             child: Transform.scale(
               scale: 1 + 0.05 * math.sin(t + 2.2),
@@ -172,8 +175,8 @@ class _RiseRevealState extends State<RiseReveal>
 
 /// Scroll-linked hero drift: as the page scrolls away, the hero copy
 /// slides down slower than the page and gently fades — the layered
-/// depth of premium consumer sites. Desktop only (reads as jitter on
-/// touch scroll).
+/// depth of premium consumer sites. Runs on desktop AND mobile
+/// (reduced strength on touch).
 class ScrollDrift extends StatefulWidget {
   const ScrollDrift({
     super.key,
@@ -223,8 +226,10 @@ class _ScrollDriftState extends State<ScrollDrift> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.isMobile || _motionOff(context)) return widget.child;
-    final drift = (_pixels * widget.factor).clamp(0.0, 220.0);
+    if (_motionOff(context)) return widget.child;
+    final factor =
+        context.isMobile ? widget.factor * 0.55 : widget.factor;
+    final drift = (_pixels * factor).clamp(0.0, 220.0);
     final opacity =
         (1 - _pixels / widget.fadeDistance).clamp(0.35, 1.0).toDouble();
     if (drift == 0) return widget.child;
@@ -269,7 +274,7 @@ class _AutoSheenState extends State<AutoSheen>
     super.didChangeDependencies();
     _timer ??= Timer.periodic(widget.interval, (_) {
       if (!mounted) return;
-      if (context.isMobile || _motionOff(context)) return;
+      if (_motionOff(context)) return;
       _controller.forward(from: 0);
     });
   }

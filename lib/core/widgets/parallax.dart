@@ -7,7 +7,9 @@ import 'responsive.dart';
 /// sites. GPU-cheap by design — the child is over-scaled once and only
 /// TRANSLATED per frame (transform-only, no re-rasterizing, honoring
 /// this app's hard rule against filters and repaint-heavy effects).
-/// Disabled on phones, where parallax reads as jitter.
+/// On phones the effect runs at reduced strength (owner directive:
+/// motion on BOTH desktop and mobile) — transform-only stays smooth
+/// on touch scroll.
 class Parallax extends StatefulWidget {
   const Parallax({
     super.key,
@@ -50,10 +52,13 @@ class _ParallaxState extends State<Parallax> {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return;
     if (!(_position?.hasViewportDimension ?? false)) return;
+    final mobile = context.isMobile;
+    final factor = mobile ? widget.factor * 0.55 : widget.factor;
+    final maxShift = mobile ? widget.maxShift * 0.55 : widget.maxShift;
     final viewport = _position!.viewportDimension;
     final center = box.localToGlobal(Offset.zero).dy + box.size.height / 2;
-    final shift = ((viewport / 2 - center) * widget.factor)
-        .clamp(-widget.maxShift, widget.maxShift);
+    final shift =
+        ((viewport / 2 - center) * factor).clamp(-maxShift, maxShift);
     if ((shift - _shift).abs() > 0.5) setState(() => _shift = shift);
   }
 
@@ -65,7 +70,6 @@ class _ParallaxState extends State<Parallax> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.isMobile) return widget.child;
     return ClipRect(
       child: Transform.translate(
         offset: Offset(0, _shift),

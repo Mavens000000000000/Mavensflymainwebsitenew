@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 /// Endless horizontal marquee — drifts its children slowly leftward,
 /// looping seamlessly. Used for the destination strip.
+///
+/// [scrollFactor] links the strip to the PAGE scroll: scrolling down
+/// nudges the marquee along its track, so the strip feels physically
+/// geared to the user's own movement (desktop and mobile).
 class Marquee extends StatefulWidget {
   const Marquee({
     super.key,
@@ -9,12 +13,14 @@ class Marquee extends StatefulWidget {
     this.height = 56,
     this.velocity = 28, // logical px per second
     this.spacing = 40,
+    this.scrollFactor = 0.35,
   });
 
   final List<Widget> children;
   final double height;
   final double velocity;
   final double spacing;
+  final double scrollFactor;
 
   @override
   State<Marquee> createState() => _MarqueeState();
@@ -29,14 +35,17 @@ class _MarqueeState extends State<Marquee>
 
   final _contentKey = GlobalKey();
   double _contentWidth = 0;
+  ScrollPosition? _position;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _position = Scrollable.maybeOf(context)?.position;
       final box =
           _contentKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null && mounted) {
+      if (box != null) {
         setState(() => _contentWidth = box.size.width);
         // Re-time the loop so speed matches [velocity] for this width.
         _controller.duration = Duration(
@@ -45,6 +54,8 @@ class _MarqueeState extends State<Marquee>
         _controller
           ..reset()
           ..repeat();
+      } else {
+        setState(() {}); // attach _position to the AnimatedBuilder
       }
     });
   }
@@ -76,11 +87,22 @@ class _MarqueeState extends State<Marquee>
       child: RepaintBoundary(
         child: ClipRect(
         child: AnimatedBuilder(
-          animation: _controller,
+          animation: _position == null
+              ? _controller
+              : Listenable.merge([_controller, _position]),
           builder: (context, _) {
-            final dx = _contentWidth == 0
-                ? 0.0
-                : -_controller.value * _contentWidth;
+            // Autonomous drift + scroll-geared nudge, wrapped onto the
+            // seamless loop so the strip never shows a seam.
+            final scroll = (_position?.hasPixels ?? false)
+                ? _position!.pixels * widget.scrollFactor
+                : 0.0;
+            double dx = 0;
+            if (_contentWidth > 0) {
+              final travel =
+                  _controller.value * _contentWidth + scroll;
+              dx = -(((travel % _contentWidth) + _contentWidth) %
+                  _contentWidth);
+            }
             return OverflowBox(
               maxWidth: double.infinity,
               alignment: Alignment.centerLeft,
