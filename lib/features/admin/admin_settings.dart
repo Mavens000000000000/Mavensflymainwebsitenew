@@ -531,6 +531,8 @@ class _TicketingCardState extends ConsumerState<_TicketingCard> {
   final _sastaRef = TextEditingController();
   final _tpToken = TextEditingController();
   final _tpMarker = TextEditingController();
+  final _bookingAff = TextEditingController();
+  final _agodaCid = TextEditingController();
   bool _wego = true;
   bool _sasta = true;
   bool _meta = true;
@@ -543,6 +545,8 @@ class _TicketingCardState extends ConsumerState<_TicketingCard> {
     _sastaRef.dispose();
     _tpToken.dispose();
     _tpMarker.dispose();
+    _bookingAff.dispose();
+    _agodaCid.dispose();
     super.dispose();
   }
 
@@ -557,6 +561,8 @@ class _TicketingCardState extends ConsumerState<_TicketingCard> {
         'sastaticketRef': _sastaRef.text.trim(),
         'tpToken': _tpToken.text.trim(),
         'tpMarker': _tpMarker.text.trim(),
+        'bookingAff': _bookingAff.text.trim(),
+        'agodaCid': _agodaCid.text.trim(),
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -588,6 +594,8 @@ class _TicketingCardState extends ConsumerState<_TicketingCard> {
       _sastaRef.text = raw['sastaticketRef'] as String? ?? '';
       _tpToken.text = raw['tpToken'] as String? ?? '';
       _tpMarker.text = raw['tpMarker'] as String? ?? '';
+      _bookingAff.text = raw['bookingAff'] as String? ?? '';
+      _agodaCid.text = raw['agodaCid'] as String? ?? '';
       _loaded = true;
     }
     return Card(
@@ -666,6 +674,26 @@ class _TicketingCardState extends ConsumerState<_TicketingCard> {
                   decoration: const InputDecoration(
                       labelText: 'Travelpayouts marker',
                       helperText: 'Your partner ID for commissions'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: AppSpace.md),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _bookingAff,
+                  decoration: const InputDecoration(
+                      labelText: 'Booking.com affiliate aid (optional)',
+                      helperText: 'Hotel comparison links'),
+                ),
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: TextField(
+                  controller: _agodaCid,
+                  decoration: const InputDecoration(
+                      labelText: 'Agoda cid (optional)',
+                      helperText: 'Hotel comparison links'),
                 ),
               ),
             ]),

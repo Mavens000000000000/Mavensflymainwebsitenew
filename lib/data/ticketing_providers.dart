@@ -23,6 +23,8 @@ class TicketingSettings {
     this.metaEnabled = true,
     this.wegoRef = '',
     this.sastaticketRef = '',
+    this.bookingAff = '',
+    this.agodaCid = '',
     this.tpToken = '',
     this.tpMarker = '',
   });
@@ -39,6 +41,10 @@ class TicketingSettings {
   final String wegoRef;
   final String sastaticketRef;
 
+  /// Hotel-partner affiliate IDs (Booking.com aid / Agoda cid).
+  final String bookingAff;
+  final String agodaCid;
+
   /// Travelpayouts (Wego/Aviasales network) data-API credentials —
   /// setting the token turns on LIVE fares inside the search panel.
   final String tpToken;
@@ -51,6 +57,8 @@ class TicketingSettings {
         metaEnabled: m?['metaEnabled'] as bool? ?? true,
         wegoRef: (m?['wegoRef'] as String? ?? '').trim(),
         sastaticketRef: (m?['sastaticketRef'] as String? ?? '').trim(),
+        bookingAff: (m?['bookingAff'] as String? ?? '').trim(),
+        agodaCid: (m?['agodaCid'] as String? ?? '').trim(),
         tpToken: (m?['tpToken'] as String? ?? '').trim(),
         tpMarker: (m?['tpMarker'] as String? ?? '').trim(),
       );
