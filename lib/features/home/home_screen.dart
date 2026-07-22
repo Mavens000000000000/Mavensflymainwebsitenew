@@ -24,6 +24,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
 import '../flights/flight_search.dart';
+import '../hotels/hotel_compare.dart';
 import '../umrah/umrah_customizer_section.dart';
 import 'booking_hub.dart';
 import 'home_sections.dart';
@@ -92,6 +93,11 @@ class HomeScreen extends ConsumerWidget {
         // form duplicated it and remains on /flights for deep links).
         const ContentContainer(
             child: Reveal(dx: 48, child: FlightSearchPanel())),
+        SizedBox(height: gap),
+        // Hotel comparison twin — MavensFly trade rate leads, retail
+        // partners follow with dates/guests pre-filled.
+        const ContentContainer(
+            child: Reveal(dx: -48, child: HotelCompareStrip())),
         SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.

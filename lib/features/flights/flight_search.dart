@@ -658,7 +658,7 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                                                 BorderRadius.circular(
                                                     AppRadius.pill),
                                           ),
-                                          child: Text('OUR FARES',
+                                          child: Text('BEST DEAL',
                                               style: AppType.eyebrow(
                                                       color: AppColors
                                                           .gold700)
