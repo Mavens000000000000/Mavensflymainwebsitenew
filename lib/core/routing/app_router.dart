@@ -23,6 +23,7 @@ import '../../features/services/category_screen.dart';
 import '../../features/services/service_pages.dart';
 import '../../features/tickets/group_tickets_screen.dart';
 import '../../features/tours/tours_screen.dart';
+import '../../features/tracking/track_screen.dart';
 import '../../features/travel_assistant/travel_assistant_screen.dart';
 import '../../features/umrah/umrah_packages_screen.dart';
 import '../../features/umrah/umrah_visa_screen.dart';
@@ -201,6 +202,9 @@ final appRouter = GoRouter(
         ),
 
         // Company & support
+        GoRoute(
+            path: '/track',
+            pageBuilder: (_, state) => _page(state, const TrackScreen())),
         GoRoute(
             path: '/travel-assistant',
             pageBuilder: (_, state) =>

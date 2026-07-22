@@ -665,11 +665,14 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       final db = FirebaseFirestore.instance;
       Map<String, dynamic>? data;
       final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
-      if (input.toUpperCase().startsWith('HR')) {
-        final doc = await db
-            .collection('hotelRequestStatus')
-            .doc(input.toUpperCase())
-            .get();
+      final upper = input.toUpperCase();
+      // One tracker for every service desk: HR (hotels), TR
+      // (transport) and FR (flights) share the status collection.
+      if (upper.startsWith('HR') ||
+          upper.startsWith('TR') ||
+          upper.startsWith('FR')) {
+        final doc =
+            await db.collection('hotelRequestStatus').doc(upper).get();
         data = doc.data();
       } else if (digits.length >= 7) {
         // Phone lookup via the privacy-safe trailing-digits key.
@@ -690,8 +693,8 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       }
       if (data == null) {
         setState(() => _error =
-            'No request found. Check the HR number or the WhatsApp '
-            'number you used, or ask us on WhatsApp.');
+            'No request found. Check the request number (HR, TR or FR) '
+            'or the WhatsApp number you used, or ask us on WhatsApp.');
       } else {
         setState(() => _result = data);
       }
@@ -722,10 +725,12 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Track your hotel request',
+            Text('Track your request',
                 style: AppType.h3().copyWith(fontSize: 17)),
             const SizedBox(height: 4),
-            Text('Enter the HR- number from your confirmation.',
+            Text(
+                'Enter the HR- / TR- / FR- number from your '
+                'confirmation, or your WhatsApp number.',
                 style: AppType.bodySmall(color: AppColors.textTertiary)),
             const SizedBox(height: AppSpace.md),
             Row(children: [
