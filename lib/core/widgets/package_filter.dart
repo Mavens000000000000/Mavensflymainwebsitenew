@@ -9,10 +9,17 @@ enum _SortBy { recommended, priceLow, priceHigh, durationShort, durationLong }
 /// Listing-page grid with a premium filter/sort bar: search, price
 /// bucket chips, duration chips and a sort menu — all client-side, so
 /// it works identically on live Firestore data and sample data.
+///
+/// [umrahFacets] adds the departure-city and airline facets from the
+/// owner's original umrah-packages page. They keyword-match the whole
+/// package text (title, inclusions, custom fields, FAQs…), so they
+/// work on any admin-entered package without new data fields.
 class FilterablePackageGrid extends StatefulWidget {
-  const FilterablePackageGrid({super.key, required this.packages});
+  const FilterablePackageGrid(
+      {super.key, required this.packages, this.umrahFacets = false});
 
   final List<TravelPackage> packages;
+  final bool umrahFacets;
 
   @override
   State<FilterablePackageGrid> createState() =>
@@ -23,10 +30,41 @@ class _FilterablePackageGridState extends State<FilterablePackageGrid> {
   final _search = TextEditingController();
   int? _priceBucket; // 0: <300k, 1: 300–500k, 2: 500k+
   int? _durationBucket; // 0: ≤7 nights, 1: 8–12, 2: 13+
+  int? _cityIndex;
+  int? _airlineIndex;
   _SortBy _sort = _SortBy.recommended;
 
   static const _priceLabels = ['Under 300k', '300k – 500k', '500k +'];
   static const _durationLabels = ['Up to 7 nights', '8–12 nights', '13+'];
+
+  static const _cities = [
+    'Lahore',
+    'Islamabad',
+    'Karachi',
+    'Multan',
+    'Faisalabad',
+  ];
+
+  /// Display label + the lowercase keywords that count as a match.
+  static const _airlines = [
+    ('Saudia', ['saudia', 'saudi air']),
+    ('FlyDubai', ['flydubai', 'fly dubai']),
+    ('PIA', ['pia', 'pakistan international']),
+    ('Serene Air', ['serene']),
+    ('Airblue', ['airblue', 'air blue']),
+  ];
+
+  /// All searchable text of a package, lowercased once.
+  static String _haystack(TravelPackage p) => [
+        p.title,
+        p.subtitle,
+        p.description,
+        p.destination ?? '',
+        p.inclusions.join(' '),
+        p.itinerary.join(' '),
+        for (final f in p.customFields) '${f.label} ${f.value}',
+        for (final f in p.faqs) '${f.question} ${f.answer}',
+      ].join(' ').toLowerCase();
 
   @override
   void dispose() {
@@ -37,6 +75,8 @@ class _FilterablePackageGridState extends State<FilterablePackageGrid> {
   bool get _filtersActive =>
       _priceBucket != null ||
       _durationBucket != null ||
+      _cityIndex != null ||
+      _airlineIndex != null ||
       _search.text.trim().isNotEmpty;
 
   List<TravelPackage> get _visible {
@@ -59,6 +99,19 @@ class _FilterablePackageGridState extends State<FilterablePackageGrid> {
         return false;
       }
       if (_durationBucket == 2 && p.nights < 13) return false;
+      if (_cityIndex != null || _airlineIndex != null) {
+        final hay = _haystack(p);
+        if (_cityIndex != null &&
+            !hay.contains(_cities[_cityIndex!].toLowerCase())) {
+          return false;
+        }
+        if (_airlineIndex != null &&
+            !_airlines[_airlineIndex!]
+                .$2
+                .any((k) => hay.contains(k))) {
+          return false;
+        }
+      }
       return true;
     }).toList();
     switch (_sort) {
@@ -96,6 +149,16 @@ class _FilterablePackageGridState extends State<FilterablePackageGrid> {
           onDuration: (i) => setState(
               () => _durationBucket = _durationBucket == i ? null : i),
           durationLabels: _durationLabels,
+          cityLabels: widget.umrahFacets ? _cities : null,
+          cityIndex: _cityIndex,
+          onCity: (i) =>
+              setState(() => _cityIndex = _cityIndex == i ? null : i),
+          airlineLabels: widget.umrahFacets
+              ? [for (final a in _airlines) a.$1]
+              : null,
+          airlineIndex: _airlineIndex,
+          onAirline: (i) => setState(
+              () => _airlineIndex = _airlineIndex == i ? null : i),
           sort: _sort,
           onSort: (s) => setState(() => _sort = s),
           resultCount: visible.length,
@@ -104,6 +167,8 @@ class _FilterablePackageGridState extends State<FilterablePackageGrid> {
             _search.clear();
             _priceBucket = null;
             _durationBucket = null;
+            _cityIndex = null;
+            _airlineIndex = null;
             _sort = _SortBy.recommended;
           }),
         ),
@@ -113,6 +178,8 @@ class _FilterablePackageGridState extends State<FilterablePackageGrid> {
                 _search.clear();
                 _priceBucket = null;
                 _durationBucket = null;
+                _cityIndex = null;
+                _airlineIndex = null;
               }))
         else
           PackageGrid(packages: visible),
@@ -131,6 +198,12 @@ class _FilterBar extends StatelessWidget {
     required this.durationBucket,
     required this.onDuration,
     required this.durationLabels,
+    this.cityLabels,
+    this.cityIndex,
+    required this.onCity,
+    this.airlineLabels,
+    this.airlineIndex,
+    required this.onAirline,
     required this.sort,
     required this.onSort,
     required this.resultCount,
@@ -146,6 +219,12 @@ class _FilterBar extends StatelessWidget {
   final int? durationBucket;
   final ValueChanged<int> onDuration;
   final List<String> durationLabels;
+  final List<String>? cityLabels;
+  final int? cityIndex;
+  final ValueChanged<int> onCity;
+  final List<String>? airlineLabels;
+  final int? airlineIndex;
+  final ValueChanged<int> onAirline;
   final _SortBy sort;
   final ValueChanged<_SortBy> onSort;
   final int resultCount;
@@ -258,6 +337,24 @@ class _FilterBar extends StatelessWidget {
                     label: label,
                     selected: durationBucket == i,
                     onTap: () => onDuration(i)),
+              if (cityLabels != null) ...[
+                const SizedBox(width: AppSpace.sm),
+                const _ChipGroupLabel('DEPARTURE'),
+                for (final (i, label) in cityLabels!.indexed)
+                  _FilterChip(
+                      label: label,
+                      selected: cityIndex == i,
+                      onTap: () => onCity(i)),
+              ],
+              if (airlineLabels != null) ...[
+                const SizedBox(width: AppSpace.sm),
+                const _ChipGroupLabel('AIRLINE'),
+                for (final (i, label) in airlineLabels!.indexed)
+                  _FilterChip(
+                      label: label,
+                      selected: airlineIndex == i,
+                      onTap: () => onAirline(i)),
+              ],
               if (filtersActive) ...[
                 const SizedBox(width: AppSpace.sm),
                 TextButton.icon(

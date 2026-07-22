@@ -27,10 +27,11 @@ class UmrahPackagesScreen extends ConsumerWidget {
         const SizedBox(height: 40),
         ContentContainer(
           child: packages.when(
-            data: (items) => FilterablePackageGrid(packages: items),
+            data: (items) =>
+                FilterablePackageGrid(packages: items, umrahFacets: true),
             loading: () => const PackageGridSkeleton(),
-            error: (_, _) =>
-                FilterablePackageGrid(packages: SampleData.umrahPackages),
+            error: (_, _) => FilterablePackageGrid(
+                packages: SampleData.umrahPackages, umrahFacets: true),
           ),
         ),
         const SizedBox(height: 56),
