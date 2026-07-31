@@ -184,6 +184,20 @@ jobs:
               ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
           fi
 
+      # Storage rules (customer document scans). Best-effort: no-op until the
+      # owner enables Cloud Storage in the Firebase console. Once enabled this
+      # publishes storage.rules automatically on the next push.
+      - name: Deploy Storage rules
+        continue-on-error: true
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          firebase deploy \
+            --only storage \
+            --project mavensfly \
+            --non-interactive \
+            ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
+
       # Kicks the Coolify deployment of mavensflytravel.com after each
       # push. Activates automatically once the COOLIFY_WEBHOOK secret
       # is set (Coolify app → Webhooks → copy URL → GitHub repo →
