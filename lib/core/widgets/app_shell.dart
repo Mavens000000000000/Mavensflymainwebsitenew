@@ -34,6 +34,7 @@ const _navItems = [
 
 /// Extra links shown in the mobile drawer (and reachable from the footer).
 const _drawerExtraItems = [
+  _NavItem('My Account', '/account', Icons.person_outline),
   _NavItem('Track My Request', '/track', Icons.wifi_tethering),
   _NavItem('Umrah Visa', '/umrah-visa-assistance', Icons.badge_outlined),
   _NavItem(

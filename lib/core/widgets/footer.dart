@@ -127,6 +127,7 @@ class AppFooter extends ConsumerWidget {
                         child: _FooterLinks(
                           title: L.t(lang, 'footer.company'),
                           links: {
+                            'My Account': '/account',
                             'Track My Request': '/track',
                             'About Us': '/about',
                             'Contact': '/contact',

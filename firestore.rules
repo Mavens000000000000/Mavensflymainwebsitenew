@@ -65,9 +65,17 @@ service cloud.firestore {
     // Customers create availability requests; only staff read the full
     // documents (they carry personal data). Tracking happens through the
     // status mirror below.
+    // A signed-in customer may read documents that carry their own
+    // verified email — powers the "My Account" hub.
+    function ownsEmail() {
+      return request.auth != null
+        && resource.data.email == request.auth.token.email;
+    }
+
     match /hotelRequests/{id} {
       allow create: if true;
-      allow read, update, delete: if isStaff();
+      allow read: if isStaff() || ownsEmail();
+      allow update, delete: if isStaff();
     }
     // Privacy-safe public mirror keyed by request number: status + offer
     // fields only, no personal data. Created once with the request
@@ -172,7 +180,8 @@ service cloud.firestore {
     // Customers create; staff work them; only super admin deletes.
     match /inquiries/{id} {
       allow create: if true;
-      allow read, update: if isStaff();
+      allow read: if isStaff() || ownsEmail();
+      allow update: if isStaff();
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
         allow read, create: if isStaff();
@@ -181,7 +190,8 @@ service cloud.firestore {
     }
     match /bookings/{id} {
       allow create: if true;
-      allow read, update: if isStaff();
+      allow read: if isStaff() || ownsEmail();
+      allow update: if isStaff();
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
         allow read, create: if isStaff();
