@@ -237,12 +237,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       for (final req in requirements) {
         final doc = _docs[req.id];
         if (doc == null) continue;
-        await actions.addBookingDocument(id, {
-          'title': req.title,
-          'fileName': doc.fileName,
-          'data': 'data:${doc.mime};base64,${base64Encode(doc.bytes)}',
-          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
-        });
+        // Uploads the scan to Storage (not base64-in-Firestore) so large
+        // phone photos no longer silently fail past the 1 MB doc limit.
+        await actions.uploadBookingDocument(
+          id,
+          title: req.title,
+          fileName: doc.fileName,
+          bytes: doc.bytes,
+          contentType: doc.mime,
+        );
       }
       if (_docsViaWhatsApp &&
           requirements.any((r) => !_docs.containsKey(r.id))) {

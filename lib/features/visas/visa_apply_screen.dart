@@ -164,13 +164,14 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
       final actions = ref.read(customerActionsProvider);
       final id = await actions.createBooking(booking);
       for (final entry in _docs.entries) {
-        await actions.addBookingDocument(id, {
-          'title': entry.key,
-          'fileName': entry.value.fileName,
-          'data': 'data:${entry.value.mime};base64,'
-              '${base64Encode(entry.value.bytes)}',
-          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
-        });
+        // Uploads the scan to Storage instead of base64-in-Firestore.
+        await actions.uploadBookingDocument(
+          id,
+          title: entry.key,
+          fileName: entry.value.fileName,
+          bytes: entry.value.bytes,
+          contentType: entry.value.mime,
+        );
       }
       if (_docsViaWhatsApp &&
           v.requirements.any((r) => !_docs.containsKey(r))) {

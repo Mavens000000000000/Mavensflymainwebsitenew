@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/analytics.dart';
@@ -91,7 +94,8 @@ class CustomerActions {
     return doc.id;
   }
 
-  /// Attach an uploaded customer document (base64 data URI) to a booking.
+  /// Attach a booking-document *record* (no file bytes) — used for the
+  /// "documents will follow on WhatsApp" marker.
   Future<void> addBookingDocument(
           String bookingId, Map<String, dynamic> data) =>
       _db
@@ -99,6 +103,42 @@ class CustomerActions {
           .doc(bookingId)
           .collection('documents')
           .add(data);
+
+  /// Upload a customer document scan (passport/CNIC/photo) to Firebase
+  /// Storage and record a pointer in the booking's `documents` subcollection.
+  ///
+  /// Replaces the previous base64-data-URI-in-Firestore approach, which
+  /// (a) silently failed once a phone photo pushed the Firestore document
+  /// past the 1 MB/doc limit, and (b) parked raw PII in a collection anyone
+  /// could write to. The scan bytes now live in Storage (size/type enforced
+  /// by storage.rules); Firestore keeps only `storagePath` + `contentType`,
+  /// which staff resolve to a download URL at view time.
+  Future<void> uploadBookingDocument(
+    String bookingId, {
+    required String title,
+    required String fileName,
+    required Uint8List bytes,
+    required String contentType,
+  }) async {
+    final docRef = _db
+        .collection('bookings')
+        .doc(bookingId)
+        .collection('documents')
+        .doc();
+    final safeName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final path = 'bookingDocs/$bookingId/${docRef.id}_$safeName';
+    await FirebaseStorage.instance.ref(path).putData(
+          bytes,
+          SettableMetadata(contentType: contentType),
+        );
+    await docRef.set({
+      'title': title,
+      'fileName': fileName,
+      'storagePath': path,
+      'contentType': contentType,
+      'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
 }
 
 final customerActionsProvider = Provider((_) => CustomerActions());

@@ -9,6 +9,7 @@ library;
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -1292,8 +1293,15 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
                 for (final d in docs)
                   Builder(builder: (context) {
                     final data = d.data();
-                    final content = data['data'] as String? ?? '';
-                    final isImage = content.startsWith('data:image');
+                    // Legacy docs stored the scan as a base64 data URI in
+                    // `data`; new docs store a Storage pointer instead.
+                    final legacy = data['data'] as String? ?? '';
+                    final storagePath =
+                        data['storagePath'] as String? ?? '';
+                    final contentType =
+                        data['contentType'] as String? ?? '';
+                    final isImage = legacy.startsWith('data:image') ||
+                        contentType.startsWith('image/');
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
@@ -1316,9 +1324,10 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
                                 context: context,
                                 builder: (_) => Dialog(
                                   child: InteractiveViewer(
-                                    child: Image.memory(base64Decode(
-                                        content.substring(
-                                            content.indexOf(',') + 1))),
+                                    child: _DocPreview(
+                                      legacyDataUri: legacy,
+                                      storagePath: storagePath,
+                                    ),
                                   ),
                                 ),
                               )
@@ -1337,4 +1346,46 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
       ],
     ),
   );
+}
+
+/// Renders a booking document scan from either source: a legacy base64 data
+/// URI (`data` field) or a Firebase Storage pointer (`storagePath`), which is
+/// resolved to a download URL on demand. Keeps old and new documents viewable.
+class _DocPreview extends StatelessWidget {
+  const _DocPreview({required this.legacyDataUri, required this.storagePath});
+
+  final String legacyDataUri;
+  final String storagePath;
+
+  @override
+  Widget build(BuildContext context) {
+    if (legacyDataUri.startsWith('data:')) {
+      return Image.memory(base64Decode(
+          legacyDataUri.substring(legacyDataUri.indexOf(',') + 1)));
+    }
+    if (storagePath.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Text('No preview available for this document.'),
+      );
+    }
+    return FutureBuilder<String>(
+      future: FirebaseStorage.instance.ref(storagePath).getDownloadURL(),
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('Could not load this document from storage.'),
+          );
+        }
+        if (!snap.hasData) {
+          return const SizedBox(
+            height: 140,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return Image.network(snap.data!);
+      },
+    );
+  }
 }

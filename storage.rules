@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Firebase Storage security rules.
+//
+// The public storefront lets anonymous customers upload document scans
+// (passport / CNIC / photo / PDF) when they submit a booking or visa
+// application. Those scans used to be base64-encoded into Firestore, which
+// silently failed past the 1 MB document limit and parked raw PII in a
+// world-writable collection. They now live here, where size and content type
+// are enforced natively.
+//
+// There is no public sign-up, so any authenticated user is internal staff and
+// may read/manage the scans; anonymous customers may only CREATE a new scan.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Customer-uploaded booking/visa document scans.
+    match /bookingDocs/{bookingId}/{fileName} {
+      allow read, delete: if request.auth != null;
+      allow create: if request.resource.size < 15 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType == 'application/pdf');
+      allow update: if false;
+    }
+
+    // Deny everything else by default.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

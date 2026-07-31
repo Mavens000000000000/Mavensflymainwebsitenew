@@ -215,12 +215,18 @@ service cloud.firestore {
         allow read, create: if isStaff();
         allow update, delete: if isSuperAdmin();
       }
+      // Customer document records. New uploads store a Storage pointer
+      // (storagePath + contentType); `data` remains allowed for the legacy
+      // base64 form and the no-file WhatsApp marker.
       match /documents/{docId} {
         allow create: if request.resource.data.keys().hasOnly(
-            ['title', 'fileName', 'data', 'uploadedAt'])
+            ['title', 'fileName', 'data', 'storagePath', 'contentType',
+             'uploadedAt'])
           && strLE(request.resource.data, 'title', 300)
           && strLE(request.resource.data, 'fileName', 400)
           && strLE(request.resource.data, 'uploadedAt', 40)
+          && strLE(request.resource.data, 'storagePath', 400)
+          && strLE(request.resource.data, 'contentType', 120)
           && strLE(request.resource.data, 'data', 1400000);
         allow read: if isStaff();
         allow update, delete: if isSuperAdmin();
