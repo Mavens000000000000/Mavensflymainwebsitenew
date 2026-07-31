@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
@@ -57,6 +58,18 @@ abstract final class FirebaseBootstrap {
         ),
       );
       _initialized = true;
+      // App Check: attest that Firestore/Storage writes come from the real
+      // app, not a scripted client hitting the public API key directly. This
+      // is the anti-abuse layer that the open `create` storefront collections
+      // (inquiries/bookings/hotelRequests) rely on. Best-effort: never blocks
+      // startup. Enforcement stays OFF until the owner enables it per-service
+      // in Firebase console → App Check, so activating here is safe today and
+      // simply starts sending attestation tokens.
+      try {
+        await _activateAppCheck();
+      } catch (e) {
+        debugPrint('App Check activation skipped: $e');
+      }
       // Local persistent cache: pages and the admin console render
       // instantly from the on-device copy while fresh data streams in —
       // and keep working through short network drops.
@@ -71,6 +84,36 @@ abstract final class FirebaseBootstrap {
     } catch (e) {
       // Never let a backend hiccup take the storefront down.
       debugPrint('Firebase init failed, continuing with sample data: $e');
+    }
+  }
+
+  /// Activates Firebase App Check with the right attestation provider per
+  /// platform. On web this needs a reCAPTCHA v3 site key (create one in
+  /// Firebase console → App Check → Web app) passed at build time via
+  /// `--dart-define=APP_CHECK_RECAPTCHA_KEY=<site-key>`. Without it, web
+  /// activation is skipped so nothing breaks; native platforms use Play
+  /// Integrity / App Attest (debug providers in debug builds).
+  static Future<void> _activateAppCheck() async {
+    const webKey = String.fromEnvironment('APP_CHECK_RECAPTCHA_KEY');
+    if (kIsWeb) {
+      if (webKey.isEmpty) {
+        debugPrint(
+          'App Check: APP_CHECK_RECAPTCHA_KEY not set — web attestation '
+          'disabled. Create a reCAPTCHA v3 key in Firebase console → App '
+          'Check and pass it via --dart-define to enable it.',
+        );
+        return;
+      }
+      await FirebaseAppCheck.instance.activate(
+        webProvider: ReCaptchaV3Provider(webKey),
+      );
+    } else {
+      await FirebaseAppCheck.instance.activate(
+        androidProvider:
+            kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
+        appleProvider:
+            kDebugMode ? AppleProvider.debug : AppleProvider.appAttest,
+      );
     }
   }
 }

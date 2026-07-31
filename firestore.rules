@@ -3,9 +3,6 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ── Roles ────────────────────────────────────────────────────────────
-    // Super admin: the owner. Staff: whitelisted by email in /staff by the
-    // super admin; each staff doc carries a department. Staff create their
-    // own Firebase Auth accounts — access only activates once whitelisted.
     function isSuperAdmin() {
       return request.auth != null
         && request.auth.token.email in [
@@ -23,15 +20,25 @@ service cloud.firestore {
             && get(staffPath()).data.enabled == true);
     }
 
+    // ── Public-write hardening ───────────────────────────────────────────
+    // Anonymous customers create leads/bookings/requests from the public
+    // storefront. Rules can't rate-limit (that's what App Check is for), but
+    // they CAN bound the blast radius of scripted abuse: cap the field count
+    // and the size of each free-text field so a single write can't be a
+    // near-1MB junk blob or stuff a nested object into a text field.
+    //   strLE(data, key, max): the field is absent, OR null, OR a string no
+    //   longer than `max`. Non-null non-strings in a text field are rejected.
+    function strLE(data, key, maxLen) {
+      return !(key in data)
+          || data[key] == null
+          || (data[key] is string && data[key].size() <= maxLen);
+    }
+
     // ── Public storefront content (CMS) ──────────────────────────────────
-    // Anyone reads; the internal team writes.
     match /packages/{id} { allow read: if true; allow write: if isStaff(); }
     match /categories/{id} { allow read: if true; allow write: if isStaff(); }
     match /services/{id} { allow read: if true; allow write: if isStaff(); }
     match /rates/{id} { allow read: if true; allow write: if isStaff(); }
-    // Reviews: anyone may SUBMIT one, but it always lands disabled
-    // (enabled=false) with a strict field shape — the team approves it
-    // in the admin CMS before it appears on the site.
     match /reviews/{id} {
       allow read: if true;
       allow create: if isStaff()
@@ -55,30 +62,39 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isStaff();
     }
-    // Group ticket inventory — public storefront reads, staff manage.
     match /groupTickets/{id} {
       allow read: if true;
       allow write: if isStaff();
     }
 
     // ── Hotel procurement ────────────────────────────────────────────────
-    // Customers create availability requests; only staff read the full
-    // documents (they carry personal data). Tracking happens through the
-    // status mirror below.
     match /hotelRequests/{id} {
-      allow create: if true;
+      allow create: if request.resource.data.keys().size() <= 40
+        && strLE(request.resource.data, 'service', 40)
+        && strLE(request.resource.data, 'number', 60)
+        && strLE(request.resource.data, 'customerName', 200)
+        && strLE(request.resource.data, 'phone', 40)
+        && strLE(request.resource.data, 'email', 200)
+        && strLE(request.resource.data, 'country', 120)
+        && strLE(request.resource.data, 'city', 120)
+        && strLE(request.resource.data, 'hotelName', 200)
+        && strLE(request.resource.data, 'mealPlan', 120)
+        && strLE(request.resource.data, 'maxDistance', 120)
+        && strLE(request.resource.data, 'notes', 5000)
+        && strLE(request.resource.data, 'selectedQuoteId', 200)
+        && strLE(request.resource.data, 'internalNotes', 5000);
       allow read, update, delete: if isStaff();
     }
-    // Privacy-safe public mirror keyed by request number: status + offer
-    // fields only, no personal data. Created once with the request
-    // (whitelisted keys only); all later updates come from staff.
     match /hotelRequestStatus/{number} {
       allow read: if true;
       allow create: if request.resource.data.keys().hasOnly(
-          ['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);
+          ['status', 'hotel', 'city', 'updatedAt', 'phoneKey'])
+        && strLE(request.resource.data, 'status', 60)
+        && strLE(request.resource.data, 'hotel', 200)
+        && strLE(request.resource.data, 'city', 120)
+        && strLE(request.resource.data, 'phoneKey', 60);
       allow update, delete: if isStaff();
     }
-    // Public hotel directory content (no personal data).
     match /hotels/{id} {
       allow read: if true;
       allow write: if isStaff();
@@ -95,29 +111,24 @@ service cloud.firestore {
       allow read, write: if isStaff();
     }
     match /notifications/{id} {
-      allow read, create, update: if isStaff(); // update = read receipts
+      allow read, create, update: if isStaff();
       allow delete: if isSuperAdmin();
     }
-    // Outbox drained by a future Cloud Function (push/WhatsApp).
     match /notificationOutbox/{id} {
       allow create: if isStaff();
       allow read, update, delete: if isSuperAdmin();
     }
-    // Integration credential vault (Twilio…): WRITE-ONLY from the
-    // portal. No client — not even the super admin — can read it back;
-    // only the Cloud Function (Admin SDK, bypasses rules) consumes it.
     match /secrets/{id} {
       allow read: if false;
       allow write: if isSuperAdmin();
     }
 
-    // Invoices & receipts — internal documents, staff only.
     match /invoices/{id} {
       allow read, create, update: if isStaff();
       allow delete: if isSuperAdmin();
     }
 
-    // ── Accounting (Accounts department + super admin only) ─────────────
+    // ── Accounting ───────────────────────────────────────────────────────
     function isAccounts() {
       return isSuperAdmin()
         || (request.auth != null
@@ -135,19 +146,16 @@ service cloud.firestore {
     }
     match /finTxns/{id} {
       allow read, create, update: if isAccounts();
-      allow delete: if isSuperAdmin(); // normal flow voids, never deletes
+      allow delete: if isSuperAdmin();
     }
     match /bookingFiles/{id} {
       allow read, create, update: if isAccounts();
       allow delete: if isAccounts();
     }
-    // Backend costing — Accounts Admin / Super Admin territory. Other
-    // departments cannot even read costs.
     match /serviceCosts/{id} {
       allow read, create, update: if isAccounts();
       allow delete: if isFinanceAdmin();
     }
-    // Finance sub-users & permissions.
     function isFinanceAdmin() {
       return isSuperAdmin()
         || (request.auth != null
@@ -159,19 +167,25 @@ service cloud.firestore {
       allow create, update, delete: if isFinanceAdmin();
     }
 
-    // Site-wide settings: only the super admin changes them. The
-    // integrations doc (API keys) is readable by staff only — real
-    // delivery secrets (Twilio) live in Cloud Function secrets and are
-    // never stored in Firestore at all.
     match /settings/{id} {
       allow read: if id != 'integrations' || isStaff();
       allow write: if isSuperAdmin();
     }
 
     // ── CRM: customer data ───────────────────────────────────────────────
-    // Customers create; staff work them; only super admin deletes.
     match /inquiries/{id} {
-      allow create: if true;
+      allow create: if request.resource.data.keys().size() <= 30
+        && strLE(request.resource.data, 'name', 200)
+        && strLE(request.resource.data, 'phone', 40)
+        && strLE(request.resource.data, 'email', 200)
+        && strLE(request.resource.data, 'city', 120)
+        && strLE(request.resource.data, 'service', 200)
+        && strLE(request.resource.data, 'campaign', 200)
+        && strLE(request.resource.data, 'source', 120)
+        && strLE(request.resource.data, 'message', 5000)
+        && strLE(request.resource.data, 'packageId', 200)
+        && strLE(request.resource.data, 'packageTitle', 300)
+        && strLE(request.resource.data, 'dept', 60);
       allow read, update: if isStaff();
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
@@ -180,31 +194,46 @@ service cloud.firestore {
       }
     }
     match /bookings/{id} {
-      allow create: if true;
+      allow create: if request.resource.data.keys().size() <= 30
+        && strLE(request.resource.data, 'packageId', 200)
+        && strLE(request.resource.data, 'packageTitle', 300)
+        && strLE(request.resource.data, 'dept', 60)
+        && strLE(request.resource.data, 'customerName', 200)
+        && strLE(request.resource.data, 'phone', 40)
+        && strLE(request.resource.data, 'email', 200)
+        && strLE(request.resource.data, 'notes', 5000)
+        && strLE(request.resource.data, 'status', 60)
+        && strLE(request.resource.data, 'paymentMethod', 60)
+        && strLE(request.resource.data, 'checkIn', 40)
+        && strLE(request.resource.data, 'checkOut', 40)
+        // receiptUrl may be an inline base64 data URI; Firestore's own 1MB
+        // doc limit is the real ceiling, this just type-guards + bounds it.
+        && strLE(request.resource.data, 'receiptUrl', 1400000);
       allow read, update: if isStaff();
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
         allow read, create: if isStaff();
         allow update, delete: if isSuperAdmin();
       }
-      // Customer-uploaded booking documents (passport/CNIC/photo scans).
       match /documents/{docId} {
-        allow create: if true;
+        allow create: if request.resource.data.keys().hasOnly(
+            ['title', 'fileName', 'data', 'uploadedAt'])
+          && strLE(request.resource.data, 'title', 300)
+          && strLE(request.resource.data, 'fileName', 400)
+          && strLE(request.resource.data, 'uploadedAt', 40)
+          && strLE(request.resource.data, 'data', 1400000);
         allow read: if isStaff();
         allow update, delete: if isSuperAdmin();
       }
     }
+    // Payments: no public/customer client writes this collection (receipts
+    // ride on booking.receiptUrl). Locked to staff — was `create: if true`.
     match /payments/{id} {
-      allow create: if true;
-      allow read, update: if isStaff();
+      allow read, create, update: if isStaff();
       allow delete: if isSuperAdmin();
     }
 
     // ── Internal ─────────────────────────────────────────────────────────
-    // Accounts are created ONLY from the portal (no public sign-up UI).
-    // Delegated administration: System Admins manage everyone;
-    // Department Admins holding users.create manage their own
-    // department and can never mint a System Admin (no escalation).
     function myStaff() {
       return get(staffPath()).data;
     }
@@ -217,7 +246,6 @@ service cloud.firestore {
             && myStaff().perms['users.create'] == true
             && request.resource.data.department == myStaff().department
             && request.resource.data.role != 'systemAdmin')
-        // Self-service: first-login password-change flag only.
         || (request.auth != null
             && request.auth.token.email == email
             && request.resource.data.diff(resource.data)

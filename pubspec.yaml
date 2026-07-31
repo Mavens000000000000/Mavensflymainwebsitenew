@@ -30,6 +30,7 @@ dependencies:
   printing: ^5.14.2
   web: ^1.1.1
   firebase_analytics: ^12.4.5
+  firebase_app_check: ^0.4.5
 
 dev_dependencies:
   flutter_test:
