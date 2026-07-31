@@ -22,12 +22,11 @@ name: Deploy to Firebase
 on:
   push:
     branches:
+      # Only mainline branches deploy to production. Work-in-progress
+      # feature branches must NOT auto-deploy — use `workflow_dispatch`
+      # (Actions → Run workflow) for a manual one-off from a branch.
       - main
       - master
-      - claude/mavens-fly-backend-overhaul-oe8fv2
-      # Live design iteration: the owner watches mavensfly.web.app while
-      # the landing-page overhaul lands commit by commit.
-      - claude/travel-agency-landing-page-3nfl8f
   workflow_dispatch:
 
 concurrency:
@@ -61,17 +60,39 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Gate: a broken build (or a route that throws during build/animation,
+      # which the home_smoke_test sweeps for) must not reach production.
+      # `analyze` is non-blocking for now — flip `continue-on-error` to false
+      # once the existing lint surface is clean.
+      - name: Analyze
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
       # --no-web-resources-cdn bundles CanvasKit into the app instead of
       # fetching it from gstatic.com at runtime — on networks where that
       # CDN stalls, the site never painted at all.
       - name: Build Flutter web
-        run: |
-          flutter pub get
-          flutter build web --release --no-web-resources-cdn
+        run: flutter build web --release --no-web-resources-cdn
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      # SEO prerender — Flutter/CanvasKit paints no crawlable text, so stamp a
+      # per-route static index.html (unique title/description/canonical/JSON-LD
+      # + hidden H1/body) into build/web and regenerate sitemap.xml. Previously
+      # this ran ONLY in the Docker/Coolify path, so the Firebase-hosted copy
+      # (mavensfly.web.app) served an SEO-blind SPA shell. Dependency-free Node.
+      - name: Prerender SEO HTML
+        run: |
+          node tool/seo/prerender.mjs
+          node tool/seo/indexnow.mjs || true
 
       - name: Install Firebase CLI
         run: npm install -g firebase-tools

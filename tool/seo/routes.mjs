@@ -3,7 +3,11 @@
 // (lib/data/content/*, lib/data/sample_data.dart); update both when data changes.
 
 export const BASE = 'https://mavensflytravel.com';
-export const TODAY = '2026-07-19';
+// Sitemap <lastmod> default. Computed at build time rather than a frozen
+// literal, so every deploy stamps the real build date instead of a constant
+// that made every URL claim it was last modified on 2026-07-19 forever.
+// Per-route `lastmod` overrides still win where a route sets one.
+export const TODAY = new Date().toISOString().slice(0, 10);
 
 const BRAND = 'MavensFly Travel & Tours';
 const WHATSAPP = '+92 325 7359610';
