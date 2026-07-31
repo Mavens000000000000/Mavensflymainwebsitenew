@@ -25,6 +25,7 @@ class Booking {
     this.status = BookingStatus.pending,
     this.paymentMethod,
     this.receiptUrl,
+    this.receiptPath,
     this.createdAt,
     this.dept = 'umrah',
     this.checkIn,
@@ -52,7 +53,15 @@ class Booking {
   final String? notes;
   final BookingStatus status;
   final PaymentMethod? paymentMethod;
+
+  /// Legacy: a base64 data URI (old bookings) or a text reference (e.g. a card
+  /// transaction ref). Image receipts now upload to Storage — see receiptPath.
   final String? receiptUrl;
+
+  /// Storage path of an uploaded receipt image (new bookings), resolved to a
+  /// download URL by staff at view time. Null when the receipt is a text ref.
+  final String? receiptPath;
+
   final DateTime? createdAt;
 
   Map<String, dynamic> toMap() => {
@@ -68,6 +77,7 @@ class Booking {
         'status': status.name,
         'paymentMethod': paymentMethod?.name,
         'receiptUrl': receiptUrl,
+        'receiptPath': receiptPath,
         'checkIn': checkIn?.toUtc().toIso8601String(),
         'checkOut': checkOut?.toUtc().toIso8601String(),
         'totalPkr': totalPkr,
@@ -89,6 +99,7 @@ class Booking {
         paymentMethod:
             PaymentMethod.values.asNameMap()[map['paymentMethod']],
         receiptUrl: map['receiptUrl'] as String?,
+        receiptPath: map['receiptPath'] as String?,
         checkIn:
             DateTime.tryParse(map['checkIn'] as String? ?? '')?.toLocal(),
         checkOut:

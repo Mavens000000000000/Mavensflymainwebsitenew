@@ -89,9 +89,30 @@ class CustomerActions {
     Analytics.inquirySubmit(); // GA4 lead conversion (all inquiry forms)
   }
 
-  Future<String> createBooking(Booking booking) async {
-    final doc = await _db.collection('bookings').add(booking.toMap());
-    return doc.id;
+  /// Creates a booking. If [receiptBytes] is provided, the receipt image is
+  /// uploaded to Storage (not embedded as base64) and its path recorded on the
+  /// booking as `receiptPath`. The doc id is generated up front so the receipt
+  /// lands under `receipts/{bookingId}/…` before the booking doc is written.
+  Future<String> createBooking(
+    Booking booking, {
+    Uint8List? receiptBytes,
+    String? receiptContentType,
+    String? receiptFileName,
+  }) async {
+    final docRef = _db.collection('bookings').doc();
+    var map = booking.toMap();
+    if (receiptBytes != null) {
+      final safeName = (receiptFileName ?? 'receipt')
+          .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final path = 'receipts/${docRef.id}/$safeName';
+      await FirebaseStorage.instance.ref(path).putData(
+            receiptBytes,
+            SettableMetadata(contentType: receiptContentType),
+          );
+      map['receiptPath'] = path;
+    }
+    await docRef.set(map);
+    return docRef.id;
   }
 
   /// Attach a booking-document *record* (no file bytes) — used for the

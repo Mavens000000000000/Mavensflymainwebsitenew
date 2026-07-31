@@ -904,6 +904,9 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
     final notes =
         ref.watch(leadNotesProvider((lead.collection, lead.id)));
     final receipt = lead.raw['receiptUrl'] as String?;
+    // New bookings store the receipt image in Storage; legacy ones embed it
+    // as a base64 data URI in receiptUrl.
+    final receiptPath = lead.raw['receiptPath'] as String?;
     final answers = lead.formAnswers;
     return AlertDialog(
       title: Row(children: [
@@ -1009,7 +1012,8 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               : lead.summary),
                     ),
                   ),
-                  if (receipt != null && receipt.startsWith('data:'))
+                  if ((receipt != null && receipt.startsWith('data:')) ||
+                      (receiptPath != null && receiptPath.isNotEmpty))
                     OutlinedButton.icon(
                       icon: const Icon(Icons.receipt_long_outlined,
                           size: 16),
@@ -1018,8 +1022,13 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                         context: context,
                         builder: (_) => Dialog(
                           child: InteractiveViewer(
-                            child: Image.memory(base64Decode(receipt
-                                .substring(receipt.indexOf(',') + 1))),
+                            child: _DocPreview(
+                              legacyDataUri:
+                                  receipt != null && receipt.startsWith('data:')
+                                      ? receipt
+                                      : '',
+                              storagePath: receiptPath ?? '',
+                            ),
                           ),
                         ),
                       ),

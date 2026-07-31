@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
@@ -206,13 +205,12 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       TravelPackage package, List<DocRequirement> requirements, int total)
       async {
     setState(() => _submitting = true);
-    String? receiptData;
-    if (_receiptBytes != null) {
-      receiptData =
-          'data:${_mimeFor(_receiptName ?? '')};base64,${base64Encode(_receiptBytes!)}';
-    } else if (_method == PaymentMethod.payfast) {
-      receiptData = 'Card transaction ref: ${_txnRef.text.trim()}';
-    }
+    // Image receipts upload to Storage (via createBooking); receiptUrl now
+    // carries only a text reference such as a card transaction id.
+    final String? receiptText =
+        _receiptBytes == null && _method == PaymentMethod.payfast
+            ? 'Card transaction ref: ${_txnRef.text.trim()}'
+            : null;
     final booking = Booking(
       packageId: package.id,
       packageTitle: package.title,
@@ -224,14 +222,20 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       travelers: _travelers,
       status: BookingStatus.paymentReview,
       paymentMethod: _method,
-      receiptUrl: receiptData,
+      receiptUrl: receiptText,
       checkIn: _dates?.start,
       checkOut: _dates?.end,
       totalPkr: total,
     );
     try {
       final actions = ref.read(customerActionsProvider);
-      final id = await actions.createBooking(booking);
+      final id = await actions.createBooking(
+        booking,
+        receiptBytes: _receiptBytes,
+        receiptContentType:
+            _receiptBytes != null ? _mimeFor(_receiptName ?? '') : null,
+        receiptFileName: _receiptName,
+      );
       Analytics.bookingSubmit(package.id); // GA4 booking conversion
 
       for (final req in requirements) {

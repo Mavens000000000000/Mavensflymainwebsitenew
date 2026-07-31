@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
@@ -139,11 +138,11 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
     setState(() => _submitting = true);
     final tier = v.tiers.isEmpty ? null : v.tiers[_tier];
     final total = (tier?.pricePkr ?? 0) * _travelers;
-    String? receiptData;
-    if (_receiptBytes != null) {
-      receiptData = 'data:${_mimeFor(_receiptName ?? '')};base64,'
-          '${base64Encode(_receiptBytes!)}';
-    }
+    // Image receipts upload to Storage (via createBooking); receiptUrl now
+    // carries only a text note (the "decide later" case).
+    final String? receiptText = _receiptBytes == null && _payLater
+        ? 'Payment: decide with team after quote'
+        : null;
     final booking = Booking(
       packageId: 'visa-${v.slug}',
       packageTitle:
@@ -156,13 +155,18 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
       travelers: _travelers,
       status: BookingStatus.paymentReview,
       paymentMethod: PaymentMethod.bankTransfer,
-      receiptUrl: receiptData ??
-          (_payLater ? 'Payment: decide with team after quote' : null),
+      receiptUrl: receiptText,
       totalPkr: total,
     );
     try {
       final actions = ref.read(customerActionsProvider);
-      final id = await actions.createBooking(booking);
+      final id = await actions.createBooking(
+        booking,
+        receiptBytes: _receiptBytes,
+        receiptContentType:
+            _receiptBytes != null ? _mimeFor(_receiptName ?? '') : null,
+        receiptFileName: _receiptName,
+      );
       for (final entry in _docs.entries) {
         // Uploads the scan to Storage instead of base64-in-Firestore.
         await actions.uploadBookingDocument(
