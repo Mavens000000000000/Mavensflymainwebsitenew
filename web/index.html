@@ -192,6 +192,29 @@
             window.location.reload();
           });
       }
+
+      // PWA install: stash Chrome's install prompt so the app's
+      // "Install the App" button can fire it on demand.
+      window.mfInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.mfInstallPrompt = e;
+      });
+      window.addEventListener('appinstalled', function () {
+        window.mfInstallPrompt = null;
+      });
+      window.mfPwaCanInstall = function () {
+        return !!window.mfInstallPrompt;
+      };
+      window.mfPwaInstall = function () {
+        var p = window.mfInstallPrompt;
+        if (!p) return Promise.resolve('unavailable');
+        p.prompt();
+        return p.userChoice.then(function (r) {
+          window.mfInstallPrompt = null;
+          return r.outcome;
+        });
+      };
     })();
   </script>
   <noscript>

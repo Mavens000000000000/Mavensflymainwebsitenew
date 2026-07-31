@@ -15,6 +15,7 @@ import '../../core/widgets/animated_counter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
 import '../../core/widgets/gold_button.dart';
+import '../../core/widgets/install_app_button.dart';
 import '../../core/widgets/marquee.dart';
 import '../../core/widgets/parallax.dart';
 import '../../core/widgets/premium_details.dart';
@@ -1178,14 +1179,9 @@ class AppEverywhereBand extends StatelessWidget {
                     spacing: AppSpace.md,
                     runSpacing: AppSpace.md,
                     children: [
-                      GoldButton(
-                        label: 'Get the App Link',
-                        icon: Icons.smartphone,
-                        onPressed: () => openWhatsApp(
-                            message:
-                                'Assalam o Alaikum! Please send me the '
-                                'MavensFly app link for my phone.'),
-                      ),
+                      // Real one-tap install where the browser allows
+                      // it; WhatsApp app-link fallback elsewhere.
+                      const InstallAppButton(),
                       OutlinedButton.icon(
                         onPressed: () => context.go('/booking'),
                         style: OutlinedButton.styleFrom(
