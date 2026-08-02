@@ -83,8 +83,16 @@ class _AnimatedCounterState extends State<AnimatedCounter>
         final current = (_curve.value * widget.value).round();
         return Text(
           '${_format(current)}${widget.suffix}',
-          style: widget.style ??
-              const TextStyle(color: AppColors.gold400, fontSize: 30),
+          // Tabular figures, always. This number changes ~60 times a
+          // second while counting up, and with proportional digits every
+          // change is a different width — the whole stats row shuffles
+          // sideways for the duration of the animation. Applied here
+          // rather than left to callers so no stat band can miss it.
+          style: (widget.style ??
+                  const TextStyle(
+                      color: AppColors.gold400, fontSize: 30))
+              .copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()]),
         );
       },
     );
