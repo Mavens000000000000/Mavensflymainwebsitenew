@@ -15,6 +15,7 @@ import '../../features/guides/guides_hub_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/info/faq_screen.dart';
 import '../../features/info/info_page_screen.dart';
+import '../../features/info/not_found_screen.dart';
 import '../../features/info/reviews_screen.dart';
 import '../../features/news/news_screens.dart';
 import '../../features/packages/package_detail_screen.dart';
@@ -249,7 +250,51 @@ final appRouter = GoRouter(
             path: '/visa-assistancewith-mavensfly',
             redirect: (_, _) => '/visas'),
         GoRoute(path: '/about-mavensfly', redirect: (_, _) => '/about'),
+
+        // ── Prerendered SEO landing pages ────────────────────────────
+        // tool/seo/routes.mjs writes crawlable HTML for these 13 paths,
+        // but the app had no route for any of them: a visitor arriving
+        // from Google saw the prerendered page for a second, then
+        // go_router replaced it with the raw text
+        // "GoException: no routes for location: /travel-agency-in-lahore".
+        // These are the highest-intent queries the site targets, so the
+        // failure landed on exactly the traffic worth the most.
+        //
+        // Each now resolves to the product screen behind the landing
+        // page. Purpose-built city screens are the eventual answer —
+        // this makes them real destinations in the meantime.
+        for (final city in _seoCities) ...[
+          GoRoute(
+              path: '/umrah-packages/$city',
+              pageBuilder: (_, state) =>
+                  _page(state, const UmrahPackagesScreen())),
+          GoRoute(
+              path: '/travel-agency-in-$city',
+              pageBuilder: (_, state) =>
+                  _page(state, const ServiceCategoriesScreen())),
+        ],
+        GoRoute(
+            path: '/ramadan-umrah-packages-2027',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
       ],
     ),
   ],
+  // Branded 404 instead of go_router's raw exception text.
+  errorBuilder: (context, state) => AppShell(
+        location: state.uri.path,
+        child: NotFoundScreen(location: state.uri.path),
+      ),
 );
+
+/// Cities with a prerendered `/umrah-packages/<city>` and
+/// `/travel-agency-in-<city>` landing page in tool/seo/routes.mjs.
+/// Keep in step with the `cities` list there.
+const _seoCities = [
+  'lahore',
+  'karachi',
+  'islamabad',
+  'faisalabad',
+  'multan',
+  'peshawar',
+];

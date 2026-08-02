@@ -54,9 +54,18 @@ String _navLabel(AppLang lang, _NavItem item) =>
 /// Responsive scaffold with a floating glass navigation bar:
 /// transparent over the dark hero, frosted white once the page scrolls.
 class AppShell extends ConsumerStatefulWidget {
-  const AppShell({super.key, required this.child});
+  const AppShell({super.key, required this.child, this.location});
 
   final Widget child;
+
+  /// Current path, supplied only by the router's `errorBuilder`.
+  ///
+  /// The shell also wraps the 404 page, where no route is matched and
+  /// `GoRouterState.of` throws — which in a release build swaps the
+  /// whole subtree for the gray ErrorWidget, turning a 404 into a blank
+  /// gray screen. Passing the location in means the lookup is skipped
+  /// entirely on that path rather than being caught after the fact.
+  final String? location;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -89,7 +98,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final wide = !context.isMobile;
-    final path = GoRouterState.of(context).uri.path;
+    final path =
+        widget.location ?? GoRouterState.of(context).uri.path;
 
     // Per-route document title. prerender.mjs already stamps a unique
     // <title> into each route's HTML, but MaterialApp's `title:` used to
@@ -105,7 +115,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       color: AppColors.ink800,
       child: Scaffold(
       drawer: wide ? null : _MobileDrawer(path: path),
-      bottomNavigationBar: wide ? null : const MobileActionBar(),
+      bottomNavigationBar: wide ? null : MobileActionBar(path: path),
       body: Stack(
         children: [
           // NO SelectionArea (hidden platform view splits web rendering)
