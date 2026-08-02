@@ -119,10 +119,16 @@ class HomeScreen extends ConsumerWidget {
         SizedBox(height: gap),
         const Reveal(dx: -48, child: DestinationShowcase()),
         SizedBox(height: gap),
+        // ── One chapter: how we work → why us → how that compares ────
+        // These three are full-bleed bands that each carry their own
+        // generous vertical padding. Separating them with the standard
+        // section gap put an 88px sliver of empty paper between them —
+        // which reads as a seam rather than a decision, and stacked up
+        // to ~180px of dead scroll. Butting them together makes the
+        // dark → dark → light run read as deliberate banding, and the
+        // alternating grounds do the separating instead of whitespace.
         const Reveal(scaleFrom: 0.98, child: ProcessTimeline()),
-        SizedBox(height: gap),
         const _WhyUsBand(),
-        SizedBox(height: gap),
         // The comparison every traveler runs privately against an OTA,
         // run out loud and without rubbishing the alternative.
         const CompareBand(),
@@ -530,7 +536,14 @@ class _WhyUsBand extends ConsumerWidget {
     final lang = ref.watch(langProvider);
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+      decoration: const BoxDecoration(
+        gradient: AppColors.inkGradient,
+        // This band now butts directly against the dark ProcessTimeline
+        // above it. A hairline keeps the seam legible — without it the
+        // two gradients merge into one undifferentiated dark mass and
+        // the sections stop reading as separate chapters.
+        border: Border(top: BorderSide(color: AppColors.lineOnDark)),
+      ),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.section - 16),
       child: Stack(
         children: [
