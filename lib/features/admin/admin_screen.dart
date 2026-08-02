@@ -66,6 +66,41 @@ class _AdminLoginState extends State<_AdminLogin> {
     super.dispose();
   }
 
+  /// Firebase's raw strings are unusable at a login box. The worst is
+  /// `invalid-credential` — "The supplied auth credential is incorrect,
+  /// malformed or has expired" — which Firebase now returns for BOTH a
+  /// wrong password AND an account that does not exist (deliberately, so
+  /// the form cannot be used to enumerate staff emails). Staff read that
+  /// as "the system is broken" and call the office. Say what to do next
+  /// instead, without revealing which of the two it was.
+  static String _friendly(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-credential':
+      case 'wrong-password':
+      case 'user-not-found':
+      case 'INVALID_LOGIN_CREDENTIALS':
+        return 'Email or password is incorrect. If your account was just '
+            'created, use “Forgot password?” below to set your own.';
+      case 'invalid-email':
+        return 'That does not look like an email address.';
+      case 'user-disabled':
+        return 'This account has been suspended. Contact the CEO office.';
+      case 'too-many-requests':
+        return 'Too many attempts from this device. Wait a few minutes, '
+            'or reset your password with “Forgot password?”.';
+      case 'network-request-failed':
+        return 'Could not reach the server. Check your connection and '
+            'try again.';
+      case 'operation-not-allowed':
+        // Configuration fault, not a user error — name the exact switch.
+        return 'Email sign-in is switched off for this project. Enable it '
+            'in Firebase Console → Authentication → Sign-in method → '
+            'Email/Password.';
+      default:
+        return e.message ?? e.code;
+    }
+  }
+
   Future<void> _signIn() async {
     setState(() {
       _busy = true;
@@ -75,7 +110,7 @@ class _AdminLoginState extends State<_AdminLogin> {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: _email.text.trim(), password: _password.text);
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? e.code);
+      setState(() => _error = _friendly(e));
     } catch (e) {
       setState(() => _error = '$e');
     } finally {
@@ -94,11 +129,17 @@ class _AdminLoginState extends State<_AdminLogin> {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       setState(() => _error = null);
       if (mounted) {
+        // With email-enumeration protection on (Firebase's default), this
+        // call SUCCEEDS even when no such account exists — so promising
+        // "email sent" is a claim we cannot actually make, and it sends
+        // people to wait for a mail that will never arrive. Say the
+        // honest version, and point at spam, which is where it usually is.
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Password-reset email sent to $email.')));
+            content: Text('If an account exists for $email, a reset link '
+                'is on its way. Check the spam folder too.')));
       }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? e.code);
+      setState(() => _error = _friendly(e));
     }
   }
 
