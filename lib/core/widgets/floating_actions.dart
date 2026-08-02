@@ -82,11 +82,15 @@ class _WhatsAppBubbleState extends State<WhatsAppBubble>
 /// the center — the pattern of world-class consumer travel apps, in
 /// place of the old three loud color blocks.
 class MobileActionBar extends ConsumerWidget {
-  const MobileActionBar({super.key});
+  const MobileActionBar({super.key, required this.path});
+
+  /// Current path, passed down by AppShell. Read from the shell rather
+  /// than via GoRouterState.of here, because this bar also renders on
+  /// the 404 page where no route is matched and the lookup throws.
+  final String path;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final path = GoRouterState.of(context).uri.path;
 
     Widget tab(
       IconData icon,
