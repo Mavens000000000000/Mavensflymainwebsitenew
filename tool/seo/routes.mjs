@@ -341,7 +341,12 @@ export const routes = [];
 // -- Home
 routes.push({
   path: '/',
-  title: 'Umrah Packages from Pakistan 2026 | MavensFly Travel & Tours',
+  // Brand-first on the homepage, deliberately. The old keyword-first
+  // title was near-identical to /umrah-packages' own title, so the two
+  // pages competed for the same query and Google had to pick one. The
+  // homepage now sells the breadth of the business; /umrah-packages
+  // owns the Umrah keyword on its own.
+  title: 'MavensFly Travel & Tours — Umrah Packages, Tours & Visas from Pakistan',
   desc: 'Umrah packages from Pakistan with prices — economy to VIP, 7 to 21 days, from Lahore, Karachi & Islamabad. Turkey, Dubai & Schengen visas, Baku tours. WhatsApp +92 325 7359610.',
   h1: 'Umrah Packages, Tours & Visa Assistance from Pakistan',
   body:

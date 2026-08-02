@@ -9,6 +9,7 @@ import '../debug_flags.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
 import '../i18n/app_lang.dart';
+import '../seo/page_titles.dart';
 import 'brand_logo.dart';
 import 'external_links.dart';
 import 'floating_actions.dart';
@@ -90,7 +91,19 @@ class _AppShellState extends ConsumerState<AppShell> {
     final wide = !context.isMobile;
     final path = GoRouterState.of(context).uri.path;
 
-    return Scaffold(
+    // Per-route document title. prerender.mjs already stamps a unique
+    // <title> into each route's HTML, but MaterialApp's `title:` used to
+    // overwrite it with the brand name alone the moment Flutter booted —
+    // so all 94 distinct titles collapsed into one for anything running
+    // JavaScript (Googlebot included), and every tab, bookmark and
+    // history entry read the same. This Title sits BELOW MaterialApp's,
+    // so it wins, and it restores the exact string the crawler was
+    // served. Routes with no SEO entry (admin, account) fall back to the
+    // brand name.
+    return Title(
+      title: pageTitle(path),
+      color: AppColors.ink800,
+      child: Scaffold(
       drawer: wide ? null : _MobileDrawer(path: path),
       bottomNavigationBar: wide ? null : const MobileActionBar(),
       body: Stack(
@@ -171,6 +184,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           else
             const Positioned(right: 12, bottom: 12, child: AssistantBubble()),
         ],
+      ),
       ),
     );
   }
