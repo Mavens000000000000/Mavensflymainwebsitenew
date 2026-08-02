@@ -1,0 +1,147 @@
+# mavensflytravel.com — `ERR_TOO_MANY_REDIRECTS` (apex domain)
+
+**Status: live outage on the apex domain. `www.` works. Nothing in this
+repository can fix it — the fault is in DNS + the Firebase Hosting
+console.** This document is the diagnosis and the exact fix.
+
+---
+
+## 1. What the browser sees
+
+```
+https://mavensflytravel.com  →  301  →  https://mavensflytravel.com/   ← itself
+```
+
+The redirect target is the request URL, so the browser loops until it
+gives up: `ERR_TOO_MANY_REDIRECTS`.
+
+Reproduce it from any machine:
+
+```bash
+curl -sSI https://mavensflytravel.com | head -5
+# HTTP/2 301
+# location: https://mavensflytravel.com/
+# x-served-by: cache-iad-…            ← Fastly (Firebase Hosting's CDN)
+```
+
+## 2. Why
+
+The two hostnames resolve to **two different servers**:
+
+| Hostname | Resolves to | What is there | Result |
+|---|---|---|---|
+| `mavensflytravel.com` (apex) | `199.36.158.100` | **Firebase Hosting** | 301 → itself → loop |
+| `www.mavensflytravel.com` | `16.171.198.162` | **Coolify / nginx** (this repo's container) | 200, serves the real site |
+
+The apex A record still points at Firebase Hosting from the earlier
+`mavensfly.web.app` setup. In the Firebase console that custom domain is
+configured as a **redirect**, and its destination is
+`https://mavensflytravel.com` — the same hostname it is attached to. A
+host that redirects to itself is an infinite loop by definition.
+
+`firebase.json` in this repo is **not** the cause: it declares no
+`redirects` block. The redirect is stored console-side, against the
+custom domain.
+
+## 3. Why this is urgent beyond the outage
+
+`tool/seo/routes.mjs` sets `BASE = 'https://mavensflytravel.com'`, so
+**every** canonical tag, Open Graph URL, JSON-LD `@id` and all 71
+`sitemap.xml` entries point at the apex:
+
+```bash
+curl -sS https://www.mavensflytravel.com/sitemap.xml | head -3
+# <url><loc>https://mavensflytravel.com/</loc>…
+```
+
+Google, Bing and every AI answer engine follow those URLs, hit the loop,
+and index nothing. The prerendered SEO work in `tool/seo/prerender.mjs`
+is currently unreachable to crawlers. Social shares (WhatsApp, Facebook,
+LinkedIn) resolve `og:url` to the loop and render no preview card.
+
+## 4. The fix — repoint the apex at the app server
+
+This keeps `https://mavensflytravel.com` as the canonical host, which is
+what every canonical tag, the sitemap and all existing backlinks already
+assume. **Do not** switch the canonical to `www` instead — that would
+invalidate the whole SEO surface to work around a five-minute DNS edit.
+
+### Step 1 — Remove the domain from Firebase Hosting
+
+Firebase console → **Hosting** → site `mavensfly` → **Custom domains** →
+row `mavensflytravel.com` → **⋮** → **Delete / Remove domain**.
+
+(If you would rather keep it: **Edit** the domain and change its redirect
+destination to `https://www.mavensflytravel.com`. That stops the loop but
+leaves the apex as a redirect, so step 3 becomes mandatory and every
+canonical URL then costs an extra hop. Removing it is cleaner.)
+
+### Step 2 — Point the apex A record at the app server
+
+At the DNS provider for `mavensflytravel.com`:
+
+| Type | Name | Value | TTL |
+|---|---|---|---|
+| A | `@` | `16.171.198.162` | 300 |
+| A | `www` | `16.171.198.162` | 300 |
+
+Delete the old `A @ → 199.36.158.100` record and any leftover
+`151.101.x.x` / Firebase A records on the apex. Keep TTL low (300s)
+until the fix is verified, then raise it.
+
+> If the provider is Cloudflare, set the SSL/TLS mode to **Full
+> (strict)**. "Flexible" produces the *same* redirect loop symptom
+> against an origin that upgrades to HTTPS, so it must be ruled out.
+
+### Step 3 — Let Traefik issue a certificate for the apex
+
+In Coolify, open the application and make sure **both** hostnames are
+listed in its Domains field:
+
+```
+https://mavensflytravel.com,https://www.mavensflytravel.com
+```
+
+Save and redeploy so Traefik requests a Let's Encrypt certificate
+covering the apex. Until that certificate exists the apex will fail TLS
+rather than load — that is expected for the few minutes in between.
+
+### Step 4 — Verify
+
+```bash
+# apex must be 200, served by nginx (not Fastly)
+curl -sSI https://mavensflytravel.com | head -6
+#   HTTP/2 200
+#   server: nginx
+
+# a prerendered marketing route must be 200 with crawlable HTML
+curl -sS https://mavensflytravel.com/umrah-packages | grep -o '<title>.*</title>'
+
+# no hop anywhere
+curl -sS -o /dev/null -w '%{num_connects} %{http_code}\n' https://mavensflytravel.com/
+```
+
+Then, in Google Search Console: **Settings → Crawl stats** to confirm the
+loop is gone, and **Sitemaps → resubmit** `https://mavensflytravel.com/sitemap.xml`.
+
+## 5. Optional follow-up: one canonical host
+
+Once the apex serves 200, add a `www → apex` 301 so the two hostnames
+stop competing for the same rankings. In `docker/nginx.conf`, **above**
+the existing `server` block:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name www.mavensflytravel.com;
+    return 301 https://mavensflytravel.com$request_uri;
+}
+```
+
+and change the main block's `server_name _;` to
+`server_name mavensflytravel.com _;`.
+
+**Do not add this until step 4 passes.** Applied while the apex is still
+looping, it takes down `www` too — the only hostname currently working —
+and there is no way back except another deploy.

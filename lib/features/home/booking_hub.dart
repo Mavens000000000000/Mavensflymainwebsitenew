@@ -202,30 +202,39 @@ class _TabPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: AnimatedContainer(
-        duration: AppMotion.fast,
-        padding:
-            const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-        decoration: BoxDecoration(
-          gradient: active ? AppColors.inkGradient : null,
-          color: active ? null : AppColors.mist,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon,
-                size: 16,
-                color: active ? AppColors.gold300 : AppColors.ink600),
-            const SizedBox(width: 7),
-            Text(label,
-                style: AppType.button().copyWith(
-                    fontSize: 13,
-                    color: active ? Colors.white : AppColors.ink700)),
-          ],
+    // Tabs are a single-select group: announce the selected state so a
+    // screen-reader user knows which product panel is showing, and keep
+    // every pill at the 44px minimum touch target.
+    return Semantics(
+      selected: active,
+      button: true,
+      label: '$label packages',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: AnimatedContainer(
+          duration: AppMotion.fast,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: active ? AppColors.inkGradient : null,
+            color: active ? null : AppColors.mist,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon,
+                  size: 16,
+                  color: active ? AppColors.gold300 : AppColors.ink600),
+              const SizedBox(width: 7),
+              Text(label,
+                  style: AppType.button().copyWith(
+                      fontSize: 13,
+                      color: active ? Colors.white : AppColors.ink700)),
+            ],
+          ),
         ),
       ),
     );
@@ -244,29 +253,45 @@ class _QuickChip extends StatefulWidget {
 
 class _QuickChipState extends State<_QuickChip> {
   bool _hovered = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
+    // InkWell, not GestureDetector: these shortcuts are real navigation
+    // and must be reachable and activatable from the keyboard. The ink
+    // splash paints on the ancestor Material — behind this chip's opaque
+    // fill — so focus is drawn here as an outer ring instead.
+    final active = _hovered || _focused;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: InkWell(
         onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        onFocusChange: (v) => setState(() => _focused = v),
         child: AnimatedContainer(
           duration: AppMotion.fast,
+          constraints: const BoxConstraints(minHeight: 44),
           padding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: _hovered ? AppColors.gold100 : Colors.white,
+            color: active ? AppColors.gold100 : Colors.white,
             borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(
-                color: _hovered ? AppColors.gold400 : AppColors.line),
+                color: active ? AppColors.gold400 : AppColors.line),
+            boxShadow: _focused
+                ? [
+                    BoxShadow(
+                      color: AppColors.gold500.withValues(alpha: 0.5),
+                      spreadRadius: 3,
+                    ),
+                  ]
+                : const [],
           ),
           child: Text(widget.label,
               style: AppType.bodySmall(
-                      color:
-                          _hovered ? AppColors.gold700 : AppColors.ink700)
+                      color: active ? AppColors.gold700 : AppColors.ink700)
                   .copyWith(fontSize: 12.5, fontWeight: FontWeight.w700)),
         ),
       ),
