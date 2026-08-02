@@ -59,24 +59,19 @@ and index nothing. The prerendered SEO work in `tool/seo/prerender.mjs`
 is currently unreachable to crawlers. Social shares (WhatsApp, Facebook,
 LinkedIn) resolve `og:url` to the loop and render no preview card.
 
-## 4. The fix — repoint the apex at the app server
+## 4. The fix — two changes, ~10 minutes
+
+The loop lives on Firebase's servers, so the fastest fix is simply to
+**stop sending traffic there**. Once the apex A record points at the
+Coolify server, requests never reach Firebase and the redirect can never
+fire — you do not have to touch the Firebase console at all.
 
 This keeps `https://mavensflytravel.com` as the canonical host, which is
 what every canonical tag, the sitemap and all existing backlinks already
 assume. **Do not** switch the canonical to `www` instead — that would
 invalidate the whole SEO surface to work around a five-minute DNS edit.
 
-### Step 1 — Remove the domain from Firebase Hosting
-
-Firebase console → **Hosting** → site `mavensfly` → **Custom domains** →
-row `mavensflytravel.com` → **⋮** → **Delete / Remove domain**.
-
-(If you would rather keep it: **Edit** the domain and change its redirect
-destination to `https://www.mavensflytravel.com`. That stops the loop but
-leaves the apex as a redirect, so step 3 becomes mandatory and every
-canonical URL then costs an extra hop. Removing it is cleaner.)
-
-### Step 2 — Point the apex A record at the app server
+### Step 1 — Point the apex A record at the app server
 
 At the DNS provider for `mavensflytravel.com`:
 
@@ -93,7 +88,7 @@ until the fix is verified, then raise it.
 > (strict)**. "Flexible" produces the *same* redirect loop symptom
 > against an origin that upgrades to HTTPS, so it must be ruled out.
 
-### Step 3 — Let Traefik issue a certificate for the apex
+### Step 2 — Let Traefik issue a certificate for the apex
 
 In Coolify, open the application and make sure **both** hostnames are
 listed in its Domains field:
@@ -106,7 +101,7 @@ Save and redeploy so Traefik requests a Let's Encrypt certificate
 covering the apex. Until that certificate exists the apex will fail TLS
 rather than load — that is expected for the few minutes in between.
 
-### Step 4 — Verify
+### Step 3 — Verify
 
 ```bash
 # apex must be 200, served by nginx (not Fastly)
@@ -123,6 +118,16 @@ curl -sS -o /dev/null -w '%{num_connects} %{http_code}\n' https://mavensflytrave
 
 Then, in Google Search Console: **Settings → Crawl stats** to confirm the
 loop is gone, and **Sitemaps → resubmit** `https://mavensflytravel.com/sitemap.xml`.
+
+### Step 4 (optional, later) — tidy up Firebase
+
+Nothing above requires it, but once the apex is verified working you can
+remove the now-unused custom domain so it cannot cause confusion again:
+Firebase console → **Hosting** → site `mavensfly` → **Custom domains** →
+row `mavensflytravel.com` → **⋮** → **Delete / Remove domain**.
+
+Leave `mavensfly.web.app` alone — it still serves as a staging URL and
+currently returns 200.
 
 ## 5. Optional follow-up: one canonical host
 
@@ -142,6 +147,6 @@ server {
 and change the main block's `server_name _;` to
 `server_name mavensflytravel.com _;`.
 
-**Do not add this until step 4 passes.** Applied while the apex is still
+**Do not add this until step 3 verifies.** Applied while the apex is still
 looping, it takes down `www` too — the only hostname currently working —
 and there is no way back except another deploy.
