@@ -106,6 +106,7 @@ class AppFooter extends ConsumerWidget {
                           title: L.t(lang, 'footer.explore'),
                           links: {
                             'Umrah Packages': '/umrah-packages',
+                            'Hajj Packages': '/hajj-packages',
                             'International Tours': '/tours',
                             'Hotels': '/hotels',
                             'Air Tickets': '/flights',

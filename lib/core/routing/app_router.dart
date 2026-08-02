@@ -12,6 +12,7 @@ import '../../features/destinations/destination_screen.dart';
 import '../../features/destinations/destinations_hub_screen.dart';
 import '../../features/guides/guide_screen.dart';
 import '../../features/guides/guides_hub_screen.dart';
+import '../../features/hajj/hajj_packages_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/info/faq_screen.dart';
 import '../../features/info/info_page_screen.dart';
@@ -97,6 +98,10 @@ final appRouter = GoRouter(
             path: '/umrah-packages',
             pageBuilder: (_, state) =>
                 _page(state, const UmrahPackagesScreen())),
+        GoRoute(
+            path: '/hajj-packages',
+            pageBuilder: (_, state) =>
+                _page(state, const HajjPackagesScreen())),
         GoRoute(
             path: '/umrah-visa-assistance',
             pageBuilder: (_, state) => _page(state, const UmrahVisaScreen())),
