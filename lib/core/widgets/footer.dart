@@ -166,6 +166,34 @@ class AppFooter extends ConsumerWidget {
                               onTap: () =>
                                   openExternal(AppConstants.b2bPortalUrl),
                             ),
+                            const SizedBox(height: AppSpace.sm + 4),
+                            // Site-wide NAP. The registered office was
+                            // nowhere on the site — no address in the
+                            // footer, the contact page or the schema —
+                            // which is the single biggest thing holding
+                            // back the Google Business Profile: Google
+                            // ties a site to a listing by matching name,
+                            // address and phone, and there was nothing
+                            // to match. It also reads badly for a travel
+                            // agency taking deposits to show no address.
+                            _ContactRow(
+                              icon: Icons.location_on_outlined,
+                              text: '${AppConstants.officeStreet}\n'
+                                  '${AppConstants.officeArea}\n'
+                                  '${AppConstants.officeCity}',
+                              // Generous on purpose. This column is
+                              // narrow, so the address wraps to six or
+                              // seven lines; anything tighter ellipsised
+                              // mid-NAP (first "Lahore", then
+                              // "Pakistan"). A truncated address is worse
+                              // than none — local search matches a site
+                              // to a Business Profile on the address
+                              // agreeing exactly, and "Punjab, P…" agrees
+                              // with nothing.
+                              maxLines: 8,
+                              onTap: () => openExternal(
+                                  AppConstants.mapsUrl),
+                            ),
                           ],
                         ),
                       ),
@@ -249,26 +277,44 @@ class _FooterLinkState extends State<_FooterLink> {
 
 class _ContactRow extends StatelessWidget {
   const _ContactRow(
-      {required this.icon, required this.text, required this.onTap});
+      {required this.icon,
+      required this.text,
+      required this.onTap,
+      this.maxLines = 1});
+
   final IconData icon;
   final String text;
   final VoidCallback onTap;
 
+  /// The postal address needs three lines. Single-line rows keep the
+  /// old ellipsis behaviour so a long phone or portal label still
+  /// truncates rather than wrapping raggedly.
+  final int maxLines;
+
   @override
   Widget build(BuildContext context) {
+    final multi = maxLines > 1;
     return InkWell(
       onTap: onTap,
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        // Multi-line rows align the icon to the first line; centring it
+        // against a three-line address floats it in the middle.
+        crossAxisAlignment:
+            multi ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Icon(icon, color: AppColors.gold400, size: 17),
+          Padding(
+            padding: EdgeInsets.only(top: multi ? 3 : 0),
+            child: Icon(icon, color: AppColors.gold400, size: 17),
+          ),
           const SizedBox(width: AppSpace.sm + 2),
           Flexible(
             child: Text(text,
-                maxLines: 1,
+                maxLines: maxLines,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.bodySmall(
-                    color: AppColors.textOnDarkMuted)),
+                        color: AppColors.textOnDarkMuted)
+                    .copyWith(height: multi ? 1.5 : null)),
           ),
         ],
       ),
