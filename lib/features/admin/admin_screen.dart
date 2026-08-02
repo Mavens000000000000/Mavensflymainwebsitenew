@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../core/widgets/geometric_pattern.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'admin_dashboard.dart';
@@ -57,6 +60,7 @@ class _AdminLoginState extends State<_AdminLogin> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  bool _showPassword = false;
   String? _error;
 
   @override
@@ -143,74 +147,357 @@ class _AdminLoginState extends State<_AdminLogin> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.inkGradient),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(AppSpace.lg),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.xl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Center(child: BrandLogo(height: 64)),
-                  const SizedBox(height: AppSpace.sm),
-                  Center(
-                    child: Text('STAFF PORTAL',
-                        style: AppType.eyebrow(color: AppColors.gold600)),
-                  ),
-                  const SizedBox(height: AppSpace.xl),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration:
-                        const InputDecoration(hintText: 'Work email'),
-                  ),
-                  const SizedBox(height: AppSpace.md),
-                  TextField(
-                    controller: _password,
-                    obscureText: true,
-                    onSubmitted: (_) => _signIn(),
-                    decoration:
-                        const InputDecoration(hintText: 'Password'),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: AppSpace.md),
-                    Text(_error!,
-                        style:
-                            AppType.bodySmall(color: AppColors.error)),
-                  ],
-                  const SizedBox(height: AppSpace.lg),
-                  GoldButton(
-                    label: _busy ? 'Please wait…' : 'Sign In',
-                    icon: Icons.lock_open,
-                    onPressed: _busy ? () {} : _signIn,
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  TextButton(
-                    onPressed: _busy ? null : _forgotPassword,
-                    child: const Text('Forgot password?'),
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  Text(
-                    'Accounts are created by the administrator only. '
-                    'If you don\'t have credentials, contact your '
-                    'department admin or the CEO office.',
-                    textAlign: TextAlign.center,
-                    style: AppType.bodySmall(color: AppColors.textTertiary)
-                        .copyWith(fontSize: 12),
-                  ),
-                ],
-              ),
+  /// One labelled field. Labels sit ABOVE the input, never as a
+  /// placeholder — placeholder-as-label disappears the moment you type,
+  /// so anyone interrupted mid-form loses the only cue about what the
+  /// box wanted, and screen readers get nothing to announce.
+  Widget _field({
+    required String label,
+    required TextEditingController controller,
+    required IconData icon,
+    bool obscure = false,
+    bool autofocus = false,
+    TextInputType? keyboard,
+    List<String>? autofill,
+    Widget? trailing,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label.toUpperCase(),
+            style: AppType.eyebrow(color: AppColors.textTertiary)
+                .copyWith(fontSize: 10.5, letterSpacing: 1.6)),
+        const SizedBox(height: 7),
+        TextField(
+          controller: controller,
+          obscureText: obscure,
+          autofocus: autofocus,
+          enabled: !_busy,
+          keyboardType: keyboard,
+          // Without autofill hints the browser's password manager will
+          // not offer to save or fill these — staff end up retyping a
+          // generated password on every shift.
+          autofillHints: autofill,
+          // Submit from EITHER field. Previously only the password field
+          // responded to Enter, so tabbing back to fix the email and
+          // hitting Enter did nothing.
+          onSubmitted: (_) => _signIn(),
+          style: AppType.body(color: AppColors.textPrimary)
+              .copyWith(fontSize: 15),
+          decoration: InputDecoration(
+            prefixIcon: Icon(icon, size: 19, color: AppColors.ink400),
+            suffixIcon: trailing,
+            filled: true,
+            // Inputs are inset — a fill slightly deeper than the card
+            // says "type here" without a heavy border.
+            fillColor: AppColors.paper,
+            contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14, vertical: 16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              borderSide: const BorderSide(color: AppColors.line),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              borderSide: const BorderSide(color: AppColors.line),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              borderSide:
+                  const BorderSide(color: AppColors.gold500, width: 2),
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 940;
+    return Scaffold(
+      backgroundColor: AppColors.paper,
+      body: SafeArea(
+        child: wide
+            ? Row(
+                children: [
+                  const Expanded(flex: 5, child: _OpsPanel()),
+                  Expanded(flex: 4, child: _formPane(padded: true)),
+                ],
+              )
+            : SingleChildScrollView(child: _formPane(padded: false)),
+      ),
+    );
+  }
+
+  Widget _formPane({required bool padded}) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(
+            horizontal: AppSpace.xl, vertical: padded ? AppSpace.xl : 40),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!padded) ...[
+                const Center(child: BrandLogo(height: 52)),
+                const SizedBox(height: AppSpace.lg),
+              ],
+              Text('Sign in',
+                  style: AppType.h1(color: AppColors.textPrimary)
+                      .copyWith(fontSize: 30)),
+              const SizedBox(height: 6),
+              Text('MavensFly staff and department console.',
+                  style: AppType.bodySmall(
+                      color: AppColors.textTertiary)),
+              const SizedBox(height: AppSpace.xl),
+              _field(
+                label: 'Work email',
+                controller: _email,
+                icon: Icons.alternate_email,
+                autofocus: true,
+                keyboard: TextInputType.emailAddress,
+                autofill: const [AutofillHints.username],
+              ),
+              const SizedBox(height: AppSpace.md),
+              _field(
+                label: 'Password',
+                controller: _password,
+                icon: Icons.lock_outline,
+                obscure: !_showPassword,
+                autofill: const [AutofillHints.password],
+                trailing: IconButton(
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                  icon: Icon(
+                      _showPassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 19),
+                  color: AppColors.ink400,
+                  tooltip:
+                      _showPassword ? 'Hide password' : 'Show password',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpace.md),
+                // An alert block, not bare red text — a coloured
+                // sentence floating under a field reads as decoration
+                // and gets skipped.
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                        color: AppColors.error.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.error_outline,
+                          size: 17, color: AppColors.error),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(_error!,
+                            style: AppType.bodySmall(
+                                    color: AppColors.error)
+                                .copyWith(height: 1.45)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpace.lg),
+              // Purpose-built submit rather than GoldButton: this one
+              // needs a real disabled state and an in-button spinner.
+              // The old version passed an empty callback while busy, so
+              // it still looked and felt pressable during sign-in.
+              SizedBox(
+                height: 52,
+                child: FilledButton(
+                  onPressed: _busy ? null : _signIn,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.ink800,
+                    disabledBackgroundColor: AppColors.ink300,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.sm)),
+                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 19,
+                          height: 19,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.2, color: Colors.white),
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.lock_open, size: 18),
+                            const SizedBox(width: 9),
+                            Text('Sign in',
+                                style: AppType.button()
+                                    .copyWith(fontSize: 15)),
+                          ],
+                        ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Align(
+                alignment: Alignment.center,
+                child: TextButton(
+                  onPressed: _busy ? null : _forgotPassword,
+                  child: Text('Forgot password?',
+                      style: AppType.button().copyWith(
+                          fontSize: 13.5, color: AppColors.gold700)),
+                ),
+              ),
+              const SizedBox(height: AppSpace.md),
+              const Divider(color: AppColors.line, height: 1),
+              const SizedBox(height: AppSpace.md),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.shield_outlined,
+                      size: 15, color: AppColors.textTertiary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Accounts are created by an administrator. There is '
+                      'no public sign-up — if you need access, contact '
+                      'your department admin or the CEO office.',
+                      style: AppType.bodySmall(
+                              color: AppColors.textTertiary)
+                          .copyWith(fontSize: 12, height: 1.5),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Left-hand operations panel (desktop only).
+///
+/// A staff portal is not a marketing page, and it is not a floating
+/// SaaS card either — it is the staff entrance to an operations room.
+/// Ops rooms show the clock, because the people using them work shifts
+/// and every fare rule, visa deadline and flight change is measured in
+/// hours. So the panel carries brand, live Pakistan time, and the three
+/// things a signed-in user is about to be trusted with.
+class _OpsPanel extends StatefulWidget {
+  const _OpsPanel();
+
+  @override
+  State<_OpsPanel> createState() => _OpsPanelState();
+}
+
+class _OpsPanelState extends State<_OpsPanel> {
+  Timer? _tick;
+  DateTime _pkt = DateTime.now().toUtc().add(const Duration(hours: 5));
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) {
+        setState(() =>
+            _pkt = DateTime.now().toUtc().add(const Duration(hours: 5)));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  static const _handles = [
+    (Icons.badge_outlined, 'Passenger & passport files'),
+    (Icons.receipt_long_outlined, 'Invoices, payments and ledgers'),
+    (Icons.confirmation_number_outlined, 'Live fares and seat blocks'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final hh = _pkt.hour.toString().padLeft(2, '0');
+    final mm = _pkt.minute.toString().padLeft(2, '0');
+    return Container(
+      decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+      child: Stack(
+        children: [
+          const Positioned.fill(
+              child: GeometricPattern(opacity: 0.05, cell: 120)),
+          Padding(
+            padding: const EdgeInsets.all(AppSpace.xxl),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const BrandLogo(height: 46, onDark: true),
+                const Spacer(),
+                Text('STAFF PORTAL',
+                    style: AppType.eyebrow(color: AppColors.gold300)
+                        .copyWith(fontSize: 11, letterSpacing: 2.8)),
+                const SizedBox(height: AppSpace.md),
+                Text('The desk behind\nevery journey.',
+                    style: AppType.display(color: Colors.white)
+                        .copyWith(fontSize: 40, height: 1.12)),
+                const SizedBox(height: AppSpace.lg),
+                for (final (icon, label) in _handles)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 17, color: AppColors.gold300),
+                        const SizedBox(width: 10),
+                        Text(label,
+                            style: AppType.bodySmall(
+                                color: AppColors.textOnDarkMuted)),
+                      ],
+                    ),
+                  ),
+                const Spacer(),
+                // The ops-room clock. Tabular figures so the minute
+                // ticking over never nudges the layout.
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('$hh:$mm',
+                        style: AppType.display(color: Colors.white)
+                            .copyWith(
+                                fontSize: 34,
+                                height: 1,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ])),
+                    const SizedBox(width: 10),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text('PKT',
+                          style: AppType.eyebrow(
+                                  color: AppColors.gold300)
+                              .copyWith(fontSize: 11)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text('Lahore, Pakistan · UTC+5',
+                    style: AppType.bodySmall(
+                            color: AppColors.textOnDarkFaint)
+                        .copyWith(fontSize: 12)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
