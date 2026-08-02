@@ -57,6 +57,27 @@ RUN node tool/seo/prerender.mjs
 # Best-effort IndexNow ping (Bing/Yandex) — never fails the build.
 RUN node tool/seo/indexnow.mjs || true
 
+# ── Pre-compress every compressible asset (paired with gzip_static) ──────────
+# The two files on the critical path are large and fixed:
+#   main.dart.js                     5.1 MB  →  ~1.4 MB gzipped
+#   canvaskit/chromium/canvaskit.wasm 5.5 MB  →  ~2.0 MB gzipped
+# With plain `gzip on`, nginx recompressed BOTH of those from scratch on
+# every single request — ~10 MB through the deflate encoder per visitor,
+# burning CPU and delaying the first byte, to produce a result that is
+# byte-identical every time because the files only change at build time.
+#
+# Compressing once here at -9 (better ratio than nginx's runtime level 6)
+# and serving the .gz directly means zero compression work at request
+# time. -k keeps the originals so clients that do not send
+# `Accept-Encoding: gzip` still get served, and so `try_files $uri` in the
+# extension-specific locations still matches.
+RUN find build/web -type f \
+      \( -name '*.js'   -o -name '*.wasm' -o -name '*.json' \
+      -o -name '*.css'  -o -name '*.html' -o -name '*.svg'  \
+      -o -name '*.xml'  -o -name '*.txt'  -o -name '*.map' \) \
+      -size +1k -exec gzip -9 -k -f {} + \
+    && echo "pre-compressed $(find build/web -name '*.gz' | wc -l) files"
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 3 — Serve the static bundle with nginx
 # ─────────────────────────────────────────────────────────────────────────────
@@ -64,6 +85,21 @@ FROM nginx:alpine AS runtime
 
 # SPA-aware server block (overwrites the stock default.conf).
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+
+# Fail the BUILD, not the deployment, if this image lacks gzip_static.
+#
+# nginx.conf uses `gzip_static on`. If the module were ever absent, nginx
+# would reject the whole config as an unknown directive and the container
+# would refuse to start — a live outage discovered only after the old one
+# had been replaced. Asserting it here means a bad base image fails the
+# build instead, and Coolify keeps serving the previous container.
+#
+# Deliberately `nginx -V` (build flags only) rather than `nginx -t`:
+# a full config test resolves `proxy_pass https://api.travelpayouts.com`
+# through DNS, so a sandboxed build network would fail this step for a
+# reason that has nothing to do with the config being correct.
+RUN nginx -V 2>&1 | grep -q -- '--with-http_gzip_static_module' \
+    || (echo "FATAL: this nginx has no gzip_static; nginx.conf requires it" && exit 1)
 
 # Prerendered static site (Flutter build + per-route SEO HTML from stage 2).
 COPY --from=seo /app/build/web /usr/share/nginx/html

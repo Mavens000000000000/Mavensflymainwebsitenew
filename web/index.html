@@ -37,6 +37,20 @@
   <!-- Preconnect for Google Fonts used by the app -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
+  <!-- Start the biggest download on the critical path immediately.
+       Without this the browser serially walks: index.html →
+       flutter_bootstrap.js (download + parse) → only THEN discovers
+       main.dart.js (1.5 MB gzipped) and begins fetching it. On a
+       high-latency mobile connection that idle gap is a wasted round
+       trip on the file that blocks first paint.
+       The bootstrap requests exactly "main.dart.js" with no query
+       string, so this preload resolves to the same cache entry rather
+       than fetching it twice. Deliberately NOT preloading CanvasKit:
+       which .wasm variant gets used is decided at runtime from browser
+       capabilities, so guessing would push 2 MB of dead weight at
+       everyone who is not on the variant we guessed. -->
+  <link rel="preload" href="main.dart.js" as="script">
+
   <title>MavensFly Travel & Tours — Umrah Packages, Tours & Visa Assistance</title>
   <link rel="manifest" href="manifest.json">
 

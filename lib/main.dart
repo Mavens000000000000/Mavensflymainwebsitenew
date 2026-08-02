@@ -22,8 +22,21 @@ Future<void> main() async {
   // the site on a blank white canvas forever. Better to open in
   // sample-data mode than to never open.
   try {
+    // 4s, was 8s. This await blocks runApp, so it is not overlapped with
+    // anything — it is added on top of the ~3.6 MB of JS and CanvasKit the
+    // browser has already downloaded. On a weak mobile connection that
+    // turned an already-slow first paint into a visitor staring at the
+    // splash for another eight seconds, which is where they leave.
+    //
+    // The downside is bounded: the future is not cancelled by the timeout,
+    // so Firebase keeps initializing in the background and flips
+    // `initialized` a moment later. Riverpod providers are lazy and most
+    // are created as their section scrolls into view, so the majority
+    // still read live CMS data — only the very first sections of a slow
+    // session fall back to the bundled samples, which is exactly what
+    // they would have shown at 8s anyway.
     await FirebaseBootstrap.ensureInitialized()
-        .timeout(const Duration(seconds: 8));
+        .timeout(const Duration(seconds: 4));
   } catch (_) {
     // Offline / blocked backend — storefront still works on samples.
   }

@@ -19,12 +19,24 @@ class GeometricPattern extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: CustomPaint(
-        painter: _StarLatticePainter(
-          color: color.withValues(alpha: opacity),
-          cell: cell,
+      // RepaintBoundary, because this is expensive to paint and used 16
+      // times across the site at full-bleed size: each pass walks a grid
+      // of cells and strokes a 16-point star in every one — hundreds of
+      // path operations per frame.
+      //
+      // Without its own layer it shares one with its siblings, so it
+      // repainted whenever anything next to it moved: a section entering
+      // on a Reveal transform, the marquee scrolling, the reading
+      // progress bar advancing on every scroll pixel. Isolated, the
+      // lattice is rasterised once and then only composited.
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _StarLatticePainter(
+            color: color.withValues(alpha: opacity),
+            cell: cell,
+          ),
+          size: Size.infinite,
         ),
-        size: Size.infinite,
       ),
     );
   }
