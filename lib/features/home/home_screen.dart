@@ -29,6 +29,7 @@ import '../umrah/umrah_customizer_section.dart';
 import 'booking_hub.dart';
 import 'home_sections.dart';
 import 'marketplace_section.dart';
+import 'premium_sections.dart';
 import 'share_journey.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -44,7 +45,17 @@ class HomeScreen extends ConsumerWidget {
         const OffersStrip(),
         const _Hero(),
         const DestinationMarquee(),
+        // The "why an agency at all?" objection is formed in the first
+        // three seconds — answer it before the visitor scrolls to an
+        // OTA tab, not twelve sections later.
+        const BookDirectRail(),
         const StatsBand(),
+        SizedBox(height: gap),
+        // Orientation before inventory: this site serves pilgrims,
+        // holiday families, visa applicants, groups and trade agents
+        // through one nav. Letting the visitor self-identify collapses
+        // a long homepage into one relevant next click.
+        const Reveal(child: PlanByIntentGrid()),
         SizedBox(height: gap),
         ContentContainer(
           child: Column(
@@ -112,6 +123,10 @@ class HomeScreen extends ConsumerWidget {
         SizedBox(height: gap),
         const _WhyUsBand(),
         SizedBox(height: gap),
+        // The comparison every traveler runs privately against an OTA,
+        // run out loud and without rubbishing the alternative.
+        const CompareBand(),
+        SizedBox(height: gap),
         const Reveal(dx: 48, child: GlobalReachStrip()),
         SizedBox(height: gap),
         const Reveal(scaleFrom: 0.97, child: PartnersStrip()),
@@ -124,6 +139,11 @@ class HomeScreen extends ConsumerWidget {
         SizedBox(height: gap),
         const Reveal(child: FaqPreview()),
         SizedBox(height: gap),
+        // The last unanswered question before someone transfers money
+        // to a travel company they found online — answered where the
+        // hesitation actually happens, immediately above the CTA.
+        const Reveal(child: PaymentAssuranceStrip()),
+        const SizedBox(height: AppSpace.xl),
         const ContentContainer(
             child: Reveal(
                 offset: 44, scaleFrom: 0.97, child: _CtaPanel())),
@@ -397,6 +417,17 @@ class _HeroState extends ConsumerState<_Hero> {
                     play: true,
                     delay: Duration(milliseconds: 650),
                     child: HeroTrustStrip(),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  // "Is anyone actually there right now?" — the question
+                  // behind every abandoned enquiry, answered live.
+                  const Reveal(
+                    play: true,
+                    delay: Duration(milliseconds: 760),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: SupportStatusPill(),
+                    ),
                   ),
       ],
     );
