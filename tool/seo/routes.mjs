@@ -8,6 +8,28 @@ export const TODAY = '2026-07-19';
 const BRAND = 'MavensFly Travel & Tours';
 const WHATSAPP = '+92 325 7359610';
 
+/// The registered office, and the canonical NAP for local SEO.
+///
+/// This must match the Google Business Profile and every directory
+/// listing character for character — Google matches a site to a local
+/// listing on name/address/phone agreement, and a "Rd" here against a
+/// "Road" there weakens the match. Source of truth is docs/OWNER-TODO.md;
+/// change it in both places or not at all.
+///
+/// Attached ONLY to Lahore. The other city pages serve their region but
+/// have no premises there, and stamping this address on the Peshawar
+/// page would be a false local signal — the fastest way to get a listing
+/// filtered.
+const OFFICE_ADDRESS = {
+  '@type': 'PostalAddress',
+  streetAddress:
+    '3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township, Block 1, Sector B1',
+  addressLocality: 'Lahore',
+  addressRegion: 'Punjab',
+  postalCode: '54770',
+  addressCountry: 'PK',
+};
+
 // ---------------------------------------------------------------- packages
 const packages = [
   {
@@ -961,6 +983,11 @@ for (const c of cities) {
     areaServed: { '@type': 'City', name: c.city },
     parentOrganization: { '@id': `${BASE}/#agency` },
     telephone: WHATSAPP,
+    // Only the city we actually have premises in carries a postal
+    // address. The rest are served remotely, and claiming an address
+    // in a city with no office is the kind of signal Google filters
+    // listings for.
+    ...(c.slug === 'lahore' ? { address: OFFICE_ADDRESS } : {}),
   });
 
   // 1) Umrah packages from {City}
@@ -988,7 +1015,29 @@ for (const c of cities) {
   const agencyFaq = [
     [`Is MavensFly a registered travel agency in ${c.city}?`, `Yes — MavensFly Travel And Tours Pvt Ltd is a licensed Pakistani travel company serving ${c.city} and all of Pakistan for Umrah, international tours and visit visas.`],
     [`What services does your ${c.city} team offer?`, `Umrah packages, visit visas for 15+ countries, international tours, and flight and hotel bookings — with consultation, documents and payment handled online and on WhatsApp.`],
+    // The "where are you actually located" question only has an honest
+    // answer in Lahore. Answering it truthfully elsewhere is better for
+    // both the visitor and the listing than implying a branch office.
+    ...(c.slug === 'lahore'
+      ? [['Where is the MavensFly office in Lahore?',
+          'Our registered office is on the 3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township (Block 1, Sector B1), Lahore 54770. Visits are by appointment — message +92 325 7359610 first so a consultant is free when you arrive.']]
+      : [[`Do you have an office in ${c.city}?`,
+          `Our registered office is in Lahore. ${c.city} travellers are served remotely — consultation, documents and payment are all handled on WhatsApp and by bank transfer, with no need to travel to us.`]]),
   ];
+
+  // Lahore is the only city with premises, so it is the only one that
+  // gets a full NAP block on the page. Local search matches a site to a
+  // Google Business Profile on name/address/phone agreement — the
+  // address has to be visible on the page, not only in the schema.
+  const officeBlock = c.slug === 'lahore'
+    ? '<h2>Visit our Lahore office</h2>' +
+      '<p><strong>MavensFly Travel And Tours (Pvt) Ltd</strong><br>' +
+      '3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road<br>' +
+      'Township, Block 1, Sector B1<br>' +
+      'Lahore 54770, Punjab, Pakistan<br>' +
+      `Phone / WhatsApp: <a href="https://wa.me/923257359610">${WHATSAPP}</a></p>` +
+      '<p>We are in Township, off Main Maulana Shaukat Ali Road, a short drive from Model Town and Faisal Town and about 45 minutes from Allama Iqbal International Airport (LHE). Visits are by appointment — message us first so a consultant is free when you arrive.</p>'
+    : '';
   routes.push({
     path: agencyPath,
     title: `Travel Agency in ${c.city} — Umrah & Tours | MavensFly`,
@@ -1008,6 +1057,7 @@ for (const c of cities) {
       '<li><a href="/visas">Visit visa assistance</a> for 15+ countries — Turkey, UAE, UK, Schengen and more</li>' +
       '<li><a href="/flights">Flight bookings</a> and <a href="/hotels">hotel reservations</a> worldwide</li>' +
       '<li><a href="/destinations">Destination guides</a> and <a href="/guides">Umrah and travel guides</a></li></ul>' +
+      officeBlock +
       `<p>Message our ${c.city} desk on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> for a same-day quote.</p>` +
       faqHtml(agencyFaq) + CONTACT_P,
     jsonld: [
