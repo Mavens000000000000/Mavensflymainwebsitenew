@@ -399,6 +399,116 @@ routes.push({
   ],
 });
 
+// -- Hajj
+//
+// Deliberately publishes NO price. Hajj from Pakistan is regulated by the
+// Ministry of Religious Affairs: quota and fares are set per season and
+// announced in that year's Hajj Policy, so any figure printed in advance
+// would be invented. The page ranks on the mechanics of the scheme —
+// which is what the query actually wants — and converts on a written
+// quote once the season opens. Fact-dense, source-honest content of this
+// shape is also what AI answer engines cite.
+routes.push({
+  path: '/hajj-packages',
+  title: 'Hajj Packages from Pakistan — Costs, Scheme & Registration | MavensFly',
+  desc: 'How Hajj from Pakistan works: government scheme vs private operators, what drives package prices, and how to register early. Straight answers from a licensed Lahore agency.',
+  h1: 'Hajj Packages from Pakistan',
+  body:
+    '<p>Hajj from Pakistan is allocated under the Ministry of Religious Affairs (MoRA) Hajj Policy, which is announced fresh each season. Seats are split between the <strong>Government Hajj Scheme</strong> — applied for through designated banks, and balloted when applications exceed the quota — and <strong>licensed private Hajj Group Organisers</strong>, who receive a share of the national quota and sell packages directly. Government seats are normally the cheaper route; private packages cost more and buy shorter walking distances, better hotels and smaller groups.</p>' +
+    '<h2>What actually moves a Hajj package price</h2>' +
+    '<ul>' +
+    '<li><strong>Distance from the Haram</strong> — the single biggest lever. An Aziziyah stay costs far less than a walking-distance Makkah hotel, at the cost of a daily bus transfer.</li>' +
+    '<li><strong>Mina and Arafat tent category</strong> — standard versus upgraded camps change the price materially for the five days that define the Hajj.</li>' +
+    '<li><strong>Length of stay</strong> — a shorter Hajj saves hotel nights; a longer one allows more time in Madinah and a gentler schedule.</li>' +
+    '<li><strong>Departure city and airline</strong> — a direct flight from your own city costs more than a connection or a departure from Lahore, Karachi or Islamabad.</li>' +
+    '</ul>' +
+    '<h2>Frequently asked questions</h2>' +
+    '<h3>How much does Hajj cost from Pakistan?</h3>' +
+    '<p>It changes every season. The government scheme fare is announced when that year\'s Hajj Policy is released, and private packages are priced above it depending on hotel proximity, Mina camp category and length of stay. We do not publish a figure we cannot stand behind — tell us your city and preferences and we quote against the current season in writing.</p>' +
+    '<h3>When should I register for Hajj?</h3>' +
+    '<p>As early as possible. Government applications open for a short window each season and go to ballot if oversubscribed, and private quota is limited and sells out. Registering interest early means being contacted the day the scheme is announced rather than after the window closes.</p>' +
+    '<h3>What is the difference between Hajj and Umrah?</h3>' +
+    '<p>Hajj is the obligatory once-in-a-lifetime pilgrimage for those able, performed on fixed dates in Dhul Hijjah and including Mina, Arafat and Muzdalifah. Umrah can be performed almost any time of year, takes a few hours of rites, and costs far less. Many pilgrims perform Umrah while waiting for a Hajj seat.</p>' +
+    '<h3>Do I need a mahram for Hajj?</h3>' +
+    '<p>Saudi rules for women travelling without a mahram have relaxed in recent years, but the requirement Pakistan applies for a given season is set in that season\'s Hajj Policy. We confirm the current position for your specific case before you commit.</p>' +
+    '<h3>Can you arrange Hajj if I live outside Pakistan?</h3>' +
+    '<p>Hajj quota is allocated by country of residence, so residents of the UK, the Gulf or elsewhere generally apply through an operator in that country. We will say so plainly rather than take a booking we cannot fulfil.</p>' +
+    `<p>Planning Umrah instead, or while you wait for a Hajj seat? See our <a href="/umrah-packages">Umrah packages</a> and <a href="/umrah-visa-assistance">Umrah visa assistance</a>. Questions: WhatsApp ${WHATSAPP}.</p>`,
+  jsonld: [
+    faqSchema([
+      ['How much does Hajj cost from Pakistan?',
+        'It changes every season. The government scheme fare is announced when that year\'s Hajj Policy is released, and private packages are priced above it depending on hotel proximity, Mina camp category and length of stay. MavensFly quotes against the current season in writing rather than publishing a figure in advance.'],
+      ['When should I register for Hajj from Pakistan?',
+        'As early as possible. Government applications open for a short window each season and go to ballot if oversubscribed, and private operator quota is limited and sells out.'],
+      ['What is the difference between Hajj and Umrah?',
+        'Hajj is the obligatory once-in-a-lifetime pilgrimage performed on fixed dates in Dhul Hijjah, including Mina, Arafat and Muzdalifah. Umrah can be performed almost any time of year, takes a few hours of rites, and costs far less.'],
+      ['Do I need a mahram for Hajj from Pakistan?',
+        'Saudi rules for women travelling without a mahram have relaxed in recent years, but the requirement Pakistan applies for a given season is set in that season\'s Hajj Policy and is confirmed case by case.'],
+    ]),
+    breadcrumbs([['Home', '/'], ['Hajj Packages', '/hajj-packages']]),
+  ],
+});
+
+// -- Group air tickets
+//
+// A real revenue line that was absent from this manifest, so it was
+// served the homepage's title, H1 and — fatally — a canonical pointing
+// at "/". Google treats that as a duplicate of the homepage and never
+// indexes the page separately.
+routes.push({
+  path: '/group-tickets',
+  title: 'Group Air Tickets from Pakistan — Blocked Seats & Group Fares | MavensFly',
+  desc: 'Confirmed blocked-seat group fares from Pakistan on Umrah, Gulf and Far East routes. One-way, return and multi-city groups for families, mosques and companies.',
+  h1: 'Group Air Tickets & Blocked Seats',
+  body:
+    '<p>Group tickets are blocks of seats held on a specific flight and date, released at a fixed per-head fare. Because the seats are already confirmed, the price does not move with demand the way an individual booking does — which is why mosque groups, extended families and corporate delegations travelling together almost always pay less this way than booking one seat at a time.</p>' +
+    '<h2>How group fares work</h2>' +
+    '<ul>' +
+    '<li><strong>Confirmed seats, fixed price</strong> — the fare is locked when the block is issued, not repriced as the flight fills.</li>' +
+    '<li><strong>Names later</strong> — a block is normally held on a deposit, with passenger names submitted before a ticketing deadline.</li>' +
+    '<li><strong>One-way, return or multi-city</strong> — useful for Umrah groups flying into Jeddah and home from Madinah.</li>' +
+    '<li><strong>Typically 10 passengers or more</strong> — smaller parties are usually better served by individual tickets, and we will say so.</li>' +
+    '</ul>' +
+    '<h2>Frequently asked questions</h2>' +
+    '<h3>How many passengers make a group booking?</h3>' +
+    '<p>Ten or more is the usual threshold for a genuine group fare. Below that, individual tickets are often cheaper — we will tell you which way round it falls for your party.</p>' +
+    '<h3>Can names be changed after booking?</h3>' +
+    '<p>Group blocks are held without names initially, and names are submitted before the ticketing deadline. Changes after ticketing follow the airline\'s fare rules, which we confirm in writing before you pay.</p>' +
+    '<h3>Do you handle Umrah group tickets?</h3>' +
+    '<p>Yes — Umrah groups are the most common request, including Jeddah in and Madinah out. Group seats can be booked on their own or as part of a full <a href="/umrah-packages">Umrah package</a>.</p>' +
+    `<p>Tell us the route, dates and headcount and we will quote the block: WhatsApp ${WHATSAPP}.</p>`,
+  jsonld: [
+    faqSchema([
+      ['How many passengers are needed for a group air ticket from Pakistan?',
+        'Ten or more passengers is the usual threshold for a genuine group fare. Below that, individually booked tickets are often cheaper.'],
+      ['Can passenger names be changed on a group booking?',
+        'Group blocks are held without names initially and names are submitted before the ticketing deadline. Changes after ticketing follow the airline\'s fare rules.'],
+      ['Are group tickets available for Umrah?',
+        'Yes. Umrah groups are the most common request, including itineraries flying into Jeddah and home from Madinah, booked alone or as part of a full Umrah package.'],
+    ]),
+    breadcrumbs([['Home', '/'], ['Group Tickets', '/group-tickets']]),
+  ],
+});
+
+// -- Trip planner (lead capture)
+routes.push({
+  path: '/plan',
+  title: 'Plan My Trip — Tell Us Your Dates & Budget | MavensFly Travel & Tours',
+  desc: 'Tell us where you want to go, when, and what you want to spend. A licensed Pakistani travel agency comes back with two or three honest options — free, no obligation.',
+  h1: 'Plan Your Trip With a Human',
+  body:
+    '<p>Not every trip starts with a package. Tell us the destination (or just the idea), your rough dates, how many are travelling and what you want to spend, and we come back with two or three realistic options — including telling you when the budget does not fit the plan, which a booking engine will never do.</p>' +
+    '<h2>What you get back</h2>' +
+    '<ul>' +
+    '<li>Two or three costed options, not a brochure</li>' +
+    '<li>Exact hotels, flight timings and what is and is not included</li>' +
+    '<li>Visa feasibility for your passport before you commit to anything</li>' +
+    '<li>A written quote, free and with no obligation</li>' +
+    '</ul>' +
+    `<p>Prefer to talk it through? WhatsApp ${WHATSAPP}, or browse <a href="/umrah-packages">Umrah packages</a>, <a href="/tours">international tours</a> and <a href="/visas">visa assistance</a>.</p>`,
+  jsonld: [breadcrumbs([['Home', '/'], ['Plan My Trip', '/plan']])],
+});
+
 // -- Umrah visa
 routes.push({
   path: '/umrah-visa-assistance',
