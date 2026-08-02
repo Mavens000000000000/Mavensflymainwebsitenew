@@ -71,12 +71,20 @@ abstract final class AppType {
         letterSpacing: 0.3,
       );
 
+  /// Prices and any figure that sits in a column or animates.
+  ///
+  /// Tabular figures are not a nicety here: proportional digits are
+  /// different widths, so a price stack (285,000 / 425,000 / 695,000)
+  /// never aligns on its decimal, and a counting-up number visibly
+  /// jitters as each digit changes — the "1" is far narrower than the
+  /// "8" beside it. Fixed-width digits hold the layout still.
   static TextStyle price({Color color = AppColors.textPrimary}) =>
       GoogleFonts.montserrat(
         fontSize: 26,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.5,
         color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
       );
 
   static TextTheme textTheme() {
