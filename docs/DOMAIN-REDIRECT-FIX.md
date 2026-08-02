@@ -1,8 +1,12 @@
 # mavensflytravel.com — `ERR_TOO_MANY_REDIRECTS` (apex domain)
 
 **Status: live outage on the apex domain. `www.` works. Nothing in this
-repository can fix it — the fault is in DNS + the Firebase Hosting
-console.** This document is the diagnosis and the exact fix.
+repository can fix it — the fault is in the DNS zone at Hostinger.**
+This document is the diagnosis and the exact fix.
+
+**The whole fix is one record:** in Hostinger's DNS editor, change the
+`A` record for `@` from `199.36.158.100` to `16.171.198.162`, then add
+the apex to the app's Domains in Coolify. Details in [§4](#4-the-fix--two-changes-10-minutes).
 
 ---
 
@@ -46,7 +50,7 @@ custom domain.
 ## 3. Why this is urgent beyond the outage
 
 `tool/seo/routes.mjs` sets `BASE = 'https://mavensflytravel.com'`, so
-**every** canonical tag, Open Graph URL, JSON-LD `@id` and all 71
+**every** canonical tag, Open Graph URL, JSON-LD `@id` and all 94
 `sitemap.xml` entries point at the apex:
 
 ```bash
@@ -71,22 +75,49 @@ what every canonical tag, the sitemap and all existing backlinks already
 assume. **Do not** switch the canonical to `www` instead — that would
 invalidate the whole SEO surface to work around a five-minute DNS edit.
 
-### Step 1 — Point the apex A record at the app server
+### Step 1 — Point the apex A record at the app server (Hostinger)
 
-At the DNS provider for `mavensflytravel.com`:
+DNS for this domain is **Hostinger** — confirmed from the live zone:
+
+```
+NS   mavensflytravel.com  →  ns1.dns-parking.com. / ns2.dns-parking.com.
+SOA  contact              →  dns.hostinger.com.
+```
+
+So the edit happens in Hostinger's DNS zone editor, not at Firebase:
+
+1. Sign in to **hpanel.hostinger.com**
+2. **Domains** → `mavensflytravel.com` → **DNS / Nameservers**
+3. Find the **A** record with name `@` and value `199.36.158.100`
+4. **Edit** it → change the value to **`16.171.198.162`** → set **TTL 300**
+5. Save
+
+Target state:
 
 | Type | Name | Value | TTL |
 |---|---|---|---|
 | A | `@` | `16.171.198.162` | 300 |
 | A | `www` | `16.171.198.162` | 300 |
 
-Delete the old `A @ → 199.36.158.100` record and any leftover
-`151.101.x.x` / Firebase A records on the apex. Keep TTL low (300s)
-until the fix is verified, then raise it.
+`www` already points there and needs no change. Delete any other A record
+on `@` — a leftover `151.101.x.x` Firebase/Fastly entry would keep some
+visitors in the loop.
 
-> If the provider is Cloudflare, set the SSL/TLS mode to **Full
-> (strict)**. "Flexible" produces the *same* redirect loop symptom
-> against an origin that upgrades to HTTPS, so it must be ruled out.
+The apex A record currently carries **TTL 14400 (4 hours)**, so resolvers
+that already cached it can take up to four hours to pick the change up.
+Setting TTL to 300 now makes any future change propagate in minutes.
+
+Also delete the verification record left over from the Firebase setup —
+it does nothing once the apex leaves Firebase:
+
+```
+TXT  @  "hosting-site=mavensfly"
+```
+
+> **Two common causes ruled out for this domain:** there is no Cloudflare
+> proxy in front of it (the nameservers are Hostinger's own), so the
+> classic "Flexible SSL causes a redirect loop" cause does not apply; and
+> there is no CAA record, so nothing will block Let's Encrypt in step 2.
 
 ### Step 2 — Let Traefik issue a certificate for the apex
 
