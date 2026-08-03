@@ -748,9 +748,19 @@ class HeroServiceChips extends StatelessWidget {
   const HeroServiceChips({super.key});
 
   // One button for EVERY section of the site (owner directive) — the
-  // hero is the master switchboard.
+  // hero is the master switchboard. That directive is kept: every link
+  // below still exists. What changed is their WEIGHT.
+  //
+  // Fourteen pills at the same visual strength as "Explore Umrah
+  // Packages" gave the hero fourteen competing focal points, directly
+  // under a booking hub that already offers Umrah/Flights/Hotels/Visas/
+  // Tours and a nav that offers most of the rest. Nothing led, so the
+  // eye had nowhere to go. They are now a labelled, deliberately quiet
+  // utility rail underneath the primary actions — full coverage, clearly
+  // secondary.
   static const _chips = [
     ('Umrah', '/umrah-packages', Icons.mosque_outlined),
+    ('Hajj', '/hajj-packages', Icons.brightness_2_outlined),
     ('Umrah Visa', '/umrah-visa-assistance', Icons.how_to_reg_outlined),
     ('Tours', '/tours', Icons.travel_explore_outlined),
     ('Visas', '/visas', Icons.approval_outlined),
@@ -767,12 +777,34 @@ class HeroServiceChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: AppSpace.sm + 2,
-      runSpacing: AppSpace.sm + 2,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (label, path, icon) in _chips)
-          _HeroChip(label: label, path: path, icon: icon),
+        // A label turns an undifferentiated pill wall into a named
+        // section the eye can skip until it wants it.
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 18,
+              height: 1.5,
+              color: AppColors.gold400.withValues(alpha: 0.7),
+            ),
+            const SizedBox(width: 8),
+            Text('EVERYTHING WE DO',
+                style: AppType.eyebrow(color: AppColors.textOnDarkFaint)
+                    .copyWith(fontSize: 9.5, letterSpacing: 2.2)),
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm + 2),
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          children: [
+            for (final (label, path, icon) in _chips)
+              _HeroChip(label: label, path: path, icon: icon),
+          ],
+        ),
       ],
     );
   }
@@ -802,30 +834,40 @@ class _HeroChipState extends State<_HeroChip> {
         onTap: () => context.go(widget.path),
         child: AnimatedContainer(
           duration: AppMotion.fast,
+          // Tighter than before (was 14/9). These are a utility rail, not
+          // calls to action — the primary buttons above them keep their
+          // size, and the difference in weight is what restores the
+          // hierarchy the hero had lost.
           padding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
+            // At rest these are close to invisible — a hairline on the
+            // ink ground. They come forward on hover, which is the only
+            // moment they need to.
             color: _hovered
                 ? AppColors.gold500.withValues(alpha: 0.22)
-                : Colors.white.withValues(alpha: 0.08),
+                : Colors.white.withValues(alpha: 0.04),
             borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(
                 color: _hovered
                     ? AppColors.gold400
-                    : Colors.white.withValues(alpha: 0.25)),
+                    : Colors.white.withValues(alpha: 0.14)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(widget.icon,
-                  size: 15,
-                  color:
-                      _hovered ? AppColors.gold300 : Colors.white70),
-              const SizedBox(width: 7),
+                  size: 13,
+                  color: _hovered
+                      ? AppColors.gold300
+                      : AppColors.textOnDarkFaint),
+              const SizedBox(width: 6),
               Text(widget.label,
                   style: AppType.button().copyWith(
-                      fontSize: 13,
-                      color: _hovered ? Colors.white : Colors.white70)),
+                      fontSize: 12,
+                      color: _hovered
+                          ? Colors.white
+                          : AppColors.textOnDarkFaint)),
             ],
           ),
         ),
