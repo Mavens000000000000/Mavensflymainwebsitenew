@@ -198,7 +198,15 @@ class MobileActionBar extends ConsumerWidget {
                 // Center: raised Plan button.
                 Expanded(
                   child: Center(
-                    child: GestureDetector(
+                    // The raised centre button in the mobile dock — the
+                    // most prominent control on a phone, and the only one
+                    // here that was a bare GestureDetector while its five
+                    // siblings are InkWells. It announced nothing and had
+                    // no keyboard path.
+                    child: Semantics(
+                      button: true,
+                      label: 'Plan my trip',
+                      child: GestureDetector(
                       onTap: () => context.go('/plan'),
                       child: Transform.translate(
                         offset: const Offset(0, -12),
@@ -241,6 +249,7 @@ class MobileActionBar extends ConsumerWidget {
                             ),
                           ],
                         ),
+                      ),
                       ),
                     ),
                   ),

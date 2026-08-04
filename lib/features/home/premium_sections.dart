@@ -121,6 +121,10 @@ class _SupportStatusPillState extends State<SupportStatusPill>
     return Semantics(
       label: '$label. $sub.',
       button: true,
+      // Same reason as GoldButton: the label above already says both
+      // lines, so without this the two inner Texts add their own nodes
+      // and the whole status gets announced twice over.
+      excludeSemantics: true,
       child: Tooltip(
         message: 'Chat with the travel desk on WhatsApp',
         child: MouseRegion(
