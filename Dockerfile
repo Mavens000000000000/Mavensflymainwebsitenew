@@ -57,58 +57,81 @@ RUN node tool/seo/prerender.mjs
 # Best-effort IndexNow ping (Bing/Yandex) — never fails the build.
 RUN node tool/seo/indexnow.mjs || true
 
-# ── Pre-compress every compressible asset (paired with gzip_static) ──────────
-# The two files on the critical path are large and fixed:
-#   main.dart.js                     5.1 MB  →  ~1.4 MB gzipped
-#   canvaskit/chromium/canvaskit.wasm 5.5 MB  →  ~2.0 MB gzipped
-# With plain `gzip on`, nginx recompressed BOTH of those from scratch on
-# every single request — ~10 MB through the deflate encoder per visitor,
-# burning CPU and delaying the first byte, to produce a result that is
-# byte-identical every time because the files only change at build time.
+# ── Pre-compress every compressible asset (brotli_static / gzip_static) ─────
+# Writes a .br and a .gz beside each compressible file so nginx never
+# compresses anything at request time. Measured on this bundle:
 #
-# Compressing once here at -9 (better ratio than nginx's runtime level 6)
-# and serving the .gz directly means zero compression work at request
-# time. -k keeps the originals so clients that do not send
-# `Accept-Encoding: gzip` still get served, and so `try_files $uri` in the
-# extension-specific locations still matches.
-RUN find build/web -type f \
-      \( -name '*.js'   -o -name '*.wasm' -o -name '*.json' \
-      -o -name '*.css'  -o -name '*.html' -o -name '*.svg'  \
-      -o -name '*.xml'  -o -name '*.txt'  -o -name '*.map' \) \
-      -size +1k -exec gzip -9 -k -f {} + \
-    && echo "pre-compressed $(find build/web -name '*.gz' | wc -l) files"
+#   main.dart.js     gzip-9 1.46 MB → brotli-11 1.08 MB
+#   canvaskit.wasm   gzip-9 2.10 MB → brotli-11 1.56 MB
+#   first paint      3.56 MB        → 2.64 MB          (-920 KB, -26%)
+#
+# Originals are kept, so `try_files $uri` in the extension-specific
+# locations still matches and clients advertising neither encoding are
+# still served.
+RUN node tool/build/precompress.mjs
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 3 — Serve the static bundle with nginx
 # ─────────────────────────────────────────────────────────────────────────────
-FROM nginx:alpine AS runtime
+# nginx.org's nginx:alpine image ships no brotli module, and third-party
+# modules must be built against the exact nginx build to load at all.
+# Alpine's own nginx package and its brotli module are version-locked to
+# each other by apk, so taking both from Alpine is the combination that
+# is actually guaranteed to match.
+FROM alpine:3.21 AS runtime
 
-# SPA-aware server block (overwrites the stock default.conf).
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+RUN apk add --no-cache nginx nginx-mod-http-brotli \
+    # Alpine's nginx logs to files; containers want the streams.
+    && ln -sf /dev/stdout /var/log/nginx/access.log \
+    && ln -sf /dev/stderr /var/log/nginx/error.log \
+    # Alpine ships its own placeholder server block on :80 — ours replaces it.
+    && rm -f /etc/nginx/http.d/default.conf
 
-# Fail the BUILD, not the deployment, if this image lacks gzip_static.
+# SPA-aware server block. Alpine's nginx.conf includes http.d/, not conf.d/.
+COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+
+# Fail the BUILD, not the deployment, if the compression modules are missing.
 #
-# nginx.conf uses `gzip_static on`. If the module were ever absent, nginx
-# would reject the whole config as an unknown directive and the container
-# would refuse to start — a live outage discovered only after the old one
-# had been replaced. Asserting it here means a bad base image fails the
-# build instead, and Coolify keeps serving the previous container.
+# nginx.conf uses `brotli_static on` and `gzip_static on`. If either were
+# absent nginx would reject the whole config as an unknown directive and
+# the container would refuse to start — a live outage found only after the
+# healthy container had already been replaced. Asserting here means a bad
+# base image or a renamed package fails the build instead, and Coolify
+# keeps serving the previous container untouched.
 #
-# Deliberately `nginx -V` (build flags only) rather than `nginx -t`:
-# a full config test resolves `proxy_pass https://api.travelpayouts.com`
-# through DNS, so a sandboxed build network would fail this step for a
-# reason that has nothing to do with the config being correct.
-RUN nginx -V 2>&1 | grep -q -- '--with-http_gzip_static_module' \
-    || (echo "FATAL: this nginx has no gzip_static; nginx.conf requires it" && exit 1)
+# The check runs a THROWAWAY config rather than the real one. A file
+# merely existing on disk does not prove nginx can load it, and
+# `nginx -t` against the real config would resolve
+# `proxy_pass https://api.travelpayouts.com` over DNS — failing any build
+# network without resolution for a reason unrelated to correctness. A
+# minimal config exercises exactly the two directives at issue and
+# nothing else.
+#
+# It also asserts the main nginx.conf still includes modules/: brotli is
+# a DYNAMIC module, so if that include ever disappeared the directive
+# would be unknown at runtime even with the .so present.
+RUN set -eu; \
+    grep -q 'include /etc/nginx/modules' /etc/nginx/nginx.conf \
+      || { echo "FATAL: nginx.conf no longer includes modules/; brotli would not load"; exit 1; }; \
+    MOD="$(ls /usr/lib/nginx/modules/ | grep brotli_static)" \
+      || { echo "FATAL: brotli_static module not installed"; exit 1; }; \
+    printf 'load_module modules/%s;\nevents {}\nhttp { server { listen 8081; brotli_static on; gzip_static on; } }\n' "$MOD" \
+      > /tmp/compression-check.conf; \
+    nginx -t -c /tmp/compression-check.conf \
+      || { echo "FATAL: nginx rejects brotli_static/gzip_static — do not deploy"; exit 1; }; \
+    rm -f /tmp/compression-check.conf; \
+    echo "verified: brotli_static + gzip_static load and are accepted"
 
-# Prerendered static site (Flutter build + per-route SEO HTML from stage 2).
+# Prerendered static site (Flutter build + per-route SEO HTML from stage 2),
+# with the .br/.gz siblings written by tool/build/precompress.mjs.
 COPY --from=seo /app/build/web /usr/share/nginx/html
 
 # Coolify's Traefik terminates TLS and reverse-proxies the domain to this port.
 EXPOSE 80
 
-# busybox wget ships in nginx:alpine; the SPA exposes a lightweight /healthz.
+# busybox wget ships in alpine; the SPA exposes a lightweight /healthz.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD wget --quiet --spider http://127.0.0.1/healthz || exit 1
 
-# nginx:alpine's default CMD already runs nginx in the foreground.
+# Alpine's nginx package has no default CMD — run it in the foreground.
+CMD ["nginx", "-g", "daemon off;"]
