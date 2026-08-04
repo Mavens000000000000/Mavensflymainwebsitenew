@@ -187,7 +187,45 @@ class ShortlistTray extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
                         AppSpace.lg, AppSpace.md, AppSpace.md, AppSpace.md),
-                    child: Row(
+                    // One row on a laptop, two on a phone. Side by side
+                    // at 390px the label column is squeezed between
+                    // Clear and Compare until "1 of 4 selected" wraps to
+                    // two lines and the subtitle ellipsises to
+                    // "Compare …", which says nothing at all.
+                    child: mobile
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${list.length} of $kShortlistMax '
+                                      'selected',
+                                      style: AppType.button()
+                                          .copyWith(color: Colors.white),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => ref
+                                        .read(shortlistProvider.notifier)
+                                        .clear(),
+                                    child: Text('Clear',
+                                        style: AppType.button().copyWith(
+                                            color: AppColors.gold300)),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpace.sm),
+                              GoldButton(
+                                label: 'Compare packages',
+                                icon: Icons.compare_arrows,
+                                onPressed: () => showShortlistSheet(context),
+                              ),
+                            ],
+                          )
+                        : Row(
                       children: [
                         Expanded(
                           child: Column(
@@ -201,9 +239,7 @@ class ShortlistTray extends ConsumerWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                mobile
-                                    ? 'Compare side by side'
-                                    : list.map((p) => p.title).join('  ·  '),
+                                list.map((p) => p.title).join('  ·  '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppType.bodySmall(
@@ -223,7 +259,7 @@ class ShortlistTray extends ConsumerWidget {
                         ),
                         const SizedBox(width: AppSpace.sm),
                         GoldButton(
-                          label: mobile ? 'Compare' : 'Compare packages',
+                          label: 'Compare packages',
                           icon: Icons.compare_arrows,
                           onPressed: () => showShortlistSheet(context),
                         ),

@@ -207,7 +207,14 @@ class _AppShellState extends ConsumerState<AppShell> {
             left: 0,
             right: wide ? 116 : 0,
             bottom: 0,
-            child: const ShortlistTray(),
+            // Measured, not guessed: on a 390x844 phone the assistant
+            // bubble occupies 700-758 and the tray's full-width Compare
+            // button was landing at 658-718, so the bubble was sitting
+            // on top of the primary action. 74 lifts the tray clear of
+            // the bubble (58px tall at bottom: 12) with a gap left over.
+            // A tray that floats a little higher is fine; a Compare
+            // button you cannot fully tap is not.
+            child: ShortlistTray(bottomInset: wide ? 0 : 74),
           ),
         ],
       ),
