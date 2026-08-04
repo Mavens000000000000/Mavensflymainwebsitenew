@@ -61,6 +61,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'jeddah',
+    imageUrl: BrandImages.jeddah,
     name: 'Jeddah',
     country: 'Saudi Arabia',
     region: 'middle-east',
@@ -83,6 +84,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'taif',
+    imageUrl: BrandImages.taif,
     name: 'Taif',
     country: 'Saudi Arabia',
     region: 'middle-east',
@@ -176,6 +178,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'cappadocia',
+    imageUrl: BrandImages.cappadocia,
     name: 'Cappadocia',
     country: 'Turkey',
     region: 'middle-east',
@@ -220,6 +223,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'doha',
+    imageUrl: BrandImages.doha,
     name: 'Doha',
     country: 'Qatar',
     region: 'middle-east',
@@ -242,6 +246,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'cairo',
+    imageUrl: BrandImages.cairo,
     name: 'Cairo',
     country: 'Egypt',
     region: 'middle-east',
@@ -266,6 +271,7 @@ const destinations = <Destination>[
   // ── Asia ───────────────────────────────────────────────────────────────
   Destination(
     slug: 'kuala-lumpur',
+    imageUrl: BrandImages.kualaLumpur,
     name: 'Kuala Lumpur',
     country: 'Malaysia',
     region: 'asia',
@@ -288,6 +294,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'langkawi',
+    imageUrl: BrandImages.langkawi,
     name: 'Langkawi',
     country: 'Malaysia',
     region: 'asia',
@@ -309,6 +316,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'bangkok',
+    imageUrl: BrandImages.bangkok,
     name: 'Bangkok',
     country: 'Thailand',
     region: 'asia',
@@ -330,6 +338,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'phuket',
+    imageUrl: BrandImages.phuket,
     name: 'Phuket',
     country: 'Thailand',
     region: 'asia',
@@ -351,6 +360,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'maldives',
+    imageUrl: BrandImages.maldives,
     name: 'Maldives',
     country: 'Maldives',
     region: 'asia',
@@ -373,6 +383,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'singapore',
+    imageUrl: BrandImages.singapore,
     name: 'Singapore',
     country: 'Singapore',
     region: 'asia',
@@ -419,6 +430,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'london',
+    imageUrl: BrandImages.london,
     name: 'London',
     country: 'United Kingdom',
     region: 'europe',
@@ -442,6 +454,7 @@ const destinations = <Destination>[
   ),
   Destination(
     slug: 'switzerland',
+    imageUrl: BrandImages.switzerland,
     name: 'Switzerland',
     country: 'Switzerland',
     region: 'europe',
