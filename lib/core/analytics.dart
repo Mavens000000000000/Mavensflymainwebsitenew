@@ -34,4 +34,13 @@ abstract final class Analytics {
   /// A visitor completed a booking submission. [package] = booked package id.
   static void bookingSubmit([String? package]) =>
       _log('booking_submit', {'package': ?package});
+
+  /// A visitor added a package to the comparison shortlist. Worth its own
+  /// event: which packages get compared against each other says more
+  /// about the catalogue than which get viewed.
+  static void shortlistAdd(String package) =>
+      _log('shortlist_add', {'package': package});
+
+  /// A visitor opened the side-by-side comparison.
+  static void shortlistCompare() => _log('shortlist_compare');
 }
