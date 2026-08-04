@@ -585,7 +585,7 @@ routes.push({
 // -- Umrah visa
 routes.push({
   path: '/umrah-visa-assistance',
-  title: 'Umrah Visa from Pakistan — Price, Requirements & Processing Time | MavensFly',
+  title: 'Umrah Visa from Pakistan — Price & Requirements | MavensFly',
   desc: 'Umrah visa for Pakistanis: requirements, documents and 3–7 working day processing via Nusuk. Filed by a licensed operator — individually or for family groups.',
   h1: 'Umrah Visa Assistance for Pakistani Pilgrims',
   body:
@@ -609,7 +609,7 @@ routes.push({
 // -- Tours hub
 routes.push({
   path: '/tours',
-  title: 'International Tour Packages from Pakistan 2026 — Baku, Europe & More | MavensFly',
+  title: 'International Tour Packages from Pakistan 2026 | MavensFly',
   desc: 'Group and private tour packages from Pakistan: Baku Azerbaijan from PKR 185,000 (visa included), 4-countries Europe tour PKR 565,000. Flights, hotels & guides included.',
   h1: 'International Tour Packages from Pakistan',
   body:
@@ -626,7 +626,9 @@ routes.push({
 for (const p of packages) {
   routes.push({
     path: `/package/${p.id}`,
-    title: `${p.title} ${p.type === 'umrah' ? '2026 ' : ''}— ${p.days} Days from ${money(p.price)} | MavensFly`,
+    // Brand dropped rather than truncated: on a package page the
+    // duration and the price are what earn the click.
+    title: `${p.title} ${p.type === 'umrah' ? '2026 ' : ''}— ${p.days} Days from ${money(p.price)}`,
     desc: `${p.subtitle}. ${p.days} days / ${p.nights} nights from ${money(p.price)} per person. ${p.type === 'umrah' ? 'Visa, flights, hotels, transfers & Ziyarat included.' : 'Flights, hotels, visa support & guided tours included.'} Book on WhatsApp.`,
     h1: `${p.title} — ${p.days} Days / ${p.nights} Nights`,
     body:
@@ -669,7 +671,12 @@ for (const v of visas) {
   const desc = fullDesc.length <= 155 ? fullDesc : (leadDesc.length <= 155 ? leadDesc : leadDesc.slice(0, 154));
   routes.push({
     path: `/visas/${v.slug}`,
-    title: `${v.country} Visa for Pakistanis 2026 — Requirements & Processing | MavensFly`,
+    // Google renders roughly 60 characters of a title. The old
+    // template ran 74-93 with "— Requirements & Processing" on the
+    // end, so on every one of these pages the brand name was cut off
+    // and the qualifier went with it. That phrase is already the
+    // first thing the meta description says.
+    title: `${v.country} Visa for Pakistanis 2026 | MavensFly`,
     desc,
     h1: `${v.country} Visa for Pakistani Citizens`,
     body:
@@ -709,7 +716,7 @@ routes.push({
 for (const d of destinations) {
   routes.push({
     path: `/destinations/${d.slug}`,
-    title: `${d.name} — Guide for Pakistani Travelers | MavensFly`,
+    title: `${d.name} Travel Guide for Pakistanis | MavensFly`,
     desc: `${d.tagline}. ${d.extra}`,
     h1: d.name,
     body:
@@ -872,7 +879,7 @@ for (const [path, title, desc, h1, body] of simple) {
 // -- Ramadan seasonal page
 routes.push({
   path: '/ramadan-umrah-packages-2027',
-  title: 'Ramadan Umrah Packages 2027 from Pakistan — Dates, Prices & Booking | MavensFly',
+  title: 'Ramadan Umrah Packages 2027 from Pakistan | MavensFly',
   desc: 'Ramadan Umrah 2027 from Pakistan — book 3–5 months ahead. Ramadan 1448 runs ~18 Feb–19 Mar 2027; last-10-nights rates run 2–3× normal.',
   h1: 'Ramadan Umrah Packages 2027 from Pakistan',
   body:

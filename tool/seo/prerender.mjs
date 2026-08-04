@@ -23,9 +23,55 @@ if (!existsSync(templatePath)) {
   console.error('build/web/index.html not found — run `flutter build web --release` first.');
   process.exit(1);
 }
-const template = readFileSync(templatePath, 'utf8');
+/// Fences around everything this script injects, so a re-run can find and
+/// remove its own previous output rather than nesting inside it.
+const HEAD_MARK = 'mf-seo-head';
+const BODY_MARK = 'mf-seo-body';
+
+/// The template is build/web/index.html — which is ALSO the file this
+/// script writes for the '/' route. Run it twice without an intervening
+/// `flutter build web` and the second run treats the first run's output
+/// as its template, baking the homepage's canonical, JSON-LD and body
+/// copy into all 125 pages. Every page then declares itself a duplicate
+/// of the homepage, which is about the most damaging thing a canonical
+/// can say. The header comment said "run after flutter build web" and
+/// nothing enforced it.
+///
+/// Fenced rather than matched structurally: route.body is arbitrary HTML
+/// containing tables and lists, so a non-greedy match up to `</div>`
+/// would stop at the first nested one and leave debris behind.
+const unfence = (h, mark) =>
+  h.replace(
+    // Trailing newline included, or each run leaves one behind and the
+    // file grows a byte at a time forever.
+    new RegExp(`\\n?[ \\t]*<!--${mark}-->[\\s\\S]*?<!--/${mark}-->[ \\t]*\\n?`, 'g'),
+    '',
+  );
+
+const stripInjected = (h) => unfence(unfence(h, HEAD_MARK), BODY_MARK);
+
+const template = stripInjected(readFileSync(templatePath, 'utf8'));
 
 const attr = (s) => s.replace(/&(?!amp;|lt;|gt;|quot;|#)/g, '&amp;').replace(/"/g, '&quot;');
+
+/// Google renders roughly 155-160 characters of a meta description and
+/// cuts the rest mid-word. Seventeen routes were running 165-178, so the
+/// last clause — usually the one with the call to action in it — was
+/// being thrown away.
+///
+/// Clamped here rather than in routes.mjs on purpose: this is the single
+/// point every description passes through, so a long one written next
+/// month is trimmed too instead of quietly regressing. Trimming happens
+/// at a word boundary; a description cut mid-word reads as broken rather
+/// than as truncated.
+const MAX_DESC = 158;
+const clampDesc = (s) => {
+  const t = (s ?? '').trim();
+  if (t.length <= MAX_DESC) return t;
+  const cut = t.slice(0, MAX_DESC - 1);
+  const at = cut.lastIndexOf(' ');
+  return (at > MAX_DESC * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '') + '…';
+};
 const jsonld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replaceAll('</', '<\\/')}</script>`;
 
 function renderPage(route) {
@@ -33,15 +79,15 @@ function renderPage(route) {
   let html = template;
 
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${attr(route.title)}</title>`);
-  html = html.replace(/(<meta name="description" content=")[^"]*(">)/, `$1${attr(route.desc)}$2`);
+  html = html.replace(/(<meta name="description" content=")[^"]*(">)/, `$1${attr(clampDesc(route.desc))}$2`);
   html = html.replace(/(<meta property="og:title" content=")[^"]*(">)/, `$1${attr(route.title)}$2`);
-  html = html.replace(/(<meta property="og:description" content=")[^"]*(">)/, `$1${attr(route.desc)}$2`);
+  html = html.replace(/(<meta property="og:description" content=")[^"]*(">)/, `$1${attr(clampDesc(route.desc))}$2`);
   html = html.replace(/(<meta property="og:url" content=")[^"]*(">)/, `$1${url}$2`);
   html = html.replace(/(<meta name="twitter:title" content=")[^"]*(">)/, `$1${attr(route.title)}$2`);
-  html = html.replace(/(<meta name="twitter:description" content=")[^"]*(">)/, `$1${attr(route.desc)}$2`);
+  html = html.replace(/(<meta name="twitter:description" content=")[^"]*(">)/, `$1${attr(clampDesc(route.desc))}$2`);
 
   const head = [`<link rel="canonical" href="${url}">`, ...(route.jsonld ?? []).map(jsonld)].join('\n  ');
-  html = html.replace('</head>', `  ${head}\n</head>`);
+  html = html.replace('</head>', `  <!--${HEAD_MARK}-->\n  ${head}\n  <!--/${HEAD_MARK}-->\n</head>`);
 
   // Crawlable content, visible until the Flutter frame paints (the branded
   // splash overlays it for users; flutter-first-frame removes it).
@@ -51,7 +97,7 @@ function renderPage(route) {
     `<h1>${route.h1}</h1>` +
     route.body +
     `</div>`;
-  html = html.replace(/<body>/, `<body>\n  ${seo}\n`);
+  html = html.replace(/<body>/, `<body>\n  <!--${BODY_MARK}-->\n  ${seo}\n  <!--/${BODY_MARK}-->\n`);
 
   return html;
 }
