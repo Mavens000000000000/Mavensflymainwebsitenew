@@ -28,6 +28,7 @@ import '../flights/flight_search.dart';
 import '../hotels/hotel_compare.dart';
 import '../umrah/umrah_customizer_section.dart';
 import 'booking_hub.dart';
+import 'discovery_sections.dart';
 import 'home_sections.dart';
 import 'marketplace_section.dart';
 import 'premium_sections.dart';
@@ -143,6 +144,14 @@ class HomeScreen extends ConsumerWidget {
         const Reveal(scaleFrom: 0.98, child: AppEverywhereBand()),
         SizedBox(height: gap),
         const Reveal(dx: 48, child: B2bBand()),
+        SizedBox(height: gap),
+        // The site's departure-city pages and guide library were
+        // unreachable from the homepage — a visitor who wanted "from
+        // Multan" had no way to say so, and a crawler that never sees an
+        // internal link treats a page as an orphan whatever the sitemap
+        // claims. Placed before the FAQ because both answer questions,
+        // and these two answer them with a page rather than a paragraph.
+        const DiscoveryBand(),
         SizedBox(height: gap),
         const Reveal(child: FaqPreview()),
         SizedBox(height: gap),
