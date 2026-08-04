@@ -246,13 +246,19 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
         IconButton(
           onPressed:
               value > min ? () => onChange(value - 1) : null,
+          tooltip: 'Remove one ${label.toLowerCase()}',
           icon: const Icon(Icons.remove, size: 15),
           visualDensity: VisualDensity.compact,
         ),
-        Text('$value', style: AppType.h3().copyWith(fontSize: 14)),
+        Semantics(
+          label: '$value ${label.toLowerCase()}',
+          excludeSemantics: true,
+          child: Text('$value', style: AppType.h3().copyWith(fontSize: 14)),
+        ),
         IconButton(
           onPressed:
               value < max ? () => onChange(value + 1) : null,
+          tooltip: 'Add one ${label.toLowerCase()}',
           icon: const Icon(Icons.add, size: 15),
           visualDensity: VisualDensity.compact,
         ),

@@ -56,17 +56,25 @@ class _WhatsAppBubbleState extends State<WhatsAppBubble>
             color: AppColors.whatsapp,
             shape: const CircleBorder(),
             elevation: 6,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => openWhatsApp(
-                message:
-                    'Assalam o Alaikum! I\'m visiting your website and '
-                    'need assistance.',
-              ),
-              child: const SizedBox(
-                width: 58,
-                height: 58,
-                child: Icon(Icons.chat, color: Colors.white, size: 26),
+            // Icon-only, so nothing here describes the action — a
+            // screen reader announced a bare button. The label has to
+            // be spelled out.
+            child: Semantics(
+              button: true,
+              label: 'Chat with us on WhatsApp',
+              excludeSemantics: true,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => openWhatsApp(
+                  message:
+                      'Assalam o Alaikum! I\'m visiting your website and '
+                      'need assistance.',
+                ),
+                child: const SizedBox(
+                  width: 58,
+                  height: 58,
+                  child: Icon(Icons.chat, color: Colors.white, size: 26),
+                ),
               ),
             ),
           ),
@@ -102,7 +110,12 @@ class MobileActionBar extends ConsumerWidget {
     }) {
       final active = route != null && path == route;
       return Expanded(
-        child: InkWell(
+        // The label Text below already reads out, but nothing told a
+        // screen reader which tab is the current page — the gold pill
+        // and scale-up are purely visual.
+        child: Semantics(
+          selected: active,
+          child: InkWell(
           onTap: onTap ?? () => context.go(route!),
           borderRadius: BorderRadius.circular(AppRadius.md),
           child: Padding(
@@ -158,6 +171,7 @@ class MobileActionBar extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
           ),
         ),
       );

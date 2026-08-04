@@ -1037,7 +1037,16 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget btn(IconData i, VoidCallback? onTap) => InkWell(
+    // A bare +/- disc says nothing on its own, and the count it steps
+    // sits in a sibling Text the button does not own. Naming it after
+    // the field ("Add one adult") is the only way a screen-reader user
+    // knows which of the three steppers they are on.
+    Widget btn(IconData i, String action, VoidCallback? onTap) => Semantics(
+          button: true,
+          enabled: onTap != null,
+          label: '$action one ${label.toLowerCase()}',
+          excludeSemantics: true,
+          child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: Container(
@@ -1053,6 +1062,7 @@ class _Stepper extends StatelessWidget {
                 color: onTap == null
                     ? AppColors.ink100
                     : AppColors.ink800),
+          ),
           ),
         );
     return Container(
@@ -1079,11 +1089,15 @@ class _Stepper extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              btn(Icons.remove,
+              btn(Icons.remove, 'Remove',
                   value > min ? () => onChanged(value - 1) : null),
-              Text('$value',
-                  style: AppType.h3().copyWith(fontSize: 16)),
-              btn(Icons.add,
+              Semantics(
+                label: '$value ${label.toLowerCase()}',
+                excludeSemantics: true,
+                child: Text('$value',
+                    style: AppType.h3().copyWith(fontSize: 16)),
+              ),
+              btn(Icons.add, 'Add',
                   value < 9 ? () => onChanged(value + 1) : null),
             ],
           ),

@@ -207,15 +207,21 @@ class _HotelCompareStripState extends ConsumerState<HotelCompareStrip> {
                   onPressed: _guests > 1
                       ? () => setState(() => _guests--)
                       : null,
+                  tooltip: 'Remove a guest',
                   icon: const Icon(Icons.remove, size: 16),
                   visualDensity: VisualDensity.compact,
                 ),
-                Text('$_guests',
-                    style: AppType.h3().copyWith(fontSize: 15)),
+                Semantics(
+                  label: '$_guests guests',
+                  excludeSemantics: true,
+                  child: Text('$_guests',
+                      style: AppType.h3().copyWith(fontSize: 15)),
+                ),
                 IconButton(
                   onPressed: _guests < 12
                       ? () => setState(() => _guests++)
                       : null,
+                  tooltip: 'Add a guest',
                   icon: const Icon(Icons.add, size: 16),
                   visualDensity: VisualDensity.compact,
                 ),

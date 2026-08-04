@@ -416,13 +416,18 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
                     Material(
                       color: AppColors.ink800,
                       shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => _send(_input.text),
-                        child: const Padding(
-                          padding: EdgeInsets.all(9),
-                          child: Icon(Icons.send,
-                              color: AppColors.gold300, size: 17),
+                      child: Semantics(
+                        button: true,
+                        label: 'Send message',
+                        excludeSemantics: true,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _send(_input.text),
+                          child: const Padding(
+                            padding: EdgeInsets.all(9),
+                            child: Icon(Icons.send,
+                                color: AppColors.gold300, size: 17),
+                          ),
                         ),
                       ),
                     ),
@@ -436,20 +441,29 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
           shape: const CircleBorder(),
           elevation: 6,
           color: Colors.transparent,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => _open ? setState(() => _open = false) : _openPanel(),
-            child: Container(
-              width: 58,
-              height: 58,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: AppColors.inkGradient,
+          // The launcher is icon-only and its icon flips with state, so
+          // both the name and the expanded/collapsed state have to be
+          // stated outright.
+          child: Semantics(
+            button: true,
+            expanded: _open,
+            label: _open ? 'Close travel assistant' : 'Open travel assistant',
+            excludeSemantics: true,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => _open ? setState(() => _open = false) : _openPanel(),
+              child: Container(
+                width: 58,
+                height: 58,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppColors.inkGradient,
+                ),
+                child: Icon(
+                    _open ? Icons.keyboard_arrow_down : Icons.auto_awesome,
+                    color: AppColors.gold300,
+                    size: 24),
               ),
-              child: Icon(
-                  _open ? Icons.keyboard_arrow_down : Icons.auto_awesome,
-                  color: AppColors.gold300,
-                  size: 24),
             ),
           ),
         ),
