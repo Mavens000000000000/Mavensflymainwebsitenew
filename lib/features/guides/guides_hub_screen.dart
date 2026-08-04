@@ -7,6 +7,7 @@ import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
+import '../../core/widgets/smart_image.dart';
 import '../../data/content/guides_data.dart';
 
 class GuidesHubScreen extends StatelessWidget {
@@ -73,27 +74,45 @@ class _GuideGrid extends StatelessWidget {
               child: HoverLift(
                 goldBorderOnHover: true,
                 onTap: () => context.go('/guides/${g.slug}'),
-                child: Padding(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Three guides have no photo by design; those cards
+                    // lead with the icon tile as they always did.
+                    if (g.imageUrl != null)
+                      SizedBox(
+                        height: 148,
+                        width: double.infinity,
+                        child: SmartImage(url: g.imageUrl!),
+                      ),
+                    Padding(
                   padding: const EdgeInsets.all(AppSpace.lg + 4),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          gradient: AppColors.inkGradient,
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.md),
+                      // The icon tile was standing in for a photo. Where
+                      // there is now a real one it would be a second
+                      // thumbnail stacked on the first, so it only shows
+                      // on the cards that still have no image.
+                      if (g.imageUrl == null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            gradient: AppColors.inkGradient,
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Icon(
+                            g.category == 'umrah'
+                                ? Icons.menu_book_outlined
+                                : Icons.explore_outlined,
+                            color: AppColors.gold300,
+                            size: 24,
+                          ),
                         ),
-                        child: Icon(
-                          g.category == 'umrah'
-                              ? Icons.menu_book_outlined
-                              : Icons.explore_outlined,
-                          color: AppColors.gold300,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpace.md),
+                        const SizedBox(height: AppSpace.md),
+                      ],
                       Text(g.title,
                           style: AppType.h3().copyWith(fontSize: 17)),
                       const SizedBox(height: 6),
@@ -113,6 +132,8 @@ class _GuideGrid extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+                  ],
                 ),
               ),
             ),

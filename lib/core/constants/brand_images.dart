@@ -60,4 +60,31 @@ abstract final class BrandImages {
   static const london = '$_base/photo-1599676603816-0f92b2d713d2$_card';
   static const switzerland =
       '$_base/photo-1719257294906-5514e341a9da$_card';
+
+  // ── Guide photography ───────────────────────────────────────────────
+  // Same rule as the destination set: downloaded and viewed before
+  // being committed. Three guides — health and vaccinations, the
+  // Haramain train, and carrying Zamzam home — are deliberately left
+  // without one. Nothing in a stock library depicts them honestly, and
+  // an arbitrary mosque photo on a vaccination guide is decoration
+  // pretending to be information.
+  static const haramAerial =
+      '$_base/photo-1592326871020-04f58c1a52f3$_card';
+  static const nabawiDome =
+      '$_base/photo-1667456416191-43ba057635c1$_card';
+  static const tawafNight =
+      '$_base/photo-1513072064285-240f87fa81e8$_card';
+  static const ihramPilgrims =
+      '$_base/photo-1782798559003-de508cf19252$_card';
+  static const quranReading =
+      '$_base/photo-1574545640323-59dc7a2b4a6d$_card';
+  static const airportTerminal =
+      '$_base/photo-1758531491352-7887c1fe45b3$_card';
+  static const packedSuitcase =
+      '$_base/photo-1502301197179-65228ab57f78$_card';
+  static const passportStamps =
+      '$_base/photo-1581553673739-c4906b5d0de8$_card';
+  static const phoneMap = '$_base/photo-1604357209793-fca5dca89f97$_card';
+  static const banknotes =
+      '$_base/photo-1580519542036-c47de6196ba5$_card';
 }

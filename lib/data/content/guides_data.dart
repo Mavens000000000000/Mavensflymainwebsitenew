@@ -1,9 +1,11 @@
+import '../../core/constants/brand_images.dart';
 import 'content_models.dart';
 
 /// Guide library — placeholder editorial content, admin-editable later.
 const guides = <Guide>[
   Guide(
     slug: 'how-to-perform-umrah',
+    imageUrl: BrandImages.haramAerial,
     title: 'How to Perform Umrah — Step by Step',
     tagline: 'The four pillars of Umrah explained simply',
     category: 'umrah',
@@ -34,6 +36,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'ihram-guide',
+    imageUrl: BrandImages.ihramPilgrims,
     title: 'Ihram: Rules, Miqat Points & Common Mistakes',
     tagline: 'Enter the sacred state with confidence',
     category: 'umrah',
@@ -58,6 +61,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'ziyarat-makkah',
+    imageUrl: BrandImages.haramAerial,
     title: 'Ziyarat in Makkah: Places to Visit',
     tagline: 'Walk where revelation began',
     category: 'umrah',
@@ -80,6 +84,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'ziyarat-madinah',
+    imageUrl: BrandImages.nabawiDome,
     title: 'Ziyarat in Madinah: Places to Visit',
     tagline: 'The city that loved the Prophet ﷺ',
     category: 'umrah',
@@ -102,6 +107,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'umrah-packing-checklist',
+    imageUrl: BrandImages.packedSuitcase,
     title: 'Umrah Packing Checklist',
     tagline: 'Everything you need, nothing you don\'t',
     category: 'umrah',
@@ -126,6 +132,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'umrah-with-family',
+    imageUrl: BrandImages.haramAerial,
     title: 'Umrah with Family & Children',
     tagline: 'A calm pilgrimage with little ones in tow',
     category: 'umrah',
@@ -146,6 +153,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'best-time-for-umrah',
+    imageUrl: BrandImages.tawafNight,
     title: 'Best Time for Umrah: Season by Season',
     tagline: 'Crowds, weather and prices through the year',
     category: 'umrah',
@@ -167,6 +175,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'first-international-trip',
+    imageUrl: BrandImages.airportTerminal,
     title: 'Your First International Trip from Pakistan',
     tagline: 'Airport to arrival, without the anxiety',
     category: 'travel',
@@ -190,6 +199,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'halal-travel-tips',
+    imageUrl: BrandImages.quranReading,
     title: 'Halal Travel: Eating & Praying Abroad',
     tagline: 'Keep your deen comfortable anywhere',
     category: 'travel',
@@ -212,6 +222,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'travel-insurance-why',
+    imageUrl: BrandImages.passportStamps,
     title: 'Travel Insurance: What It Covers & Why It Matters',
     tagline: 'The cheapest part of your trip is the safety net',
     category: 'travel',
@@ -236,6 +247,7 @@ const guides = <Guide>[
   // quietly goes wrong.
   Guide(
     slug: 'nusuk-app-guide',
+    imageUrl: BrandImages.phoneMap,
     title: 'The Nusuk App: What It Is and How to Use It',
     tagline: 'The official platform for permits, Rawdah and Haram entry',
     category: 'umrah',
@@ -269,6 +281,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'rawdah-permit',
+    imageUrl: BrandImages.nabawiDome,
     title: 'How to Get a Rawdah Permit in Madinah',
     tagline: 'The garden of Paradise, and the booking that gets you in',
     category: 'umrah',
@@ -299,6 +312,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'umrah-visa-requirements-pakistan',
+    imageUrl: BrandImages.passportStamps,
     title: 'Umrah Visa Requirements for Pakistani Passport Holders',
     tagline: 'What is actually needed, and what is not',
     category: 'umrah',
@@ -394,6 +408,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'makkah-hotel-distance-explained',
+    imageUrl: BrandImages.haramAerial,
     title: 'What "500m from the Haram" Actually Means',
     tagline: 'How to read hotel distances before you book',
     category: 'umrah',
@@ -425,6 +440,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'best-time-for-tawaf',
+    imageUrl: BrandImages.tawafNight,
     title: 'When to Perform Tawaf: Reading the Crowds',
     tagline: 'The same ritual is a different experience at 3am',
     category: 'umrah',
@@ -482,6 +498,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'umrah-for-women',
+    imageUrl: BrandImages.nabawiDome,
     title: 'Umrah for Women: Rules and Practicalities',
     tagline: 'What changed, what did not, and what to plan for',
     category: 'umrah',
@@ -517,6 +534,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'umrah-budget-breakdown',
+    imageUrl: BrandImages.banknotes,
     title: 'Where Your Umrah Money Actually Goes',
     tagline: 'Reading a quote line by line',
     category: 'umrah',
@@ -548,6 +566,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'money-and-payments-in-saudi',
+    imageUrl: BrandImages.banknotes,
     title: 'Money, Cards and Payments in Saudi Arabia',
     tagline: 'How to carry it, where to change it, what actually works',
     category: 'travel',
@@ -578,6 +597,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'staying-connected-in-saudi',
+    imageUrl: BrandImages.phoneMap,
     title: 'Phones, SIMs and Internet in Saudi Arabia',
     tagline: 'Staying reachable without a shock on your bill',
     category: 'travel',
@@ -607,6 +627,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'forty-prayers-in-madinah',
+    imageUrl: BrandImages.nabawiDome,
     title: 'The Forty Prayers in Madinah',
     tagline: 'What Arbaeen involves, and how to plan a stay around it',
     category: 'umrah',
@@ -640,6 +661,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'umrah-in-ramadan',
+    imageUrl: BrandImages.tawafNight,
     title: 'Umrah in Ramadan: What Is Different',
     tagline: 'The greatest reward, and the hardest logistics',
     category: 'umrah',
@@ -669,6 +691,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'luggage-and-baggage-allowance',
+    imageUrl: BrandImages.packedSuitcase,
     title: 'Luggage and Baggage Allowance for Umrah',
     tagline: 'Pack for the return, not the departure',
     category: 'travel',
@@ -698,6 +721,7 @@ const guides = <Guide>[
   ),
   Guide(
     slug: 'common-umrah-mistakes',
+    imageUrl: BrandImages.ihramPilgrims,
     title: 'Common Umrah Mistakes and How to Avoid Them',
     tagline: 'The errors we see travelers make every season',
     category: 'umrah',

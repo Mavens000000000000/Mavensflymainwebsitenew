@@ -7,6 +7,7 @@ import '../../core/widgets/depth_3d.dart';
 import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
+import '../../core/widgets/smart_image.dart';
 import '../../data/content/city_data.dart';
 import '../../data/content/content_models.dart';
 import '../../data/content/guides_data.dart';
@@ -221,7 +222,20 @@ class _GuideCard extends StatelessWidget {
     return HoverLift(
       goldBorderOnHover: true,
       onTap: () => context.go('/guides/${guide.slug}'),
-      child: Padding(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Three guides carry no photo on purpose — see BrandImages.
+          // Those cards simply start at the category chip rather than
+          // showing a placeholder that means nothing.
+          if (guide.imageUrl != null)
+            SizedBox(
+              height: 132,
+              width: double.infinity,
+              child: SmartImage(url: guide.imageUrl!),
+            ),
+          Padding(
         padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -273,6 +287,8 @@ class _GuideCard extends StatelessWidget {
             ),
           ],
         ),
+          ),
+        ],
       ),
     );
   }
