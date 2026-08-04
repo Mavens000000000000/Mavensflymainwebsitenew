@@ -62,6 +62,9 @@ class PageHeader extends StatelessWidget {
                     eyebrow: eyebrow,
                     title: title,
                     onDark: true,
+                    // This is the page's own name, so it is the h1 and
+                    // every SectionHeader below it stays at 2.
+                    headingLevel: 1,
                   ),
                   const SizedBox(height: AppSpace.sm),
                   ConstrainedBox(

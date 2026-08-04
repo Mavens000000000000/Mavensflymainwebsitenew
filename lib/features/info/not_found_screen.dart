@@ -41,8 +41,11 @@ class NotFoundScreen extends StatelessWidget {
                 style: AppType.display(color: AppColors.gold400)
                     .copyWith(fontSize: 72, height: 1)),
             const SizedBox(height: AppSpace.md),
-            Text('We could not find that page',
-                style: AppType.h1(color: AppColors.textPrimary)),
+            Semantics(
+              headingLevel: 1,
+              child: Text('We could not find that page',
+                  style: AppType.h1(color: AppColors.textPrimary)),
+            ),
             const SizedBox(height: AppSpace.sm + 4),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620),

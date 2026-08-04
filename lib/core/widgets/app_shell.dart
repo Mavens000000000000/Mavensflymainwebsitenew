@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/assistant/assistant_widget.dart';
+import '../../features/shortlist/shortlist.dart';
 import '../constants/app_constants.dart';
 import '../currency/app_currency.dart';
 import '../debug_flags.dart';
@@ -193,6 +194,21 @@ class _AppShellState extends ConsumerState<AppShell> {
             )
           else
             const Positioned(right: 12, bottom: 12, child: AssistantBubble()),
+          // Comparison tray. Mounted app-wide because a shortlist is
+          // built across the homepage, the packages list and individual
+          // detail pages — scoping it to one screen would drop the
+          // selection on the first navigation. It occupies nothing and
+          // ignores pointers while the list is empty.
+          //
+          // Kept clear of the floating bubbles on desktop; on phones the
+          // MobileActionBar already owns the bottom edge, so the tray is
+          // inset above it rather than layered on top.
+          Positioned(
+            left: 0,
+            right: wide ? 116 : 0,
+            bottom: 0,
+            child: const ShortlistTray(),
+          ),
         ],
       ),
       ),

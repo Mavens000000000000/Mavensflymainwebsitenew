@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/models/travel_package.dart';
+import '../../features/shortlist/shortlist.dart';
 import '../currency/app_currency.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
@@ -67,7 +68,19 @@ class PackageCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
     final isUmrah = package.category == PackageCategory.umrah;
-    return HoverLift(
+    // The compare toggle is a SIBLING of the card, not a child of it.
+    //
+    // A Semantics node carrying `button: true` merges every descendant
+    // into itself unless it asks for explicit children — so nesting the
+    // toggle inside HoverLift produced one giant node whose label was
+    // "Add … to comparison MOST POPULAR 9 nights / 10 days PKR 425,000
+    // …", and the toggle had no node of its own for a screen reader or
+    // keyboard to reach. Lifting it out of that subtree gives both
+    // controls a proper node while landing it in exactly the same place
+    // on screen.
+    return Stack(
+      children: [
+        HoverLift(
       goldBorderOnHover: true,
       onTap: () => context.go('/package/${package.id}'),
       child: Column(
@@ -280,6 +293,15 @@ class PackageCard extends ConsumerWidget {
           ),
         ],
       ),
+        ),
+        // Opposite the "MOST POPULAR" flag so the two never collide on a
+        // featured card.
+        Positioned(
+          top: AppSpace.md,
+          right: AppSpace.md,
+          child: ShortlistButton(package: package),
+        ),
+      ],
     );
   }
 }

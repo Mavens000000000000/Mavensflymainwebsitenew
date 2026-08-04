@@ -8,6 +8,7 @@ import '../../core/debug_flags.dart';
 import '../../core/design/tokens.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/depth_3d.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
 import '../../core/widgets/gold_button.dart';
@@ -225,6 +226,12 @@ class _HeroState extends ConsumerState<_Hero> {
               ),
             ),
           ],
+          // Color grading. Four wide pools of the brand blues drift on
+          // mutually out-of-step loops and add together, so the navy is
+          // never one flat value — it breathes between deep and lit the
+          // way a graded film frame does. Sits under the pattern and the
+          // glows so all three read as one atmosphere.
+          if (_on('s')) const Positioned.fill(child: AuroraField()),
           if (_on('g'))
             const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
           // Living light: two ambient glows drifting on slow, offset
@@ -330,24 +337,34 @@ class _HeroState extends ConsumerState<_Hero> {
                   SizedBox(height: mobile ? AppSpace.lg : AppSpace.xl),
                   // Film-title entrance: each headline line rises out
                   // of its own mask on a stepped delay.
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        RiseReveal(
-                          delay: const Duration(milliseconds: 140),
-                          child: Text(titleLines.first, style: titleStyle),
-                        ),
-                        if (titleLines.length > 1)
+                  // The headline is split across two Texts so the second
+                  // half can carry the gold gradient. Collapsing them
+                  // into one heading node keeps it a single h1 instead
+                  // of two unrelated fragments — the line break is a
+                  // typographic choice, not a semantic one.
+                  Semantics(
+                    headingLevel: 1,
+                    label: titleLines.join(' '),
+                    excludeSemantics: true,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           RiseReveal(
-                            delay: const Duration(milliseconds: 280),
-                            child: GradientText(
-                              titleLines.sublist(1).join(' '),
-                              style: titleStyle,
-                            ),
+                            delay: const Duration(milliseconds: 140),
+                            child: Text(titleLines.first, style: titleStyle),
                           ),
-                      ],
+                          if (titleLines.length > 1)
+                            RiseReveal(
+                              delay: const Duration(milliseconds: 280),
+                              child: GradientText(
+                                titleLines.sublist(1).join(' '),
+                                style: titleStyle,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.lg),
@@ -555,6 +572,13 @@ class _WhyUsBand extends ConsumerWidget {
             left: 0,
             right: 0,
             child: Center(child: Spotlight(opacity: 0.12)),
+          ),
+          // A second, live pool that tracks the cursor across the band.
+          // The fixed Spotlight above sets the composition; this one
+          // makes the surface respond, so the dark section stops being
+          // a backdrop and starts being a room you are moving through.
+          const Positioned.fill(
+            child: CursorSpotlight(opacity: 0.10, child: SizedBox.expand()),
           ),
           ContentContainer(
             child: Column(
@@ -783,10 +807,13 @@ class _CtaPanel extends ConsumerWidget {
                 vertical: AppSpace.xxl + 8, horizontal: AppSpace.xl),
             child: Column(
               children: [
-                Text(L.t(lang, 'home.cta.title'),
-                    textAlign: TextAlign.center,
-                    style: AppType.h1(color: Colors.white)
-                        .copyWith(fontSize: 34)),
+                Semantics(
+                  headingLevel: 2,
+                  child: Text(L.t(lang, 'home.cta.title'),
+                      textAlign: TextAlign.center,
+                      style: AppType.h1(color: Colors.white)
+                          .copyWith(fontSize: 34)),
+                ),
                 const SizedBox(height: AppSpace.sm + 4),
                 Text(L.t(lang, 'home.cta.subtitle'),
                     textAlign: TextAlign.center,

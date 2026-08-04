@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design/tokens.dart';
+import 'depth_3d.dart';
 
 /// Wraps a card-like child with a hover micro-interaction:
 /// gentle lift, deeper layered shadow, optional gold border reveal.
@@ -11,12 +12,21 @@ class HoverLift extends StatefulWidget {
     this.borderRadius = AppRadius.lg,
     this.goldBorderOnHover = false,
     this.onTap,
+    this.tilt = true,
   });
 
   final Widget child;
   final double borderRadius;
   final bool goldBorderOnHover;
   final VoidCallback? onTap;
+
+  /// Whether the card also leans toward the cursor in perspective. On by
+  /// default for tappable cards — package tiles, destinations, services —
+  /// because that is where the depth reads. Pass false for anything in a
+  /// dense row, where several cards tilting at once is noise.
+  ///
+  /// Ignored entirely on touch and under reduced motion; see Tilt3D.
+  final bool tilt;
 
   @override
   State<HoverLift> createState() => _HoverLiftState();
@@ -43,7 +53,8 @@ class _HoverLiftState extends State<HoverLift> {
     if (widget.onTap == null) return _surface();
     return Semantics(
       button: true,
-      child: FocusableActionDetector(
+      child: _tilted(
+        FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
         onShowHoverHighlight: (v) => setState(() => _hovered = v),
         onShowFocusHighlight: (v) => setState(() => _focused = v),
@@ -55,13 +66,21 @@ class _HoverLiftState extends State<HoverLift> {
             },
           ),
         },
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: _surface(),
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: _surface(),
+          ),
         ),
       ),
     );
   }
+
+  /// The tilt sits OUTSIDE the focus/gesture layer so the perspective
+  /// applies to the whole card including its border and shadow, and
+  /// inside Semantics so it never introduces a second node.
+  Widget _tilted(Widget child) => widget.tilt
+      ? Tilt3D(borderRadius: widget.borderRadius, child: child)
+      : child;
 
   Widget _surface() {
     final radius = BorderRadius.circular(widget.borderRadius);

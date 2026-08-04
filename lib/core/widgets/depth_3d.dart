@@ -1,0 +1,443 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../design/tokens.dart';
+import 'responsive.dart';
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// Depth layer — the three-dimensional half of the landing page.
+///
+/// Everything here obeys the same rules as motion_effects.dart:
+///  • transform + opacity for anything that runs per-frame on a widget
+///  • painters live inside a RepaintBoundary and never cover the viewport
+///  • pointer-driven effects are pointer-only; touch devices get the
+///    static composition, which is also what reduced motion gets
+///
+/// The palette is deliberately narrow. tokens.dart is brand-locked to the
+/// logo's navy → blue, so depth is carried by *light* — glare, spotlight,
+/// drifting color pools — rather than by introducing new hues.
+/// ─────────────────────────────────────────────────────────────────────────
+
+bool _motionOff(BuildContext context) =>
+    MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+/// True where a real pointer drives the effect: a mouse to track, and no
+/// OS request to calm things down.
+bool _pointerDriven(BuildContext context) =>
+    !context.isMobile && !_motionOff(context);
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// Tilt3D — a card that leans toward the cursor.
+///
+/// Real perspective, not a fake skew: the projection entry at (3,2) gives
+/// the matrix a vanishing point, so the far edge genuinely foreshortens
+/// and the near corner grows. A specular sheet sweeps across the surface
+/// in the opposite direction, which is what sells it as a solid object
+/// catching light rather than a rectangle being rotated.
+///
+/// The follow is asymmetric on purpose: near-instant toward the cursor,
+/// slow on the way back to rest. Snapping back reads as a glitch; settling
+/// reads as weight.
+/// ─────────────────────────────────────────────────────────────────────────
+class Tilt3D extends StatefulWidget {
+  const Tilt3D({
+    super.key,
+    required this.child,
+    this.maxTilt = 0.055,
+    this.glare = true,
+    this.borderRadius = AppRadius.lg,
+  });
+
+  final Widget child;
+
+  /// Peak rotation in radians at the corners (~3.2° by default). Past
+  /// roughly 0.08 the text on a card starts to look bent rather than
+  /// angled, so this stays deliberately shallow.
+  final double maxTilt;
+
+  final bool glare;
+  final double borderRadius;
+
+  @override
+  State<Tilt3D> createState() => _Tilt3DState();
+}
+
+class _Tilt3DState extends State<Tilt3D> {
+  /// Cursor position normalised to [-1, 1] on both axes, (0,0) at center.
+  Offset _p = Offset.zero;
+  bool _hovering = false;
+
+  void _update(PointerEvent e, Size size) {
+    if (size.isEmpty) return;
+    setState(() {
+      _p = Offset(
+        (e.localPosition.dx / size.width * 2 - 1).clamp(-1.0, 1.0),
+        (e.localPosition.dy / size.height * 2 - 1).clamp(-1.0, 1.0),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_pointerDriven(context)) return widget.child;
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final size = Size(c.maxWidth, c.maxHeight);
+        return MouseRegion(
+          onEnter: (_) => setState(() => _hovering = true),
+          onHover: (e) => _update(e, size),
+          onExit: (_) => setState(() {
+            _hovering = false;
+            _p = Offset.zero;
+          }),
+          child: TweenAnimationBuilder<Offset>(
+            tween: Tween(begin: Offset.zero, end: _p),
+            // Toward the cursor: fast enough to feel attached. Away:
+            // long enough to feel like mass coming to rest.
+            duration: Duration(milliseconds: _hovering ? 70 : 460),
+            curve: _hovering ? Curves.linear : Curves.easeOutCubic,
+            builder: (context, p, child) {
+              final m = Matrix4.identity()
+                // The vanishing point. Without this the rotations below
+                // are an affine shear and the card stays flat.
+                ..setEntry(3, 2, 0.0011)
+                // Vertical cursor travel pitches the card, horizontal
+                // travel yaws it — the axes are crossed because a card
+                // leans away from the point you push.
+                ..rotateX(p.dy * widget.maxTilt)
+                ..rotateY(-p.dx * widget.maxTilt);
+              return Transform(
+                alignment: Alignment.center,
+                transform: m,
+                child: child,
+              );
+            },
+            child: widget.glare
+                ? Stack(
+                    fit: StackFit.passthrough,
+                    children: [
+                      widget.child,
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: _Glare(
+                            p: _p,
+                            active: _hovering,
+                            radius: widget.borderRadius,
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : widget.child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The specular sheet. It travels against the tilt so the highlight
+/// appears pinned to a fixed light source while the card moves under it.
+class _Glare extends StatelessWidget {
+  const _Glare({required this.p, required this.active, required this.radius});
+
+  final Offset p;
+  final bool active;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: active ? 1 : 0,
+      duration: const Duration(milliseconds: 260),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          gradient: LinearGradient(
+            begin: Alignment(-p.dx, -p.dy),
+            end: Alignment(p.dx, p.dy),
+            colors: const [
+              Color(0x00FFFFFF),
+              Color(0x1FFFFFFF),
+              Color(0x00FFFFFF),
+            ],
+            stops: const [0.30, 0.50, 0.70],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// AuroraField — the color grading.
+///
+/// Wide radial pools of the brand blues drift on independent slow loops
+/// and overlap. Because the periods are mutually prime-ish the
+/// composition never visibly repeats, which is the whole point: a looping
+/// background announces itself, a non-repeating one just reads as depth.
+///
+/// Crucially the pools grade in BOTH directions — two of them are deep
+/// ink laid over the gradient, not light added to it. An additive-only
+/// field (the first cut of this) lifted the whole hero toward a flat
+/// bright cyan and destroyed exactly the cinematic navy it was meant to
+/// enrich. Grading is contrast, not brightness.
+///
+/// One painter, one RepaintBoundary — the alternative (a Stack of
+/// blurred Containers) costs a compositor layer per pool and was the
+/// exact shape of the full-viewport-overlay bug this repo already fought.
+/// ─────────────────────────────────────────────────────────────────────────
+class AuroraField extends StatefulWidget {
+  const AuroraField({
+    super.key,
+    this.opacity = 1.0,
+    this.period = const Duration(seconds: 34),
+  });
+
+  final double opacity;
+  final Duration period;
+
+  @override
+  State<AuroraField> createState() => _AuroraFieldState();
+}
+
+class _AuroraFieldState extends State<AuroraField>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: widget.period);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reduced motion still gets the grading, just frozen at t=0 — the
+    // color is composition, not decoration, so removing it would change
+    // the design rather than calm it.
+    if (_motionOff(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) => CustomPaint(
+            painter: _AuroraPainter(t: _c.value, opacity: widget.opacity),
+            size: Size.infinite,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AuroraPainter extends CustomPainter {
+  const _AuroraPainter({required this.t, required this.opacity});
+
+  final double t;
+  final double opacity;
+
+  /// (color, peak alpha, relative radius, x-amplitude, y-amplitude,
+  /// rate, phase). Rates are non-integer multiples of each other so the
+  /// pools fall out of alignment and the field never settles into a
+  /// visible cycle.
+  ///
+  /// Deep pools are listed first so the lit ones settle on top of the
+  /// shadow rather than under it.
+  static const _pools =
+      <(Color, double, double, double, double, double, double)>[
+    // Shadow — pulls the corners down and gives the lit pools something
+    // to read against.
+    (AppColors.ink950, 0.34, 0.70, 0.20, 0.16, 0.61, 1.4),
+    (AppColors.ink900, 0.26, 0.52, 0.24, 0.19, 0.89, 3.7),
+    // Light — deliberately restrained. Anything past ~0.12 here and the
+    // headline starts losing contrast against its own background.
+    (AppColors.gold500, 0.11, 0.46, 0.22, 0.14, 1.00, 0.0),
+    (AppColors.ink400, 0.09, 0.38, 0.26, 0.11, 1.43, 5.2),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final base = math.max(size.width, size.height);
+    final tau = t * 2 * math.pi;
+
+    for (final (color, alpha, r, ax, ay, rate, phase) in _pools) {
+      final a = tau * rate + phase;
+      final center = Offset(
+        size.width * (0.5 + ax * math.sin(a)),
+        size.height * (0.5 + ay * math.sin(a * 1.37 + 0.8)),
+      );
+      final radius = base * r;
+      final paint = Paint()
+        ..shader = ui.Gradient.radial(
+          center,
+          radius,
+          [
+            color.withValues(alpha: alpha * opacity),
+            color.withValues(alpha: 0.0),
+          ],
+          // Held near-full strength through the core, then falling away
+          // over the outer half. A linear ramp leaves a visible disc
+          // edge; this reads as an unbounded pool.
+          const [0.0, 1.0],
+        );
+      canvas.drawCircle(center, radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AuroraPainter old) =>
+      old.t != t || old.opacity != opacity;
+}
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// CursorSpotlight — a soft pool of light that follows the cursor across a dark
+/// band, the way a hand-held lamp would. On touch it renders a fixed
+/// off-center pool instead of nothing: the grading should still be there,
+/// it simply stops tracking.
+/// ─────────────────────────────────────────────────────────────────────────
+class CursorSpotlight extends StatefulWidget {
+  const CursorSpotlight({
+    super.key,
+    required this.child,
+    this.color = AppColors.gold400,
+    this.opacity = 0.16,
+    this.radius = 420,
+  });
+
+  final Widget child;
+  final Color color;
+  final double opacity;
+  final double radius;
+
+  @override
+  State<CursorSpotlight> createState() => _CursorSpotlightState();
+}
+
+class _CursorSpotlightState extends State<CursorSpotlight> {
+  Offset? _cursor;
+
+  @override
+  Widget build(BuildContext context) {
+    final tracking = _pointerDriven(context);
+
+    Widget light(Alignment at) => IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: at,
+                // Expressed against the shorter side, so the pool keeps
+                // its shape instead of stretching into an ellipse on a
+                // wide band.
+                radius: 0.9,
+                colors: [
+                  widget.color.withValues(alpha: widget.opacity),
+                  widget.color.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    final content = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (context, c) {
+              if (!tracking || _cursor == null) {
+                return light(const Alignment(-0.55, -0.4));
+              }
+              return AnimatedSwitcher(
+                duration: const Duration(milliseconds: 90),
+                child: light(
+                  Alignment(
+                    (_cursor!.dx / c.maxWidth * 2 - 1).clamp(-1.4, 1.4),
+                    (_cursor!.dy / c.maxHeight * 2 - 1).clamp(-1.4, 1.4),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+
+    if (!tracking) return content;
+    return MouseRegion(
+      opaque: false,
+      onHover: (e) => setState(() => _cursor = e.localPosition),
+      onExit: (_) => setState(() => _cursor = null),
+      child: content,
+    );
+  }
+}
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// Magnetic — a control that leans toward an approaching cursor before it
+/// arrives. The pull is a fraction of the distance, so the button appears
+/// to want the click without ever moving out from under it.
+/// ─────────────────────────────────────────────────────────────────────────
+class Magnetic extends StatefulWidget {
+  const Magnetic({super.key, required this.child, this.strength = 0.28});
+
+  final Widget child;
+
+  /// Fraction of cursor offset the child travels. Above ~0.4 the target
+  /// starts running away from the pointer, which costs clicks.
+  final double strength;
+
+  @override
+  State<Magnetic> createState() => _MagneticState();
+}
+
+class _MagneticState extends State<Magnetic> {
+  Offset _o = Offset.zero;
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_pointerDriven(context)) return widget.child;
+    return LayoutBuilder(
+      builder: (context, c) => MouseRegion(
+        onEnter: (_) => setState(() => _hovering = true),
+        onHover: (e) => setState(() {
+          _o = Offset(
+                e.localPosition.dx - c.maxWidth / 2,
+                e.localPosition.dy - c.maxHeight / 2,
+              ) *
+              widget.strength;
+        }),
+        onExit: (_) => setState(() {
+          _hovering = false;
+          _o = Offset.zero;
+        }),
+        child: TweenAnimationBuilder<Offset>(
+          tween: Tween(begin: Offset.zero, end: _o),
+          duration: Duration(milliseconds: _hovering ? 90 : 420),
+          // Overshoot on release: the control springs past rest and
+          // settles, which is what gives it the sense of tension.
+          curve: _hovering ? Curves.linear : Curves.elasticOut,
+          builder: (context, o, child) =>
+              Transform.translate(offset: o, child: child),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}

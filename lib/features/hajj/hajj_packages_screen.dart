@@ -442,10 +442,13 @@ class _RegisterCta extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text('Register your interest for Hajj',
-                textAlign: TextAlign.center,
-                style: AppType.h1(color: Colors.white)
-                    .copyWith(fontSize: 30)),
+            Semantics(
+              headingLevel: 2,
+              child: Text('Register your interest for Hajj',
+                  textAlign: TextAlign.center,
+                  style: AppType.h1(color: Colors.white)
+                      .copyWith(fontSize: 30)),
+            ),
             const SizedBox(height: AppSpace.sm + 4),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620),
