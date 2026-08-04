@@ -61,8 +61,14 @@ class ReadingSection extends StatelessWidget {
                                     fontSize: 9.5, letterSpacing: 2)),
                         const SizedBox(height: 6),
                       ],
-                      Text(heading,
-                          style: AppType.h2().copyWith(fontSize: 21)),
+                      // Styled as h2 but, until this, not announced as
+                      // one — so a long guide was a single wall of text
+                      // with no structure to jump through.
+                      Semantics(
+                        headingLevel: 2,
+                        child: Text(heading,
+                            style: AppType.h2().copyWith(fontSize: 21)),
+                      ),
                       const SizedBox(height: AppSpace.sm + 2),
                       Text(body,
                           style: AppType.body().copyWith(height: 1.75)),
