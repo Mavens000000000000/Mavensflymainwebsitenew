@@ -130,14 +130,28 @@ class _PackageCarouselState extends State<PackageCarousel> {
                 SizedBox(width: 344, child: widget.children[i]),
           ),
         ),
-        Positioned(
-          left: 0,
-          child: _arrow(Icons.chevron_left, () => _by(-380)),
-        ),
-        Positioned(
-          right: 0,
-          child: _arrow(Icons.chevron_right, () => _by(380)),
-        ),
+        // Desktop only. These are 44px discs pinned to the edges of the
+        // Stack, which on a phone lands them ON TOP of the card rather
+        // than beside it: at 390px the container is ~354 wide and the
+        // card is 344, so there is no gutter for them to sit in. They
+        // were covering the package description — "premium comfort" read
+        // as "premium omfort" with the left arrow over the C — and the
+        // inclusions list behind the right one.
+        //
+        // Nothing is lost by hiding them: a touch user swipes the list,
+        // which is both the native gesture and more direct than tapping
+        // a chevron. They stay on pointer devices, where the gutter
+        // exists and there is no swipe.
+        if (!context.isMobile) ...[
+          Positioned(
+            left: 0,
+            child: _arrow(Icons.chevron_left, () => _by(-380)),
+          ),
+          Positioned(
+            right: 0,
+            child: _arrow(Icons.chevron_right, () => _by(380)),
+          ),
+        ],
       ],
     );
   }
