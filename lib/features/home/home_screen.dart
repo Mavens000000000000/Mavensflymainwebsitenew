@@ -8,6 +8,7 @@ import '../../core/debug_flags.dart';
 import '../../core/design/tokens.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/depth_3d.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
 import '../../core/widgets/gold_button.dart';
@@ -225,6 +226,12 @@ class _HeroState extends ConsumerState<_Hero> {
               ),
             ),
           ],
+          // Color grading. Four wide pools of the brand blues drift on
+          // mutually out-of-step loops and add together, so the navy is
+          // never one flat value — it breathes between deep and lit the
+          // way a graded film frame does. Sits under the pattern and the
+          // glows so all three read as one atmosphere.
+          if (_on('s')) const Positioned.fill(child: AuroraField()),
           if (_on('g'))
             const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
           // Living light: two ambient glows drifting on slow, offset
@@ -565,6 +572,13 @@ class _WhyUsBand extends ConsumerWidget {
             left: 0,
             right: 0,
             child: Center(child: Spotlight(opacity: 0.12)),
+          ),
+          // A second, live pool that tracks the cursor across the band.
+          // The fixed Spotlight above sets the composition; this one
+          // makes the surface respond, so the dark section stops being
+          // a backdrop and starts being a room you are moving through.
+          const Positioned.fill(
+            child: CursorSpotlight(opacity: 0.10, child: SizedBox.expand()),
           ),
           ContentContainer(
             child: Column(

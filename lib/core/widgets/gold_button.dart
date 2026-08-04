@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design/tokens.dart';
+import 'depth_3d.dart';
 import '../design/typography.dart';
 import 'premium_details.dart';
 
@@ -49,7 +50,12 @@ class _GoldButtonState extends State<GoldButton> {
       // tree carried "Explore Umrah Packages" twice and a screen reader
       // read it twice.
       excludeSemantics: true,
-      child: FocusableActionDetector(
+      // The primary CTA leans toward an approaching cursor. Kept to a
+      // fraction of the pointer's offset so the target never slides out
+      // from under the click — the pull is felt before the press, and
+      // that anticipation is the whole effect.
+      child: Magnetic(
+        child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
         onShowHoverHighlight: (v) => setState(() => _hovered = v),
         onShowFocusHighlight: (v) => setState(() => _focused = v),
@@ -114,6 +120,7 @@ class _GoldButtonState extends State<GoldButton> {
           ),
         ),
         ),
+      ),
       ),
     );
   }
