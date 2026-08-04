@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -209,13 +208,18 @@ class _AuroraFieldState extends State<AuroraField>
   late final AnimationController _c =
       AnimationController(vsync: this, duration: widget.period);
 
+  /// Frozen rather than animated. Phones have the weakest GPUs and the
+  /// smallest hero — the grading is composition and stays, the drift is
+  /// the luxury and goes. Same treatment for an OS reduced-motion
+  /// request, where removing the color entirely would change the design
+  /// rather than calm it.
+  bool _static(BuildContext context) =>
+      _motionOff(context) || context.isMobile;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Reduced motion still gets the grading, just frozen at t=0 — the
-    // color is composition, not decoration, so removing it would change
-    // the design rather than calm it.
-    if (_motionOff(context)) {
+    if (_static(context)) {
       _c.stop();
     } else if (!_c.isAnimating) {
       _c.repeat();
@@ -230,78 +234,148 @@ class _AuroraFieldState extends State<AuroraField>
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) => CustomPaint(
-            painter: _AuroraPainter(t: _c.value, opacity: widget.opacity),
-            size: Size.infinite,
-          ),
-        ),
+    final frozen = _static(context);
+    return IgnorePointer(
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final base = math.max(c.maxWidth, c.maxHeight);
+          return Stack(
+            children: [
+              for (final pool in _pools)
+                _Pool(
+                  spec: pool,
+                  base: base,
+                  area: Size(c.maxWidth, c.maxHeight),
+                  opacity: widget.opacity,
+                  anim: frozen ? null : _c,
+                ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class _AuroraPainter extends CustomPainter {
-  const _AuroraPainter({required this.t, required this.opacity});
+/// (color, peak alpha, relative radius, x-amplitude, y-amplitude, rate,
+/// phase). Rates are non-integer multiples of each other so the pools
+/// fall out of alignment and the field never settles into a visible
+/// cycle.
+///
+/// Deep pools are listed first so the lit ones settle on top of the
+/// shadow rather than under it.
+typedef _PoolSpec = (Color, double, double, double, double, double, double);
 
-  final double t;
+const _pools = <_PoolSpec>[
+  // Shadow — pulls the corners down and gives the lit pools something to
+  // read against.
+  (AppColors.ink950, 0.34, 0.70, 0.20, 0.16, 0.61, 1.4),
+  (AppColors.ink900, 0.26, 0.52, 0.24, 0.19, 0.89, 3.7),
+  // Light — deliberately restrained. Anything past ~0.12 here and the
+  // headline starts losing contrast against its own background.
+  (AppColors.gold500, 0.11, 0.46, 0.22, 0.14, 1.00, 0.0),
+  (AppColors.ink400, 0.09, 0.38, 0.26, 0.11, 1.43, 5.2),
+];
+
+/// One drifting pool.
+///
+/// This started as a single CustomPainter that redrew all four radial
+/// gradients on every frame. Measurement said the scrim layer was taking
+/// about a third of hero frame time, and the reason is structural: a
+/// gradient is a shader, and re-rasterising four full-viewport shaders
+/// sixty times a second is expensive on any hardware — the GPU-less box
+/// it was measured on only made it obvious.
+///
+/// Quantising the repaint rate was the first attempt and was the wrong
+/// fix: it lowers how often the raster happens without making the raster
+/// cheaper, and it cannot even be exercised on a machine already running
+/// below the quantisation rate.
+///
+/// So each pool is now painted ONCE into its own layer and moved by a
+/// transform. Per frame the GPU composites four cached textures instead
+/// of running four shaders. DriftingGlow in motion_effects.dart has used
+/// exactly this shape in production since before this file existed,
+/// which is also why the "a Stack of translucent containers caused a
+/// compositor bug" warning in the header does not apply here: these are
+/// bounded, RepaintBoundary'd children, not full-viewport overlays
+/// stacked over the scroll view.
+class _Pool extends StatelessWidget {
+  const _Pool({
+    required this.spec,
+    required this.base,
+    required this.area,
+    required this.opacity,
+    required this.anim,
+  });
+
+  final _PoolSpec spec;
+  final double base;
+  final Size area;
   final double opacity;
 
-  /// (color, peak alpha, relative radius, x-amplitude, y-amplitude,
-  /// rate, phase). Rates are non-integer multiples of each other so the
-  /// pools fall out of alignment and the field never settles into a
-  /// visible cycle.
-  ///
-  /// Deep pools are listed first so the lit ones settle on top of the
-  /// shadow rather than under it.
-  static const _pools =
-      <(Color, double, double, double, double, double, double)>[
-    // Shadow — pulls the corners down and gives the lit pools something
-    // to read against.
-    (AppColors.ink950, 0.34, 0.70, 0.20, 0.16, 0.61, 1.4),
-    (AppColors.ink900, 0.26, 0.52, 0.24, 0.19, 0.89, 3.7),
-    // Light — deliberately restrained. Anything past ~0.12 here and the
-    // headline starts losing contrast against its own background.
-    (AppColors.gold500, 0.11, 0.46, 0.22, 0.14, 1.00, 0.0),
-    (AppColors.ink400, 0.09, 0.38, 0.26, 0.11, 1.43, 5.2),
-  ];
+  /// Null freezes the pool at t = 0.
+  final Animation<double>? anim;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final base = math.max(size.width, size.height);
-    final tau = t * 2 * math.pi;
+  Widget build(BuildContext context) {
+    final (color, alpha, r, ax, ay, rate, phase) = spec;
+    final radius = base * r;
 
-    for (final (color, alpha, r, ax, ay, rate, phase) in _pools) {
-      final a = tau * rate + phase;
-      final center = Offset(
-        size.width * (0.5 + ax * math.sin(a)),
-        size.height * (0.5 + ay * math.sin(a * 1.37 + 0.8)),
+    // Painted once, then only ever moved. The RepaintBoundary is what
+    // makes that true — without it the parent's repaint would drag the
+    // gradient back into the raster on every frame.
+    final disc = RepaintBoundary(
+      child: SizedBox(
+        width: radius * 2,
+        height: radius * 2,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [
+                color.withValues(alpha: alpha * opacity),
+                color.withValues(alpha: 0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Offset centerAt(double t) {
+      final a = t * 2 * math.pi * rate + phase;
+      return Offset(
+        area.width * (0.5 + ax * math.sin(a)),
+        area.height * (0.5 + ay * math.sin(a * 1.37 + 0.8)),
       );
-      final radius = base * r;
-      final paint = Paint()
-        ..shader = ui.Gradient.radial(
-          center,
-          radius,
-          [
-            color.withValues(alpha: alpha * opacity),
-            color.withValues(alpha: 0.0),
-          ],
-          // Held near-full strength through the core, then falling away
-          // over the outer half. A linear ramp leaves a visible disc
-          // edge; this reads as an unbounded pool.
-          const [0.0, 1.0],
-        );
-      canvas.drawCircle(center, radius, paint);
     }
-  }
 
-  @override
-  bool shouldRepaint(_AuroraPainter old) =>
-      old.t != t || old.opacity != opacity;
+    Widget place(Offset c) => Positioned(
+          left: c.dx - radius,
+          top: c.dy - radius,
+          child: disc,
+        );
+
+    final a = anim;
+    if (a == null) return place(centerAt(0));
+
+    // Positioned cannot animate, so the disc is placed at its t=0 spot
+    // and the drift is applied as a translation from there — a pure
+    // compositor operation.
+    final origin = centerAt(0);
+    return Positioned(
+      left: origin.dx - radius,
+      top: origin.dy - radius,
+      child: AnimatedBuilder(
+        animation: a,
+        child: disc,
+        builder: (context, child) => Transform.translate(
+          offset: centerAt(a.value) - origin,
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 /// ─────────────────────────────────────────────────────────────────────────
