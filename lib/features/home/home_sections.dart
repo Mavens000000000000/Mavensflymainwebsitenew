@@ -1449,6 +1449,14 @@ class GlobalReachStrip extends ConsumerWidget {
         child: LayoutBuilder(builder: (context, constraints) {
           final wide = constraints.maxWidth >= 820;
           final copy = Row(
+            // Align to the first line, not the middle of the block.
+            // Row centres by default, which was fine on desktop where
+            // this copy is one or two lines — but at 390px the paragraph
+            // wraps to six, so the globe drifted to the vertical middle
+            // of the card while the heading started level with the top
+            // of it. The heading read as indented around an icon that
+            // was nowhere near it.
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 padding: const EdgeInsets.all(13),
