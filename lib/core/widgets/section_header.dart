@@ -13,6 +13,7 @@ class SectionHeader extends StatelessWidget {
     this.subtitle,
     this.center = false,
     this.onDark = false,
+    this.headingLevel = 2,
   });
 
   final String eyebrow;
@@ -20,6 +21,16 @@ class SectionHeader extends StatelessWidget {
   final String? subtitle;
   final bool center;
   final bool onDark;
+
+  /// Where this title sits in the document outline. Sections default to
+  /// 2; PageHeader passes 1 because its title is the page's own name.
+  ///
+  /// Flutter web only emits <h1>…<h6> when a Semantics node asks for it,
+  /// so without this the running app had no headings at all and a screen
+  /// reader user had nothing to jump between — the crawlable <h1> that
+  /// tool/seo/prerender.mjs writes is replaced the moment Flutter
+  /// hydrates, so it never helped them.
+  final int headingLevel;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +64,9 @@ class SectionHeader extends StatelessWidget {
         const SizedBox(height: AppSpace.md),
         // Editorial scale: magazine-size titles on desktop, compact on
         // phones. Small headings read "textbook"; scale sells premium.
-        Text(
+        Semantics(
+          headingLevel: headingLevel,
+          child: Text(
           title,
           textAlign: textAlign,
           style: (MediaQuery.sizeOf(context).width >= 900
@@ -66,6 +79,7 @@ class SectionHeader extends StatelessWidget {
                           ? AppColors.textOnDark
                           : AppColors.textPrimary))
               .copyWith(height: 1.12),
+          ),
         ),
         if (center) ...[
           const SizedBox(height: AppSpace.md),

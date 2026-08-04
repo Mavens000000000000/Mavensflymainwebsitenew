@@ -330,24 +330,34 @@ class _HeroState extends ConsumerState<_Hero> {
                   SizedBox(height: mobile ? AppSpace.lg : AppSpace.xl),
                   // Film-title entrance: each headline line rises out
                   // of its own mask on a stepped delay.
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        RiseReveal(
-                          delay: const Duration(milliseconds: 140),
-                          child: Text(titleLines.first, style: titleStyle),
-                        ),
-                        if (titleLines.length > 1)
+                  // The headline is split across two Texts so the second
+                  // half can carry the gold gradient. Collapsing them
+                  // into one heading node keeps it a single h1 instead
+                  // of two unrelated fragments — the line break is a
+                  // typographic choice, not a semantic one.
+                  Semantics(
+                    headingLevel: 1,
+                    label: titleLines.join(' '),
+                    excludeSemantics: true,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           RiseReveal(
-                            delay: const Duration(milliseconds: 280),
-                            child: GradientText(
-                              titleLines.sublist(1).join(' '),
-                              style: titleStyle,
-                            ),
+                            delay: const Duration(milliseconds: 140),
+                            child: Text(titleLines.first, style: titleStyle),
                           ),
-                      ],
+                          if (titleLines.length > 1)
+                            RiseReveal(
+                              delay: const Duration(milliseconds: 280),
+                              child: GradientText(
+                                titleLines.sublist(1).join(' '),
+                                style: titleStyle,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.lg),
@@ -783,10 +793,13 @@ class _CtaPanel extends ConsumerWidget {
                 vertical: AppSpace.xxl + 8, horizontal: AppSpace.xl),
             child: Column(
               children: [
-                Text(L.t(lang, 'home.cta.title'),
-                    textAlign: TextAlign.center,
-                    style: AppType.h1(color: Colors.white)
-                        .copyWith(fontSize: 34)),
+                Semantics(
+                  headingLevel: 2,
+                  child: Text(L.t(lang, 'home.cta.title'),
+                      textAlign: TextAlign.center,
+                      style: AppType.h1(color: Colors.white)
+                          .copyWith(fontSize: 34)),
+                ),
                 const SizedBox(height: AppSpace.sm + 4),
                 Text(L.t(lang, 'home.cta.subtitle'),
                     textAlign: TextAlign.center,
