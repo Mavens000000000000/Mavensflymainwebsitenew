@@ -320,7 +320,13 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
             for (final (i, t) in v.tiers.indexed)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                child: MouseRegion(
+                // Single-select price tier. `selected` is what tells a
+                // screen-reader user which duration is currently chosen —
+                // the fill colour alone does not.
+                child: Semantics(
+                  button: true,
+                  selected: _tier == i,
+                  child: MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
                     onTap: () => setState(() => _tier = i),
@@ -361,6 +367,7 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
                       ),
                     ),
                   ),
+                ),
                 ),
               ),
             Text('Visa is charged as per the number of days of stay.',
@@ -778,7 +785,12 @@ class _PayOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$title. $caption',
+      excludeSemantics: true,
+      child: MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: onTap,
@@ -826,6 +838,7 @@ class _PayOption extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

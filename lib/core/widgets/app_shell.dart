@@ -384,11 +384,31 @@ class _NavLinkState extends ConsumerState<_NavLink> {
     } else {
       color = highlighted ? AppColors.ink900 : AppColors.textSecondary;
     }
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+    // This is the whole desktop navigation — Home, Umrah, Tours,
+    // Destinations, Visas, Guides, About. Every item was a bare
+    // GestureDetector, so the primary nav of the site could not be
+    // reached or activated from a keyboard at all, and announced no
+    // link role. `selected` marks the current page, which is how a
+    // screen reader user knows where they already are.
+    //
+    // The label comes from the child Text, so none is set here — that
+    // also keeps it correct as the language switches.
+    return Semantics(
+      link: true,
+      selected: widget.active,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(() => _hovered = v),
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              context.go(widget.item.path);
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
         onTap: () => context.go(widget.item.path),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13),
@@ -418,6 +438,7 @@ class _NavLinkState extends ConsumerState<_NavLink> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );

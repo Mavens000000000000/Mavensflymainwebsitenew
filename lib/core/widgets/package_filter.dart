@@ -398,7 +398,15 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
+    // A single-select filter. `selected` is the part that matters: it is
+    // how a screen-reader user knows which filter is already applied,
+    // which the colour swap alone does not convey.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: onTap,
@@ -418,6 +426,7 @@ class _FilterChip extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   color: selected ? Colors.white : AppColors.textSecondary)),
         ),
+      ),
       ),
     );
   }
