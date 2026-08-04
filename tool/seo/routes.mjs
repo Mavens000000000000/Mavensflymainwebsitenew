@@ -3,7 +3,22 @@
 // (lib/data/content/*, lib/data/sample_data.dart); update both when data changes.
 
 export const BASE = 'https://mavensflytravel.com';
-export const TODAY = '2026-07-19';
+
+/// Default `<lastmod>` for sitemap entries — the date this build ran.
+///
+/// It used to be a hardcoded string, and it went stale: every one of the
+/// 97 URLs was still claiming 2026-07-19 more than two weeks later,
+/// including /hajj-packages, which did not exist on that date. Resubmitting
+/// a sitemap that says nothing has changed since long before the pages
+/// changed is the one thing guaranteed to make the resubmission pointless
+/// — lastmod is the signal Google uses to prioritise a recrawl.
+///
+/// Deriving it from the build is accurate rather than optimistic: this
+/// prerenderer regenerates every route's HTML on every build, and builds
+/// here are triggered by pushes to main, so "this page's HTML changed on
+/// the day it was built" is simply true. A route can still pin its own
+/// date by setting `lastmod` on its manifest entry.
+export const TODAY = new Date().toISOString().slice(0, 10);
 
 const BRAND = 'MavensFly Travel & Tours';
 const WHATSAPP = '+92 325 7359610';
