@@ -3,9 +3,18 @@ import 'package:flutter/material.dart';
 import '../design/tokens.dart';
 import 'geometric_pattern.dart';
 
-/// Network image with fade-in and a branded fallback: if the photo cannot
-/// load (offline, CDN blocked), it degrades to the ink-gradient pattern art
-/// instead of a broken image.
+/// Network image with fade-in over a branded ground.
+///
+/// The ground is always painted underneath, which covers all three states
+/// with one treatment: still downloading, failed, and loaded.
+///
+/// Previously only the FAILURE case had a fallback. While a photo was in
+/// flight the builder returned the image at opacity 0 — i.e. nothing — so
+/// every card, banner and destination tile was an empty box for as long as
+/// the download took. On a slow connection, or where the photo CDN is slow
+/// (which has bitten this project before), the page read as broken rather
+/// than loading. Now something branded is there from the first frame and
+/// the photo fades in on top of it.
 class SmartImage extends StatelessWidget {
   const SmartImage({super.key, required this.url, this.fit = BoxFit.cover});
 
@@ -14,21 +23,35 @@ class SmartImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.network(
-      url,
-      fit: fit,
-      width: double.infinity,
-      height: double.infinity,
-      frameBuilder: (context, child, frame, wasSync) {
-        if (wasSync) return child;
-        return AnimatedOpacity(
-          opacity: frame == null ? 0 : 1,
-          duration: AppMotion.slow,
-          curve: Curves.easeOut,
-          child: child,
-        );
-      },
-      errorBuilder: (context, error, stackTrace) => const _PatternFallback(),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Kept beneath the loaded photo rather than swapped out on
+        // arrival: removing it at the moment the first frame lands would
+        // expose an empty box for the length of the fade. It costs one
+        // gradient and one lattice, and GeometricPattern carries its own
+        // RepaintBoundary with shouldRepaint false, so it rasterises once
+        // and is only composited thereafter.
+        const _PatternFallback(),
+        Image.network(
+          url,
+          fit: fit,
+          width: double.infinity,
+          height: double.infinity,
+          frameBuilder: (context, child, frame, wasSync) {
+            if (wasSync) return child;
+            return AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: AppMotion.slow,
+              curve: Curves.easeOut,
+              child: child,
+            );
+          },
+          // The ground below is the fallback — nothing extra to draw.
+          errorBuilder: (context, error, stackTrace) =>
+              const SizedBox.shrink(),
+        ),
+      ],
     );
   }
 }
