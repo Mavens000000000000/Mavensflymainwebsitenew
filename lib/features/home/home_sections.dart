@@ -145,22 +145,31 @@ class _PackageCarouselState extends State<PackageCarousel> {
         if (!context.isMobile) ...[
           Positioned(
             left: 0,
-            child: _arrow(Icons.chevron_left, () => _by(-380)),
+            child: _arrow(
+                Icons.chevron_left, 'Previous packages', () => _by(-380)),
           ),
           Positioned(
             right: 0,
-            child: _arrow(Icons.chevron_right, () => _by(380)),
+            child:
+                _arrow(Icons.chevron_right, 'Next packages', () => _by(380)),
           ),
         ],
       ],
     );
   }
 
-  Widget _arrow(IconData icon, VoidCallback onTap) => Material(
+  // The label is a parameter rather than derived from the icon: a
+  // chevron is the whole of the visual, so without one these announced
+  // as two unnamed buttons flanking the carousel.
+  Widget _arrow(IconData icon, String label, VoidCallback onTap) => Material(
         shape: const CircleBorder(),
         color: Colors.white,
         elevation: 4,
-        child: InkWell(
+        child: Semantics(
+          button: true,
+          label: label,
+          excludeSemantics: true,
+          child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: Container(
@@ -172,6 +181,7 @@ class _PackageCarouselState extends State<PackageCarousel> {
             ),
             child: Icon(icon, color: AppColors.ink800, size: 22),
           ),
+        ),
         ),
       );
 }

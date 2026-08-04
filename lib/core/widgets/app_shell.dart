@@ -242,6 +242,10 @@ class _GlassNav extends ConsumerWidget {
               Builder(
                 builder: (context) => IconButton(
                   onPressed: () => Scaffold.of(context).openDrawer(),
+                  // Icon-only and the only way into navigation on a
+                  // phone, so it must announce as something better than
+                  // an unnamed button.
+                  tooltip: 'Open navigation menu',
                   icon: Icon(
                     Icons.menu,
                     color: onDark ? Colors.white : AppColors.ink900,
@@ -487,7 +491,12 @@ class _MobileDrawer extends ConsumerWidget {
               ? AppColors.gold100.withValues(alpha: .6)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadius.sm + 2),
-          child: InkWell(
+          // The gold fill and the dot on the right are the only signals
+          // of the current page in the drawer, and neither reaches a
+          // screen reader without this.
+          child: Semantics(
+            selected: active,
+            child: InkWell(
             borderRadius: BorderRadius.circular(AppRadius.sm + 2),
             onTap: () {
               Navigator.of(context).pop();
@@ -527,6 +536,7 @@ class _MobileDrawer extends ConsumerWidget {
                 ],
               ),
             ),
+          ),
           ),
         ),
       );
@@ -657,13 +667,21 @@ class _Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        // Phones get a compact lockup so the bar breathes; the full-size
-        // logo belongs to desktop.
-        child: BrandLogo(height: wide ? 52 : 38, onDark: onDark),
+    // BrandLogo paints the wordmark, so there is no text for the
+    // semantics tree to pick up — this was the first tab stop on every
+    // page and it announced as an unnamed button.
+    return Semantics(
+      link: true,
+      label: 'MavensFly Travel & Tours — go to homepage',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          // Phones get a compact lockup so the bar breathes; the full-size
+          // logo belongs to desktop.
+          child: BrandLogo(height: wide ? 52 : 38, onDark: onDark),
+        ),
       ),
     );
   }

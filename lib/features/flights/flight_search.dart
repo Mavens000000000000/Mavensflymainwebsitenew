@@ -535,20 +535,29 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(color: AppColors.line),
                 ),
+                // A bare +/- disc has no text to name it, and the
+                // count it steps lives in a sibling Text it does not
+                // own — so both need saying out loud.
                 child: Row(children: [
                   IconButton(
                     onPressed: _travelers > 1
                         ? () => setState(() => _travelers--)
                         : null,
+                    tooltip: 'Remove a traveller',
                     icon: const Icon(Icons.remove, size: 16),
                     visualDensity: VisualDensity.compact,
                   ),
-                  Text('$_travelers',
-                      style: AppType.h3().copyWith(fontSize: 15)),
+                  Semantics(
+                    label: '$_travelers travellers',
+                    excludeSemantics: true,
+                    child: Text('$_travelers',
+                        style: AppType.h3().copyWith(fontSize: 15)),
+                  ),
                   IconButton(
                     onPressed: _travelers < 20
                         ? () => setState(() => _travelers++)
                         : null,
+                    tooltip: 'Add a traveller',
                     icon: const Icon(Icons.add, size: 16),
                     visualDensity: VisualDensity.compact,
                   ),

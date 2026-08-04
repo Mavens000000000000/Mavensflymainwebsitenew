@@ -253,21 +253,42 @@ class _FooterLinkState extends State<_FooterLink> {
 
   @override
   Widget build(BuildContext context) {
+    // Every footer link was a bare GestureDetector: not in the tab
+    // order and announced as plain text, so the whole secondary
+    // navigation of the site was invisible to keyboard and screen
+    // reader users. Flutter web renders Semantics(link:) as a real <a>.
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm + 4),
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: () => context.go(widget.path),
-          child: AnimatedDefaultTextStyle(
-            duration: AppMotion.fast,
-            style: AppType.bodySmall(
-              color:
-                  _hovered ? AppColors.gold300 : AppColors.textOnDarkMuted,
+      child: Semantics(
+        link: true,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowHoverHighlight: (v) => setState(() => _hovered = v),
+          onShowFocusHighlight: (v) => setState(() => _hovered = v),
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                context.go(widget.path);
+                return null;
+              },
             ),
-            child: Text(widget.label),
+          },
+          child: GestureDetector(
+            onTap: () => context.go(widget.path),
+            child: AnimatedDefaultTextStyle(
+              duration: AppMotion.fast,
+              style: AppType.bodySmall(
+                color:
+                    _hovered ? AppColors.gold300 : AppColors.textOnDarkMuted,
+              ).copyWith(
+                // Hover and focus share the gold; the underline is what
+                // makes the focused link unmistakable on a dark ground.
+                decoration:
+                    _hovered ? TextDecoration.underline : TextDecoration.none,
+                decorationColor: AppColors.gold300,
+              ),
+              child: Text(widget.label),
+            ),
           ),
         ),
       ),
@@ -338,30 +359,51 @@ class _SocialButtonState extends State<_SocialButton> {
 
   @override
   Widget build(BuildContext context) {
+    // Icon-only and off-site. The tooltip is a mouse affordance only,
+    // so the accessible name has to be set explicitly, and the link
+    // role tells a screen reader this leaves the site.
     return Tooltip(
       message: widget.tooltip,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: () => openExternal(widget.url),
-          child: AnimatedContainer(
-            duration: AppMotion.fast,
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: _hovered
-                  ? AppColors.gold500
-                  : Colors.white.withValues(alpha: 0.07),
-              border: Border.all(
-                  color: _hovered
-                      ? AppColors.gold500
-                      : AppColors.lineOnDark),
+      // Tooltip contributes its own semantics node carrying the same
+      // message, so leaving it on made every social icon announce
+      // twice — "Facebook, Facebook". The Semantics below is the one
+      // accessible name.
+      excludeFromSemantics: true,
+      child: Semantics(
+        link: true,
+        label: widget.tooltip,
+        excludeSemantics: true,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowHoverHighlight: (v) => setState(() => _hovered = v),
+          onShowFocusHighlight: (v) => setState(() => _hovered = v),
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                openExternal(widget.url);
+                return null;
+              },
             ),
-            child: Icon(widget.icon,
-                color: Colors.white, size: 18),
+          },
+          child: GestureDetector(
+            onTap: () => openExternal(widget.url),
+            child: AnimatedContainer(
+              duration: AppMotion.fast,
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _hovered
+                    ? AppColors.gold500
+                    : Colors.white.withValues(alpha: 0.07),
+                border: Border.all(
+                    color: _hovered
+                        ? AppColors.gold500
+                        : AppColors.lineOnDark),
+              ),
+              child: Icon(widget.icon,
+                  color: Colors.white, size: 18),
+            ),
           ),
         ),
       ),
