@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/content/city_data.dart';
+import '../../features/cities/city_landing_screen.dart';
 import '../../features/about/about_screen.dart';
 // Deferred: the admin portal (the largest subtree in the app, plus the
 // PDF engines it drags in) downloads only when /admin is opened — the
@@ -268,15 +270,24 @@ final appRouter = GoRouter(
         // Each now resolves to the product screen behind the landing
         // page. Purpose-built city screens are the eventual answer —
         // this makes them real destinations in the meantime.
-        for (final city in _seoCities) ...[
+        // Both families render CityLandingScreen with real per-city
+        // content. They used to render the generic packages and services
+        // screens, which meant two dozen URLs served identical bytes
+        // under different titles — duplicate content that search engines
+        // collapse and visitors bounce off, because a page reached by
+        // searching "Umrah packages from Multan" never said Multan.
+        for (final city in cities) ...[
           GoRoute(
-              path: '/umrah-packages/$city',
-              pageBuilder: (_, state) =>
-                  _page(state, const UmrahPackagesScreen())),
+              path: '/umrah-packages/${city.slug}',
+              pageBuilder: (_, state) => _page(
+                  state, CityLandingScreen(slug: city.slug))),
           GoRoute(
-              path: '/travel-agency-in-$city',
-              pageBuilder: (_, state) =>
-                  _page(state, const ServiceCategoriesScreen())),
+              path: '/travel-agency-in-${city.slug}',
+              pageBuilder: (_, state) => _page(
+                  state,
+                  CityLandingScreen(
+                      slug: city.slug,
+                      variant: CityPageVariant.agency))),
         ],
         GoRoute(
             path: '/ramadan-umrah-packages-2027',
@@ -292,14 +303,3 @@ final appRouter = GoRouter(
       ),
 );
 
-/// Cities with a prerendered `/umrah-packages/<city>` and
-/// `/travel-agency-in-<city>` landing page in tool/seo/routes.mjs.
-/// Keep in step with the `cities` list there.
-const _seoCities = [
-  'lahore',
-  'karachi',
-  'islamabad',
-  'faisalabad',
-  'multan',
-  'peshawar',
-];

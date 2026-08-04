@@ -980,6 +980,107 @@ const cities = [
     agencyDesc: 'Best Umrah and travel agency in Peshawar: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
     agencyIntro: 'We serve Peshawar, Mardan and the wider KP region, with easy motorway connections to Islamabad when direct flights are off-season.',
   },
+  // Second wave. These carry the SAME package prices as the hub cities
+  // rather than an invented city premium: the package price is the
+  // package price, and any fare difference between departure airports is
+  // quoted live. Inventing a premium per city would put a number on the
+  // page that nobody in the office could reproduce.
+  {
+    slug: 'sialkot', city: 'Sialkot', code: 'SKT',
+    airport: 'Sialkot International Airport',
+    eco: 285000, exec: 425000, vip: 695000,
+    flights: 'Saudia, PIA and airblue operate Saudi sectors from Sialkot International (SKT), Pakistan\'s only privately owned international airport, with fewer weekly departures than Lahore but noticeably quicker terminal clearance.',
+    group: 'Sialkot, Gujrat and Narowal travellers depart from SKT or join our Lahore groups. Seats together on the smaller Sialkot sectors need blocking earlier, so tell us your headcount as far ahead as you can.',
+    office: 'Free consultation on WhatsApp for Sialkot division travellers, with tracked document pickup and return — there is no need to travel to Lahore.',
+    umrahDesc: 'Umrah packages from Sialkot 2026 from PKR 285,000: SKT departures on Saudia, PIA and airblue, with visa, hotels, transfers and Ziyarat included.',
+    umrahFaq: [
+      ['Are there Umrah flights from Sialkot?', 'Yes — Sialkot International (SKT) operates Saudi sectors on Saudia, PIA and airblue, though with fewer weekly departures than Lahore. We quote both airports so you can weigh the quieter terminal against the wider choice of dates.'],
+      ['Is Sialkot better than Lahore for Gujrat and Narowal travellers?', 'On road time, usually yes — SKT is about an hour from Gujranwala and closer still from Daska and Pasrur. Whether it wins on total cost depends on the fare that week, which is why we price both.'],
+      ['How early should I reach Sialkot airport?', 'Three hours before an international departure. Sialkot clears faster than the bigger airports, but the airline check-in cut-off is the same everywhere.'],
+    ],
+    agencyDesc: 'Umrah and travel agency for Sialkot: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyIntro: 'Sialkot International is privately run and unusually quick to clear, which matters most when you are travelling with children or elderly parents.',
+  },
+  {
+    slug: 'rawalpindi', city: 'Rawalpindi', code: 'ISB',
+    airport: 'Islamabad International Airport',
+    eco: 285000, exec: 425000, vip: 695000,
+    flights: 'Rawalpindi has no separate international airport — every departure leaves from Islamabad International (ISB), 30 to 45 minutes away, where Saudia, PIA, airblue and flynas serve Jeddah and Madinah.',
+    group: 'Rawalpindi pilgrims travel on our Islamabad group departures, since both cities share the ISB airport. Private family departures run on your own dates.',
+    office: 'Free consultation on WhatsApp for Rawalpindi, Gujar Khan and Murree travellers, with tracked document collection and ISB transfers arranged.',
+    umrahDesc: 'Umrah packages from Rawalpindi 2026 from PKR 285,000, departing Islamabad International (ISB). Visa, hotels, transfers and Ziyarat included.',
+    umrahFaq: [
+      ['Is there an airport in Rawalpindi?', 'Not for commercial international flights. The old Chaklala airport no longer serves them, and Islamabad International (ISB) handles all departures for both cities — so a Rawalpindi Umrah flight and an Islamabad one are the same flight.'],
+      ['How long does it take to reach the airport from Rawalpindi?', 'Thirty to forty-five minutes from most of the city, longer in peak traffic. Allow three hours at the airport on top of that for an international departure.'],
+      ['Are fares higher from Rawalpindi than Islamabad?', 'No — it is the same airport, so the same fares and the same package prices apply.'],
+    ],
+    agencyDesc: 'Umrah and travel agency for Rawalpindi: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyIntro: 'Rawalpindi and Islamabad share one airport, so twin-cities travellers get the full choice of ISB departures with no premium.',
+  },
+  {
+    slug: 'gujranwala', city: 'Gujranwala', code: 'SKT',
+    airport: 'Sialkot International Airport',
+    eco: 285000, exec: 425000, vip: 695000,
+    flights: 'Gujranwala sits between two usable airports: Sialkot (SKT) is about an hour away, Lahore (LHE) about two with far more departures. We price both, because the shorter drive is not always the cheaper trip.',
+    group: 'Gujranwala division travellers join either the Sialkot or the Lahore group departure, whichever suits the dates; private family departures run any time.',
+    office: 'Free consultation on WhatsApp for Gujranwala, Wazirabad, Kamoke and Hafizabad, with tracked document pickup and return.',
+    umrahDesc: 'Umrah packages from Gujranwala 2026 from PKR 285,000 via Sialkot (SKT) or Lahore (LHE) — both priced so you can compare. Visa and hotels included.',
+    umrahFaq: [
+      ['Which airport should I use from Gujranwala?', 'Sialkot is about an hour away and Lahore about two. Sialkot wins on convenience; Lahore often wins on fare and choice of dates. Ask us to price both for your travel window rather than assuming the nearer airport is cheaper.'],
+      ['Do you serve Hafizabad and Wazirabad?', 'Yes, the whole Gujranwala division. Passports move by tracked courier in both directions, so nobody needs to travel to hand over a document.'],
+      ['Can our family depart together from Gujranwala?', 'Yes. On the smaller Sialkot sectors, seats together need blocking earlier than on Lahore departures — tell us the headcount as soon as you can.'],
+    ],
+    agencyDesc: 'Umrah and travel agency for Gujranwala: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyIntro: 'Gujranwala has a genuine choice of departure airports, and we quote both rather than defaulting to the nearest one.',
+  },
+  {
+    slug: 'quetta', city: 'Quetta', code: 'UET',
+    airport: 'Quetta International Airport',
+    eco: 285000, exec: 425000, vip: 695000,
+    flights: 'Saudi sectors from Quetta International (UET) exist but are limited and seasonal. For many Balochistan travellers a domestic hop to Karachi and a wide-body onward is both faster overall and cheaper — we price both routings honestly.',
+    group: 'Quetta and Pishin travellers usually join a Karachi group departure after a short domestic leg, which we ticket together so a delay on the first leg becomes the airline\'s problem rather than yours.',
+    office: 'Free consultation on WhatsApp for Quetta and Balochistan, with tracked courier for documents — distance from Lahore changes nothing about the service.',
+    umrahDesc: 'Umrah packages from Quetta 2026 from PKR 285,000, direct from UET when available or via Karachi. Visa, hotels, transfers and Ziyarat included.',
+    umrahFaq: [
+      ['Are there direct Umrah flights from Quetta?', 'Direct Saudi services from Quetta International (UET) do operate but are limited and seasonal. Connecting through Karachi is often faster door to door and usually cheaper, so we quote both.'],
+      ['Do you serve travellers from Balochistan?', 'Yes. Documents move by tracked courier and everything else is handled on WhatsApp, so being far from our Lahore office changes nothing about the service you get.'],
+      ['Can you book the domestic leg as well?', 'Yes — we ticket Quetta–Karachi together with the international sector, so a delay on the first leg is the airline\'s responsibility to re-route rather than a missed flight you paid for twice.'],
+    ],
+    agencyDesc: 'Umrah and travel agency for Quetta: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyIntro: 'Balochistan travellers get an honest comparison between the limited local departures and a Karachi connection, not a push toward whichever is easier to sell.',
+  },
+  {
+    slug: 'bahawalpur', city: 'Bahawalpur', code: 'MUX',
+    airport: 'Multan International Airport',
+    eco: 285000, exec: 425000, vip: 695000,
+    flights: 'Bahawalpur airport handles domestic traffic only, so Umrah travellers depart from Multan International (MUX), about two hours by road, where Saudia, PIA and flynas serve Jeddah and Madinah.',
+    group: 'Bahawalpur, Ahmadpur East and Hasilpur travellers join the Multan group departures; we build the road transfer into the departure day so nobody drives through the night before a long haul.',
+    office: 'Free consultation on WhatsApp for Bahawalpur division, with tracked document pickup and the Multan road transfer arranged if you want it.',
+    umrahDesc: 'Umrah packages from Bahawalpur 2026 from PKR 285,000, departing Multan (MUX) with the road transfer planned in. Visa and hotels included.',
+    umrahFaq: [
+      ['Can I fly to Jeddah directly from Bahawalpur?', 'No. Bahawalpur airport handles domestic traffic, so Multan International (MUX) — about two hours by road — is the nearest airport with Saudi sectors, and it is the departure point we plan around.'],
+      ['Do you arrange the road transfer to Multan?', 'We can add it to your plan. Tell us the headcount and how much luggage you are carrying and we will size the vehicle properly rather than guessing.'],
+      ['Do you serve Rahim Yar Khan as well?', 'Yes. Depending on the fare that week, Multan or Karachi may be the better departure, and we price both before recommending one.'],
+    ],
+    agencyDesc: 'Umrah and travel agency for Bahawalpur: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyIntro: 'Bahawalpur division travellers depart via Multan, with the road leg planned into the departure day rather than left to chance.',
+  },
+  {
+    slug: 'sargodha', city: 'Sargodha', code: 'ISB',
+    airport: 'Islamabad International Airport',
+    eco: 285000, exec: 425000, vip: 695000,
+    flights: 'Sargodha has no commercial international airport. Islamabad (ISB) and Lahore (LHE) are both around three hours away, so the choice usually comes down to which fare is better that week rather than which is nearer.',
+    group: 'Sargodha, Khushab and Mianwali travellers join the Islamabad or Lahore group departure, whichever matches the dates and the fare.',
+    office: 'Free consultation on WhatsApp for Sargodha division, with tracked courier for documents and departure timing planned around the drive.',
+    umrahDesc: 'Umrah packages from Sargodha 2026 from PKR 285,000 via Islamabad or Lahore — both priced. Visa, hotels, transfers and Ziyarat included.',
+    umrahFaq: [
+      ['Which airport is best from Sargodha?', 'Islamabad and Lahore are roughly equidistant at about three hours. We quote both and let the fare decide, rather than defaulting to one out of habit.'],
+      ['Do you serve Khushab and Mianwali?', 'Yes. Everything is handled remotely — tracked courier for passports, WhatsApp for the rest — so there is no travelling to an office.'],
+      ['Can you plan the departure around a long drive?', 'Yes, and you should ask us to. We avoid pairing a three-hour road trip with a pre-dawn check-in whenever a later departure exists.'],
+    ],
+    agencyDesc: 'Umrah and travel agency for Sargodha: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyIntro: 'Sargodha sits equidistant from two hubs, so we quote both and pick on price rather than habit.',
+  },
 ];
 
 for (const c of cities) {
