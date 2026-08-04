@@ -844,7 +844,11 @@ class _HeroChipState extends State<_HeroChip> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        excludeSemantics: true,
+        child: GestureDetector(
         onTap: () => context.go(widget.path),
         child: AnimatedContainer(
           duration: AppMotion.fast,
@@ -884,6 +888,7 @@ class _HeroChipState extends State<_HeroChip> {
                           : AppColors.textOnDarkFaint)),
             ],
           ),
+        ),
         ),
       ),
     );

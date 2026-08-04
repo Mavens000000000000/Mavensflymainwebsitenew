@@ -24,9 +24,46 @@ class HoverLift extends StatefulWidget {
 
 class _HoverLiftState extends State<HoverLift> {
   bool _hovered = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
+    // When this wrapper is given an onTap it becomes the card's click
+    // target — package cards, destination tiles, service cards. As a
+    // bare GestureDetector none of those were reachable by keyboard or
+    // announced as actionable, so a keyboard user could read a package
+    // card and have no way to open it.
+    //
+    // No label is set: the card's own contents (title, price, duration)
+    // already describe it far better than anything this generic wrapper
+    // could invent, and they carry through as the node's label.
+    //
+    // Decorative uses pass no onTap and stay exactly as they were —
+    // wrapping those in a button role would add noise for no gain.
+    if (widget.onTap == null) return _surface();
+    return Semantics(
+      button: true,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap!();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: _surface(),
+        ),
+      ),
+    );
+  }
+
+  Widget _surface() {
     final radius = BorderRadius.circular(widget.borderRadius);
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -50,9 +87,12 @@ class _HoverLiftState extends State<HoverLift> {
             borderRadius: radius,
             boxShadow: _hovered ? AppShadows.hover : AppShadows.rest,
             border: Border.all(
-              color: widget.goldBorderOnHover && _hovered
+              // Focus gets the same emphasis as hover, so a keyboard
+              // user can see which card they are on.
+              color: (widget.goldBorderOnHover && _hovered) || _focused
                   ? AppColors.gold400
                   : AppColors.line,
+              width: _focused ? 2 : 1,
             ),
             color: Colors.white,
           ),
