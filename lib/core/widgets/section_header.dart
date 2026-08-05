@@ -40,28 +40,22 @@ class SectionHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: align,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Sharp gradient bar (not a faint hairline) — the section's
-            // opening frame, echoed by every band's border treatment.
-            Container(
-              width: 30,
-              height: 3,
-              decoration: BoxDecoration(
-                gradient: AppColors.goldGradient,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Text(
-              eyebrow.toUpperCase(),
-              style: AppType.eyebrow(
-                  color: onDark ? AppColors.gold300 : AppColors.gold600),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.md),
+        // The eyebrow is gone, and so is the rule that briefly replaced
+        // it.
+        //
+        // Twenty-three sections opened with the identical kicker-above-
+        // heading lockup — "DEPARTURES", "BEFORE YOU GO", "ESTIMATE" —
+        // the device most responsible for the page reading as a template
+        // rather than as a brand, and saying nothing the heading beneath
+        // it did not already say.
+        //
+        // Swapping the kicker for a gold dash was the same mistake in
+        // quieter clothes: still a small mark, still a gap, still a
+        // two-element lockup before the section could begin. The heading
+        // carries the section on its own now, set tighter and heavier to
+        // do it. The `eyebrow` parameter stays so callers need not all
+        // change at once, and so the string is there if a section ever
+        // genuinely needs a second line of orientation.
         // Editorial scale: magazine-size titles on desktop, compact on
         // phones. Small headings read "textbook"; scale sells premium.
         Semantics(
@@ -78,7 +72,11 @@ class SectionHeader extends StatelessWidget {
                       color: onDark
                           ? AppColors.textOnDark
                           : AppColors.textPrimary))
-              .copyWith(height: 1.12),
+              // Tighter leading and negative tracking now that the
+              // headline is the whole opening rather than the second
+              // element in a lockup. Display type set at body tracking
+              // is what makes large text look merely big.
+              .copyWith(height: 1.05, letterSpacing: -0.8),
           ),
         ),
         if (center) ...[

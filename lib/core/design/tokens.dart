@@ -99,8 +99,17 @@ abstract final class AppSpace {
   static const lg = 24.0;
   static const xl = 32.0;
   static const xxl = 48.0;
-  static const section = 88.0; // vertical rhythm between page sections
-  static const sectionMobile = 56.0;
+  /// Vertical rhythm between page sections.
+  ///
+  /// Was 88/56. At 88 every gap on the page was identical and large
+  /// enough that sections read as separate sheets floating apart rather
+  /// than as one document — roughly 200px of nothing between a band and
+  /// the next headline once each section's own padding was added on top.
+  /// Tightened so the page holds together; full-bleed bands still carry
+  /// their own generous internal padding, which is where the breathing
+  /// room belongs.
+  static const section = 64.0;
+  static const sectionMobile = 44.0;
 }
 
 abstract final class AppRadius {
