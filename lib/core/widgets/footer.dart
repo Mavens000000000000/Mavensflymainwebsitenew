@@ -8,6 +8,7 @@ import '../design/tokens.dart';
 import '../design/typography.dart';
 import '../i18n/app_lang.dart';
 import 'brand_logo.dart';
+import 'cinematic_grade.dart';
 import 'external_links.dart';
 import 'geometric_pattern.dart';
 import 'responsive.dart';
@@ -41,6 +42,14 @@ class AppFooter extends ConsumerWidget {
         children: [
           const Positioned.fill(
               child: GeometricPattern(opacity: 0.03, cell: 120)),
+          // The footer was a single flat ink950 fill — the one surface on
+          // the site with no tonal variation at all, and the last thing
+          // anyone sees. Light from the top, since it is what the page
+          // above resolves into.
+          const Positioned.fill(
+            child: CinematicGrade(
+                light: GradeLight.top, intensity: 0.7, grain: 0.05),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpace.xxl + 8),
             child: ContentContainer(
