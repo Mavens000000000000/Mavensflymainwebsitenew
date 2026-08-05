@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../design/tokens.dart';
 import '../design/typography.dart';
+import 'cinematic_grade.dart';
 import 'geometric_pattern.dart';
-import 'premium_details.dart';
 import 'responsive.dart';
 import 'section_header.dart';
 import 'smart_image.dart';
@@ -50,7 +50,18 @@ class PageHeader extends StatelessWidget {
             ),
           ),
           const Positioned.fill(child: GeometricPattern(opacity: 0.04)),
-          const Positioned.fill(child: GrainOverlay(opacity: 0.045)),
+          // Replaces a GrainOverlay that has rendered nothing since July.
+          // This is the highest-leverage place the grade goes: PageHeader
+          // opens 32 of the site's pages, so without it the homepage was
+          // graded and everything else stayed a flat fill.
+          //
+          // Reduced intensity because a photograph usually sits beneath —
+          // the image is already doing the tonal work, and a full-strength
+          // grade over it would flatten the picture rather than grade it.
+          const Positioned.fill(
+            child: CinematicGrade(
+                light: GradeLight.upperLeft, intensity: 0.5, grain: 0.05),
+          ),
           Padding(
             padding: EdgeInsets.only(
                 top: (mobile ? 56 : 84) + 64, bottom: mobile ? 56 : 84),
