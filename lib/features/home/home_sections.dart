@@ -11,6 +11,7 @@ import '../../core/design/typography.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/brand_images.dart';
+import '../../core/widgets/cinematic_grade.dart';
 import '../../core/widgets/animated_counter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
@@ -354,7 +355,13 @@ class StatsBand extends StatelessWidget {
               ),
             ),
           ),
-          const Positioned.fill(child: GrainOverlay(opacity: 0.04)),
+          // The photograph already carries most of the tone here, so the
+          // grade runs at reduced intensity — enough for the split-tone
+          // and the grain, not enough to flatten the image underneath.
+          const Positioned.fill(
+            child: CinematicGrade(
+                light: GradeLight.upperLeft, intensity: 0.55, grain: 0.045),
+          ),
           Padding(
             padding: EdgeInsets.symmetric(
                 vertical: mobile ? AppSpace.xl + 8 : AppSpace.section - 16),
