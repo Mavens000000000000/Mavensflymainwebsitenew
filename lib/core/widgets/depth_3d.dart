@@ -267,14 +267,23 @@ class _AuroraFieldState extends State<AuroraField>
 typedef _PoolSpec = (Color, double, double, double, double, double, double);
 
 const _pools = <_PoolSpec>[
-  // Shadow — pulls the corners down and gives the lit pools something to
-  // read against.
-  (AppColors.ink950, 0.34, 0.70, 0.20, 0.16, 0.61, 1.4),
-  (AppColors.ink900, 0.26, 0.52, 0.24, 0.19, 0.89, 3.7),
-  // Light — deliberately restrained. Anything past ~0.12 here and the
-  // headline starts losing contrast against its own background.
-  (AppColors.gold500, 0.11, 0.46, 0.22, 0.14, 1.00, 0.0),
-  (AppColors.ink400, 0.09, 0.38, 0.26, 0.11, 1.43, 5.2),
+  // Grading is a RANGE, not a tint. The first pass ran shadows at 0.34
+  // and lights at 0.11 and was, correctly, called flat: across a 1440px
+  // hero those values move the navy by a few levels and the eye reads
+  // one uniform field. A graded frame has somewhere genuinely dark and
+  // somewhere genuinely lit, and the distance between them is the whole
+  // effect.
+  //
+  // Shadow — deep enough to reach near-black in the corners, which is
+  // what gives the lit centre something to be brighter THAN.
+  (AppColors.ink950, 0.62, 0.78, 0.20, 0.16, 0.61, 1.4),
+  (AppColors.ink950, 0.44, 0.54, 0.24, 0.19, 0.89, 3.7),
+  // Light — a defined pool rather than a wash, so it reads as a source.
+  // The ceiling is set by contrast, not by taste: white headline type on
+  // ink800 has room before it drops under 4.5:1, and these sit behind
+  // the copy column where that margin is largest.
+  (AppColors.gold500, 0.26, 0.40, 0.22, 0.14, 1.00, 0.0),
+  (AppColors.ink400, 0.20, 0.30, 0.26, 0.11, 1.43, 5.2),
 ];
 
 /// One drifting pool.
@@ -510,6 +519,53 @@ class _MagneticState extends State<Magnetic> {
           builder: (context, o, child) =>
               Transform.translate(offset: o, child: child),
           child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// ─────────────────────────────────────────────────────────────────────────
+/// AtmosphericGround — grading for the light half of the page.
+///
+/// Everything between the dark bands sat on one flat fill (AppColors.paper,
+/// #F2F6FC). Flat fill is why the page read as islands of card floating in
+/// nothing: with no luminance change anywhere, there is no light in the
+/// scene, so nothing casts, catches or recedes. The dark bands had grading
+/// and the light two-thirds had none.
+///
+/// This is not a decorative wash. It is a light source: one broad pool
+/// high on the page falling away toward the fold, a cooler settle at the
+/// bottom, and a whisper of the brand blue where the two meet. Painted
+/// once behind the whole scroll rather than per section, so sections read
+/// as sitting IN a lit room instead of on separate sheets of paper.
+///
+/// Static by construction. This sits behind every pixel of the page, and
+/// a full-viewport layer that repaints is the one thing this codebase has
+/// repeatedly been burned by — see AuroraField's history in this file.
+class AtmosphericGround extends StatelessWidget {
+  const AtmosphericGround({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              // Bright, close to white where the eye lands first.
+              Color(0xFFF7FAFE),
+              // The brand's paper, held through the reading band.
+              Color(0xFFF2F6FC),
+              // Cooler and a shade deeper toward the bottom, so the page
+              // has a direction of light rather than a single value.
+              Color(0xFFE7EEF9),
+              Color(0xFFDDE7F5),
+            ],
+            stops: [0.0, 0.34, 0.72, 1.0],
+          ),
         ),
       ),
     );

@@ -242,14 +242,34 @@ class _HeroState extends ConsumerState<_Hero> {
               ),
             ),
           ],
-          // Color grading. Four wide pools of the brand blues drift on
-          // mutually out-of-step loops and add together, so the navy is
-          // never one flat value — it breathes between deep and lit the
-          // way a graded film frame does. Sits under the pattern and the
-          // glows so all three read as one atmosphere.
-          if (_on('s')) const Positioned.fill(child: AuroraField()),
+          // ── Depth planes ────────────────────────────────────────────
+          // Only the hero COPY used to drift on scroll, which means
+          // nothing moved relative to anything else and the scene had no
+          // depth — a flat picture sliding under a flat picture.
+          //
+          // Each layer now scrolls at its own rate: the pattern is
+          // furthest away and barely moves, the graded pools sit mid-
+          // ground, the copy is nearest and lags most (its own
+          // ScrollDrift below). Parallax between planes is what the eye
+          // actually reads as three-dimensional, and unlike the hover
+          // tilt it is visible on a phone and without a pointer.
+          //
+          // fadeDistance is set far beyond the hero's height so the
+          // background planes translate without fading; the fade belongs
+          // to the copy, which should hand over to the content below.
+          if (_on('s'))
+            const Positioned.fill(
+              child: ScrollDrift(
+                  factor: 0.10, fadeDistance: 100000, child: AuroraField()),
+            ),
           if (_on('g'))
-            const Positioned.fill(child: GeometricPattern(opacity: 0.035)),
+            const Positioned.fill(
+              child: ScrollDrift(
+                factor: 0.04,
+                fadeDistance: 100000,
+                child: GeometricPattern(opacity: 0.035),
+              ),
+            ),
           // Living light: two ambient glows drifting on slow, offset
           // loops behind the headline — depth you feel, not motion you
           // watch. Static on mobile / reduced motion.

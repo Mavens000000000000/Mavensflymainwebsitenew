@@ -14,6 +14,7 @@ import '../seo/page_titles.dart';
 import 'brand_logo.dart';
 import 'external_links.dart';
 import 'floating_actions.dart';
+import 'depth_3d.dart';
 import 'footer.dart';
 import 'responsive.dart';
 
@@ -124,6 +125,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           // decoration around the scroll content got composited OVER the
           // page on web (uniform pale veil). The scaffold's paper
           // background provides the same light-blue tone safely.
+          // Grading for the light half of the page, behind the scroll
+          // rather than inside it, so it reads as one lit room instead of
+          // a value repeated per section.
+          const Positioned.fill(child: AtmosphericGround()),
           Positioned.fill(
             child: SingleChildScrollView(
               controller: _controller,
