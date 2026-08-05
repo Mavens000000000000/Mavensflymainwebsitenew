@@ -11,6 +11,7 @@
 // Also regenerates sitemap.xml (build output + web/ source) from the manifest.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE, TODAY, routes, NAV } from './routes.mjs';
@@ -115,11 +116,52 @@ for (const route of routes) {
   count++;
 }
 
+// ---------------------------------------------------------------- lastmod
+//
+// Every URL used to carry TODAY, so all 125 claimed to have changed on
+// every build. That is exactly the pattern Google discounts: when
+// lastmod is uniform it stops being evidence and the crawler falls back
+// to its own judgement, which wastes the one honest signal a sitemap
+// has for saying "this page really did change".
+//
+// So each route is fingerprinted over the content that actually reaches
+// the page — title, description, h1, body, JSON-LD. The date only moves
+// when the fingerprint does. tool/seo/lastmod.json holds the mapping and
+// is committed, so the history survives across builds and machines.
+//
+// Inside Docker the write below lands in an ephemeral layer, which is
+// correct: the committed manifest supplies the dates for unchanged
+// routes, and a route whose content genuinely changed in that build
+// legitimately gets the build date.
+const manifestPath = join(dirname(fileURLToPath(import.meta.url)), 'lastmod.json');
+const prev = existsSync(manifestPath)
+  ? JSON.parse(readFileSync(manifestPath, 'utf8'))
+  : {};
+
+const fingerprint = (r) =>
+  createHash('sha256')
+    .update(
+      JSON.stringify([r.title, r.desc, r.h1, r.body, r.jsonld ?? null]),
+    )
+    .digest('hex')
+    .slice(0, 16);
+
+const next = {};
+const lastmodFor = (r) => {
+  if (r.lastmod) return r.lastmod; // explicit override on the manifest entry
+  const hash = fingerprint(r);
+  const before = prev[r.path];
+  const date = before && before.hash === hash ? before.date : TODAY;
+  next[r.path] = { hash, date };
+  return date;
+};
+
 const sitemap =
   '<?xml version="1.0" encoding="UTF-8"?>\n' +
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-  routes.map((r) => `  <url><loc>${BASE}${r.path === '/' ? '/' : r.path}</loc><lastmod>${r.lastmod ?? TODAY}</lastmod></url>`).join('\n') +
+  routes.map((r) => `  <url><loc>${BASE}${r.path === '/' ? '/' : r.path}</loc><lastmod>${lastmodFor(r)}</lastmod></url>`).join('\n') +
   '\n</urlset>\n';
+writeFileSync(manifestPath, JSON.stringify(next, null, 1) + '\n');
 writeFileSync(join(buildDir, 'sitemap.xml'), sitemap);
 writeFileSync(join(root, 'web', 'sitemap.xml'), sitemap);
 

@@ -43,4 +43,10 @@ abstract final class Analytics {
 
   /// A visitor opened the side-by-side comparison.
   static void shortlistCompare() => _log('shortlist_compare');
+
+  /// A visitor sent an estimator result to the desk. The departure city
+  /// is the useful dimension here: it says which routes people are
+  /// actually pricing, which is not the same as which pages they read.
+  static void estimatorSend(String city) =>
+      _log('estimator_send', {'city': city});
 }

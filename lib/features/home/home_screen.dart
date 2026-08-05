@@ -27,6 +27,7 @@ import '../../data/sample_data.dart';
 import '../flights/flight_search.dart';
 import '../hotels/hotel_compare.dart';
 import '../umrah/umrah_customizer_section.dart';
+import '../umrah/umrah_estimator.dart';
 import 'booking_hub.dart';
 import 'discovery_sections.dart';
 import 'home_sections.dart';
@@ -118,6 +119,12 @@ class HomeScreen extends ConsumerWidget {
         // direction, full-bleed bands settle with a soft scale, the
         // finale rises further — no two neighbors move the same way.
         const Reveal(scaleFrom: 0.98, child: UmrahCustomizerBand()),
+        SizedBox(height: gap),
+        // Straight after the customiser, because the customiser collects
+        // exactly these inputs and then hands them to a human. This
+        // answers the question it raises — "so what does that cost?" —
+        // before the visitor leaves to go and ask a competitor.
+        const Reveal(child: UmrahEstimatorSection()),
         SizedBox(height: gap),
         const Reveal(dx: -48, child: DestinationShowcase()),
         SizedBox(height: gap),
