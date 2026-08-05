@@ -561,25 +561,41 @@ class _QuickPlanCard extends ConsumerWidget {
 class _WhyUsBand extends ConsumerWidget {
   const _WhyUsBand();
 
+  /// The lead claim, carried at full weight.
+  ///
+  /// Four equal cards said all four things equally, which means the band
+  /// said nothing in particular. Hierarchy is the argument: this is the
+  /// one that actually separates a travel agency from a booking site, and
+  /// it is verifiable — anyone can message the number and see.
+  ///
+  /// Deliberately NOT "Licensed Company". That claim is the one flagged
+  /// in docs/COMPLIANCE.md as needing a licence number behind it, and
+  /// promoting an unverified claim to the loudest position on the page is
+  /// the wrong direction to move it. It stays, at supporting weight,
+  /// until there is a number to put beside it.
+  static const _lead = (
+    Icons.support_agent,
+    '24/7 human support',
+    'A real person answers your WhatsApp, day or night — not a bot, not '
+        'a ticket queue, and not office hours in a timezone you do not '
+        'live in. It is the whole reason to use an agency instead of a '
+        'booking site.'
+  );
+
   static const _points = [
     (
       Icons.verified_outlined,
-      'Licensed Company',
-      'A registered Pvt Ltd — accountable, insured, real.'
-    ),
-    (
-      Icons.support_agent,
-      '24/7 Human Support',
-      'A real person answers your WhatsApp, day or night.'
+      'Licensed Pvt Ltd',
+      'A registered company — accountable and insurable.'
     ),
     (
       Icons.price_check,
-      'Transparent Pricing',
+      'Transparent pricing',
       'The price we quote is the price you pay.'
     ),
     (
       Icons.groups_outlined,
-      'Trusted by Families',
+      'Trusted by families',
       'Our travelers return — and bring their families.'
     ),
   ];
@@ -619,56 +635,48 @@ class _WhyUsBand extends ConsumerWidget {
           ContentContainer(
             child: Column(
               children: [
-                SectionHeader(
-                  eyebrow: L.t(lang, 'home.why.eyebrow'),
-                  title: L.t(lang, 'home.why.title'),
-                  center: true,
-                  onDark: true,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SectionHeader(
+                    eyebrow: L.t(lang, 'home.why.eyebrow'),
+                    title: L.t(lang, 'home.why.title'),
+                    onDark: true,
+                  ),
                 ),
                 const SizedBox(height: AppSpace.xl + 8),
-                LayoutBuilder(builder: (context, constraints) {
-                  final columns = constraints.maxWidth >= 900 ? 4 : 2;
-                  final width = ((constraints.maxWidth -
-                              (columns - 1) * AppSpace.lg) /
-                          columns)
-                      .clamp(0.0, double.infinity);
-                  return Wrap(
-                    spacing: AppSpace.lg,
-                    runSpacing: AppSpace.xl,
+                // Asymmetric on purpose. Four identical centred cards
+                // gave every claim the same weight, so the band asserted
+                // nothing — the reader had no way to know which of the
+                // four was the actual argument. One lead at full size,
+                // three supporting beside it.
+                LayoutBuilder(builder: (context, c) {
+                  final wide = c.maxWidth >= 900;
+                  final lead = _LeadPoint(point: _lead, wide: wide);
+                  final rest = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final (icon, title, text) in _points)
-                        SizedBox(
-                          width: width,
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 64,
-                                height: 64,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: AppColors.gold500
-                                      .withValues(alpha: 0.12),
-                                  border: Border.all(
-                                      color: AppColors.gold500
-                                          .withValues(alpha: 0.45)),
-                                ),
-                                child: Icon(icon,
-                                    color: AppColors.gold300, size: 28),
-                              ),
-                              const SizedBox(height: AppSpace.md),
-                              Text(title,
-                                  textAlign: TextAlign.center,
-                                  style: AppType.h3(color: Colors.white)
-                                      .copyWith(fontSize: 16)),
-                              const SizedBox(height: 6),
-                              Text(text,
-                                  textAlign: TextAlign.center,
-                                  style: AppType.bodySmall(
-                                      color:
-                                          AppColors.textOnDarkFaint)),
-                            ],
-                          ),
-                        ),
+                      for (final (i, p) in _points.indexed) ...[
+                        if (i > 0) const SizedBox(height: AppSpace.lg),
+                        _SupportPoint(point: p),
+                      ],
+                    ],
+                  );
+                  if (!wide) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        lead,
+                        const SizedBox(height: AppSpace.xl),
+                        rest,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 5, child: lead),
+                      const SizedBox(width: AppSpace.xxl),
+                      Expanded(flex: 4, child: rest),
                     ],
                   );
                 }),
@@ -677,6 +685,82 @@ class _WhyUsBand extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The band's argument, at full weight.
+class _LeadPoint extends StatelessWidget {
+  const _LeadPoint({required this.point, required this.wide});
+
+  final (IconData, String, String) point;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, title, text) = point;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 76,
+          height: 76,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.gold500.withValues(alpha: 0.16),
+            border:
+                Border.all(color: AppColors.gold400.withValues(alpha: 0.6)),
+            boxShadow: AppShadows.goldGlow,
+          ),
+          child: Icon(icon, color: AppColors.gold300, size: 34),
+        ),
+        const SizedBox(height: AppSpace.lg),
+        Text(title,
+            style: AppType.h2(color: Colors.white)
+                .copyWith(fontSize: wide ? 30 : 24, height: 1.1)),
+        const SizedBox(height: AppSpace.sm + 4),
+        Text(text,
+            style: AppType.body(color: AppColors.textOnDarkMuted)
+                .copyWith(height: 1.65)),
+      ],
+    );
+  }
+}
+
+/// Everything the lead is not. Compact rows rather than cards, so they
+/// read as support for the claim above rather than three rivals to it.
+class _SupportPoint extends StatelessWidget {
+  const _SupportPoint({required this.point});
+
+  final (IconData, String, String) point;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, title, text) = point;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, color: AppColors.gold400, size: 21),
+        ),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title,
+                  style: AppType.h3(color: Colors.white)
+                      .copyWith(fontSize: 15.5)),
+              const SizedBox(height: 3),
+              Text(text,
+                  style:
+                      AppType.bodySmall(color: AppColors.textOnDarkFaint)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

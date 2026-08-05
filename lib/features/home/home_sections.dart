@@ -425,6 +425,58 @@ class StatsBand extends StatelessWidget {
 }
 
 /// Four-step journey timeline with a connecting gold thread.
+/// A numbered stop on the process rail.
+class _StepMarker extends StatelessWidget {
+  const _StepMarker({required this.index});
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: AppColors.goldGradient,
+        boxShadow: AppShadows.goldGlow,
+      ),
+      alignment: Alignment.center,
+      child: Text('${index + 1}',
+          style: AppType.button().copyWith(
+              fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white)),
+    );
+  }
+}
+
+/// The line between stops. Fades out toward the next marker so the rail
+/// reads as travel rather than as a table border.
+class _Rail extends StatelessWidget {
+  const _Rail({this.vertical = false});
+  final bool vertical;
+
+  @override
+  Widget build(BuildContext context) {
+    final gradient = LinearGradient(
+      begin: vertical ? Alignment.topCenter : Alignment.centerLeft,
+      end: vertical ? Alignment.bottomCenter : Alignment.centerRight,
+      colors: [
+        AppColors.gold400.withValues(alpha: 0.55),
+        AppColors.gold400.withValues(alpha: 0.10),
+      ],
+    );
+    return Padding(
+      padding: vertical
+          ? const EdgeInsets.symmetric(vertical: 6)
+          : const EdgeInsets.symmetric(horizontal: 10),
+      child: SizedBox(
+        width: vertical ? 2 : null,
+        height: vertical ? null : 2,
+        child: DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
+      ),
+    );
+  }
+}
+
 class ProcessTimeline extends ConsumerWidget {
   const ProcessTimeline({super.key});
 
@@ -473,91 +525,126 @@ class ProcessTimeline extends ConsumerWidget {
             child: ContentContainer(
               child: Column(
                 children: [
-                  SectionHeader(
-                    eyebrow: L.t(lang, 'home.process.eyebrow'),
-                    title: L.t(lang, 'home.process.title'),
-                    center: true,
-                    onDark: true,
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SectionHeader(
+                      eyebrow: L.t(lang, 'home.process.eyebrow'),
+                      title: L.t(lang, 'home.process.title'),
+                      onDark: true,
+                    ),
                   ),
                   const SizedBox(height: AppSpace.xl + 8),
-                  LayoutBuilder(builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 900 ? 4 : 2;
-                    final width = ((constraints.maxWidth -
-                                (columns - 1) * AppSpace.lg) /
-                            columns)
-                        .clamp(0.0, double.infinity);
-                    return Wrap(
-                      spacing: AppSpace.lg,
-                      runSpacing: AppSpace.xl,
-                      children: [
-                        // Steps cascade in left-to-right so the journey
-                        // reads in order, like a story being told.
-                        for (final (i, step) in _steps.indexed)
-                          Reveal(
-                            delay: Duration(milliseconds: i * 110),
-                            offset: 22,
-                            child: SizedBox(
-                            width: width,
-                            child: Column(
-                              children: [
-                                Stack(
-                                  alignment: Alignment.center,
+                  // An actual timeline.
+                  //
+                  // This widget was named ProcessTimeline and rendered as
+                  // four disconnected cards in a Wrap — nothing joined
+                  // step one to step two, so a sequence was drawn as a
+                  // grid and read as four unrelated services. The rail
+                  // through the markers is the difference between "these
+                  // are the things we do" and "this is the order it
+                  // happens in", which is the only reason the section
+                  // exists.
+                  LayoutBuilder(builder: (context, c) {
+                    final wide = c.maxWidth >= 900;
+                    if (!wide) {
+                      // On a phone the rail runs vertically down the
+                      // left, which is how a sequence reads in a column.
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final (i, step) in _steps.indexed)
+                            Reveal(
+                              delay: Duration(milliseconds: i * 90),
+                              offset: 18,
+                              child: IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    Container(
-                                      width: 72,
-                                      height: 72,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.white
-                                            .withValues(alpha: .06),
-                                        border: Border.all(
-                                            color: AppColors.gold400
-                                                .withValues(alpha: .5)),
-                                        boxShadow: AppShadows.goldGlow,
-                                      ),
-                                      child: Icon(step.$1,
-                                          color: AppColors.gold300,
-                                          size: 30),
+                                    Column(
+                                      children: [
+                                        _StepMarker(index: i),
+                                        if (i != _steps.length - 1)
+                                          const Expanded(
+                                              child: _Rail(vertical: true)),
+                                      ],
                                     ),
-                                    Positioned(
-                                      top: 0,
-                                      right: width / 2 - 48,
-                                      child: Container(
-                                        width: 24,
-                                        height: 24,
-                                        decoration: const BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          gradient:
-                                              AppColors.goldGradient,
+                                    const SizedBox(width: AppSpace.md),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: EdgeInsets.only(
+                                            bottom: i == _steps.length - 1
+                                                ? 0
+                                                : AppSpace.lg),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(step.$2,
+                                                style: AppType.h3(
+                                                        color: Colors.white)
+                                                    .copyWith(fontSize: 16)),
+                                            const SizedBox(height: 5),
+                                            Text(step.$3,
+                                                style: AppType.bodySmall(
+                                                    color: AppColors
+                                                        .textOnDarkMuted)),
+                                          ],
                                         ),
-                                        alignment: Alignment.center,
-                                        child: Text('${i + 1}',
-                                            style: AppType.button()
-                                                .copyWith(
-                                                    fontSize: 12,
-                                                    fontWeight:
-                                                        FontWeight.w800,
-                                                    color:
-                                                        Colors.white)),
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: AppSpace.md),
-                                Text(step.$2,
-                                    textAlign: TextAlign.center,
-                                    style: AppType.h3(
-                                            color: Colors.white)
-                                        .copyWith(fontSize: 16)),
-                                const SizedBox(height: 6),
-                                Text(step.$3,
-                                    textAlign: TextAlign.center,
-                                    style: AppType.bodySmall(
-                                        color: AppColors
-                                            .textOnDarkMuted)),
-                              ],
+                              ),
                             ),
-                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (i, step) in _steps.indexed)
+                          Expanded(
+                            child: Reveal(
+                              delay: Duration(milliseconds: i * 110),
+                              offset: 22,
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      _StepMarker(index: i),
+                                      // The rail stops at the last
+                                      // marker; a line running off the
+                                      // final step implies a fifth.
+                                      if (i != _steps.length - 1)
+                                        const Expanded(child: _Rail()),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpace.lg),
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        right: AppSpace.lg),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(step.$2,
+                                            style: AppType.h3(
+                                                    color: Colors.white)
+                                                .copyWith(fontSize: 16.5)),
+                                        const SizedBox(height: 6),
+                                        Text(step.$3,
+                                            style: AppType.bodySmall(
+                                                color: AppColors
+                                                    .textOnDarkMuted)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                       ],
                     );
