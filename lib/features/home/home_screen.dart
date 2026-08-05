@@ -8,6 +8,7 @@ import '../../core/debug_flags.dart';
 import '../../core/design/tokens.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/cinematic_grade.dart';
 import '../../core/widgets/depth_3d.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
@@ -260,7 +261,10 @@ class _HeroState extends ConsumerState<_Hero> {
           if (_on('s'))
             const Positioned.fill(
               child: ScrollDrift(
-                  factor: 0.10, fadeDistance: 100000, child: AuroraField()),
+                factor: 0.10,
+                fadeDistance: 100000,
+                child: CinematicGrade(light: GradeLight.upperLeft),
+              ),
             ),
           if (_on('g'))
             const Positioned.fill(
@@ -618,12 +622,11 @@ class _WhyUsBand extends ConsumerWidget {
         children: [
           const Positioned.fill(
               child: GeometricPattern(opacity: 0.04, cell: 110)),
-          const Positioned.fill(child: GrainOverlay(opacity: 0.045)),
-          Positioned(
-            top: -220,
-            left: 0,
-            right: 0,
-            child: Center(child: Spotlight(opacity: 0.12)),
+          // Replaces a fixed Spotlight plus a GrainOverlay that has been
+          // a no-op since July. One graded field with the split-tone and
+          // real grain does what both were meant to.
+          const Positioned.fill(
+            child: CinematicGrade(light: GradeLight.upperLeft),
           ),
           // A second, live pool that tracks the cursor across the band.
           // The fixed Spotlight above sets the composition; this one
