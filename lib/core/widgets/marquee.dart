@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../design/tokens.dart';
+
 /// Endless horizontal marquee — drifts its children slowly leftward,
 /// looping seamlessly. Used for the destination strip.
 ///
@@ -51,13 +53,33 @@ class _MarqueeState extends State<Marquee>
         _controller.duration = Duration(
             milliseconds:
                 (box.size.width / widget.velocity * 1000).round());
-        _controller
-          ..reset()
-          ..repeat();
+        _controller.reset();
+        _syncMotion();
       } else {
         setState(() {}); // attach _position to the AnimatedBuilder
       }
     });
+  }
+
+  /// A strip that slides on its own, forever, is the single most
+  /// literal thing on the page that prefers-reduced-motion is asking to
+  /// stop — and it was the one piece of continuous motion with no way to
+  /// pause it. Under the preference the destinations simply sit still
+  /// and stay readable; none of them are removed.
+  void _syncMotion() {
+    if (!mounted) return;
+    if (AppMotion.reduced(context)) {
+      if (_controller.isAnimating) _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMotion();
   }
 
   @override
@@ -91,6 +113,16 @@ class _MarqueeState extends State<Marquee>
               ? _controller
               : Listenable.merge([_controller, _position]),
           builder: (context, _) {
+            // The scroll gearing has to go too, not just the loop: a
+            // strip that slides sideways whenever the page scrolls is
+            // still a strip that slides sideways.
+            if (AppMotion.reduced(context)) {
+              return OverflowBox(
+                maxWidth: double.infinity,
+                alignment: Alignment.centerLeft,
+                child: _row(key: _contentKey),
+              );
+            }
             // Autonomous drift + scroll-geared nudge, wrapped onto the
             // seamless loop so the strip never shows a seam.
             final scroll = (_position?.hasPixels ?? false)

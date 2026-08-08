@@ -359,6 +359,12 @@ class _HotelChip extends StatelessWidget {
 }
 
 /// Pulsing placeholder grid shown while packages stream in.
+///
+/// reduced-motion-exempt: this loop is opacity only — nothing moves, and
+/// nothing changes size or position. It is a loading indicator that
+/// exists for a second or two and then is gone. prefers-reduced-motion
+/// asks for less MOVEMENT; freezing the one thing on screen whose job is
+/// to say "still working" would make the wait read as a hang.
 class PackageGridSkeleton extends StatefulWidget {
   const PackageGridSkeleton({super.key, this.count = 3});
 

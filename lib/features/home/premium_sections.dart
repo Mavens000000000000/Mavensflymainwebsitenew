@@ -86,8 +86,7 @@ class _SupportStatusPillState extends State<SupportStatusPill>
   /// Reduced motion (or a closed desk) gets a static dot, never a
   /// looping one.
   void _syncPulse() {
-    final motionOff =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final motionOff = AppMotion.reduced(context);
     if (motionOff || !_open) {
       if (_pulse.isAnimating) _pulse.stop();
       _pulse.value = 0;
