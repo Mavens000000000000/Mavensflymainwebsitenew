@@ -169,7 +169,18 @@
 </head>
 <body>
   <div id="mf-splash">
-    <img src="logo.png" alt="MavensFly Travel and Tours"
+    <!-- The Flutter asset copy, deliberately, not /logo.png.
+         Both files are the same 109 KB image, and every visit was
+         fetching BOTH: this splash pulled /logo.png before Flutter
+         booted, then BrandLogo pulled assets/assets/images/logo.png
+         from the bundle. Measuring a first load found them sitting next
+         to each other in the waterfall, 218 KB for one wordmark.
+         Pointing the splash at the path Flutter is going to request
+         anyway collapses them into one fetch and one cache entry.
+         /logo.png stays on disk — it is the og:image, the twitter:image
+         and the Organization logo in the JSON-LD below, so crawlers and
+         social scrapers still resolve it; visitors no longer do. -->
+    <img src="assets/assets/images/logo.png" alt="MavensFly Travel and Tours"
          style="width:min(320px,72vw);filter:brightness(0) invert(1);animation:mf-float 2.6s ease-in-out infinite">
     <div class="mf-bar"></div>
   </div>
