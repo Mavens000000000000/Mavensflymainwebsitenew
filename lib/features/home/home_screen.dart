@@ -82,14 +82,18 @@ class HomeScreen extends ConsumerWidget {
                   data: (items) => PackageCarousel(children: [
                     for (final (i, p) in items.indexed)
                       i == 0
-                          ? AutoSheen(child: PackageCard(package: p))
+                          ? AutoSheen(
+                              child: PackageCard(
+                                  package: p, highlight: true))
                           : PackageCard(package: p),
                   ]),
                   loading: () => const PackageGridSkeleton(),
                   error: (_, _) => PackageCarousel(children: [
                     for (final (i, p) in SampleData.featured.indexed)
                       i == 0
-                          ? AutoSheen(child: PackageCard(package: p))
+                          ? AutoSheen(
+                              child: PackageCard(
+                                  package: p, highlight: true))
                           : PackageCard(package: p),
                   ]),
                 ),
