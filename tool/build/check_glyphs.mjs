@@ -28,7 +28,13 @@ const LIB = join(ROOT, 'lib');
 // assets/google_fonts/README.md.
 const delegated = (cp) =>
   (cp >= 0x0600 && cp <= 0x06ff) || (cp >= 0x0900 && cp <= 0x09ff) ||
-  (cp >= 0xfb50 && cp <= 0xfdff) || cp >= 0x1f000 || cp === 0xfe0f;
+  (cp >= 0xfb50 && cp <= 0xfdff) || cp >= 0x1f000 || cp === 0xfe0f ||
+  // Bidi formatting characters. These are zero-width and never drawn —
+  // they tell the layout engine which way a run reads. The LTR isolates
+  // around the phone number are exactly this, and without the exemption
+  // this checker would fail the build on a fix it should be protecting.
+  (cp >= 0x200e && cp <= 0x200f) || (cp >= 0x202a && cp <= 0x202e) ||
+  (cp >= 0x2066 && cp <= 0x2069);
 
 /** Minimal TrueType cmap reader — no dependencies, format 4 and 12. */
 function cmapOf(file) {

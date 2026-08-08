@@ -101,14 +101,14 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                     _ContactTile(
                       icon: Icons.camera_alt_outlined,
                       title: 'Instagram',
-                      value: '@mavensflytravelandtours',
+                      value: '\u2066@mavensflytravelandtours\u2069',
                       onTap: () =>
                           openExternal(AppConstants.instagramUrl),
                     ),
                     _ContactTile(
                       icon: Icons.business_center_outlined,
                       title: 'Travel agents (B2B)',
-                      value: 'mavensflyagents.com',
+                      value: '\u2066mavensflyagents.com\u2069',
                       onTap: () => openExternal(AppConstants.b2bPortalUrl),
                     ),
                     // The registered office belongs on the CONTACT page,
