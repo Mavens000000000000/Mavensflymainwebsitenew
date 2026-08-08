@@ -13,7 +13,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart' show PriceText, formatPkr;
-import '../../core/utils/export/package_pdf.dart';
+import '../../core/utils/export/pdf_lazy.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/smart_image.dart';
@@ -831,7 +831,7 @@ class _PackageDetailsCard extends StatelessWidget {
                       shape: const CircleBorder(),
                       child: IconButton(
                         tooltip: 'Download PDF brochure',
-                        onPressed: () => printPackagePdf(package),
+                        onPressed: () => LazyPdf.printPackagePdf(context, package),
                         icon: const Icon(Icons.picture_as_pdf_outlined,
                             size: 18, color: Colors.white),
                       ),
@@ -1384,7 +1384,8 @@ class _Confirmation extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpace.sm),
                   OutlinedButton.icon(
-                    onPressed: () => printBookingPdf(
+                    onPressed: () => LazyPdf.printBookingPdf(
+                      context,
                       reference: 'MF-$reference',
                       package: package,
                       travelers: travelers,

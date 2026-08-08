@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/i18n/app_lang.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/export/package_pdf.dart';
+import '../../core/utils/export/pdf_lazy.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/package_card.dart'
     show PackageGrid, PriceText, formatPkr;
@@ -727,7 +727,7 @@ class _BookingCard extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: () => printPackagePdf(package),
+              onPressed: () => LazyPdf.printPackagePdf(context, package),
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Download PDF Brochure'),
             ),
