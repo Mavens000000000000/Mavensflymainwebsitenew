@@ -5,7 +5,22 @@ abstract final class AppConstants {
   static const tagline = 'Where Devotion Meets Destination';
 
   static const whatsappNumber = '923257359610';
-  static const whatsappDisplay = '+92 325 7359610';
+  /// The number, wrapped in a Unicode LTR isolate.
+  ///
+  /// In Urdu the page's base direction is right-to-left, and a phone
+  /// number is a left-to-right run beginning with a neutral "+". Without
+  /// an isolate the bidi algorithm reorders it: "+92 325 7359610"
+  /// rendered as "7359610 325 92+" on the contact page and in the
+  /// footer. A wrong phone number is not a cosmetic bug — it is the
+  /// primary way this business is contacted, and a customer copying it
+  /// gets a number that does not exist.
+  ///
+  /// U+2066 LEFT-TO-RIGHT ISOLATE … U+2069 POP DIRECTIONAL ISOLATE is
+  /// the fix rather than a Directionality widget, because this constant
+  /// is interpolated into sentences in a dozen places — "Call or WhatsApp
+  /// $whatsappDisplay" — and an isolate travels with the string wherever
+  /// it is embedded. Both characters are zero-width and invisible in LTR.
+  static const whatsappDisplay = '\u2066+92 325 7359610\u2069';
   static const whatsappUrl = 'https://wa.me/$whatsappNumber';
 
   /// Registered office — and the canonical NAP (name, address, phone)
