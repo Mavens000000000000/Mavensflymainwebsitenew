@@ -151,7 +151,7 @@ class HajjPackagesScreen extends StatelessWidget {
         SizedBox(height: gap),
         const Reveal(child: _RoutesSection()),
         SizedBox(height: gap),
-        const Reveal(dx: -48, child: _CostFactors()),
+        const Reveal(child: _CostFactors()),
         SizedBox(height: gap),
         const Reveal(child: _Faqs()),
         SizedBox(height: gap),

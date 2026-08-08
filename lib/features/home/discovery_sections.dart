@@ -5,6 +5,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/depth_3d.dart';
 import '../../core/widgets/hover_lift.dart';
+import '../../core/widgets/reveal.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
@@ -49,92 +50,179 @@ class DepartureCityGrid extends StatelessWidget {
                 'when your city has no airport of its own.',
           ),
           const SizedBox(height: AppSpace.xl),
-          LayoutBuilder(
-            builder: (context, c) {
-              // Two columns on a 390px phone leaves roughly 70px for the
-              // name once the airport badge is placed, which truncated
-              // exactly the cities most likely to be looking: Islamabad,
-              // Faisalabad, Rawalpindi, Gujranwala. A tile whose whole
-              // job is "recognise your city" cannot say "Rawalp…", so
-              // narrow screens get one column and the full name.
-              final cols = c.maxWidth >= 1040
-                  ? 4
-                  : c.maxWidth >= 720
-                      ? 3
-                      : c.maxWidth >= 560
-                          ? 2
-                          : 1;
-              final w = (c.maxWidth - (cols - 1) * AppSpace.md) / cols;
-              return Wrap(
-                spacing: AppSpace.md,
-                runSpacing: AppSpace.md,
-                children: [
-                  for (final city in cities)
-                    SizedBox(width: w, child: _CityTile(city: city)),
-                ],
-              );
-            },
-          ),
+          // A departure board, not a grid of tiles.
+          //
+          // These twelve are links and nothing else — their whole job is
+          // "find your city, click it". A card is far too much container
+          // for that: twelve bordered white boxes with twelve gradient
+          // badges is a lot of furniture around what amounts to a list
+          // of place names, and it is the same shape as every other
+          // card grid on the page.
+          //
+          // What a list of cities with airport codes actually IS, is a
+          // departure board. So it is set as one: hairline rows, the
+          // code first because the code is the fact that disambiguates,
+          // the name carrying the row, and the province or the "via"
+          // note hanging right. It reuses the index vocabulary the
+          // intent section introduced, which is how a page acquires a
+          // structural signature rather than a set of unrelated blocks.
+          //
+          // It also fixes the truncation for free: a full-width row has
+          // room for "Rawalpindi" where a half-width tile had room for
+          // "Rawalp…".
+          const _DepartureBoard(),
         ],
       ),
     );
   }
 }
 
-class _CityTile extends StatelessWidget {
-  const _CityTile({required this.city});
-  final CityInfo city;
+class _DepartureBoard extends StatelessWidget {
+  const _DepartureBoard();
 
   @override
   Widget build(BuildContext context) {
-    return HoverLift(
-      borderRadius: AppRadius.md,
-      goldBorderOnHover: true,
-      onTap: () => context.go('/umrah-packages/${city.slug}'),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md + 2),
-        child: Row(
+    return LayoutBuilder(
+      builder: (context, c) {
+        // Twelve rows in one column is a tall, thin ribbon on a desktop
+        // page that is 1200px wide. Two columns of six reads as a board.
+        final twoUp = c.maxWidth >= 900;
+        // Staggered arrival, indexed by VISUAL row so the two columns
+        // fill across together rather than the right column trailing the
+        // left by six steps. A board fills in; it does not slide in.
+        Widget row(CityInfo city, int visualIndex) => Reveal(
+              offset: 12,
+              delay: Duration(milliseconds: visualIndex * 45),
+              child: _CityRow(city: city),
+            );
+        if (!twoUp) {
+          return Column(children: [
+            const _BoardRule(),
+            for (final (n, city) in cities.indexed) row(city, n),
+          ]);
+        }
+        final half = (cities.length / 2).ceil();
+        Widget column(Iterable<CityInfo> items) => Column(children: [
+              const _BoardRule(),
+              for (final (n, city) in items.indexed) row(city, n),
+            ]);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 46,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                gradient: AppColors.goldGradient,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Text(
-                city.airportCode,
-                style: AppType.button().copyWith(
-                    color: Colors.white, fontSize: 12.5, letterSpacing: 1),
-              ),
+            Expanded(child: column(cities.take(half))),
+            const SizedBox(width: AppSpace.xxl),
+            Expanded(child: column(cities.skip(half))),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _BoardRule extends StatelessWidget {
+  const _BoardRule();
+
+  // Explicit width: a Column constrains its children loosely on the
+  // cross axis, so a height-only SizedBox around a ColoredBox measures
+  // zero wide and the rule silently does not draw.
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+      height: 1, width: double.infinity, child: ColoredBox(color: AppColors.line));
+}
+
+class _CityRow extends StatefulWidget {
+  const _CityRow({required this.city});
+  final CityInfo city;
+
+  @override
+  State<_CityRow> createState() => _CityRowState();
+}
+
+class _CityRowState extends State<_CityRow> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final city = widget.city;
+    final active = _hovered || _focused;
+    final note = city.departsLocally
+        // Saying "via Islamabad" on the Rawalpindi row answers the
+        // question before the click instead of after it.
+        ? city.province
+        : 'via ${city.nearestHubCode}';
+    return Semantics(
+      button: true,
+      label: '${city.name}, ${city.airportCode}. $note.',
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        cursor: SystemMouseCursors.click,
+        child: InkWell(
+          onTap: () => context.go('/umrah-packages/${city.slug}'),
+          onFocusChange: (v) => setState(() => _focused = v),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: active ? AppColors.gold100 : Colors.transparent,
+              border: const Border(
+                  bottom: BorderSide(color: AppColors.line)),
             ),
-            const SizedBox(width: AppSpace.sm + 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+            child: AnimatedPadding(
+              duration: AppMotion.fast,
+              curve: AppMotion.easeOut,
+              padding: EdgeInsets.fromLTRB(
+                  active ? AppSpace.sm + 4 : 0, 13, AppSpace.sm, 13),
+              child: Row(
                 children: [
-                  Text(city.name,
-                      style: AppType.h3().copyWith(fontSize: 15),
+                  // Fixed-width code column. Ragged codes would make the
+                  // names start at twelve different x positions, which is
+                  // the one thing a board must not do.
+                  SizedBox(
+                    width: 52,
+                    child: Text(
+                      city.airportCode,
+                      style: AppType.button().copyWith(
+                        fontSize: 13,
+                        letterSpacing: 1.4,
+                        color:
+                            active ? AppColors.gold700 : AppColors.ink400,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      city.name,
+                      style: AppType.h3(color: AppColors.textPrimary)
+                          .copyWith(fontSize: 16),
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                  const SizedBox(height: 1),
-                  // Saying "via Islamabad" on the Rawalpindi tile answers
-                  // the question before the click instead of after it.
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
                   Text(
-                    city.departsLocally
-                        ? city.province
-                        : 'via ${city.nearestHubCode}',
+                    note,
                     style: AppType.bodySmall(color: AppColors.textTertiary)
-                        .copyWith(fontSize: 12),
+                        .copyWith(fontSize: 12.5),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  AnimatedSlide(
+                    offset: active ? const Offset(0.3, 0) : Offset.zero,
+                    duration: AppMotion.fast,
+                    curve: AppMotion.easeOut,
+                    child: Icon(
+                      Icons.arrow_forward,
+                      size: 15,
+                      color: active
+                          ? AppColors.gold700
+                          : AppColors.ink300,
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
