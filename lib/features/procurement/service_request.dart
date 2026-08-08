@@ -193,12 +193,28 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                       'best one with you.',
             ),
             const SizedBox(height: AppSpace.lg),
-            Wrap(
+            // Fields size to the column, not to a number typed once for
+            // a desktop mock.
+            //
+            // These were hard-coded at 210 / 180 / 240 / 280px inside a
+            // Wrap. On a 390px phone the content column is about 318px,
+            // so a 210px "From" sat with 108px of dead row beside it and
+            // every input read as cut short rather than as deliberately
+            // narrow — on the page where this company takes its ticket
+            // requests, from the device most of its customers use.
+            //
+            // Below 520 the column is too narrow to pair anything, so
+            // each field takes the whole width; above it the original
+            // rhythm is untouched.
+            LayoutBuilder(builder: (context, c) {
+              final narrow = c.maxWidth < 520;
+              double w(double desktop) => narrow ? c.maxWidth : desktop;
+              return Wrap(
               spacing: AppSpace.sm + 4,
               runSpacing: AppSpace.sm + 4,
               children: [
                 SizedBox(
-                  width: 210,
+                  width: w(210),
                   child: TextField(
                     controller: _from,
                     decoration: _dec('From'),
@@ -207,7 +223,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                   ),
                 ),
                 SizedBox(
-                  width: 210,
+                  width: w(210),
                   child: TextField(
                     controller: _to,
                     decoration: _dec('To'),
@@ -216,7 +232,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                   ),
                 ),
                 SizedBox(
-                  width: 180,
+                  width: w(180),
                   child: InkWell(
                     onTap: () async {
                       final picked = await showDatePicker(
@@ -252,7 +268,11 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                     ),
                   ),
                 ),
-                Container(
+                SizedBox(
+                  // Full width on a phone like every field above it; its
+                  // intrinsic ~180px otherwise.
+                  width: narrow ? c.maxWidth : null,
+                  child: Container(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -260,7 +280,10 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: AppColors.line),
                   ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  child: Row(
+                      mainAxisSize:
+                          narrow ? MainAxisSize.max : MainAxisSize.min,
+                      children: [
                     Text('Travelers',
                         style: AppType.bodySmall().copyWith(
                             fontSize: 12,
@@ -283,8 +306,10 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                     ),
                   ]),
                 ),
+                ),
               ],
-            ),
+            );
+            }),
             const SizedBox(height: AppSpace.md),
             Text(_isFlight ? 'Cabin / fare type' : 'Vehicle',
                 style: AppType.h3().copyWith(fontSize: 14)),
@@ -318,12 +343,15 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                 ),
             ]),
             const SizedBox(height: AppSpace.md),
-            Wrap(
+            LayoutBuilder(builder: (context, c) {
+              final narrow = c.maxWidth < 520;
+              double w(double desktop) => narrow ? c.maxWidth : desktop;
+              return Wrap(
               spacing: AppSpace.sm + 4,
               runSpacing: AppSpace.sm + 4,
               children: [
                 SizedBox(
-                  width: 210,
+                  width: w(210),
                   child: TextField(
                     controller: _name,
                     decoration: _dec('Your name'),
@@ -332,7 +360,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                   ),
                 ),
                 SizedBox(
-                  width: 210,
+                  width: w(210),
                   child: TextField(
                     controller: _phone,
                     keyboardType: TextInputType.phone,
@@ -342,7 +370,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                   ),
                 ),
                 SizedBox(
-                  width: 240,
+                  width: w(240),
                   child: TextField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
@@ -353,7 +381,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                   ),
                 ),
                 SizedBox(
-                  width: 280,
+                  width: w(280),
                   child: TextField(
                     controller: _notes,
                     decoration: _dec('Notes (optional)'),
@@ -362,7 +390,8 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                   ),
                 ),
               ],
-            ),
+            );
+            }),
             const SizedBox(height: AppSpace.lg),
             if (_submitting)
               const Padding(

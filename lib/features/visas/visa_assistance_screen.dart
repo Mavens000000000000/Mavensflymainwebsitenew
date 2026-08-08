@@ -133,25 +133,16 @@ class _VisaCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (v.popular)
-                      Positioned(
-                        top: AppSpace.sm,
-                        right: AppSpace.sm,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.gold100,
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.pill),
-                          ),
-                          child: Text('POPULAR',
-                              style: AppType.eyebrow(
-                                      color: AppColors.gold700)
-                                  .copyWith(
-                                      fontSize: 9, letterSpacing: 1.4)),
-                        ),
-                      ),
+                    // No POPULAR badge. This screen splits the list in
+                    // two before it renders — `popular` into "Most
+                    // requested" and `others` into "All destinations" —
+                    // so the badge appeared on six of six cards under a
+                    // heading that already said so, and on none of the
+                    // cards in the other grid. It could not carry
+                    // information in either place. Same fault as the
+                    // MOST POPULAR flag on the package cards: a badge
+                    // wired to the field that selects the list rather
+                    // than to a decision about one item in it.
                   ],
                 ),
               ),
