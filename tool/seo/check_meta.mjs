@@ -46,6 +46,11 @@ const fail = [];
 const note = [];
 const titles = new Map();
 const descs = new Map();
+// Inbound-link graph. A route in the sitemap that nothing links to is an
+// orphan: Google finds it and treats it as a page nobody thinks matters.
+// Twenty-two routes were orphans before the crawlable footer existed.
+const allRoutes = new Set();
+const inbound = new Map();
 let n = 0;
 
 for (const file of pages(ROOT)) {
@@ -57,6 +62,17 @@ for (const file of pages(ROOT)) {
   const canon = pick(s, /<link rel="canonical" href="([\s\S]*?)"/i);
   const h1 = pick(s, /<h1[^>]*>([\s\S]*?)<\/h1>/i);
   const lds = [...s.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+
+  allRoutes.add(route);
+  for (const m of s.matchAll(/<a[^>]+href="([^"]+)"/gi)) {
+    let h = m[1];
+    if (h.startsWith(ORIGIN)) h = h.slice(ORIGIN.length) || '/';
+    if (!h.startsWith('/')) continue;
+    h = h.split('#')[0].split('?')[0].replace(/\/$/, '') || '/';
+    if (h === route) continue;               // self-links prove nothing
+    if (!inbound.has(h)) inbound.set(h, new Set());
+    inbound.get(h).add(route);
+  }
 
   if (!title) fail.push(`${route}  no <title>`);
   else {
@@ -90,6 +106,10 @@ for (const file of pages(ROOT)) {
   }
 }
 
+for (const r of allRoutes) {
+  if (r === '/') continue;
+  if (!inbound.get(r)?.size) fail.push(`${r}  ORPHAN — no page links to it`);
+}
 for (const [t, rs] of titles) {
   if (rs.length > 1) fail.push(`duplicate title on ${rs.length} routes ("${t.slice(0, 48)}…"): ${rs.slice(0, 5).join(', ')}`);
 }
@@ -102,7 +122,7 @@ if (note.length) {
   note.forEach((x) => console.log(`  ${x}`));
 }
 if (!fail.length) {
-  console.log(`meta check: ${n} routes — titles, descriptions, canonicals, H1 and JSON-LD all sound`);
+  console.log(`meta check: ${n} routes — titles, descriptions, canonicals, H1, JSON-LD and inbound links all sound`);
   process.exit(0);
 }
 console.error(`\nMETA CHECK FAILED — ${fail.length} problem(s) across ${n} routes:\n`);

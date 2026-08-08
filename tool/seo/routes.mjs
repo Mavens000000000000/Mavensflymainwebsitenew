@@ -328,6 +328,54 @@ const NAV =
   `<a href="/visas">Visas</a> · <a href="/destinations">Destinations</a> · ` +
   `<a href="/guides">Guides</a> · <a href="/contact">Contact</a></nav>`;
 
+// A crawlable site footer, mirroring the one users see.
+//
+// NAV above carries eight links, and that was the whole crawlable link
+// graph. Auditing the prerendered output found TWENTY-TWO routes with no
+// inbound <a href> anywhere — /hajj-packages, /group-tickets, /about,
+// /faqs, /plan, /services, /reviews, /news, the four /info pages and
+// nine of the twelve departure cities. They are in the sitemap, so
+// Google finds them, but a page nothing links to reads as a page nobody
+// thinks is important.
+//
+// The live footer already shows every one of these; it is simply drawn
+// on the Flutter canvas, where a crawler sees no links at all — and even
+// a JS-rendering Googlebot sees role="button" semantics rather than
+// anchors. So this is not new link-building, it is the existing footer
+// made legible to a crawler.
+//
+// Departures are generated from `cities` rather than typed, so a
+// thirteenth city cannot be added without appearing here.
+const FOOTER_SECTIONS = [
+  ['Explore', [
+    ['/umrah-packages', 'Umrah Packages'],
+    ['/hajj-packages', 'Hajj Packages'],
+    ['/umrah-visa-assistance', 'Umrah Visa'],
+    ['/tours', 'International Tours'],
+    ['/hotels', 'Hotels'],
+    ['/flights', 'Air Tickets'],
+    ['/group-tickets', 'Group Tickets'],
+    ['/transport', 'Transport'],
+    ['/visas', 'Visa Assistance'],
+    ['/services', 'All Services & Rates'],
+    ['/destinations', 'Destinations'],
+    ['/guides', 'Travel Guides'],
+    ['/news', 'News & Offers'],
+  ]],
+  ['Company', [
+    ['/about', 'About Us'],
+    ['/contact', 'Contact'],
+    ['/plan', 'Plan My Trip'],
+    ['/travel-assistant', 'Travel Assistant'],
+    ['/reviews', 'Reviews'],
+    ['/faqs', 'FAQs'],
+    ['/info/payment-methods', 'Payment Methods'],
+    ['/info/refund-policy', 'Refund Policy'],
+    ['/info/terms-and-conditions', 'Terms & Conditions'],
+    ['/info/privacy-policy', 'Privacy Policy'],
+  ]],
+];
+
 const CONTACT_P = `<p>Talk to a travel consultant on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> — ${BRAND}, serving all cities of Pakistan. <em>Where Devotion Meets Destination.</em></p>`;
 
 function breadcrumbs(items) {
@@ -1244,4 +1292,14 @@ for (const c of cities) {
   });
 }
 
-export { NAV };
+const FOOTER =
+  `<footer>` +
+  FOOTER_SECTIONS.map(([heading, links]) =>
+    `<h2>${heading}</h2><p>` +
+    links.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join(' · ') +
+    `</p>`).join('') +
+  `<h2>Umrah Departures</h2><p>` +
+  cities.map((c) => `<a href="/umrah-packages/${c.slug}">Umrah from ${esc(c.city)}</a>`).join(' · ') +
+  `</p></footer>`;
+
+export { NAV, FOOTER };

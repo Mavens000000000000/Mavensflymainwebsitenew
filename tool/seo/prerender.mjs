@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BASE, TODAY, routes, NAV } from './routes.mjs';
+import { BASE, TODAY, routes, NAV, FOOTER } from './routes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const buildDir = join(root, 'build', 'web');
@@ -97,6 +97,9 @@ function renderPage(route) {
     NAV +
     `<h1>${route.h1}</h1>` +
     route.body +
+    // Every page carries the full section footer, which is what gives
+    // the twenty-two previously-orphaned routes an inbound link.
+    FOOTER +
     `</div>`;
   html = html.replace(/<body>/, `<body>\n  <!--${BODY_MARK}-->\n  ${seo}\n  <!--/${BODY_MARK}-->\n`);
 
