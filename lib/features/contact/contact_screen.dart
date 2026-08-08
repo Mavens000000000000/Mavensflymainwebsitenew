@@ -111,6 +111,27 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                       value: 'mavensflyagents.com',
                       onTap: () => openExternal(AppConstants.b2bPortalUrl),
                     ),
+                    // The registered office belongs on the CONTACT page,
+                    // not only in the footer. Two reasons, and they point
+                    // the same way: a visitor deciding whether to hand a
+                    // passport to a company they found online looks for
+                    // an address here first, and Google ties a site to a
+                    // Business Profile by matching name, address and
+                    // phone — a contact page with a phone and no address
+                    // is the weakest version of that match.
+                    //
+                    // Same string as AppConstants, character for
+                    // character, because that is the whole point: it has
+                    // to agree with the footer, the schema in
+                    // tool/seo/routes.mjs and every directory listing.
+                    _ContactTile(
+                      icon: Icons.location_on_outlined,
+                      title: 'Visit the office',
+                      value: '${AppConstants.officeStreet}, '
+                          '${AppConstants.officeArea}, '
+                          '${AppConstants.officeCity}',
+                      onTap: () => openExternal(AppConstants.mapsUrl),
+                    ),
                   ],
                 ),
               ),
