@@ -1,3 +1,5 @@
+import '../../core/i18n/app_lang.dart';
+
 enum PackageCategory { umrah, tour }
 
 /// A labelled free-form field so any service type (visa, transport,
@@ -106,7 +108,9 @@ class TravelPackage {
   final bool enabled;
   final int order;
 
-  String get durationLabel => '$nights nights / ${nights + 1} days';
+  /// Isolated: in Urdu this rendered as "nights / 10 days 9".
+  String get durationLabel =>
+      ltr('$nights nights / ${nights + 1} days');
 
   String get typeLabel => type.isNotEmpty
       ? type

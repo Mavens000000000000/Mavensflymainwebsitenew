@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../design/tokens.dart';
 import '../../data/models/travel_package.dart';
 import 'package_card.dart';
+import '../i18n/app_lang.dart';
 
 enum _SortBy { recommended, priceLow, priceHigh, durationShort, durationLong }
 
@@ -34,8 +35,12 @@ class _FilterablePackageGridState extends State<FilterablePackageGrid> {
   int? _airlineIndex;
   _SortBy _sort = _SortBy.recommended;
 
-  static const _priceLabels = ['Under 300k', '300k – 500k', '500k +'];
-  static const _durationLabels = ['Up to 7 nights', '8–12 nights', '13+'];
+  // Isolated: in Urdu these rendered as "+ 500k", "nights 12–8"
+  // and "+13" — the last two change what the filter means.
+  static final _priceLabels =
+      ['Under 300k', '300k – 500k', '500k +'].map(ltr).toList();
+  static final _durationLabels =
+      ['Up to 7 nights', '8–12 nights', '13+'].map(ltr).toList();
 
   static const _cities = [
     'Lahore',
