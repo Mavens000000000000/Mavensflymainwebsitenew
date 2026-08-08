@@ -141,6 +141,7 @@ class _ShareJourneyDialogState extends State<_ShareJourneyDialog> {
               IconButton(
                 onPressed: () => setState(() => _stars = i),
                 visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
                 icon: Icon(
                   i <= _stars
                       ? Icons.star_rounded

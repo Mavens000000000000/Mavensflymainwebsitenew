@@ -755,6 +755,7 @@ class _DocTile extends StatelessWidget {
               onPressed: onClear,
               icon: const Icon(Icons.close, size: 17),
               visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
             )
           else
             OutlinedButton(

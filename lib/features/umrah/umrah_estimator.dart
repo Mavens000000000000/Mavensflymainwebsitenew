@@ -535,6 +535,7 @@ class _Stepper extends StatelessWidget {
           tooltip: '$action ${label.toLowerCase()}',
           icon: Icon(i, size: 17),
           visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
         );
 
     return Padding(
