@@ -449,7 +449,7 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         children: [
           const Icon(Icons.travel_explore,
-              size: 40, color: AppColors.ink300),
+              size: 40, color: AppColors.textTertiary),
           const SizedBox(height: AppSpace.md),
           const Text('No packages match these filters',
               style: TextStyle(

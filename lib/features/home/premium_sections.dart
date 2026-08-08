@@ -617,7 +617,9 @@ class _IntentRowState extends State<_IntentRow> {
             child: Icon(
               i.icon,
               size: 19,
-              color: active ? AppColors.gold600 : AppColors.ink300,
+              // See the departure board: ink300 does not reach 3:1 on
+              // any ground this page paints.
+              color: active ? AppColors.gold600 : AppColors.textTertiary,
             ),
           ),
           const SizedBox(width: AppSpace.sm + 4),
@@ -869,7 +871,7 @@ class CompareBand extends StatelessWidget {
           child: Icon(
             positive ? Icons.check_circle : Icons.remove_circle_outline,
             size: 15,
-            color: positive ? AppColors.gold600 : AppColors.ink300,
+            color: positive ? AppColors.gold600 : AppColors.textTertiary,
           ),
         ),
         const SizedBox(width: 7),

@@ -73,6 +73,13 @@ COPY lib ./lib
 COPY assets ./assets
 RUN node tool/build/check_glyphs.mjs
 
+# Contrast, for the same reason: the paper grade changed what sits under
+# the text, and two colours had quietly dropped below the WCAG floor —
+# an icon at 1.97:1 and 13px text at 3.50:1. Neither looks broken; they
+# are simply too faint for some readers on the rows nearest the bottom of
+# the viewport.
+RUN node tool/build/check_contrast.mjs
+
 RUN node tool/seo/prerender.mjs
 
 # Verify what the crawler will actually receive. prerender.mjs writes 125

@@ -55,7 +55,14 @@ abstract final class AppColors {
   // deepened again for crisp readability on every band.)
   static const textPrimary = Color(0xFF102748); // logo navy — exact
   static const textSecondary = Color(0xFF2E425C);
-  static const textTertiary = Color(0xFF44607F);
+  // #44607F measured 4.02:1 against the deepest part of the paper grade
+  // — under the 4.5:1 that body-size text needs. The grade is what moved:
+  // the light ground used to be one flat #F2F6FC and now falls to
+  // #BACDE6 at the far corner, and nothing re-checked the palette against
+  // the new floor. Four percent darker on the same hue clears it at
+  // 4.53:1 and reads no heavier. tool/build/check_contrast.mjs holds the
+  // line from here.
+  static const textTertiary = Color(0xFF3F5875);
   static const textOnDark = Colors.white;
   static const textOnDarkMuted = Color(0xE8FFFFFF);
   static const textOnDarkFaint = Color(0xBFFFFFFF);
