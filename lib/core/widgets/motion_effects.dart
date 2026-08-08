@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../design/tokens.dart';
 import 'responsive.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -14,9 +15,6 @@ import 'responsive.dart';
 ///  • everything degrades to static on mobile or when animations are
 ///    disabled at the OS level (reduced motion)
 /// ─────────────────────────────────────────────────────────────────────────
-
-bool _motionOff(BuildContext context) =>
-    MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
 /// Slow ambient glow that drifts along a gentle figure-eight — the
 /// "living light" behind hero and CTA copy. Reads as depth, never as
@@ -56,7 +54,7 @@ class _DriftingGlowState extends State<DriftingGlow>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_motionOff(context)) {
+    if (AppMotion.reduced(context)) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
@@ -86,7 +84,7 @@ class _DriftingGlowState extends State<DriftingGlow>
         ),
       ),
     );
-    if (_motionOff(context)) return orb;
+    if (AppMotion.reduced(context)) return orb;
     // Phones get the same living light at reduced travel.
     final drift =
         context.isMobile ? widget.drift * 0.6 : widget.drift;
@@ -153,7 +151,7 @@ class _RiseRevealState extends State<RiseReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (_motionOff(context)) return widget.child;
+    if (AppMotion.reduced(context)) return widget.child;
     return ClipRect(
       child: AnimatedBuilder(
         animation: _curve,
@@ -226,7 +224,7 @@ class _ScrollDriftState extends State<ScrollDrift> {
 
   @override
   Widget build(BuildContext context) {
-    if (_motionOff(context)) return widget.child;
+    if (AppMotion.reduced(context)) return widget.child;
     final mobile = context.isMobile;
     final factor = mobile ? widget.factor * 0.55 : widget.factor;
     final drift = (_pixels * factor).clamp(0.0, 220.0);
@@ -283,7 +281,7 @@ class _AutoSheenState extends State<AutoSheen>
     super.didChangeDependencies();
     _timer ??= Timer.periodic(widget.interval, (_) {
       if (!mounted) return;
-      if (_motionOff(context)) return;
+      if (AppMotion.reduced(context)) return;
       _controller.forward(from: 0);
     });
   }

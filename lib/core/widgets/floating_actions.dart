@@ -16,10 +16,13 @@ class WhatsAppBubble extends StatefulWidget {
 
 class _WhatsAppBubbleState extends State<WhatsAppBubble>
     with SingleTickerProviderStateMixin {
+  // Started in didChangeDependencies, not here: whether it should run at
+  // all depends on MediaQuery, which is not readable from a field
+  // initializer.
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1800),
-  )..repeat();
+  );
 
   @override
   void dispose() {
@@ -28,14 +31,31 @@ class _WhatsAppBubbleState extends State<WhatsAppBubble>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The ring expands out of the button and fades, forever, on every
+    // page. Nothing stops it and there is no control to pause it, so
+    // under reduced motion it must not start at all.
+    if (AppMotion.reduced(context)) {
+      if (_pulse.isAnimating) _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // Box size is unchanged so the desktop stack does not reflow — only
+    // the ring stops being painted.
+    final still = AppMotion.reduced(context);
     return SizedBox(
       width: 84,
       height: 84,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          AnimatedBuilder(
+          if (!still)
+            AnimatedBuilder(
             animation: _pulse,
             builder: (context, _) {
               final t = _pulse.value;

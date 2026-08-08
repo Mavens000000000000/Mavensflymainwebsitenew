@@ -20,13 +20,10 @@ import 'responsive.dart';
 /// drifting color pools — rather than by introducing new hues.
 /// ─────────────────────────────────────────────────────────────────────────
 
-bool _motionOff(BuildContext context) =>
-    MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-
 /// True where a real pointer drives the effect: a mouse to track, and no
 /// OS request to calm things down.
 bool _pointerDriven(BuildContext context) =>
-    !context.isMobile && !_motionOff(context);
+    !context.isMobile && !AppMotion.reduced(context);
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Tilt3D — a card that leans toward the cursor.
@@ -215,7 +212,7 @@ class _AuroraFieldState extends State<AuroraField>
   /// request, where removing the color entirely would change the design
   /// rather than calm it.
   bool _static(BuildContext context) =>
-      _motionOff(context) || context.isMobile;
+      AppMotion.reduced(context) || context.isMobile;
 
   @override
   void didChangeDependencies() {

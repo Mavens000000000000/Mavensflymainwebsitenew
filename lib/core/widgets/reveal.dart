@@ -122,6 +122,12 @@ class _RevealState extends State<Reveal>
     // Diagnostic kill-switch: load any page with ?r=0 to bypass every
     // Reveal (no Opacity layer at all) while hunting compositor bugs.
     if (!layerOn('r')) return widget.child;
+    // Reduced motion. This widget wraps 75 places, so it is very nearly
+    // "the page moves" — under prefers-reduced-motion the whole document
+    // rose and faded past the reader section by section, which is exactly
+    // the effect the setting exists to switch off. Content appears in
+    // place instead: nothing is hidden, nothing is delayed.
+    if (AppMotion.reduced(context)) return widget.child;
     return AnimatedBuilder(
       animation: _curve,
       builder: (context, child) {

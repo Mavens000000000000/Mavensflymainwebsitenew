@@ -80,6 +80,13 @@ RUN node tool/build/check_glyphs.mjs
 # the viewport.
 RUN node tool/build/check_contrast.mjs
 
+# Reduced motion. This redesign added a lot of movement, and three of the
+# six files that animate continuously never read the visitor's
+# prefers-reduced-motion setting — including the scroll-entrance wrapper
+# used in 75 places, which meant the whole document rose and faded past
+# readers who had explicitly asked their system for less of that.
+RUN node tool/build/check_motion.mjs
+
 RUN node tool/seo/prerender.mjs
 
 # Verify what the crawler will actually receive. prerender.mjs writes 125

@@ -182,4 +182,23 @@ abstract final class AppMotion {
   static const base = Duration(milliseconds: 240);
   static const slow = Duration(milliseconds: 420);
   static const easeOut = Curves.easeOutCubic;
+
+  /// True when the visitor has asked their system for less movement.
+  ///
+  /// On the web this is `prefers-reduced-motion: reduce`, which Flutter's
+  /// engine watches and surfaces as `MediaQuery.disableAnimations`. It is
+  /// not a niche setting: it is what people with vestibular disorders,
+  /// migraine triggers and motion sensitivity turn on precisely so that
+  /// sites like this one stop moving at them.
+  ///
+  /// This lives here, on the motion token, because it was previously
+  /// re-implemented privately in three separate files — and the three
+  /// files that forgot to implement it are the reason this exists. A
+  /// motion primitive that cannot see this flag will always eventually be
+  /// written, unless there is one obvious place to read it from.
+  ///
+  /// `maybe` because the 404 route and a few test harnesses build widgets
+  /// with no MediaQuery ancestor; absent means "no preference expressed".
+  static bool reduced(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 }
