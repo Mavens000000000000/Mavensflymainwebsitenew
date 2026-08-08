@@ -27,7 +27,7 @@ import '../../features/services/category_screen.dart';
 import '../../features/services/service_pages.dart';
 import '../../features/tickets/group_tickets_screen.dart';
 import '../../features/tours/tours_screen.dart';
-import '../../features/account/account_screen.dart';
+import '../../features/account/account_screen.dart' deferred as account;
 import '../../features/tracking/track_screen.dart';
 import '../../features/travel_assistant/travel_assistant_screen.dart';
 import '../../features/umrah/umrah_packages_screen.dart';
@@ -214,10 +214,21 @@ final appRouter = GoRouter(
         GoRoute(
             path: '/track',
             pageBuilder: (_, state) => _page(state, const TrackScreen())),
+        // Deferred, for the same reason /admin is: firebase_auth is a
+        // large dependency and this is the only screen outside the admin
+        // console that touches it, so it was landing in the eager bundle
+        // for every visitor who will never sign in.
         GoRoute(
             path: '/account',
-            pageBuilder: (_, state) =>
-                _page(state, const AccountScreen())),
+            pageBuilder: (_, state) => _page(
+                state,
+                FutureBuilder<void>(
+                  future: account.loadLibrary(),
+                  builder: (context, snap) =>
+                      snap.connectionState == ConnectionState.done
+                          ? account.AccountScreen()
+                          : const _RouteLoading(),
+                ))),
         GoRoute(
             path: '/travel-assistant',
             pageBuilder: (_, state) =>
@@ -303,3 +314,21 @@ final appRouter = GoRouter(
       ),
 );
 
+/// Placeholder while a deferred route's code downloads.
+///
+/// Deliberately NOT a Scaffold: this renders inside the ShellRoute, which
+/// already supplies the header, footer and background, so a second
+/// Scaffold would stack its own surface on top of them. The height keeps
+/// the header from collapsing onto the footer for the fraction of a
+/// second the part file takes.
+class _RouteLoading extends StatelessWidget {
+  const _RouteLoading();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+        height: 420,
+        child: Center(
+          child: CircularProgressIndicator(color: AppColors.gold500),
+        ),
+      );
+}
