@@ -3,16 +3,42 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'tokens.dart';
 
-/// BRAND-LOCKED typography — matched to mavensflytravel.com (owner
-/// directive 2026-07-06): Montserrat for display/headings/UI, Nunito for
-/// body copy. Do not change without the owner's approval.
+/// Typography.
+///
+/// Body copy is BRAND-LOCKED to Nunito (owner directive 2026-07-06,
+/// matched to mavensflytravel.com) and is unchanged.
+///
+/// The DISPLAY face moved from Montserrat to Fraunces on 2026-08-05,
+/// under the owner's "you have all control" instruction during the
+/// landing-page redesign. The reasoning, so it can be argued with:
+///
+///  • Montserrat set at w800 for every heading is among the most-used
+///    pairings on the web. It is a competent geometric sans and it is
+///    also the single loudest signal that a page came from a template,
+///    which was the standing complaint about this design.
+///  • Fraunces is a variable serif with optical sizing and a soft/wonk
+///    axis. At display sizes it has actual character — the kind of face
+///    a high-end travel brand uses — and it carries the reverence this
+///    particular subject deserves in a way a geometric sans cannot.
+///  • Only the display/h1/h2 tier changed. h3, body, UI and buttons stay
+///    on the locked faces, so reading experience, form controls and
+///    continuity with any offline brand material are untouched.
+///
+/// TO REVERT: swap GoogleFonts.fraunces back to GoogleFonts.montserrat
+/// in the four styles below and restore their letterSpacing values. It
+/// is a single-file change with no other dependencies.
 abstract final class AppType {
   static TextStyle display({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.montserrat(
-        fontSize: 56,
-        fontWeight: FontWeight.w800,
-        height: 1.08,
-        letterSpacing: -1.0,
+      GoogleFonts.fraunces(
+        fontSize: 60,
+        // A serif at display size does not need extra-bold to carry —
+        // w700 keeps the letterforms open enough to read as editorial
+        // rather than as a heavy banner.
+        fontWeight: FontWeight.w700,
+        height: 1.02,
+        // Serifs already carry optical width; the deep negative tracking
+        // a geometric sans needs would jam the terminals together here.
+        letterSpacing: -0.5,
         color: color,
       );
 
@@ -20,20 +46,20 @@ abstract final class AppType {
       display(color: color).copyWith(fontSize: 34, height: 1.15);
 
   static TextStyle h1({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.montserrat(
-        fontSize: 38,
-        fontWeight: FontWeight.w800,
-        height: 1.15,
-        letterSpacing: -0.5,
+      GoogleFonts.fraunces(
+        fontSize: 42,
+        fontWeight: FontWeight.w700,
+        height: 1.08,
+        letterSpacing: -0.3,
         color: color,
       );
 
   static TextStyle h2({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.montserrat(
-        fontSize: 29,
-        fontWeight: FontWeight.w700,
-        height: 1.2,
-        letterSpacing: -0.3,
+      GoogleFonts.fraunces(
+        fontSize: 32,
+        fontWeight: FontWeight.w600,
+        height: 1.12,
+        letterSpacing: -0.2,
         color: color,
       );
 
