@@ -89,6 +89,13 @@ RUN node tool/seo/prerender.mjs
 # package page is where the price is. Titles regress silently in ordinary
 # copy edits, so this fails the build rather than warning.
 RUN node tool/seo/check_meta.mjs
+
+# Structured-data POLICY, not syntax. Two decisions that have been
+# carried in prose all along and that a well-meaning edit would undo: no
+# self-serving aggregateRating on this company's own business node (a
+# Google manual-action risk), and no Lahore office address on a city page
+# where there is no office. Both currently hold across all 125 routes.
+RUN node tool/seo/check_schema.mjs
 # Best-effort IndexNow ping (Bing/Yandex) — never fails the build.
 RUN node tool/seo/indexnow.mjs || true
 
