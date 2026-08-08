@@ -320,15 +320,22 @@ class DestinationMarquee extends StatelessWidget {
 
 /// Cinematic statistics band — full-bleed photography under a deep
 /// scrim with large gold counters. The visual anchor of the mid-page.
+/// The evidence band — and deliberately NOT four big numbers in a row.
+///
+/// It was: 1,200+ / 25+ / 66 / 24/7, each above a gold dash and a small
+/// uppercase label. That is the hero-metric template, the most-copied
+/// block on any B2B page, and it has a specific failure: four figures
+/// given equal weight and no grammar between them read as a scoreboard,
+/// so the visitor takes in the shape of the section and none of its
+/// content. It also has to shout — 48px digits — to compensate.
+///
+/// The same four facts as one sentence do the opposite. They are now
+/// claims a person makes about their own company, in order, with the
+/// figures carrying the emphasis and the words carrying the meaning.
+/// Nothing was dropped, invented or softened; the numbers are identical
+/// and the count-up survives on the two that can honestly animate.
 class StatsBand extends StatelessWidget {
   const StatsBand({super.key});
-
-  static const _stats = [
-    (1200, '+', 'Pilgrims Served'),
-    (25, '+', 'Destinations'),
-    (66, '', 'Pages of Guidance'),
-    (24, '/7', 'Human Support'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -366,65 +373,67 @@ class StatsBand extends StatelessWidget {
             padding: EdgeInsets.symmetric(
                 vertical: mobile ? AppSpace.xl + 8 : AppSpace.section - 16),
             child: ContentContainer(
-              child: LayoutBuilder(builder: (context, constraints) {
-                final columns = constraints.maxWidth >= 760 ? 4 : 2;
-                // Mid-route-transition the incoming page can measure ~0
-                // wide; unclamped this goes negative and crashes layout.
-                final width = ((constraints.maxWidth -
-                            (columns - 1) * AppSpace.lg) /
-                        columns)
-                    .clamp(0.0, double.infinity);
-                return Wrap(
-                  spacing: AppSpace.lg,
-                  runSpacing: AppSpace.xl,
-                  children: [
-                    for (final (value, suffix, label) in _stats)
-                      SizedBox(
-                        width: width,
-                        child: Column(
-                          children: [
-                            // "24/7" must never count up — a screenshot
-                            // mid-animation reads "23/7" and looks fake.
-                            if (suffix == '/7')
-                              Text('$value$suffix',
-                                  style: AppType.price(
-                                          color: AppColors.gold300)
-                                      .copyWith(
-                                          fontSize: mobile ? 34 : 48,
-                                          letterSpacing: -1))
-                            else
-                              AnimatedCounter(
-                                value: value,
-                                suffix: suffix,
-                                style: AppType.price(
-                                        color: AppColors.gold300)
-                                    .copyWith(
-                                        fontSize: mobile ? 34 : 48,
-                                        letterSpacing: -1),
-                              ),
-                            const SizedBox(height: 6),
-                            Container(
-                                width: 26,
-                                height: 2,
-                                decoration: const BoxDecoration(
-                                    gradient: AppColors.goldGradient)),
-                            const SizedBox(height: 8),
-                            Text(label.toUpperCase(),
-                                textAlign: TextAlign.center,
-                                style: AppType.eyebrow(
-                                        color:
-                                            AppColors.textOnDarkMuted)
-                                    .copyWith(
-                                        fontSize: 11,
-                                        letterSpacing: 2.4)),
-                          ],
-                        ),
-                      ),
-                  ],
-                );
-              }),
+              child: ConstrainedBox(
+                // Held to a reading measure. A sentence set at display
+                // size across a 1200px band is a banner, not a sentence.
+                constraints: const BoxConstraints(maxWidth: 940),
+                child: _StatSentence(mobile: mobile),
+              ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatSentence extends StatelessWidget {
+  const _StatSentence({required this.mobile});
+
+  final bool mobile;
+
+  @override
+  Widget build(BuildContext context) {
+    final prose = AppType.h2(color: AppColors.textOnDarkMuted).copyWith(
+      fontSize: mobile ? 21 : 31,
+      height: 1.5,
+      fontWeight: FontWeight.w600,
+      letterSpacing: mobile ? -0.2 : -0.4,
+    );
+    // The figures sit a step up in size and in the accent, so they are
+    // the thing you take away — but they sit ON the baseline of the
+    // sentence, which is what stops this being a scoreboard again.
+    final figure = AppType.price(color: AppColors.gold300).copyWith(
+      fontSize: mobile ? 27 : 40,
+      height: 1.0,
+      letterSpacing: -1,
+    );
+
+    // A counting figure has to be a WidgetSpan to live inside running
+    // text. Baseline alignment (not middle) is what keeps it sitting on
+    // the sentence's own baseline despite being 9pt taller.
+    InlineSpan count(int value, String suffix) => WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: AnimatedCounter(
+              value: value, suffix: suffix, style: figure),
+        );
+    TextSpan word(String t) => TextSpan(text: t, style: prose);
+
+    return Text.rich(
+      TextSpan(
+        children: [
+          word('We have served '),
+          count(1200, '+'),
+          word(' pilgrims and travellers to '),
+          count(25, '+'),
+          word(' destinations, written '),
+          count(66, ''),
+          word(' pages of guidance, and kept a desk that answers '),
+          // "24/7" must never count up — a screenshot taken mid-
+          // animation reads "23/7" and looks fake.
+          TextSpan(text: '24/7', style: figure),
+          word('.'),
         ],
       ),
     );

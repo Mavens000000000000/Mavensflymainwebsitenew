@@ -243,7 +243,12 @@ class BookDirectRail extends StatelessWidget {
     ),
     (
       Icons.event_available_outlined,
-      'Plans change — we re-issue',
+      // Non-breaking hyphen (U+2011). At four columns the plain
+      // hyphen let Flutter break the word, and the rail rendered
+      // "Plans change — we re-" / "issue" — a heading split
+      // mid-word, which reads as a rendering fault rather than a
+      // line break.
+      'Plans change \u2014 we re\u2011issue',
       'Date moves and cancellations handled by us, not a help centre.',
     ),
   ];
@@ -417,67 +422,73 @@ class PlanByIntentGrid extends StatelessWidget {
                 'lands on a real quote — not a brochure.',
           ),
           const SizedBox(height: AppSpace.xl),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 980
-                  ? 3
-                  : constraints.maxWidth >= 620
-                      ? 2
-                      : 1;
-              final width =
-                  ((constraints.maxWidth - (columns - 1) * AppSpace.lg) /
-                          columns)
-                      .clamp(0.0, double.infinity);
-              // Hand-built rows rather than a Wrap: cards in the same
-              // row must share a height, or six different copy lengths
-              // produce six different card bottoms — the single most
-              // common tell of an unfinished grid.
-              final rows = <Widget>[];
-              for (var start = 0;
-                  start < _intents.length;
-                  start += columns) {
-                var end = start + columns;
-                if (end > _intents.length) end = _intents.length;
-                final last = end >= _intents.length;
-                rows.add(Padding(
-                  padding: EdgeInsets.only(
-                      bottom: last ? 0 : AppSpace.lg),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = start; i < end; i++) ...[
-                          if (i > start)
-                            const SizedBox(width: AppSpace.lg),
-                          SizedBox(
-                            width: width,
-                            child: _IntentCard(intent: _intents[i]),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ));
-              }
-              return Column(children: rows);
-            },
-          ),
+          // Not a grid of cards.
+          //
+          // This section was six identically-sized white boxes, each
+          // with a rounded icon tile, a bold line and three lines of
+          // body — the single most template-shaped structure on the
+          // web, and the reason the page kept reading as generic
+          // however well the colour was graded. Cards are the lazy
+          // container: they say "here are six things" and nothing
+          // about what the things are or how they differ.
+          //
+          // What this section actually is, is an index. Six sentences,
+          // one of which is about the reader, and they are meant to be
+          // SCANNED — read the left column, stop at yours, go. So it is
+          // set as an index: full-width rules, the sentence at heading
+          // scale carrying the row, the detail and the action hanging
+          // to the right where the eye only goes once it has stopped.
+          // Denser, faster to scan, and unmistakably not six boxes.
+          const _IntentIndex(intents: _intents),
         ],
       ),
     );
   }
 }
 
-class _IntentCard extends StatefulWidget {
-  const _IntentCard({required this.intent});
+class _IntentIndex extends StatelessWidget {
+  const _IntentIndex({required this.intents});
+
+  final List<_Intent> intents;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // A rule above the first row as well as below every row: the
+        // index reads as a bounded table rather than as a list that
+        // happens to have lines between its items.
+        const _IndexRule(),
+        for (final i in intents) _IntentRow(intent: i),
+      ],
+    );
+  }
+}
+
+class _IndexRule extends StatelessWidget {
+  const _IndexRule();
+
+  // width MUST be explicit. A Column lays its children out with a LOOSE
+  // cross-axis constraint, so a SizedBox(height: 1) wrapping a ColoredBox
+  // takes the child's intrinsic width — which is zero. The rule was in
+  // the tree and measured 0px wide; pixel-sampling the built page found
+  // #C9D7E9 on every rule between rows and nothing at all above the
+  // first one.
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+      height: 1, width: double.infinity, child: ColoredBox(color: AppColors.line));
+}
+
+class _IntentRow extends StatefulWidget {
+  const _IntentRow({required this.intent});
 
   final _Intent intent;
 
   @override
-  State<_IntentCard> createState() => _IntentCardState();
+  State<_IntentRow> createState() => _IntentRowState();
 }
 
-class _IntentCardState extends State<_IntentCard> {
+class _IntentRowState extends State<_IntentRow> {
   bool _hovered = false;
   bool _focused = false;
 
@@ -487,6 +498,7 @@ class _IntentCardState extends State<_IntentCard> {
   Widget build(BuildContext context) {
     final i = widget.intent;
     final active = _hovered || _focused;
+    final narrow = MediaQuery.sizeOf(context).width < 860;
     return Semantics(
       button: true,
       label: '${i.title}. ${i.cta}.',
@@ -494,105 +506,119 @@ class _IntentCardState extends State<_IntentCard> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         cursor: SystemMouseCursors.click,
-        // InkWell (not GestureDetector) so the card is reachable and
-        // activatable from the keyboard. Ink splashes paint on the
-        // ancestor Material — i.e. BEHIND this card's opaque fill — so
-        // the focus state is drawn by the border/ring below instead of
-        // relying on focusColor, which would never be seen.
         child: InkWell(
           onTap: _go,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
           onFocusChange: (v) => setState(() => _focused = v),
-          child: AnimatedContainer(
-            duration: AppMotion.base,
-            curve: AppMotion.easeOut,
-            transformAlignment: Alignment.center,
-            transform: active
-                ? (Matrix4.identity()..translateByDouble(0, -4, 0, 1))
-                : Matrix4.identity(),
-            padding: const EdgeInsets.all(AppSpace.lg),
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(
-                  color: active ? AppColors.gold400 : AppColors.line),
-              // Focus ring drawn OUTSIDE the box (spread, zero blur) so
-              // keyboard focus is unmistakable without the 1px content
-              // jump a thicker border would cause.
-              boxShadow: _focused
-                  ? [
-                      BoxShadow(
-                        color: AppColors.gold500
-                            .withValues(alpha: 0.55),
-                        spreadRadius: 3,
-                      ),
-                    ]
-                  : active
-                      ? AppShadows.hover
-                      : AppShadows.rest,
+              // The hover ground is the wash the page's own light
+              // already casts — no new colour enters the system, the
+              // row simply steps into the light for a moment.
+              color: active ? AppColors.gold100 : Colors.transparent,
+              border: const Border(
+                  bottom: BorderSide(color: AppColors.line)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    gradient:
-                        active ? AppColors.goldGradient : null,
-                    color: active ? null : AppColors.gold100,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Icon(
-                    i.icon,
-                    size: 23,
-                    color:
-                        active ? Colors.white : AppColors.gold700,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.md),
-                Text(
-                  i.title,
-                  style: AppType.h3(color: AppColors.textPrimary)
-                      .copyWith(fontSize: 17),
-                ),
-                const SizedBox(height: AppSpace.sm),
-                Text(
-                  i.body,
-                  style: AppType.bodySmall(
-                          color: AppColors.textSecondary)
-                      .copyWith(height: 1.55),
-                ),
-                const SizedBox(height: AppSpace.md),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      i.cta,
-                      style: AppType.button().copyWith(
-                          fontSize: 13, color: AppColors.gold700),
+            child: AnimatedPadding(
+              duration: AppMotion.fast,
+              curve: AppMotion.easeOut,
+              // The whole row slides a few pixels into the margin on
+              // hover. On an index, movement toward the reader is the
+              // affordance; a card had to grow a shadow to say the same
+              // thing.
+              padding: EdgeInsets.fromLTRB(
+                active ? AppSpace.md : 0,
+                narrow ? AppSpace.lg : AppSpace.lg + 4,
+                AppSpace.sm,
+                narrow ? AppSpace.lg : AppSpace.lg + 4,
+              ),
+              child: narrow
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _title(i, active),
+                        const SizedBox(height: AppSpace.sm),
+                        Text(
+                          i.body,
+                          style: AppType.bodySmall(
+                              color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: AppSpace.sm + 2),
+                        _action(i, active),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                            width: 360, child: _title(i, active)),
+                        const SizedBox(width: AppSpace.xl),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              i.body,
+                              style: AppType.bodySmall(
+                                  color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.xl),
+                        SizedBox(
+                          width: 168,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: _action(i, active),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 6),
-                    AnimatedSlide(
-                      offset: active
-                          ? const Offset(0.25, 0)
-                          : Offset.zero,
-                      duration: AppMotion.fast,
-                      curve: AppMotion.easeOut,
-                      child: const Icon(Icons.arrow_forward,
-                          size: 15, color: AppColors.gold700),
-                    ),
-                  ],
-                ),
-              ],
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _title(_Intent i, bool active) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              i.icon,
+              size: 19,
+              color: active ? AppColors.gold600 : AppColors.ink300,
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm + 4),
+          Expanded(
+            child: Text(
+              i.title,
+              style: AppType.h3(color: AppColors.textPrimary)
+                  .copyWith(fontSize: 19, height: 1.25),
+            ),
+          ),
+        ],
+      );
+
+  Widget _action(_Intent i, bool active) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            i.cta,
+            style: AppType.button()
+                .copyWith(fontSize: 13, color: AppColors.gold700),
+          ),
+          const SizedBox(width: 6),
+          AnimatedSlide(
+            offset: active ? const Offset(0.3, 0) : Offset.zero,
+            duration: AppMotion.fast,
+            curve: AppMotion.easeOut,
+            child: const Icon(Icons.arrow_forward,
+                size: 15, color: AppColors.gold700),
+          ),
+        ],
+      );
 }
 
 /// One comparison row: what is at stake, how we handle it, and what it
