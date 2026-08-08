@@ -319,3 +319,26 @@ const _extra = <AppLang, Map<String, String>>{
     'home.faq.title': 'Questions, Réponses',
   },
 };
+
+/// Wraps a left-to-right run so the bidi algorithm cannot reorder it.
+///
+/// In Urdu the page's base direction is right-to-left, and any string
+/// made of digits, Latin words and neutral characters gets reordered by
+/// the Unicode bidi algorithm — correctly, by spec, and wrongly for the
+/// reader. Measured on /umrah-packages in Urdu:
+///
+///     "9 nights / 10 days"  rendered as  "nights / 10 days 9"
+///     "8–12 nights"         rendered as  "nights 12–8"
+///     "13+"                 rendered as  "+13"
+///     "500k +"              rendered as  "+ 500k"
+///
+/// The last two are not merely odd, they are wrong: "+13" and "13+" mean
+/// different things on a filter chip, and a range that reads "12–8" is
+/// nonsense.
+///
+/// U+2066 LEFT-TO-RIGHT ISOLATE … U+2069 POP DIRECTIONAL ISOLATE pins the
+/// run's direction and isolates it from its surroundings. Both characters
+/// are zero-width, so English is byte-identical in appearance. This is the
+/// same fix applied to the phone number in AppConstants, hoisted into a
+/// helper because it is needed anywhere a number meets a word.
+String ltr(String s) => '\u2066$s\u2069';

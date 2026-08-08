@@ -246,7 +246,8 @@ class PackageCard extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(left: 20, bottom: 2),
                     child: Text(
-                        '+ ${package.inclusions.length - 3} more included',
+                        ltr('+ ${package.inclusions.length - 3} more '
+                            'included'),
                         style: AppType.bodySmall(
                                 color: AppColors.gold700)
                             .copyWith(
