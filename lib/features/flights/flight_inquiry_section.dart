@@ -693,6 +693,7 @@ class _SegmentCard extends StatelessWidget {
                         icon: const Icon(Icons.close,
                             size: 16, color: AppColors.textTertiary),
                         visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
                       ),
                   ],
                 ),

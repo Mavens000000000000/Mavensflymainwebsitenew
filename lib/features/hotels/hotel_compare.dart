@@ -210,6 +210,7 @@ class _HotelCompareStripState extends ConsumerState<HotelCompareStrip> {
                   tooltip: 'Remove a guest',
                   icon: const Icon(Icons.remove, size: 16),
                   visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
                 ),
                 Semantics(
                   label: '$_guests guests',
@@ -224,6 +225,7 @@ class _HotelCompareStripState extends ConsumerState<HotelCompareStrip> {
                   tooltip: 'Add a guest',
                   icon: const Icon(Icons.add, size: 16),
                   visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
                 ),
               ]),
             );

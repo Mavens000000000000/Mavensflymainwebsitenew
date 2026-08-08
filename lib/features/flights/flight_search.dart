@@ -546,6 +546,7 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                     tooltip: 'Remove a traveller',
                     icon: const Icon(Icons.remove, size: 16),
                     visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
                   ),
                   Semantics(
                     label: '$_travelers travellers',
@@ -560,6 +561,7 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
                     tooltip: 'Add a traveller',
                     icon: const Icon(Icons.add, size: 16),
                     visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
                   ),
                 ]),
               ),

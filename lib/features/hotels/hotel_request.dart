@@ -249,6 +249,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
           tooltip: 'Remove one ${label.toLowerCase()}',
           icon: const Icon(Icons.remove, size: 15),
           visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
         ),
         Semantics(
           label: '$value ${label.toLowerCase()}',
@@ -261,6 +262,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
           tooltip: 'Add one ${label.toLowerCase()}',
           icon: const Icon(Icons.add, size: 15),
           visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
         ),
       ]),
     );
