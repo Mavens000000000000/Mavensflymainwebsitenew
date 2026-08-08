@@ -74,6 +74,14 @@ COPY assets ./assets
 RUN node tool/build/check_glyphs.mjs
 
 RUN node tool/seo/prerender.mjs
+
+# Verify what the crawler will actually receive. prerender.mjs writes 125
+# HTML files and nothing checked them: the first run of this found
+# thirteen titles Google would truncate, including the homepage,
+# /umrah-packages and /hajj-packages — cut from the end, which on a
+# package page is where the price is. Titles regress silently in ordinary
+# copy edits, so this fails the build rather than warning.
+RUN node tool/seo/check_meta.mjs
 # Best-effort IndexNow ping (Bing/Yandex) — never fails the build.
 RUN node tool/seo/indexnow.mjs || true
 

@@ -130,7 +130,7 @@ const visas = [
     feePkr: 'Approx PKR 15,000–25,000 incl. visa fee, urgent option & service fee (indicative — confirmed before filing)',
     refusalReasons: ['Passport validity under 6 months', 'Incorrect passport data entered on the form', 'Blurred passport scan or non-compliant photo', 'Previous immigration violation or overstay'],
     namedSource: 'the ASAN Visa portal' },
-  { slug: 'uae', country: 'United Arab Emirates (Dubai)', visaType: 'Visit visa (30/60 day)', processing: '3–5 working days', stay: '30 or 60 days',
+  { slug: 'uae', country: 'United Arab Emirates (Dubai)', shortCountry: 'UAE (Dubai)', visaType: 'Visit visa (30/60 day)', processing: '3–5 working days', stay: '30 or 60 days',
     overview: 'UAE visit visas for Dubai and Abu Dhabi are processed online through sponsors. We handle the application end-to-end, including Ok-to-Board where airlines require it.',
     reqs: ['Passport copy (valid 6+ months)', 'Photograph (white background)', 'CNIC copy', 'Confirmed return ticket (we can arrange)'],
     feePkr: '30-day approx PKR 20,000–32,000; 60-day approx PKR 32,000–50,000 incl. service fee (indicative — confirmed before filing)',
@@ -288,7 +288,7 @@ const guides = [
     summary: 'Nusuk is the Saudi government platform for Rawdah permits, some peak-season Haram entry slots and a growing list of Ziyarat bookings. Register with your passport before you fly, entering your name exactly as printed — a mismatch is the usual cause of rejection. Permits release on a rolling window and popular Rawdah slots go within minutes. No agent can issue a Rawdah permit outside the official system.' },
   { slug: 'rawdah-permit', title: 'How to Get a Rawdah Permit in Madinah', tagline: 'The garden of Paradise, and the booking that gets you in',
     summary: 'The Rawdah, between the Prophet\u2019s \ufdfa pulpit and his blessed chamber, is entered by timed permit only. Permits are free through the Nusuk app on a rolling release — book as soon as your window opens and be ready to accept a 2am slot, which is often the calmest. Arrive at the gate stated on the permit with your QR code on a charged phone.' },
-  { slug: 'umrah-visa-requirements-pakistan', title: 'Umrah Visa Requirements for Pakistani Passport Holders', tagline: 'What is actually needed, and what is not',
+  { slug: 'umrah-visa-requirements-pakistan', title: 'Umrah Visa Requirements for Pakistanis', tagline: 'What is actually needed, and what is not',
     summary: 'You need a machine-readable passport valid six months beyond travel, a white-background photo, proof of meningococcal ACWY vaccination, and confirmed hotel and return flights. The visa is electronic — there is no consulate interview, so anyone offering to arrange one is a warning sign. Women no longer require a mahram under current Saudi rules, though some carriers still ask.' },
   { slug: 'umrah-health-and-vaccinations', title: 'Health and Vaccinations for Umrah', tagline: 'The one required jab, and the things that actually go wrong',
     summary: 'Meningococcal ACWY vaccination is required at least ten days before arrival — leaving it to the final week is the commonest reason a file is not ready. The real risks on the ground are heat and dehydration rather than exotic illness: Makkah exceeds 40\u00b0C much of the year. Carry medication in original packaging with prescriptions, and break in your shoes.' },
@@ -419,7 +419,7 @@ routes.push({
   // pages competed for the same query and Google had to pick one. The
   // homepage now sells the breadth of the business; /umrah-packages
   // owns the Umrah keyword on its own.
-  title: 'MavensFly Travel & Tours — Umrah Packages, Tours & Visas from Pakistan',
+  title: 'MavensFly — Umrah Packages, Tours & Visas from Pakistan',
   desc: 'Umrah packages from Pakistan with prices — economy to VIP, 7 to 21 days, from Lahore, Karachi & Islamabad. Turkey, Dubai & Schengen visas, Baku tours. WhatsApp +92 325 7359610.',
   h1: 'Umrah Packages, Tours & Visa Assistance from Pakistan',
   body:
@@ -446,7 +446,7 @@ routes.push({
 // -- Umrah packages hub
 routes.push({
   path: '/umrah-packages',
-  title: 'Umrah Packages 2026 from Pakistan — Prices from PKR 285,000 | MavensFly',
+  title: 'Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly',
   desc: 'Compare Umrah packages 2026 from Pakistan: 15-day economy PKR 285,000, 10-day executive PKR 425,000, VIP PKR 695,000. Visa, flights, hotels & Ziyarat included. All cities.',
   h1: 'Umrah Packages 2026 from Pakistan',
   body:
@@ -483,7 +483,7 @@ routes.push({
 // shape is also what AI answer engines cite.
 routes.push({
   path: '/hajj-packages',
-  title: 'Hajj Packages from Pakistan — Costs, Scheme & Registration | MavensFly',
+  title: 'Hajj Packages Pakistan — Scheme & Registration | MavensFly',
   desc: 'How Hajj from Pakistan works: government scheme vs private operators, what drives package prices, and how to register early. Straight answers from a licensed Lahore agency.',
   h1: 'Hajj Packages from Pakistan',
   body:
@@ -530,7 +530,7 @@ routes.push({
 // indexes the page separately.
 routes.push({
   path: '/group-tickets',
-  title: 'Group Air Tickets from Pakistan — Blocked Seats & Group Fares | MavensFly',
+  title: 'Group Air Tickets from Pakistan — Blocked Seats | MavensFly',
   desc: 'Confirmed blocked-seat group fares from Pakistan on Umrah, Gulf and Far East routes. One-way, return and multi-city groups for families, mosques and companies.',
   h1: 'Group Air Tickets & Blocked Seats',
   body:
@@ -566,7 +566,7 @@ routes.push({
 // -- Trip planner (lead capture)
 routes.push({
   path: '/plan',
-  title: 'Plan My Trip — Tell Us Your Dates & Budget | MavensFly Travel & Tours',
+  title: 'Plan My Trip — Tell Us Your Dates & Budget | MavensFly',
   desc: 'Tell us where you want to go, when, and what you want to spend. A licensed Pakistani travel agency comes back with two or three honest options — free, no obligation.',
   h1: 'Plan Your Trip With a Human',
   body:
@@ -628,7 +628,17 @@ for (const p of packages) {
     path: `/package/${p.id}`,
     // Brand dropped rather than truncated: on a package page the
     // duration and the price are what earn the click.
-    title: `${p.title} ${p.type === 'umrah' ? '2026 ' : ''}— ${p.days} Days from ${money(p.price)}`,
+    // A composed title over ~60 characters gets cut in the SERP, and it
+    // is cut from the END — where the price is. "Malaysia Tour — Kuala
+    // Lumpur & Langkawi — 7 Days from PKR 265,000" is 65 and loses the
+    // number that earns the click. Where that happens, the
+    // sub-destinations after the em dash go instead; they are in the H1,
+    // the body and the breadcrumb.
+    title: (() => {
+      const suffix = `${p.type === 'umrah' ? ' 2026' : ''} — ${p.days} Days from ${money(p.price)}`;
+      const full = p.title + suffix;
+      return full.length <= 60 ? full : p.title.split(' — ')[0] + suffix;
+    })(),
     desc: `${p.subtitle}. ${p.days} days / ${p.nights} nights from ${money(p.price)} per person. ${p.type === 'umrah' ? 'Visa, flights, hotels, transfers & Ziyarat included.' : 'Flights, hotels, visa support & guided tours included.'} Book on WhatsApp.`,
     h1: `${p.title} — ${p.days} Days / ${p.nights} Nights`,
     body:
@@ -648,7 +658,7 @@ for (const p of packages) {
 // -- Visas hub
 routes.push({
   path: '/visas',
-  title: 'Visit Visa Assistance from Pakistan — 15+ Countries | MavensFly',
+  title: 'Visit Visas from Pakistan — 15+ Countries | MavensFly',
   desc: 'Visit visa assistance for Pakistani passport holders: Turkey, UAE/Dubai, UK, Schengen, Malaysia, Thailand, Azerbaijan & more. Requirements, fees and honest file preparation.',
   h1: 'Visit Visa Assistance by Country',
   body:
@@ -676,7 +686,7 @@ for (const v of visas) {
     // end, so on every one of these pages the brand name was cut off
     // and the qualifier went with it. That phrase is already the
     // first thing the meta description says.
-    title: `${v.country} Visa for Pakistanis 2026 | MavensFly`,
+    title: `${v.shortCountry ?? v.country} Visa for Pakistanis 2026 | MavensFly`,
     desc,
     h1: `${v.country} Visa for Pakistani Citizens`,
     body:
@@ -716,7 +726,14 @@ routes.push({
 for (const d of destinations) {
   routes.push({
     path: `/destinations/${d.slug}`,
-    title: `${d.name} Travel Guide for Pakistanis | MavensFly`,
+    // "for Pakistanis" is dropped where the destination's own name is
+    // long enough to push the title past the truncation point — Madinah
+    // Al-Munawwarah landed at 61. The audience is established by the
+    // description, the body copy and the domain's whole context.
+    title: (() => {
+      const full = `${d.name} Travel Guide for Pakistanis | MavensFly`;
+      return full.length <= 60 ? full : `${d.name} Travel Guide | MavensFly`;
+    })(),
     desc: `${d.tagline}. ${d.extra}`,
     h1: d.name,
     body:
@@ -746,7 +763,7 @@ routes.push({
 for (const g of guides) {
   routes.push({
     path: `/guides/${g.slug}`,
-    title: `${g.title} | MavensFly Guides`,
+    title: `${g.title} | MavensFly`,
     desc: g.summary.length > 155 ? g.summary.slice(0, 152).trimEnd() + '…' : g.summary,
     h1: g.title,
     body:
@@ -828,7 +845,7 @@ const simple = [
   ['/hotels', 'Hotel Bookings in Makkah, Madinah & Worldwide | MavensFly',
     'Hotel reservations for Umrah (Makkah & Madinah, all distances from Haram) and worldwide — booked by a licensed Pakistani travel agency.',
     'Hotel Bookings', HOTELS_BODY],
-  ['/flights', 'Flight Bookings from Pakistan — Umrah & International | MavensFly',
+  ['/flights', 'Flight Bookings from Pakistan — Umrah & Tours | MavensFly',
     'Flight reservations from Lahore, Karachi, Islamabad and all Pakistani cities — Umrah routes to Jeddah/Madinah and international destinations.',
     'Flight Bookings', FLIGHTS_BODY],
   ['/transport', 'Umrah Transport: Jeddah–Makkah–Madinah Transfers | MavensFly',
@@ -843,7 +860,7 @@ const simple = [
   ['/travel-assistant', 'Free Travel Assistant & Trip Planning | MavensFly',
     'Free trip-planning help from real consultants: destination advice, visa guidance and budgeting for Pakistani travelers.',
     'Travel Assistant', '<p>Not sure where to start? Our consultants help you choose destinations, understand visa chances and budget realistically — free, on WhatsApp.</p>'],
-  ['/about', 'About MavensFly Travel And Tours Pvt Ltd | Licensed Pakistani Agency',
+  ['/about', 'About MavensFly — Licensed Pakistani Travel Agency',
     'MavensFly Travel And Tours Pvt Ltd is a registered Pakistani travel company for Umrah, tours and visas. Where Devotion Meets Destination.',
     'About MavensFly', `<p>MavensFly Travel And Tours Pvt Ltd is a registered Pakistani travel company specializing in Umrah packages, international tours and visa assistance — serving customers in every city of Pakistan online and on WhatsApp. Our tagline says it best: <em>Where Devotion Meets Destination</em>.</p>`],
   ['/contact', 'Contact MavensFly — WhatsApp +92 325 7359610',
