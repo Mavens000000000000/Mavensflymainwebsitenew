@@ -154,8 +154,17 @@ class AppFooter extends ConsumerWidget {
                       SizedBox(
                           width: mobile ? 0 : AppSpace.xxl,
                           height: mobile ? AppSpace.xl : 0),
+                      // Wider than the two link columns beside it. Those
+                      // hold single words ("Hotels", "Contact"); this one
+                      // holds a street address that has to appear
+                      // character-for-character to match the Google
+                      // Business Profile. At equal flex the line "51-B
+                      // Main Maulana Shaukat Ali Road" broke across four
+                      // rows and left "Road" and "B1" alone on lines of
+                      // their own — the address was complete and read as
+                      // damaged.
                       Expanded(
-                        flex: mobile ? 0 : 3,
+                        flex: mobile ? 0 : 5,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [

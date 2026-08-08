@@ -115,9 +115,11 @@ class _DepartureCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('YOUR DEPARTURE AIRPORT',
-                style: AppType.eyebrow(color: AppColors.gold300)),
-            const SizedBox(height: AppSpace.md),
+            // No "YOUR DEPARTURE AIRPORT" kicker. The code badge and
+            // the airport's name directly beneath it are unambiguous,
+            // the page title one screen up already says "from Lahore",
+            // and this was the last kicker-above-a-heading lockup left
+            // anywhere on the site.
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: AppSpace.md,
