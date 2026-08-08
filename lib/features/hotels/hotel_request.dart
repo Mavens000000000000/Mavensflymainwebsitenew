@@ -9,7 +9,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
-import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/pdf_lazy.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
@@ -571,7 +571,8 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                 label: const Text('Copy Request ID'),
               ),
               OutlinedButton.icon(
-                onPressed: () => exportPdf(
+                onPressed: () => LazyPdf.exportPdf(
+                  context,
                   'Hotel Availability Request $_doneNumber',
                   const ['Field', 'Detail'],
                   [

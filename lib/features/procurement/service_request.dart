@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/pdf_lazy.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
@@ -493,7 +493,8 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                 label: const Text('Copy Request ID'),
               ),
               OutlinedButton.icon(
-                onPressed: () => exportPdf(
+                onPressed: () => LazyPdf.exportPdf(
+                  context,
                   '${_isFlight ? 'Fare' : 'Transfer'} Quotation Request '
                   '$_doneNumber',
                   const ['Field', 'Detail'],
