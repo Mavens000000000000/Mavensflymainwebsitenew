@@ -332,23 +332,64 @@ class DestinationMarquee extends StatelessWidget {
       child: Marquee(
         height: 44,
         children: [
-          for (final d in destinations)
-            InkWell(
-              onTap: () => context.go('/destinations/${d.slug}'),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.location_on_outlined,
-                      size: 14, color: AppColors.gold400),
-                  const SizedBox(width: 6),
-                  Text(d.name,
-                      style: AppType.eyebrow(
-                              color: AppColors.textOnDarkMuted)
-                          .copyWith(fontSize: 11, letterSpacing: 2)),
-                ],
-              ),
-            ),
+          for (final d in destinations) _MarqueeDestination(d),
         ],
+      ),
+    );
+  }
+}
+
+/// One destination in the drifting strip.
+///
+/// Stateful only so it can draw its own focus ring. These are twenty
+/// real links and therefore twenty real tab stops, and they used to
+/// take focus with nothing visible happening — on a dark band, with no
+/// ink splash reaching through, a keyboard user had no way to tell
+/// which one they were on, or that they were in the strip at all.
+class _MarqueeDestination extends StatefulWidget {
+  const _MarqueeDestination(this.d);
+
+  final Destination d;
+
+  @override
+  State<_MarqueeDestination> createState() => _MarqueeDestinationState();
+}
+
+class _MarqueeDestinationState extends State<_MarqueeDestination> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => context.go('/destinations/${widget.d.slug}'),
+      onFocusChange: (v) => setState(() => _focused = v),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _focused ? AppColors.ink700 : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+            color: _focused ? AppColors.gold400 : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.location_on_outlined,
+                size: 14,
+                color: _focused ? AppColors.gold300 : AppColors.gold400),
+            const SizedBox(width: 6),
+            Text(widget.d.name,
+                style: AppType.eyebrow(
+                        color: _focused
+                            ? AppColors.textOnDark
+                            : AppColors.textOnDarkMuted)
+                    .copyWith(fontSize: 11, letterSpacing: 2)),
+          ],
+        ),
       ),
     );
   }

@@ -34,10 +34,28 @@ class HeroSearch extends ConsumerStatefulWidget {
 
 class _HeroSearchState extends ConsumerState<HeroSearch> {
   final _controller = TextEditingController();
+  // The field's own borders are all InputBorder.none, so the only cue
+  // that keyboard focus had landed on the homepage's search box was a
+  // 1px blinking caret — which is invisible for half of every blink and
+  // easy to miss against a hint line that starts right beside it. The
+  // ring is drawn on the surrounding pill instead.
+  final _focus = FocusNode();
+  bool _focused = false;
   List<_Hit> _hits = const [];
 
   @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (_focus.hasFocus != _focused) {
+        setState(() => _focused = _focus.hasFocus);
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _focus.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -120,8 +138,13 @@ class _HeroSearchState extends ConsumerState<HeroSearch> {
                 ? BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
-                    boxShadow: const [
-                      BoxShadow(
+                    boxShadow: [
+                      if (_focused)
+                        BoxShadow(
+                          color: AppColors.gold500.withValues(alpha: 0.5),
+                          spreadRadius: 3,
+                        ),
+                      const BoxShadow(
                           color: Color(0x4D030B18),
                           blurRadius: 26,
                           offset: Offset(0, 12)),
@@ -130,7 +153,17 @@ class _HeroSearchState extends ConsumerState<HeroSearch> {
                 : BoxDecoration(
                     color: AppColors.paper,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
-                    border: Border.all(color: AppColors.line),
+                    border: Border.all(
+                        color: _focused ? AppColors.gold500 : AppColors.line,
+                        width: _focused ? 2 : 1),
+                    boxShadow: _focused
+                        ? [
+                            BoxShadow(
+                              color: AppColors.gold500.withValues(alpha: 0.35),
+                              spreadRadius: 2,
+                            ),
+                          ]
+                        : const [],
                   ),
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(children: [
@@ -147,6 +180,7 @@ class _HeroSearchState extends ConsumerState<HeroSearch> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
+                  focusNode: _focus,
                   controller: _controller,
                   onChanged: _search,
                   style: AppType.body(color: AppColors.ink900)

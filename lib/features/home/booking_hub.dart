@@ -188,7 +188,7 @@ class _BookingHubState extends State<BookingHub> {
   }
 }
 
-class _TabPill extends StatelessWidget {
+class _TabPill extends StatefulWidget {
   const _TabPill(
       {required this.icon,
       required this.label,
@@ -201,17 +201,34 @@ class _TabPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_TabPill> createState() => _TabPillState();
+}
+
+class _TabPillState extends State<_TabPill> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     // Tabs are a single-select group: announce the selected state so a
     // screen-reader user knows which product panel is showing, and keep
     // every pill at the 44px minimum touch target.
+    final active = widget.active;
     return Semantics(
       selected: active,
       button: true,
-      label: '$label packages',
+      label: '${widget.label} packages',
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
         borderRadius: BorderRadius.circular(AppRadius.pill),
+        // These five pills are the FIRST five tab stops on the homepage,
+        // and they drew nothing at all when focused — a keyboard user
+        // pressed Tab five times into an unchanged screen before the
+        // first ring appeared, on the price chips below. The ink splash
+        // paints on the ancestor Material, behind the pill's opaque
+        // fill, so the ring has to be drawn here. Same ring as
+        // _QuickChip, which sits directly beneath these and already had
+        // it.
+        onFocusChange: (v) => setState(() => _focused = v),
         child: AnimatedContainer(
           duration: AppMotion.fast,
           constraints: const BoxConstraints(minHeight: 44),
@@ -221,15 +238,23 @@ class _TabPill extends StatelessWidget {
             gradient: active ? AppColors.inkGradient : null,
             color: active ? null : AppColors.mist,
             borderRadius: BorderRadius.circular(AppRadius.pill),
+            boxShadow: _focused
+                ? [
+                    BoxShadow(
+                      color: AppColors.gold500.withValues(alpha: 0.5),
+                      spreadRadius: 3,
+                    ),
+                  ]
+                : const [],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon,
+              Icon(widget.icon,
                   size: 16,
                   color: active ? AppColors.gold300 : AppColors.ink600),
               const SizedBox(width: 7),
-              Text(label,
+              Text(widget.label,
                   style: AppType.button().copyWith(
                       fontSize: 13,
                       color: active ? Colors.white : AppColors.ink700)),
