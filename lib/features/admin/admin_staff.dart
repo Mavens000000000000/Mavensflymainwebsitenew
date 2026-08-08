@@ -204,7 +204,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
               if (u.jobTitle.isNotEmpty) u.jobTitle,
               if (u.branch.isNotEmpty) u.branch,
               if (u.phone.isNotEmpty)
-                '${u.phone}${u.phoneVerified ? ' ✓' : ''}',
+                '${u.phone}${u.phoneVerified ? ' (verified)' : ''}',
               if (u.reportingManager.isNotEmpty)
                 'reports to ${u.reportingManager}',
             ].join(' · '),

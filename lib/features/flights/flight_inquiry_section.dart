@@ -814,7 +814,10 @@ class _AirlineAvatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: const BoxDecoration(
           shape: BoxShape.circle, gradient: AppColors.inkGradient),
-      child: Text(letters.isEmpty ? '✈' : letters,
+      // 'MF', not an airplane glyph: neither bundled face contains
+      // U+2708, so it fell back to a runtime Noto download and drew a
+      // box until that arrived. An avatar placeholder is initials.
+      child: Text(letters.isEmpty ? 'MF' : letters,
           style: TextStyle(
               color: Colors.white,
               fontSize: size * 0.36,

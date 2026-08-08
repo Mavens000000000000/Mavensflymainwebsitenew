@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// Fails if any character rendered by the app is absent from every
+// bundled font.
+//
+// The failure this catches is invisible in the analyzer and invisible in
+// most testing: Flutter web quietly falls back to a Noto font downloaded
+// from fonts.gstatic.com, so a missing glyph renders correctly on a fast
+// connection with that host reachable, and as a tofu box otherwise —
+// during the fetch, behind a filter, or offline in the installed PWA.
+//
+// It was found by looking at a screenshot, not by any tool: the hotel
+// strip read "22 Aug ▯ 26 Aug · 4 nights" because Nunito has no U+2192.
+// Fifty-four files used that arrow. This script exists so the next one
+// fails the build instead of shipping.
+//
+// Run: node tool/build/check_glyphs.mjs
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
+const FONT_DIR = join(ROOT, 'assets/google_fonts');
+const LIB = join(ROOT, 'lib');
+
+// Scripts Flutter is EXPECTED to serve from its runtime Noto fallback:
+// Arabic and Bengali for the language switcher, Devanagari, and emoji.
+// Bundling faces for those would charge every English visitor for them
+// (a pubspec `fonts:` family is loaded eagerly) — see
+// assets/google_fonts/README.md.
+const delegated = (cp) =>
+  (cp >= 0x0600 && cp <= 0x06ff) || (cp >= 0x0900 && cp <= 0x09ff) ||
+  (cp >= 0xfb50 && cp <= 0xfdff) || cp >= 0x1f000 || cp === 0xfe0f;
+
+/** Minimal TrueType cmap reader — no dependencies, format 4 and 12. */
+function cmapOf(file) {
+  const b = readFileSync(file);
+  const numTables = b.readUInt16BE(4);
+  let cmapOff = 0;
+  for (let i = 0; i < numTables; i++) {
+    const rec = 12 + i * 16;
+    if (b.toString('ascii', rec, rec + 4) === 'cmap') cmapOff = b.readUInt32BE(rec + 8);
+  }
+  if (!cmapOff) throw new Error(`no cmap in ${file}`);
+  const n = b.readUInt16BE(cmapOff + 2);
+  let best = 0, bestScore = -1;
+  for (let i = 0; i < n; i++) {
+    const p = cmapOff + 4 + i * 8;
+    const plat = b.readUInt16BE(p), enc = b.readUInt16BE(p + 2);
+    const off = cmapOff + b.readUInt32BE(p + 4);
+    // prefer full-repertoire (3,10) then BMP (3,1)
+    const score = plat === 3 && enc === 10 ? 3 : plat === 3 && enc === 1 ? 2 : plat === 0 ? 1 : 0;
+    if (score > bestScore) { bestScore = score; best = off; }
+  }
+  const set = new Set();
+  const fmt = b.readUInt16BE(best);
+  if (fmt === 4) {
+    const segX2 = b.readUInt16BE(best + 6), seg = segX2 / 2;
+    const endO = best + 14, startO = endO + segX2 + 2, deltaO = startO + segX2, rangeO = deltaO + segX2;
+    for (let s = 0; s < seg; s++) {
+      const end = b.readUInt16BE(endO + s * 2), start = b.readUInt16BE(startO + s * 2);
+      if (start === 0xffff) continue;
+      const delta = b.readInt16BE(deltaO + s * 2), ro = b.readUInt16BE(rangeO + s * 2);
+      for (let c = start; c <= end && c !== 0x10000; c++) {
+        let g;
+        if (ro === 0) g = (c + delta) & 0xffff;
+        else {
+          const gi = rangeO + s * 2 + ro + (c - start) * 2;
+          if (gi + 1 >= b.length) continue;
+          g = b.readUInt16BE(gi);
+          if (g) g = (g + delta) & 0xffff;
+        }
+        if (g) set.add(c);
+      }
+    }
+  } else if (fmt === 12) {
+    const groups = b.readUInt32BE(best + 12);
+    for (let g = 0; g < groups; g++) {
+      const p = best + 16 + g * 12;
+      const s = b.readUInt32BE(p), e = b.readUInt32BE(p + 4);
+      for (let c = s; c <= e; c++) set.add(c);
+    }
+  } else throw new Error(`unsupported cmap format ${fmt} in ${file}`);
+  return set;
+}
+
+const fonts = readdirSync(FONT_DIR).filter((f) => f.endsWith('.ttf'));
+if (!fonts.length) { console.error('no fonts found in assets/google_fonts'); process.exit(1); }
+const covered = new Set();
+for (const f of fonts) for (const cp of cmapOf(join(FONT_DIR, f))) covered.add(cp);
+
+function* dart(dir) {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e), s = statSync(p);
+    if (s.isDirectory()) yield* dart(p);
+    else if (e.endsWith('.dart')) yield p;
+  }
+}
+
+const missing = new Map();
+// Strings this app never draws: WhatsApp message bodies and push
+// notification payloads are rendered by the recipient's device, where an
+// emoji is both safe and wanted.
+const NOT_RENDERED_HERE = ['lib/data/models/notification_templates.dart'];
+
+for (const file of dart(LIB)) {
+  if (NOT_RENDERED_HERE.some((n) => relative(ROOT, file) === n)) continue;
+  const text = readFileSync(file, 'utf8');
+  for (const line of text.split('\n')) {
+    // Comments are never rendered — and the file banners are drawn with
+    // U+2500 box characters, which no text font carries.
+    if (/^\s*(\/\/|\/\*|\*)/.test(line)) continue;
+    for (const ch of line) {
+      const cp = ch.codePointAt(0);
+      if (cp < 128 || delegated(cp) || covered.has(cp)) continue;
+      const key = cp;
+      if (!missing.has(key)) missing.set(key, { ch, hits: [] });
+      const rec = missing.get(key);
+      if (rec.hits.length < 5) rec.hits.push(`${relative(ROOT, file)}: ${line.trim().slice(0, 80)}`);
+    }
+  }
+}
+
+if (!missing.size) {
+  console.log(`glyph check: every rendered character is covered by the ${fonts.length} bundled fonts`);
+  process.exit(0);
+}
+console.error('GLYPH CHECK FAILED — these render as tofu without a runtime font download:\n');
+for (const [cp, { ch, hits }] of [...missing].sort((a, b) => a[0] - b[0])) {
+  console.error(`  U+${cp.toString(16).toUpperCase().padStart(4, '0')} ${JSON.stringify(ch)}`);
+  hits.forEach((h) => console.error(`      ${h}`));
+}
+console.error('\nUse a character the bundled faces have (› – — · » are all safe),');
+console.error('or a Material icon. See assets/google_fonts/README.md.');
+process.exit(1);

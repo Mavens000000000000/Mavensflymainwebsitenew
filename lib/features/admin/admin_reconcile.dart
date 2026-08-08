@@ -135,7 +135,7 @@ class _BankReconcileScreenState
                 color: const Color(0x221E8E5A),
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
-              child: Text('RECONCILED ✓',
+              child: Text('RECONCILED',
                   style: AppType.eyebrow(color: AppColors.success)
                       .copyWith(fontSize: 10, letterSpacing: 1.6)),
             ),

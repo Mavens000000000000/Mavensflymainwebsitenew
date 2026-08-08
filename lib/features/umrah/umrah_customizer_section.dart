@@ -80,9 +80,9 @@ class _UmrahCustomizerSectionState
   ];
   static const _hotelCategories = [
     'Economy',
-    '3★ Comfort',
-    '4★ Premium',
-    '5★ Luxury'
+    '3-star Comfort',
+    '4-star Premium',
+    '5-star Luxury'
   ];
   static const _distances = [
     'Near Haram',
