@@ -12,15 +12,21 @@ import '../../core/widgets/premium_details.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
 import '../../core/widgets/section_header.dart';
+import '../../core/i18n/app_lang.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
-  static const _stats = [
-    ('10+', 'Years of Expertise'),
-    ('10K+', 'Happy Travelers'),
-    ('25+', 'Global Destinations'),
-    ('24/7', 'Personal Support'),
+  // Isolated: in Urdu these rendered as "+10", "+10K" and "+25" — the
+  // trailing plus jumping to the front, which reads as a different claim
+  // on the page whose whole job is establishing how long this company has
+  // been doing this. "24/7" survives on its own because the slash sits
+  // between two digits rather than at an edge.
+  static final _stats = <(String, String)>[
+    (ltr('10+'), 'Years of Expertise'),
+    (ltr('10K+'), 'Happy Travelers'),
+    (ltr('25+'), 'Global Destinations'),
+    (ltr('24/7'), 'Personal Support'),
   ];
 
   @override
