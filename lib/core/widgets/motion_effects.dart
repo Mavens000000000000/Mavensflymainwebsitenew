@@ -227,11 +227,20 @@ class _ScrollDriftState extends State<ScrollDrift> {
   @override
   Widget build(BuildContext context) {
     if (_motionOff(context)) return widget.child;
-    final factor =
-        context.isMobile ? widget.factor * 0.55 : widget.factor;
+    final mobile = context.isMobile;
+    final factor = mobile ? widget.factor * 0.55 : widget.factor;
     final drift = (_pixels * factor).clamp(0.0, 220.0);
-    final opacity =
-        (1 - _pixels / widget.fadeDistance).clamp(0.35, 1.0).toDouble();
+    // The fade is desktop-only. It assumes the drifting block fits inside
+    // the viewport, so that fading it out means fading out something the
+    // reader has finished with. On a phone the hero column is roughly two
+    // and a half screens tall, so at 640px of scroll the CTA row and the
+    // service chips — which have not yet reached the top of the screen —
+    // arrive already at 35% opacity and unreadable. Caught on a 390×844
+    // capture partway down the hero: every control visible, none legible.
+    // The drift still runs; only the fade is held back.
+    final opacity = mobile
+        ? 1.0
+        : (1 - _pixels / widget.fadeDistance).clamp(0.35, 1.0).toDouble();
     if (drift == 0) return widget.child;
     return Opacity(
       opacity: opacity,

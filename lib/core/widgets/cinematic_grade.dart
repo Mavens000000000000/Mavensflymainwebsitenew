@@ -154,6 +154,7 @@ class _CinematicGradeState extends State<CinematicGrade> {
             intensity: widget.intensity,
             grain: widget.grain,
             noise: _Noise.image,
+            dpr: MediaQuery.devicePixelRatioOf(context),
           ),
           size: Size.infinite,
         ),
@@ -162,18 +163,224 @@ class _CinematicGradeState extends State<CinematicGrade> {
   }
 }
 
+/// ─────────────────────────────────────────────────────────────────────────
+/// PaperGrade — the same doctrine, applied to the light two-thirds.
+///
+/// The dark bands were fixed by split-toning. The light ground was not: it
+/// was a top-to-bottom LinearGradient from #F7FAFE to #DDE7F5, which is a
+/// ten-percent lightness ramp with every stop inside 213°–216°. That is the
+/// exact mistake this file's header describes — a greyscale ramp wearing a
+/// blue coat — committed a second time on the other half of the page.
+///
+/// Measuring the built page makes it concrete. Sampling every third pixel
+/// of each viewport-sized band down the homepage:
+///
+///     light band   L p05 0.861  p95 1.000  spread 0.139   hue 210°: 96%
+///     dark band    L p05 0.088  p95 0.976  spread 0.888   hue 210°: 88%, 180°: 11%
+///
+/// Two readings, both bad. A whole screen with fourteen percent of tonal
+/// range has no light in it — nothing catches, nothing recedes, and a card
+/// two points off white against a ground one point off white separates
+/// only because someone drew a hairline round it. And 96% of the chromatic
+/// pixels in one thirty-degree bin is, by definition, monochrome.
+///
+/// So: a light SOURCE rather than a ramp, and a split-tone rather than a
+/// tint. The highlight goes warm — around 38°, the amber the original
+/// mavensflytravel.com carries as #f5b042 — and the shadow side stays cool
+/// at ~215°. Warm light falling on cool paper is the oldest move in
+/// colour grading and the whole reason a white page can read as paper in a
+/// room rather than as #FFFFFF. The brand does not change; the light does.
+///
+/// Static by construction, painted once behind the entire scroll. A
+/// full-viewport layer that repaints is the thing this codebase has been
+/// burned by repeatedly — see AuroraField's history in depth_3d.dart.
+class PaperGrade extends StatefulWidget {
+  const PaperGrade({super.key, this.grain = 0.045});
+
+  /// Lighter than the dark bands'. Grain reads far more loudly against a
+  /// near-white ground, and at the dark side's 0.065 it tips from paper
+  /// texture into visible noise.
+  final double grain;
+
+  @override
+  State<PaperGrade> createState() => _PaperGradeState();
+}
+
+class _PaperGradeState extends State<PaperGrade> {
+  @override
+  void initState() {
+    super.initState();
+    _Noise.ensure(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: IgnorePointer(
+        child: CustomPaint(
+          painter: _PaperGradePainter(
+            grain: widget.grain,
+            noise: _Noise.image,
+            dpr: MediaQuery.devicePixelRatioOf(context),
+          ),
+          size: Size.infinite,
+        ),
+      ),
+    );
+  }
+}
+
+class _PaperGradePainter extends CustomPainter {
+  const _PaperGradePainter({
+    required this.grain,
+    required this.noise,
+    required this.dpr,
+  });
+
+  final double grain;
+  final ui.Image? noise;
+
+  /// Device pixel ratio. See _grainMatrix — grain is a physical-pixel
+  /// texture, not a logical-pixel one.
+  final double dpr;
+
+  /// The brand's paper — the value the whole light half used to be.
+  static const _paper = Color(0xFFF2F6FC);
+
+  /// Warm off-white, hue ~38°. This is the entire point: a value the
+  /// palette does not contain, so the light has a temperature.
+  static const _warm = Color(0xFFFFFAF1);
+
+  /// The cool end. Deeper and bluer than the old ramp's #DDE7F5 so the
+  /// tonal range across a screen is a usable third rather than a tenth.
+  static const _cool = Color(0xFFD3E0F2);
+  static const _coolDeep = Color(0xFFBACDE6);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final diag = math.sqrt(size.width * size.width + size.height * size.height);
+
+    // 1. The ground. Opaque, so this layer fully owns the light half and
+    //    the scaffold colour beneath it never shows through as a seam.
+    canvas.drawRect(rect, Paint()..color = _paper);
+
+    // 2. The source. High and left of centre — the same direction the
+    //    dark bands are lit from, which is what makes the two halves read
+    //    as one room rather than two rooms with different windows.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset(size.width * 0.30, size.height * 0.04),
+          diag * 0.86,
+          [
+            _warm.withValues(alpha: 0.95),
+            _warm.withValues(alpha: 0.42),
+            _paper.withValues(alpha: 0.0),
+            _cool.withValues(alpha: 0.62),
+            _coolDeep.withValues(alpha: 0.88),
+          ],
+          const [0.0, 0.17, 0.44, 0.78, 1.0],
+        ),
+    );
+
+    // 3. A cool counter-pool low and right — the shadow side of the room.
+    //    Without it the falloff is radially symmetric, which reads as a
+    //    vignette rather than as light coming from somewhere.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset(size.width * 0.92, size.height * 1.02),
+          diag * 0.66,
+          [
+            _coolDeep.withValues(alpha: 0.50),
+            _coolDeep.withValues(alpha: 0.0),
+          ],
+          const [0.0, 1.0],
+        ),
+    );
+
+    // 4. Edge settle. Light pages want a fraction of what dark ones do,
+    //    but they do want some: the measurement showed p95 hitting 1.000
+    //    on every light band, i.e. pure white running clean to the frame.
+    //    A graded frame never does that.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset(size.width / 2, size.height / 2),
+          diag * 0.5,
+          [
+            _coolDeep.withValues(alpha: 0.0),
+            _coolDeep.withValues(alpha: 0.06),
+            _coolDeep.withValues(alpha: 0.26),
+          ],
+          const [0.0, 0.62, 1.0],
+        ),
+    );
+
+    // 5. Grain, in the same pass and on the same canvas — never a
+    //    separate translucent widget layer.
+    final n = noise;
+    if (n != null && grain > 0) {
+      canvas.saveLayer(
+        rect,
+        Paint()..color = Colors.white.withValues(alpha: grain.clamp(0.0, 1.0)),
+      );
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = ui.ImageShader(
+            n,
+            ui.TileMode.repeated,
+            ui.TileMode.repeated,
+            grainMatrix(dpr),
+          ),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PaperGradePainter old) =>
+      old.grain != grain || old.noise != noise || old.dpr != dpr;
+}
+
+/// One texel per PHYSICAL pixel, not per logical pixel.
+///
+/// The canvas works in logical pixels, so an unscaled image shader draws
+/// each texel across `dpr` device pixels — on a 2× phone that is a 2×2
+/// block, which is four times the area and reads as speckle rather than
+/// as grain. Caught on a 390×844 DPR-2 capture: the light ground came out
+/// visibly dirty where the same texture on desktop is invisible until you
+/// look for it. Film grain is a property of the emulsion, not of the
+/// viewport, and it should be the same physical size everywhere.
+Float64List grainMatrix(double dpr) =>
+    (Matrix4.identity()..scaleByDouble(_s(dpr), _s(dpr), 1, 1)).storage;
+
+double _s(double dpr) => 1 / dpr.clamp(1.0, 4.0);
+
 class _GradePainter extends CustomPainter {
   const _GradePainter({
     required this.light,
     required this.intensity,
     required this.grain,
     required this.noise,
+    required this.dpr,
   });
 
   final Offset light;
   final double intensity;
   final double grain;
   final ui.Image? noise;
+
+  /// See grainMatrix — grain is sized in physical pixels.
+  final double dpr;
 
   // ── The split-tone ──────────────────────────────────────────────────
   // Shadows sit at hue ~232°, highlights at ~192°. Forty degrees apart,
@@ -292,7 +499,7 @@ class _GradePainter extends CustomPainter {
             n,
             ui.TileMode.repeated,
             ui.TileMode.repeated,
-            Matrix4.identity().storage,
+            grainMatrix(dpr),
           ),
       );
       canvas.restore();
@@ -304,5 +511,6 @@ class _GradePainter extends CustomPainter {
       old.light != light ||
       old.intensity != intensity ||
       old.grain != grain ||
-      old.noise != noise;
+      old.noise != noise ||
+      old.dpr != dpr;
 }

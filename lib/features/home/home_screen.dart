@@ -354,27 +354,19 @@ class _HeroState extends ConsumerState<_Hero> {
     return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Reveal(
-                    play: true,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.gold500.withValues(alpha: 0.1),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.pill),
-                        border: Border.all(
-                            color:
-                                AppColors.gold500.withValues(alpha: 0.4)),
-                      ),
-                      child: Text(
-                        AppConstants.tagline.toUpperCase(),
-                        style: AppType.eyebrow(color: AppColors.gold300)
-                            .copyWith(fontSize: 11, letterSpacing: 2.6),
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: mobile ? AppSpace.lg : AppSpace.xl),
+                  // The hero's kicker pill is gone, for the same reason
+                  // the 23 section eyebrows went: it is a label above a
+                  // headline that already says it, and a bordered pill
+                  // at the top of a composition is the most template-ish
+                  // shape a hero can open with. The tagline survives —
+                  // it is in the footer, the schema and the <title>.
+                  //
+                  // An editorial hero opens on the headline. Nothing
+                  // above it earns the position — including the spacer
+                  // that used to sit under the pill, which would now
+                  // just push the copy off the vertical centre it
+                  // shares with the quick-plan card beside it.
+                  //
                   // Film-title entrance: each headline line rises out
                   // of its own mask on a stepped delay.
                   // The headline is split across two Texts so the second

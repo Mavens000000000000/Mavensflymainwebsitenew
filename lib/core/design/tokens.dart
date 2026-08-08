@@ -112,24 +112,57 @@ abstract final class AppSpace {
   static const sectionMobile = 44.0;
 }
 
+/// Corner radii, aligned to mavensflytravel.com's own language.
+///
+/// The reference export's stylesheet is emphatic about roundness — its
+/// most-used radii are 40px (×10), 60px (×9), 50px (×6), 28px (×6) and
+/// 24px (×6). This scale topped out at 28 and sat mostly at 14, which is
+/// the default-ish radius every framework ships and reads as neither
+/// sharp nor soft: it is the radius of not having decided. Moved up a
+/// step throughout so cards, panels and bands carry the brand's actual
+/// softness, with a new `xxl` for the large full-bleed surfaces the
+/// reference rounds hardest.
 abstract final class AppRadius {
-  static const sm = 10.0;
-  static const md = 14.0;
-  static const lg = 20.0;
-  static const xl = 28.0;
+  static const sm = 12.0;
+  static const md = 16.0;
+  static const lg = 24.0;
+  static const xl = 32.0;
+  static const xxl = 40.0;
   static const pill = 999.0;
 }
 
 /// Layered soft shadows — never use Material elevation defaults.
+///
+/// Tinted on #004577, the logo's own gradient blue, exactly as the
+/// reference site does (`rgba(0,69,119,0.1)` … `rgba(0,69,119,0.25)`).
+/// These were previously cast in #0B2545 — a colour that appears nowhere
+/// in the brand — which is why cards read as sitting on grey paper
+/// instead of on the blue ground actually behind them. A shadow is the
+/// ground seen through the object; it has to be the ground's colour.
+/// Two layers were also too few. A real shadow is not one blur — it is
+/// the contact edge, the near falloff and the far ambient occlusion, and
+/// stacking three or four with rising blur and falling alpha is what
+/// makes an object look like it is ON something rather than like it has a
+/// grey rectangle behind it. Measured against the regraded ground, cards
+/// at the old 8% over 24px did not separate at all; the reference site
+/// runs a single `0 8px 20px rgba(0,69,119,0.25)`, which is three times
+/// the alpha in one layer. This is that weight, spread across the falloff
+/// so it stays soft.
 abstract final class AppShadows {
   static const rest = [
-    BoxShadow(color: Color(0x0A0B2545), blurRadius: 2, offset: Offset(0, 1)),
-    BoxShadow(color: Color(0x0F0B2545), blurRadius: 24, offset: Offset(0, 8)),
+    // Contact — tight and dark, where the card meets the paper.
+    BoxShadow(color: Color(0x1A004577), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x14004577), blurRadius: 8, offset: Offset(0, 3)),
+    BoxShadow(color: Color(0x1A004577), blurRadius: 20, offset: Offset(0, 8)),
+    // Ambient — wide and faint, the part you never notice and always miss.
+    BoxShadow(color: Color(0x12004577), blurRadius: 44, offset: Offset(0, 20)),
   ];
 
   static const hover = [
-    BoxShadow(color: Color(0x140B2545), blurRadius: 6, offset: Offset(0, 2)),
-    BoxShadow(color: Color(0x290B2545), blurRadius: 44, offset: Offset(0, 18)),
+    BoxShadow(color: Color(0x1F004577), blurRadius: 3, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x1F004577), blurRadius: 14, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x33004577), blurRadius: 34, offset: Offset(0, 16)),
+    BoxShadow(color: Color(0x24004577), blurRadius: 64, offset: Offset(0, 30)),
   ];
 
   static const goldGlow = [

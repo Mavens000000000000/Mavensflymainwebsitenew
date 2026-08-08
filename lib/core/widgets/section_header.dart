@@ -4,7 +4,7 @@ import '../design/tokens.dart';
 import '../design/typography.dart';
 import 'premium_details.dart';
 
-/// Editorial section opener: gold eyebrow, serif headline, muted lede.
+/// Editorial section opener: headline and muted lede, nothing above them.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
@@ -72,11 +72,14 @@ class SectionHeader extends StatelessWidget {
                       color: onDark
                           ? AppColors.textOnDark
                           : AppColors.textPrimary))
-              // Tighter leading and negative tracking now that the
-              // headline is the whole opening rather than the second
-              // element in a lockup. Display type set at body tracking
-              // is what makes large text look merely big.
-              .copyWith(height: 1.05, letterSpacing: -0.8),
+              // Tighter leading now that the headline is the whole
+              // opening rather than the second element in a lockup.
+              // Tracking is left to h1/h2 — those tokens carry Montserrat's
+              // own optical correction per size, and overriding both tiers
+              // with one number gave the 32px mobile heading the same
+              // -0.8 as the 42px desktop one, which is too tight at the
+              // small end and not tight enough at the large.
+              .copyWith(height: 1.06),
           ),
         ),
         if (center) ...[
