@@ -2715,7 +2715,7 @@ class _ReportsTab extends ConsumerWidget {
     _showReport(context, 'Trial Balance',
         const ['Account', 'Type', 'Debit', 'Credit'], rows,
         note: totalDr == totalCr
-            ? 'Balanced ✓ (Dr ${_rs(totalDr)} = Cr ${_rs(totalCr)})'
+            ? 'Balanced (Dr ${_rs(totalDr)} = Cr ${_rs(totalCr)})'
             : 'OUT OF BALANCE — check opening balances');
   }
 
@@ -2818,7 +2818,7 @@ class _ReportsTab extends ConsumerWidget {
     _showReport(context, 'Balance Sheet (as of ${_d(DateTime.now())})',
         const ['', 'PKR'], rows,
         note: bs.totalAssets == bs.totalLiabilities + bs.totalEquity
-            ? 'Balanced ✓ — Assets ${_rs(bs.totalAssets)}'
+            ? 'Balanced — Assets ${_rs(bs.totalAssets)}'
             : 'Assets ${_rs(bs.totalAssets)} vs L+E '
                 '${_rs(bs.totalLiabilities + bs.totalEquity)}');
   }

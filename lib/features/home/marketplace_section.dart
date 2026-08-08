@@ -462,7 +462,7 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
               for (final f in flightRoutes)
                 _ListingRow(
                   icon: Icons.flight_takeoff,
-                  title: '${f.from} → ${f.to}',
+                  title: '${f.from} \u203a ${f.to}',
                   subtitle: f.airlineHint,
                   tag: f.tag,
                   pricePkr: f.fromPkr,

@@ -181,7 +181,7 @@ class _HotelCompareStripState extends ConsumerState<HotelCompareStrip> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                        '${DateFormat('d MMM').format(_checkIn)} → '
+                        '${DateFormat('d MMM').format(_checkIn)} – '
                         '${DateFormat('d MMM').format(_checkOut)}'
                         ' · $_nights night${_nights == 1 ? '' : 's'}',
                         maxLines: 1,

@@ -411,7 +411,7 @@ class _ReviewsTab extends ConsumerWidget {
     return _CrudList<Review>(
       collection: 'reviews',
       itemsOf: (r) => r.watch(reviewsProvider),
-      labelOf: (r) => '${r.name} — ${'★' * r.stars}'
+      labelOf: (r) => '${r.name} — ${r.stars}-star'
           '${r.imageData != null ? '  📷' : ''}'
           '${(r.videoUrl ?? '').isNotEmpty ? '  🎬' : ''}',
       detailOf: (r) => r.quote,
@@ -491,7 +491,7 @@ class _ReviewsTab extends ConsumerWidget {
                               size: 18),
                           label: Text(imageData == null
                               ? 'Add photo / screenshot'
-                              : 'Photo attached ✓'),
+                              : 'Photo attached'),
                         ),
                       ),
                       if (imageData != null)

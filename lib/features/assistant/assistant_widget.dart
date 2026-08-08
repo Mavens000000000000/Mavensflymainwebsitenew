@@ -182,7 +182,7 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
     }
     if (has(['transport', 'taxi', 'car', 'gmc', 'bus', 'transfer'])) {
       return _Msg(
-        'We run airport transfers, Makkah↔Madinah intercity and Ziyarat '
+        'We run airport transfers, Makkah\u2013Madinah intercity and Ziyarat '
         'fleets — sedans, GMCs, vans and coasters at fixed rates.',
         actions: const [
           _BotAction('Transport rates', path: '/transport'),

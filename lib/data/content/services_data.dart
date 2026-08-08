@@ -68,15 +68,15 @@ class TransportOption {
 }
 
 const transportOptions = <TransportOption>[
-  TransportOption('Camry / Sonata', 'Up to 4', 'Jeddah Airport → Makkah',
+  TransportOption('Camry / Sonata', 'Up to 4', 'Jeddah Airport › Makkah',
       16000, 'car'),
-  TransportOption('GMC Yukon', 'Up to 7', 'Jeddah Airport → Makkah',
+  TransportOption('GMC Yukon', 'Up to 7', 'Jeddah Airport › Makkah',
       32000, 'suv'),
   TransportOption('Hyundai H1 / Staria', 'Up to 7',
-      'Makkah → Madinah', 38000, 'van'),
+      'Makkah \u203a Madinah', 38000, 'van'),
   TransportOption('Hiace / Coaster', 'Up to 22',
       'Group Ziyarat — Makkah & Madinah', 26000, 'bus'),
-  TransportOption('GMC Yukon', 'Up to 7', 'Madinah → Madinah Airport',
+  TransportOption('GMC Yukon', 'Up to 7', 'Madinah \u203a Madinah Airport',
       14000, 'suv'),
   TransportOption('Camry / Sonata', 'Up to 4',
       'Full-day Taif excursion', 42000, 'car'),

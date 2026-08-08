@@ -964,7 +964,7 @@ class _DateRangeField extends StatelessWidget {
               child: Text(
                 dates == null
                     ? 'Preferred travel dates (optional)'
-                    : '${_fmt(dates!.start)}  →  ${_fmt(dates!.end)}   ·   '
+                    : '${_fmt(dates!.start)}  –  ${_fmt(dates!.end)}   ·   '
                         '$nights night${nights == 1 ? '' : 's'}',
                 style: dates == null
                     ? AppType.body(color: AppColors.textTertiary)
@@ -1253,7 +1253,7 @@ class _SummaryCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${_DateRangeField._fmt(dates!.start)} → '
+                    '${_DateRangeField._fmt(dates!.start)} – '
                     '${_DateRangeField._fmt(dates!.end)} '
                     '($nights night${nights == 1 ? '' : 's'})',
                     style: AppType.bodySmall(color: AppColors.textPrimary)

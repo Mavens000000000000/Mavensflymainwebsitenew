@@ -38,7 +38,7 @@ class FlightSegment {
   final String departTime;
   final String arriveTime;
 
-  String get routeLabel => '$fromCity → $toCity';
+  String get routeLabel => '$fromCity \u203a $toCity';
 
   Map<String, dynamic> toMap() => {
         'airline': airline,

@@ -162,7 +162,7 @@ class _TicketCard extends StatelessWidget {
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: Text(
-                        '${s.fromCity} → ${s.toCity}'
+                        '${s.fromCity} \u203a ${s.toCity}'
                         '${s.flightNo.isEmpty ? '' : '  ·  ${s.flightNo}'}',
                         style: AppType.body().copyWith(
                             fontSize: 14,

@@ -38,6 +38,18 @@ RUN flutter pub get
 #   --no-web-resources-cdn → bundle CanvasKit into build/web/canvaskit locally
 #                            (no runtime dependency on gstatic.com)
 COPY . .
+
+# Fail the build on a character no bundled font can draw.
+#
+# Flutter web silently falls back to a Noto font from fonts.gstatic.com
+# for a missing glyph, so the defect renders correctly on a fast
+# connection and as a tofu box otherwise — mid-fetch, behind a filter, or
+# offline in the installed PWA. It is invisible to `flutter analyze`.
+# One shipped: the hotel strip read "22 Aug ▯ 26 Aug" because Nunito has
+# no U+2192, and fifty-four files used that arrow.
+#
+# The build image has no Node, so this runs in the SEO stage's node:20
+# container below, before the artifacts are compressed and served.
 RUN flutter build web --release --no-web-resources-cdn
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -53,6 +65,14 @@ WORKDIR /app
 COPY tool ./tool
 COPY web ./web
 COPY --from=build /app/build/web ./build/web
+# Glyph coverage first: a tofu box is a rendering bug, and it should stop
+# the build rather than reach a visitor. lib/ and assets/ are needed for
+# it, and both are already in this stage via the build-stage copy plus the
+# explicit COPY lines above.
+COPY lib ./lib
+COPY assets ./assets
+RUN node tool/build/check_glyphs.mjs
+
 RUN node tool/seo/prerender.mjs
 # Best-effort IndexNow ping (Bing/Yandex) — never fails the build.
 RUN node tool/seo/indexnow.mjs || true

@@ -557,7 +557,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 '${DateFormat('d MMM yyyy').format(r.checkOut)} '
                 '(${r.nights} nights) · ${r.rooms} rooms · '
                 '${r.adults}A${r.children > 0 ? ' ${r.children}C' : ''}'
-                '${r.stars > 0 ? ' · ${r.stars}★' : ''}'
+                '${r.stars > 0 ? ' · ${r.stars}-star' : ''}'
                 '${r.mealPlan.isEmpty ? '' : ' · ${r.mealPlan}'} · '
                 '${r.phone}',
                 style: AppType.bodySmall().copyWith(fontSize: 12.5),
@@ -894,7 +894,7 @@ class _VendorsTab extends ConsumerWidget {
                       '${v.quotesCount} quotes · '
                       '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
                       'accepted · last sync ${_dt(v.lastSyncAt)}'
-                      '${v.lastError.isEmpty ? '' : ' · ⚠ ${v.lastError}'}',
+                      '${v.lastError.isEmpty ? '' : ' · error: ${v.lastError}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
@@ -1099,7 +1099,7 @@ class _HotelsTab extends ConsumerWidget {
                           size: 18, color: AppColors.ink700),
                     ),
                     title: Text(
-                        '${h.name}${h.stars > 0 ? ' · ${h.stars}★' : ''}',
+                        '${h.name}${h.stars > 0 ? ' · ${h.stars}-star' : ''}',
                         style: AppType.h3().copyWith(fontSize: 14.5)),
                     subtitle: Text(
                         '${h.city}, ${h.country}'

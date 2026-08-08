@@ -101,7 +101,7 @@ List<FareResult> searchFares(FlightQuery q, TicketingSettings s) {
     if (fromMatch && toMatch) {
       results.add(FareResult(
         source: 'MavensFly',
-        title: '${q.from.city} → ${q.to.city} · return',
+        title: '${q.from.city} \u203a ${q.to.city} · return',
         subtitle: '${r.airlineHint} · exact quote on WhatsApp in hours',
         fromPkr: r.fromPkr,
         inHouse: true,
@@ -115,7 +115,7 @@ List<FareResult> searchFares(FlightQuery q, TicketingSettings s) {
   if (results.isEmpty) {
     results.add(FareResult(
       source: 'MavensFly',
-      title: '${q.from.city} → ${q.to.city}',
+      title: '${q.from.city} \u203a ${q.to.city}',
       subtitle: 'Our IATA partners quote this route on request, '
           'usually within hours',
       inHouse: true,
@@ -297,7 +297,7 @@ class _FlightSearchPanelState extends ConsumerState<FlightSearchPanel> {
           FareResult(
             source: 'Live',
             title: '${f.airline} ${f.flightNumber} · '
-                '${q.from.code} → ${q.to.code}',
+                '${q.from.code} \u203a ${q.to.code}',
             subtitle:
                 '${f.transfers == 0 ? 'Non-stop' : '${f.transfers} stop${f.transfers == 1 ? '' : 's'}'}'
                 ' · live price, book online now',

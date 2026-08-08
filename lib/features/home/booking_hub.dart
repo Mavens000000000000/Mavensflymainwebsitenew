@@ -53,9 +53,9 @@ class _BookingHubState extends State<BookingHub> {
       'Flights',
       'Group fares through IATA partners, quoted in hours.',
       [
-        ('LHE → JED', '/flights'),
-        ('KHI → JED', '/flights'),
-        ('ISB → MED', '/flights'),
+        ('LHE \u203a JED', '/flights'),
+        ('KHI \u203a JED', '/flights'),
+        ('ISB \u203a MED', '/flights'),
         ('Multi-city', '/flights'),
       ],
       'Get Fare Quote',
@@ -68,7 +68,7 @@ class _BookingHubState extends State<BookingHub> {
       [
         ('Makkah near Haram', '/hotels'),
         ('Madinah near Haram', '/hotels'),
-        ('Haram view 5★', '/hotels'),
+        ('Haram view 5-star', '/hotels'),
       ],
       'See Room Rates',
       '/hotels',
