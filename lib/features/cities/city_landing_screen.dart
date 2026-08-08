@@ -76,9 +76,9 @@ class CityLandingScreen extends StatelessWidget {
             children: [
               Reveal(child: _DepartureCard(city: city)),
               const SizedBox(height: AppSpace.section),
-              Reveal(dx: -32, child: _CatchmentBand(city: city)),
+              Reveal(child: _CatchmentBand(city: city)),
               const SizedBox(height: AppSpace.section),
-              Reveal(dx: 32, child: _HowWeServe(city: city)),
+              Reveal(child: _HowWeServe(city: city)),
               const SizedBox(height: AppSpace.section),
               Reveal(child: _CityFaqs(city: city)),
               const SizedBox(height: AppSpace.section),

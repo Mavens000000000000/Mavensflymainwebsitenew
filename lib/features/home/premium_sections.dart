@@ -7,6 +7,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/geometric_pattern.dart';
+import '../../core/widgets/reveal.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
 
@@ -459,7 +460,17 @@ class _IntentIndex extends StatelessWidget {
         // index reads as a bounded table rather than as a list that
         // happens to have lines between its items.
         const _IndexRule(),
-        for (final i in intents) _IntentRow(intent: i),
+        // Staggered arrival. The whole section used to slide in as one
+        // slab, which is what a scroll-reveal library does; an index
+        // that fills in row by row is what a designer does. 55ms apart
+        // is the gap where the sequence is legible without the last row
+        // feeling late — six rows land inside 300ms.
+        for (final (n, i) in intents.indexed)
+          Reveal(
+            offset: 14,
+            delay: Duration(milliseconds: n * 55),
+            child: _IntentRow(intent: i),
+          ),
       ],
     );
   }

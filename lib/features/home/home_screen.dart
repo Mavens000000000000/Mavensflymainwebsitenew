@@ -99,26 +99,27 @@ class HomeScreen extends ConsumerWidget {
         ),
         SizedBox(height: gap),
         // Owner-ordered flow: Featured Journeys → MARKETPLACE →
-        // flight ticket interface → the rest. Sections enter with
-        // alternating slide directions — the layered choreography of
-        // premium consumer apps (transform+opacity only, GPU-cheap).
-        const Reveal(dx: -48, child: MarketplaceSection()),
+        // flight ticket interface → the rest. Sections rise into place;
+        // they no longer slide in from alternating sides. See the note
+        // in reveal.dart for why that read as a plugin rather than as
+        // choreography, and where the choreography lives instead.
+        const Reveal(child: MarketplaceSection()),
         SizedBox(height: gap),
         // One flight module: the live search panel (the old inquiry
         // form duplicated it and remains on /flights for deep links).
         const ContentContainer(
-            child: Reveal(dx: 48, child: FlightSearchPanel())),
+            child: Reveal(child: FlightSearchPanel())),
         SizedBox(height: gap),
         // Hotel comparison twin — MavensFly trade rate leads, retail
         // partners follow with dates/guests pre-filled.
         const ContentContainer(
-            child: Reveal(dx: -48, child: HotelCompareStrip())),
+            child: Reveal(child: HotelCompareStrip())),
         SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
-        // Entrance choreography varies per block: slides alternate
-        // direction, full-bleed bands settle with a soft scale, the
-        // finale rises further — no two neighbors move the same way.
+        // Full-bleed bands settle with a soft scale where a plain rise
+        // would look like the band had been nudged; the finale rises
+        // further. Everything else simply arrives.
         const Reveal(scaleFrom: 0.98, child: UmrahCustomizerBand()),
         SizedBox(height: gap),
         // Straight after the customiser, because the customiser collects
@@ -127,7 +128,7 @@ class HomeScreen extends ConsumerWidget {
         // before the visitor leaves to go and ask a competitor.
         const Reveal(child: UmrahEstimatorSection()),
         SizedBox(height: gap),
-        const Reveal(dx: -48, child: DestinationShowcase()),
+        const Reveal(child: DestinationShowcase()),
         SizedBox(height: gap),
         // ── One chapter: how we work → why us → how that compares ────
         // These three are full-bleed bands that each carry their own
@@ -143,15 +144,15 @@ class HomeScreen extends ConsumerWidget {
         // run out loud and without rubbishing the alternative.
         const CompareBand(),
         SizedBox(height: gap),
-        const Reveal(dx: 48, child: GlobalReachStrip()),
+        const Reveal(child: GlobalReachStrip()),
         SizedBox(height: gap),
         const Reveal(scaleFrom: 0.97, child: PartnersStrip()),
         SizedBox(height: gap),
-        const Reveal(dx: -48, child: _Testimonials()),
+        const Reveal(child: _Testimonials()),
         SizedBox(height: gap),
         const Reveal(scaleFrom: 0.98, child: AppEverywhereBand()),
         SizedBox(height: gap),
-        const Reveal(dx: 48, child: B2bBand()),
+        const Reveal(child: B2bBand()),
         SizedBox(height: gap),
         // The site's departure-city pages and guide library were
         // unreachable from the homepage — a visitor who wanted "from

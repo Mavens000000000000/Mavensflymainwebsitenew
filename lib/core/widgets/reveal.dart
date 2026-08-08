@@ -14,7 +14,6 @@ class Reveal extends StatefulWidget {
     required this.child,
     this.delay = Duration.zero,
     this.offset = 28,
-    this.dx = 0,
     this.scaleFrom = 1.0,
     this.play = false,
   });
@@ -27,11 +26,23 @@ class Reveal extends StatefulWidget {
   /// 1.0 disables the scale channel entirely.
   final double scaleFrom;
 
-  /// Horizontal slide distance — negative slides in from the left,
-  /// positive from the right. Combine with [offset] for diagonals.
-  /// Alternating directions per section gives the page the layered
-  /// entrance choreography of premium consumer apps.
-  final double dx;
+  // There is no horizontal channel, deliberately.
+  //
+  // A `dx` used to slide each section in sideways, alternating direction
+  // down the page, on the theory that this was "layered choreography".
+  // It is not. Twenty-four full-width slabs sliding in from alternating
+  // sides is one entrance repeated twenty-four times with the sign
+  // flipped — the most recognisable scroll-reveal-library signature
+  // there is, and it reads as a page with an animation plugin rather
+  // than a page with motion design. It also moves content along the
+  // horizontal axis the reader uses to hold their place, which is the
+  // axis motion should leave alone.
+  //
+  // The vertical rise stays, and what carries the choreography now is
+  // STAGGER: rows inside a section arriving in sequence rather than the
+  // section arriving as one board. That is the difference between a slab
+  // and a composition, and it costs the same transform+opacity.
+
   final bool play;
 
   @override
@@ -119,7 +130,7 @@ class _RevealState extends State<Reveal>
         if (_curve.value >= 1.0) return child!;
         final t = 1 - _curve.value;
         Widget inner = Transform.translate(
-          offset: Offset(t * widget.dx, t * widget.offset),
+          offset: Offset(0, t * widget.offset),
           child: child,
         );
         if (widget.scaleFrom < 1.0) {
