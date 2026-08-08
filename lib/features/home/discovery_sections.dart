@@ -193,8 +193,15 @@ class _CityRowState extends State<_CityRow> {
                       style: AppType.button().copyWith(
                         fontSize: 13,
                         letterSpacing: 1.4,
+                        // ink500, not ink400. This is 13px text, so it
+                        // needs 4.5:1, and ink400 measures 3.50:1 against
+                        // the deep end of the paper grade and 3.89:1
+                        // against the cooler part of it — under the line
+                        // on exactly the rows nearest the bottom of the
+                        // viewport. ink500 is 6.12:1 at worst and is one
+                        // of the two brand-locked logo colours.
                         color:
-                            active ? AppColors.gold700 : AppColors.ink400,
+                            active ? AppColors.gold700 : AppColors.ink500,
                       ),
                     ),
                   ),
@@ -223,9 +230,15 @@ class _CityRowState extends State<_CityRow> {
                     child: Icon(
                       Icons.arrow_forward,
                       size: 15,
+                      // textTertiary, not ink300: ink300 measures
+                      // 1.97:1 against the deepest part of the paper
+                      // grade and 3.18:1 against plain white, so it
+                      // failed the 3:1 floor for a meaningful icon on
+                      // every ground the page has. This clears it at
+                      // 4.02:1 worst case and is still quiet.
                       color: active
                           ? AppColors.gold700
-                          : AppColors.ink300,
+                          : AppColors.textTertiary,
                     ),
                   ),
                 ],
