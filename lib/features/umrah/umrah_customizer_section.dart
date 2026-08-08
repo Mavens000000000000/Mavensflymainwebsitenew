@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/brand_images.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/autocomplete_options.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/smart_image.dart';
@@ -388,7 +389,10 @@ class _UmrahCustomizerSectionState
                 decoration: _dec('City you are flying from'),
               ),
               optionsViewBuilder: (context, onSelected, options) =>
-                  _optionsView(options, onSelected),
+                  AutocompleteOptions(
+                      options: options,
+                      onSelected: onSelected,
+                      maxHeight: 240),
             ),
             const SizedBox(height: AppSpace.md),
             LayoutBuilder(builder: (context, c) {
@@ -637,41 +641,6 @@ class _UmrahCustomizerSectionState
           ],
         );
     }
-  }
-
-  static Widget _optionsView(Iterable<String> options,
-      AutocompleteOnSelected<String> onSelected) {
-    return Align(
-      alignment: Alignment.topLeft,
-      child: Material(
-        elevation: 6,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          constraints:
-              const BoxConstraints(maxHeight: 240, maxWidth: 340),
-          child: ListView.builder(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            itemCount: options.length,
-            itemBuilder: (context, i) {
-              final option = options.elementAt(i);
-              return InkWell(
-                onTap: () => onSelected(option),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 11),
-                  child: Text(option,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.bodySmall()),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
   }
 
   static InputDecoration _dec(String? hint) => InputDecoration(

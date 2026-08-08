@@ -405,10 +405,10 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       runSpacing: AppSpace.sm,
       children: [
         for (final o in options)
-          InkWell(
+          _Focusable(
             onTap: () => onTap(o),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: AnimatedContainer(
+            radius: AppRadius.pill,
+            builder: (focused) => AnimatedContainer(
               duration: AppMotion.fast,
               padding: const EdgeInsets.symmetric(
                   horizontal: 16, vertical: 11),
@@ -421,6 +421,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                     color: selected == o
                         ? AppColors.ink800
                         : AppColors.line),
+                boxShadow: _focusRing(focused),
               ),
               child: Text(o,
                   style: AppType.button().copyWith(
@@ -451,10 +452,10 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           for (final (icon, title, sub) in options)
             SizedBox(
               width: width,
-              child: InkWell(
+              child: _Focusable(
                 onTap: () => onSelect(title),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                child: AnimatedContainer(
+                radius: AppRadius.md,
+                builder: (focused) => AnimatedContainer(
                   duration: AppMotion.fast,
                   padding: const EdgeInsets.all(AppSpace.md),
                   decoration: BoxDecoration(
@@ -467,6 +468,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                         color: selected == title
                             ? AppColors.ink800
                             : AppColors.line),
+                    boxShadow: _focusRing(focused),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -650,4 +652,47 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       ),
     );
   }
+}
+
+/// The focus ring used by every selectable control on this page.
+///
+/// These cards and chips are InkWells over an opaque AnimatedContainer,
+/// so the ink highlight paints on the Material BEHIND the fill and never
+/// shows. Measured on /plan: the first six tab stops — every trip-type
+/// card — changed nothing on screen at all.
+List<BoxShadow> _focusRing(bool focused) => focused
+    ? [
+        BoxShadow(
+          color: AppColors.gold500.withValues(alpha: 0.5),
+          spreadRadius: 3,
+        ),
+      ]
+    : const [];
+
+/// An InkWell that tells its child whether it currently has focus.
+class _Focusable extends StatefulWidget {
+  const _Focusable({
+    required this.onTap,
+    required this.radius,
+    required this.builder,
+  });
+
+  final VoidCallback onTap;
+  final double radius;
+  final Widget Function(bool focused) builder;
+
+  @override
+  State<_Focusable> createState() => _FocusableState();
+}
+
+class _FocusableState extends State<_Focusable> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(widget.radius),
+        onFocusChange: (v) => setState(() => _focused = v),
+        child: widget.builder(_focused),
+      );
 }
