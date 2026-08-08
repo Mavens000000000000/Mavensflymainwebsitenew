@@ -140,7 +140,14 @@ class _AppShellState extends ConsumerState<AppShell> {
               top: 0,
               left: 0,
               right: 0,
-              child: _GlassNav(scrolled: _scrolled, wide: wide, path: path),
+              child: _GlassNav(
+                  scrolled: _scrolled,
+                  wide: wide,
+                  path: path,
+                  // The 404 page has no dark hero under the header.
+                  // `location` is supplied only by the router's
+                  // errorBuilder, so its presence IS the signal.
+                  overLightTop: widget.location != null),
             ),
           // Gold reading-progress bar.
           if (layerOn('b'))
@@ -233,15 +240,27 @@ class _GlassNav extends ConsumerWidget {
     required this.scrolled,
     required this.wide,
     required this.path,
+    this.overLightTop = false,
   });
 
   final bool scrolled;
   final bool wide;
   final String path;
 
+  /// True where the page behind the header is LIGHT at the top.
+  ///
+  /// The header goes white-on-transparent whenever the page is unscrolled,
+  /// which is right for every route that opens on a dark hero or a dark
+  /// PageHeader — and wrong for the 404 page, which opens on paper.
+  /// Measured there, the logo and all seven nav labels sat at 1.07:1
+  /// against the ground behind them. Not "low contrast": invisible. A
+  /// visitor who follows a dead link arrived at a page with no usable
+  /// navigation.
+  final bool overLightTop;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final onDark = !scrolled;
+    final onDark = !scrolled && !overLightTop;
     final lang = ref.watch(langProvider);
     final currency = ref.watch(currencyProvider);
     // No BackdropFilter: full-width backdrop blur re-rasterizes the whole
