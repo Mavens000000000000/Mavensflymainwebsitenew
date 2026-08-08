@@ -68,12 +68,39 @@ class _MarqueeState extends State<Marquee>
   /// and stay readable; none of them are removed.
   void _syncMotion() {
     if (!mounted) return;
-    if (AppMotion.reduced(context)) {
+    if (AppMotion.reduced(context) || _holdsFocus) {
       if (_controller.isAnimating) _controller.stop();
-      _controller.value = 0;
+      if (AppMotion.reduced(context)) _controller.value = 0;
     } else if (!_controller.isAnimating) {
       _controller.repeat();
     }
+  }
+
+  /// True while a link inside the strip has keyboard focus.
+  ///
+  /// The destinations in here are real links, so they are real tab stops
+  /// — twenty of them — and they must stay reachable from the keyboard.
+  /// But the strip carries on sliding while one of them is focused,
+  /// which means the thing the user has just selected is travelling
+  /// leftwards out from under them, and off the edge of the screen if
+  /// they pause to read it. Focus stops the belt; moving on starts it
+  /// again. It also gives every keyboard user the pause control that
+  /// continuously moving content is supposed to have.
+  bool _holdsFocus = false;
+
+  /// Where the belt was when focus arrived. Stopping the controller
+  /// alone is not enough: the strip is ALSO geared to page scroll, so a
+  /// focused link would still slide away as soon as the reader scrolled.
+  /// The offset is latched for as long as focus is inside.
+  double? _frozenDx;
+
+  void _onFocusChange(bool has) {
+    if (has == _holdsFocus) return;
+    setState(() {
+      _holdsFocus = has;
+      if (!has) _frozenDx = null;
+    });
+    _syncMotion();
   }
 
   @override
@@ -100,6 +127,19 @@ class _MarqueeState extends State<Marquee>
         ],
       );
 
+  /// The second copy of the row exists so the loop has no seam: it is
+  /// the same destinations again, drawn one content-width to the right.
+  ///
+  /// It is a painting artefact and should not be part of the document,
+  /// so it is excluded from focus and from the semantics tree. To be
+  /// straight about what this bought: the tab-stop count across the
+  /// strip measured 20 — one row's worth — both before and after, so
+  /// Flutter was evidently already skipping it. This is here so that
+  /// stays true, not because it fixed an observed defect.
+  Widget _paintingCopy() => ExcludeFocus(
+        child: ExcludeSemantics(child: _row()),
+      );
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -107,7 +147,11 @@ class _MarqueeState extends State<Marquee>
       // RepaintBoundary: the drift repaints only this strip, never the
       // surrounding page.
       child: RepaintBoundary(
-        child: ClipRect(
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: _onFocusChange,
+          child: ClipRect(
         child: AnimatedBuilder(
           animation: _position == null
               ? _controller
@@ -135,6 +179,7 @@ class _MarqueeState extends State<Marquee>
               dx = -(((travel % _contentWidth) + _contentWidth) %
                   _contentWidth);
             }
+            if (_holdsFocus) dx = _frozenDx ??= dx;
             return OverflowBox(
               maxWidth: double.infinity,
               alignment: Alignment.centerLeft,
@@ -144,12 +189,13 @@ class _MarqueeState extends State<Marquee>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _row(key: _contentKey),
-                    _row(),
+                    _paintingCopy(),
                   ],
                 ),
               ),
             );
           },
+          ),
         ),
         ),
       ),
