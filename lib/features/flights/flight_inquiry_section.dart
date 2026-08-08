@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/autocomplete_options.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/content/flight_data.dart';
 import '../../data/models/inquiry.dart';
@@ -740,48 +741,11 @@ class _PlaceField extends StatelessWidget {
           decoration: _FlightInquirySectionState._dec(hint),
         );
       },
-      optionsViewBuilder: (context, onSelected, options) {
-        return Align(
-          alignment: Alignment.topLeft,
-          child: Material(
-            elevation: 6,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints:
-                  const BoxConstraints(maxHeight: 260, maxWidth: 340),
-              child: ListView.builder(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                itemCount: options.length,
-                itemBuilder: (context, i) {
-                  final option = options.elementAt(i);
-                  return InkWell(
-                    onTap: () => onSelected(option),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 11),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.place_outlined,
-                              size: 15, color: AppColors.ink500),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(option,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppType.bodySmall()),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        );
-      },
+      optionsViewBuilder: (context, onSelected, options) =>
+          AutocompleteOptions(
+              options: options,
+              onSelected: onSelected,
+              icon: Icons.place_outlined),
     );
   }
 }
