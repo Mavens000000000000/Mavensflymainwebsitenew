@@ -16,6 +16,9 @@ enum AppLang {
 
   const AppLang(this.native);
 
+  /// Languages whose paragraphs read right to left.
+  bool get isRtl => this == AppLang.ur || this == AppLang.ar;
+
   /// The language's own name, for the picker.
   final String native;
 }
@@ -39,7 +42,13 @@ abstract final class L {
     if (lang.index < 2) return entry[lang.index];
     // Newer languages translate the high-traffic keys first and fall
     // back to English elsewhere — the site is never broken mid-rollout.
-    return _extra[lang]?[key] ?? entry[0];
+    final translated = _extra[lang]?[key];
+    if (translated != null) return translated;
+    // An English fallback inside an RTL language is English text being
+    // given a right-to-left paragraph, which moves its full stop to the
+    // wrong end: "unforgettable." reads ".unforgettable". Isolating the
+    // run pins it left-to-right until a real translation exists.
+    return lang.isRtl ? ltr(entry[0]) : entry[0];
   }
 
   static const _strings = <String, List<String>>{
