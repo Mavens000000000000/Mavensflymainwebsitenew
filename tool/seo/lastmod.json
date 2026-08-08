@@ -1,23 +1,23 @@
 {
  "/": {
-  "hash": "ee0911dd311d3b56",
-  "date": "2026-08-05"
+  "hash": "2d4badc74cddd11d",
+  "date": "2026-08-08"
  },
  "/umrah-packages": {
-  "hash": "8b77daf9ba3e7b98",
-  "date": "2026-08-05"
+  "hash": "8fd0367994f47d4b",
+  "date": "2026-08-08"
  },
  "/hajj-packages": {
-  "hash": "ab4b0c4372253ff3",
-  "date": "2026-08-05"
+  "hash": "298d2368e9ccb4d9",
+  "date": "2026-08-08"
  },
  "/group-tickets": {
-  "hash": "e236cbb158e09405",
-  "date": "2026-08-05"
+  "hash": "e899f57a11e1345e",
+  "date": "2026-08-08"
  },
  "/plan": {
-  "hash": "ebe83f1b18d5b4d7",
-  "date": "2026-08-05"
+  "hash": "e1b8481db3d10de8",
+  "date": "2026-08-08"
  },
  "/umrah-visa-assistance": {
   "hash": "e005bd833acb968a",
@@ -48,8 +48,8 @@
   "date": "2026-08-05"
  },
  "/package/turkey-tour": {
-  "hash": "2eb3504ba5b2240a",
-  "date": "2026-08-05"
+  "hash": "6db3a1d92cfecf14",
+  "date": "2026-08-08"
  },
  "/package/dubai-tour": {
   "hash": "001d42194cbae278",
@@ -60,16 +60,16 @@
   "date": "2026-08-05"
  },
  "/package/malaysia-tour": {
-  "hash": "be03ddc9edf91111",
-  "date": "2026-08-05"
+  "hash": "47975d5cff97168c",
+  "date": "2026-08-08"
  },
  "/package/thailand-tour": {
   "hash": "5ed486ecf41eb865",
   "date": "2026-08-05"
  },
  "/visas": {
-  "hash": "54c088e0f942eff8",
-  "date": "2026-08-05"
+  "hash": "6548cf6c29259e64",
+  "date": "2026-08-08"
  },
  "/visas/saudi-arabia-umrah": {
   "hash": "388329bc7f48fdac",
@@ -84,7 +84,7 @@
   "date": "2026-08-08"
  },
  "/visas/uae": {
-  "hash": "1b6c91cc3d18b02c",
+  "hash": "2a0791a2dafed241",
   "date": "2026-08-08"
  },
  "/visas/malaysia": {
@@ -160,8 +160,8 @@
   "date": "2026-08-05"
  },
  "/destinations/madinah": {
-  "hash": "d2a268a17b5d026f",
-  "date": "2026-08-05"
+  "hash": "11d37287135730f7",
+  "date": "2026-08-08"
  },
  "/destinations/jeddah": {
   "hash": "661e9de043edcb7c",
@@ -236,111 +236,111 @@
   "date": "2026-08-05"
  },
  "/guides": {
-  "hash": "d9e378a099f94d4d",
-  "date": "2026-08-05"
+  "hash": "2da34ce624c98d58",
+  "date": "2026-08-08"
  },
  "/guides/how-to-perform-umrah": {
-  "hash": "f206ddcd9f019531",
+  "hash": "3a5256a43a51b03a",
   "date": "2026-08-08"
  },
  "/guides/ihram-guide": {
-  "hash": "d11ea68baa34dc37",
+  "hash": "37a9cd64579274cc",
   "date": "2026-08-08"
  },
  "/guides/ziyarat-makkah": {
-  "hash": "fe5acdc27b96c74f",
+  "hash": "1997b5a98d3da7cc",
   "date": "2026-08-08"
  },
  "/guides/ziyarat-madinah": {
-  "hash": "affd68820b1fbabf",
+  "hash": "c7bfe01d81563036",
   "date": "2026-08-08"
  },
  "/guides/umrah-packing-checklist": {
-  "hash": "56da8c2eb2ddae4c",
+  "hash": "d29db8d3989f6219",
   "date": "2026-08-08"
  },
  "/guides/umrah-with-family": {
-  "hash": "8beecd2379471ad7",
+  "hash": "6071dcf75f36b8ad",
   "date": "2026-08-08"
  },
  "/guides/best-time-for-umrah": {
-  "hash": "4a2b3c425c1a9686",
+  "hash": "3725bd4f2d9913bd",
   "date": "2026-08-08"
  },
  "/guides/first-international-trip": {
-  "hash": "0b0fefa47be9a0e6",
+  "hash": "c8edeef8fe884ebc",
   "date": "2026-08-08"
  },
  "/guides/halal-travel-tips": {
-  "hash": "df3bc90b8383c907",
+  "hash": "749bbeb68b088f3b",
   "date": "2026-08-08"
  },
  "/guides/travel-insurance-why": {
-  "hash": "800045efbbaec14b",
+  "hash": "93cfe608773ffd42",
   "date": "2026-08-08"
  },
  "/guides/nusuk-app-guide": {
-  "hash": "281557d076483c76",
+  "hash": "0b82f52a00a58a2e",
   "date": "2026-08-08"
  },
  "/guides/rawdah-permit": {
-  "hash": "c54ddfdfb0a23978",
+  "hash": "7ce93d78d1731e08",
   "date": "2026-08-08"
  },
  "/guides/umrah-visa-requirements-pakistan": {
-  "hash": "045e079479f60802",
+  "hash": "18b73f5cf200288c",
   "date": "2026-08-08"
  },
  "/guides/umrah-health-and-vaccinations": {
-  "hash": "5770148d7b7babc0",
+  "hash": "4117e07e7216d788",
   "date": "2026-08-08"
  },
  "/guides/haramain-train-makkah-madinah": {
-  "hash": "184c0cbaaca920a9",
+  "hash": "3dc6bf0a05a7cb42",
   "date": "2026-08-08"
  },
  "/guides/makkah-hotel-distance-explained": {
-  "hash": "ab4f9453f3a72a1c",
+  "hash": "ce25ae83595abb8d",
   "date": "2026-08-08"
  },
  "/guides/best-time-for-tawaf": {
-  "hash": "8ce8f4dfd27963a1",
+  "hash": "a67be819985c683a",
   "date": "2026-08-08"
  },
  "/guides/carrying-zamzam-home": {
-  "hash": "1f67560467e1995e",
+  "hash": "d6674895b4953e8c",
   "date": "2026-08-08"
  },
  "/guides/umrah-for-women": {
-  "hash": "bc45a8fc4356da24",
+  "hash": "f651d9ae7dbfca11",
   "date": "2026-08-08"
  },
  "/guides/umrah-budget-breakdown": {
-  "hash": "134215e3d6b365e3",
+  "hash": "0a39cde5e9f1cc2c",
   "date": "2026-08-08"
  },
  "/guides/money-and-payments-in-saudi": {
-  "hash": "9e731de83cd92c92",
+  "hash": "19ae16d59d9d453e",
   "date": "2026-08-08"
  },
  "/guides/staying-connected-in-saudi": {
-  "hash": "bc899e1ed73579f0",
+  "hash": "8ad32676f72c59d6",
   "date": "2026-08-08"
  },
  "/guides/forty-prayers-in-madinah": {
-  "hash": "5ead0d6475178b64",
+  "hash": "3e780c90c0f54f4f",
   "date": "2026-08-08"
  },
  "/guides/umrah-in-ramadan": {
-  "hash": "28ebafdd955a7529",
+  "hash": "28d96e42ed9a7939",
   "date": "2026-08-08"
  },
  "/guides/luggage-and-baggage-allowance": {
-  "hash": "5bd0e6a491f86e13",
+  "hash": "9dd6308b2b483b93",
   "date": "2026-08-08"
  },
  "/guides/common-umrah-mistakes": {
-  "hash": "461d20a182d9fe29",
+  "hash": "a0a945a6393df52b",
   "date": "2026-08-08"
  },
  "/hotels": {
@@ -348,8 +348,8 @@
   "date": "2026-08-05"
  },
  "/flights": {
-  "hash": "a1d11c0eea370ccc",
-  "date": "2026-08-05"
+  "hash": "d4adb57d5fb6d286",
+  "date": "2026-08-08"
  },
  "/transport": {
   "hash": "8e471dcaf468f19f",
@@ -368,8 +368,8 @@
   "date": "2026-08-05"
  },
  "/about": {
-  "hash": "a0133c4a7ecd0e36",
-  "date": "2026-08-05"
+  "hash": "56ce0aeda8809758",
+  "date": "2026-08-08"
  },
  "/contact": {
   "hash": "fbc743f725a272d2",

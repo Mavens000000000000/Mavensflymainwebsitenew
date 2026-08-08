@@ -313,7 +313,7 @@ const guides = <Guide>[
   Guide(
     slug: 'umrah-visa-requirements-pakistan',
     imageUrl: BrandImages.passportStamps,
-    title: 'Umrah Visa Requirements for Pakistani Passport Holders',
+    title: 'Umrah Visa Requirements for Pakistanis',
     tagline: 'What is actually needed, and what is not',
     category: 'umrah',
     sections: [
