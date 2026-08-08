@@ -5,61 +5,66 @@ import 'tokens.dart';
 
 /// Typography.
 ///
-/// Body copy is BRAND-LOCKED to Nunito (owner directive 2026-07-06,
-/// matched to mavensflytravel.com) and is unchanged.
+/// BOTH FACES ARE THE ONES THE OWNER'S OWN SITE USES.
 ///
-/// The DISPLAY face moved from Montserrat to Fraunces on 2026-08-05,
-/// under the owner's "you have all control" instruction during the
-/// landing-page redesign. The reasoning, so it can be argued with:
+/// The display tier was moved to Fraunces on 2026-08-05, on my judgement,
+/// on the argument that Montserrat reads as a template. The owner then
+/// supplied mavensflytravel.com's builder export as the reference —
+/// "CHECK THIS FOR REFERENCE FOR FONTS" — and its stylesheet is
+/// unambiguous:
 ///
-///  • Montserrat set at w800 for every heading is among the most-used
-///    pairings on the web. It is a competent geometric sans and it is
-///    also the single loudest signal that a page came from a template,
-///    which was the standing complaint about this design.
-///  • Fraunces is a variable serif with optical sizing and a soft/wonk
-///    axis. At display sizes it has actual character — the kind of face
-///    a high-end travel brand uses — and it carries the reverence this
-///    particular subject deserves in a way a geometric sans cannot.
-///  • Only the display/h1/h2 tier changed. h3, body, UI and buttons stay
-///    on the locked faces, so reading experience, form controls and
-///    continuity with any offline brand material are untouched.
+///     --font-primary   → Montserrat   (h1–h3, w600, line-height 1.3em)
+///     --font-secondary → Nunito       (body, w400/w500, 16px)
+///     h1 64px desktop / 32px mobile, letter-spacing 0
 ///
-/// TO REVERT: swap GoogleFonts.fraunces back to GoogleFonts.montserrat
-/// in the four styles below and restore their letterSpacing values. It
-/// is a single-file change with no other dependencies.
+/// So the serif is out. A face the brand does not use is not a redesign,
+/// it is a different brand — and the argument that Montserrat is common
+/// is an argument about Montserrat, not about this company's identity.
+/// What carries the redesign instead is everything the builder could not
+/// do: the grade, the depth planes, the motion, the spacing, and setting
+/// these two faces properly.
+///
+/// "Properly" is where this departs from the export. The builder ships
+/// 1.3em leading at 64px, which is a body-copy ratio applied to a
+/// headline — at display size it opens into three loosely stacked
+/// sentences. Large type wants tighter leading and slightly negative
+/// tracking; small type wants the opposite. That is optical correction,
+/// not a change of typeface, and it is the difference between the right
+/// font and the right typography.
 abstract final class AppType {
   static TextStyle display({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.fraunces(
+      GoogleFonts.montserrat(
         fontSize: 60,
-        // A serif at display size does not need extra-bold to carry —
-        // w700 keeps the letterforms open enough to read as editorial
-        // rather than as a heavy banner.
-        fontWeight: FontWeight.w700,
-        height: 1.02,
-        // Serifs already carry optical width; the deep negative tracking
-        // a geometric sans needs would jam the terminals together here.
-        letterSpacing: -0.5,
+        // w800, not the builder's w600. At 60px on a photographic hero,
+        // w600 has no weight to hold against the image behind it.
+        fontWeight: FontWeight.w800,
+        // The export's 1.3 at this size stacks three separate sentences.
+        height: 1.04,
+        // Montserrat is geometric and wide; at display size it needs the
+        // negative tracking a serif does not.
+        letterSpacing: -1.4,
         color: color,
       );
 
   static TextStyle displayMobile({Color color = AppColors.textPrimary}) =>
-      display(color: color).copyWith(fontSize: 34, height: 1.15);
+      display(color: color)
+          .copyWith(fontSize: 34, height: 1.14, letterSpacing: -0.7);
 
   static TextStyle h1({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.fraunces(
+      GoogleFonts.montserrat(
         fontSize: 42,
-        fontWeight: FontWeight.w700,
-        height: 1.08,
-        letterSpacing: -0.3,
+        fontWeight: FontWeight.w800,
+        height: 1.1,
+        letterSpacing: -1.0,
         color: color,
       );
 
   static TextStyle h2({Color color = AppColors.textPrimary}) =>
-      GoogleFonts.fraunces(
+      GoogleFonts.montserrat(
         fontSize: 32,
-        fontWeight: FontWeight.w600,
-        height: 1.12,
-        letterSpacing: -0.2,
+        fontWeight: FontWeight.w700,
+        height: 1.15,
+        letterSpacing: -0.6,
         color: color,
       );
 
@@ -72,15 +77,20 @@ abstract final class AppType {
         color: color,
       );
 
+  // Running copy sat at w600 — semi-bold. That reads as emphasis rather
+  // than as text: when every paragraph is bold, nothing in a paragraph
+  // can be. The reference export sets body at Nunito w400/16px; w500 is
+  // one step up from that, which keeps the extra weight this palette
+  // needs on a light ground without the whole page shouting.
   static TextStyle body({Color color = AppColors.textSecondary}) =>
       GoogleFonts.nunito(
-          fontSize: 16, height: 1.65, color: color,
-          fontWeight: FontWeight.w600);
+          fontSize: 16.5, height: 1.75, color: color,
+          fontWeight: FontWeight.w500);
 
   static TextStyle bodySmall({Color color = AppColors.textSecondary}) =>
       GoogleFonts.nunito(
-          fontSize: 14, height: 1.55, color: color,
-          fontWeight: FontWeight.w600);
+          fontSize: 14.5, height: 1.65, color: color,
+          fontWeight: FontWeight.w500);
 
   /// Uppercase gold section label, e.g. "OUR SERVICES".
   static TextStyle eyebrow({Color color = AppColors.gold600}) =>

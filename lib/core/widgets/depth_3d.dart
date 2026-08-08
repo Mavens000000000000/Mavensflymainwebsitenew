@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../design/tokens.dart';
+import 'cinematic_grade.dart';
 import 'responsive.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -543,31 +544,21 @@ class _MagneticState extends State<Magnetic> {
 /// Static by construction. This sits behind every pixel of the page, and
 /// a full-viewport layer that repaints is the one thing this codebase has
 /// repeatedly been burned by — see AuroraField's history in this file.
+///
+/// The intent above was right and the execution was not. What lived here
+/// was a top-to-bottom LinearGradient, #F7FAFE → #DDE7F5, every stop
+/// between 213° and 216°. Measured on the built page that is a fourteen
+/// percent tonal range across a whole screen with 96% of its chromatic
+/// pixels in one hue bin — a lightness ramp, which is precisely what
+/// cinematic_grade.dart's header says is not grading.
+///
+/// The real thing now lives in PaperGrade: a directional light source,
+/// warm highlight against cool shadow, and grain. This name stays because
+/// it is what the shell and the section bands call, and because the
+/// docstring above still describes what the page is supposed to feel like.
 class AtmosphericGround extends StatelessWidget {
   const AtmosphericGround({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              // Bright, close to white where the eye lands first.
-              Color(0xFFF7FAFE),
-              // The brand's paper, held through the reading band.
-              Color(0xFFF2F6FC),
-              // Cooler and a shade deeper toward the bottom, so the page
-              // has a direction of light rather than a single value.
-              Color(0xFFE7EEF9),
-              Color(0xFFDDE7F5),
-            ],
-            stops: [0.0, 0.34, 0.72, 1.0],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const PaperGrade();
 }
