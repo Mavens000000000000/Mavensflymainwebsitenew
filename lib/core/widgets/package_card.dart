@@ -11,7 +11,6 @@ import '../design/typography.dart';
 import '../i18n/app_lang.dart';
 import 'geometric_pattern.dart';
 import 'hover_lift.dart';
-import 'premium_details.dart';
 import 'smart_image.dart';
 
 final _pkr =
@@ -60,9 +59,16 @@ class PriceText extends ConsumerWidget {
 }
 
 class PackageCard extends ConsumerWidget {
-  const PackageCard({super.key, required this.package});
+  const PackageCard(
+      {super.key, required this.package, this.highlight = false});
 
   final TravelPackage package;
+
+  /// Marks this card as the lead of the list it appears in — the one
+  /// that carries the MOST POPULAR flag. Defaults to false so a grid of
+  /// eight packages does not badge five of them; the caller decides
+  /// which single card earns it, per list.
+  final bool highlight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -125,7 +131,23 @@ class PackageCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (package.featured)
+                // `highlight`, not `package.featured`.
+                //
+                // The homepage carousel is fed by featuredPackagesProvider,
+                // which selects on exactly that flag — so every card in
+                // "Featured Journeys" carried MOST POPULAR, always, by
+                // construction. A badge that is on 100% of the cards in a
+                // section is not a badge, and sample_data.dart already says
+                // so: "a badge on every card communicates nothing and reads
+                // as fake." The intent was right; it was wired to the field
+                // that chooses the list rather than to a decision about one
+                // item in it.
+                //
+                // Now the caller nominates the lead — which on the homepage
+                // is index 0, the same card that carries AutoSheen, so the
+                // two signals point at the same package instead of
+                // disagreeing.
+                if (highlight)
                   Positioned(
                     top: AppSpace.md,
                     left: AppSpace.md,
@@ -170,21 +192,13 @@ class PackageCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                // Frosted price chip over the photo.
-                Positioned(
-                  bottom: AppSpace.md,
-                  left: AppSpace.md,
-                  child: GlassCard(
-                    radius: AppRadius.sm,
-                    tint: 0.14,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 7),
-                    child: PriceText(
-                        amount: package.pricePkr,
-                        size: 15,
-                        onDark: true),
-                  ),
-                ),
+                // The frosted price chip that used to sit here is gone.
+                // The card already prints the price at its foot, under
+                // "FROM" — the qualified, honest version — so the chip
+                // was the same number twice, forty pixels apart, with the
+                // more prominent placement given to the less accurate
+                // framing. The duration chip stays: that is information
+                // the foot of the card does not repeat.
               ],
             ),
           ),

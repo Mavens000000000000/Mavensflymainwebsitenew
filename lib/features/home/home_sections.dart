@@ -99,8 +99,32 @@ class PackageCarousel extends StatefulWidget {
 class _PackageCarouselState extends State<PackageCarousel> {
   final _controller = ScrollController();
 
+  /// Whether the list actually overflows its viewport.
+  ///
+  /// The homepage currently shows two featured packages in a 1200px
+  /// container that fits three, so maxScrollExtent is zero and both
+  /// chevrons were live controls that did nothing when pressed. A
+  /// control that cannot act is worse than an absent one — it reads as
+  /// broken rather than as finished.
+  bool _scrollable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_sync);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+  }
+
+  void _sync() {
+    if (!mounted || !_controller.hasClients) return;
+    if (!_controller.position.hasContentDimensions) return;
+    final can = _controller.position.maxScrollExtent > 1;
+    if (can != _scrollable) setState(() => _scrollable = can);
+  }
+
   @override
   void dispose() {
+    _controller.removeListener(_sync);
     _controller.dispose();
     super.dispose();
   }
@@ -114,47 +138,59 @@ class _PackageCarouselState extends State<PackageCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
+        // The chevrons sit ABOVE the list now, not on top of it.
+        //
+        // They were 44px discs pinned to the left and right edges of a
+        // Stack wrapping the list. With a full row of cards that is the
+        // familiar streaming-service pattern; with a container wider
+        // than its contents, the left disc landed squarely on the first
+        // card and covered its description — "premium comfort" rendered
+        // as "premium omfort" with the chevron sitting on the C. The
+        // same collision was fixed for phones by hiding them; it was
+        // still happening at 1440px, where the cards do not fill the
+        // row.
+        //
+        // Above and right-aligned, they can never cover content at any
+        // width, which is why editorial carousels put them there.
+        if (_scrollable) ...[
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _arrow(Icons.chevron_left, 'Previous packages',
+                  () => _by(-380)),
+              const SizedBox(width: AppSpace.sm + 2),
+              _arrow(Icons.chevron_right, 'Next packages', () => _by(380)),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
         SizedBox(
           // Tall enough for cards that now carry inclusions + hotel chips.
           height: 560,
-          child: ListView.separated(
-            controller: _controller,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            itemCount: widget.children.length,
-            separatorBuilder: (_, _) =>
-                const SizedBox(width: AppSpace.lg),
-            itemBuilder: (context, i) =>
-                SizedBox(width: 344, child: widget.children[i]),
+          child: NotificationListener<ScrollMetricsNotification>(
+            // Fires when the viewport or content size changes — a resize,
+            // a late-arriving CMS list — so the chevrons appear and
+            // disappear with the actual overflow rather than with
+            // whatever was true on first layout.
+            onNotification: (_) {
+              WidgetsBinding.instance
+                  .addPostFrameCallback((_) => _sync());
+              return false;
+            },
+            child: ListView.separated(
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              itemCount: widget.children.length,
+              separatorBuilder: (_, _) => const SizedBox(width: AppSpace.lg),
+              itemBuilder: (context, i) =>
+                  SizedBox(width: 344, child: widget.children[i]),
+            ),
           ),
         ),
-        // Desktop only. These are 44px discs pinned to the edges of the
-        // Stack, which on a phone lands them ON TOP of the card rather
-        // than beside it: at 390px the container is ~354 wide and the
-        // card is 344, so there is no gutter for them to sit in. They
-        // were covering the package description — "premium comfort" read
-        // as "premium omfort" with the left arrow over the C — and the
-        // inclusions list behind the right one.
-        //
-        // Nothing is lost by hiding them: a touch user swipes the list,
-        // which is both the native gesture and more direct than tapping
-        // a chevron. They stay on pointer devices, where the gutter
-        // exists and there is no swipe.
-        if (!context.isMobile) ...[
-          Positioned(
-            left: 0,
-            child: _arrow(
-                Icons.chevron_left, 'Previous packages', () => _by(-380)),
-          ),
-          Positioned(
-            right: 0,
-            child:
-                _arrow(Icons.chevron_right, 'Next packages', () => _by(380)),
-          ),
-        ],
       ],
     );
   }
@@ -710,8 +746,21 @@ class PartnersStrip extends ConsumerWidget {
     return ContentContainer(
       child: Column(
         children: [
-          Text(L.t(lang, 'home.partners').toUpperCase(),
-              style: AppType.eyebrow(color: AppColors.gold600)),
+          // This line is not a kicker — it is the only text in the
+          // section, which makes it the section's heading. It was set
+          // as 12px uppercase tracked micro-type, which is the styling
+          // of a label under something, and it emitted no heading node
+          // at all, so the document outline skipped straight from the
+          // testimonials to the app band. Set as what it is.
+          Semantics(
+            headingLevel: 2,
+            child: Text(
+              L.t(lang, 'home.partners'),
+              textAlign: TextAlign.center,
+              style: AppType.h3(color: AppColors.textPrimary)
+                  .copyWith(fontSize: 20),
+            ),
+          ),
           const SizedBox(height: AppSpace.lg),
           // Framed logo panel: a crisp white card with a firm border so
           // the partner marks sit on a sharp, deliberate surface instead
@@ -1716,27 +1765,20 @@ class B2bBand extends StatelessWidget {
                 final copy = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.gold500.withValues(alpha: 0.12),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.pill),
-                        border: Border.all(
-                            color: AppColors.gold500
-                                .withValues(alpha: 0.4)),
-                      ),
-                      child: Text('FOR TRAVEL AGENTS · B2B',
-                          style: AppType.eyebrow(
-                                  color: AppColors.gold300)
-                              .copyWith(
-                                  fontSize: 10, letterSpacing: 2.2)),
-                    ),
-                    const SizedBox(height: AppSpace.md),
+                    // The "FOR TRAVEL AGENTS · B2B" pill is gone. It was
+                    // the last survivor of the kicker-above-a-heading
+                    // lockup — the same bordered pill removed from the
+                    // hero and from twenty-three section headers — and
+                    // it was labelling a heading that already says who
+                    // the section is for. The audience is in the words
+                    // "Your Agency" and in every bullet beneath it.
+                    //
+                    // With the pill gone the heading can be the size a
+                    // section heading is on this page. It was held down
+                    // to 26px because the pill was already taking the
+                    // top of the composition.
                     Text('Grow Your Agency With MavensFly',
-                        style: AppType.h2(color: Colors.white)
-                            .copyWith(fontSize: 26)),
+                        style: AppType.h2(color: Colors.white)),
                     const SizedBox(height: AppSpace.md),
                     for (final (icon, title, text) in _perks)
                       Padding(
