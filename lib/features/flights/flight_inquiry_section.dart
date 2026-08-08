@@ -1050,22 +1050,40 @@ class _Stepper extends StatelessWidget {
           enabled: onTap != null,
           label: '$action one ${label.toLowerCase()}',
           excludeSemantics: true,
+          // The DISC stays 30px; the TARGET is 44.
+          //
+          // This is a hand-built InkWell rather than an IconButton, which
+          // is why the sweep that gave every stepper a 44px minimum
+          // missed it — and why it still measured 30x30 afterwards. The
+          // reading was right; the guess that a nested semantics node was
+          // reporting the icon was not.
+          //
+          // The circle is a deliberate visual size, so it keeps it. The
+          // InkWell moves out to a 44px box with the disc centred inside,
+          // which gives the thumb the fourteen pixels it was missing
+          // without changing anything you can see.
           child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
-          child: Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-              border: Border.all(color: AppColors.ink100),
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  border: Border.all(color: AppColors.ink100),
+                ),
+                child: Icon(i,
+                    size: 15,
+                    color: onTap == null
+                        ? AppColors.ink100
+                        : AppColors.ink800),
+              ),
             ),
-            child: Icon(i,
-                size: 15,
-                color: onTap == null
-                    ? AppColors.ink100
-                    : AppColors.ink800),
           ),
           ),
         );
