@@ -164,8 +164,17 @@ class _CityRowState extends State<_CityRow> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: active ? AppColors.gold100 : Colors.transparent,
-              border: const Border(
-                  bottom: BorderSide(color: AppColors.line)),
+              // See _IntentRow: the hover tint is not a focus indicator,
+              // and these rows replaced tiles that had a real one. The
+              // transparent-when-unfocused left border holds its 3px in
+              // both states so the row never shifts when focus lands.
+              border: Border(
+                bottom: const BorderSide(color: AppColors.line),
+                left: BorderSide(
+                  color: _focused ? AppColors.gold600 : Colors.transparent,
+                  width: 3,
+                ),
+              ),
             ),
             child: AnimatedPadding(
               duration: AppMotion.fast,

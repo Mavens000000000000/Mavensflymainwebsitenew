@@ -526,8 +526,27 @@ class _IntentRowState extends State<_IntentRow> {
               // already casts — no new colour enters the system, the
               // row simply steps into the light for a moment.
               color: active ? AppColors.gold100 : Colors.transparent,
-              border: const Border(
-                  bottom: BorderSide(color: AppColors.line)),
+              // KEYBOARD FOCUS NEEDS ITS OWN MARK, not the hover tint.
+              //
+              // The cards these rows replaced drew an explicit gold ring
+              // on focus. The rows inherited only the tint — gold100
+              // (#E8F2FC) on a ground that is already about #EEF3FA,
+              // which is a two percent difference and is not a focus
+              // indicator. Tabbing to a row and screenshotting it, the
+              // focused row is essentially indistinguishable.
+              //
+              // A leading bar is the index's own idiom for "this one",
+              // reads at a glance, and carries real contrast. The border
+              // is declared in BOTH states — transparent when unfocused —
+              // so it always occupies its 3px and the text never shifts
+              // sideways when focus arrives.
+              border: Border(
+                bottom: const BorderSide(color: AppColors.line),
+                left: BorderSide(
+                  color: _focused ? AppColors.gold600 : Colors.transparent,
+                  width: 3,
+                ),
+              ),
             ),
             child: AnimatedPadding(
               duration: AppMotion.fast,
