@@ -15,8 +15,15 @@ import '../../data/repositories.dart';
 
 /// "Customize Your Umrah Package" — the 5-step preference wizard from
 /// the owner's original site (Travel → Travelers → Package → Duration
-/// → Contact). Files an Umrah-department CRM lead; certified Umrah
-/// staff reply with a tailored plan on WhatsApp or email.
+/// → Contact). Files an Umrah-department CRM lead; the Umrah desk
+/// replies with a tailored plan on WhatsApp or email.
+///
+/// The copy here says "our Umrah desk", not "certified Umrah experts".
+/// See lib/core/constants/credentials.dart: this site publishes numbers
+/// it holds and avoids credential adjectives it cannot evidence, because
+/// Punjab Consumer Protection Act 2005 s.21(h) makes representing an
+/// approval or endorsement you do not have an offence. "Certified" is
+/// exactly such an adjective, and nothing on file says by whom.
 class UmrahCustomizerSection extends ConsumerStatefulWidget {
   const UmrahCustomizerSection({super.key});
 
@@ -250,9 +257,9 @@ class _UmrahCustomizerSectionState
             style: AppType.h2().copyWith(fontSize: 20)),
         const SizedBox(height: 6),
         Text(
-          'Our certified Umrah experts are designing your plan — '
-          'expect a tailored quote on WhatsApp or email, usually '
-          'within a few working hours.',
+          'Our Umrah desk is designing your plan — expect a tailored '
+          'quote on WhatsApp or email, usually within a few working '
+          'hours.',
           textAlign: TextAlign.center,
           style: AppType.bodySmall(color: AppColors.textSecondary),
         ),
@@ -351,8 +358,8 @@ class _UmrahCustomizerSectionState
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                    'Your request is handled by certified Umrah '
-                    'experts at MavensFly.',
+                    'Your request is handled by the MavensFly Umrah '
+                    'desk.',
                     style: AppType.bodySmall(
                             color: AppColors.textTertiary)
                         .copyWith(fontSize: 11.5)),

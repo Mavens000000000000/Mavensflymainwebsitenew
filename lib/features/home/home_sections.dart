@@ -170,7 +170,35 @@ class _PackageCarouselState extends State<PackageCarousel> {
         SizedBox(
           // Tall enough for cards that now carry inclusions + hotel chips.
           height: 560,
-          child: NotificationListener<ScrollMetricsNotification>(
+          child: LayoutBuilder(builder: (context, c) {
+            // Two featured packages in a 1200px band left roughly 490px
+            // of nothing to the right of the second card. The section
+            // read as a three-column grid missing its third column —
+            // broken rather than short — and the emptiness is the first
+            // thing the eye lands on after the headline.
+            //
+            // When the cards fit, lay them out as a centred row and let
+            // them take some of the slack, capped so two cards do not
+            // inflate into slabs. Only when they genuinely overflow does
+            // this stay a scrolling carousel with its chevrons.
+            const gap = AppSpace.lg;
+            final n = widget.children.length;
+            final needed = n * _cardWidth + (n - 1) * gap;
+            if (n > 0 && needed <= c.maxWidth) {
+              final grown =
+                  ((c.maxWidth - (n - 1) * gap) / n).clamp(_cardWidth, 420.0);
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < n; i++) ...[
+                    if (i > 0) const SizedBox(width: gap),
+                    SizedBox(width: grown, child: widget.children[i]),
+                  ],
+                ],
+              );
+            }
+            return NotificationListener<ScrollMetricsNotification>(
             // Fires when the viewport or content size changes — a resize,
             // a late-arriving CMS list — so the chevrons appear and
             // disappear with the actual overflow rather than with
@@ -187,13 +215,17 @@ class _PackageCarouselState extends State<PackageCarousel> {
               itemCount: widget.children.length,
               separatorBuilder: (_, _) => const SizedBox(width: AppSpace.lg),
               itemBuilder: (context, i) =>
-                  SizedBox(width: 344, child: widget.children[i]),
+                  SizedBox(width: _cardWidth, child: widget.children[i]),
             ),
-          ),
+            );
+          }),
         ),
       ],
     );
   }
+
+  /// Card width in the scrolling state, and the floor when they grow.
+  static const _cardWidth = 344.0;
 
   // The label is a parameter rather than derived from the icon: a
   // chevron is the whole of the visual, so without one these announced
