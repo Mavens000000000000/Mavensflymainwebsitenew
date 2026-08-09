@@ -12,6 +12,32 @@ owner (or a Pakistani lawyer) to answer.
 
 ---
 
+## What was changed, and what deliberately was not
+
+**Changed — "certified Umrah experts" → "our Umrah desk"** (3 strings in
+the Umrah customizer). This is a different kind of claim from #3 below
+and does not wait on the owner: there is no certifying body named, and no
+standard certification for the role that the owner could produce a number
+for. Under PCPA s.21(h) it reads as a representation of approval or
+endorsement. The replacement loses nothing factual — a human specialist
+still handles the request — so there was no accurate marketing to
+protect.
+
+**Deliberately NOT changed — "Licensed Pvt Ltd"** (7 places) and
+"licensed Pakistani travel agency". These are item #3 below, logged as
+awaiting the owner's answer. The claim may well be accurate, in which
+case it is the company's strongest trust signal, and removing accurate
+marketing on a guess would be its own mistake. It is resolvable the
+moment the owner supplies a DTS number — unlike "certified", which has
+nothing to resolve to.
+
+(Strictly, a private limited company is *registered* with SECP, not
+*licensed*; the travel-agency licence is the separate DTS instrument. If
+the owner turns out not to hold a DTS licence, "Registered Pvt Ltd" is
+the accurate phrase and the badge keeps working.)
+
+---
+
 ## The one thing that needs a decision
 
 The site describes MavensFly as a **"licensed Pakistani travel agency"**
@@ -30,7 +56,9 @@ in roughly twenty places across the app and the prerendered SEO copy.
 So the claim is either the company's strongest trust signal or a legal
 exposure, depending on a fact only the owner holds.
 
-**Nothing has been changed in the copy.** The claim may well be accurate,
+**Nothing has been changed in this particular copy.** (One adjacent
+claim was changed — see "What was changed, and what deliberately was
+not" above.) The claim may well be accurate,
 and removing accurate marketing would be its own mistake. Instead
 `lib/core/constants/credentials.dart` was added with every field blank:
 fill in what is actually held and the numbers render site-wide; leave
@@ -130,6 +158,7 @@ agencies; it regulates operators and airports, not ticket resellers.
 | 10 | Payments to the company bank account; receipt + signed agreement issued | B — MoRA guidance | ✅ bank transfer + receipt upload |
 | 11 | Disclose licence/qualification status | **A** — PCPA s.16 | ⬜ tied to #3/#4 |
 | 12 | Visa assistance framed as assistance only, no guarantee of issuance | C — prudence | ✅ wording avoids guarantees |
+| 13 | Staff described by role, not by unnamed certification | **A** — PCPA s.21(h) | ✅ "certified Umrah experts" → "our Umrah desk" (3 places) |
 
 ### On #8 — pricing
 
