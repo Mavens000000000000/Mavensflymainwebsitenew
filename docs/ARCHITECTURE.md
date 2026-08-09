@@ -18,8 +18,8 @@ codebase the company owns.
 | Routing | go_router | Deep links + clean web URLs (`/umrah-packages`, `/tours/baku`) |
 | State | Riverpod | Testable, works identically on all platforms |
 | Backend | Firebase (Firestore, Auth, Storage) | Staff edit packages/prices via admin panel, no redeploys |
-| Hosting (web) | Firebase Hosting | Fast CDN, free tier, custom domain support |
-| i18n | Flutter ARB l10n | English first; Urdu (RTL) and more as add-ons |
+| Hosting (web) | Docker + `nginx:alpine` on Coolify | Static build served from an image the company owns; see `docs/COOLIFY-DEPLOY.md`. (Was Firebase Hosting; the backend still is.) |
+| i18n | Hand-rolled string table (`lib/core/i18n/app_lang.dart`) | 8 languages, ~180 keys. **Not** ARB — there is no `l10n.yaml` and no `.arb` file in the repo. Nav, footer and CTAs are translated; long-form page prose is not, and renders LTR inside RTL locales |
 | Currency | PKR base + admin-editable rates | Multi-currency display as add-on |
 
 ## Core product decisions (owner, 2026-07-03)
@@ -65,6 +65,56 @@ Public read for content; writes require authenticated admin.
 - **Old site page map to preserve** (for redirects/SEO continuity): /umrah-packages,
   /umrah-visa-assistance, /baku-tour-azerbaijan-travel, /4-countries-tour,
   /visa-assistancewith-mavensfly, /travel-assistant, /about-mavensfly.
+  All are live as `GoRoute` redirects and their targets are checked by
+  `tool/build/check_links.mjs`. `/visa-assistancewith-mavensfly` is missing
+  a hyphen on purpose — that is the URL the old site published.
+- **Test accounts are live on the deployed portal.** Eleven
+  `*.test@mavensfly.dev` accounts share one password, and it is written in
+  `docs/TESTING_CREDENTIALS.md` in this repository. The repo is private,
+  which is not the same as the accounts being safe. Suspend or delete them.
+- **No photography.** `Article.image` is absent on 26 guides and
+  `Product.image` on 12 packages. `check_schema.mjs` reports this and does
+  not fail on it, because the alternative — pointing the schema at stock
+  photos of mosques the company has no relationship with — is a false claim
+  made to a search engine.
+- **Regulatory claims deliberately absent**: no Hajj prices, no HGO licence
+  claim, no IATA/PCAA/MoRA numbers or logos, no `geo` coordinates and no
+  `openingHours`. Each is missing because it is not verified, not because
+  it was forgotten. See `docs/COMPLIANCE.md`.
+
+## Build guards
+
+Seven checks run inside the Docker build, between `flutter build web` and
+the nginx stage. Each one **fails the build**. They are not style checks:
+every one of them exists because the fault it catches had already shipped
+or was one edit away, and none of them announce themselves in the UI —
+that is precisely why they are automated rather than remembered.
+
+| Guard | Fails when | Because |
+|---|---|---|
+| `tool/build/check_glyphs.mjs` | a character in a Dart string literal is in none of the 10 bundled fonts | a tofu box (□) is a rendering bug that reaches the visitor. The font subset once dropped `≈`, which `PriceText` prints for every non-PKR amount |
+| `tool/build/check_contrast.mjs` | any text or icon token falls under WCAG 1.4.3/1.4.11 against any ground the page paints | the paper grade changed what sits *under* the text; two colours had quietly dropped below the floor without looking broken |
+| `tool/build/check_motion.mjs` | a file starts a repeating animation without reading `AppMotion.reduced` | three of six animating files ignored `prefers-reduced-motion`, including the scroll-entrance wrapper used in 75 places |
+| `tool/build/check_links.mjs` | an in-app navigation, a crawlable href, or a redirect points at a route that does not exist | go_router hands unmatched paths to `errorBuilder`, so a dead link is a silent 404 — the homepage's "Continue on the Web" button pointed at `/booking` for months |
+| `tool/seo/check_meta.mjs` | a title exceeds 60 chars, a description 158, or a route has no inbound link | titles regress in ordinary copy edits; 22 routes were once orphans Google treated as pages nobody cares about |
+| `tool/seo/check_schema.mjs` | `aggregateRating`/`review` appears on this company's own business node, or a city page claims the Lahore address | the first is a Google manual-action risk, the second a false local signal — both look like obvious improvements |
+| `tool/build/precompress.mjs` | (not a check) writes `.br`/`.gz` beside every compressible asset | nginx serves them via `brotli_static`. Measured on the current bundle, the five files a first visit must have — `index.html`, `flutter_bootstrap.js`, `main.dart.js`, `canvaskit.js`, `canvaskit.wasm` — are 10.3 MB raw and **2.5 MB** brotli'd, of which CanvasKit is 1.6 MB |
+
+Run any of them locally after `flutter build web` and
+`node tool/seo/prerender.mjs`:
+
+```sh
+node tool/build/check_links.mjs
+```
+
+Each has been verified to actually fail by planting the violation it is
+meant to catch. A guard that cannot fail is worse than no guard, because
+it reads as evidence.
+
+**Two rules are carried by `check_schema.mjs` alone** and would otherwise
+live only in prose: no self-serving review markup, and no office address
+on a city page where there is no office. If that file is ever deleted,
+those decisions go with it.
 
 ## Contact constants
 

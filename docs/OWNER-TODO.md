@@ -1,12 +1,53 @@
 # Your To-Do List — MavensFly (owner tasks only)
 
-_Everything technical is DONE and live (site, SSL, 94 SEO pages, sitemap, GA4 code, IndexNow). This file is only the handful of things **that need your Google logins / your judgement** — I can't do these for you. Do them in this order. Total time ≈ 1–2 hours, then it's mostly weekly upkeep._
+_The site, SSL, 125 SEO pages, sitemap, GA4 code and IndexNow are all live. This file is the things **that need your logins or your judgement** — I can't do them for you. Do them in order. Task 0 is a security job and should not wait; the rest is ≈ 1–2 hours, then weekly upkeep._
 
 Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKLINKS.md) · [How the site is deployed](COOLIFY-DEPLOY.md)
 
 ---
 
-## ✅ Task 1 — Turn on GA4 conversions (2 minutes) — DO THIS FIRST
+## 🔴 Task 0 — Turn off the eleven test logins (10 minutes) — DO THIS TODAY
+
+While the customer portal was being built, eleven test accounts were created so
+the login, booking and tracking screens could be checked end to end. They all
+end in **@mavensfly.dev** and they **all share one password**, which is written
+down in this repository in `docs/TESTING_CREDENTIALS.md`.
+
+The portal is live. Those logins work right now, on the real site.
+
+The code is in a private repository, which is not the same thing as those
+accounts being safe — anyone who is ever given access to the code, now or in
+future, has eleven working logins to your customer portal.
+
+**What to do:**
+
+1. Go to **console.firebase.google.com** → the MavensFly project → **Authentication** → **Users**.
+2. Search for `mavensfly.dev`.
+3. For each account: the ⋮ menu on the right → **Delete account**.
+   (If you would rather keep them for future testing, choose **Disable account**
+   instead — but then change the password on each one first.)
+4. Tell me when they are gone and I will delete `docs/TESTING_CREDENTIALS.md`
+   from the repository.
+
+I cannot do this one for you: it needs your Firebase login, which I do not have
+and should not have.
+
+---
+
+## ✅ Task 0b — Re-submit the sitemap (2 minutes)
+
+Every page title on the site was rewritten, and 22 pages that Google could not
+previously reach are now linked and crawlable. Google will find them eventually
+on its own; re-submitting makes it days instead of weeks.
+
+1. **search.google.com/search-console** → pick **mavensflytravel.com**.
+2. Left menu → **Sitemaps**.
+3. In "Add a new sitemap" type `sitemap.xml` → **Submit**.
+   (If it is already listed, that is fine — submitting again re-triggers the crawl.)
+
+---
+
+## ✅ Task 1 — Turn on GA4 conversions (2 minutes)
 The website already sends 4 signals to Google Analytics every time a visitor acts. You just flip them to "conversion" so you can see how many leads your traffic makes.
 
 1. Go to **analytics.google.com** → pick the **MavensFly** property.
@@ -69,4 +110,4 @@ Do these **top 5 first** (the rest are in [BACKLINKS.md](BACKLINKS.md)):
 - Once a month, glance at **GSC → Performance** (are clicks growing?) and **GA4 → Conversions**.
 
 ## What's already done for you (no action needed)
-Site live on your server with HTTPS · 94 pages Google can read (incl. Lahore/Karachi/Islamabad Umrah pages, Schengen visa pages, Ramadan page) · sitemap submitted to Google · top pages sent for indexing · Bing/Yandex pinged (IndexNow) · GA4 tracking code live · Business Profile confirmed. Rankings build over **3–6 months** as the tasks above accumulate — weeks 1–4 are about Google *finding* everything (already in motion).
+Site live on your server with HTTPS · 125 pages Google can read (incl. Lahore/Karachi/Islamabad Umrah pages, Schengen visa pages, Ramadan page) · sitemap submitted to Google · top pages sent for indexing · Bing/Yandex pinged (IndexNow) · GA4 tracking code live · Business Profile confirmed. Rankings build over **3–6 months** as the tasks above accumulate — weeks 1–4 are about Google *finding* everything (already in motion).
