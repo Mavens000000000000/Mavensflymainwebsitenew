@@ -6,6 +6,7 @@ import '../../data/cms_providers.dart';
 import '../constants/app_constants.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
+import 'focus_ring.dart';
 import '../i18n/app_lang.dart';
 import 'brand_logo.dart';
 import 'cinematic_grade.dart';
@@ -365,7 +366,13 @@ class _ContactRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final multi = maxLines > 1;
-    return InkWell(
+    // Real tap targets on a dark ground: the ink splash barely registers
+    // against the footer navy, so these rows took keyboard focus with
+    // nothing visible happening. The address row was the very first tab
+    // stop on the 404 page.
+    return FocusRing(
+      radius: AppRadius.sm,
+      child: InkWell(
       onTap: onTap,
       // Same 24px target the footer links had: the row is exactly as tall
       // as one line of text. The phone number is arguably the single most
@@ -398,6 +405,7 @@ class _ContactRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
