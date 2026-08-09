@@ -89,6 +89,13 @@ RUN node tool/build/check_motion.mjs
 
 RUN node tool/seo/prerender.mjs
 
+# Dead internal links. check_meta.mjs catches a route nothing links TO;
+# it cannot catch a link to a route that was never built. go_router hands
+# an unmatched path to errorBuilder, so the visitor gets a polite 404 and
+# the app carries on — which is why the homepage's "Continue on the Web"
+# button pointed at a non-existent /booking without anyone noticing.
+RUN node tool/build/check_links.mjs
+
 # Verify what the crawler will actually receive. prerender.mjs writes 125
 # HTML files and nothing checked them: the first run of this found
 # thirteen titles Google would truncate, including the homepage,

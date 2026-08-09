@@ -1447,7 +1447,13 @@ class AppEverywhereBand extends StatelessWidget {
                       // it; WhatsApp app-link fallback elsewhere.
                       const InstallAppButton(),
                       OutlinedButton.icon(
-                        onPressed: () => context.go('/booking'),
+                        // Was '/booking', which has never been a route:
+                        // go_router handed it to errorBuilder, so the
+                        // button on the homepage that says "carry on
+                        // here instead of installing the app" delivered
+                        // a 404. /plan is this site's own booking
+                        // journey and the target the header CTA uses.
+                        onPressed: () => context.go('/plan'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
                           side: const BorderSide(
