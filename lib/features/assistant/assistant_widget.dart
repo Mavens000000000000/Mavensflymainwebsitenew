@@ -58,7 +58,7 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
   String get _greeting {
     final g = (_settings?['greeting'] as String?)?.trim();
     return (g == null || g.isEmpty)
-        ? 'Assalam o Alaikum! I\'m the Mavens Assistant. Ask me about '
+        ? 'Assalam o Alaikum! 👋 I\'m the Mavens Assistant. Ask me about '
             'Umrah packages, visas, hotels, tickets or transport — or tap '
             'a quick option below.'
         : g;
@@ -204,8 +204,8 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
     if (has(['contact', 'number', 'call', 'phone', 'whatsapp', 'office'])) {
       return _Msg(
         'You can reach our team 24/7:\n'
-        '\u2022 ${AppConstants.whatsappDisplay}\n'
-        '\u2022 WhatsApp \u2014 fastest reply',
+        '📞 ${AppConstants.whatsappDisplay}\n'
+        '💬 WhatsApp — fastest reply',
         actions: const [
           _BotAction('Open WhatsApp', whatsapp: 'Assalam o Alaikum!'),
           _BotAction('Contact page', path: '/contact'),
