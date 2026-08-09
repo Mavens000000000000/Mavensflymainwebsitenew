@@ -26,9 +26,28 @@ const LIB = join(ROOT, 'lib');
 // Bundling faces for those would charge every English visitor for them
 // (a pubspec `fonts:` family is loaded eagerly) — see
 // assets/google_fonts/README.md.
+// Codepoints this checker deliberately does not police.
+//
+// The emoji range (>= U+1F000) is exempt for a specific mechanism, not a
+// vague hope: CanvasKit ships a fallback list that includes Noto Color
+// Emoji and downloads it at runtime from configuration.fontFallbackBaseUrl,
+// which defaults to https://fonts.gstatic.com/s/. See the Flutter engine's
+// font_fallbacks.dart and font_fallback_data.dart.
+//
+// I removed this exemption once, having watched the waving hand in the
+// travel assistant's greeting render as a box. That box was an artefact of
+// the sandbox it was observed in — a browser with no route to gstatic, the
+// same reason CanvasKit and the Firebase SDK also failed to load there. It
+// was not evidence about production, and tightening the rule on it would
+// have failed the build on characters that render correctly.
+//
+// The real caveat is worth knowing and is NOT what I first claimed: emoji
+// depend on a runtime download from a third party. A visitor on a network
+// that blocks fonts.gstatic.com sees boxes. That is a reason to be sparing
+// with emoji in UI copy, not a reason for this checker to reject them.
 const delegated = (cp) =>
   (cp >= 0x0600 && cp <= 0x06ff) || (cp >= 0x0900 && cp <= 0x09ff) ||
-  (cp >= 0xfb50 && cp <= 0xfdff) || cp === 0xfe0f ||
+  (cp >= 0xfb50 && cp <= 0xfdff) || cp >= 0x1f000 || cp === 0xfe0f ||
   // Bidi formatting characters. These are zero-width and never drawn —
   // they tell the layout engine which way a run reads. The LTR isolates
   // around the phone number are exactly this, and without the exemption
@@ -105,14 +124,7 @@ const missing = new Map();
 // Strings this app never draws: WhatsApp message bodies and push
 // notification payloads are rendered by the recipient's device, where an
 // emoji is both safe and wanted.
-//
-// This list is the ONLY emoji exemption. `delegated` used to wave through
-// every codepoint above U+1F000 on the theory that emoji fall back to a
-// system font — which is true on Android and iOS and false here. CanvasKit
-// draws with exactly the fonts it is given, and this app gives it ten
-// subsetted text faces and no emoji face. The waving hand in the travel
-// assistant's opening line rendered as a box, on the homepage, in the
-// first sentence the assistant says.
+
 const NOT_RENDERED_HERE = ['lib/data/models/notification_templates.dart'];
 
 for (const file of dart(LIB)) {
