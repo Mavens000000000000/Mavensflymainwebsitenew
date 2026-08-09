@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/focus_ring.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
 
@@ -90,7 +91,8 @@ class NotFoundScreen extends StatelessWidget {
                   Semantics(
                     button: true,
                     label: label,
-                    child: InkWell(
+                    child: FocusRing(
+                      child: InkWell(
                       onTap: () => context.go(route),
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       child: Container(
@@ -116,6 +118,7 @@ class NotFoundScreen extends StatelessWidget {
                                     color: AppColors.ink700)),
                           ],
                         ),
+                      ),
                       ),
                     ),
                   ),

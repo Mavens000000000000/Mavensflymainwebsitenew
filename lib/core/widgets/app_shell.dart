@@ -6,6 +6,7 @@ import '../../features/assistant/assistant_widget.dart';
 import '../../features/shortlist/shortlist.dart';
 import '../constants/app_constants.dart';
 import '../currency/app_currency.dart';
+import 'focus_ring.dart';
 import '../debug_flags.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
@@ -313,7 +314,7 @@ class _GlassNav extends ConsumerWidget {
             // Language picker: eight languages across the Muslim-travel
             // markets (Pakistan, Gulf, Türkiye, Indonesia, Malaysia,
             // Bangladesh, Francophone) — international by design.
-            _HeaderFocusRing(
+            FocusRing(radius: AppRadius.sm,
               child: PopupMenuButton<AppLang>(
               initialValue: lang,
               tooltip: 'Language',
@@ -349,7 +350,7 @@ class _GlassNav extends ConsumerWidget {
             ),
             ),
             // Currency selector
-            _HeaderFocusRing(
+            FocusRing(radius: AppRadius.sm,
               child: PopupMenuButton<AppCurrency>(
               initialValue: currency,
               tooltip: 'Currency',
@@ -507,7 +508,8 @@ class _WhatsAppPill extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
-    return FilledButton.icon(
+    return FocusRing(
+      child: FilledButton.icon(
       onPressed: () => openWhatsApp(),
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.whatsapp,
@@ -521,6 +523,7 @@ class _WhatsAppPill extends ConsumerWidget {
       ),
       icon: const Icon(Icons.chat, size: 17),
       label: Text(L.t(lang, compact ? 'nav.chat' : 'nav.whatsapp')),
+      ),
     );
   }
 }
@@ -738,57 +741,3 @@ class _Logo extends StatelessWidget {
   }
 }
 
-/// Draws a focus ring around a header control that cannot draw its own.
-///
-/// PopupMenuButton renders its `child` inside an InkWell, and the ink
-/// highlight paints on the Material BEHIND it — which, in a header that
-/// is transparent over the hero, is nothing at all. The language and
-/// currency pickers were the last controls on the site to take keyboard
-/// focus with no visible change: the same "PKR" stop showed up blind on
-/// every route audited.
-///
-/// canRequestFocus/skipTraversal are false and true respectively so this
-/// wrapper adds no tab stop of its own; it only listens for focus
-/// arriving on the button inside it.
-class _HeaderFocusRing extends StatefulWidget {
-  const _HeaderFocusRing({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_HeaderFocusRing> createState() => _HeaderFocusRingState();
-}
-
-class _HeaderFocusRingState extends State<_HeaderFocusRing> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    // Painted as an overlay rather than as the child's own border: a
-    // border participates in layout, so an unfocused-but-present
-    // transparent one still reserves 2px on every side and nudges the
-    // header's spacing. This way the unfocused state paints literally
-    // nothing and the control does not move when focus arrives.
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (v) => setState(() => _focused = v),
-      child: Stack(
-        children: [
-          widget.child,
-          if (_focused)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(color: AppColors.gold400, width: 2),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}

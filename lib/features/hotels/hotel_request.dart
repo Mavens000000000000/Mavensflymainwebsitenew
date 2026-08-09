@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/focus_ring.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
@@ -181,7 +182,9 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
   Widget _dateField(String label, DateTime value,
       ValueChanged<DateTime> onPick) {
     return Expanded(
-      child: InkWell(
+      child: FocusRing(
+        radius: AppRadius.md,
+        child: InkWell(
         onTap: () async {
           final picked = await showDatePicker(
             context: context,
@@ -205,6 +208,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                       fontSize: 13.5, fontWeight: FontWeight.w700)),
             ),
           ]),
+        ),
         ),
       ),
     );
@@ -272,7 +276,8 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
       ValueChanged<T> onTap) {
     return Wrap(spacing: 8, runSpacing: 8, children: [
       for (final o in options)
-        InkWell(
+        FocusRing(
+          child: InkWell(
           onTap: () => setState(() => onTap(o)),
           borderRadius: BorderRadius.circular(AppRadius.pill),
           child: Container(
@@ -293,6 +298,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
                     color: o == selected
                         ? Colors.white
                         : AppColors.ink700)),
+          ),
           ),
         ),
     ]);

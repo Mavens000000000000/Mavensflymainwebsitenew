@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/autocomplete_options.dart';
+import '../../core/widgets/focus_ring.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/content/flight_data.dart';
 import '../../data/models/inquiry.dart';
@@ -645,7 +646,9 @@ class _SegmentCard extends StatelessWidget {
             'TRAVEL DATE',
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton(
+              child: FocusRing(
+                radius: AppRadius.md,
+                child: OutlinedButton(
                 onPressed: onPickDate,
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
@@ -661,6 +664,7 @@ class _SegmentCard extends StatelessWidget {
                         color: dateLabel == 'Travel date'
                             ? AppColors.textTertiary
                             : AppColors.textPrimary)),
+              ),
               ),
             ),
           ),
