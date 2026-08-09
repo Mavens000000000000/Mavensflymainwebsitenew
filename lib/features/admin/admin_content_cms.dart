@@ -412,8 +412,8 @@ class _ReviewsTab extends ConsumerWidget {
       collection: 'reviews',
       itemsOf: (r) => r.watch(reviewsProvider),
       labelOf: (r) => '${r.name} — ${r.stars}-star'
-          '${r.imageData != null ? '  📷' : ''}'
-          '${(r.videoUrl ?? '').isNotEmpty ? '  🎬' : ''}',
+          '${r.imageData != null ? '  \u00b7 image' : ''}'
+          '${(r.videoUrl ?? '').isNotEmpty ? '  \u00b7 video' : ''}',
       detailOf: (r) => r.quote,
       enabledOf: (r) => r.enabled,
       idOf: (r) => r.id,
@@ -547,7 +547,7 @@ class _AirlinesTab extends ConsumerWidget {
     return _CrudList<Airline>(
       collection: 'airlines',
       itemsOf: (r) => r.watch(airlinesProvider),
-      labelOf: (a) => '${a.name}${a.logoData != null ? '  🖼' : ''}',
+      labelOf: (a) => '${a.name}${a.logoData != null ? '  \u00b7 logo' : ''}',
       detailOf: (a) => a.logoData != null
           ? 'Logo uploaded — shown on the homepage card'
           : 'No logo yet — a monogram badge is shown instead',
