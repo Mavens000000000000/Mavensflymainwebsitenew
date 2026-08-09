@@ -1,8 +1,17 @@
 # ⚠️ DEVELOPMENT / TESTING CREDENTIALS ONLY
 
-**These accounts are for the development environment only. Delete or
-suspend every one of them (User Management → suspend/delete) before the
-portal goes live with real customer data.**
+**The portal is already live.** These accounts are not waiting to become a
+problem before launch — they work right now, on the real site, and they all
+share the one password printed below.
+
+Delete or disable every one of them: Firebase console → Authentication →
+Users → search `mavensfly.dev` → ⋮ → Delete account. The same steps, spelled
+out, are Task 0 in [OWNER-TODO.md](OWNER-TODO.md).
+
+This file being in a private repository is not the same as the accounts
+being safe: anyone ever given access to this code, now or later, has
+eleven working logins to the customer portal. Once the accounts are gone,
+delete this file.
 
 ## How to create them
 
