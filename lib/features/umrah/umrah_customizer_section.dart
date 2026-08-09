@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/brand_images.dart';
+import '../../core/a11y/spoken_label.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/autocomplete_options.dart';
@@ -369,8 +370,8 @@ class _UmrahCustomizerSectionState
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(Icons.place_outlined, 'DEPARTURE CITY'),
-            RawAutocomplete<String>(
+            _field(Icons.place_outlined, 'DEPARTURE CITY',
+                RawAutocomplete<String>(
               textEditingController: _city,
               focusNode: _cityFocus,
               optionsBuilder: (value) {
@@ -393,7 +394,7 @@ class _UmrahCustomizerSectionState
                       options: options,
                       onSelected: onSelected,
                       maxHeight: 240),
-            ),
+            )),
             const SizedBox(height: AppSpace.md),
             LayoutBuilder(builder: (context, c) {
               final wide = c.maxWidth >= 560;
@@ -510,20 +511,19 @@ class _UmrahCustomizerSectionState
               final makkah = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _label(Icons.mosque_outlined, 'MAKKAH HOTEL'),
-                  TextFormField(
-                      controller: _makkahHotel,
-                      decoration: _dec('e.g. Swissotel')),
+                  _field(Icons.mosque_outlined, 'MAKKAH HOTEL',
+                      TextFormField(
+                          controller: _makkahHotel,
+                          decoration: _dec('e.g. Swissotel'))),
                 ],
               );
               final madinah = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _label(Icons.account_balance_outlined,
-                      'MADINAH HOTEL'),
-                  TextFormField(
-                      controller: _madinahHotel,
-                      decoration: _dec('e.g. Pullman')),
+                  _field(Icons.account_balance_outlined, 'MADINAH HOTEL',
+                      TextFormField(
+                          controller: _madinahHotel,
+                          decoration: _dec('e.g. Pullman'))),
                 ],
               );
               if (!wide) {
@@ -619,25 +619,25 @@ class _UmrahCustomizerSectionState
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _label(Icons.chat_outlined, 'WHATSAPP NUMBER *'),
-            TextFormField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: _dec('+92 3XX XXXXXXX (required)'),
-            ),
+            _field(Icons.chat_outlined, 'WHATSAPP NUMBER *',
+                TextFormField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: _dec('+92 3XX XXXXXXX (required)'),
+                )),
             const SizedBox(height: AppSpace.md),
-            _label(Icons.mail_outline, 'EMAIL ADDRESS *'),
-            TextFormField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              decoration: _dec('youremail@gmail.com (required)'),
-            ),
+            _field(Icons.mail_outline, 'EMAIL ADDRESS *',
+                TextFormField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: _dec('youremail@gmail.com (required)'),
+                )),
             const SizedBox(height: AppSpace.md),
-            _label(Icons.badge_outlined, 'NAME (OPTIONAL)'),
-            TextFormField(
-              controller: _name,
-              decoration: _dec('How should we address you?'),
-            ),
+            _field(Icons.badge_outlined, 'NAME (OPTIONAL)',
+                TextFormField(
+                  controller: _name,
+                  decoration: _dec('How should we address you?'),
+                )),
           ],
         );
     }
@@ -657,6 +657,24 @@ class _UmrahCustomizerSectionState
             borderRadius: BorderRadius.circular(AppRadius.md),
             borderSide: const BorderSide(color: AppColors.ink100)),
       );
+
+  /// Caption above a field, plus the same caption as the field's
+  /// accessible name.
+  ///
+  /// Flutter derives a field's name from hintText, but only while the
+  /// field is EMPTY. DEPARTURE CITY ships pre-filled with "Lahore,
+  /// Pakistan", so it was the one field on the site that announced no
+  /// name at all — measured as a real 704x53 input with neither
+  /// aria-label nor placeholder. Every other field here loses its name
+  /// the moment the visitor types into it.
+  static Widget _field(IconData icon, String label, Widget child) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(icon, label),
+          Semantics(label: spokenLabel(label), child: child),
+        ],
+      );
+
 
   static Widget _label(IconData icon, String text) => Padding(
         padding: const EdgeInsets.only(bottom: 7),

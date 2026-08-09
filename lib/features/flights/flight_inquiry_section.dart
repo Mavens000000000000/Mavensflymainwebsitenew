@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/a11y/spoken_label.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/autocomplete_options.dart';
@@ -567,6 +568,7 @@ class _FlightInquirySectionState
             borderSide: const BorderSide(color: AppColors.ink100)),
       );
 
+
   static Widget _labeled(IconData icon, String label, Widget child) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -582,7 +584,13 @@ class _FlightInquirySectionState
                   color: AppColors.ink800)),
         ]),
         const SizedBox(height: 7),
-        child,
+        // The caption above a field is not the field's name: a screen
+        // reader reads the control, not the text near it. Flutter fills
+        // that gap from hintText — but ONLY while the field is empty, so
+        // the name disappears the moment anyone types, and a field that
+        // ships pre-filled never has one at all. Naming it here ties the
+        // visible caption to the control permanently.
+        Semantics(label: spokenLabel(label), child: child),
       ],
     );
   }
