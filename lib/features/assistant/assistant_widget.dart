@@ -58,7 +58,7 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
   String get _greeting {
     final g = (_settings?['greeting'] as String?)?.trim();
     return (g == null || g.isEmpty)
-        ? 'Assalam o Alaikum! 👋 I\'m the Mavens Assistant. Ask me about '
+        ? 'Assalam o Alaikum! I\'m the Mavens Assistant. Ask me about '
             'Umrah packages, visas, hotels, tickets or transport — or tap '
             'a quick option below.'
         : g;
@@ -204,8 +204,8 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
     if (has(['contact', 'number', 'call', 'phone', 'whatsapp', 'office'])) {
       return _Msg(
         'You can reach our team 24/7:\n'
-        '📞 ${AppConstants.whatsappDisplay}\n'
-        '💬 WhatsApp — fastest reply',
+        '\u2022 ${AppConstants.whatsappDisplay}\n'
+        '\u2022 WhatsApp \u2014 fastest reply',
         actions: const [
           _BotAction('Open WhatsApp', whatsapp: 'Assalam o Alaikum!'),
           _BotAction('Contact page', path: '/contact'),
@@ -350,8 +350,8 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
                         color: AppColors.gold500.withValues(alpha: .18),
                         border: Border.all(color: AppColors.gold400),
                       ),
-                      child: const Icon(Icons.auto_awesome,
-                          color: AppColors.gold300, size: 17),
+                      child: const Icon(Icons.support_agent,
+                          color: AppColors.gold300, size: 19),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -459,10 +459,17 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
                   shape: BoxShape.circle,
                   gradient: AppColors.inkGradient,
                 ),
+                // Not auto_awesome. That glyph is this site's mark for
+                // "plan my trip" — the header CTA, the mobile dock's
+                // raised centre button and the planner's custom-trip
+                // card all use it. On a phone the dock button and this
+                // launcher sit about 40px apart, both navy circles with
+                // the same sparkles, and they go to different places.
+                // One icon, one meaning.
                 child: Icon(
-                    _open ? Icons.keyboard_arrow_down : Icons.auto_awesome,
+                    _open ? Icons.keyboard_arrow_down : Icons.support_agent,
                     color: AppColors.gold300,
-                    size: 24),
+                    size: 26),
               ),
             ),
           ),

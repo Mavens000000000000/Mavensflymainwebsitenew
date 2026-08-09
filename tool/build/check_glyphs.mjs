@@ -28,7 +28,7 @@ const LIB = join(ROOT, 'lib');
 // assets/google_fonts/README.md.
 const delegated = (cp) =>
   (cp >= 0x0600 && cp <= 0x06ff) || (cp >= 0x0900 && cp <= 0x09ff) ||
-  (cp >= 0xfb50 && cp <= 0xfdff) || cp >= 0x1f000 || cp === 0xfe0f ||
+  (cp >= 0xfb50 && cp <= 0xfdff) || cp === 0xfe0f ||
   // Bidi formatting characters. These are zero-width and never drawn —
   // they tell the layout engine which way a run reads. The LTR isolates
   // around the phone number are exactly this, and without the exemption
@@ -105,6 +105,14 @@ const missing = new Map();
 // Strings this app never draws: WhatsApp message bodies and push
 // notification payloads are rendered by the recipient's device, where an
 // emoji is both safe and wanted.
+//
+// This list is the ONLY emoji exemption. `delegated` used to wave through
+// every codepoint above U+1F000 on the theory that emoji fall back to a
+// system font — which is true on Android and iOS and false here. CanvasKit
+// draws with exactly the fonts it is given, and this app gives it ten
+// subsetted text faces and no emoji face. The waving hand in the travel
+// assistant's opening line rendered as a box, on the homepage, in the
+// first sentence the assistant says.
 const NOT_RENDERED_HERE = ['lib/data/models/notification_templates.dart'];
 
 for (const file of dart(LIB)) {

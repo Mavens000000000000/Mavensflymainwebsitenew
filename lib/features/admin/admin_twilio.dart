@@ -97,7 +97,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
       await pushNotification(
         title: 'Twilio test — MavensFly portal',
         body: 'If you are reading this on WhatsApp, delivery is fully '
-            'working. 🎉',
+            'working.',
         type: 'general',
         dept: 'super',
       );
