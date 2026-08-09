@@ -116,6 +116,23 @@ live only in prose: no self-serving review markup, and no office address
 on a city page where there is no office. If that file is ever deleted,
 those decisions go with it.
 
+## Browser audits
+
+The build guards above read source and HTML. Four probes in
+`tool/audit/` read *pixels*, driving a real Chromium against a local
+build, for the class of fault that has no error message: a focus ring
+that never draws, a page that keeps moving under `prefers-reduced-motion`,
+a form field that announces nothing, a layout that overflows only at
+320px. They are not in the Docker build — a headless run takes minutes
+per route and needs a server, and a slow check in the build path gets
+deleted rather than fixed.
+
+`tool/audit/README.md` is the important half. It records the measurement
+traps that each produced a confident wrong answer first — including the
+one that reached production as a fix and had to be reverted, where a
+missing-glyph box was an artefact of a sandbox with no route to
+`fonts.gstatic.com` rather than anything the site was doing.
+
 ## Contact constants
 
 WhatsApp +92 325 7359610 · Facebook id=61570379166128 ·
