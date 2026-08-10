@@ -36,6 +36,18 @@
 
   <!-- Preconnect for Google Fonts used by the app -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Warm the two hosts startup actually blocks on.
+       main() awaits Firebase for up to 4 seconds before runApp, and that
+       await is a cold DNS + TCP + TLS handshake to www.gstatic.com (the
+       Firebase JS SDK is fetched from there at runtime) and then to
+       firestore.googleapis.com. On a Pakistani mobile connection those
+       handshakes are a large share of the wait, and they are the part
+       that can be paid in parallel with the engine download instead of
+       after it.
+       The await itself stays: it is what stops sample prices being shown
+       and then silently replaced by live ones. -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 
   <!-- Start the biggest download on the critical path immediately.
        Without this the browser serially walks: index.html →
