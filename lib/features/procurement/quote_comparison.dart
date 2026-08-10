@@ -26,6 +26,7 @@ library;
 
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/margin.dart';
+import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
 
 /// How many quotes a supplier needs before their acceptance rate is
@@ -99,8 +100,18 @@ List<QuoteInsight> compareQuotes(
         q.rate,
         policy.resolve(vendorId: q.vendorId, serviceKey: serviceKey),
       );
-  final priced =
-      quotes.where((q) => q.available && q.rate > 0).toList(growable: false);
+  // A quote a reviewer has already rejected, or sent back for a new
+  // number, is out of the running — it must not be recommended, must not
+  // set the "cheapest" bar that the others are measured against, and must
+  // not make a request look like it has more live options than it does.
+  bool inPlay(VendorQuote q) {
+    final d = ReviewDecision.byId(q.status);
+    return d == ReviewDecision.pending || d == ReviewDecision.approved;
+  }
+
+  final priced = quotes
+      .where((q) => inPlay(q) && q.available && q.rate > 0)
+      .toList(growable: false);
   if (priced.isEmpty) {
     return [
       for (final q in quotes)
@@ -162,9 +173,15 @@ List<QuoteInsight> compareQuotes(
   return [
     for (final q in quotes)
       () {
-        final isPriced = q.available && q.rate > 0;
+        final isPriced = inPlay(q) && q.available && q.rate > 0;
         final quotation = priceOf(q);
+        final decision = ReviewDecision.byId(q.status);
         final flags = <String>[
+          if (decision == ReviewDecision.rejected)
+            'Rejected${q.reviewNote.isEmpty ? '' : ' — ${q.reviewNote}'}',
+          if (decision == ReviewDecision.revision)
+            'Waiting on a revised quote'
+                '${q.reviewNote.isEmpty ? '' : ' — ${q.reviewNote}'}',
           if (!q.available) 'Supplier says not available',
           if (q.available && q.rate == 0) 'No rate given',
           if (isPriced && q.rate < median * kSuspiciouslyLow)

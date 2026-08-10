@@ -13,7 +13,7 @@
  *   node tool/rules/fanout.test.mjs
  */
 import http from 'node:http';
-import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS } from '../../functions/request-fanout.js';
+import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage } from '../../functions/request-fanout.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -333,6 +333,28 @@ await fanOut(db, 'inquiries', 'new-1', {
 }, sendWhatsApp, twilioConfig, NOW);
 check('a genuinely new request still reaches suppliers by WhatsApp',
   sentWhatsApp.length > 0);
+
+// ── 13. The WhatsApp withholds what the sheet withholds ───────────────
+// The sheet contract carries no customer block at all. The WhatsApp used
+// to send `customer.city` as "From: …" — and for an inquiry that field
+// is the CUSTOMER'S OWN city, not the destination. A supplier who cannot
+// see a customer in the sheet but can in the message has still seen the
+// customer.
+console.log('\n── 13. Both channels withhold the same things ──');
+const waLead = normalise('inquiries', 'i-1', {
+  name: 'Bilal Ahmed', phone: '03211234567', email: 'b@x.com',
+  city: 'Faisalabad',              // the customer's OWN city
+  service: 'Umrah', destination: 'Makkah',
+});
+const wa = vendorMessage(waLead, 'Makkah Rooms');
+check('the customer is not named in the WhatsApp', !wa.includes('Bilal'));
+check('their phone is not in it', !wa.includes('03211234567'));
+check('their email is not in it', !wa.includes('b@x.com'));
+check('their home city is not in it', !wa.includes('Faisalabad'), wa);
+check('but the DESTINATION is — it is what they quote against',
+  wa.includes('Makkah'), wa);
+check('and the reference, so the reply can be matched back',
+  wa.includes(waLead.number));
 
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);

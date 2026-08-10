@@ -383,3 +383,63 @@ exports.trackRequest = onRequest(
     }
   }
 );
+
+/**
+ * A revision request reaches the supplier (§15).
+ *
+ * The admin writes the intent into `vendorMessages`; this delivers it.
+ * Two reasons it is split that way: Twilio's credentials live only here,
+ * and a queued intent survives a delivery failure — the document keeps
+ * the reason, so a message that did not send is a visible row rather
+ * than a click that appeared to work.
+ *
+ * The supplier is told the reference and what to change. Nothing about
+ * the customer, and nothing about what any other supplier quoted.
+ */
+exports.deliverVendorMessage = onDocumentCreated(
+  { document: "vendorMessages/{id}", region: "us-central1", retry: false },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+    const m = snap.data() || {};
+    if (m.sent) return;
+    const db = admin.firestore();
+    const fail = (why) =>
+      snap.ref.update({ sent: false, error: String(why).slice(0, 300) })
+        .catch(() => {});
+    try {
+      // `vendors` with the same fallback the rest of the pipeline uses,
+      // so a half-migrated system still reaches the supplier.
+      let doc = await db.collection("vendors").doc(m.vendorId).get();
+      if (!doc.exists) {
+        doc = await db.collection("hotelVendors").doc(m.vendorId).get();
+      }
+      const v = doc.data() || {};
+      const to = normalizePhone(v.phone);
+      if (!to) return fail("vendor has no usable WhatsApp number");
+
+      const { sid, token, from } = await twilioConfig(db);
+      if (!sid || !token || !from) return fail("Twilio not configured");
+
+      const body = [
+        "\u{1F9FE} *MavensFly \u2014 please re-quote*",
+        `Ref: ${m.requestRef || ""}`,
+        "",
+        m.body || "Please review your quotation for this request.",
+        "",
+        "Update your sheet and we will pick it up automatically.",
+      ]
+        .filter((l) => l !== "")
+        .join("\n");
+
+      const r = await sendWhatsApp(sid, token, from, to, body);
+      await snap.ref.update({
+        sent: !!r.ok,
+        deliveredAt: new Date().toISOString(),
+        ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+      });
+    } catch (e) {
+      await fail(e);
+    }
+  }
+);

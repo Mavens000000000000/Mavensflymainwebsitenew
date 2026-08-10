@@ -16,7 +16,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { collection, doc, getDoc, getDocs, query, where, limit, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, where, limit, setDoc, updateDoc } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'mavensfly-rules-test',
@@ -210,6 +210,24 @@ console.log('\n── 4c. Settings are private unless the storefront needs them 
     assertSucceeds(getDoc(doc(anon, 'settings/hero'))));
   await check('staff can read the margin structure', () =>
     assertSucceeds(getDoc(doc(as('legacy@mavensfly.dev'), 'settings/margins'))));
+}
+
+console.log('\n── 4d. A revision request cannot be faked as delivered ──');
+{
+  const staff = as('legacy@mavensfly.dev');
+  await check('staff can queue a revision request', () =>
+    assertSucceeds(setDoc(doc(staff, 'vendorMessages/m1'),
+      { vendorId: 'v1', requestRef: 'MF-REQ-260810-1111', body: 'per person?', sent: false })));
+  // Only the Cloud Function marks one delivered. A client that could set
+  // `sent` could mark an undelivered message as sent, and the desk would
+  // stop chasing a supplier who was never actually told.
+  await check('but cannot mark it delivered', () =>
+    assertFails(updateDoc(doc(staff, 'vendorMessages/m1'), { sent: true })));
+  await check('nor delete the evidence', () =>
+    assertFails(deleteDoc(doc(staff, 'vendorMessages/m1'))));
+  const anon = env.unauthenticatedContext().firestore();
+  await check('a stranger cannot read what we told a supplier', () =>
+    assertFails(getDoc(doc(anon, 'vendorMessages/m1'))));
 }
 
 console.log('\n── 5. requestFanout is server-write-only ──');

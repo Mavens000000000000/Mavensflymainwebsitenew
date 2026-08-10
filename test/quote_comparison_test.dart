@@ -10,6 +10,8 @@ VendorQuote q(
   bool available = true,
   String vendorId = 'v1',
   String validity = '',
+  String status = 'pending',
+  String reviewNote = '',
 }) =>
     VendorQuote(
       id: id,
@@ -19,6 +21,8 @@ VendorQuote q(
       available: available,
       rate: rate,
       validity: validity,
+      status: status,
+      reviewNote: reviewNote,
     );
 
 Vendor v(String id, {int quoted = 0, int accepted = 0}) => Vendor(
@@ -299,6 +303,68 @@ void main() {
       for (final i in out) {
         expect(i.flags.join(), isNot(contains('below')), reason: i.quote.id);
       }
+    });
+  });
+
+  group('a decided quote is out of the running', () {
+    test('a rejected quote is never recommended', () {
+      final out = compareQuotes(
+        [q('rejected', 100000, status: 'rejected'), q('live', 185000)],
+        {'v1': v('v1')},
+        now: today,
+      );
+      final byId = {for (final i in out) i.quote.id: i};
+      expect(byId['rejected']!.isBestValue, isFalse);
+      expect(byId['live']!.isBestValue, isTrue);
+    });
+
+    test('and does not set the bar the others are measured against', () {
+      // The bug this prevents: a rejected 100k quote stays "cheapest",
+      // so every live quote is shown as costing 85k more than an option
+      // that is not on the table.
+      final out = compareQuotes(
+        [q('rejected', 100000, status: 'rejected'), q('live', 185000)],
+        {'v1': v('v1')},
+        now: today,
+      );
+      final live = out.firstWhere((i) => i.quote.id == 'live');
+      expect(live.isCheapest, isTrue);
+      expect(live.deltaFromCheapestPkr, 0);
+    });
+
+    test('one sent back for revision is also out, and says why', () {
+      final out = compareQuotes(
+        [q('revising', 100000, status: 'revision', reviewNote: 'per person?'),
+         q('live', 185000)],
+        {'v1': v('v1')},
+        now: today,
+      );
+      final r = out.firstWhere((i) => i.quote.id == 'revising');
+      expect(r.isBestValue, isFalse);
+      expect(r.isCheapest, isFalse);
+      expect(r.flags.join(), contains('revised quote'));
+      expect(r.flags.join(), contains('per person?'));
+    });
+
+    test('an approved quote stays in the comparison', () {
+      // It is the one being sold. Removing it would empty the screen
+      // that has to justify the decision afterwards.
+      final out = compareQuotes(
+        [q('chosen', 185000, status: 'approved')],
+        {'v1': v('v1')},
+        now: today,
+      );
+      expect(out.first.isCheapest, isTrue);
+    });
+
+    test('every quote rejected leaves nothing to compare, not a crash', () {
+      final out = compareQuotes(
+        [q('a', 100000, status: 'rejected'), q('b', 185000, status: 'rejected')],
+        {'v1': v('v1')},
+        now: today,
+      );
+      expect(out.where((i) => i.isBestValue), isEmpty);
+      expect(out.length, 2);
     });
   });
 

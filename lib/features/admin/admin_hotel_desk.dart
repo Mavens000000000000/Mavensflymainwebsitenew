@@ -12,6 +12,7 @@ import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/margin.dart';
+import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
 import '../procurement/quote_comparison.dart';
 import 'admin_delivery.dart';
@@ -1019,6 +1020,114 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         false;
   }
 
+  /// Rejects a quote, or asks the supplier to send a new one.
+  ///
+  /// A revision request is written into `vendorMessages`, which the
+  /// deployed Cloud Function drains to the supplier's WhatsApp. That is
+  /// why the note field says "the supplier will read this": an internal
+  /// aside typed here is delivered verbatim to a third party.
+  Future<void> _review(
+      BuildContext context, VendorQuote q, ReviewDecision to) async {
+    final revising = to == ReviewDecision.revision;
+    final note = TextEditingController(text: q.reviewNote);
+    final ok = await showDialog<bool>(
+          context: context,
+          builder: (dctx) => AlertDialog(
+            title: Text(switch (to) {
+              ReviewDecision.revision => 'Ask ${q.vendorName} to re-quote',
+              ReviewDecision.rejected => 'Reject this quote',
+              _ => 'Reopen this quote',
+            }),
+            content: SizedBox(
+              width: 460,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (to != ReviewDecision.pending)
+                    TextField(
+                      controller: note,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: revising
+                            ? 'What should they change?'
+                            : 'Why (internal)',
+                        helperText: revising
+                            ? 'The supplier will read this, word for word, '
+                                'on WhatsApp.'
+                            : 'Kept on the record. Not sent anywhere.',
+                      ),
+                    ),
+                  if (revising) ...[
+                    const SizedBox(height: AppSpace.md),
+                    Text(
+                        'Their existing quote stays on the record until a '
+                        'new one arrives, and they drop out of the '
+                        'comparison in the meantime.',
+                        style: AppType.bodySmall(color: AppColors.textSecondary)
+                            .copyWith(fontSize: 12)),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dctx, true),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: to == ReviewDecision.rejected
+                          ? AppColors.error
+                          : AppColors.ink800),
+                  child: Text(switch (to) {
+                    ReviewDecision.revision => 'Send request',
+                    ReviewDecision.rejected => 'Reject',
+                    _ => 'Reopen',
+                  })),
+            ],
+          ),
+        ) ??
+        false;
+    if (!ok) return;
+    final me = ref.read(staffSelfProvider).value;
+    final db = FirebaseFirestore.instance;
+    await db.collection('hotelQuotes').doc(q.id).update({
+      'status': to.id,
+      'reviewNote': note.text.trim(),
+      'reviewedBy': me?.email ?? '',
+      'reviewedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+    if (revising) {
+      // Queued, not sent from here: WhatsApp goes through Twilio, whose
+      // credentials only the Cloud Function holds. Writing the intent
+      // and letting the server deliver it is also what makes the attempt
+      // recoverable if delivery fails.
+      await db.collection('vendorMessages').add({
+        'vendorId': q.vendorId,
+        'requestRef': q.requestNumber,
+        'kind': 'revision',
+        'body': note.text.trim(),
+        'at': DateTime.now().toUtc().toIso8601String(),
+        'sent': false,
+      });
+    }
+    await ref.read(adminRepoProvider).logChange(
+          action: 'quote',
+          summary: '${q.vendorName} — ${to.label}',
+          requestRef: q.requestNumber,
+          field: 'quote.status',
+          from: ReviewDecision.byId(q.status).label,
+          to: to.label,
+        );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(revising
+              ? 'Revision requested — ${q.vendorName} will be messaged.'
+              : '${q.vendorName}: ${to.label.toLowerCase()}.')));
+    }
+  }
+
   Widget _quoteTile(BuildContext context, HotelRequest r, VendorQuote q,
       {QuoteInsight? insight}) {
     final approved = q.status == 'approved';
@@ -1179,7 +1288,32 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ],
         ),
         const SizedBox(width: AppSpace.md),
-        if (!approved)
+        // §12/§15: a reviewer has three answers, not one. Rejecting a
+        // quote and asking a supplier to re-quote are different acts with
+        // different consequences, and a desk that can only approve ends
+        // up approving something it does not like because there is no
+        // other button.
+        if (!approved && q.status == ReviewDecision.pending.id) ...[
+          TextButton(
+            onPressed: () => _review(context, q, ReviewDecision.revision),
+            child: const Text('Revise', style: TextStyle(fontSize: 12)),
+          ),
+          TextButton(
+            onPressed: () => _review(context, q, ReviewDecision.rejected),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Reject', style: TextStyle(fontSize: 12)),
+          ),
+          const SizedBox(width: 4),
+        ],
+        if (!approved && q.status != ReviewDecision.pending.id)
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpace.sm),
+            child: TextButton(
+              onPressed: () => _review(context, q, ReviewDecision.pending),
+              child: const Text('Reopen', style: TextStyle(fontSize: 12)),
+            ),
+          ),
+        if (!approved && q.status == ReviewDecision.pending.id)
           FilledButton(
             onPressed: q.available
                 ? () async {

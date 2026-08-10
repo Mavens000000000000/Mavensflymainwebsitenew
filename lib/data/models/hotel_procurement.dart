@@ -184,7 +184,10 @@ class VendorQuote {
     this.notes = '',
     this.validity = '',
     this.attachmentUrl = '',
-    this.status = 'pending', // pending | approved | rejected
+    this.status = 'pending', // see ReviewDecision
+    this.reviewNote = '',
+    this.reviewedBy = '',
+    this.reviewedAt,
     this.respondedAt,
     this.syncedAt,
   });
@@ -208,7 +211,18 @@ class VendorQuote {
   /// the desk compared rates without the document behind them.
   final String attachmentUrl;
 
+  /// A [ReviewDecision] id. The one part of a quote's state that is a
+  /// person's opinion rather than an observable event, which is why it
+  /// is stored and everything else in quote_status.dart is derived.
   final String status;
+
+  /// Why it was rejected, or what needs changing. Shown to the desk, and
+  /// sent to the supplier when a revision is requested — so it is
+  /// written for the supplier to read, not as an internal aside.
+  final String reviewNote;
+  final String reviewedBy;
+  final DateTime? reviewedAt;
+
   final DateTime? respondedAt;
   final DateTime? syncedAt;
 
@@ -225,6 +239,9 @@ class VendorQuote {
         'validity': validity,
         'attachmentUrl': attachmentUrl,
         'status': status,
+        'reviewNote': reviewNote,
+        'reviewedBy': reviewedBy,
+        'reviewedAt': reviewedAt?.toUtc().toIso8601String(),
         'respondedAt': respondedAt?.toUtc().toIso8601String(),
         'syncedAt': (syncedAt ?? DateTime.now()).toUtc().toIso8601String(),
       };
@@ -244,6 +261,10 @@ class VendorQuote {
         validity: m['validity'] as String? ?? '',
         attachmentUrl: m['attachmentUrl'] as String? ?? '',
         status: m['status'] as String? ?? 'pending',
+        reviewNote: m['reviewNote'] as String? ?? '',
+        reviewedBy: m['reviewedBy'] as String? ?? '',
+        reviewedAt:
+            DateTime.tryParse(m['reviewedAt'] as String? ?? '')?.toLocal(),
         respondedAt:
             DateTime.tryParse(m['respondedAt'] as String? ?? '')?.toLocal(),
         syncedAt:

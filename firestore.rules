@@ -214,6 +214,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Revision requests queued for a supplier's WhatsApp (§15).
+    //
+    // Staff write them from the review screen; the Cloud Function
+    // delivers them and stamps the result. Not world-readable: the body
+    // is what the desk thinks is wrong with a supplier's quote, and the
+    // document names the supplier and the request together.
+    match /vendorMessages/{id} {
+      allow read: if hasPerm('procurement.view');
+      allow create: if hasPerm('procurement.manage');
+      // Only the function marks one delivered — a client that could set
+      // `sent` could mark an undelivered message as sent, and the desk
+      // would stop chasing a supplier who was never told.
+      allow update, delete: if false;
+    }
+
     // The mirror image: what came BACK from each supplier's sheet on each
     // scheduled pull — how many rows, how many became quotes, and the
     // reason any sheet could not be read.

@@ -298,13 +298,19 @@ async function appendToSheet(url, token, row) {
 
 /** The WhatsApp a vendor receives. Short — they read it on a phone. */
 function vendorMessage(req, vendorName) {
-  const c = req.customer;
+  // NO customer block. This used to send `req.customer.city` as
+  // "From: …", and for an inquiry that field is the CUSTOMER'S OWN city,
+  // not the destination — so the WhatsApp leaked exactly the thing the
+  // sheet contract goes out of its way to withhold. The two paths carry
+  // the same request and must withhold the same things; a supplier who
+  // cannot see a customer in the sheet but can in the message has still
+  // seen the customer.
   return [
     "🧾 *New request — MavensFly*",
     `Ref: ${req.number}`,
     `Service: ${req.service}`,
     req.title ? `Details: ${req.title}` : "",
-    c.city ? `From: ${c.city}` : "",
+    destinationOf(req) ? `Destination: ${destinationOf(req)}` : "",
     "",
     `Please quote in your sheet. — ${vendorName}`,
   ]
@@ -507,5 +513,5 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
 
 module.exports = {
   SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone,
-  isBackfill, STALE_MS,
+  isBackfill, STALE_MS, vendorMessage,
 };

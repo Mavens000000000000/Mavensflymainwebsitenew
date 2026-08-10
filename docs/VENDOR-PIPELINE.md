@@ -337,6 +337,44 @@ the field (usually a different room category or a per-person figure), an
 expired validity date, a first-time supplier, or a request where only one
 quote arrived.
 
+## Three answers, not one (§12, §15, §18)
+
+A reviewer can **Approve**, **Reject** or **Request revision**. A desk
+that can only approve ends up approving something it does not like,
+because there is no other button.
+
+Rejecting records a reason internally. Requesting a revision writes the
+note into `vendorMessages`, which `deliverVendorMessage` sends to that
+supplier's WhatsApp — so the field says *"the supplier will read this,
+word for word"*, because they will. Queued rather than sent from the
+browser: Twilio's credentials live only in the function, and a queued
+intent survives a delivery failure as a visible row rather than a click
+that appeared to work. Only the function may stamp one delivered; a
+client that could set `sent` could mark an undelivered message as sent,
+and the desk would stop chasing a supplier who was never told.
+
+A rejected quote, or one sent back, **drops out of the comparison** — it
+is not recommended and does not set the "cheapest" bar the others are
+measured against. Otherwise a rejected PKR 100,000 quote stays cheapest
+and every live option is shown as costing 85,000 more than something
+that is not on the table.
+
+### Per-vendor status
+
+`lib/data/models/quote_status.dart`. Mostly **derived**, because a stored
+status field drifts and a status that lies is worse than none — an
+operator told "Responded" stops chasing.
+
+*Not sent* (we never reached them — no endpoint, no number) is kept
+separate from *Sent — no reply yet*, because the first is our
+configuration and the second is theirs. *Replied, no rate* is its own
+state: neither an offer nor a decline, and the one action that helps is
+to ask again.
+
+`overdueBy` returns nothing for a supplier who already answered, or one
+we never reached, or a clock skewed into the future — the groundwork for
+§19's reminders, without which a reminder schedule chases phantoms.
+
 ## Telling the customer (§17)
 
 `functions/customer-email.js`, fired when a quote is selected. It sends
