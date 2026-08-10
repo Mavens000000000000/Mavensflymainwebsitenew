@@ -203,21 +203,61 @@ function sheetRow(req) {
     const text = typeof v === "object" ? JSON.stringify(v) : String(v);
     flat.push(`${k}: ${text.length > 300 ? `${text.slice(0, 300)}…` : text}`);
   }
+  // ── NO CUSTOMER BLOCK. THIS IS THE POINT OF THIS FUNCTION. ────────────
+  //
+  // Owner directive, and the strongest line in the brief: "The vendor must
+  // NOT receive customer name, phone, WhatsApp, email, personal
+  // information, internal ID, or any unnecessary personal information."
+  //
+  // The first version of this row carried customerName, customerPhone,
+  // customerEmail and customerCity as four dedicated columns, and the Apps
+  // Script printed them under those headings. Every supplier who opened
+  // their sheet had a working call list of MavensFly's customers — which
+  // is the agency's whole book, handed to the people best placed to go
+  // around it.
+  //
+  // A supplier needs to quote, and to quote they need the service, the
+  // destination, the dates and the quantities. They do not need to know
+  // who is travelling. Everything below is either operational or a
+  // MavensFly reference; nothing identifies a person.
+  //
+  // `destination` comes from the REQUEST, not from the customer record —
+  // where the traveller lives is not the vendor's business, where they are
+  // going is.
   return {
-    receivedAt: req.at,
-    reference: req.number,
-    kind: req.kind,
-    service: req.service,
-    serviceKey: serviceKey(req.service),
-    title: req.title,
-    customerName: req.customer.name,
-    customerPhone: req.customer.phone,
-    customerEmail: req.customer.email,
-    customerCity: req.customer.city,
-    source: req.source,
-    campaign: req.campaign,
-    details: flat.join(" | "),
+    requestId: req.number,
+    requestDate: req.at,
+    serviceCategory: serviceKey(req.service),
+    serviceType: req.service,
+    destination: destinationOf(req),
+    requirements: flat.join(" | "),
+    // Left blank on purpose: these are the columns the VENDOR fills in.
+    // A sheet that arrives with the answer columns already present is a
+    // form; one without them is a notification the vendor has to reply to
+    // somewhere else.
+    availability: "",
+    rate: "",
+    currency: "",
+    rateValidUntil: "",
+    vendorNotes: "",
+    vendorResponseDate: "",
+    attachmentUrl: "",
+    status: "AWAITING VENDOR RESPONSE",
   };
+}
+
+/**
+ * Where the service is to be delivered — never where the customer lives.
+ *
+ * `normalise` puts `city` on the customer block because that is what the
+ * inquiry forms call it, but for procurement the meaningful value is the
+ * destination on the request itself: the hotel's city, the flight's route.
+ */
+function destinationOf(req) {
+  const d = req.details || {};
+  return (
+    d.destination || d.country || d.city || d.departureCity || req.title || ""
+  );
 }
 
 /**

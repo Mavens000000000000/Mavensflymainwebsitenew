@@ -126,14 +126,33 @@ check('a vendor with no endpoint is reported, not skipped silently',
 console.log('\n── 3. The row the vendor sees ──');
 const row = received.find((r) => r.path === '/hotel')?.payload;
 check('the shared token is sent', row?.token === 'TEST-TOKEN');
-check('reference is the human request number',
-  row?.row?.reference === 'HR-240810-1234');
-check('customer name reaches the vendor', row?.row?.customerName === 'Bilal Ahmed');
-check('customer phone reaches the vendor', row?.row?.customerPhone === '03211234567');
-check('service key is resolved for them', row?.row?.serviceKey === 'hotel');
-check('the form fields survive in details',
-  (row?.row?.details || '').includes('rooms: 2'),
-  `got: ${row?.row?.details}`);
+check('the MavensFly request id is the reference',
+  row?.row?.requestId === 'HR-240810-1234');
+check('service category is resolved for them',
+  row?.row?.serviceCategory === 'hotel');
+check('the destination is the SERVICE destination',
+  row?.row?.destination === 'Makkah', `got: ${row?.row?.destination}`);
+check('the requirements they quote against arrive',
+  (row?.row?.requirements || '').includes('rooms: 2'),
+  `got: ${row?.row?.requirements}`);
+check('the answer columns arrive empty, ready to fill',
+  row?.row?.availability === '' && row?.row?.rate === '' &&
+  row?.row?.currency === '' && row?.row?.vendorNotes === '');
+check('the row states what MavensFly is waiting for',
+  row?.row?.status === 'AWAITING VENDOR RESPONSE');
+
+// ── THE HARD REQUIREMENT ───────────────────────────────────────────────
+// "The vendor must NOT receive customer name, phone, WhatsApp, email,
+// personal information or internal ID." An earlier contract carried four
+// headed customer columns, so every supplier held a working call list of
+// MavensFly's customers.
+const asText = JSON.stringify(row?.row || {});
+check('NO customer name anywhere in the row', !asText.includes('Bilal'));
+check('NO customer phone anywhere in the row', !asText.includes('03211234567'));
+check('NO customer email anywhere in the row', !asText.includes('b@x.com'));
+check('no key even NAMED customer*',
+  !Object.keys(row?.row || {}).some((k) => k.toLowerCase().includes('customer')),
+  Object.keys(row?.row || {}).join(','));
 
 // ── 4. A broken vendor sheet must not stop the others ──────────────────
 console.log('\n── 4. One broken sheet does not take the rest down ──');
@@ -174,7 +193,11 @@ check('the master sheet still got it', hit('/master') === 1);
 console.log('\n── 7. Three collections, one shape ──');
 const b = normalise('bookings', 'b1', { packageTitle: '14-night Umrah', name: 'X' });
 check('a booking normalises to kind=booking', b.kind === 'booking');
-check('a booking keeps its title', sheetRow(b).title === '14-night Umrah');
+check('a booking reaches the vendor as its service type',
+  sheetRow(b).serviceType === '14-night Umrah',
+  JSON.stringify(sheetRow(b)));
+check('and carries no customer block',
+  !Object.keys(sheetRow(b)).some((k) => k.toLowerCase().includes('customer')));
 
 // ── 8. Nothing private leaves the building ─────────────────────────────
 // The first version flattened every field on the document except a
