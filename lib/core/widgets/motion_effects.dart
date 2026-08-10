@@ -196,12 +196,20 @@ class ScrollDrift extends StatefulWidget {
 }
 
 class _ScrollDriftState extends State<ScrollDrift> {
+  /// See the note in reveal.dart. build() bailing out is not enough: the
+  /// listener below fires on every scroll frame and calls setState, which
+  /// rebuilds this subtree to produce byte-identical output. Paying for a
+  /// rebuild per frame to render nothing is worse than paying for the
+  /// parallax, which at least did something.
+  static const _inert = !AppMotion.ambient;
+
   ScrollPosition? _position;
   double _pixels = 0;
 
   @override
   void initState() {
     super.initState();
+    if (_inert) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _position = Scrollable.maybeOf(context)?.position;
@@ -224,7 +232,7 @@ class _ScrollDriftState extends State<ScrollDrift> {
 
   @override
   Widget build(BuildContext context) {
-    if (AppMotion.reduced(context)) return widget.child;
+    if (_inert || AppMotion.reduced(context)) return widget.child;
     final mobile = context.isMobile;
     final factor = mobile ? widget.factor * 0.55 : widget.factor;
     final drift = (_pixels * factor).clamp(0.0, 220.0);

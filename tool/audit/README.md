@@ -12,7 +12,7 @@ flutter build web --release --no-web-resources-cdn
 node tool/seo/prerender.mjs
 npx http-server build/web -p 8099 -s -c3600 --proxy 'http://127.0.0.1:8099?'   # SPA fallback
 
-node tool/audit/motion.mjs        # reduced motion is honoured
+node tool/audit/motion.mjs        # the page holds still, for everyone
 node tool/audit/focus.mjs         # every tab stop is visible
 node tool/audit/field-names.mjs   # every field announces its purpose
 node tool/audit/viewports.mjs     # no overflow at 360 / 320
@@ -98,11 +98,31 @@ and irrelevant, because the fallback is not a bundled font.
 Checking something you can measure is not the same as checking the thing
 you need to know. State the proposition first, then pick the measurement.
 
+### `scroll()` does not move this app
+
+**`lib.mjs`'s `scroll()` has never scrolled the page.** Measured against a
+fully settled build: four wheel events at the pointer, four more with the
+pointer moved into the viewport, a synthetic `WheelEvent` dispatched on
+`<flutter-view>`, and four `PageDown` presses each leave the frame
+byte-identical. Pointer input itself is fine — hover and click drive the
+forms in the other probes, and `magnetic.mjs` submits one — so this is
+specific to scrolling.
+
+Anything that reported on "mid page" was reporting on the top of the page
+under another name. `motion.mjs` used to, and its `normal: moving` column
+came entirely from animation rather than from having arrived anywhere. It
+now uses a **1440×4200 viewport** instead, which puts the whole homepage
+in one frame and needs no scrolling at all. Prefer that.
+
+`focus.mjs`'s long-standing "1 blind stop on `/`" residual has never been
+re-examined in this light and may be the same thing.
+
 ### Scroll momentum reads as animation
 
-Sampling within a few hundred ms of a wheel event measures the scroll.
-The first motion probe reported movement under reduced motion for exactly
-this reason. `scroll()` in `lib.mjs` waits it out.
+Sampling within a few hundred ms of a wheel event measures the scroll —
+where scrolling works at all (see above). The first motion probe reported
+movement under reduced motion for exactly this reason. `scroll()` in
+`lib.mjs` waits it out.
 
 ### Anything animated inside the crop
 

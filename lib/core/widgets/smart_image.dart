@@ -80,9 +80,16 @@ class KenBurns extends StatefulWidget {
 
 class _KenBurnsState extends State<KenBurns>
     with SingleTickerProviderStateMixin {
-  // One slow cinematic zoom on load, then STOP. An endless loop keeps
-  // re-rasterizing the full-viewport photo every frame — the biggest
-  // main-thread drain on low-end machines.
+  /// This one was invisible to tool/build/check_motion.mjs, and the gap
+  /// is worth naming: that guard looks for `.repeat(`, on the reasoning
+  /// that "a one-shot forward() is an entrance, not continuous motion".
+  /// Usually true. Not here — the one shot runs for TWENTY-FOUR SECONDS
+  /// and continuously rescales a full-viewport photograph, which is the
+  /// most expensive thing on the page to re-rasterize. By duration and by
+  /// cost it is ambient motion wearing a one-shot's clothing, and it was
+  /// the only motion primitive on the site reading no flag at all.
+  static const _inert = !AppMotion.ambient;
+
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 24),
@@ -90,12 +97,14 @@ class _KenBurnsState extends State<KenBurns>
 
   @override
   void dispose() {
-    _controller.dispose();
+    // `late final`, so an inert KenBurns never built one to dispose.
+    if (!_inert) _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_inert || AppMotion.reduced(context)) return widget.child;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {

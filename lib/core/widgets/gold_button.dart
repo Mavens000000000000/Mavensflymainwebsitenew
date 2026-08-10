@@ -102,20 +102,46 @@ class _GoldButtonState extends State<GoldButton> {
           ),
           transform:
               Matrix4.translationValues(0, _hovered ? -2 : 0, 0),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.icon != null) ...[
-                Icon(widget.icon, size: 19, color: Colors.white),
-                const SizedBox(width: AppSpace.sm + 2),
+          // The label is Flexible, and the icon is allowed to go.
+          //
+          // This Row was rigid: mainAxisSize.min with an unconstrained
+          // Text, inside 60px of horizontal padding. Given less width
+          // than the label needs it does not shrink — it overflows and
+          // the label is clipped mid-word. "Send this to our desk" on
+          // the Umrah estimator is handed 72px on a 390px phone and 240px
+          // at 768px, against roughly 295px of content, so the CTA at the
+          // foot of the estimator has been reading as a cut-off fragment
+          // on every phone.
+          //
+          // Twenty-six screens use this button and their labels are
+          // sentences, so the fix belongs here rather than at one call
+          // site. Ellipsis over clipping: a label that ends in "…" is
+          // legible and obviously truncated, where a hard clip looks like
+          // a rendering fault. The icon is dropped first when space is
+          // genuinely tight, because 19px of chat glyph is worth more
+          // characters of the actual instruction.
+          child: LayoutBuilder(builder: (context, c) {
+            final tight = c.hasBoundedWidth && c.maxWidth < 200;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.icon != null && !tight) ...[
+                  Icon(widget.icon, size: 19, color: Colors.white),
+                  const SizedBox(width: AppSpace.sm + 2),
+                ],
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.button().copyWith(
+                        color: Colors.white, fontWeight: FontWeight.w700),
+                  ),
+                ),
               ],
-              Text(
-                widget.label,
-                style: AppType.button().copyWith(
-                    color: Colors.white, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+            );
+          }),
           ),
           ),
         ),
