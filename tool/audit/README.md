@@ -1,11 +1,11 @@
 # Browser audits
 
-Four probes that drive a real Chromium against a local build. They exist
+Five probes that drive a real Chromium against a local build. They exist
 for the class of fault that has **no error message**: a focus ring that
 never draws, a page that keeps moving under `prefers-reduced-motion`, a
-form field that announces nothing, a layout that overflows only at 320px.
-The build guards in `tool/build/` and `tool/seo/` read source and HTML;
-these read pixels.
+form field that announces nothing, a layout that overflows only at 320px,
+a hero photograph nobody can see. The build guards in `tool/build/` and
+`tool/seo/` read source and HTML; these read pixels.
 
 ```sh
 flutter build web --release --no-web-resources-cdn
@@ -16,6 +16,12 @@ node tool/audit/motion.mjs        # reduced motion is honoured
 node tool/audit/focus.mjs         # every tab stop is visible
 node tool/audit/field-names.mjs   # every field announces its purpose
 node tool/audit/viewports.mjs     # no overflow at 360 / 320
+
+# the hero photo reads AND the copy over it stays legible.
+# needs a local copy of the photo — see the note on the CDN below.
+curl -sSL -o /tmp/hero.jpg \
+  "https://images.unsplash.com/photo-1591604129939-f1efa4d9f7fa?auto=format&fit=crop&w=2560&q=80&fm=jpg"
+node tool/audit/hero.mjs /tmp/hero.jpg
 ```
 
 Each exits non-zero on a finding. They are **not** wired into the Docker
@@ -63,7 +69,25 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://fonts.gstatic.com/s/
 ```
 
 A reachable shell does not mean a reachable browser — the shell may be
-going through a proxy the browser is not configured for.
+going through a proxy the browser is not configured for. Both are true
+here: `curl` fetches the hero photograph fine, and in the same sandbox
+`new Image()` on the same URL fires `onerror`.
+
+### An absent photograph looks like an innocent scrim
+
+The hero was reported as blurry. The first capture of it contained no
+photograph at all — `images.unsplash.com` is unreachable from this
+browser, so `SmartImage` was drawing its geometric fallback. Measuring
+that capture would have exonerated the scrims completely, because there
+was nothing left for them to bury.
+
+`hero.mjs` therefore intercepts the CDN with `ctx.route()` and fulfils it
+from a local copy, so Chromium composites the real image under the real
+stack. **It exits non-zero if it intercepted nothing** — a probe that
+silently measures the fallback is worse than no probe, for the same
+reason a guard that cannot fail is.
+
+Any audit that cares about remote imagery needs the same treatment.
 
 ### Verifying the wrong proposition
 
