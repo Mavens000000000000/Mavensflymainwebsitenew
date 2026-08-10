@@ -208,12 +208,33 @@ class _HeroState extends ConsumerState<_Hero> {
               child: ClipRect(
                 child: RepaintBoundary(
                   child: KenBurns(
-                    child: SmartImage(url: BrandImages.heroNabawi),
+                    child: SmartImage(
+                        url: BrandImages.heroNabawiFullBleed),
                   ),
                 ),
               ),
             ),
-          // Scrim: keeps the serif headline legible over the photo.
+          // Scrim: keeps the headline legible over the photo.
+          //
+          // Reported as "the hero section is very blurry". It is not
+          // blurry — the photograph is sharp, and at this point it was
+          // simply not visible. Compositing what was actually stacked
+          // over it, at the brightest point of the frame:
+          //
+          //   horizontal scrim  0.57      vertical scrim   0.11
+          //   CinematicGrade    0.52      vignette         0.09
+          //   → about 17% of the photograph survived to the screen
+          //
+          // Seventeen percent of a photograph is a smudge, and a smudge
+          // is what "blurry" describes. Every one of those layers was
+          // added for a real reason and each was reasonable alone; the
+          // total was never measured.
+          //
+          // So the scrims now do only their actual job — hold the copy
+          // column, which ends around 58% of the width — and let go of
+          // the right side, where the minarets are and where nothing but
+          // the QuickPlan card (which carries its own ground) sits.
+          // tool/audit/hero.mjs measures both halves of the trade.
           if (_on('s')) ...[
             Positioned.fill(
               child: DecoratedBox(
@@ -222,11 +243,11 @@ class _HeroState extends ConsumerState<_Hero> {
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                     colors: [
-                      AppColors.ink950.withValues(alpha: 0.88),
-                      AppColors.ink900.withValues(alpha: 0.72),
-                      AppColors.ink900.withValues(alpha: 0.30),
+                      AppColors.ink950.withValues(alpha: 0.84),
+                      AppColors.ink900.withValues(alpha: 0.66),
+                      AppColors.ink900.withValues(alpha: 0.08),
                     ],
-                    stops: const [0.0, 0.45, 1.0],
+                    stops: const [0.0, 0.50, 1.0],
                   ),
                 ),
               ),
@@ -238,9 +259,9 @@ class _HeroState extends ConsumerState<_Hero> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      AppColors.ink950.withValues(alpha: 0.58),
+                      AppColors.ink950.withValues(alpha: 0.40),
                       Colors.transparent,
-                      AppColors.ink950.withValues(alpha: 0.48),
+                      AppColors.ink950.withValues(alpha: 0.30),
                     ],
                     stops: const [0.0, 0.35, 1.0],
                   ),
@@ -268,7 +289,21 @@ class _HeroState extends ConsumerState<_Hero> {
               child: ScrollDrift(
                 factor: 0.10,
                 fadeDistance: 100000,
-                child: CinematicGrade(light: GradeLight.upperLeft),
+                // Intensity and grain are now passed rather than left at
+                // their defaults, which is what CinematicGrade's own doc
+                // asks for: "Bands that carry photography want less,
+                // because the photograph is already doing the tonal
+                // work." The hero is the one band that carries a
+                // photograph and it was the one place running the full
+                // 1.0 — a near-opaque indigo field over a picture nobody
+                // could see. The grain goes with it: film grain is what
+                // stops a flat gradient banding, and a photograph does
+                // not band. Laid over one it is just dirt on the lens.
+                child: CinematicGrade(
+                  light: GradeLight.upperLeft,
+                  intensity: 0.42,
+                  grain: 0.026,
+                ),
               ),
             ),
           if (_on('g'))
@@ -276,7 +311,10 @@ class _HeroState extends ConsumerState<_Hero> {
               child: ScrollDrift(
                 factor: 0.04,
                 fadeDistance: 100000,
-                child: GeometricPattern(opacity: 0.035),
+                // Halved. The lattice is a ground for the bands that have
+                // no photograph; printed over the minarets it read as a
+                // texture on the glass rather than as depth behind it.
+                child: GeometricPattern(opacity: 0.018),
               ),
             ),
           // Living light: two ambient glows drifting on slow, offset

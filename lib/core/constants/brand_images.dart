@@ -6,8 +6,33 @@ abstract final class BrandImages {
   static const _card = '?auto=format&fit=crop&w=1000&q=70';
   static const _wide = '?auto=format&fit=crop&w=1920&q=75';
 
-  /// Masjid an-Nabawi, golden hour — homepage hero.
+  /// The homepage hero only — deliberately NOT `_wide`.
+  ///
+  /// That one photograph is treated differently from every other on the
+  /// site: it is full-bleed, it is the first thing anyone sees, and
+  /// KenBurns magnifies it a further 7% over its first 24 seconds. At
+  /// w=1920 it was being drawn across ~2900 device pixels on an ordinary
+  /// 1440-wide retina laptop — a 1.5x upscale of an already q=75 JPEG,
+  /// then magnified again on top of that. That is where "blurry" came
+  /// from; the source photograph is sharp.
+  ///
+  /// `auto=format` means real browsers get AVIF, so the extra resolution
+  /// costs far less than the JPEG figures suggest — measured against the
+  /// CDN with a Chrome Accept header, 199 KB at w=1920 against 331 KB at
+  /// w=2560. 130 KB is a fair price for the one image the whole page is
+  /// judged on, and it is the only image that gets it.
+  static const _hero = '?auto=format&fit=crop&w=2560&q=80';
+
+  /// Masjid an-Nabawi, golden hour.
+  ///
+  /// The card-and-banner sizing. Six other places use this photo at
+  /// ordinary sizes — sample packages, the marketplace rows, the Umrah
+  /// customizer — and none of them wants a 2560px download.
   static const heroNabawi = '$_base/photo-1591604129939-f1efa4d9f7fa$_wide';
+
+  /// The same photograph at hero resolution. Homepage `_Hero` only.
+  static const heroNabawiFullBleed =
+      '$_base/photo-1591604129939-f1efa4d9f7fa$_hero';
 
   /// Blue-domed mosque aerial.
   static const mosqueBlueDomes =
