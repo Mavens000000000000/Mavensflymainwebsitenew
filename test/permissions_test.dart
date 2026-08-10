@@ -106,6 +106,36 @@ void main() {
     });
   });
 
+  group('an account locked down to nothing', () {
+    // Found by audit: admin_staff writes `{for (e in entries) if (e.value)
+    // e.key: true}`, so un-ticking every chip writes {} — and both layers
+    // read an empty map as "never configured" and allowed everything.
+    // Parking a departing employee promoted them instead.
+    final locked = StaffMember(
+      email: 'x@mavensfly.dev',
+      name: 'Departing',
+      department: Department.sales,
+      enabled: true,
+      perms: const {},
+      permsConfigured: true,
+    );
+
+    test('holds nothing at all', () {
+      for (final p in [
+        'crm.view', 'invoices.view', 'accounts.view', 'procurement.view',
+        'groupTickets.view', 'users.view', 'notifications.view',
+      ]) {
+        expect(staffCan(locked, p), isFalse, reason: '$p must be denied');
+      }
+    });
+
+    test('and does NOT fall back to its department defaults', () {
+      expect(kDepartmentDefaults[Department.sales], contains('crm.view'));
+      expect(staffCan(locked, 'crm.view'), isFalse,
+          reason: 'configured-to-nothing is not the same as unconfigured');
+    });
+  });
+
   group('always-true paths', () {
     test('super admin holds everything', () {
       expect(staffCan(who(Department.superAdmin), 'users.delete'), isTrue);

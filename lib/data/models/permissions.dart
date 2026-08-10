@@ -285,6 +285,13 @@ bool staffCan(StaffMember? me, String perm) {
   if (me == null || !me.enabled) return false;
   if (me.department == Department.superAdmin) return true;
   if (me.role == StaffRole.systemAdmin.id) return true;
-  if (me.perms.isNotEmpty) return me.perms[perm] ?? false;
+  // `permsConfigured`, not `perms.isNotEmpty` — see the note in
+  // firestore.rules. An admin who un-ticks every box has configured this
+  // account to hold nothing, and that must mean nothing. Reading it as
+  // "not configured yet" is how an empty map came to grant everything on
+  // the server.
+  if (me.permsConfigured || me.perms.isNotEmpty) {
+    return me.perms[perm] ?? false;
+  }
   return kDepartmentDefaults[me.department]?.contains(perm) ?? false;
 }

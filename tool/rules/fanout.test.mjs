@@ -176,6 +176,33 @@ const b = normalise('bookings', 'b1', { packageTitle: '14-night Umrah', name: 'X
 check('a booking normalises to kind=booking', b.kind === 'booking');
 check('a booking keeps its title', sheetRow(b).title === '14-night Umrah');
 
+// ── 8. Nothing private leaves the building ─────────────────────────────
+// The first version flattened every field on the document except a
+// five-item denylist, so a booking's `receiptUrl` — a base64 data URI of
+// the customer's BANK TRANSFER RECEIPT — was posted to every vendor's
+// sheet. This is the regression that must never return.
+console.log('\n── 8. A booking receipt must never reach a supplier ──');
+received.length = 0;
+await fanOut(db, 'bookings', 'bk-1', {
+  packageTitle: '14-night Umrah', service: 'umrah',
+  customerName: '03211234567', phone: '03211234567',
+  travelers: 4, checkIn: '2026-03-01', notes: 'ground floor if possible',
+  // The three that must not travel.
+  receiptUrl: 'data:image/jpeg;base64,' + 'A'.repeat(200000),
+  totalPkr: 1700000,
+  paymentMethod: 'bankTransfer',
+}, sendWhatsApp, twilioConfig);
+const sent = JSON.stringify(received.find((r) => r.path === '/multi')?.payload || {});
+check('the base64 receipt is not in the payload', !sent.includes('base64'));
+check('the payload is not megabytes', sent.length < 4000,
+  `payload was ${sent.length} chars`);
+check('what MavensFly charged is not shown to the supplier',
+  !sent.includes('1700000'));
+check('the payment method is not shown either', !sent.includes('bankTransfer'));
+check('but the details they need to quote DO arrive',
+  sent.includes('travelers: 4') && sent.includes('ground floor'),
+  sent.slice(0, 300));
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

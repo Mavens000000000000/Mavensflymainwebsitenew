@@ -36,6 +36,7 @@ class StaffMember {
     this.reportingManager = '',
     this.role = 'staff', // systemAdmin | deptAdmin | staff
     this.perms = const {},
+    this.permsConfigured = false,
     this.mustChangePassword = false,
     this.phoneVerified = false,
     this.photoData,
@@ -65,6 +66,14 @@ class StaffMember {
   /// account keeping its pre-upgrade department access.
   final Map<String, bool> perms;
 
+  /// True once a human has saved this account's permissions.
+  ///
+  /// Distinguishes "configured to hold nothing" from "never configured",
+  /// which an empty map cannot. Un-ticking every box writes an empty map,
+  /// and reading that as "not set up yet" is how it came to grant every
+  /// permission server-side. See firestore.rules' hasPerm().
+  final bool permsConfigured;
+
   /// Forces a password change on the next login (set on new accounts
   /// and admin resets).
   final bool mustChangePassword;
@@ -90,6 +99,7 @@ class StaffMember {
         'reportingManager': reportingManager,
         'role': role,
         'perms': perms,
+        'permsConfigured': permsConfigured,
         'mustChangePassword': mustChangePassword,
         'phoneVerified': phoneVerified,
         'photoData': photoData,
@@ -111,6 +121,7 @@ class StaffMember {
         reportingManager: m['reportingManager'] as String? ?? '',
         role: m['role'] as String? ?? 'staff',
         perms: Map<String, bool>.from(m['perms'] as Map? ?? const {}),
+        permsConfigured: m['permsConfigured'] as bool? ?? false,
         mustChangePassword: m['mustChangePassword'] as bool? ?? false,
         phoneVerified: m['phoneVerified'] as bool? ?? false,
         photoData: m['photoData'] as String?,

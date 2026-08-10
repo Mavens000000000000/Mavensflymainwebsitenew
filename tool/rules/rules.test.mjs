@@ -49,6 +49,8 @@ await env.withSecurityRulesDisabled(async (ctx) => {
       'invoices.view': true, 'invoices.create': true, 'invoices.edit': true,
       'crm.view': true, 'notifications.view': true,
     },
+    // What Admin → Users writes when a human saves permissions.
+    permsConfigured: true,
   });
   // A suspended account.
   await setDoc(doc(db, 'staff/gone@mavensfly.dev'), {
@@ -106,6 +108,29 @@ console.log('\n── 3. Outsiders and suspended accounts ──');
   const off = as('gone@mavensfly.dev');
   await check('a suspended account cannot read leads', () =>
     assertFails(getDoc(doc(off, 'inquiries/lead1'))));
+}
+
+console.log('\n── 3b. An account locked down to NOTHING holds nothing ──');
+{
+  // The hole an audit found: admin_staff writes {} when every chip is
+  // un-ticked, and hasPerm read an empty map as "never configured" and
+  // let it through. Locking a departing employee down to nothing
+  // silently promoted them to read every lead and invoice.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'staff/locked@mavensfly.dev'), {
+      email: 'locked@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'staff', perms: {}, permsConfigured: true,
+    });
+  });
+  const db = as('locked@mavensfly.dev');
+  await check('cannot read leads', () =>
+    assertFails(getDoc(doc(db, 'inquiries/lead1'))));
+  await check('cannot read invoices', () =>
+    assertFails(getDoc(doc(db, 'invoices/inv1'))));
+  await check('cannot read vendors', () =>
+    assertFails(getDoc(doc(db, 'hotelVendors/v1'))));
+  await check('cannot touch group ticket stock', () =>
+    assertFails(updateDoc(doc(db, 'groupTickets/gt1'), { seats: 0 })));
 }
 
 console.log('\n── 4. The owner keeps everything ──');

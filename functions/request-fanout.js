@@ -162,13 +162,46 @@ function normalise(collection, id, d) {
   };
 }
 
+/**
+ * Fields a supplier needs in order to quote. An ALLOWLIST, deliberately.
+ *
+ * The first version was a denylist — everything on the document except
+ * name/phone/email/city — which is the wrong default for data leaving the
+ * company. A booking carries `receiptUrl`, and that is not a URL: it is a
+ * base64 data URI of the customer's BANK TRANSFER RECEIPT
+ * (booking_screen.dart builds `data:image/jpeg;base64,…` from the file
+ * they attached). So every package booking and visa application posted a
+ * scan of a customer's bank slip — account name, account number, amount —
+ * into every enabled vendor's Google Sheet and the owner's master sheet.
+ *
+ * It would not even have arrived: Apps Script caps a cell at 50,000
+ * characters, so a several-hundred-kilobyte data URI takes the row with
+ * it. A privacy breach that also breaks the feature.
+ *
+ * A denylist fails open — every field added to any form in future is
+ * published to third parties until someone remembers to exclude it. This
+ * fails closed. `totalPkr` and `paymentMethod` are absent on purpose too:
+ * what the customer paid MavensFly is not a supplier's business, and
+ * showing it to the person quoting the cost is a negotiating own goal.
+ */
+const VENDOR_FIELDS = [
+  "service", "packageTitle", "country", "city", "hotelName",
+  "checkIn", "checkOut", "nights", "rooms", "adults", "children",
+  "travelers", "stars", "mealPlan", "maxDistance", "budgetPkr",
+  "departureCity", "notes", "message", "preferredAirline", "tripType",
+];
+
 /** The row every sheet receives. Column order is the contract. */
 function sheetRow(req) {
   const flat = [];
-  for (const [k, v] of Object.entries(req.details || {})) {
+  for (const k of VENDOR_FIELDS) {
+    const v = (req.details || {})[k];
     if (v === null || v === undefined || v === "") continue;
-    if (["customerName", "name", "phone", "email", "city"].includes(k)) continue;
-    flat.push(`${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`);
+    // Capped as well as allowlisted: a free-text note is a field a
+    // customer controls, and one pasted essay should not blow the cell
+    // limit and drop the whole row.
+    const text = typeof v === "object" ? JSON.stringify(v) : String(v);
+    flat.push(`${k}: ${text.length > 300 ? `${text.slice(0, 300)}…` : text}`);
   }
   return {
     receivedAt: req.at,

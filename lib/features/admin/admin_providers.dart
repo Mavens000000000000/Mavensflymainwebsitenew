@@ -389,7 +389,15 @@ class AdminRepo {
     var batch = _db.batch();
     var pending = 0;
     for (final d in docs) {
-      batch.set(_db.collection('inquiries').doc(), d);
+      batch.set(_db.collection('inquiries').doc(), {
+        ...d,
+        // Same reason as the sheet importer: the Cloud Function fans every
+        // new `inquiries` document out to every matching vendor, and its
+        // only guard is this field. An Excel file of 300 historical leads
+        // is a backfill, not 300 new demands, and without this stamp it
+        // WhatsApps every supplier 300 times.
+        'fanout': {'done': true, 'skipped': 'excel import'},
+      });
       if (++pending >= 400) {
         await batch.commit();
         batch = _db.batch();
