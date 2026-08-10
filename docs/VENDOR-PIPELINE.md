@@ -254,6 +254,33 @@ A row whose answer columns are all empty is not a quote — that is every
 request the moment it is pushed, and writing them would fill the
 comparison screen with zero-rate entries from every supplier.
 
+## Choosing between quotes
+
+`lib/features/procurement/quote_comparison.dart`. Nothing selects itself:
+the desk marks **BEST VALUE** and, separately, **CHEAPEST** — and shows
+both only when they disagree, because that disagreement is the entire
+point of comparing. Approving asks for confirmation and states in rupees
+how much more than the cheapest quote is being spent.
+
+It replaces a score that was 60% price, 25% track record, 15% response
+speed, badged "AI RECOMMENDED". Three things were wrong with it:
+
+- **It was not reproducible.** The speed term decayed against
+  `DateTime.now()`, so the verdict could change between two openings of
+  the same dialog with no new information.
+- **The track record was small-sample noise.** A supplier quoted once and
+  accepted once scored 100% and beat one at 50 out of 60. An unknown
+  supplier scored 0 and could never win, so could never build a record.
+- **It was not AI**, and the label mattered more than the maths. A
+  machine's verdict with no reason attached trains a person to defer to
+  it — the thing the brief guards against.
+
+Each verdict now carries its reason in words, and the cautions a person
+should see are shown rather than folded into a number: a rate well below
+the field (usually a different room category or a per-person figure), an
+expired validity date, a first-time supplier, or a request where only one
+quote arrived.
+
 ## Not done
 
 - **No admin screen reads `requestFanout` or `vendorPulls` yet.** Both are

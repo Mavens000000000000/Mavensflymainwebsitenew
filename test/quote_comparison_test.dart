@@ -1,0 +1,220 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/hotel_procurement.dart';
+import 'package:mavensfly/data/models/vendor.dart';
+import 'package:mavensfly/features/procurement/quote_comparison.dart';
+
+VendorQuote q(
+  String id,
+  int rate, {
+  bool available = true,
+  String vendorId = 'v1',
+  String validity = '',
+}) =>
+    VendorQuote(
+      id: id,
+      requestNumber: 'MF-REQ-260810-1111',
+      vendorId: vendorId,
+      vendorName: vendorId,
+      available: available,
+      rate: rate,
+      validity: validity,
+    );
+
+Vendor v(String id, {int quoted = 0, int accepted = 0}) => Vendor(
+      id: id,
+      name: id,
+      quotesCount: quoted,
+      acceptedCount: accepted,
+    );
+
+void main() {
+  final today = DateTime(2026, 8, 10);
+
+  group('nothing selects itself', () {
+    test('best value is a label, and the cheapest is labelled separately',
+        () {
+      // The brief: do NOT auto-select the cheapest. Both markers are
+      // returned so a person can see when they disagree — which is the
+      // only moment the comparison is doing any work.
+      final out = compareQuotes(
+        [q('a', 200000, vendorId: 'good'), q('b', 185000, vendorId: 'new')],
+        {'good': v('good', quoted: 20, accepted: 18), 'new': v('new')},
+        now: today,
+      );
+      final byId = {for (final i in out) i.quote.id: i};
+      expect(byId['b']!.isCheapest, isTrue);
+      expect(out.where((i) => i.isBestValue).length, 1);
+      // And nothing here approves anything: the type carries no such
+      // field, so no caller can act on it by accident.
+      expect(byId['a']!.quote.status, 'pending');
+      expect(byId['b']!.quote.status, 'pending');
+    });
+
+    test('every best-value verdict carries its reason in words', () {
+      final out = compareQuotes(
+        [q('a', 200000), q('b', 185000)],
+        {'v1': v('v1', quoted: 20, accepted: 18)},
+        now: today,
+      );
+      final best = out.firstWhere((i) => i.isBestValue);
+      expect(best.reason, isNotEmpty);
+      expect(best.reason.toLowerCase(), contains('cheapest'));
+    });
+  });
+
+  group('the same inputs always give the same answer', () {
+    test('the verdict does not move with the wall clock', () {
+      // The defect this replaces: the old score decayed a "response
+      // speed" term against DateTime.now(), so the recommendation could
+      // change between two openings of the same dialog with no new
+      // information. Nobody can argue with a recommendation that moves
+      // on its own.
+      final quotes = [q('a', 200000, vendorId: 'x'), q('b', 190000, vendorId: 'y')];
+      final vendors = {
+        'x': v('x', quoted: 30, accepted: 27),
+        'y': v('y', quoted: 30, accepted: 6),
+      };
+      final first = compareQuotes(quotes, vendors, now: today);
+      final later = compareQuotes(
+          quotes, vendors, now: today.add(const Duration(days: 400)));
+      expect(
+        [for (final i in first) '${i.quote.id}:${i.isBestValue}'],
+        [for (final i in later) '${i.quote.id}:${i.isBestValue}'],
+      );
+    });
+
+    test('a ruinous outlier does not re-rank the sensible quotes', () {
+      // Scoring anchored to the MOST expensive quote meant one supplier
+      // typing an extra zero changed which of the others won.
+      List<String> order(List<VendorQuote> qs) => [
+            for (final i in compareQuotes(
+                qs, {'v1': v('v1')}, now: today))
+              if (i.isBestValue) i.quote.id
+          ];
+      expect(order([q('a', 185000), q('b', 190000)]), ['a']);
+      expect(
+        order([q('a', 185000), q('b', 190000), q('c', 9000000)]),
+        ['a'],
+      );
+    });
+  });
+
+  group('track record is not small-sample noise', () {
+    test('one lucky acceptance does not beat a long record', () {
+      // Old behaviour: acceptanceRate alone, so 1-of-1 scored 100% and
+      // outranked 50-of-60.
+      final out = compareQuotes(
+        [q('lucky', 200000, vendorId: 'lucky'),
+         q('proven', 195000, vendorId: 'proven')],
+        {
+          'lucky': v('lucky', quoted: 1, accepted: 1),
+          'proven': v('proven', quoted: 60, accepted: 50),
+        },
+        now: today,
+      );
+      expect(out.firstWhere((i) => i.isBestValue).quote.id, 'proven');
+    });
+
+    test('a brand-new supplier is an unknown, not a bad one', () {
+      // Scoring an unknown as 0 buried every vendor the agency had just
+      // signed, permanently — they can never win, so they never build a
+      // record, so they can never win.
+      final out = compareQuotes(
+        [q('new', 150000, vendorId: 'new'),
+         q('old', 250000, vendorId: 'old')],
+        {'new': v('new'), 'old': v('old', quoted: 40, accepted: 36)},
+        now: today,
+      );
+      expect(out.firstWhere((i) => i.isBestValue).quote.id, 'new');
+      expect(
+        out.firstWhere((i) => i.quote.id == 'new').flags,
+        contains('First quote from this supplier'),
+      );
+    });
+  });
+
+  group('what a person is warned about', () {
+    test('a rate far below the field is flagged, not celebrated', () {
+      // For this business the usual cause is a different room category, a
+      // missing meal plan, or a per-person figure where everyone else
+      // quoted per-room. Approving it silently is how a pilgrim is
+      // quoted for a room nobody booked.
+      final out = compareQuotes(
+        [q('cheap', 50000), q('a', 185000), q('b', 190000)],
+        {'v1': v('v1')},
+        now: today,
+      );
+      expect(
+        out.firstWhere((i) => i.quote.id == 'cheap').flags.join(),
+        contains('below'),
+      );
+    });
+
+    test('an expired rate is flagged', () {
+      final out = compareQuotes(
+        [q('a', 185000, validity: '2026-08-01')],
+        {'v1': v('v1')},
+        now: today,
+      );
+      expect(out.first.flags, contains('This rate has expired'));
+    });
+
+    test('free text a human typed is never guessed at', () {
+      // Wrongly telling the desk a live rate has expired costs a booking.
+      for (final text in ['till end of month', '20 Aug', 'ASAP', '']) {
+        final out = compareQuotes(
+          [q('a', 185000, validity: text)],
+          {'v1': v('v1')},
+          now: today,
+        );
+        expect(out.first.flags, isNot(contains('This rate has expired')),
+            reason: text);
+      }
+    });
+
+    test('a single quote says so', () {
+      final out = compareQuotes([q('a', 185000)], {'v1': v('v1')}, now: today);
+      expect(out.first.flags.join(), contains('nothing to compare'));
+    });
+
+    test('an unavailable quote is never best value', () {
+      final out = compareQuotes(
+        [q('gone', 1000, available: false), q('real', 185000)],
+        {'v1': v('v1')},
+        now: today,
+      );
+      expect(out.firstWhere((i) => i.quote.id == 'gone').isBestValue, isFalse);
+      expect(out.firstWhere((i) => i.quote.id == 'real').isBestValue, isTrue);
+    });
+
+    test('a zero rate is not the cheapest quote', () {
+      // "Available, rate 0" is a supplier who ticked the box and did not
+      // fill in the number. Treating it as free would put it top of every
+      // comparison.
+      final out = compareQuotes(
+        [q('blank', 0), q('real', 185000)],
+        {'v1': v('v1')},
+        now: today,
+      );
+      expect(out.firstWhere((i) => i.quote.id == 'blank').isCheapest, isFalse);
+      expect(out.firstWhere((i) => i.quote.id == 'real').isCheapest, isTrue);
+      expect(out.firstWhere((i) => i.quote.id == 'blank').flags,
+          contains('No rate given'));
+    });
+  });
+
+  test('the difference is shown in money, not a percentage', () {
+    final out = compareQuotes(
+      [q('a', 185000), q('b', 205000)],
+      {'v1': v('v1')},
+      now: today,
+    );
+    expect(out.firstWhere((i) => i.quote.id == 'a').deltaFromCheapestPkr, 0);
+    expect(
+        out.firstWhere((i) => i.quote.id == 'b').deltaFromCheapestPkr, 20000);
+  });
+
+  test('no quotes at all does not throw', () {
+    expect(compareQuotes(const [], const {}, now: today), isEmpty);
+  });
+}

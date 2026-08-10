@@ -12,6 +12,7 @@ import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/vendor.dart';
+import '../procurement/quote_comparison.dart';
 import '../../data/models/procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
@@ -624,32 +625,12 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         _ => cmpPrice,
       });
 
-    // AI recommendation: price (60%), vendor track record (25%),
-    // response speed (15%). Highlight only — humans decide.
-    String? recommendedId;
-    double best = -1;
-    final maxRate = quotes
-        .where((q) => q.available && q.rate > 0)
-        .fold<int>(0, (m, q) => q.rate > m ? q.rate : m);
-    for (final q in quotes.where((q) => q.available && q.rate > 0)) {
-      final v = vendorById[q.vendorId];
-      final priceScore = maxRate == 0 ? 0.0 : 1 - (q.rate / maxRate) + 0.2;
-      final vendorScore = v?.acceptanceRate ?? 0;
-      final speedScore = q.respondedAt == null
-          ? 0.0
-          : (1 -
-                  (DateTime.now()
-                          .difference(q.respondedAt!)
-                          .inHours /
-                      72))
-              .clamp(0.0, 1.0);
-      final score =
-          priceScore * .6 + vendorScore * .25 + speedScore * .15;
-      if (score > best) {
-        best = score;
-        recommendedId = q.id;
-      }
-    }
+    // Price against track record, with the reasoning attached and the
+    // cautions a person should see before approving anything. See
+    // quote_comparison.dart for what this replaces and why.
+    final insights = {
+      for (final i in compareQuotes(quotes, vendorById)) i.quote.id: i
+    };
 
     return Dialog(
       insetPadding: const EdgeInsets.all(AppSpace.lg),
@@ -733,7 +714,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     : ListView(children: [
                         for (final q in quotes)
                           _quoteTile(context, r, q,
-                              recommended: q.id == recommendedId),
+                              insight: insights[q.id]),
                       ]),
               ),
               const Divider(height: AppSpace.lg),
@@ -825,9 +806,75 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     );
   }
 
+  /// The last look before a supplier is chosen.
+  ///
+  /// Returns false on dismissal, so a stray tap outside the dialog
+  /// cancels rather than approves.
+  Future<bool> _confirmApproval(
+      BuildContext context, VendorQuote q, QuoteInsight? insight) async {
+    final delta = insight?.deltaFromCheapestPkr ?? 0;
+    final flags = insight?.flags ?? const <String>[];
+    return await showDialog<bool>(
+          context: context,
+          builder: (dctx) => AlertDialog(
+            title: const Text('Approve this quotation?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${q.vendorName} — ${_rs(q.rate)}',
+                    style: AppType.h3().copyWith(fontSize: 15)),
+                const SizedBox(height: AppSpace.sm),
+                if (delta > 0)
+                  Text(
+                      'This is ${_rs(delta)} more than the cheapest quote '
+                      'on this request.',
+                      style: AppType.body(color: AppColors.error)
+                          .copyWith(fontWeight: FontWeight.w700))
+                else if (insight?.isCheapest == true)
+                  Text('This is the cheapest quote on this request.',
+                      style: AppType.bodySmall()),
+                for (final f in flags) ...[
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    const Icon(Icons.info_outline,
+                        size: 14, color: AppColors.error),
+                    const SizedBox(width: 6),
+                    Expanded(
+                        child: Text(f,
+                            style:
+                                AppType.bodySmall(color: AppColors.error))),
+                  ]),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Text(
+                    'Every other supplier on this request will be marked '
+                    'rejected, the rate will be published to the '
+                    'customer\'s tracker, and a bill will be posted to '
+                    'the ledger.',
+                    style: AppType.bodySmall(color: AppColors.textSecondary)
+                        .copyWith(fontSize: 12)),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dctx, true),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.ink800),
+                  child: const Text('Approve')),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Widget _quoteTile(BuildContext context, HotelRequest r, VendorQuote q,
-      {required bool recommended}) {
+      {QuoteInsight? insight}) {
     final approved = q.status == 'approved';
+    final recommended = insight?.isBestValue ?? false;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
@@ -863,12 +910,39 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       borderRadius:
                           BorderRadius.circular(AppRadius.pill),
                     ),
-                    child: const Text('AI RECOMMENDED',
+                    // Was "AI RECOMMENDED". It was a weighted sum, not
+                    // AI, and a machine's verdict with no reason attached
+                    // trains a person to defer to it — which is the thing
+                    // the brief is guarding against when it says the
+                    // cheapest quote must not select itself.
+                    child: const Text('BEST VALUE',
                         style: TextStyle(
                             fontSize: 8.5,
                             letterSpacing: 1.1,
                             fontWeight: FontWeight.w800,
                             color: Colors.white)),
+                  ),
+                ],
+                if (insight?.isCheapest == true && !recommended) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.ink100,
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                    ),
+                    // Shown separately from BEST VALUE, and only when
+                    // they disagree — that disagreement is the whole
+                    // point of comparing, and hiding it would be picking
+                    // for them.
+                    child: Text('CHEAPEST',
+                        style: TextStyle(
+                            fontSize: 8.5,
+                            letterSpacing: 1.1,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink700)),
                   ),
                 ],
                 if (approved) ...[
@@ -887,6 +961,27 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ' · synced ${_dt(q.syncedAt)}',
                 style: AppType.bodySmall().copyWith(fontSize: 11.5),
               ),
+              // Why this one is marked best value, in words, for whoever
+              // has to defend the decision to a customer later.
+              if ((insight?.reason ?? '').isNotEmpty)
+                Text(insight!.reason,
+                    style: AppType.bodySmall(color: AppColors.gold700)
+                        .copyWith(
+                            fontSize: 11.5, fontWeight: FontWeight.w700)),
+              // What a person should look at before approving. Never
+              // blocking — a supplier really can be cheaper — but never
+              // hidden either.
+              for (final f in insight?.flags ?? const <String>[])
+                Row(children: [
+                  const Icon(Icons.info_outline,
+                      size: 12, color: AppColors.error),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(f,
+                        style: AppType.bodySmall(color: AppColors.error)
+                            .copyWith(fontSize: 11)),
+                  ),
+                ]),
               // The tariff or contract the supplier linked in their own
               // sheet. It was part of the sheet contract from the start
               // and dropped on the way in, so a supplier who attached
@@ -906,13 +1001,38 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ),
         ),
         const SizedBox(width: AppSpace.md),
-        Text(q.rate > 0 ? _rs(q.rate) : '—',
-            style: AppType.price().copyWith(fontSize: 17)),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(q.rate > 0 ? _rs(q.rate) : '—',
+                style: AppType.price().copyWith(fontSize: 17)),
+            // What choosing this one instead of the cheapest costs, in
+            // rupees. A percentage is easier to wave away than a number
+            // somebody has to pay.
+            if ((insight?.deltaFromCheapestPkr ?? 0) > 0)
+              Text('+${_rs(insight!.deltaFromCheapestPkr)}',
+                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 11)),
+          ],
+        ),
         const SizedBox(width: AppSpace.md),
         if (!approved)
           FilledButton(
             onPressed: q.available
                 ? () async {
+                    // Approving is the decision the whole desk exists to
+                    // make: it rejects every other supplier, publishes a
+                    // rate to the customer's tracker and posts a bill to
+                    // the ledger. It fired on one click, with the
+                    // comparison scrolled off screen above.
+                    //
+                    // The confirmation repeats what is being chosen and
+                    // what it costs against the cheapest — the brief's
+                    // "do not auto-select the cheapest" is only real if
+                    // the person is told when they are not choosing it.
+                    final ok = await _confirmApproval(context, q, insight);
+                    if (!ok) return;
                     final db = FirebaseFirestore.instance;
                     await db
                         .collection('hotelQuotes')
