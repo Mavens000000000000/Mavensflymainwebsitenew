@@ -474,9 +474,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           decoration: const InputDecoration(
               hintText: 'WhatsApp number *',
               prefixIcon: Icon(Icons.chat_outlined, size: 20)),
-          validator: (v) => (v == null || v.trim().length < 10)
-              ? 'Valid WhatsApp number required'
-              : null,
+          // Count DIGITS, not characters. Length alone accepts ten
+          // letters and, more to the point, accepts a number that is
+          // ten characters of formatting — "+92 300 12" — so the desk
+          // receives a lead it cannot ring back. The visa and flight
+          // forms already strip first; these two did not.
+          validator: (v) =>
+              (v ?? '').replaceAll(RegExp(r'[^0-9]'), '').length < 10
+                  ? 'Valid WhatsApp number required'
+                  : null,
         ),
         // Umrah packages have fixed durations — dates are confirmed with
         // our team. Tours may pick preferred dates (optional).
