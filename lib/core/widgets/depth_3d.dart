@@ -66,8 +66,19 @@ class _Tilt3DState extends State<Tilt3D> {
   Offset _p = Offset.zero;
   bool _hovering = false;
 
-  void _update(PointerEvent e, Size size) {
-    if (size.isEmpty) return;
+  void _update(PointerEvent e) {
+    // The LAID-OUT size, not the incoming constraints.
+    //
+    // This read c.maxWidth / c.maxHeight from a LayoutBuilder, and a
+    // Column hands its children a maxHeight of double.infinity — which
+    // is what both _DepartureCard on the city pages and the estimator's
+    // result panel are given. localY / infinity is 0, so p.dy pinned to
+    // -1 and the card held one fixed full pitch no matter where the
+    // cursor went: the effect read as broken rather than as absent.
+    // `Magnetic`, further down this file, had the identical bug with a
+    // far worse ending — see the note there.
+    final size = context.size;
+    if (size == null || size.isEmpty || !size.isFinite) return;
     setState(() {
       _p = Offset(
         (e.localPosition.dx / size.width * 2 - 1).clamp(-1.0, 1.0),
@@ -80,58 +91,53 @@ class _Tilt3DState extends State<Tilt3D> {
   Widget build(BuildContext context) {
     if (!_pointerDriven(context)) return widget.child;
 
-    return LayoutBuilder(
-      builder: (context, c) {
-        final size = Size(c.maxWidth, c.maxHeight);
-        return MouseRegion(
-          onEnter: (_) => setState(() => _hovering = true),
-          onHover: (e) => _update(e, size),
-          onExit: (_) => setState(() {
-            _hovering = false;
-            _p = Offset.zero;
-          }),
-          child: TweenAnimationBuilder<Offset>(
-            tween: Tween(begin: Offset.zero, end: _p),
-            // Toward the cursor: fast enough to feel attached. Away:
-            // long enough to feel like mass coming to rest.
-            duration: Duration(milliseconds: _hovering ? 70 : 460),
-            curve: _hovering ? Curves.linear : Curves.easeOutCubic,
-            builder: (context, p, child) {
-              final m = Matrix4.identity()
-                // The vanishing point. Without this the rotations below
-                // are an affine shear and the card stays flat.
-                ..setEntry(3, 2, 0.0011)
-                // Vertical cursor travel pitches the card, horizontal
-                // travel yaws it — the axes are crossed because a card
-                // leans away from the point you push.
-                ..rotateX(p.dy * widget.maxTilt)
-                ..rotateY(-p.dx * widget.maxTilt);
-              return Transform(
-                alignment: Alignment.center,
-                transform: m,
-                child: child,
-              );
-            },
-            child: widget.glare
-                ? Stack(
-                    fit: StackFit.passthrough,
-                    children: [
-                      widget.child,
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: _Glare(
-                            p: _p,
-                            active: _hovering,
-                            radius: widget.borderRadius,
-                          ),
-                        ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovering = true),
+      onHover: _update,
+      onExit: (_) => setState(() {
+        _hovering = false;
+        _p = Offset.zero;
+      }),
+      child: TweenAnimationBuilder<Offset>(
+        tween: Tween(begin: Offset.zero, end: _p),
+        // Toward the cursor: fast enough to feel attached. Away:
+        // long enough to feel like mass coming to rest.
+        duration: Duration(milliseconds: _hovering ? 70 : 460),
+        curve: _hovering ? Curves.linear : Curves.easeOutCubic,
+        builder: (context, p, child) {
+          final m = Matrix4.identity()
+            // The vanishing point. Without this the rotations below
+            // are an affine shear and the card stays flat.
+            ..setEntry(3, 2, 0.0011)
+            // Vertical cursor travel pitches the card, horizontal
+            // travel yaws it — the axes are crossed because a card
+            // leans away from the point you push.
+            ..rotateX(p.dy * widget.maxTilt)
+            ..rotateY(-p.dx * widget.maxTilt);
+          return Transform(
+            alignment: Alignment.center,
+            transform: m,
+            child: child,
+          );
+        },
+        child: widget.glare
+            ? Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  widget.child,
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: _Glare(
+                        p: _p,
+                        active: _hovering,
+                        radius: widget.borderRadius,
                       ),
-                    ],
-                  )
-                : widget.child,
-          ),
-        );
-      },
+                    ),
+                  ),
+                ],
+              )
+            : widget.child,
+      ),
     );
   }
 }
@@ -491,33 +497,60 @@ class _MagneticState extends State<Magnetic> {
   Offset _o = Offset.zero;
   bool _hovering = false;
 
+  /// Hard ceiling on the travel, in logical pixels.
+  ///
+  /// Belt and braces for a control whose entire failure mode is moving
+  /// out from under the click. Even if the size arithmetic below is ever
+  /// wrong again, the button cannot leave its own neighbourhood.
+  static const _maxTravel = 14.0;
+
+  /// Measured from the LAID-OUT size, never from the constraints.
+  ///
+  /// This used to read c.maxWidth / c.maxHeight from a LayoutBuilder. A
+  /// Column gives its children a maxHeight of double.infinity, and
+  /// GoldButton — the site's primary CTA, the "Send Inquiry" at the foot
+  /// of every enquiry form — sits in one. So the pull worked out to
+  /// (localY − infinity / 2) × 0.28 = −infinity, and touching the button
+  /// with a cursor translated it infinitely far up the screen: it
+  /// vanished, and since the GestureDetector rides inside the same
+  /// Transform, it could not be clicked either. Twenty-six screens use
+  /// GoldButton, so on desktop the final submit button was invisible and
+  /// dead on all of them. test/magnetic_cta_test.dart holds the line.
+  void _track(PointerEvent e) {
+    final size = context.size;
+    if (size == null || size.isEmpty || !size.isFinite) return;
+    final raw = Offset(
+          e.localPosition.dx - size.width / 2,
+          e.localPosition.dy - size.height / 2,
+        ) *
+        widget.strength;
+    setState(() {
+      _o = Offset(
+        raw.dx.clamp(-_maxTravel, _maxTravel),
+        raw.dy.clamp(-_maxTravel, _maxTravel),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_pointerDriven(context)) return widget.child;
-    return LayoutBuilder(
-      builder: (context, c) => MouseRegion(
-        onEnter: (_) => setState(() => _hovering = true),
-        onHover: (e) => setState(() {
-          _o = Offset(
-                e.localPosition.dx - c.maxWidth / 2,
-                e.localPosition.dy - c.maxHeight / 2,
-              ) *
-              widget.strength;
-        }),
-        onExit: (_) => setState(() {
-          _hovering = false;
-          _o = Offset.zero;
-        }),
-        child: TweenAnimationBuilder<Offset>(
-          tween: Tween(begin: Offset.zero, end: _o),
-          duration: Duration(milliseconds: _hovering ? 90 : 420),
-          // Overshoot on release: the control springs past rest and
-          // settles, which is what gives it the sense of tension.
-          curve: _hovering ? Curves.linear : Curves.elasticOut,
-          builder: (context, o, child) =>
-              Transform.translate(offset: o, child: child),
-          child: widget.child,
-        ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovering = true),
+      onHover: _track,
+      onExit: (_) => setState(() {
+        _hovering = false;
+        _o = Offset.zero;
+      }),
+      child: TweenAnimationBuilder<Offset>(
+        tween: Tween(begin: Offset.zero, end: _o),
+        duration: Duration(milliseconds: _hovering ? 90 : 420),
+        // Overshoot on release: the control springs past rest and
+        // settles, which is what gives it the sense of tension.
+        curve: _hovering ? Curves.linear : Curves.elasticOut,
+        builder: (context, o, child) =>
+            Transform.translate(offset: o, child: child),
+        child: widget.child,
       ),
     );
   }
