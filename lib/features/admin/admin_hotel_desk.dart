@@ -13,6 +13,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/vendor.dart';
 import '../procurement/quote_comparison.dart';
+import 'admin_delivery.dart';
 import '../../data/models/procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
@@ -332,7 +333,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ];
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -403,6 +404,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             tabs: [
               Tab(text: 'REQUESTS'),
               Tab(text: 'VENDORS'),
+              Tab(text: 'DELIVERY'),
               Tab(text: 'HOTELS'),
             ],
           ),
@@ -517,6 +519,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               ]),
               // ── Vendors ───────────────────────────────────────────
               _VendorsTab(requests: requests),
+              // ── Did any of it actually arrive ─────────────────────
+              const AdminDeliveryTab(),
               // ── Hotel directory content ───────────────────────────
               const _HotelsTab(),
             ]),

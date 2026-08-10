@@ -337,6 +337,34 @@ something to change quietly, so the approval dialog now says it plainly
 and points at **Set final rate**, which publishes a different number and
 takes precedence in the email.
 
+## Seeing whether any of it worked
+
+Admin → Procurement → **Delivery**.
+
+Every fan-out has always written `requestFanout/<id>` — who was told,
+whether their sheet accepted the row — and every pull writes
+`vendorPulls/<id>`. Both were correct and **invisible**: nothing anywhere
+displayed them, which is exactly why "vendor sheets not working" was a
+hunch rather than a diagnosis. A supplier whose script is deployed with
+the wrong access setting, one still running the write-only version, and
+one who simply has not replied yet all looked identical.
+
+The screen separates the three states that mean different jobs:
+
+| | means |
+|---|---|
+| **No sheet endpoint set** | a setup task — they get WhatsApp only, and no quote can come back |
+| **An error** | a broken sheet, quoted verbatim from what Google returned |
+| **Reachable** | working; nothing to do |
+
+Below that, one row per distributed request with how many suppliers
+accepted it. Only the failures are expanded — a list of twelve "ok" lines
+buries the one that matters.
+
+Supplier endpoint URLs are **never rendered**: they are bearer
+credentials, and the screen shows only whether one exists and what
+happened when it was last used.
+
 ## Tracking, without publishing the customers
 
 `hotelRequestStatus` is the public mirror: one document per request, keyed
@@ -361,10 +389,10 @@ readable.
 
 ## Not done
 
-- **No admin screen reads `requestFanout` or `vendorPulls` yet.** Both are
-  written and correct; nothing surfaces them. A failed delivery or an
-  unreadable vendor sheet is discoverable but not obvious — the per-vendor
-  `lastError` is the visible half.
+- **`vendorPulls` is written and not displayed.** The actionable half of
+  it — the reason a sheet could not be read — is stamped on the vendor
+  row and shows on Admin → Procurement → **Delivery**, so the raw pull
+  log is only needed for forensics.
 - **Sheets set up before the pull shipped need one re-paste each.** The
   older script could only be written to. The pull names this exactly
   ("running the older, write-only script — re-paste and redeploy") rather
