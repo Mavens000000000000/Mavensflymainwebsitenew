@@ -12,6 +12,9 @@ flutter build web --release --no-web-resources-cdn
 node tool/seo/prerender.mjs
 npx http-server build/web -p 8099 -s -c3600 --proxy 'http://127.0.0.1:8099?'   # SPA fallback
 
+node tool/audit/smoke.mjs         # the routes boot and SAY the right things
+                                  # (serves the build itself — no server needed)
+
 node tool/audit/motion.mjs        # the page holds still, for everyone
 node tool/audit/focus.mjs         # every tab stop is visible
 node tool/audit/field-names.mjs   # every field announces its purpose
@@ -72,6 +75,35 @@ A reachable shell does not mean a reachable browser — the shell may be
 going through a proxy the browser is not configured for. Both are true
 here: `curl` fetches the hero photograph fine, and in the same sandbox
 `new Image()` on the same URL fires `onerror`.
+
+### Blocking the CDN blocks the renderer
+
+`smoke.mjs` aborts `fonts.gstatic.com` so an unreachable font host does
+not read as an application error. Its first version aborted
+`*.gstatic.com` — and **CanvasKit itself is served from
+`www.gstatic.com/flutter-canvaskit/`** unless the build passed
+`--no-web-resources-cdn`. So the probe blocked the renderer, every page
+painted nothing, and it reported four broken routes with a straight face.
+
+The tell was in the console the whole time: `Failed to fetch dynamically
+imported module: …/canvaskit.js`. It now fulfils that path from
+`build/web/canvaskit/` — the same bytes that ship — and aborts only the
+font and image hosts.
+
+Same family as the tofu box below: **when every page fails, suspect the
+harness before the application.**
+
+### A guard that matches placeholder text can never fire
+
+`smoke.mjs` reads the accessibility tree, because CanvasKit paints to a
+canvas and there is no other text in the DOM. A `TextField`'s `hintText`
+is **not** published there while the field is empty, so a check for
+`e.g. HR-260718-4821` passed on a build that displayed exactly that
+string. It sat next to a check that did work and read as corroboration.
+
+The negative control caught it: planting the violation made one of the
+two checks fail and the other stay green. Plant the violation. A guard
+that stays green when you break the thing is not a guard.
 
 ### An absent photograph looks like an innocent scrim
 

@@ -7,17 +7,24 @@ import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
 import '../hotels/hotel_request.dart';
 
-/// One tracking hub for every service desk: hotel (HR), transport
-/// (TR) and air-ticket (FR) requests share the same public status
-/// mirror, so a single page answers "where is my request?" no matter
-/// which desk it went to.
+/// One tracking hub for every service desk. Every request shares the
+/// same public status mirror, so a single page answers "where is my
+/// request?" no matter which desk it went to.
 class TrackScreen extends StatelessWidget {
   const TrackScreen({super.key});
 
+  /// The two things a visitor can type.
+  ///
+  /// This used to list three separate reference formats — HR- for hotels,
+  /// TR- for transport, FR- for air tickets — which made the page teach a
+  /// customer which letters their own enquiry had been given. It also
+  /// implied only those three could be tracked, which was never true and
+  /// is now visibly wrong: Umrah, Hajj, visas, tours and group tickets run
+  /// through the same pipeline. One format, and the phone number as the
+  /// fallback for anyone who lost it.
   static const _hints = [
-    (Icons.hotel_outlined, 'HR-…', 'Hotel reservation requests'),
-    (Icons.airport_shuttle_outlined, 'TR-…', 'Transport requests'),
-    (Icons.flight_takeoff, 'FR-…', 'Air ticket requests'),
+    (Icons.confirmation_number_outlined, 'MF-REQ-…',
+        'The reference we sent you'),
     (Icons.phone_iphone, 'Phone', 'The WhatsApp number you used'),
   ];
 
@@ -28,9 +35,9 @@ class TrackScreen extends StatelessWidget {
         const PageHeader(
           eyebrow: 'Live status',
           title: 'Track My Request',
-          subtitle: 'Enter your request number or WhatsApp number to '
-              'see the live status of any hotel, transport or air '
-              'ticket request',
+          subtitle: 'Enter your reference or WhatsApp number to see the '
+              'live status of any request — hotels, transport, air '
+              'tickets, Umrah, visas or tours',
         ),
         const SizedBox(height: 40),
         ContentContainer(
@@ -41,7 +48,8 @@ class TrackScreen extends StatelessWidget {
               // What can be tracked here.
               Reveal(
                 child: LayoutBuilder(builder: (context, constraints) {
-                  final columns = constraints.maxWidth >= 640 ? 4 : 2;
+                  final columns =
+                      constraints.maxWidth >= 640 ? _hints.length : 1;
                   final width = ((constraints.maxWidth -
                               (columns - 1) * AppSpace.sm) /
                           columns)
