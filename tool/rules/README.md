@@ -37,3 +37,36 @@ The one that WAS real: an earlier draft used `perms[p]`, and indexing a
 map with a key it does not hold raises rather than returning null — so it
 denied by throwing, reaching the right answer for the wrong reason.
 `.get(p, false)` is why that message is gone.
+
+---
+
+# Vendor fan-out tests
+
+```sh
+node tool/rules/fanout.test.mjs      # no emulator, no Firebase, no install
+```
+
+31 assertions. The fan-out shipped unable to run — no Firebase
+credentials here — so "vendor sheets not working" could not be answered
+by re-reading it.
+
+It does not actually need Firebase. It needs a `db` shaped like the Admin
+SDK and an HTTP endpoint, so the test supplies a fake of the first and a
+**real local HTTP server** standing in for the Apps Script Web App, then
+asserts on what arrives over the wire:
+
+- free-text service labels fold to one key ("Air Ticket" → `flight`)
+- one hotel demand reaches every hotel vendor, the multi-service vendor,
+  and the owner's master sheet — and *not* the flight vendor or the
+  disabled one
+- the row carries reference, customer name and phone, and the form fields
+- **a vendor with no endpoint is reported, not skipped silently**
+- **a vendor whose sheet returns 500 does not stop the others** — its
+  failure is recorded against that vendor alone
+- every notifiable vendor is WhatsApp'd, staff are notified through the
+  existing outbox, routed to the right desk, and an audit row is written
+
+This is why `request-fanout.js` takes its `db` and both Twilio helpers as
+arguments and imports `firebase-admin` nowhere. An earlier draft required
+it out of habit, used it in no line, and made the module impossible to
+execute outside a deployed function.
