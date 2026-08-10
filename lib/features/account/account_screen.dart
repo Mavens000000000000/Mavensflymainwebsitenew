@@ -12,7 +12,7 @@ import '../../core/widgets/page_header.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
-import '../../data/models/hotel_procurement.dart';
+import '../../data/models/procurement.dart';
 
 /// Customer accounts: sign in with email & password and see every
 /// request and booking made with that email, live-statused, in one
@@ -326,8 +326,7 @@ class _Hub extends StatelessWidget {
                 .limit(25)
                 .snapshots(),
             rowBuilder: (d) {
-              final status =
-                  HotelRequestStatus.byName(d['status'] as String?);
+              final status = RequestStatus.byId(d['status'] as String?);
               return _Row(
                 icon: switch (d['service'] as String? ?? 'hotel') {
                   'transport' => Icons.airport_shuttle_outlined,

@@ -42,12 +42,16 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
       message: _message.text.trim(),
     );
     try {
-      await ref.read(customerActionsProvider).submitInquiry(inquiry);
+      final requestRef =
+          await ref.read(customerActionsProvider).submitInquiry(inquiry);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
-            'JazakAllah! Your inquiry is received — we\'ll respond shortly.'),
+            'JazakAllah! Your inquiry is received — we\'ll respond '
+            'shortly. Your reference is $requestRef.'),
         backgroundColor: AppColors.success,
+        // Long enough to write down. The default four seconds is not.
+        duration: const Duration(seconds: 10),
       ));
       _formKey.currentState!.reset();
       _name.clear();
@@ -57,7 +61,8 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
       // Backend not live yet — route the same inquiry through WhatsApp.
       await openWhatsApp(
         message: 'Assalam o Alaikum! I\'m ${inquiry.name} '
-            '(${inquiry.phone}). ${inquiry.message}',
+            '(${inquiry.phone}). ${inquiry.message}\n\n'
+            'Ref: ${inquiry.requestRef}',
       );
     } catch (_) {
       // Anything else — a permission error, a timeout, a serialisation
@@ -77,7 +82,8 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
       }
       await openWhatsApp(
         message: 'Assalam o Alaikum! I\'m ${inquiry.name} '
-            '(${inquiry.phone}). ${inquiry.message}',
+            '(${inquiry.phone}). ${inquiry.message}\n\n'
+            'Ref: ${inquiry.requestRef}',
       );
     } finally {
       if (mounted) setState(() => _sending = false);

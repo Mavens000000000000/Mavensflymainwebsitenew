@@ -248,6 +248,34 @@ class AdminRepo {
   final StaffMember? _me;
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
+  /// Records a CHANGE, with the value it replaced.
+  ///
+  /// `_log` writes a sentence, which answers "who did something" and not
+  /// "what did it say before". A supplier disputing a rate, or a customer
+  /// disputing a quote, is settled by the previous value — so anything
+  /// that alters a request should come through here instead.
+  Future<void> logChange({
+    required String action,
+    required String summary,
+    String requestRef = '',
+    String field = '',
+    Object? from,
+    Object? to,
+  }) async {
+    final me = _me;
+    if (me == null) return;
+    await _db.collection('activity').add(ActivityEntry(
+          byEmail: me.email,
+          dept: me.department.id,
+          action: action,
+          summary: summary,
+          requestRef: requestRef,
+          field: field,
+          previousValue: from?.toString() ?? '',
+          newValue: to?.toString() ?? '',
+        ).toMap());
+  }
+
   Future<void> _log(String action, String summary) async {
     final me = _me;
     if (me == null) return;

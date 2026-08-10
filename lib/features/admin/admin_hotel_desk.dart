@@ -11,6 +11,7 @@ import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_providers.dart';
@@ -63,30 +64,47 @@ String _dt(DateTime? d) =>
 
 /// Advances a request's status, appends the timeline event, and keeps
 /// the customer-facing mirror in step. One choke point = no drift.
+///
+/// Pass [audit] — `ref.read(adminRepoProvider)` — from anywhere a person
+/// triggered the move. Every status change on a request is a decision
+/// somebody made about somebody's money, and the audit entry records who,
+/// which reference, and what the status was before. A background caller
+/// (the sheet sync) leaves it null: the timeline still records the event,
+/// but there is no staff member to attribute it to and inventing one
+/// would be worse than the gap.
 Future<void> advanceHotelRequest(
   HotelRequest r,
-  HotelRequestStatus to, {
+  RequestStatus to, {
   String note = '',
   String? selectedQuoteId,
   Map<String, dynamic> mirrorExtra = const {},
+  AdminRepo? audit,
 }) async {
   final db = FirebaseFirestore.instance;
   await db.collection('hotelRequests').doc(r.id).update({
-    'status': to.name,
+    'status': to.id,
     ...?(selectedQuoteId == null
         ? null
         : {'selectedQuoteId': selectedQuoteId}),
     'timeline': FieldValue.arrayUnion([
-      StatusEvent(status: to.name, at: DateTime.now(), note: note).toMap()
+      StatusEvent(status: to.id, at: DateTime.now(), note: note).toMap()
     ]),
   });
   await db.collection('hotelRequestStatus').doc(r.number).set({
-    'status': to.name,
+    'status': to.id,
     'hotel': r.hotelName.isEmpty ? r.city : r.hotelName,
     'city': r.city,
     ...mirrorExtra,
     'updatedAt': DateTime.now().toUtc().toIso8601String(),
   }, SetOptions(merge: true));
+  await audit?.logChange(
+    action: 'status',
+    summary: note.isEmpty ? '${r.number} → ${to.label}' : note,
+    requestRef: r.number,
+    field: 'status',
+    from: r.status.label,
+    to: to.label,
+  );
 }
 
 /// Vendor-sheet contract: header row must contain these columns (any
@@ -161,10 +179,10 @@ Future<(int updated, String? error)> syncVendorSheet(
           .doc('${vendor.id}_$number')
           .set(quote.toMap(), SetOptions(merge: true));
       updated++;
-      if (request.status.index <
-          HotelRequestStatus.quotesReceived.index) {
+      if (request.status.step <
+          RequestStatus.quotationsReceived.step) {
         await advanceHotelRequest(
-            request, HotelRequestStatus.quotesReceived,
+            request, RequestStatus.quotationsReceived,
             note: 'First quotations arrived (${vendor.name})');
       }
     }
@@ -231,16 +249,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ('all', 'All'),
   ];
 
+  // Every comparison is on `step`, not the enum's declaration order.
+  // Cancelled carries step -1, so it is excluded from "open" and
+  // "approved" by arithmetic rather than by a special case someone has to
+  // remember to add.
   bool _inFilter(HotelRequest r) => switch (_filter) {
-        'open' => r.status.index <
-            HotelRequestStatus.quotesReceived.index,
-        'quoted' => r.status == HotelRequestStatus.quotesReceived ||
-            r.status == HotelRequestStatus.underReview,
-        'approved' => r.status.index >=
-                HotelRequestStatus.hotelSelected.index &&
-            r.status.index < HotelRequestStatus.completed.index,
-        'done' => r.status == HotelRequestStatus.completed ||
-            r.status == HotelRequestStatus.cancelled,
+        'open' => r.status.step >= 0 &&
+            r.status.step < RequestStatus.quotationsReceived.step,
+        'quoted' => r.status == RequestStatus.quotationsReceived ||
+            r.status == RequestStatus.partialResponse ||
+            r.status == RequestStatus.underReview,
+        'approved' => r.status.step >= RequestStatus.rateSelected.step &&
+            r.status.step < RequestStatus.completed.step,
+        'done' => r.status.isTerminal,
         _ => true,
       };
 
@@ -334,23 +355,23 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 'Waiting on vendors',
                 requests
                     .where((r) =>
-                        r.status.index <
-                        HotelRequestStatus.quotesReceived.index)
+                        r.status.step >= 0 &&
+                        r.status.step <
+                            RequestStatus.quotationsReceived.step)
                     .length),
             _kpi(
                 'Quotes in',
                 requests
                     .where((r) =>
-                        r.status == HotelRequestStatus.quotesReceived ||
-                        r.status == HotelRequestStatus.underReview)
+                        r.status == RequestStatus.quotationsReceived ||
+                        r.status == RequestStatus.partialResponse ||
+                        r.status == RequestStatus.underReview)
                     .length),
             _kpi(
                 'Confirmed',
                 requests
                     .where((r) =>
-                        r.status.index >=
-                        HotelRequestStatus.confirmed.index &&
-                        r.status != HotelRequestStatus.cancelled)
+                        r.status.step >= RequestStatus.confirmed.step)
                     .length),
             _kpi('Vendors', vendors.where((v) => v.enabled).length),
           ]),
@@ -528,12 +549,10 @@ List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
       _dt(r.createdAt),
     ];
 
-Widget _statusPill(HotelRequestStatus s) {
+Widget _statusPill(RequestStatus s) {
   final (bg, fg) = switch (s) {
-    HotelRequestStatus.cancelled => (const Color(0x22B3442E), AppColors.error),
-    HotelRequestStatus.completed ||
-    HotelRequestStatus.confirmed ||
-    HotelRequestStatus.voucherIssued =>
+    RequestStatus.cancelled => (const Color(0x22B3442E), AppColors.error),
+    RequestStatus.completed || RequestStatus.confirmed =>
       (const Color(0x221E8E5A), AppColors.success),
     _ => (AppColors.gold100, AppColors.gold700),
   };
@@ -731,9 +750,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // Confirmed rate unlocks Book Now on the
                       // customer's tracker.
                       await advanceHotelRequest(
-                          r, HotelRequestStatus.availabilityConfirmed,
+                          r, RequestStatus.rateSelected,
                           note: 'Final rate confirmed: ${_rs(rate)}',
-                          mirrorExtra: {'confirmedRatePkr': rate});
+                          mirrorExtra: {'confirmedRatePkr': rate},
+                          audit: ref.read(adminRepoProvider));
                     }
                   },
                   style: FilledButton.styleFrom(
@@ -751,22 +771,23 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 Expanded(
                   child: Wrap(spacing: 6, runSpacing: 6, children: [
                     for (final s in [
-                      HotelRequestStatus.sentToVendors,
-                      HotelRequestStatus.underReview,
-                      HotelRequestStatus.availabilityConfirmed,
-                      HotelRequestStatus.awaitingCustomer,
-                      HotelRequestStatus.paymentPending,
-                      HotelRequestStatus.paymentReceived,
-                      HotelRequestStatus.confirmed,
-                      HotelRequestStatus.voucherIssued,
-                      HotelRequestStatus.completed,
-                      HotelRequestStatus.cancelled,
+                      RequestStatus.sentToVendors,
+                      RequestStatus.waitingForResponse,
+                      RequestStatus.partialResponse,
+                      RequestStatus.underReview,
+                      RequestStatus.rateSelected,
+                      RequestStatus.awaitingCustomer,
+                      RequestStatus.paymentPending,
+                      RequestStatus.confirmed,
+                      RequestStatus.completed,
+                      RequestStatus.cancelled,
                     ])
                       ActionChip(
                         label: Text(s.label,
                             style: const TextStyle(fontSize: 11)),
                         onPressed: () async {
-                          await advanceHotelRequest(r, s);
+                          await advanceHotelRequest(r, s,
+                              audit: ref.read(adminRepoProvider));
                           if (context.mounted) {
                             ScaffoldMessenger.of(context)
                                 .showSnackBar(SnackBar(
@@ -885,11 +906,12 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // customer's tracker; Book Now stays locked until
                     // the final rate is confirmed.
                     await advanceHotelRequest(
-                        r, HotelRequestStatus.hotelSelected,
+                        r, RequestStatus.rateSelected,
                         note:
                             '${q.vendorName} approved at ${_rs(q.rate)}',
                         selectedQuoteId: q.id,
-                        mirrorExtra: {'tentativeRatePkr': q.rate});
+                        mirrorExtra: {'tentativeRatePkr': q.rate},
+                        audit: ref.read(adminRepoProvider));
                     // Procurement → Finance: the approved quote IS the
                     // vendor bill. Auto-post cost of sales against the
                     // vendor's payable, idempotent per request.

@@ -1,32 +1,12 @@
-/// Hotel procurement & vendor management core: customer availability
-/// requests, hotel vendors (each with their own connected Google Sheet),
-/// vendor quotations, and the full request status timeline.
+/// Procurement core: customer requests, vendors (each with their own
+/// connected Google Sheet), vendor quotations, and the request timeline.
+///
+/// The lifecycle itself now lives in `procurement.dart` as [RequestStatus]
+/// — it is shared by every service, so it cannot live in a file named
+/// after one of them.
 library;
 
-/// Lifecycle of one hotel request — from inquiry to voucher.
-enum HotelRequestStatus {
-  received('Request Received'),
-  sentToVendors('Sent to Vendors'),
-  waitingVendors('Waiting for Vendor Response'),
-  quotesReceived('Quotations Received'),
-  underReview('Under Review'),
-  hotelSelected('Hotel Selected'),
-  availabilityConfirmed('Availability Confirmed'),
-  awaitingCustomer('Awaiting Customer Confirmation'),
-  paymentPending('Payment Pending'),
-  paymentReceived('Payment Received'),
-  confirmed('Booking Confirmed'),
-  voucherIssued('Voucher Issued'),
-  completed('Completed'),
-  cancelled('Cancelled');
-
-  const HotelRequestStatus(this.label);
-  final String label;
-
-  static HotelRequestStatus byName(String? n) =>
-      HotelRequestStatus.values.firstWhere((s) => s.name == n,
-          orElse: () => HotelRequestStatus.received);
-}
+import 'procurement.dart';
 
 /// One step in a request's status history.
 class StatusEvent {
@@ -73,7 +53,7 @@ class HotelRequest {
     this.maxDistance = '',
     this.budgetPkr = 0,
     this.notes = '',
-    this.status = HotelRequestStatus.received,
+    this.status = RequestStatus.newRequest,
     this.timeline = const [],
     this.selectedQuoteId = '',
     this.internalNotes = '',
@@ -85,8 +65,13 @@ class HotelRequest {
   /// 'hotel' | 'transport' | 'flight'.
   final String service;
 
-  /// Human request number, e.g. HR-260718-4821 (TR-/FR- for other
-  /// services).
+  /// The customer-facing reference, e.g. MF-REQ-260810-4821, issued by
+  /// [newRequestRef] the instant the form is submitted.
+  ///
+  /// Requests filed before this change carry the old per-service scheme
+  /// (HR-/TR-/FR-). Both are looked up the same way — the reference is
+  /// the document key in the public mirror — so old numbers keep working
+  /// and nothing needs rewriting.
   final String number;
   final String customerName;
   final String phone;
@@ -108,13 +93,17 @@ class HotelRequest {
   final String maxDistance;
   final int budgetPkr;
   final String notes;
-  final HotelRequestStatus status;
+  final RequestStatus status;
   final List<StatusEvent> timeline;
   final String selectedQuoteId;
   final String internalNotes;
   final DateTime? createdAt;
 
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
+
+  /// The service, resolved against the shared category list. This is what
+  /// decides which vendors hear about the request.
+  ServiceCategory get category => ServiceCategory.fromLabel(service);
 
   Map<String, dynamic> toMap() => {
         'service': service,
@@ -135,7 +124,7 @@ class HotelRequest {
         'maxDistance': maxDistance,
         'budgetPkr': budgetPkr,
         'notes': notes,
-        'status': status.name,
+        'status': status.id,
         'timeline': [for (final e in timeline) e.toMap()],
         'selectedQuoteId': selectedQuoteId,
         'internalNotes': internalNotes,
@@ -167,7 +156,7 @@ class HotelRequest {
         maxDistance: m['maxDistance'] as String? ?? '',
         budgetPkr: (m['budgetPkr'] as num?)?.toInt() ?? 0,
         notes: m['notes'] as String? ?? '',
-        status: HotelRequestStatus.byName(m['status'] as String?),
+        status: RequestStatus.byId(m['status'] as String?),
         timeline: [
           for (final e in (m['timeline'] as List? ?? const []))
             StatusEvent.fromMap(Map<String, dynamic>.from(e as Map))

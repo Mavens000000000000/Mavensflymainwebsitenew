@@ -136,7 +136,7 @@ function normalise(collection, id, d) {
     return {
       ...common,
       kind: "procurement",
-      number: d.number || id,
+      number: d.requestRef || d.number || id,
       service: d.service || "hotel",
       title: [d.hotelName, d.city].filter(Boolean).join(" · "),
       details: d,
@@ -146,7 +146,7 @@ function normalise(collection, id, d) {
     return {
       ...common,
       kind: "booking",
-      number: d.reference || d.number || id,
+      number: d.requestRef || d.reference || d.number || id,
       service: d.service || d.packageTitle || "booking",
       title: d.packageTitle || d.service || "Booking",
       details: d,
@@ -155,7 +155,11 @@ function normalise(collection, id, d) {
   return {
     ...common,
     kind: "inquiry",
-    number: id,
+    // The MF-REQ- reference the customer was shown at submission. The
+    // Firestore document id is the fallback for inquiries filed before
+    // references existed — a vendor row with no reference is worse than
+    // one with an opaque id, because nothing can be matched back to it.
+    number: d.requestRef || id,
     service: d.service || "general",
     title: d.packageTitle || d.service || "Inquiry",
     details: d,

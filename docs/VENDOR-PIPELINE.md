@@ -97,6 +97,41 @@ firebase deploy --only functions
 
 Blaze plan required (the function makes outbound HTTP calls).
 
+## One reference, issued at submission
+
+Every request gets an **`MF-REQ-yymmdd-nnnn`** reference the instant the
+form is submitted — before anything is written, so a visitor whose
+submission fails still leaves with something to quote back. The same
+string is what the customer sees, what the tracker looks up, what the
+vendor sheet's `requestId` column carries and what the audit log records.
+
+Before this there were four schemes at once: `HR-`, `TR-` and `FR-` for
+procurement requests, and the raw Firestore document id for everything
+else. A visitor who filled in the contact form got no reference at all,
+and the vendor sheet's `requestId` for that lead was a 20-character
+Firebase id nobody had ever been shown.
+
+Requests filed under the old prefixes keep them. Both formats are looked
+up the same way, so nothing needs rewriting.
+
+### Statuses
+
+The lifecycle is `RequestStatus` in `lib/data/models/procurement.dart` —
+12 statuses, shared by every service. The previous enum was hotel
+vocabulary (`hotelSelected`, `voucherIssued`) in a system that also
+sources visas and air tickets.
+
+Old status names are translated on read and rewritten the next time staff
+touch the request; there is no migration script to run. Three have no
+direct counterpart: `availabilityConfirmed` → `RATE_SELECTED`,
+`paymentReceived` → `CONFIRMED`, `voucherIssued` → `CONFIRMED`.
+
+`CANCELLED` now carries step −1 rather than a high index. It used to be
+declared last, and the public tracker drew every step below the current
+one as a completed green tick — so a pilgrim whose Makkah request had
+been cancelled saw every step ticked through "Voucher Issued", with a
+live **Book Now** button underneath.
+
 ## Vendors never see a customer
 
 The sheet contract carries **no customer block at all** — not a name, not

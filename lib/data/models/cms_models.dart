@@ -801,6 +801,10 @@ class ActivityEntry {
     required this.dept,
     required this.action,
     required this.summary,
+    this.requestRef = '',
+    this.field = '',
+    this.previousValue = '',
+    this.newValue = '',
     this.at,
   });
 
@@ -809,6 +813,23 @@ class ActivityEntry {
   final String dept;
   final String action;
   final String summary;
+
+  /// The MavensFly request this action belongs to (MF-REQ-…), where there
+  /// is one. Without it the log is a list of sentences: you can read that
+  /// somebody approved a quotation, and not which request it was for.
+  final String requestRef;
+
+  /// What changed, and from what to what.
+  ///
+  /// The log recorded only a summary string, so "User Ali reviewed
+  /// quotation" was the whole record — no way to answer "what rate did it
+  /// say before he changed it", which is the question an audit trail
+  /// exists to answer. A dispute with a supplier or a customer is settled
+  /// by the previous value, not by the sentence.
+  final String field;
+  final String previousValue;
+  final String newValue;
+
   final DateTime? at;
 
   Map<String, dynamic> toMap() => {
@@ -816,6 +837,10 @@ class ActivityEntry {
         'dept': dept,
         'action': action,
         'summary': summary,
+        if (requestRef.isNotEmpty) 'requestRef': requestRef,
+        if (field.isNotEmpty) 'field': field,
+        if (previousValue.isNotEmpty) 'previousValue': previousValue,
+        if (newValue.isNotEmpty) 'newValue': newValue,
         'at': at?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
       };
@@ -827,6 +852,10 @@ class ActivityEntry {
         dept: m['dept'] as String? ?? '',
         action: m['action'] as String? ?? '',
         summary: m['summary'] as String? ?? '',
+        requestRef: m['requestRef'] as String? ?? '',
+        field: m['field'] as String? ?? '',
+        previousValue: m['previousValue'] as String? ?? '',
+        newValue: m['newValue'] as String? ?? '',
         at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
       );
 }

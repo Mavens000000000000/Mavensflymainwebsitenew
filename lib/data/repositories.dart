@@ -81,9 +81,14 @@ class CustomerActions {
     return FirebaseFirestore.instance;
   }
 
-  Future<void> submitInquiry(Inquiry inquiry) async {
+  /// Files the inquiry and returns its MF-REQ- reference, so the form can
+  /// show the customer something to quote back. The reference is minted by
+  /// [Inquiry] itself, before this is called — an inquiry that fails to
+  /// reach Firestore still has one to put in the WhatsApp fallback.
+  Future<String> submitInquiry(Inquiry inquiry) async {
     await _db.collection('inquiries').add(inquiry.toMap());
     Analytics.inquirySubmit(); // GA4 lead conversion (all inquiry forms)
+    return inquiry.requestRef;
   }
 
   Future<String> createBooking(Booking booking) async {

@@ -15,6 +15,7 @@ import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/procurement.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Customer side of the hotel procurement workflow:
@@ -125,8 +126,10 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
     }
     setState(() => _submitting = true);
     final now = DateTime.now();
-    final number = 'HR-${DateFormat('yyMMdd').format(now)}-'
-        '${(now.millisecondsSinceEpoch % 9000 + 1000)}';
+    // Issued here, before anything is written, so the customer has a
+    // reference even when the backend is unreachable — which is exactly
+    // when they most need something to quote back to us.
+    final number = newRequestRef(now: now);
     final request = HotelRequest(
       number: number,
       customerName: _name.text.trim(),
@@ -144,8 +147,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
       mealPlan: _mealPlan,
       notes: _notes.text.trim(),
       timeline: [
-        StatusEvent(
-            status: HotelRequestStatus.received.name, at: now),
+        StatusEvent(status: RequestStatus.newRequest.id, at: now),
       ],
       createdAt: now,
     );
@@ -159,7 +161,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
         final digits =
             _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
         await db.collection('hotelRequestStatus').doc(number).set({
-          'status': HotelRequestStatus.received.name,
+          'status': RequestStatus.newRequest.id,
           'hotel': _hotel.text.trim().isEmpty
               ? _city.text.trim()
               : _hotel.text.trim(),
@@ -708,8 +710,9 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       }
       if (data == null) {
         setState(() => _error =
-            'No request found. Check the request number (HR, TR or FR) '
-            'or the WhatsApp number you used, or ask us on WhatsApp.');
+            'No request found. Check the reference (it looks like '
+            'MF-REQ-260810-4821) or the WhatsApp number you used, or '
+            'ask us on WhatsApp.');
       } else {
         setState(() => _result = data);
       }
@@ -726,7 +729,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
   Widget build(BuildContext context) {
     final status = _result == null
         ? null
-        : HotelRequestStatus.byName(_result!['status'] as String?);
+        : RequestStatus.byId(_result!['status'] as String?);
     return ContentContainer(
       maxWidth: 760,
       child: Container(
@@ -744,8 +747,8 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                 style: AppType.h3().copyWith(fontSize: 17)),
             const SizedBox(height: 4),
             Text(
-                'Enter the HR- / TR- / FR- number from your '
-                'confirmation, or your WhatsApp number.',
+                'Enter the MF-REQ- reference from your confirmation, or '
+                'your WhatsApp number.',
                 style: AppType.bodySmall(color: AppColors.textTertiary)),
             const SizedBox(height: AppSpace.md),
             Row(children: [
@@ -754,7 +757,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                   controller: _number,
                   onSubmitted: (_) => _track(),
                   decoration: InputDecoration(
-                    hintText: 'e.g. HR-260718-4821',
+                    hintText: 'e.g. MF-REQ-260810-4821',
                     filled: true,
                     fillColor: AppColors.paper,
                     isDense: true,
@@ -804,9 +807,55 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                   '${_result!['hotel'] ?? ''} · '
                   '${_result!['city'] ?? ''}',
                   style: AppType.h3().copyWith(fontSize: 15)),
+              // A cancelled request shows the cancellation and nothing
+              // else. It has no rate to accept and no progress to draw —
+              // see the timeline note below for what that used to look
+              // like.
+              if (status.isAbandoned) ...[
+                const SizedBox(height: AppSpace.md),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: const Color(0x14B3442E),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.error),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        const Icon(Icons.cancel_outlined,
+                            size: 18, color: AppColors.error),
+                        const SizedBox(width: 8),
+                        Text('This request was cancelled',
+                            style: AppType.h3(color: AppColors.error)
+                                .copyWith(fontSize: 14)),
+                      ]),
+                      const SizedBox(height: 6),
+                      Text(
+                          'Nothing is booked and no payment is due. If '
+                          'this is not what you expected, message us and '
+                          'we will reopen it.',
+                          style: AppType.bodySmall()
+                              .copyWith(fontSize: 12)),
+                      const SizedBox(height: AppSpace.sm + 4),
+                      OutlinedButton.icon(
+                        onPressed: () => openWhatsApp(
+                            service: 'hotel',
+                            message: 'Assalam o Alaikum! My request '
+                                '${_number.text.trim().toUpperCase()} '
+                                'shows as cancelled — can you check?'),
+                        icon: const Icon(Icons.chat_outlined, size: 16),
+                        label: const Text('Ask us about it'),
+                      ),
+                    ],
+                  ),
+                ),
+              ]
               // Two-stage rates: tentative while vendors compete, then
               // the confirmed rate that unlocks booking.
-              if ((_result!['confirmedRatePkr'] as num?) != null &&
+              else if ((_result!['confirmedRatePkr'] as num?) != null &&
                   (_result!['confirmedRatePkr'] as num) > 0) ...[
                 const SizedBox(height: AppSpace.md),
                 Container(
@@ -882,34 +931,44 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                 ),
               ],
               const SizedBox(height: AppSpace.md),
-              for (final s in HotelRequestStatus.values.where(
-                  (s) => s != HotelRequestStatus.cancelled))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
-                  child: Row(children: [
-                    Icon(
-                      s.index < status.index
-                          ? Icons.check_circle
-                          : s == status
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_off,
-                      size: 16,
-                      color: s.index <= status.index
-                          ? AppColors.gold600
-                          : AppColors.ink200,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(s.label,
-                        style: AppType.bodySmall(
-                                color: s.index <= status.index
-                                    ? AppColors.textPrimary
-                                    : AppColors.textTertiary)
-                            .copyWith(
-                                fontWeight: s == status
-                                    ? FontWeight.w800
-                                    : FontWeight.w600)),
-                  ]),
-                ),
+              // Progress is measured by RequestStatus.step, never by the
+              // enum's declaration index.
+              //
+              // It used to be the index, and cancelled was declared last,
+              // so a pilgrim whose Makkah request had been cancelled
+              // opened this page and saw every step ticked green through
+              // "Voucher Issued" — with a live Book Now button under it.
+              // They would either stop chasing us or pay against a
+              // booking that did not exist. `cancelled` now carries
+              // step -1 and is drawn by the banner above instead.
+              if (!status.isAbandoned)
+                for (final s in RequestStatus.track)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: Row(children: [
+                      Icon(
+                        s.step < status.step
+                            ? Icons.check_circle
+                            : s == status
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_off,
+                        size: 16,
+                        color: s.step <= status.step
+                            ? AppColors.gold600
+                            : AppColors.ink200,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(s.label,
+                          style: AppType.bodySmall(
+                                  color: s.step <= status.step
+                                      ? AppColors.textPrimary
+                                      : AppColors.textTertiary)
+                              .copyWith(
+                                  fontWeight: s == status
+                                      ? FontWeight.w800
+                                      : FontWeight.w600)),
+                    ]),
+                  ),
             ],
           ],
         ),
