@@ -98,6 +98,26 @@ and irrelevant, because the fallback is not a bundled font.
 Checking something you can measure is not the same as checking the thing
 you need to know. State the proposition first, then pick the measurement.
 
+### `setSurfaceSize` does not resize the app (widget tests)
+
+Not a browser probe, but the same family of fault and it cost more than
+any of these. `tester.binding.setSurfaceSize(Size(390, 900))` resizes the
+render surface and leaves the `FlutterView` that `MediaQuery` reads
+alone, so the widget tree keeps building for the default 800×600.
+Verified: with that call in force, `MediaQuery.sizeOf()` inside
+`/contact`'s form returned **800.0**.
+
+The result is not an inaccurate reading, it is an impossible one — the
+app picks its DESKTOP layout (800 ≥ the 700 mobile breakpoint) and paints
+it into a 390px surface. Everything overflows and none of it is real. An
+investigation run through it produced "thirteen horizontal overflows
+across nine widgets" and a claim that a CTA was 72px wide on a phone.
+Measured properly that button is 290px, and there are no horizontal
+overflows at 390, 800 or 1024.
+
+Use `tester.view.physicalSize` with an explicit `devicePixelRatio`.
+`test/responsive_overflow_test.dart` carries the long version.
+
 ### `scroll()` does not move this app
 
 **`lib.mjs`'s `scroll()` has never scrolled the page.** Measured against a
