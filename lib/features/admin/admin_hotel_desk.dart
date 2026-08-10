@@ -9,11 +9,13 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/margin.dart';
 import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
+import '../procurement/desk_metrics.dart';
 import '../procurement/quote_comparison.dart';
 import 'admin_delivery.dart';
 import '../../data/models/procurement.dart';
@@ -492,33 +494,46 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             ),
           ]),
           const SizedBox(height: AppSpace.md),
-          // KPI band.
-          Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-            _kpi('Today', requests.where((r) => isToday(r.createdAt)).length),
-            _kpi(
-                'Waiting on vendors',
-                requests
-                    .where((r) =>
-                        r.status.step >= 0 &&
-                        r.status.step <
-                            RequestStatus.quotationsReceived.step)
-                    .length),
-            _kpi(
-                'Quotes in',
-                requests
-                    .where((r) =>
-                        r.status == RequestStatus.quotationsReceived ||
-                        r.status == RequestStatus.partialResponse ||
-                        r.status == RequestStatus.underReview)
-                    .length),
-            _kpi(
-                'Confirmed',
-                requests
-                    .where((r) =>
-                        r.status.step >= RequestStatus.confirmed.step)
-                    .length),
-            _kpi('Vendors', vendors.where((v) => v.enabled).length),
-          ]),
+          // ── The board (§20) ───────────────────────────────────
+          //
+          // Computed from the requests and quotes already on screen,
+          // never stored. A counter somebody increments drifts the first
+          // time a write fails halfway, and a dashboard that is quietly
+          // wrong is worse than one that is missing — it gets trusted.
+          Builder(builder: (context) {
+            final m = deskMetrics(requests: requests, quotes: quotes);
+            String pct(double? v) =>
+                v == null ? '—' : '${(v * 100).round()}%';
+            return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm,
+                children: [
+                  _kpi('Today',
+                      requests.where((r) => isToday(r.createdAt)).length),
+                  _kpi('Awaiting vendors', m.awaitingVendors),
+                  _kpi('Quotes in', m.quotesReceived),
+                  _kpi('Available', m.available),
+                  _kpi('Not available', m.notAvailable),
+                  _kpi('Under review',
+                      m.byStatus[RequestStatus.underReview] ?? 0),
+                  _kpi('Awaiting customer',
+                      m.byStatus[RequestStatus.awaitingCustomer] ?? 0),
+                  _kpi('Confirmed',
+                      m.byStatus[RequestStatus.confirmed] ?? 0),
+                  _kpi('Cancelled',
+                      m.byStatus[RequestStatus.cancelled] ?? 0),
+                  _kpi('Vendors', vendors.where((v) => v.enabled).length),
+                  // Text rather than counts: a rate and a duration are
+                  // not quantities, and rendering them in the same tile
+                  // shape as "3 confirmed" invites them being read as
+                  // one.
+                  _stat('Reply rate', pct(m.responseRate)),
+                  _stat('Typical reply',
+                      humanDuration(m.medianResponse)),
+                  if (m.hasQuotes)
+                    _stat('Quote range',
+                        '${_rs(m.lowestQuotePkr)} – '
+                        '${_rs(m.highestQuotePkr)}'),
+                ]);
+          }),
           const SizedBox(height: AppSpace.md),
           const TabBar(
             isScrollable: true,
@@ -695,6 +710,27 @@ List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
       '${quotes.where((q) => q.requestNumber == r.number).length}',
       _dt(r.createdAt),
     ];
+
+/// A tile whose value is not a count — a rate, a duration, a range.
+Widget _stat(String label, String value) => Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: AppSpace.sm),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(value, style: AppType.h3().copyWith(fontSize: 16)),
+          Text(label,
+              style: AppType.bodySmall(color: AppColors.textSecondary)
+                  .copyWith(fontSize: 11)),
+        ],
+      ),
+    );
 
 Widget _statusPill(RequestStatus s) {
   final (bg, fg) = switch (s) {
@@ -2073,6 +2109,15 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       TextEditingController(text: widget.existing?.sheetUrl ?? '');
   late final _hook =
       TextEditingController(text: widget.existing?.sheetWebhookUrl ?? '');
+  late final _email =
+      TextEditingController(text: widget.existing?.email ?? '');
+  late final _drive =
+      TextEditingController(text: widget.existing?.driveFolderUrl ?? '');
+  late final _priority = TextEditingController(
+      text: (widget.existing?.priority ?? 0) == 0
+          ? ''
+          : '${widget.existing?.priority}');
+  late String _dept = widget.existing?.dept ?? '';
   late bool _enabled = widget.existing?.enabled ?? true;
   late bool _notify = widget.existing?.notifyWhatsApp ?? true;
   late final String _vService = widget.existing?.service ?? 'hotel';
@@ -2118,6 +2163,10 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       name: _name.text.trim(),
       contact: _contact.text.trim(),
       phone: _phone.text.trim(),
+      email: _email.text.trim(),
+      driveFolderUrl: _drive.text.trim(),
+      dept: _dept,
+      priority: int.tryParse(_priority.text.trim()) ?? 0,
       sheetUrl: url,
       sheetWebhookUrl: _hook.text.trim(),
       notifyWhatsApp: _notify,
@@ -2192,6 +2241,44 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               controller: _phone,
               decoration:
                   const InputDecoration(labelText: 'WhatsApp / phone')),
+          TextField(
+              controller: _email,
+              decoration: const InputDecoration(
+                  labelText: 'Email (contracts, rate cards)',
+                  helperText: 'Requests and reminders go by WhatsApp; this '
+                      'is for the paper trail')),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: _dept,
+                decoration:
+                    const InputDecoration(labelText: 'Owned by'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('No owner')),
+                  for (final d in Department.values)
+                    DropdownMenuItem(value: d.id, child: Text(d.label)),
+                ],
+                onChanged: (v) => setState(() => _dept = v ?? ''),
+              ),
+            ),
+            const SizedBox(width: AppSpace.md),
+            SizedBox(
+              width: 150,
+              child: TextField(
+                controller: _priority,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                    labelText: 'Priority',
+                    helperText: 'Higher first. Blank = unranked'),
+              ),
+            ),
+          ]),
+          TextField(
+              controller: _drive,
+              decoration: const InputDecoration(
+                  labelText: 'Their Drive folder (optional)',
+                  helperText: 'Per-request attachments are filed '
+                      'automatically; this is for their own documents')),
           TextField(
               controller: _sheet,
               decoration: const InputDecoration(

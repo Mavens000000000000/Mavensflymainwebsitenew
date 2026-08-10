@@ -19,6 +19,10 @@ class Vendor {
     required this.name,
     this.contact = '',
     this.phone = '',
+    this.email = '',
+    this.driveFolderUrl = '',
+    this.dept = '',
+    this.priority = 0,
     this.sheetUrl = '',
     this.sheetWebhookUrl = '',
     this.notifyWhatsApp = true,
@@ -52,7 +56,27 @@ class Vendor {
 
   final String name;
   final String contact;
+
+  /// WhatsApp. Every outbound message — new request, reminder, revision
+  /// request — goes here, so a vendor without one hears nothing.
   final String phone;
+
+  /// For the paper trail: contracts, rate cards, anything not urgent
+  /// enough for WhatsApp.
+  final String email;
+
+  /// Where this supplier's own documents live, if the agency keeps a
+  /// folder per supplier as well as the per-request archive.
+  final String driveFolderUrl;
+
+  /// Which desk owns this relationship (a Department id). Blank means
+  /// no owner, which is the honest default — inventing one puts a
+  /// supplier in somebody's queue without their knowing.
+  final String dept;
+
+  /// Order of preference, highest first, when two suppliers are equal.
+  /// 0 means unranked, which is most of them.
+  final int priority;
 
   /// The sheet a human opens to read quotes. Display only.
   final String sheetUrl;
@@ -99,6 +123,10 @@ class Vendor {
         'name': name,
         'contact': contact,
         'phone': phone,
+        'email': email,
+        'driveFolderUrl': driveFolderUrl,
+        'dept': dept,
+        'priority': priority,
         'sheetUrl': sheetUrl,
         'sheetWebhookUrl': sheetWebhookUrl,
         'notifyWhatsApp': notifyWhatsApp,
@@ -122,6 +150,10 @@ class Vendor {
         name: m['name'] as String? ?? '',
         contact: m['contact'] as String? ?? '',
         phone: m['phone'] as String? ?? '',
+        email: m['email'] as String? ?? '',
+        driveFolderUrl: m['driveFolderUrl'] as String? ?? '',
+        dept: m['dept'] as String? ?? '',
+        priority: (m['priority'] as num?)?.toInt() ?? 0,
         sheetUrl: m['sheetUrl'] as String? ?? '',
         sheetWebhookUrl: m['sheetWebhookUrl'] as String? ?? '',
         notifyWhatsApp: m['notifyWhatsApp'] as bool? ?? true,

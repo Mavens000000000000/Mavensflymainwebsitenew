@@ -476,6 +476,32 @@ something to change quietly, so the approval dialog now says it plainly
 and points at **Set final rate**, which publishes a different number and
 takes precedence in the email.
 
+## The board (§20)
+
+Computed from the requests and quotes already on screen, never stored. A
+counter somebody increments drifts the first time a write fails halfway,
+and a dashboard that is quietly wrong is worse than one that is missing —
+it gets trusted.
+
+Three of the figures are deliberately not the obvious implementation:
+
+- **Awaiting vendors** means *we asked and nobody has answered*. A
+  brand-new request nobody has distributed does not count — nobody was
+  asked, and counting it sends the desk chasing suppliers who received
+  nothing.
+- **Typical reply** is the **median**, not the mean. One supplier
+  answering a stale request three weeks late drags an average into
+  uselessness, and the number exists to answer "how long do I normally
+  wait".
+- **Reply rate** is blank rather than 0% when nothing has been quoted.
+  "0%" against no data reads as a catastrophe, and somebody will act
+  on it.
+
+A supplier's own record is measured against the requests they were
+*asked*, not every request in the system — otherwise a hotel supplier
+scores badly for not quoting air tickets. Below three requests there is
+no rate at all: two out of two is not a 100% record, it is two requests.
+
 ## Seeing whether any of it worked
 
 Admin → Procurement → **Delivery**.
