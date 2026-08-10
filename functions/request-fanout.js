@@ -57,7 +57,16 @@
  * than being retried silently and invisibly.
  */
 
-const admin = require("firebase-admin");
+// No firebase-admin import, deliberately.
+//
+// The Firestore handle is passed in, and so are the two Twilio helpers.
+// That is what lets this file be exercised without a Firebase project at
+// all — tool/rules/fanout.test.mjs hands it a fake `db` and points the
+// vendor endpoints at a real local HTTP server, so "does one demand
+// actually reach every vendor's sheet" is answered by watching the
+// requests arrive rather than by re-reading the code. An earlier draft
+// required firebase-admin here out of habit, used it nowhere, and made
+// the module impossible to run outside the deployed function.
 
 /** Requests are distributed from these collections. */
 const SOURCES = ["inquiries", "bookings", "hotelRequests"];

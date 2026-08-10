@@ -104,7 +104,7 @@ Future<(int updated, String? error)> syncVendorSheet(
       sheetId: vendor.sheetId,
       gid: vendor.gid,
     ));
-    if (rows.isEmpty) return (0, 'Sheet is empty');
+    if (rows.isEmpty) return (0, await _noteVendor(vendor, 'Sheet is empty'));
     final headers = [
       for (final h in rows.first) h.trim().toLowerCase()
     ];
@@ -119,7 +119,13 @@ Future<(int updated, String? error)> syncVendorSheet(
     final cNotes = col(['note']);
     final cValid = col(['valid']);
     if (cReq < 0) {
-      return (0, 'No "Request No" column found in the sheet');
+      return (
+        0,
+        await _noteVendor(
+            vendor,
+            'No "Request No" column. Found: '
+            '${headers.where((h) => h.isNotEmpty).take(8).join(', ')}'),
+      );
     }
     final byNumber = {for (final r in requests) r.number: r};
     final db = FirebaseFirestore.instance;
@@ -169,14 +175,32 @@ Future<(int updated, String? error)> syncVendorSheet(
     });
     return (updated, null);
   } catch (e) {
-    if (vendor.id.isNotEmpty) {
-      await FirebaseFirestore.instance
-          .collection('hotelVendors')
-          .doc(vendor.id)
-          .update({'lastError': '$e'});
-    }
-    return (0, '$e');
+    return (0, await _noteVendor(vendor, '$e'));
   }
+}
+
+/// Records WHY a sync did nothing, on the vendor row itself.
+///
+/// Three of the four ways this could fail used to return an error string
+/// that was shown in a SnackBar and then vanished — no lastError, and no
+/// lastSyncAt either. So a vendor whose sheet is empty, or whose header
+/// row is missing "Request No", sat there reading "last sync —" with no
+/// error, indefinitely, and the desk had no way to tell an unconfigured
+/// vendor from a broken one from one nobody had tried yet.
+///
+/// Every exit now stamps the row. "Attempted at 14:20 and here is what
+/// went wrong" is a diagnosis; a dash is not.
+Future<String> _noteVendor(HotelVendor vendor, String error) async {
+  if (vendor.id.isNotEmpty && FirebaseBootstrap.initialized) {
+    await FirebaseFirestore.instance
+        .collection('hotelVendors')
+        .doc(vendor.id)
+        .update({
+      'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
+      'lastError': error,
+    }).catchError((_) {});
+  }
+  return error;
 }
 
 class AdminHotelDesk extends ConsumerStatefulWidget {
@@ -1011,8 +1035,8 @@ class _VendorsTab extends ConsumerWidget {
                             tooltip: 'View details',
                             onPressed: () => showDialog<void>(
                                 context: context,
-                                builder: (_) =>
-                                    _VendorDetailDialog(vendor: v)),
+                                builder: (_) => _VendorDetailDialog(
+                                    vendor: v, requests: requests)),
                             icon: const Icon(
                                 Icons.visibility_outlined, size: 19),
                           ),
@@ -1126,6 +1150,93 @@ Future<void> _confirmDeleteVendor(
   }
 }
 
+/// Checks a vendor's wiring step by step and says which step failed.
+///
+/// "Vendor sheets not working" was impossible to act on, because the two
+/// directions fail for different reasons and neither said so:
+///
+///   OUTBOUND  requests → their sheet, via the Apps Script endpoint.
+///             Needs sheetWebhookUrl, and the Cloud Function deployed.
+///   INBOUND   their quotes → the CRM, read from the sheet.
+///             Needs sheetUrl, link-sharing, and a "Request No" column.
+///
+/// A vendor can be perfectly configured one way and dead the other. This
+/// reports each leg separately rather than one verdict for both.
+Future<List<(bool, String)>> _diagnoseVendor(
+  HotelVendor v,
+  List<HotelRequest> requests,
+  SheetsSyncService sheets,
+) async {
+  final out = <(bool, String)>[];
+
+  // ── Outbound ──
+  final hook = v.sheetWebhookUrl.trim();
+  if (hook.isEmpty) {
+    out.add((false,
+        'Outbound: no sheet endpoint. New requests will NOT reach this '
+        'vendor. Deploy tool/sheets/mavensfly-sheet-endpoint.gs on their '
+        'sheet and paste the /exec URL into Edit.'));
+  } else if (!hook.startsWith('https://script.google.com/') ||
+      !hook.contains('/exec')) {
+    out.add((false,
+        'Outbound: that endpoint does not look like a published Apps '
+        'Script Web App. It should start https://script.google.com/ and '
+        'end in /exec.'));
+  } else {
+    out.add((true, 'Outbound: endpoint configured.'));
+  }
+
+  // ── Inbound ──
+  if (v.sheetUrl.trim().isEmpty) {
+    out.add((false,
+        'Inbound: no quote sheet URL, so their quotations cannot be '
+        'read back into the CRM.'));
+    return out;
+  }
+  if (SheetConnection.parseSheetId(v.sheetUrl).isEmpty) {
+    out.add((false,
+        'Inbound: that sheet URL has no document id in it. Copy the URL '
+        'from the browser address bar while the sheet is open.'));
+    return out;
+  }
+  try {
+    final rows = await sheets.fetchRows(SheetConnection(
+      name: v.name,
+      sheetUrl: v.sheetUrl,
+      sheetId: v.sheetId,
+      gid: v.gid,
+    ));
+    if (rows.isEmpty) {
+      out.add((false, 'Inbound: the sheet opened but has no rows at all.'));
+      return out;
+    }
+    final headers = [for (final h in rows.first) h.trim().toLowerCase()];
+    final hasReq = headers.any((h) => h.contains('request'));
+    out.add((true, 'Inbound: sheet reachable, ${rows.length - 1} data row(s).'));
+    if (!hasReq) {
+      out.add((false,
+          'Inbound: no "Request No" column, so nothing can be matched to '
+          'a request. Found: ${headers.where((h) => h.isNotEmpty).take(8).join(', ')}'));
+    } else {
+      final numbers = {for (final r in requests) r.number};
+      final matched = rows.skip(1).where((row) {
+        final i = headers.indexWhere((h) => h.contains('request'));
+        return i >= 0 && i < row.length &&
+            numbers.contains(row[i].trim().toUpperCase());
+      }).length;
+      out.add((matched > 0 || requests.isEmpty,
+          matched > 0
+              ? 'Inbound: $matched row(s) match a live request.'
+              : 'Inbound: the columns are right, but no row matches any '
+                  'current request number. The vendor has not filled it '
+                  'in yet, or is quoting against old references.'));
+    }
+  } catch (e) {
+    out.add((false, 'Inbound: $e'));
+  }
+  return out;
+}
+
 /// Everything known about one supplier, on one screen.
 ///
 /// The list row carried a name and a sync timestamp, so answering "is this
@@ -1134,8 +1245,10 @@ Future<void> _confirmDeleteVendor(
 /// edits, and shows the two things the edit form cannot: whether the sheet
 /// endpoint is configured, and what happened on the last deliveries.
 class _VendorDetailDialog extends ConsumerWidget {
-  const _VendorDetailDialog({required this.vendor});
+  const _VendorDetailDialog(
+      {required this.vendor, this.requests = const []});
   final HotelVendor vendor;
+  final List<HotelRequest> requests;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1218,6 +1331,59 @@ class _VendorDetailDialog extends ConsumerWidget {
         ),
       ),
       actions: [
+        TextButton.icon(
+          onPressed: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            final results = await _diagnoseVendor(
+                v, requests, ref.read(sheetsSyncProvider));
+            if (!context.mounted) return;
+            messenger.hideCurrentSnackBar();
+            showDialog<void>(
+              context: context,
+              builder: (c) => AlertDialog(
+                title: Text('${v.name} — connection test'),
+                content: SizedBox(
+                  width: 520,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (ok, msg) in results)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                  ok
+                                      ? Icons.check_circle_outline
+                                      : Icons.error_outline,
+                                  size: 18,
+                                  color: ok
+                                      ? AppColors.success
+                                      : AppColors.error),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                  child: SelectableText(msg,
+                                      style: AppType.bodySmall()
+                                          .copyWith(fontSize: 12.5))),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c),
+                      child: const Text('Close')),
+                ],
+              ),
+            );
+          },
+          icon: const Icon(Icons.network_check, size: 16),
+          label: const Text('Test connection'),
+        ),
         if (v.sheetUrl.isNotEmpty)
           TextButton.icon(
             onPressed: () => openExternal(v.sheetUrl),
