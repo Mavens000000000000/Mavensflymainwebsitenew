@@ -81,7 +81,7 @@ class GroupTicketsScreen extends ConsumerWidget {
               style: AppType.body()),
           const SizedBox(height: AppSpace.md),
           FilledButton.icon(
-            onPressed: () => openWhatsApp(
+            onPressed: () => openWhatsApp(service: 'groupTicket',
                 message: 'Assalam o Alaikum! I would like to know '
                     'about your current group ticket fares.'),
             icon: const Icon(Icons.chat, size: 18),
@@ -194,7 +194,7 @@ class _TicketCard extends StatelessWidget {
               FilledButton.icon(
                 onPressed: soldOut
                     ? null
-                    : () => openWhatsApp(
+                    : () => openWhatsApp(service: 'groupTicket',
                         message:
                             'Assalam o Alaikum! I want to book the '
                             '${t.headlineAirline} group ticket '

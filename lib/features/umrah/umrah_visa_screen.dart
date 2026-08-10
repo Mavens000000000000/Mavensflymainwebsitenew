@@ -239,7 +239,7 @@ class UmrahVisaScreen extends StatelessWidget {
               const SizedBox(height: 32),
               Center(
                 child: FilledButton.icon(
-                  onPressed: () => openWhatsApp(
+                  onPressed: () => openWhatsApp(service: 'umrah',
                       message:
                           'Assalam o Alaikum! I need Umrah visa assistance.'),
                   style: FilledButton.styleFrom(

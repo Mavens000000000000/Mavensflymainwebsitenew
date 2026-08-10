@@ -955,8 +955,34 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       TextEditingController(text: widget.existing?.phone ?? '');
   late final _sheet =
       TextEditingController(text: widget.existing?.sheetUrl ?? '');
+  late final _hook =
+      TextEditingController(text: widget.existing?.sheetWebhookUrl ?? '');
   late bool _enabled = widget.existing?.enabled ?? true;
-  late String _vService = widget.existing?.service ?? 'hotel';
+  late bool _notify = widget.existing?.notifyWhatsApp ?? true;
+  late final String _vService = widget.existing?.service ?? 'hotel';
+
+  /// Every service this vendor can quote for.
+  ///
+  /// The desk shipped with three, and the site now takes requests for
+  /// Umrah, Hajj, visas, tours and group tickets too. A supplier is
+  /// rarely a supplier of exactly one thing — the transport vendor who
+  /// also runs Ziyarat, the ticketing agent who also does group fares —
+  /// and expressing that with one dropdown meant duplicate vendor
+  /// records, which means the same person gets the same WhatsApp twice.
+  late final Set<String> _vServices = {
+    ...?widget.existing?.serviceKeys,
+  }..removeWhere((s) => s.isEmpty);
+
+  static const _allServices = <String, String>{
+    'hotel': 'Hotels',
+    'transport': 'Transport & Ziyarat',
+    'flight': 'Air tickets',
+    'umrah': 'Umrah',
+    'hajj': 'Hajj',
+    'visa': 'Visas',
+    'tour': 'Tours & holidays',
+    'groupTicket': 'Group tickets',
+  };
 
   @override
   void dispose() {
@@ -964,17 +990,21 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     _contact.dispose();
     _phone.dispose();
     _sheet.dispose();
+    _hook.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final url = _sheet.text.trim();
     final vendor = HotelVendor(
-      service: _vService,
+      service: _vServices.isEmpty ? _vService : _vServices.first,
+      services: _vServices.toList()..sort(),
       name: _name.text.trim(),
       contact: _contact.text.trim(),
       phone: _phone.text.trim(),
       sheetUrl: url,
+      sheetWebhookUrl: _hook.text.trim(),
+      notifyWhatsApp: _notify,
       sheetId: SheetConnection.parseSheetId(url),
       gid: SheetConnection.parseGid(url),
       enabled: _enabled,
@@ -994,20 +1024,45 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           ? 'Add hotel vendor'
           : 'Edit ${widget.existing!.name}'),
       content: SizedBox(
-        width: 420,
+        width: 460,
+        child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<String>(
-            initialValue: _vService,
-            decoration:
-                const InputDecoration(labelText: 'Supplies which desk?'),
-            items: const [
-              DropdownMenuItem(value: 'hotel', child: Text('Hotels')),
-              DropdownMenuItem(
-                  value: 'transport', child: Text('Transport')),
-              DropdownMenuItem(
-                  value: 'flight', child: Text('Air Tickets')),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: 6),
+              child: Text('Supplies which services?'),
+            ),
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final e in _allServices.entries)
+                FilterChip(
+                  label: Text(e.value),
+                  selected: _vServices.contains(e.key),
+                  onSelected: (on) => setState(() {
+                    if (on) {
+                      _vServices.add(e.key);
+                    } else {
+                      _vServices.remove(e.key);
+                    }
+                  }),
+                ),
             ],
-            onChanged: (v) => setState(() => _vService = v ?? 'hotel'),
+          ),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.only(top: 4, bottom: 8),
+              child: Text(
+                'Leave all unticked and this vendor hears about every '
+                'request. A vendor who receives too much is a nuisance; '
+                'one who receives nothing is a hole in the pipeline.',
+                style: TextStyle(fontSize: 11.5),
+              ),
+            ),
           ),
           TextField(
               controller: _name,
@@ -1027,6 +1082,22 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                   labelText: 'Google Sheet URL (their quote sheet)',
                   helperText:
                       'Share the sheet as "Anyone with link can view"')),
+          TextField(
+              controller: _hook,
+              decoration: const InputDecoration(
+                  labelText: 'Sheet endpoint URL (…/exec)',
+                  helperText:
+                      'Apps Script Web App — new requests append '
+                      'themselves. Setup: tool/sheets/'
+                      'mavensfly-sheet-endpoint.gs')),
+          SwitchListTile(
+            value: _notify,
+            onChanged: (v) => setState(() => _notify = v),
+            title: const Text('WhatsApp on every new request'),
+            subtitle: const Text(
+                'Off = their sheet fills silently, no message'),
+            contentPadding: EdgeInsets.zero,
+          ),
           SwitchListTile(
             value: _enabled,
             onChanged: (v) => setState(() => _enabled = v),
@@ -1034,6 +1105,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             contentPadding: EdgeInsets.zero,
           ),
         ]),
+        ),
       ),
       actions: [
         TextButton(

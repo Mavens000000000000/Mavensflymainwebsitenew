@@ -47,7 +47,7 @@ class VisaAssistanceScreen extends ConsumerWidget {
               const SizedBox(height: AppSpace.xl),
               Center(
                 child: FilledButton.icon(
-                  onPressed: () => openWhatsApp(
+                  onPressed: () => openWhatsApp(service: 'visa',
                       message:
                           'Assalam o Alaikum! I need visa assistance. My '
                           'destination: '),
@@ -216,7 +216,7 @@ class _VisaCard extends StatelessWidget {
                     Tooltip(
                       message: 'Ask on WhatsApp',
                       child: InkWell(
-                        onTap: () => openWhatsApp(
+                        onTap: () => openWhatsApp(service: 'visa',
                             message:
                                 'Assalam o Alaikum! I want to apply for '
                                 'the ${v.country} visa (${v.visaType}). '

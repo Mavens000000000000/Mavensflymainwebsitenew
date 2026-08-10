@@ -1,0 +1,162 @@
+/**
+ * MavensFly → Google Sheets endpoint.
+ *
+ * Paste this into a Google Sheet's Apps Script editor, deploy it as a Web
+ * App, and paste the resulting URL into the vendor's record in
+ * Admin → Hotel Desk → Vendors (or into settings/integrations for the
+ * owner's master sheet). Every customer request for that vendor's service
+ * then appends itself as a row, headers and all.
+ *
+ * ── WHY THIS RATHER THAN THE SHEETS API ────────────────────────────────
+ *
+ * The API route needs a Google Cloud service account, a JSON key stored
+ * somewhere, and either that key or the sheet shared with every supplier.
+ * For an agency handing sheets to a dozen vendors that is a key-management
+ * problem and a support problem at once, and it takes ownership of the
+ * sheet away from the person who has to work in it.
+ *
+ * This needs no key and no Cloud project. The vendor keeps their own
+ * sheet; MavensFly only knows a URL that can append to it.
+ *
+ * ── SETUP (5 minutes, once per sheet) ──────────────────────────────────
+ *
+ *  1. Open the Google Sheet. Extensions → Apps Script.
+ *  2. Delete whatever is there, paste this whole file, Save.
+ *  3. Edit SHARED_TOKEN below to the same value you put in
+ *     Admin → Integrations → Sheet token. Any long random string.
+ *  4. Deploy → New deployment → type "Web app".
+ *       Execute as:        Me
+ *       Who has access:    Anyone
+ *     ("Anyone" is what lets the server post to it. The URL is the
+ *      credential, and SHARED_TOKEN is the second one — see the note on
+ *      security below.)
+ *  5. Authorise when prompted, copy the /exec URL, paste it into the
+ *     vendor record.
+ *  6. Press "Test" in the admin screen. A row appears, or you are told
+ *     exactly what failed.
+ *
+ * ── SECURITY, PLAINLY ──────────────────────────────────────────────────
+ *
+ * "Who has access: Anyone" means anyone holding the URL can POST to it.
+ * That is why SHARED_TOKEN exists: a request without the right token is
+ * rejected and logged, so a leaked URL alone cannot write to the sheet.
+ *
+ * It is still a bearer credential. Keep it where the vendor list lives —
+ * Firestore, readable only by staff — and never in the Flutter app, which
+ * ships to every visitor. If a URL does leak, redeploy the web app: the
+ * old URL dies immediately.
+ *
+ * The endpoint only ever APPENDS. It cannot read the sheet back, cannot
+ * modify existing rows, and cannot reach any other sheet in the account.
+ */
+
+/** Must match Admin → Integrations → Sheet token exactly. */
+const SHARED_TOKEN = "CHANGE-ME-to-a-long-random-string";
+
+/** Tab to append to. Created automatically if missing. */
+const SHEET_NAME = "Requests";
+
+/**
+ * Column order. This is the contract with request-fanout.js — a key here
+ * that the server does not send lands as an empty cell, and a key the
+ * server sends that is not here is dropped. Adding a column is safe;
+ * reordering is safe (rows are written by name, not position); renaming
+ * is not.
+ */
+const COLUMNS = [
+  "receivedAt",
+  "reference",
+  "kind",
+  "service",
+  "serviceKey",
+  "title",
+  "customerName",
+  "customerPhone",
+  "customerEmail",
+  "customerCity",
+  "source",
+  "campaign",
+  "details",
+];
+
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return reply({ error: "empty request" });
+    }
+    const payload = JSON.parse(e.postData.contents);
+
+    if (String(payload.token || "") !== SHARED_TOKEN) {
+      // Logged rather than silently dropped: a burst of these is how you
+      // find out a URL has leaked.
+      console.warn("rejected: bad token");
+      return reply({ error: "unauthorised" });
+    }
+
+    const row = payload.row || {};
+    const sheet = getSheet();
+    ensureHeader(sheet);
+
+    // Written by NAME against the live header row, so a sheet whose owner
+    // has reordered or inserted columns keeps working. A vendor
+    // rearranging their own sheet is normal and must not silently corrupt
+    // the data.
+    const header = sheet
+      .getRange(1, 1, 1, sheet.getLastColumn())
+      .getValues()[0]
+      .map(String);
+    const values = header.map((h) => {
+      const v = row[h];
+      if (v === undefined || v === null) return "";
+      return typeof v === "object" ? JSON.stringify(v) : v;
+    });
+
+    sheet.appendRow(values);
+    return reply({ ok: true, row: sheet.getLastRow() });
+  } catch (err) {
+    console.error(err);
+    return reply({ error: String(err) });
+  }
+}
+
+/**
+ * A GET returns a health line, so "is this URL alive?" can be answered
+ * from a browser without writing a row.
+ */
+function doGet() {
+  return reply({
+    ok: true,
+    service: "MavensFly sheet endpoint",
+    sheet: SHEET_NAME,
+    rows: Math.max(0, getSheet().getLastRow() - 1),
+  });
+}
+
+function getSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+}
+
+function ensureHeader(sheet) {
+  if (sheet.getLastRow() > 0) return;
+  sheet.appendRow(COLUMNS);
+  const header = sheet.getRange(1, 1, 1, COLUMNS.length);
+  header.setFontWeight("bold");
+  header.setBackground("#102748");
+  header.setFontColor("#ffffff");
+  sheet.setFrozenRows(1);
+  // Widths chosen so the columns a vendor actually reads — who, what,
+  // when — are legible without touching anything.
+  sheet.setColumnWidth(1, 160); // receivedAt
+  sheet.setColumnWidth(2, 130); // reference
+  sheet.setColumnWidth(6, 260); // title
+  sheet.setColumnWidth(7, 160); // customerName
+  sheet.setColumnWidth(8, 140); // customerPhone
+  sheet.setColumnWidth(COLUMNS.length, 520); // details
+}
+
+function reply(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(
+    ContentService.MimeType.JSON
+  );
+}

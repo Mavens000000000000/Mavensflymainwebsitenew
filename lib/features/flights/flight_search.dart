@@ -105,7 +105,7 @@ List<FareResult> searchFares(FlightQuery q, TicketingSettings s) {
         subtitle: '${r.airlineHint} · exact quote on WhatsApp in hours',
         fromPkr: r.fromPkr,
         inHouse: true,
-        onOpen: () => openWhatsApp(
+        onOpen: () => openWhatsApp(service: 'flight',
             message: 'Assalam o Alaikum! Please quote flights '
                 '${q.from.code} → ${q.to.code} on ${_d(q.date)} for '
                 '${q.travelers} traveler${q.travelers == 1 ? '' : 's'}.'),
@@ -119,7 +119,7 @@ List<FareResult> searchFares(FlightQuery q, TicketingSettings s) {
       subtitle: 'Our IATA partners quote this route on request, '
           'usually within hours',
       inHouse: true,
-      onOpen: () => openWhatsApp(
+      onOpen: () => openWhatsApp(service: 'flight',
           message: 'Assalam o Alaikum! Please quote flights '
               '${q.from.code} → ${q.to.code} on ${_d(q.date)} for '
               '${q.travelers} traveler${q.travelers == 1 ? '' : 's'}.'),
