@@ -321,7 +321,7 @@ class _AdminSheetsSectionState
     );
   }
 
-  /// The four settings the request → vendor → quote pipeline runs on.
+  /// The settings the request → vendor → quote pipeline runs on.
   void _editPipeline(BuildContext context, Map<String, dynamic>? settings) {
     final token =
         TextEditingController(text: settings?['sheetToken'] as String? ?? '');
@@ -331,6 +331,9 @@ class _AdminSheetsSectionState
     // Exactly true, matching the server. Anything else is not consent to
     // email a stranger.
     var emailCustomers = settings?['emailCustomers'] == true;
+    final reminders = TextEditingController(
+        text: (settings?['reminderHours'] as List?)?.join(', ') ?? '24, 72');
+    var remindVendors = settings?['remindVendors'] != false;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -391,6 +394,25 @@ class _AdminSheetsSectionState
                         'they charged.',
                         style: AppType.bodySmall().copyWith(fontSize: 11.5)),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: remindVendors,
+                    onChanged: (v) => setLocal(() => remindVendors = v),
+                    title: const Text('Chase suppliers who do not reply'),
+                    subtitle: Text(
+                        'Only suppliers the request actually reached, and '
+                        'only until they answer.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  if (remindVendors)
+                    TextField(
+                      controller: reminders,
+                      decoration: const InputDecoration(
+                        labelText: 'Remind after (hours)',
+                        helperText: 'e.g. 24, 72 — one message at each. '
+                            'Blank uses 24 and 72.',
+                      ),
+                    ),
                   if (emailCustomers &&
                       (settings?['emailCustomers'] != true))
                     Container(
@@ -428,6 +450,17 @@ class _AdminSheetsSectionState
                   'masterSheetWebhook': master.text.trim(),
                   'notifyVendors': notifyVendors,
                   'emailCustomers': emailCustomers,
+                });
+                // Reminder timings are read by the scheduled function
+                // from its own document, so the two can be tightened
+                // separately without one screen overwriting the other.
+                await ref.read(adminRepoProvider).saveSettings('procurement', {
+                  'remindVendors': remindVendors,
+                  'reminderHours': [
+                    for (final part in reminders.text.split(','))
+                      if (double.tryParse(part.trim()) != null)
+                        double.parse(part.trim()),
+                  ],
                 });
                 if (context.mounted) Navigator.pop(context);
               },

@@ -30,6 +30,7 @@ const admin = require("firebase-admin");
 const { SOURCES, fanOut } = require("./request-fanout");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { pullQuotes } = require("./vendor-pull");
+const { queueReminders } = require("./reminders");
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { notifyCustomer } = require("./customer-email");
 const { onRequest } = require("firebase-functions/v2/https");
@@ -440,6 +441,27 @@ exports.deliverVendorMessage = onDocumentCreated(
       });
     } catch (e) {
       await fail(e);
+    }
+  }
+);
+
+/**
+ * Chase suppliers who have not answered (§19), hourly.
+ *
+ * Hourly rather than every fifteen minutes because the thresholds are
+ * measured in DAYS — a reminder that is an hour later than it could have
+ * been is not a worse reminder, and every extra run is another pass over
+ * the request list for nothing.
+ *
+ * The timings are the owner's: settings/procurement.reminderHours, e.g.
+ * [24, 72]. `remindVendors: false` switches it off entirely.
+ */
+exports.remindVendors = onSchedule(
+  { schedule: "every 60 minutes", region: "us-central1", timeoutSeconds: 300 },
+  async () => {
+    const result = await queueReminders(admin.firestore(), Date.now());
+    if (result.queued) {
+      console.log(`queued ${result.queued} vendor reminder(s)`);
     }
   }
 );

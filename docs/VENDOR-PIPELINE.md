@@ -375,6 +375,38 @@ to ask again.
 we never reached, or a clock skewed into the future — the groundwork for
 §19's reminders, without which a reminder schedule chases phantoms.
 
+## Chasing the ones who go quiet (§19)
+
+A request goes to ten suppliers and four reply. The other six are the
+whole reason a procurement desk has a telephone, and nothing was tracking
+them.
+
+`remindVendors` runs hourly and queues reminders into the same
+`vendorMessages` queue the revision requests use. Timings are the
+owner's, in Admin → Integrations → Vendor pipeline: *remind after* `24,
+72` hours, or switch it off.
+
+**What it refuses to do** is most of the design, because a reminder is a
+WhatsApp to a real business partner and reminding somebody about a
+request they answered yesterday is how a procurement contact starts
+muting you:
+
+- a supplier the request never reached is **not** chased — no endpoint
+  and no number means we never asked, and chasing them is chasing our own
+  configuration
+- a supplier who has quoted is never chased again
+- a decided request chases nobody
+- a clock skewed into the future does not read as a very long wait and
+  fire every level at once
+- **one run is capped at 40.** Switching this on with three hundred stale
+  requests would otherwise fire six hundred messages in a minute — the
+  same shape as the Excel-import blast, and the same answer. The rest
+  wait an hour, which for a message already a day late costs nothing.
+
+Reminders are keyed by a deterministic document id — reference, vendor,
+level — so running the job twice in the same hour is a no-op. A flag
+somebody has to maintain is the part that fails.
+
 ## Telling the customer (§17)
 
 `functions/customer-email.js`, fired when a quote is selected. It sends

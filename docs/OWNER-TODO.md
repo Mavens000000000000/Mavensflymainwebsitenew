@@ -223,6 +223,11 @@ Only requests that carry an email address are emailed, once each. The
 customer is never told which supplier was chosen or what that supplier
 charged.
 
+The same screen has **"Chase suppliers who do not reply"** and the hours
+to wait — 24 and 72 by default. It only chases suppliers the request
+actually reached, only until they answer, and never more than 40
+messages in one hour.
+
 **Check this first.** Approving a quote publishes *the supplier's rate*
 to the customer's tracker, and that is the figure the email quotes. If
 you add a margin, use **Set final rate** on the request before approving
