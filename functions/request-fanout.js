@@ -491,7 +491,12 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
 
   const result = {
     done: true,
-    at: new Date().toISOString(),
+    // The injected clock, not the wall clock. `queueReminders` measures
+    // how long a supplier has been silent from exactly this field, so a
+    // stamp that ignores `now` makes the two disagree — and a run where
+    // the fan-out appears to happen after the reminder sweep reads as a
+    // negative wait, which the scheduler discards as clock skew.
+    at: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(),
     serviceKey: key,
     vendors: deliveries,
     master,

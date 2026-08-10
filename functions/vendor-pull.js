@@ -207,6 +207,94 @@ async function fetchRows(fetchImpl, url, token) {
 }
 
 /**
+ * Statuses a supplier's own typing is allowed to move a request out of.
+ *
+ * Firestore is the source of truth (§21): a supplier can carry a request
+ * as far as "we have quotes" and no further. Selecting a rate, confirming
+ * and taking payment stay decisions a person makes in the admin console,
+ * so anything at or past RATE_SELECTED is left alone.
+ *
+ * PARTIAL_RESPONSE is in the list because a request sitting there must
+ * still be able to reach QUOTATIONS_RECEIVED when the last supplier
+ * finally answers.
+ */
+const ADVANCEABLE = [
+  "NEW",
+  "SENT_TO_VENDORS",
+  "WAITING_FOR_RESPONSE",
+  "PARTIAL_RESPONSE",
+  "received",
+  "sentToVendors",
+  "waitingVendors",
+];
+
+/**
+ * Moves a request to the right waiting status once quotes have landed.
+ *
+ * The distinction is worth more than it looks. Marking a request
+ * "quotations received" the moment the FIRST supplier answers announces
+ * to the rest of the system that the waiting is over — and
+ * `queueReminders` reads exactly that field to decide whether a request
+ * is still open. So the suppliers who stayed silent were never chased,
+ * which is precisely the case the reminder scheduler was written for:
+ * ten vendors go out, four reply, and the other six are the whole reason
+ * a procurement desk has a telephone.
+ *
+ * Some answered → PARTIAL_RESPONSE, which the scheduler treats as open.
+ * Everyone answered → QUOTATIONS_RECEIVED, and the chasing stops.
+ *
+ * Returns the status it wrote, or null if it left the request alone.
+ */
+async function advanceRequest(db, ref, request) {
+  const status = request.status || "";
+  if (!ADVANCEABLE.includes(status)) return null;
+
+  // Who was asked, from the fan-out record — the same predicate
+  // `queueReminders` uses, so the two cannot disagree about who owes an
+  // answer. A vendor with no endpoint was never asked, and counting them
+  // would strand every request at PARTIAL_RESPONSE forever.
+  const fanSnap = await db
+    .collection("requestFanout")
+    .doc(`hotelRequests_${request.id}`)
+    .get()
+    .catch(() => null);
+  const fan = fanSnap && fanSnap.exists ? fanSnap.data() || {} : null;
+  const asked = (fan && Array.isArray(fan.vendors) ? fan.vendors : [])
+    .filter((v) => v && v.sheet === "ok")
+    .map((v) => v.vendor);
+
+  // With no fan-out record — an imported or hand-entered request — we
+  // cannot tell "everybody answered" from "we never asked anybody", and
+  // the honest reading is that the quotes in hand are all there are.
+  let next = "QUOTATIONS_RECEIVED";
+  for (const vendorId of asked) {
+    const q = await db
+      .collection("hotelQuotes")
+      .doc(`${vendorId}_${ref}`)
+      .get()
+      .catch(() => null);
+    if (!q || !q.exists) {
+      next = "PARTIAL_RESPONSE";
+      break;
+    }
+  }
+  if (next === status) return null;
+
+  await db
+    .collection("hotelRequests")
+    .doc(request.id)
+    .update({ status: next })
+    .catch(() => {});
+  await db
+    .collection("hotelRequestStatus")
+    .doc(ref)
+    .set({ status: next, updatedAt: new Date().toISOString() }, { merge: true })
+    .catch(() => {});
+  request.status = next;
+  return next;
+}
+
+/**
  * Pulls every enabled vendor's sheet and writes the quotes it finds.
  *
  * `db` is a Firestore instance, `fetchImpl` is `fetch`. Neither is
@@ -247,6 +335,8 @@ async function pullQuotes(db, fetchImpl) {
   });
 
   const report = [];
+  /** Requests that gained a quote this run, resolved once at the end. */
+  const touched = new Map();
 
   for (const v of vendors) {
     const url = v.sheetWebhookUrl || "";
@@ -303,31 +393,11 @@ async function pullQuotes(db, fetchImpl) {
           .set(quote, { merge: true });
         written++;
 
-        // Firestore is the source of truth (§21): a supplier typing in
-        // their sheet can move a request to "quotations received" and no
-        // further. Selecting a rate, confirming and taking payment stay
-        // decisions a person makes in the admin console.
-        const status = request.status || "";
-        if (["NEW", "SENT_TO_VENDORS", "WAITING_FOR_RESPONSE",
-             "received", "sentToVendors", "waitingVendors"].includes(status)) {
-          await db
-            .collection("hotelRequests")
-            .doc(request.id)
-            .update({ status: "QUOTATIONS_RECEIVED" })
-            .catch(() => {});
-          await db
-            .collection("hotelRequestStatus")
-            .doc(ref)
-            .set(
-              {
-                status: "QUOTATIONS_RECEIVED",
-                updatedAt: new Date().toISOString(),
-              },
-              { merge: true }
-            )
-            .catch(() => {});
-          request.status = "QUOTATIONS_RECEIVED";
-        }
+        // Which waiting status this request lands on is decided after the
+        // whole run, not here — see advanceRequest. Vendor B's rows are
+        // read later in this same loop, so a decision taken while looping
+        // vendor A is stale before it is written.
+        touched.set(ref, request);
       }
       // Deliberately does NOT touch `quotesCount`.
       //
@@ -367,10 +437,16 @@ async function pullQuotes(db, fetchImpl) {
     }
   }
 
-  return { collection, vendors: report };
+  const advanced = [];
+  for (const [ref, request] of touched) {
+    const to = await advanceRequest(db, ref, request);
+    if (to) advanced.push({ ref, status: to });
+  }
+
+  return { collection, vendors: report, advanced };
 }
 
 module.exports = {
   pullQuotes, rowToQuote, isAvailable, toAmount, MAX_ROWS,
-  archiveAttachment, attachmentName,
+  archiveAttachment, attachmentName, advanceRequest, ADVANCEABLE,
 };

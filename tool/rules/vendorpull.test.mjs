@@ -13,7 +13,7 @@
  *   node tool/rules/vendorpull.test.mjs
  */
 import http from 'node:http';
-import { pullQuotes, isAvailable, toAmount, rowToQuote, archiveAttachment, attachmentName } from '../../functions/vendor-pull.js';
+import { pullQuotes, isAvailable, toAmount, rowToQuote, archiveAttachment, attachmentName, advanceRequest } from '../../functions/vendor-pull.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -147,6 +147,14 @@ const db = {
       }),
     }),
     doc: (id) => ({
+      // These requests carry no fan-out record, so `advanceRequest` cannot
+      // know anybody is still owed and settles on QUOTATIONS_RECEIVED —
+      // which is what the assertions below expect. The partial case has
+      // its own section further down.
+      get: async () => ({
+        exists: name === 'hotelQuotes' && !!written.hotelQuotes[id],
+        data: () => (name === 'hotelQuotes' ? written.hotelQuotes[id] : {}),
+      }),
       set: async (d) => {
         if (name === 'hotelQuotes') written.hotelQuotes[id] = d;
         if (name === 'hotelRequestStatus') written.mirror[id] = d;
@@ -301,6 +309,99 @@ const health = await fetch(`${base}/hotel`);
 const healthBody = await health.json();
 check('but the health line still answers, with no data in it',
   healthBody.ok === true && healthBody.rows === undefined);
+
+// ── 8. Which waiting status a request lands on ────────────────────────
+//
+// The first supplier to answer used to mark the request "quotations
+// received", which announces to the rest of the system that the waiting
+// is over. `queueReminders` reads that field to decide whether a request
+// is still open, so the suppliers who had said nothing were never
+// chased — the exact case the reminder scheduler exists for.
+console.log('\n── 8. Partial vs complete ──');
+
+/** A fake carrying one fan-out record and whichever quotes exist. */
+function advanceDb({ askedVendors, quotes }) {
+  const wrote = {};
+  return {
+    wrote,
+    collection: (name) => ({
+      doc: (id) => ({
+        get: async () => {
+          if (name === 'requestFanout') {
+            return askedVendors
+              ? { exists: true, data: () => ({ vendors: askedVendors }) }
+              : { exists: false, data: () => ({}) };
+          }
+          return { exists: quotes.includes(id), data: () => ({}) };
+        },
+        update: async (d) => { wrote[name] = d; },
+        set: async (d) => { wrote[name] = d; },
+      }),
+    }),
+  };
+}
+
+const REF8 = 'MF-REQ-260810-8888';
+const asked3 = [
+  { vendor: 'v-a', sheet: 'ok' },
+  { vendor: 'v-b', sheet: 'ok' },
+  { vendor: 'v-c', sheet: 'ok' },
+];
+
+let d8 = advanceDb({ askedVendors: asked3, quotes: [`v-a_${REF8}`] });
+check('one of three answered → PARTIAL_RESPONSE',
+  (await advanceRequest(d8, REF8, { id: 'r8', status: 'SENT_TO_VENDORS' }))
+    === 'PARTIAL_RESPONSE');
+
+d8 = advanceDb({
+  askedVendors: asked3,
+  quotes: [`v-a_${REF8}`, `v-b_${REF8}`, `v-c_${REF8}`],
+});
+check('all three answered → QUOTATIONS_RECEIVED',
+  (await advanceRequest(d8, REF8, { id: 'r8', status: 'SENT_TO_VENDORS' }))
+    === 'QUOTATIONS_RECEIVED');
+check('and the public tracker was moved with it',
+  d8.wrote.hotelRequestStatus?.status === 'QUOTATIONS_RECEIVED');
+
+// A request already sitting at PARTIAL_RESPONSE has to be able to finish.
+d8 = advanceDb({
+  askedVendors: asked3,
+  quotes: [`v-a_${REF8}`, `v-b_${REF8}`, `v-c_${REF8}`],
+});
+check('the last straggler closes a PARTIAL_RESPONSE out',
+  (await advanceRequest(d8, REF8, { id: 'r8', status: 'PARTIAL_RESPONSE' }))
+    === 'QUOTATIONS_RECEIVED');
+
+// ...and must not be rewritten to itself every quarter-hour, which would
+// bump `updatedAt` on the public tracker forever.
+d8 = advanceDb({ askedVendors: asked3, quotes: [`v-a_${REF8}`] });
+check('a request already PARTIAL_RESPONSE is left alone',
+  (await advanceRequest(d8, REF8, { id: 'r8', status: 'PARTIAL_RESPONSE' }))
+    === null && Object.keys(d8.wrote).length === 0);
+
+// A supplier with no sheet was never asked. Counting them would strand
+// every request at PARTIAL_RESPONSE for ever.
+d8 = advanceDb({
+  askedVendors: [{ vendor: 'v-a', sheet: 'ok' },
+                 { vendor: 'v-z', sheet: 'not configured' }],
+  quotes: [`v-a_${REF8}`],
+});
+check('a supplier who was never reached does not hold it open',
+  (await advanceRequest(d8, REF8, { id: 'r8', status: 'SENT_TO_VENDORS' }))
+    === 'QUOTATIONS_RECEIVED');
+
+d8 = advanceDb({ askedVendors: null, quotes: [`v-a_${REF8}`] });
+check('with no fan-out record at all, the quotes in hand are all there is',
+  (await advanceRequest(d8, REF8, { id: 'r8', status: 'SENT_TO_VENDORS' }))
+    === 'QUOTATIONS_RECEIVED');
+
+// The line a supplier's typing may not cross (§21).
+for (const locked of ['RATE_SELECTED', 'CONFIRMED', 'CANCELLED']) {
+  d8 = advanceDb({ askedVendors: asked3, quotes: [] });
+  check(`a ${locked} request is not dragged backwards`,
+    (await advanceRequest(d8, REF8, { id: 'r8', status: locked })) === null
+      && Object.keys(d8.wrote).length === 0);
+}
 
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
