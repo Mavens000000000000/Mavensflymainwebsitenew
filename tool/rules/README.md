@@ -15,7 +15,7 @@ npx firebase-tools emulators:exec --only firestore \
   --project mavensfly-rules-test "node tool/rules/rules.test.mjs"
 ```
 
-Needs Java (the emulator is a JVM process). 17 assertions in five groups:
+Needs Java (the emulator is a JVM process). 26 assertions in six groups:
 
 1. **a legacy account is not locked out** — the deploy-day question
 2. **Accounts & Finance gets accounting + read-only leads** — the owner's
@@ -23,6 +23,10 @@ Needs Java (the emulator is a JVM process). 17 assertions in five groups:
 3. **strangers and suspended accounts get nothing**
 4. **the owner keeps everything**
 5. **`requestFanout` cannot be forged by any client**
+6. **the renamed `vendors` collection is as locked down as `hotelVendors`
+   was**, and the owner can perform the migration's write — a supplier's
+   `sheetWebhookUrl` is a bearer credential, and a rename that quietly
+   dropped its protection would be worse than no rename
 
 ### One thing the log will show you
 

@@ -82,7 +82,7 @@ their own.
 
 ### 3. Each vendor
 
-Admin → Hotel Desk → Vendors:
+Admin → Procurement → Vendors:
 
 - **Supplies which services?** — tick every service they can quote for.
   Leave all unticked and they hear about everything.
@@ -113,6 +113,27 @@ Firebase id nobody had ever been shown.
 
 Requests filed under the old prefixes keep them. Both formats are looked
 up the same way, so nothing needs rewriting.
+
+### Suppliers live in `vendors`
+
+The collection was `hotelVendors` and the class was `HotelVendor`. The
+same people supply transport, Ziyarat, air tickets and ground handling —
+a class named after one service is how a generic procurement engine
+quietly becomes a hotel one again.
+
+**The old collection is not deleted and not touched.** Admin →
+Procurement → Vendors shows a banner listing how many suppliers are still
+only in `hotelVendors`, with a button that copies them across. It keeps
+the document ids, so every `hotelQuotes.vendorId` and `requestFanout`
+record still points at the right supplier; it never overwrites a vendor
+that already exists in `vendors`, so pressing it twice cannot push stale
+data over an edit.
+
+Until that button is pressed, the Cloud Function falls back to reading
+`hotelVendors` — deliberately, and only when `vendors` is empty. Without
+that, every request between `firebase deploy` and the click would reach
+no supplier at all, silently, with a clean fan-out record saying zero
+vendors matched.
 
 ### Statuses
 
@@ -160,7 +181,7 @@ phone or email anywhere in the payload, and no key named `customer*`.
 The endpoint URL is a **bearer credential** — whoever holds it can append
 to that sheet. So:
 
-- it lives in `hotelVendors`, which `firestore.rules` keeps staff-only
+- it lives in `vendors`, which `firestore.rules` keeps staff-only
 - it is never read by the storefront and never shipped to a browser
 - the script rejects any POST without the matching `SHARED_TOKEN`
 - `requestFanout` is `allow write: if false` — only the Admin SDK writes

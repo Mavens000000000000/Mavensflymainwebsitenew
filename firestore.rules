@@ -166,6 +166,17 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isStaff();
     }
+    // Suppliers. `sheetWebhookUrl` on these documents is a BEARER
+    // CREDENTIAL — whoever holds it can append rows to that vendor's
+    // sheet — so neither collection is ever world-readable.
+    match /vendors/{id} {
+      allow read: if hasPerm('procurement.view');
+      allow write: if hasPerm('procurement.vendors');
+    }
+    // The pre-rename collection. Kept readable and writable on identical
+    // terms because the migration copies out of it and nothing deletes
+    // it; tightening it here would break the migration button and strand
+    // the fan-out's fallback.
     match /hotelVendors/{id} {
       allow read: if hasPerm('procurement.view');
       allow write: if hasPerm('procurement.vendors');

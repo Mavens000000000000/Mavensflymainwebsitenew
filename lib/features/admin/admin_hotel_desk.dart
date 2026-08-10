@@ -11,6 +11,7 @@ import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/vendor.dart';
 import '../../data/models/procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
@@ -36,14 +37,32 @@ final hotelRequestsProvider = StreamProvider<List<HotelRequest>>((ref) {
           ]);
 });
 
-final hotelVendorsProvider = StreamProvider<List<HotelVendor>>((ref) {
+/// The supplier list. Reads `vendors`.
+final vendorsProvider = StreamProvider<List<Vendor>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
   return FirebaseFirestore.instance
-      .collection('hotelVendors')
+      .collection('vendors')
       .orderBy('name')
       .snapshots()
       .map((s) => [
-            for (final d in s.docs) HotelVendor.fromMap(d.id, d.data())
+            for (final d in s.docs) Vendor.fromMap(d.id, d.data())
+          ]);
+});
+
+/// What is still sitting in the OLD `hotelVendors` collection.
+///
+/// Watched only so the desk can say "you have 9 suppliers that have not
+/// been moved across yet" instead of showing an empty vendor list and
+/// letting someone conclude the data is gone. It is never merged into
+/// [vendorsProvider]: a desk reading two collections at once is how you
+/// end up editing one and distributing from the other.
+final legacyVendorsProvider = StreamProvider<List<Vendor>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('hotelVendors')
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) Vendor.fromMap(d.id, d.data())
           ]);
 });
 
@@ -111,7 +130,7 @@ Future<void> advanceHotelRequest(
 /// order, extra columns ignored): Request No, Available, Rate,
 /// Currency, Room Type, Meal Plan, Notes, Validity.
 Future<(int updated, String? error)> syncVendorSheet(
-  HotelVendor vendor,
+  Vendor vendor,
   List<HotelRequest> requests,
   SheetsSyncService sheets,
 ) async {
@@ -186,7 +205,7 @@ Future<(int updated, String? error)> syncVendorSheet(
             note: 'First quotations arrived (${vendor.name})');
       }
     }
-    await db.collection('hotelVendors').doc(vendor.id).update({
+    await db.collection('vendors').doc(vendor.id).update({
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
       'lastError': '',
       'quotesCount': FieldValue.increment(updated),
@@ -208,10 +227,10 @@ Future<(int updated, String? error)> syncVendorSheet(
 ///
 /// Every exit now stamps the row. "Attempted at 14:20 and here is what
 /// went wrong" is a diagnosis; a dash is not.
-Future<String> _noteVendor(HotelVendor vendor, String error) async {
+Future<String> _noteVendor(Vendor vendor, String error) async {
   if (vendor.id.isNotEmpty && FirebaseBootstrap.initialized) {
     await FirebaseFirestore.instance
-        .collection('hotelVendors')
+        .collection('vendors')
         .doc(vendor.id)
         .update({
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
@@ -267,7 +286,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
 
   Future<void> _syncAll() async {
     setState(() => _syncing = true);
-    final vendors = (ref.read(hotelVendorsProvider).value ?? const [])
+    final vendors = (ref.read(vendorsProvider).value ?? const [])
         .where((v) => v.enabled && v.sheetId.isNotEmpty);
     final requests = ref.read(hotelRequestsProvider).value ?? const [];
     final sheets = ref.read(sheetsSyncProvider);
@@ -291,7 +310,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   Widget build(BuildContext context) {
     final requests = ref.watch(hotelRequestsProvider).value ?? const [];
     final quotes = ref.watch(hotelQuotesProvider).value ?? const [];
-    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final vendors = ref.watch(vendorsProvider).value ?? const [];
     final today = DateTime.now();
     bool isToday(DateTime? d) =>
         d != null &&
@@ -584,7 +603,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         .where((x) => x.id == widget.requestId)
         .firstOrNull;
     if (r == null) return const SizedBox.shrink();
-    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final vendors = ref.watch(vendorsProvider).value ?? const [];
     final vendorById = {for (final v in vendors) v.id: v};
     var quotes = (ref.watch(hotelQuotesProvider).value ?? const [])
         .where((q) => q.requestNumber == r.number)
@@ -897,7 +916,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       }
                     }
                     await db
-                        .collection('hotelVendors')
+                        .collection('vendors')
                         .doc(q.vendorId)
                         .update({
                       'acceptedCount': FieldValue.increment(1)
@@ -948,6 +967,104 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   }
 }
 
+/// "You have N suppliers that have not been moved across yet."
+///
+/// The desk reads `vendors`; the old collection is `hotelVendors`. Without
+/// this the first person to open the tab after the rename sees an empty
+/// vendor list and reasonably concludes the supplier book has been lost —
+/// and the pipeline really would be distributing to nobody until someone
+/// noticed. An empty state that explains itself and offers the fix costs
+/// one banner.
+class _MigrateVendorsBanner extends ConsumerStatefulWidget {
+  const _MigrateVendorsBanner({required this.count});
+  final int count;
+
+  @override
+  ConsumerState<_MigrateVendorsBanner> createState() =>
+      _MigrateVendorsBannerState();
+}
+
+class _MigrateVendorsBannerState
+    extends ConsumerState<_MigrateVendorsBanner> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    setState(() => _busy = true);
+    try {
+      final (copied, skipped) =
+          await ref.read(adminRepoProvider).migrateVendors();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$copied supplier(s) moved across'
+            '${skipped > 0 ? ', $skipped already there' : ''}. '
+            'The old list is untouched.'),
+        backgroundColor: AppColors.success,
+        duration: const Duration(seconds: 8),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      // Named, not swallowed: the likely cause is a permission the
+      // signed-in staff member does not have, and "nothing happened" is
+      // the least useful thing to show them.
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Could not migrate: $e'),
+        backgroundColor: AppColors.error,
+        duration: const Duration(seconds: 10),
+      ));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: AppColors.gold100,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.gold500),
+      ),
+      child: Row(children: [
+        const Icon(Icons.move_down, size: 20, color: AppColors.gold700),
+        const SizedBox(width: AppSpace.sm + 4),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${widget.count} supplier(s) still in the old list',
+                  style: AppType.h3().copyWith(fontSize: 14)),
+              Text(
+                  'Suppliers moved from "hotelVendors" to "vendors" — the '
+                  'same people also supply transport, tickets and ground '
+                  'handling, so the name no longer fits. Nothing is '
+                  'deleted and the old list stays exactly as it is.',
+                  style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        FilledButton.icon(
+          onPressed: _busy ? null : _run,
+          style: FilledButton.styleFrom(
+              backgroundColor: AppColors.ink800,
+              visualDensity: VisualDensity.compact),
+          icon: _busy
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.move_down, size: 15),
+          label: Text(_busy ? 'Moving…' : 'Move them across',
+              style: const TextStyle(fontSize: 12)),
+        ),
+      ]),
+    );
+  }
+}
+
 /// Vendor management: CRUD + per-vendor sheet sync + performance.
 class _VendorsTab extends ConsumerWidget {
   const _VendorsTab({required this.requests});
@@ -955,8 +1072,16 @@ class _VendorsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final vendors = ref.watch(vendorsProvider).value ?? const [];
+    final legacy = ref.watch(legacyVendorsProvider).value ?? const [];
+    // Suppliers that exist in the old collection and not the new one.
+    final unmigrated =
+        legacy.where((v) => !vendors.any((n) => n.id == v.id)).toList();
     return Column(children: [
+      if (unmigrated.isNotEmpty) ...[
+        _MigrateVendorsBanner(count: unmigrated.length),
+        const SizedBox(height: AppSpace.md),
+      ],
       Row(children: [
         Expanded(
           child: Text(
@@ -1095,7 +1220,7 @@ const _vendorHeaders = <String>[
   'Quotes', 'Accepted %', 'Sheet endpoint', 'Last sync', 'Last error',
 ];
 
-List<String> _vendorRow(HotelVendor v) => [
+List<String> _vendorRow(Vendor v) => [
       v.name,
       v.serviceKeys.join(', '),
       v.contact,
@@ -1120,7 +1245,7 @@ List<String> _vendorRow(HotelVendor v) => [
 Future<void> _confirmDeleteVendor(
   BuildContext context,
   WidgetRef ref,
-  HotelVendor v,
+  Vendor v,
 ) async {
   final go = await showDialog<bool>(
     context: context,
@@ -1159,7 +1284,7 @@ Future<void> _confirmDeleteVendor(
   try {
     await ref
         .read(adminRepoProvider)
-        .deleteDoc('hotelVendors', v.id, logAs: 'Deleted vendor ${v.name}');
+        .deleteDoc('vendors', v.id, logAs: 'Deleted vendor ${v.name}');
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${v.name} deleted.')));
@@ -1185,7 +1310,7 @@ Future<void> _confirmDeleteVendor(
 /// A vendor can be perfectly configured one way and dead the other. This
 /// reports each leg separately rather than one verdict for both.
 Future<List<(bool, String)>> _diagnoseVendor(
-  HotelVendor v,
+  Vendor v,
   List<HotelRequest> requests,
   SheetsSyncService sheets,
 ) async {
@@ -1269,12 +1394,12 @@ Future<List<(bool, String)>> _diagnoseVendor(
 class _VendorDetailDialog extends ConsumerWidget {
   const _VendorDetailDialog(
       {required this.vendor, this.requests = const []});
-  final HotelVendor vendor;
+  final Vendor vendor;
   final List<HotelRequest> requests;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final v = (ref.watch(hotelVendorsProvider).value ?? const [])
+    final v = (ref.watch(vendorsProvider).value ?? const [])
             .where((x) => x.id == vendor.id)
             .firstOrNull ??
         vendor;
@@ -1455,7 +1580,7 @@ class _VendorDetailDialog extends ConsumerWidget {
 
 class _VendorDialog extends ConsumerStatefulWidget {
   const _VendorDialog({this.existing});
-  final HotelVendor? existing;
+  final Vendor? existing;
 
   @override
   ConsumerState<_VendorDialog> createState() => _VendorDialogState();
@@ -1511,7 +1636,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
 
   Future<void> _save() async {
     final url = _sheet.text.trim();
-    final vendor = HotelVendor(
+    final vendor = Vendor(
       service: _vServices.isEmpty ? _vService : _vServices.first,
       services: _vServices.toList()..sort(),
       name: _name.text.trim(),
@@ -1527,7 +1652,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       acceptedCount: widget.existing?.acceptedCount ?? 0,
     );
     await ref.read(adminRepoProvider).saveDoc(
-        'hotelVendors', widget.existing?.id, vendor.toMap(),
+        'vendors', widget.existing?.id, vendor.toMap(),
         logAs: 'Hotel vendor ${vendor.name}');
     if (mounted) Navigator.pop(context);
   }

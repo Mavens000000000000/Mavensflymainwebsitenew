@@ -103,6 +103,32 @@ Do these **top 5 first** (the rest are in [BACKLINKS.md](BACKLINKS.md)):
 
 ---
 
+## 🟡 Task 5 — After the next deploy: move the supplier list across (1 minute)
+
+Only needed once, and only after the next code deploy.
+
+Your suppliers used to live under the name `hotelVendors` — a name from
+when the desk only did hotels. The same suppliers now also handle
+transport, tickets and ground handling, so the list is simply called
+**vendors**.
+
+1. Open **Admin → Procurement → Vendors**.
+2. If a gold banner says "*N supplier(s) still in the old list*", press
+   **Move them across**.
+3. That's it. It tells you how many moved.
+
+**Nothing is deleted.** The old list stays exactly as it is, so if
+anything looks wrong the originals are still there. Pressing the button
+twice is safe — it skips anyone already moved rather than overwriting
+them.
+
+**If you deploy and forget:** requests keep reaching your suppliers
+anyway. The server falls back to the old list until you press it. You
+just won't see them on the Vendors screen, and edits you make there won't
+be the ones being used — so press it when you see the banner.
+
+---
+
 ## 🔁 Ongoing (light, weekly)
 - 1 Google Business Profile post/week (Task 2b).
 - Ask every booked customer for a Google review.

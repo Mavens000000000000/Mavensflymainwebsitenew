@@ -67,6 +67,12 @@ const settings = {
   notifyVendors: true,
 };
 
+// Which supplier collection holds what. The fake honours the collection
+// NAME because fanOut now prefers `vendors` and falls back to the
+// pre-rename `hotelVendors` — a fake that returns the same list for both
+// would make that fallback untestable and always green.
+const collections = { vendors, hotelVendors: [] };
+
 const db = {
   doc: (path) => ({
     get: async () => ({
@@ -75,11 +81,12 @@ const db = {
   }),
   collection: (name) => ({
     where: () => ({
-      get: async () => ({
+      get: async () => {
         // fanOut filters enabled==true in the query; the fake honours it.
-        docs: vendors.filter((v) => v.enabled)
-          .map((v) => ({ id: v.id, data: () => v })),
-      }),
+        const docs = (collections[name] || []).filter((v) => v.enabled)
+          .map((v) => ({ id: v.id, data: () => v }));
+        return { docs, empty: docs.length === 0 };
+      },
     }),
     doc: (id) => ({
       update: async (d) => { written.updates.push({ name, id, d }); },
@@ -246,6 +253,40 @@ for (const [collection, doc] of [
 check('a pre-reference record still gets an identifier, not a blank',
   sheetRow(normalise('inquiries', 'legacy-doc-id', { service: 'visa' }))
     .requestId === 'legacy-doc-id');
+
+// ── 10. The rename must not stop distribution ─────────────────────────
+// Suppliers moved from `hotelVendors` to `vendors`, and the migration is
+// a BUTTON somebody has to press. If the function read only `vendors`,
+// every request between the deploy and that click would reach no
+// supplier at all — silently, with a clean fan-out record saying zero
+// vendors matched. That is the worst kind of outage: one that looks fine.
+console.log('\n── 10. A deploy before the migration still distributes ──');
+received.length = 0;
+collections.vendors = [];
+collections.hotelVendors = vendors;
+const legacyRun = await fanOut(db, 'hotelRequests', 'req-legacy', {
+  requestRef: 'MF-REQ-260810-5555', service: 'hotel', city: 'Madinah',
+  customerName: 'Bilal Ahmed', phone: '03211234567',
+}, sendWhatsApp, twilioConfig);
+check('suppliers still in the old collection are still reached',
+  hit('/hotel') === 1 && hit('/multi') === 1,
+  JSON.stringify(legacyRun.vendors));
+check('and the flight vendor is still not spammed', hit('/flight') === 0);
+
+// And once the migration HAS run, the old collection is ignored — not
+// merged. Reading both at once would double every delivery: two sheet
+// rows and two WhatsApps to the same supplier for one request.
+console.log('\n── 11. After the migration, the old list is ignored ──');
+received.length = 0;
+collections.vendors = vendors;
+collections.hotelVendors = vendors;
+await fanOut(db, 'hotelRequests', 'req-migrated', {
+  requestRef: 'MF-REQ-260810-6666', service: 'hotel', city: 'Makkah',
+  customerName: 'Bilal Ahmed', phone: '03211234567',
+}, sendWhatsApp, twilioConfig);
+check('each supplier is told exactly once, not twice',
+  hit('/hotel') === 1 && hit('/multi') === 1,
+  `hotel=${hit('/hotel')} multi=${hit('/multi')}`);
 
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);

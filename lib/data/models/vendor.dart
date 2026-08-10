@@ -1,0 +1,137 @@
+/// Suppliers: who MavensFly buys from, and how a request reaches them.
+library;
+
+/// A supplier, with a dedicated Google Sheet connection.
+///
+/// This was `HotelVendor` in `hotelVendors`, and the name was load-bearing
+/// in the wrong direction: the same people supply transport, Ziyarat, air
+/// tickets and ground handling, and a class called HotelVendor is how a
+/// generic procurement engine quietly becomes a hotel one again.
+///
+/// The collection is `vendors`. `hotelVendors` is left in place and is
+/// migrated by Admin → Procurement → "Migrate vendors" — see
+/// [AdminRepo.migrateVendors]. Nothing deletes the old collection.
+class Vendor {
+  const Vendor({
+    this.id = '',
+    this.service = 'hotel',
+    this.services = const [],
+    required this.name,
+    this.contact = '',
+    this.phone = '',
+    this.sheetUrl = '',
+    this.sheetWebhookUrl = '',
+    this.notifyWhatsApp = true,
+    this.sheetId = '',
+    this.gid = '',
+    this.enabled = true,
+    this.quotesCount = 0,
+    this.acceptedCount = 0,
+    this.lastSyncAt,
+    this.lastError = '',
+  });
+
+  final String id;
+
+  /// Which desk this vendor supplies: hotel | transport | flight.
+  ///
+  /// Kept because every existing vendor document carries it. [services]
+  /// supersedes it; this is the fallback when that is empty.
+  final String service;
+
+  /// Every service this vendor can quote for.
+  ///
+  /// The desk was built when there were three of them. The site now takes
+  /// requests for Umrah, Hajj, visas, tours, group tickets and air
+  /// tickets as well, and a supplier is rarely a supplier of exactly one
+  /// thing — the transport vendor who also does Ziyarat, the ticketing
+  /// agent who also handles group fares. A single-value field forced
+  /// duplicate vendor records to express that, and duplicate records mean
+  /// duplicate WhatsApps to the same person.
+  final List<String> services;
+
+  final String name;
+  final String contact;
+  final String phone;
+
+  /// The sheet a human opens to read quotes. Display only.
+  final String sheetUrl;
+
+  /// The Apps Script Web App that new requests are appended to.
+  ///
+  /// This is what makes the vendor's sheet fill itself. See
+  /// tool/sheets/mavensfly-sheet-endpoint.gs for the script and the
+  /// five-minute setup.
+  ///
+  /// It is a BEARER CREDENTIAL: whoever holds the URL can append to that
+  /// sheet. It lives here because Firestore rules keep vendor documents
+  /// staff-only, it is never read by the storefront, and only the Cloud
+  /// Function ever posts to it. Do not surface it in any customer-facing
+  /// widget.
+  final String sheetWebhookUrl;
+
+  /// Whether this vendor gets a WhatsApp on each new request. Some
+  /// suppliers want the sheet only.
+  final bool notifyWhatsApp;
+
+  final String sheetId;
+  final String gid;
+  final bool enabled;
+
+  /// Lifetime counters powering the reliability score.
+  final int quotesCount;
+  final int acceptedCount;
+  final DateTime? lastSyncAt;
+  final String lastError;
+
+  double get acceptanceRate =>
+      quotesCount == 0 ? 0 : acceptedCount / quotesCount;
+
+  /// Every service key this vendor answers for, with the legacy single
+  /// field as the fallback. Used by the fan-out to decide who hears about
+  /// a request.
+  List<String> get serviceKeys =>
+      services.isNotEmpty ? services : (service.isEmpty ? const [] : [service]);
+
+  Map<String, dynamic> toMap() => {
+        'service': service,
+        'services': services,
+        'name': name,
+        'contact': contact,
+        'phone': phone,
+        'sheetUrl': sheetUrl,
+        'sheetWebhookUrl': sheetWebhookUrl,
+        'notifyWhatsApp': notifyWhatsApp,
+        'sheetId': sheetId,
+        'gid': gid,
+        'enabled': enabled,
+        'quotesCount': quotesCount,
+        'acceptedCount': acceptedCount,
+        'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
+        'lastError': lastError,
+      };
+
+  factory Vendor.fromMap(String id, Map<String, dynamic> m) =>
+      Vendor(
+        id: id,
+        service: m['service'] as String? ?? 'hotel',
+        services: [
+          for (final s in (m['services'] as List? ?? const []))
+            if (s is String && s.trim().isNotEmpty) s.trim(),
+        ],
+        name: m['name'] as String? ?? '',
+        contact: m['contact'] as String? ?? '',
+        phone: m['phone'] as String? ?? '',
+        sheetUrl: m['sheetUrl'] as String? ?? '',
+        sheetWebhookUrl: m['sheetWebhookUrl'] as String? ?? '',
+        notifyWhatsApp: m['notifyWhatsApp'] as bool? ?? true,
+        sheetId: m['sheetId'] as String? ?? '',
+        gid: m['gid'] as String? ?? '',
+        enabled: m['enabled'] as bool? ?? true,
+        quotesCount: (m['quotesCount'] as num?)?.toInt() ?? 0,
+        acceptedCount: (m['acceptedCount'] as num?)?.toInt() ?? 0,
+        lastSyncAt:
+            DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
+        lastError: m['lastError'] as String? ?? '',
+      );
+}

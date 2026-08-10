@@ -60,6 +60,10 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, 'inquiries/lead1'), { name: 'A', email: 'cust@x.com', service: 'umrah' });
   await setDoc(doc(db, 'hotelRequests/req1'), { number: 'HR-1', email: 'cust@x.com' });
   await setDoc(doc(db, 'hotelVendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
+  // Post-rename collection. Both exist at once during the migration, and
+  // the credential in sheetWebhookUrl has to be as protected in the new
+  // home as it was in the old one.
+  await setDoc(doc(db, 'vendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
   await setDoc(doc(db, 'invoices/inv1'), { total: 1 });
   await setDoc(doc(db, 'groupTickets/gt1'), { seats: 10 });
 });
@@ -90,6 +94,8 @@ console.log('\n── 2. Accounts & Finance: accounting + READ-ONLY leads ──
     assertFails(getDoc(doc(db, 'hotelRequests/req1'))));
   await check('CANNOT read vendor records (they hold sheet credentials)', () =>
     assertFails(getDoc(doc(db, 'hotelVendors/v1'))));
+  await check('CANNOT read the renamed vendor collection either', () =>
+    assertFails(getDoc(doc(db, 'vendors/v1'))));
   await check('CANNOT change group ticket stock', () =>
     assertFails(updateDoc(doc(db, 'groupTickets/gt1'), { seats: 0 })));
   await check('CAN read invoices', () =>
@@ -105,6 +111,8 @@ console.log('\n── 3. Outsiders and suspended accounts ──');
     assertFails(getDoc(doc(anon, 'inquiries/lead1'))));
   await check('a stranger cannot read vendors', () =>
     assertFails(getDoc(doc(anon, 'hotelVendors/v1'))));
+  await check('a stranger cannot read the renamed vendors either', () =>
+    assertFails(getDoc(doc(anon, 'vendors/v1'))));
   const off = as('gone@mavensfly.dev');
   await check('a suspended account cannot read leads', () =>
     assertFails(getDoc(doc(off, 'inquiries/lead1'))));
@@ -129,6 +137,8 @@ console.log('\n── 3b. An account locked down to NOTHING holds nothing ──
     assertFails(getDoc(doc(db, 'invoices/inv1'))));
   await check('cannot read vendors', () =>
     assertFails(getDoc(doc(db, 'hotelVendors/v1'))));
+  await check('cannot read the renamed vendors either', () =>
+    assertFails(getDoc(doc(db, 'vendors/v1'))));
   await check('cannot touch group ticket stock', () =>
     assertFails(updateDoc(doc(db, 'groupTickets/gt1'), { seats: 0 })));
 }
@@ -138,6 +148,12 @@ console.log('\n── 4. The owner keeps everything ──');
   const owner = as('m.mukhtar.ali445@gmail.com');
   await check('super admin reads vendors', () =>
     assertSucceeds(getDoc(doc(owner, 'hotelVendors/v1'))));
+  await check('super admin reads the renamed vendors', () =>
+    assertSucceeds(getDoc(doc(owner, 'vendors/v1'))));
+  // The migration copies hotelVendors → vendors under the pressing
+  // user's own credentials, so it needs BOTH: read there, write here.
+  await check('super admin can run the migration write', () =>
+    assertSucceeds(setDoc(doc(owner, 'vendors/v2'), { name: 'Moved' })));
   await check('super admin edits procurement', () =>
     assertSucceeds(updateDoc(doc(owner, 'hotelRequests/req1'), { status: 'x' })));
 }

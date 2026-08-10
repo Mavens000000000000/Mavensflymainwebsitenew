@@ -332,10 +332,26 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
   // general-purpose rather than skipped: an unconfigured vendor that
   // receives too much is a nuisance, one that receives nothing is a
   // silent hole in the pipeline.
-  const vendorSnap = await db
-    .collection("hotelVendors")
+  //
+  // `vendors` is the collection; `hotelVendors` is what it used to be
+  // called. The fallback is not tidiness — the admin migration is a button
+  // somebody has to press, and if this function shipped reading only
+  // `vendors` then every request between the deploy and that click would
+  // reach NO supplier, silently, with a clean fan-out record saying zero
+  // vendors matched. It falls back only when `vendors` is genuinely empty,
+  // so it can never distribute from both at once.
+  let vendorCollection = "vendors";
+  let vendorSnap = await db
+    .collection(vendorCollection)
     .where("enabled", "==", true)
     .get();
+  if (vendorSnap.empty) {
+    vendorCollection = "hotelVendors";
+    vendorSnap = await db
+      .collection(vendorCollection)
+      .where("enabled", "==", true)
+      .get();
+  }
   const vendors = vendorSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((v) => {
@@ -368,8 +384,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
         name: v.name || "",
         sheet: r.ok ? "ok" : `failed ${r.status}: ${r.body}`,
       });
+      // Written back to whichever collection they were READ from, so a
+      // half-migrated system stamps the record the desk is showing.
       await db
-        .collection("hotelVendors")
+        .collection(vendorCollection)
         .doc(v.id)
         .update({
           lastSyncAt: new Date().toISOString(),
