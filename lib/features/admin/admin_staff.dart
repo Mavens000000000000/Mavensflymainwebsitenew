@@ -14,6 +14,7 @@ import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -119,7 +120,14 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                       label: Text('Apply department defaults ('
                           '${users.where((u) => u.perms.isEmpty && u.department != Department.superAdmin).length})'),
                     ),
-                  if (isSuper)
+                  // kDebugMode: this button creates eleven real logins
+                  // sharing one password that is written down in the
+                  // repository, and docs/OWNER-TODO.md Task 0 asks the
+                  // owner to delete exactly those accounts. Shipping the
+                  // button that re-creates them, one tap from "Create
+                  // User" in the same toolbar, undoes that clean-up by
+                  // accident. It cannot exist in a release build.
+                  if (isSuper && kDebugMode)
                     OutlinedButton.icon(
                       onPressed: () => _seedTestUsers(context),
                       icon: const Icon(Icons.science_outlined,
@@ -364,7 +372,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
         await ref.read(adminRepoProvider).saveDoc(
               'staff',
               u.email,
-              {'perms': defaultPermsFor(u.department)},
+              {'perms': defaultPermsFor(u.department), 'permsConfigured': true},
               logAs: 'Applied ${u.department.label} default permissions '
                   'to ${u.email}',
             );
@@ -734,6 +742,12 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
               for (final entry in _perms.entries)
                 if (entry.value) entry.key: true
             },
+            // A human has now decided what this account holds, even if
+            // the answer is "nothing". Without this marker an empty map
+            // is indistinguishable from an account nobody has configured
+            // yet — and the server treats the latter as "allow", so
+            // locking someone down to nothing granted them everything.
+            permsConfigured: true,
             mustChangePassword:
                 e == null ? true : e!.mustChangePassword,
             phoneVerified: e?.phoneVerified ?? false,

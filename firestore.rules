@@ -63,12 +63,37 @@ service cloud.firestore {
     // `.keys()` and `.get()` forms log it. isStaff() has always done a
     // get(), so this predates permissions entirely and is emulator
     // reporting, not a fault in the condition.)
+    // `permsConfigured`, NOT "the map is empty".
+    //
+    // The first version treated an empty perms map as "never configured"
+    // and let it through. Those are not the same thing, and an audit
+    // found the hole: admin_staff.dart writes `{for (e in entries) if
+    // (e.value) e.key: true}`, so UN-TICKING EVERY PERMISSION writes `{}`
+    // — and `{}` passed every check. Locking an account down to nothing,
+    // which is the natural way to park a departing employee, silently
+    // promoted them server-side to read every lead, invoice, procurement
+    // request and vendor price. The console still showed them a bare
+    // sidebar, because the Dart side falls back to department defaults,
+    // so it looked exactly as intended while being the opposite.
+    //
+    // An explicit marker cannot be produced by accident: the admin screen
+    // writes permsConfigured: true whenever a human saves permissions, so
+    // "configured to nothing" is now distinguishable from "never touched"
+    // — while existing staff documents, which carry neither, still fall
+    // through and nobody is locked out on deploy day.
     function hasPerm(p) {
       return isSuperAdmin()
         || (isStaff()
             && (myStaff().get('role', '') == 'systemAdmin'
                 || myStaff().get('perms', {}).get(p, false) == true
-                || myStaff().get('perms', {}).keys().size() == 0));
+                // Legacy means BOTH never-configured AND no map. An
+                // account that already carries a permission map is
+                // governed by it even if it predates the marker —
+                // otherwise the server would be more permissive than the
+                // console showing that same user a restricted sidebar,
+                // which is the mismatch this whole exercise exists to end.
+                || (myStaff().get('permsConfigured', false) == false
+                    && myStaff().get('perms', {}).keys().size() == 0)));
     }
 
     // ── Public storefront content (CMS) ──────────────────────────────────

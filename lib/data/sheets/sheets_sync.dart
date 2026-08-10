@@ -224,6 +224,17 @@ class SheetsSyncService {
       }
 
       batch.set(_db.collection('inquiries').doc(), {
+        // Bulk-written, so the vendor fan-out must skip it.
+        //
+        // functions/index.js registers an onCreate trigger over
+        // `inquiries`, and its only duplicate guard is a `fanout.done`
+        // field. An importer that omits it turns one click on a 300-row
+        // Meta campaign sheet into 300 WhatsApps to every enabled vendor,
+        // 300 more to the CEO number, and 300 junk rows in every vendor
+        // sheet — real Twilio spend, a plausible burst-rate block, and
+        // suppliers who stop reading MavensFly messages. Historical rows
+        // are a backfill, not new demand.
+        'fanout': {'done': true, 'skipped': 'bulk import'},
         'name': name.isEmpty ? 'Sheet lead' : name,
         'phone': phone,
         'email': cell(row, emailCol),
