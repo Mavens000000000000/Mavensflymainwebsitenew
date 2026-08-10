@@ -178,6 +178,19 @@ RUN set -eu; \
     rm -f /tmp/compression-check.conf; \
     echo "verified: brotli_static + gzip_static load and are accepted"
 
+# The caching policy, asserted against real nginx rather than read.
+# A map rule can be perfectly valid and still match nothing: the rule
+# written to give the bundled brand faces a week only ever caught
+# Flutter's own MaterialIcons, because Flutter serves the bundled ones
+# from /assets/assets/google_fonts/. This lifts the map out of the real
+# config and checks the header emitted for each URL that matters —
+# including main.dart.js and index.html, which must NOT be pinned.
+COPY tool/build/check_cache_policy.sh /tmp/check_cache_policy.sh
+RUN apk add --no-cache curl \
+      && sh /tmp/check_cache_policy.sh /etc/nginx/http.d/default.conf \
+      && apk del curl \
+      && rm -f /tmp/check_cache_policy.sh
+
 # Prerendered static site (Flutter build + per-route SEO HTML from stage 2),
 # with the .br/.gz siblings written by tool/build/precompress.mjs.
 COPY --from=seo /app/build/web /usr/share/nginx/html
