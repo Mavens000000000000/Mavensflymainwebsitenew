@@ -51,6 +51,26 @@ class Reveal extends StatefulWidget {
 
 class _RevealState extends State<Reveal>
     with SingleTickerProviderStateMixin {
+  /// Inert: this Reveal allocates nothing and listens to nothing.
+  ///
+  /// Returning `widget.child` from build() was NOT enough, and this is
+  /// most of why the page felt heavy. Reveal wraps 75 places, and every
+  /// one of them was still constructing an AnimationController and a
+  /// CurvedAnimation, still attaching a listener to the page's scroll
+  /// position, and still running _check() on every scroll frame — and
+  /// _check() calls localToGlobal, which walks the ancestor transforms to
+  /// the root. Seventy-five tree walks per scroll frame, all to decide
+  /// whether to play an animation that build() was going to discard.
+  ///
+  /// Worse at boot: _attach() also arms a 2500ms fail-open per instance,
+  /// so about two and a half seconds after load every remaining Reveal
+  /// fires at once — seventy-odd Opacity layers animating together, on
+  /// top of everything else the first seconds are already doing.
+  ///
+  /// A compile-time constant, so when ambient motion is off the whole of
+  /// this state class below is unreachable and gets tree-shaken.
+  static const _inert = !AppMotion.ambient;
+
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 640),
@@ -64,6 +84,9 @@ class _RevealState extends State<Reveal>
   @override
   void initState() {
     super.initState();
+    // Before anything is allocated. `_controller` and `_curve` are
+    // `late final`, so never touching them means they are never built.
+    if (_inert) return;
     if (widget.play) {
       _start();
     } else {
@@ -111,9 +134,14 @@ class _RevealState extends State<Reveal>
 
   @override
   void dispose() {
-    _position?.removeListener(_check);
-    _curve.dispose();
-    _controller.dispose();
+    // Guarded, and it has to be: `_curve` and `_controller` are
+    // `late final`, so disposing them here would CONSTRUCT them on the
+    // way out for every inert Reveal on the page.
+    if (!_inert) {
+      _position?.removeListener(_check);
+      _curve.dispose();
+      _controller.dispose();
+    }
     super.dispose();
   }
 
@@ -122,12 +150,13 @@ class _RevealState extends State<Reveal>
     // Diagnostic kill-switch: load any page with ?r=0 to bypass every
     // Reveal (no Opacity layer at all) while hunting compositor bugs.
     if (!layerOn('r')) return widget.child;
-    // Reduced motion. This widget wraps 75 places, so it is very nearly
-    // "the page moves" — under prefers-reduced-motion the whole document
-    // rose and faded past the reader section by section, which is exactly
-    // the effect the setting exists to switch off. Content appears in
-    // place instead: nothing is hidden, nothing is delayed.
-    if (AppMotion.reduced(context)) return widget.child;
+    // Reduced motion — now also the default, see AppMotion.ambient. This
+    // widget wraps 75 places, so it is very nearly "the page moves": the
+    // whole document rose and faded past the reader section by section,
+    // which is exactly the effect the OS setting exists to switch off and
+    // exactly what was asked to go. Content appears in place instead:
+    // nothing is hidden, nothing is delayed.
+    if (_inert || AppMotion.reduced(context)) return widget.child;
     return AnimatedBuilder(
       animation: _curve,
       builder: (context, child) {

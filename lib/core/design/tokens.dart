@@ -178,9 +178,48 @@ abstract final class AppShadows {
 }
 
 abstract final class AppMotion {
-  static const fast = Duration(milliseconds: 160);
-  static const base = Duration(milliseconds: 240);
-  static const slow = Duration(milliseconds: 420);
+  /// Ambient motion, site-wide. Currently OFF.
+  ///
+  /// Owner directive: "remove all animations from landing page and remove
+  /// any lag, it seems very loaded".
+  ///
+  /// This is one `const bool` rather than seventy edits because the
+  /// motion in this codebase is not seventy independent decisions — it is
+  /// one decision applied in seventy places, and it has to be reversible
+  /// as one decision too. Everything downstream already reads
+  /// [reduced], because tool/build/check_motion.mjs has required that of
+  /// every looping animation since the reduced-motion work; this simply
+  /// makes that path the default for everybody instead of only for
+  /// visitors whose OS asks for it.
+  ///
+  /// Being a compile-time constant matters twice over. The ternaries
+  /// below stay `const`, so nothing that was a const widget stops being
+  /// one; and the dead branch is tree-shaken, so the animation code that
+  /// is now unreachable does not ship.
+  ///
+  /// Set to `true` to bring the motion back, all of it, in one place.
+  static const bool ambient = false;
+
+  // A cut, not a quick transition. "Remove all animations" is not "make
+  // the animations fast", so these collapse to less than one frame:
+  // hover still lifts a card, focus still draws a ring, a tab still swaps
+  // its panel — they simply do it between frames. Feedback survives,
+  // choreography does not.
+  //
+  // One millisecond rather than Duration.zero, and not out of caution —
+  // zero genuinely breaks Flutter. AnimatedSize (three call sites here:
+  // flight search, marketplace, hotel compare) starts its controller from
+  // inside performLayout; at zero the controller completes synchronously
+  // and re-dirties the render object it is still laying out, which
+  // asserts with "A RenderAnimatedSize was mutated in its own
+  // performLayout implementation" and takes the route down with it. At
+  // 1ms the completion lands on the next tick instead. Nothing renders in
+  // under a frame either way, so this is the same cut with none of the
+  // reentrancy.
+  static const _cut = Duration(milliseconds: 1);
+  static const fast = ambient ? Duration(milliseconds: 160) : _cut;
+  static const base = ambient ? Duration(milliseconds: 240) : _cut;
+  static const slow = ambient ? Duration(milliseconds: 420) : _cut;
   static const easeOut = Curves.easeOutCubic;
 
   /// True when the visitor has asked their system for less movement.
@@ -199,6 +238,11 @@ abstract final class AppMotion {
   ///
   /// `maybe` because the 404 route and a few test harnesses build widgets
   /// with no MediaQuery ancestor; absent means "no preference expressed".
+  ///
+  /// With [ambient] off this is unconditionally true, which is what makes
+  /// one constant switch off every looping animation on the site: the
+  /// guard has required each of them to route through here for a while
+  /// now, so there is no second path to find.
   static bool reduced(BuildContext context) =>
-      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      !ambient || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 }
