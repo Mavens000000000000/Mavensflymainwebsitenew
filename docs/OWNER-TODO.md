@@ -53,6 +53,12 @@ pipeline that is not running.
 You also need the project on the **Blaze** plan: the functions make
 outbound calls to Google Sheets and Twilio, which the free plan blocks.
 
+**Once the re-run is green**, walk through
+[`PROCUREMENT_ACCEPTANCE.md`](PROCUREMENT_ACCEPTANCE.md) — twenty minutes,
+one test request, and at the end of it you will know the pipeline works
+rather than being told it does. Do it before you point a real customer at
+any of this.
+
 ---
 
 ## 🔴 Task 0 — Turn off the eleven test logins (10 minutes) — DO THIS TODAY
