@@ -44,28 +44,37 @@ class _Section {
   final String group;
 }
 
+/// Gate a sidebar entry on a PERMISSION rather than a department.
+///
+/// The console used to gate on department predicates and never consulted
+/// the permission system at all: `staffCan` — described in
+/// permissions.dart as "the central access check" — was referenced in
+/// exactly one file, admin_staff.dart, which is the screen where
+/// permissions are EDITED. Ten modules and roughly fifty granular
+/// actions were configurable per user and changed nothing about what
+/// that user could open.
+///
+/// Meanwhile `_any` meant literally `=> true`. Leads & CRM, Invoices and
+/// the Procurement Desk were on it, so every department saw the whole
+/// sales pipeline — customer names, phone numbers, vendor pricing — and
+/// Group Tickets reached Accounts because `_ticketingDepts` was built on
+/// top of `_accountsOnly`. That is how an Accounts & Finance login ended
+/// up holding a Procurement Desk.
+bool Function(StaffMember) _perm(String permission) =>
+    (m) => staffCan(m, permission);
+
 bool _any(StaffMember m) => true;
 bool _superOnly(StaffMember m) =>
     m.department == Department.superAdmin ||
     m.role == StaffRole.systemAdmin.id;
-bool _contentDepts(StaffMember m) =>
-    _superOnly(m) ||
-    m.department == Department.umrah ||
-    m.department == Department.tours;
 bool _serviceDepts(StaffMember m) =>
     _superOnly(m) ||
     m.department == Department.visas ||
     m.department == Department.hotels ||
     m.department == Department.ticketing ||
     m.department == Department.transport;
-bool _accountsOnly(StaffMember m) =>
-    _superOnly(m) || m.department == Department.accounts;
 bool _visaDept(StaffMember m) =>
     _superOnly(m) || m.department == Department.visas;
-bool _ticketingDepts(StaffMember m) =>
-    _accountsOnly(m) ||
-    m.department == Department.ticketing ||
-    m.department == Department.groupTickets;
 bool _userAdmins(StaffMember m) =>
     _superOnly(m) ||
     (m.role == StaffRole.deptAdmin.id &&
@@ -76,22 +85,22 @@ final _sections = <_Section>[
       () => const AdminDashboardHome(), _any,
       group: 'OPERATIONS'),
   _Section(Icons.people_alt_outlined, 'Leads & CRM',
-      () => const AdminLeadsSection(), _any,
+      () => const AdminLeadsSection(), _perm('crm.view'),
       group: 'OPERATIONS'),
   _Section(Icons.insights_outlined, 'CRM Insights',
-      () => const AdminCrmInsights(), _accountsOnly,
+      () => const AdminCrmInsights(), _perm('crm.insights'),
       group: 'OPERATIONS'),
   _Section(Icons.table_chart_outlined, 'Google Sheets',
       () => const AdminSheetsSection(), _superOnly,
       group: 'OPERATIONS'),
   _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
-      () => const AdminInvoicesSection(), _any,
+      () => const AdminInvoicesSection(), _perm('invoices.view'),
       group: 'OPERATIONS'),
   _Section(Icons.card_travel, 'Packages & Services',
-      () => const AdminPackagesSection(), _contentDepts,
+      () => const AdminPackagesSection(), _perm('packages.view'),
       group: 'OPERATIONS'),
   _Section(Icons.airplane_ticket_outlined, 'Group Tickets',
-      () => const AdminGroupTicketsSection(), _ticketingDepts,
+      () => const AdminGroupTicketsSection(), _perm('groupTickets.view'),
       group: 'OPERATIONS'),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
       () => const AdminServicesCms(), _serviceDepts,
@@ -100,71 +109,71 @@ final _sections = <_Section>[
       () => const AdminVisasScreen(), _visaDept,
       group: 'OPERATIONS'),
   _Section(Icons.hotel_outlined, 'Procurement Desk',
-      () => const AdminHotelDesk(), _any,
+      () => const AdminHotelDesk(), _perm('procurement.view'),
       group: 'OPERATIONS'),
   // ── Accounting: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',
-      () => const FinanceDashboardScreen(), _accountsOnly,
+      () => const FinanceDashboardScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.account_tree_outlined, 'Chart of Accounts',
-      () => const ChartOfAccountsScreen(), _accountsOnly,
+      () => const ChartOfAccountsScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.edit_note_outlined, 'Journal Entry',
-      () => const JournalEntryScreen(), _accountsOnly,
+      () => const JournalEntryScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.fact_check_outlined, 'Bank Reconciliation',
-      () => const BankReconcileScreen(), _accountsOnly,
+      () => const BankReconcileScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.person_outline, 'Customers',
-      () => const FinPartiesScreen(type: 'customer'), _accountsOnly,
+      () => const FinPartiesScreen(type: 'customer'), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.support_agent_outlined, 'Agents',
-      () => const FinPartiesScreen(type: 'agent'), _accountsOnly,
+      () => const FinPartiesScreen(type: 'agent'), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.storefront_outlined, 'Vendors',
-      () => const FinPartiesScreen(type: 'vendor'), _accountsOnly,
+      () => const FinPartiesScreen(type: 'vendor'), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.description_outlined, 'Statements',
-      () => const PartyStatementsScreen(), _accountsOnly,
+      () => const PartyStatementsScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.point_of_sale_outlined, 'Posting Center',
-      () => const PostingCenterScreen(), _accountsOnly,
+      () => const PostingCenterScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.receipt_outlined, 'Vouchers',
-      () => const VouchersScreen(), _accountsOnly,
+      () => const VouchersScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.edit_note_outlined, 'Journal Entries',
       () => const VouchersScreen(only: VoucherType.journal),
-      _accountsOnly,
+      _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.call_received, 'Receipt Vouchers',
       () => const VouchersScreen(only: VoucherType.receipt),
-      _accountsOnly,
+      _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.call_made, 'Payment Vouchers',
       () => const VouchersScreen(only: VoucherType.payment),
-      _accountsOnly,
+      _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.account_balance_outlined, 'Bank & Cash',
-      () => const BankCashScreen(), _accountsOnly,
+      () => const BankCashScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.folder_open_outlined, 'File Costing',
-      () => const FileCostingScreen(), _accountsOnly,
+      () => const FileCostingScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.price_change_outlined, 'Service Costing',
-      () => const ServiceCostingScreen(), _accountsOnly,
+      () => const ServiceCostingScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.assessment_outlined, 'Reports & Statements',
-      () => const FinanceReportsScreen(), _accountsOnly,
+      () => const FinanceReportsScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.percent_outlined, 'Tax & Charges',
-      () => const TaxChargesScreen(), _accountsOnly,
+      () => const TaxChargesScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.branding_watermark_outlined, 'Document Branding',
-      () => const DocBrandingScreen(), _accountsOnly,
+      () => const DocBrandingScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.manage_accounts_outlined, 'Finance Users',
-      () => const FinanceUsersScreen(), _accountsOnly,
+      () => const FinanceUsersScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   // ── Site management ──
   _Section(Icons.article_outlined, 'Website Content',

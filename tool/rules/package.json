@@ -1,0 +1,10 @@
+{
+  "name": "mavensfly-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore security rules, exercised against the real emulator",
+  "dependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0"
+  }
+}

@@ -108,6 +108,17 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                     'their temporary password on first login.',
                 count: users.length,
                 actions: [
+                  if (isSuper &&
+                      users.any((u) =>
+                          u.perms.isEmpty &&
+                          u.department != Department.superAdmin))
+                    OutlinedButton.icon(
+                      onPressed: () => _applyDepartmentDefaults(
+                          context, ref, users),
+                      icon: const Icon(Icons.shield_outlined, size: 16),
+                      label: Text('Apply department defaults ('
+                          '${users.where((u) => u.perms.isEmpty && u.department != Department.superAdmin).length})'),
+                    ),
                   if (isSuper)
                     OutlinedButton.icon(
                       onPressed: () => _seedTestUsers(context),
@@ -269,6 +280,109 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
 
   /// DEVELOPMENT ONLY — creates one clearly-marked test login per
   /// department plus a System Admin (see docs/TESTING_CREDENTIALS.md).
+  /// Writes each department's default permission map onto every staff
+  /// document that has none.
+  ///
+  /// This is the migration that lets the server-side check tighten. Until
+  /// an account has an explicit map, both staffCan() and firestore.rules'
+  /// hasPerm() fall back to "treat them as they were treated yesterday" —
+  /// which is what stops a rules deploy signing the whole team out, and
+  /// which is also a door that should not stay open. Once every account
+  /// carries a real map, the fallback stops matching anything and goes
+  /// inert on its own. No second deploy, no flag to remember.
+  ///
+  /// Super admins are skipped: they hold everything unconditionally and
+  /// writing them a map would only make that look negotiable.
+  Future<void> _applyDepartmentDefaults(
+    BuildContext context,
+    WidgetRef ref,
+    List<StaffMember> users,
+  ) async {
+    final pending = users
+        .where((u) =>
+            u.perms.isEmpty && u.department != Department.superAdmin)
+        .toList();
+    if (pending.isEmpty) return;
+
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Apply department defaults'),
+        content: SizedBox(
+          width: 460,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(
+              '${pending.length} account(s) have no permissions set, so '
+              'they are currently treated as if they may do anything. '
+              'This gives each one the standard set for its department.',
+            ),
+            const SizedBox(height: AppSpace.md),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final u in pending)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '· ${u.name.isEmpty ? u.email : u.name} — '
+                          '${u.department.label}: '
+                          '${defaultPermsFor(u.department).length} '
+                          'permission(s)',
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            const Text(
+              'You can still adjust any individual afterwards. Nobody '
+              'is signed out by this.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text('Apply to ${pending.length}')),
+        ],
+      ),
+    );
+    if (go != true) return;
+
+    var done = 0;
+    for (final u in pending) {
+      try {
+        await ref.read(adminRepoProvider).saveDoc(
+              'staff',
+              u.email,
+              {'perms': defaultPermsFor(u.department)},
+              logAs: 'Applied ${u.department.label} default permissions '
+                  'to ${u.email}',
+            );
+        done++;
+      } catch (_) {
+        // Keep going: one failed write must not leave the rest without
+        // a map, which is the state this is here to end.
+      }
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(done == pending.length
+            ? 'Applied defaults to $done account(s).'
+            : 'Applied to $done of ${pending.length}. Re-run for the rest.'),
+      ));
+    }
+  }
+
   Future<void> _seedTestUsers(BuildContext context) async {
     final ok = await confirmDialog(context,
         title: 'Create development test users?',
