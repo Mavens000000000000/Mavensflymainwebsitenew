@@ -6,21 +6,52 @@ Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKL
 
 ---
 
-## 🔴 Task 0a — Deploy the rules and functions (5 minutes) — WITH Task 0
+## 🔴 Task 0a — Five IAM roles. Nothing works without this. (3 minutes)
 
-Until this runs, **anyone on the internet can download your customer
-list** — every request's destination, dates and phone number. The
-tracking mirror was readable in bulk; the fix is in the code and does
-nothing until it is deployed.
+**This is why the Procurement Desk does not work.**
 
-```sh
-firebase deploy --only firestore:rules
-firebase deploy --only functions
-```
+Your deploy pipeline has run 193 times and reported success every time.
+It has been deploying the website and the security rules correctly — and
+**failing to deploy the Cloud Functions on every single run**, silently,
+because that one step was marked "ignore errors".
 
-Deploy the rules first. Customers can still track a request by their
-reference throughout; tracking by phone number needs the functions, so do
-both in one sitting.
+The whole procurement engine lives in those functions. So:
+
+- no supplier has ever been sent a request, by sheet or by WhatsApp
+- no vendor quote has ever been read back
+- no staff notification has ever been delivered
+- the customer tracker's phone lookup has never worked
+
+The code is there and is tested. It has simply never been switched on.
+
+The error, from the build log, is one line and it is **not** the Blaze
+plan and **not** anything in the code:
+
+> `Permission denied to get service [runtimeconfig.googleapis.com]` — 403
+
+The account that deploys cannot check whether Google's APIs are enabled.
+It needs five roles.
+
+**Do this:**
+
+1. Open **console.cloud.google.com/iam-admin/iam?project=mavensfly**
+2. Find the service account the deploy uses — its email is printed in
+   every build log under "Show deploy identity".
+3. Click the pencil → **+ ADD ANOTHER ROLE**, and add all five:
+   - Service Usage Consumer
+   - Cloud Functions Admin
+   - Service Account User
+   - Artifact Registry Administrator
+   - Cloud Build Editor
+4. **Save.**
+5. GitHub → **Actions** → "Deploy to Firebase" → **Re-run all jobs**.
+
+The build now **fails loudly** if this is still wrong, and prints these
+same instructions — so you will never again see a green tick over a
+pipeline that is not running.
+
+You also need the project on the **Blaze** plan: the functions make
+outbound calls to Google Sheets and Twilio, which the free plan blocks.
 
 ---
 
@@ -88,7 +119,7 @@ Your profile already exists (5★, verified). It just needs a description, regul
 **b) Post once a week** — click **Posts → Add update** → paste one of these each week (rotate):
 - 🕋 Umrah Packages 2026 from Pakistan — Economy from PKR 285,000. Nusuk visa, return flights, Makkah & Madinah hotels, transfers & guided Ziyarat included. 👉 mavensflytravel.com/umrah-packages · WhatsApp +92 325 7359610
 - 🌍 Visit-visa assistance — Dubai, Turkey, UK, Schengen, Malaysia, Thailand & more. Honest file prep, fees & refusal-reason guidance. 👉 mavensflytravel.com/visas
-- ✈️ Baku tour from PKR 185,000 (visa included) — plus Turkey, Dubai, Maldives, Malaysia & Thailand packages. 👉 mavensflytravel.com/tours
+- ✈️ Azerbaijan / Baku tour from PKR 240,000 (visa assistance included) — plus Turkey, Dubai, Maldives, Malaysia & Thailand packages. 👉 mavensflytravel.com/tours
 - 🌙 Ramadan Umrah 2027 — book early, fills fast. 👉 mavensflytravel.com/ramadan-umrah-packages-2027  _(start posting this from ~November)_
 
 **c) Get reviews** — click **"Ask for reviews"** to copy your review link; send it on WhatsApp to every customer after their trip. You have 4 — aim for 20+. Reply to every review.
