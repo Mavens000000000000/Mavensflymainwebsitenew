@@ -27,6 +27,7 @@
 
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
+const { SOURCES, fanOut } = require("./request-fanout");
 
 admin.initializeApp();
 
@@ -209,3 +210,57 @@ exports.deliverNotification = onDocumentCreated(
     });
   }
 );
+
+/**
+ * ─────────────────────────────────────────────────────────────────────────
+ * Vendor fan-out — one trigger per request collection.
+ *
+ * A customer request used to land in Firestore and stop there. Nothing
+ * told a vendor, nothing reached a sheet, and the only way to learn a
+ * request had arrived was to open the admin console and look. See
+ * request-fanout.js for the reasoning; this file only registers the
+ * triggers and lends it the Twilio helpers above so there is one
+ * implementation of "send a WhatsApp", not two.
+ *
+ * `retry: false` deliberately: a retried fan-out re-appends rows to a
+ * vendor's sheet, and a duplicated request is worse for a supplier than a
+ * late one. Failures are recorded on the request instead.
+ *
+ * A note on cost: each of these reads settings/integrations and the
+ * vendor list per request. At this business's volume that is a handful of
+ * reads a day. If request volume ever makes that matter, cache the vendor
+ * list in memory across warm invocations — do not batch the deliveries,
+ * because a vendor waiting on another vendor's slow sheet is the failure
+ * mode this design exists to avoid.
+ * ─────────────────────────────────────────────────────────────────────────
+ */
+for (const collection of SOURCES) {
+  exports[`distribute_${collection}`] = onDocumentCreated(
+    { document: `${collection}/{id}`, region: "us-central1", retry: false },
+    async (event) => {
+      const snap = event.data;
+      if (!snap) return;
+      const data = snap.data() || {};
+      // Guard: a replay, a restore, or an admin re-import must not send a
+      // supplier the same request twice.
+      if (data.fanout && data.fanout.done) return;
+      try {
+        await fanOut(
+          admin.firestore(),
+          collection,
+          event.params.id,
+          data,
+          sendWhatsApp,
+          twilioConfig
+        );
+      } catch (e) {
+        // Never throw: an exception here would be retried by the platform
+        // on some error classes, and a retry means duplicate sheet rows.
+        // Record it where the owner can see it instead.
+        await snap.ref
+          .update({ fanout: { done: true, error: String(e).slice(0, 400) } })
+          .catch(() => {});
+      }
+    }
+  );
+}

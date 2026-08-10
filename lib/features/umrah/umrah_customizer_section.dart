@@ -214,7 +214,7 @@ class _UmrahCustomizerSectionState
       await ref.read(customerActionsProvider).submitInquiry(inquiry);
       if (mounted) setState(() => _submitted = true);
     } on BackendOfflineException {
-      await openWhatsApp(
+      await openWhatsApp(service: 'umrah',
           message: '${_composeMessage()}\nWhatsApp: '
               '${_phone.text.trim()} / ${_email.text.trim()}');
     } catch (e) {

@@ -557,7 +557,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
               GoldButton(
                 label: 'Share on WhatsApp',
                 icon: Icons.chat,
-                onPressed: () => openWhatsApp(
+                onPressed: () => openWhatsApp(service: 'hotel',
                     message: 'Assalam o Alaikum!\n$_summary'),
               ),
               OutlinedButton.icon(
@@ -834,7 +834,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                       GoldButton(
                         label: 'Book Now',
                         icon: Icons.check_circle_outline,
-                        onPressed: () => openWhatsApp(
+                        onPressed: () => openWhatsApp(service: 'hotel',
                             message:
                                 'Assalam o Alaikum! I accept the '
                                 'confirmed rate for my hotel request '

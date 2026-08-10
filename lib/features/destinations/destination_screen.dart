@@ -100,7 +100,7 @@ class DestinationScreen extends StatelessWidget {
                             GoldButton(
                               label: 'Get a Quote',
                               icon: Icons.chat,
-                              onPressed: () => openWhatsApp(
+                              onPressed: () => openWhatsApp(service: 'tour',
                                   message:
                                       'Assalam o Alaikum! I want to plan a '
                                       'trip to ${d.name}. Please share '

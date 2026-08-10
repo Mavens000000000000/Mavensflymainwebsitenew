@@ -183,7 +183,7 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
       }
       if (mounted) setState(() => _confirmedId = id);
     } on BackendOfflineException {
-      await openWhatsApp(
+      await openWhatsApp(service: 'visa',
         message: 'Assalam o Alaikum! I want to apply for the '
             '${v.country} visa${tier == null ? '' : ' (${tier.label})'} '
             'for $_travelers traveler${_travelers == 1 ? '' : 's'}. '
@@ -477,7 +477,7 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
                 TextButton.icon(
                   onPressed: () {
                     setState(() => _docsViaWhatsApp = true);
-                    openWhatsApp(
+                    openWhatsApp(service: 'visa',
                         message:
                             'Assalam o Alaikum! I am applying for the '
                             '${v.country} visa online and would prefer '
@@ -898,7 +898,7 @@ class _Confirmation extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.lg),
           FilledButton.icon(
-            onPressed: () => openWhatsApp(
+            onPressed: () => openWhatsApp(service: 'visa',
                 message: 'Assalam o Alaikum! I just submitted a '
                     '${visa.country} visa application (ref $bookingId).'),
             style: FilledButton.styleFrom(

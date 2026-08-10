@@ -141,7 +141,7 @@ class _FlightInquirySectionState
       await ref.read(customerActionsProvider).submitInquiry(inquiry);
       if (mounted) setState(() => _submitted = true);
     } on BackendOfflineException {
-      await openWhatsApp(
+      await openWhatsApp(service: 'flight',
           message: '${_composeMessage()}\nName: ${_name.text.trim()} '
               '/ ${_phone.text.trim()} / ${_email.text.trim()}');
     } catch (e) {

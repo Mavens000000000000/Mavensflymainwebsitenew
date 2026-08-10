@@ -471,7 +471,7 @@ class _RegisterCta extends StatelessWidget {
                 GoldButton(
                   label: 'Register on WhatsApp',
                   icon: Icons.chat,
-                  onPressed: () => openWhatsApp(
+                  onPressed: () => openWhatsApp(service: 'hajj',
                     source: 'hajj_register',
                     message:
                         'Assalam o Alaikum! I want to register my interest '

@@ -1,0 +1,373 @@
+/**
+ * Vendor fan-out: a customer request reaches the people who can quote it.
+ *
+ * ── WHAT WAS MISSING ────────────────────────────────────────────────────
+ *
+ * The site collected requests into four separate collections and then did
+ * nothing with them:
+ *
+ *   inquiries      contact, trip planner, Umrah customizer, flight
+ *                  inquiry, the assistant
+ *   bookings       booking screen, visa application
+ *   hotelRequests  hotel request, procurement service request
+ *   reviews        share-your-journey
+ *
+ * `hotelVendors` documents have carried a `sheetUrl` field since the desk
+ * was built, and nothing has ever read it — it is written by the admin
+ * editor and never used again. `pushNotification()` is called from admin
+ * actions, the Twilio setup screen and the sheet importer, and never once
+ * when a customer submits anything. So: a request arrived, sat in
+ * Firestore, and the only person who found out was whoever happened to
+ * open the admin console.
+ *
+ * This closes that. On every new request, in any of those collections:
+ *
+ *   1. normalise it to one shape, whatever collection it came from
+ *   2. resolve the vendors who supply that service
+ *   3. append a row to each vendor's Google Sheet
+ *   4. append the same row to the owner's master sheet
+ *   5. WhatsApp each vendor, and raise an in-app notification for staff
+ *   6. record exactly what happened, per vendor, so failures are visible
+ *
+ * ── WHY APPS SCRIPT AND NOT THE SHEETS API ─────────────────────────────
+ *
+ * Writing to a Sheet through the API needs a Google Cloud service account,
+ * a JSON key living somewhere, and that key shared with — or the sheet
+ * shared with — every vendor. For a travel agency handing sheets to a
+ * dozen suppliers that is both a key-management problem and a support
+ * problem.
+ *
+ * A Google Apps Script Web App bound to the sheet needs none of it. The
+ * sheet's own owner deploys tool/sheets/mavensfly-sheet-endpoint.gs,
+ * publishes it, and pastes the resulting URL into the vendor record. No
+ * key, no Cloud project, no shared credential — and the vendor keeps
+ * ownership of their own sheet, which is what makes it theirs to work in.
+ *
+ * The trade is that the URL is a bearer credential, so it is kept in
+ * Firestore where only staff can read it, never sent to the client, and
+ * the script checks a shared token before writing anything.
+ *
+ * ── DELIVERY GUARANTEES, HONESTLY ──────────────────────────────────────
+ *
+ * `retry: false`, matching deliverNotification. A retried fan-out would
+ * re-append rows to a vendor's sheet, and a duplicated request is worse
+ * for a supplier than a late one. Instead each attempt is recorded on the
+ * source document under `fanout`, a second run is skipped by the guard at
+ * the top, and anything that failed is visible in Admin → Requests rather
+ * than being retried silently and invisibly.
+ */
+
+const admin = require("firebase-admin");
+
+/** Requests are distributed from these collections. */
+const SOURCES = ["inquiries", "bookings", "hotelRequests"];
+
+/**
+ * Canonical service keys. Every form on the site labels its service
+ * differently — "Umrah", "umrah-package", "Flights", "Air Ticket",
+ * "hotel" — and vendors were keyed on a three-value field
+ * (hotel|transport|flight) that predates most of those forms. Rather than
+ * migrate either side, both are folded through this.
+ */
+const SERVICE_ALIASES = {
+  hotel: ["hotel", "hotels", "accommodation", "room", "makkah", "madinah"],
+  flight: ["flight", "flights", "air", "ticket", "tickets", "airline", "fare"],
+  transport: ["transport", "transfer", "transfers", "bus", "car", "ziyarat"],
+  umrah: ["umrah", "ziyarah", "pilgrimage", "package"],
+  hajj: ["hajj"],
+  visa: ["visa", "visas", "evisa"],
+  tour: ["tour", "tours", "holiday", "leisure", "destination"],
+  groupTicket: ["group ticket", "groupticket", "group-tickets", "group"],
+};
+
+/** Best-effort canonical key for a free-text service label. */
+function serviceKey(raw) {
+  const s = String(raw || "").toLowerCase().trim();
+  if (!s) return "general";
+  for (const [key, words] of Object.entries(SERVICE_ALIASES)) {
+    if (words.some((w) => s.includes(w))) return key;
+  }
+  return "general";
+}
+
+/** Normalises "0300 1234567" / "3001234567" → "+923001234567". */
+function normalizePhone(raw) {
+  if (!raw) return null;
+  let p = String(raw).replace(/[^\d+]/g, "");
+  if (p.startsWith("00")) p = `+${p.slice(2)}`;
+  if (p.startsWith("0")) p = `+92${p.slice(1)}`;
+  if (!p.startsWith("+")) p = `+${p}`;
+  return p.length >= 11 ? p : null;
+}
+
+/**
+ * One shape, whatever collection it arrived in.
+ *
+ * `details` deliberately keeps every field the form captured rather than
+ * a curated subset: the vendor quoting a 14-night Ramadan stay for six
+ * people needs the numbers, and the next form to add a field should not
+ * need this file edited to make that field reach them.
+ */
+function normalise(collection, id, d) {
+  const common = {
+    id,
+    collection,
+    at: new Date().toISOString(),
+    customer: {
+      name: d.customerName || d.name || d.fullName || "",
+      phone: d.phone || d.whatsapp || d.mobile || "",
+      email: d.email || "",
+      city: d.city || d.departureCity || "",
+    },
+    source: d.source || collection,
+    campaign: d.campaign || "",
+  };
+
+  if (collection === "hotelRequests") {
+    return {
+      ...common,
+      kind: "procurement",
+      number: d.number || id,
+      service: d.service || "hotel",
+      title: [d.hotelName, d.city].filter(Boolean).join(" · "),
+      details: d,
+    };
+  }
+  if (collection === "bookings") {
+    return {
+      ...common,
+      kind: "booking",
+      number: d.reference || d.number || id,
+      service: d.service || d.packageTitle || "booking",
+      title: d.packageTitle || d.service || "Booking",
+      details: d,
+    };
+  }
+  return {
+    ...common,
+    kind: "inquiry",
+    number: id,
+    service: d.service || "general",
+    title: d.packageTitle || d.service || "Inquiry",
+    details: d,
+  };
+}
+
+/** The row every sheet receives. Column order is the contract. */
+function sheetRow(req) {
+  const flat = [];
+  for (const [k, v] of Object.entries(req.details || {})) {
+    if (v === null || v === undefined || v === "") continue;
+    if (["customerName", "name", "phone", "email", "city"].includes(k)) continue;
+    flat.push(`${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`);
+  }
+  return {
+    receivedAt: req.at,
+    reference: req.number,
+    kind: req.kind,
+    service: req.service,
+    serviceKey: serviceKey(req.service),
+    title: req.title,
+    customerName: req.customer.name,
+    customerPhone: req.customer.phone,
+    customerEmail: req.customer.email,
+    customerCity: req.customer.city,
+    source: req.source,
+    campaign: req.campaign,
+    details: flat.join(" | "),
+  };
+}
+
+/**
+ * POST a row to an Apps Script Web App.
+ *
+ * Apps Script answers a POST with a 302 to script.googleusercontent.com,
+ * which fetch follows by default — so a 200 here means the script ran,
+ * not merely that Google accepted the redirect. A 10s ceiling because a
+ * slow vendor sheet must not hold up the other vendors' deliveries.
+ */
+async function appendToSheet(url, token, row) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, row }),
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    const text = await res.text().catch(() => "");
+    return {
+      ok: res.ok && !/error/i.test(text.slice(0, 200)),
+      status: res.status,
+      body: text.slice(0, 200),
+    };
+  } catch (e) {
+    return { ok: false, status: 0, body: String(e).slice(0, 200) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The WhatsApp a vendor receives. Short — they read it on a phone. */
+function vendorMessage(req, vendorName) {
+  const c = req.customer;
+  return [
+    "🧾 *New request — MavensFly*",
+    `Ref: ${req.number}`,
+    `Service: ${req.service}`,
+    req.title ? `Details: ${req.title}` : "",
+    c.city ? `From: ${c.city}` : "",
+    "",
+    `Please quote in your sheet. — ${vendorName}`,
+  ]
+    .filter((l) => l !== "")
+    .join("\n");
+}
+
+/**
+ * Fan a request out to its vendors.
+ *
+ * Exported separately from the trigger registration so it can be called
+ * for a replay from the admin console without a document write.
+ */
+async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
+  const req = normalise(collection, id, data);
+  const key = serviceKey(req.service);
+  const row = sheetRow(req);
+
+  const settings = (await db.doc("settings/integrations").get()).data() || {};
+  const token = settings.sheetToken || "";
+
+  // ── Vendors for this service ──────────────────────────────────────────
+  // `services` (array) is preferred and `service` (string) is the legacy
+  // field the hotel desk wrote. A vendor with neither is treated as
+  // general-purpose rather than skipped: an unconfigured vendor that
+  // receives too much is a nuisance, one that receives nothing is a
+  // silent hole in the pipeline.
+  const vendorSnap = await db
+    .collection("hotelVendors")
+    .where("enabled", "==", true)
+    .get();
+  const vendors = vendorSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((v) => {
+      const list = Array.isArray(v.services) && v.services.length
+        ? v.services
+        : v.service
+          ? [v.service]
+          : [];
+      if (!list.length) return true;
+      return list.map((s) => serviceKey(s)).includes(key);
+    });
+
+  const deliveries = [];
+
+  // ── Vendor sheets ─────────────────────────────────────────────────────
+  await Promise.all(
+    vendors.map(async (v) => {
+      const url = v.sheetWebhookUrl || "";
+      if (!url) {
+        deliveries.push({
+          vendor: v.id,
+          name: v.name || "",
+          sheet: "not configured",
+        });
+        return;
+      }
+      const r = await appendToSheet(url, token, row);
+      deliveries.push({
+        vendor: v.id,
+        name: v.name || "",
+        sheet: r.ok ? "ok" : `failed ${r.status}: ${r.body}`,
+      });
+      await db
+        .collection("hotelVendors")
+        .doc(v.id)
+        .update({
+          lastSyncAt: new Date().toISOString(),
+          lastError: r.ok ? "" : `${r.status} ${r.body}`,
+        })
+        .catch(() => {});
+    })
+  );
+
+  // ── The owner's master sheet: every request, every service ────────────
+  let master = "not configured";
+  if (settings.masterSheetWebhook) {
+    const r = await appendToSheet(settings.masterSheetWebhook, token, row);
+    master = r.ok ? "ok" : `failed ${r.status}: ${r.body}`;
+  }
+
+  // ── WhatsApp to each vendor ───────────────────────────────────────────
+  const waResults = [];
+  if (settings.notifyVendors !== false && vendors.length) {
+    const { sid, token: tok, from } = await twilioConfig(db);
+    if (sid && tok && from) {
+      for (const v of vendors) {
+        if (v.notifyWhatsApp === false) continue;
+        const to = normalizePhone(v.phone);
+        if (!to) continue;
+        try {
+          waResults.push(
+            await sendWhatsApp(sid, tok, from, to, vendorMessage(req, v.name || "MavensFly"))
+          );
+        } catch (e) {
+          waResults.push({ to, ok: false, error: String(e) });
+        }
+      }
+    } else {
+      waResults.push({ ok: false, error: "Twilio not configured" });
+    }
+  }
+
+  // ── Staff notification, through the existing outbox ────────────────────
+  // Reusing notificationOutbox rather than messaging staff from here: the
+  // department routing, mute list, templates and verified-number rules all
+  // already live in deliverNotification, and a second copy of that logic
+  // would drift from the first.
+  const deptFor = {
+    hotel: "hotels", flight: "ticketing", transport: "transport",
+    umrah: "umrah", hajj: "umrah", visa: "visas", tour: "tours",
+    groupTicket: "groupTickets",
+  };
+  await db.collection("notificationOutbox").add({
+    title: `New ${req.service} request — ${req.number}`,
+    body: [
+      req.customer.name,
+      req.customer.phone,
+      req.title,
+      `${vendors.length} vendor(s) notified`,
+    ].filter(Boolean).join(" · "),
+    type: "lead",
+    dept: deptFor[key] || "sales",
+    toEmail: "",
+    byEmail: "website",
+    at: new Date().toISOString(),
+    readBy: [],
+  });
+
+  const result = {
+    done: true,
+    at: new Date().toISOString(),
+    serviceKey: key,
+    vendors: deliveries,
+    master,
+    whatsapp: waResults,
+  };
+
+  await db.collection(collection).doc(id).update({ fanout: result }).catch(() => {});
+  await db.collection("requestFanout").doc(`${collection}_${id}`).set({
+    ...result,
+    collection,
+    requestId: id,
+    reference: req.number,
+    service: req.service,
+    customer: req.customer,
+  });
+
+  return result;
+}
+
+module.exports = { SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone };

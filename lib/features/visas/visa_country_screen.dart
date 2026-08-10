@@ -187,7 +187,7 @@ class VisaCountryScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpace.sm + 2),
                     FilledButton.icon(
-                      onPressed: () => openWhatsApp(
+                      onPressed: () => openWhatsApp(service: 'visa',
                           message:
                               'Assalam o Alaikum! I need help with a '
                               '${v.country} visa (${v.visaType}).'),

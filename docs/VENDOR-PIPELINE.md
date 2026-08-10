@@ -1,0 +1,138 @@
+# Vendor pipeline — request → vendor → sheet
+
+*Client asks → we record it → the right suppliers are told → their Google
+Sheet fills itself → quotes come back.*
+
+## What it was before
+
+Requests were collected into four collections and then nothing happened.
+
+| collection | written by |
+|---|---|
+| `inquiries` | contact, trip planner, Umrah customizer, flight inquiry, assistant |
+| `bookings` | booking screen, visa application |
+| `hotelRequests` | hotel request, procurement service request |
+| `reviews` | share-your-journey |
+
+Two things were missing, and both were quiet:
+
+- **`hotelVendors.sheetUrl` was never read.** The field has existed since
+  the hotel desk was built. The admin editor writes it; nothing anywhere
+  consumes it. No request has ever reached a vendor's sheet.
+- **`pushNotification()` was never called on a customer submission.** It
+  fires from admin actions, the Twilio setup screen and the sheet
+  importer. A customer request arrived and the only way to find out was to
+  open the admin console and look.
+
+Separately, about twenty CTAs "submitted" by opening WhatsApp with a
+pre-filled brief and recording nothing at all — package pages, city pages,
+the shortlist, the Umrah estimator, Hajj, visa country pages, flight
+search, the travel assistant, the phone button. If the visitor closed the
+tab at the compose screen, the enquiry had never happened.
+
+## What happens now
+
+```
+  visitor submits, or taps a WhatsApp CTA
+            │
+            ▼
+  inquiries / bookings / hotelRequests        ← lead_capture.dart also
+            │                                    files the WhatsApp-only
+            ▼                                    CTAs here
+  distribute_<collection>  (Cloud Function, on create)
+            │
+            ├── normalise to one shape, whatever collection it came from
+            ├── resolve vendors whose services match
+            ├── POST a row to each vendor's Apps Script endpoint
+            ├── POST the same row to the owner's master sheet
+            ├── WhatsApp each vendor (Twilio, existing credentials)
+            ├── raise a staff notification through notificationOutbox
+            └── write requestFanout/<id> — who got told, and whether it worked
+```
+
+Code: `functions/request-fanout.js`, registered in `functions/index.js`.
+
+## Setting it up
+
+### 1. A sheet endpoint (5 minutes per sheet)
+
+Google's Sheets API needs a service-account key shared with every
+supplier. An Apps Script Web App needs none, and the vendor keeps
+ownership of their own sheet — which is what makes it theirs to work in.
+
+1. Open the sheet → **Extensions → Apps Script**
+2. Paste `tool/sheets/mavensfly-sheet-endpoint.gs`, replace
+   `SHARED_TOKEN` with a long random string, Save
+3. **Deploy → New deployment → Web app**, *Execute as:* Me,
+   *Who has access:* Anyone
+4. Copy the `…/exec` URL
+
+Do this once for the owner's master sheet, and once per vendor who wants
+their own.
+
+### 2. Firestore settings
+
+`settings/integrations` (Admin → Integrations; staff-only by rule):
+
+| field | meaning |
+|---|---|
+| `sheetToken` | must equal `SHARED_TOKEN` in every script |
+| `masterSheetWebhook` | the owner's sheet — every request, every service |
+| `notifyVendors` | `false` disables all vendor WhatsApps at once |
+
+### 3. Each vendor
+
+Admin → Hotel Desk → Vendors:
+
+- **Supplies which services?** — tick every service they can quote for.
+  Leave all unticked and they hear about everything.
+- **Sheet endpoint URL** — the `…/exec` URL from step 1
+- **WhatsApp on every new request** — off means their sheet fills silently
+
+### 4. Deploy
+
+```sh
+firebase deploy --only functions
+```
+
+Blaze plan required (the function makes outbound HTTP calls).
+
+## Security
+
+The endpoint URL is a **bearer credential** — whoever holds it can append
+to that sheet. So:
+
+- it lives in `hotelVendors`, which `firestore.rules` keeps staff-only
+- it is never read by the storefront and never shipped to a browser
+- the script rejects any POST without the matching `SHARED_TOKEN`
+- `requestFanout` is `allow write: if false` — only the Admin SDK writes
+  it, so a client cannot forge a delivery record and make a request that
+  reached nobody look as though it had
+
+If a URL leaks, redeploy that web app. The old URL dies immediately.
+
+## Delivery guarantees, honestly
+
+`retry: false`, matching the existing notification dispatcher. A retried
+fan-out re-appends rows to a vendor's sheet, and **a duplicated request is
+worse for a supplier than a late one**. Instead:
+
+- every attempt is recorded on the request under `fanout`
+- a second run is skipped by the guard at the top of the trigger
+- failures land in `requestFanout` with the HTTP status and response body
+
+So a vendor sheet that is down means a visible failed delivery, not a
+silent one and not a duplicate row. Someone still has to look — see the
+open item below.
+
+## Not done
+
+- **No admin screen reads `requestFanout` yet.** The data is written and
+  is correct; nothing surfaces it. Until that exists, a failed delivery is
+  discoverable but not obvious.
+- **Untested against live Firebase.** This session has no Firebase
+  credentials and cannot deploy or run the emulator, so the function is
+  written defensively and reviewed but has not executed once. Test on one
+  vendor with one sheet before switching the rest on.
+- **`reviews` is deliberately not fanned out.** A customer review is not a
+  request and no supplier needs to quote for it.

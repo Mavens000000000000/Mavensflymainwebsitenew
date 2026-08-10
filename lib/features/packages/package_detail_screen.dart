@@ -586,7 +586,7 @@ class _StickyBookingBar extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpace.lg),
                 FilledButton.icon(
-                  onPressed: () => openWhatsApp(
+                  onPressed: () => openWhatsApp(service: 'tour',
                     message:
                         'Assalam o Alaikum! I am interested in the '
                         '"${package.title}" (${package.durationLabel}, '
@@ -709,7 +709,7 @@ class _BookingCard extends ConsumerWidget {
                     color: BrandColors.textMuted, fontSize: 13)),
             const SizedBox(height: 20),
             FilledButton.icon(
-              onPressed: () => openWhatsApp(
+              onPressed: () => openWhatsApp(service: 'tour',
                 message: 'Assalam o Alaikum! I am interested in the '
                     '"${package.title}" (${package.durationLabel}, from '
                     '${formatPkr(package.pricePkr)}). Please share details.',

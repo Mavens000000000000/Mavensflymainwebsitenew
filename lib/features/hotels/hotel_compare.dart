@@ -272,7 +272,7 @@ class _HotelCompareStripState extends ConsumerState<HotelCompareStrip> {
                       const Divider(),
                       // MavensFly trade rate first — the deal.
                       InkWell(
-                        onTap: () => openWhatsApp(
+                        onTap: () => openWhatsApp(service: 'hotel',
                             message:
                                 'Assalam o Alaikum! Please quote hotels '
                                 'in $_city, $_inStr to $_outStr for '
