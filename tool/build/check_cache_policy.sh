@@ -24,7 +24,10 @@ set -eu
 
 CONF="${1:-docker/nginx.conf}"
 DIR="$(mktemp -d)"
-PORT=8099
+# Not 8099: that is the port tool/audit/README.md tells you to serve the
+# build on, so the two collide exactly when someone runs this locally
+# while looking at the site. Overridable for the same reason.
+PORT="${CACHE_CHECK_PORT:-8791}"
 
 awk '/^map \$uri \$mf_cache_control \{/,/^\}/' "$CONF" > "$DIR/map.conf"
 [ -s "$DIR/map.conf" ] || { echo "FATAL: no \$mf_cache_control map found in $CONF"; exit 1; }
