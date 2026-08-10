@@ -158,6 +158,33 @@ re-paste and redeploy"*.
 
 ---
 
+## 🟡 Task 7 — Decide whether customers get emailed (2 minutes)
+
+When your desk approves a supplier's rate, MavensFly can email the
+customer straight away with their reference, dates and the rate — no
+extra service, no monthly bill. It sends from your own master sheet's
+Google account.
+
+**It is switched off.** Nothing is sent until you turn it on:
+
+1. **Admin → Google Sheets Integration → Vendor pipeline**
+2. Turn on **"Email the customer when a rate is approved"** → **Save**
+
+Only requests that carry an email address are emailed, once each. The
+customer is never told which supplier was chosen or what that supplier
+charged.
+
+**Check this first.** Approving a quote publishes *the supplier's rate*
+to the customer's tracker, and that is the figure the email quotes. If
+you add a margin, use **Set final rate** on the request before approving
+— that number takes precedence. If you are happy quoting the supplier's
+rate, nothing to do.
+
+You will also need Task 6 done on your master sheet (the newer script has
+the emailing in it).
+
+---
+
 ## 🔁 Ongoing (light, weekly)
 - 1 Google Business Profile post/week (Task 2b).
 - Ask every booked customer for a Google review.

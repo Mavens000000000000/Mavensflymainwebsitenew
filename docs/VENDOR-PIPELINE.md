@@ -281,6 +281,44 @@ the field (usually a different room category or a per-person figure), an
 expired validity date, a first-time supplier, or a request where only one
 quote arrived.
 
+## Telling the customer (§17)
+
+`functions/customer-email.js`, fired when a quote is selected. It sends
+through the **owner's** master sheet Apps Script — `MailApp.sendEmail`
+needs no API key, no domain verification and no monthly bill, and sends
+from the same mailbox a customer would be replying to anyway. Never a
+vendor's script: that would send the agency's mail from the supplier's
+account.
+
+**Off until somebody turns it on.** `settings/integrations.emailCustomers`
+must be exactly `true` — Admin → Integrations → **Vendor pipeline**.
+There are live requests in the database; deploying a function that emails
+real customers the moment it lands is not a decision code gets to make.
+
+The customer is told the reference, the service, the dates and the rate.
+Not which supplier, and not what the supplier charged: a customer who
+learns the hotel's name books with the hotel, and one who learns the
+wholesale rate never accepts the retail one. Asserted in
+`tool/rules/customeremail.test.mjs`.
+
+It sends once per request, on the transition only — a desk editing an
+internal note on an approved request must not put a second quotation in
+somebody's inbox — and the "notified" stamp is written only after the
+send succeeds, so a failure retries rather than losing the customer
+silently.
+
+### One thing to decide: which rate the customer sees
+
+Approving a quote publishes **the supplier's own rate** to the public
+tracker as the tentative figure, and that is the number the email quotes
+if no final rate has been set. So the customer sees the cost price with
+no margin on it, before the desk has quoted anything.
+
+That may be exactly what you want — but it is a pricing decision, not
+something to change quietly, so the approval dialog now says it plainly
+and points at **Set final rate**, which publishes a different number and
+takes precedence in the email.
+
 ## Not done
 
 - **No admin screen reads `requestFanout` or `vendorPulls` yet.** Both are

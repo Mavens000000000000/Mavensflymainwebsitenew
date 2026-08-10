@@ -108,6 +108,18 @@ class _AdminSheetsSectionState
                             : 'Add API key'),
                     onPressed: () => _editApiKey(context, settings),
                   ),
+                // The procurement pipeline's own settings. The docs have
+                // said "Admin → Integrations" for these since the fan-out
+                // shipped and there was no screen — the owner was
+                // expected to hand-edit settings/integrations in the
+                // Firebase console, including the switch that decides
+                // whether real customers get emailed.
+                if (isSuper)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.hub_outlined, size: 16),
+                    label: const Text('Vendor pipeline'),
+                    onPressed: () => _editPipeline(context, settings),
+                  ),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.sync, size: 16),
                   label: const Text('Sync all now'),
@@ -305,6 +317,124 @@ class _AdminSheetsSectionState
             child: const Text('Save'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The four settings the request → vendor → quote pipeline runs on.
+  void _editPipeline(BuildContext context, Map<String, dynamic>? settings) {
+    final token =
+        TextEditingController(text: settings?['sheetToken'] as String? ?? '');
+    final master = TextEditingController(
+        text: settings?['masterSheetWebhook'] as String? ?? '');
+    var notifyVendors = settings?['notifyVendors'] != false;
+    // Exactly true, matching the server. Anything else is not consent to
+    // email a stranger.
+    var emailCustomers = settings?['emailCustomers'] == true;
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Vendor pipeline'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'Requests are pushed to each supplier\'s Google '
+                      'Sheet and their quotes are read back every 15 '
+                      'minutes. See docs/VENDOR-PIPELINE.md for the '
+                      'five-minute setup per sheet.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                    controller: token,
+                    decoration: const InputDecoration(
+                      labelText: 'Sheet token',
+                      helperText: 'Must match SHARED_TOKEN in every '
+                          'sheet\'s Apps Script, exactly',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                    controller: master,
+                    decoration: const InputDecoration(
+                      labelText: 'Your master sheet endpoint (…/exec)',
+                      helperText: 'Every request lands here, whatever the '
+                          'service. Customer emails send from this '
+                          'script too.',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: notifyVendors,
+                    onChanged: (v) => setLocal(() => notifyVendors = v),
+                    title: const Text('WhatsApp vendors on a new request'),
+                    subtitle: Text(
+                        'Off means their sheet fills silently.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: emailCustomers,
+                    onChanged: (v) => setLocal(() => emailCustomers = v),
+                    title: const Text('Email the customer when a rate is '
+                        'approved'),
+                    subtitle: Text(
+                        'Sends from your master sheet\'s Google account. '
+                        'Only to requests that carry an email address, '
+                        'once each, and never naming the supplier or what '
+                        'they charged.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  if (emailCustomers &&
+                      (settings?['emailCustomers'] != true))
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: AppSpace.sm),
+                      padding: const EdgeInsets.all(AppSpace.sm + 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.gold100,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: AppColors.gold500),
+                      ),
+                      // Turning this on starts sending mail to real
+                      // people on the next approval. Saying so once,
+                      // here, is cheaper than the first surprised reply.
+                      child: Text(
+                          'This starts sending real email on the next '
+                          'approval. The rate the customer is quoted is '
+                          'whatever is on the request — check that it is '
+                          'your selling price, not the supplier\'s.',
+                          style: AppType.bodySmall(color: AppColors.gold700)
+                              .copyWith(fontSize: 11.5)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                await ref.read(adminRepoProvider).saveSettings('integrations', {
+                  'sheetToken': token.text.trim(),
+                  'masterSheetWebhook': master.text.trim(),
+                  'notifyVendors': notifyVendors,
+                  'emailCustomers': emailCustomers,
+                });
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
   }

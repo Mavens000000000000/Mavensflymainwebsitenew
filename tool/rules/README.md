@@ -32,9 +32,15 @@ The two rigs beside it need no emulator and no Java — a fake `db` and a
 real local HTTP server, so they assert on what crosses the wire:
 
 ```sh
-node tool/rules/fanout.test.mjs      # requests reaching vendor sheets
-node tool/rules/vendorpull.test.mjs  # quotes coming back from them
+node tool/rules/fanout.test.mjs        # requests reaching vendor sheets
+node tool/rules/vendorpull.test.mjs    # quotes coming back from them
+node tool/rules/customeremail.test.mjs # what a customer is told, and not
 ```
+
+Most of `customeremail.test.mjs` is about NOT sending: not twice, not
+when it is switched off, not with a supplier's name in it, and not with
+what the supplier charged. It is the only part of the pipeline that
+reaches a member of the public directly.
 
 ### One thing the log will show you
 

@@ -849,11 +849,26 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 const SizedBox(height: AppSpace.md),
                 Text(
                     'Every other supplier on this request will be marked '
-                    'rejected, the rate will be published to the '
-                    'customer\'s tracker, and a bill will be posted to '
-                    'the ledger.',
+                    'rejected, and a bill will be posted to the ledger.',
                     style: AppType.bodySmall(color: AppColors.textSecondary)
                         .copyWith(fontSize: 12)),
+                const SizedBox(height: 6),
+                // The supplier's own rate goes straight onto the public
+                // tracker as the tentative figure — so the customer sees
+                // the cost price, with no margin on it, before the desk
+                // has quoted anything. That may be intended; it is a
+                // pricing decision, not a bug to silently "fix". Saying
+                // it out loud at the moment it happens is the honest
+                // middle: use "Set final rate" to publish a different
+                // number. See docs/VENDOR-PIPELINE.md.
+                Text(
+                    '${_rs(q.rate)} — the supplier\'s own rate — will '
+                    'show on the customer\'s tracker as the tentative '
+                    'figure. Use "Set final rate" to publish your selling '
+                    'price instead.',
+                    style: AppType.bodySmall(color: AppColors.gold700)
+                        .copyWith(
+                            fontSize: 12, fontWeight: FontWeight.w700)),
               ],
             ),
             actions: [

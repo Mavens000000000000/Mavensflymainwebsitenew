@@ -115,6 +115,33 @@ function doPost(e) {
       return reply({ error: "unauthorised" });
     }
 
+    // ── Sending a customer their rate ─────────────────────────────────
+    //
+    // Only on the OWNER'S master sheet, never a vendor's: this sends from
+    // whichever Google account deployed the script, so a vendor's script
+    // would send the agency's customer email from the vendor's mailbox.
+    // MavensFly only ever posts this to `masterSheetWebhook`.
+    //
+    // MailApp needs no API key, no domain verification and no monthly
+    // bill — it is the same mailbox a customer would be replying to
+    // anyway. Google's daily quota is 100 messages on a free account,
+    // 1,500 on Workspace; a quota refusal comes back as an error rather
+    // than being swallowed, so a silent day is not mistaken for a quiet
+    // one.
+    if (String(payload.action || "") === "email") {
+      const mail = payload.email || {};
+      if (!mail.to || !mail.subject || !mail.body) {
+        return reply({ error: "email needs to, subject and body" });
+      }
+      MailApp.sendEmail({
+        to: String(mail.to),
+        subject: String(mail.subject),
+        body: String(mail.body),
+        name: "MavensFly Travel & Tours",
+      });
+      return reply({ ok: true, sent: String(mail.to) });
+    }
+
     const row = payload.row || {};
     const sheet = getSheet();
     ensureHeader(sheet);

@@ -30,6 +30,8 @@ const admin = require("firebase-admin");
 const { SOURCES, fanOut } = require("./request-fanout");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { pullQuotes } = require("./vendor-pull");
+const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { notifyCustomer } = require("./customer-email");
 
 admin.initializeApp();
 
@@ -293,5 +295,55 @@ exports.pullVendorQuotes = onSchedule(
       .collection("vendorPulls")
       .add({ at: new Date().toISOString(), ...result })
       .catch(() => {});
+  }
+);
+
+/**
+ * A rate was chosen for a customer — tell them (§17).
+ *
+ * Fires on the transition only: `selectedQuoteId` going from empty (or
+ * from another quote) to a quote. A desk editing an internal note on an
+ * already-approved request must not send the customer a second
+ * quotation.
+ *
+ * OFF until settings/integrations.emailCustomers is exactly true. There
+ * are live requests in the database right now, and deploying a function
+ * that emails real customers the moment it lands is not a decision code
+ * gets to make.
+ *
+ * retry:false, matching the other triggers — a retried send is a second
+ * email quoting a rate, which is worse for a customer than a late one.
+ * The verdict is recorded on the request either way.
+ */
+exports.emailCustomerOnApproval = onDocumentUpdated(
+  { document: "hotelRequests/{id}", region: "us-central1", retry: false },
+  async (event) => {
+    const before = event.data?.before?.data() || {};
+    const after = event.data?.after?.data() || {};
+    try {
+      const verdict = await notifyCustomer(
+        admin.firestore(),
+        fetch,
+        event.params.id,
+        before,
+        after
+      );
+      if (verdict !== "no selection change" && verdict !== "already notified") {
+        await event.data.after.ref
+          .update({ customerEmail: { at: new Date().toISOString(), verdict } })
+          .catch(() => {});
+      }
+    } catch (e) {
+      // Never throw: the platform retries some error classes and a retry
+      // means a second quotation in the customer's inbox.
+      await event.data.after.ref
+        .update({
+          customerEmail: {
+            at: new Date().toISOString(),
+            verdict: `failed: ${String(e).slice(0, 300)}`,
+          },
+        })
+        .catch(() => {});
+    }
   }
 );
