@@ -44,3 +44,33 @@ flutter:
     # blocked or slow (previously: invisible text → "white page").
     - assets/google_fonts/
     - assets/airlines/
+
+  # ── Why a family called "Roboto" that is actually Nunito ─────────────
+  # CanvasKit needs a default fallback face before it will lay out any
+  # text, and if none is bundled it FETCHES ONE FROM fonts.gstatic.com
+  # and awaits it before the first frame. See the Flutter engine,
+  # canvaskit/fonts.dart: loadAssetFonts() adds that download to
+  # `pendingDownloads` and the whole list is awaited; the only way to
+  # skip it is a bundled family literally named Roboto.
+  #
+  # Bundling the fonts as ASSETS (above) fixed the google_fonts package's
+  # own CDN dependency. It did not touch the engine's, because assets
+  # produce no font families in FontManifest.json — so every cold start
+  # still blocked on a third-party request before painting anything.
+  # Measured on localhost, where all the bytes arrive in 178ms: the
+  # engine did not appear for 14 SECONDS, and the last thing to happen
+  # before it did was that request failing.
+  #
+  # Nunito is already in the bundle and is already the body face, so this
+  # costs zero extra bytes and makes unstyled text look like the rest of
+  # the site rather than like Android.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/google_fonts/Nunito-Regular.ttf
+        - asset: assets/google_fonts/Nunito-Medium.ttf
+          weight: 500
+        - asset: assets/google_fonts/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/google_fonts/Nunito-Bold.ttf
+          weight: 700
