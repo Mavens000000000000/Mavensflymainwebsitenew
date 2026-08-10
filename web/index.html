@@ -147,6 +147,45 @@
       font-size: 10.5px; font-weight: 600; letter-spacing: 3.4px;
       color: #8FC1F0;
     }
+    /* The splash used to be a logo and a sweeping bar: nothing to read,
+       nothing to do, for as long as 2.5 MB of engine takes to arrive.
+       The route's real headline is already in this HTML — it lands with
+       the document, in about 50ms — and so is a WhatsApp number that
+       works as a plain link with no JavaScript at all. On a slow
+       Pakistani mobile connection that is the difference between a
+       spinner and a business you can already contact.
+       System fonts on purpose: the brand faces have not loaded yet, and
+       waiting for them would put the text back behind the engine. */
+    .mf-boot {
+      max-width: min(560px, 86vw);
+      margin-top: 30px;
+      text-align: center;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    .mf-boot-title {
+      margin: 0;
+      font-size: clamp(19px, 4.6vw, 27px);
+      line-height: 1.32;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -.2px;
+    }
+    .mf-boot-sub {
+      margin: 12px 0 0;
+      font-size: clamp(12.5px, 3.2vw, 14.5px);
+      line-height: 1.6;
+      color: #B9D3EE;
+    }
+    .mf-boot-cta {
+      display: inline-flex; align-items: center; gap: 9px;
+      margin-top: 22px; padding: 13px 24px;
+      min-height: 48px; box-sizing: border-box;
+      border-radius: 999px;
+      background: #1FAD53; color: #fff;
+      font-size: 14.5px; font-weight: 700; text-decoration: none;
+      box-shadow: 0 10px 26px rgba(0,0,0,.35);
+    }
+    .mf-boot-cta svg { width: 17px; height: 17px; fill: currentColor; }
     .mf-bar {
       margin-top: 34px; width: 148px; height: 2px;
       background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden;
@@ -180,8 +219,24 @@
          /logo.png stays on disk — it is the og:image, the twitter:image
          and the Organization logo in the JSON-LD below, so crawlers and
          social scrapers still resolve it; visitors no longer do. -->
+    <!-- Faded in on load, not painted as it arrives. A 111 KB PNG
+         decodes progressively, so on a slow connection the first thing
+         a visitor saw was half a wordmark — a plane and two dashes,
+         which reads as a broken image rather than a loading one. -->
     <img src="assets/assets/images/logo.png" alt="MavensFly Travel and Tours"
-         style="width:min(320px,72vw);filter:brightness(0) invert(1);animation:mf-float 2.6s ease-in-out infinite">
+         decoding="async" onload="this.style.opacity=1"
+         style="width:min(320px,72vw);filter:brightness(0) invert(1);opacity:0;transition:opacity .35s ease;animation:mf-float 2.6s ease-in-out infinite">
+    <!--mf-boot-copy-->
+    <div class="mf-boot">
+      <p class="mf-boot-title">Umrah packages, tours and visas from Pakistan</p>
+      <p class="mf-boot-sub">Loading your travel desk…</p>
+      <a class="mf-boot-cta" href="https://wa.me/923257359610"
+         rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.2 1.3-1.9 1.4-.5.1-1.1.1-1.8-.1a13 13 0 0 1-5.6-4.6c-.4-.6-1-1.5-1-2.9 0-1.3.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.4.5-.3.3c-.1.2-.2.3 0 .6.3.5.9 1.4 1.7 2 .9.8 1.7 1.1 2 1.2.2.1.4.1.5-.1l.8-.9c.2-.2.3-.2.6-.1l1.9.9c.3.1.4.2.5.3.1.2.1.7-.1 1.4Z"/></svg>
+        WhatsApp us now
+      </a>
+    </div>
+    <!--/mf-boot-copy-->
     <div class="mf-bar"></div>
   </div>
 

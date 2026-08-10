@@ -64,13 +64,14 @@ flutter:
   # Nunito is already in the bundle and is already the body face, so this
   # costs zero extra bytes and makes unstyled text look like the rest of
   # the site rather than like Android.
+  #
+  # ONE face, deliberately. Every face listed here is downloaded and
+  # awaited before the first frame, so declaring the four Nunito weights
+  # put 348 KB on the blocking path to save a 15 KB Roboto — better than
+  # a third-party round trip, but a poor trade. The engine only needs
+  # something to fall back to; the real weights are still loaded from the
+  # same asset folder by google_fonts, on demand.
   fonts:
     - family: Roboto
       fonts:
         - asset: assets/google_fonts/Nunito-Regular.ttf
-        - asset: assets/google_fonts/Nunito-Medium.ttf
-          weight: 500
-        - asset: assets/google_fonts/Nunito-SemiBold.ttf
-          weight: 600
-        - asset: assets/google_fonts/Nunito-Bold.ttf
-          weight: 700
