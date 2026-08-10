@@ -121,8 +121,18 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   // and no email. That is normal, and not an error to report.
   if (!to) return "no email address";
 
+  // The SELLING price, never the cost.
+  //
+  // `sellingPkr` is written by the desk at approval; the two mirror
+  // fields are already selling prices. `costPkr` and `marginPkr` sit on
+  // the same document and are deliberately absent from this list — a
+  // customer who learns the wholesale rate never accepts the retail one,
+  // and a fallback chain that reached for "whatever number is here"
+  // would find cost the moment a selling price was missing.
   const rate =
-    Number(after.confirmedRatePkr || 0) || Number(after.tentativeRatePkr || 0);
+    Number(after.sellingPkr || 0) ||
+    Number(after.confirmedRatePkr || 0) ||
+    Number(after.tentativeRatePkr || 0);
   if (!rate) return "no rate to quote";
 
   const { subject, body } = composeEmail(after, rate);

@@ -25,6 +25,7 @@
 library;
 
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/margin.dart';
 import '../../data/models/vendor.dart';
 
 /// How many quotes a supplier needs before their acceptance rate is
@@ -43,6 +44,7 @@ const double kSuspiciouslyHigh = 1.5;
 class QuoteInsight {
   const QuoteInsight({
     required this.quote,
+    required this.quotation,
     required this.deltaFromCheapestPkr,
     required this.flags,
     required this.isBestValue,
@@ -51,6 +53,15 @@ class QuoteInsight {
   });
 
   final VendorQuote quote;
+
+  /// The supplier's cost, MavensFly's margin and the customer's price.
+  ///
+  /// Everything below ranks and compares on `sellingPkr`, because that is
+  /// what the customer pays and therefore what wins or loses the booking.
+  /// Two suppliers can quote the same cost and produce different customer
+  /// prices when they carry different margin deals, and ranking on cost
+  /// would recommend the one that earns less.
+  final Quotation quotation;
 
   /// How much more than the cheapest available quote, in rupees. 0 for
   /// the cheapest. Shown as money rather than a percentage because that
@@ -80,8 +91,14 @@ List<QuoteInsight> compareQuotes(
   List<VendorQuote> quotes,
   Map<String, Vendor> vendorById, {
   DateTime? now,
+  MarginPolicy policy = const MarginPolicy(),
+  String? serviceKey,
 }) {
   final at = now ?? DateTime.now();
+  Quotation priceOf(VendorQuote q) => applyMargin(
+        q.rate,
+        policy.resolve(vendorId: q.vendorId, serviceKey: serviceKey),
+      );
   final priced =
       quotes.where((q) => q.available && q.rate > 0).toList(growable: false);
   if (priced.isEmpty) {
@@ -89,6 +106,7 @@ List<QuoteInsight> compareQuotes(
       for (final q in quotes)
         QuoteInsight(
           quote: q,
+          quotation: priceOf(q),
           deltaFromCheapestPkr: 0,
           flags: [
             if (!q.available) 'Supplier says not available',
@@ -101,15 +119,20 @@ List<QuoteInsight> compareQuotes(
     ];
   }
 
-  final rates = [for (final q in priced) q.rate]..sort();
-  final cheapest = rates.first;
-  final median = rates[rates.length ~/ 2];
+  // Selling prices, not costs: the comparison is about what the customer
+  // pays. `median` stays on cost, because the outlier flags below are
+  // about a SUPPLIER quoting oddly — a margin difference is not a sign
+  // that somebody priced a different room.
+  final selling = [for (final q in priced) priceOf(q).sellingPkr]..sort();
+  final cheapest = selling.first;
+  final costs = [for (final q in priced) q.rate]..sort();
+  final median = costs[costs.length ~/ 2];
 
   // Price, relative to the cheapest quote on the table: the cheapest
   // scores 1.0 and something twice the price scores 0.5. Anchoring to the
   // cheapest rather than the most expensive means adding one absurd quote
   // cannot re-rank the sensible ones.
-  double priceScore(VendorQuote q) => cheapest / q.rate;
+  double priceScore(VendorQuote q) => cheapest / priceOf(q).sellingPkr;
 
   // Neutral until there is enough history to mean anything. A brand-new
   // supplier is an unknown, not a bad one, and scoring them 0 buried
@@ -128,7 +151,9 @@ List<QuoteInsight> compareQuotes(
     // vendor id, so the answer never depends on map iteration order.
     if (score > best ||
         (score == best &&
-            q.rate < priced.firstWhere((p) => p.id == bestId).rate)) {
+            priceOf(q).sellingPkr <
+                priceOf(priced.firstWhere((p) => p.id == bestId))
+                    .sellingPkr)) {
       best = score;
       bestId = q.id;
     }
@@ -138,6 +163,7 @@ List<QuoteInsight> compareQuotes(
     for (final q in quotes)
       () {
         final isPriced = q.available && q.rate > 0;
+        final quotation = priceOf(q);
         final flags = <String>[
           if (!q.available) 'Supplier says not available',
           if (q.available && q.rate == 0) 'No rate given',
@@ -150,24 +176,32 @@ List<QuoteInsight> compareQuotes(
             'First quote from this supplier',
           if (isPriced && priced.length == 1)
             'The only quote received — there is nothing to compare it with',
+          // Quoting at cost earns the agency nothing. It is a margin
+          // rule nobody filled in far more often than a decision, and
+          // approving it silently is how a booking is taken for free.
+          if (isPriced && quotation.isAtCost)
+            'No margin — this would be sold at the supplier\'s own rate',
         ];
         final v = vendorById[q.vendorId];
         final enoughHistory =
             v != null && v.quotesCount >= kTrackRecordMinimum;
         return QuoteInsight(
           quote: q,
-          deltaFromCheapestPkr: isPriced ? q.rate - cheapest : 0,
+          quotation: quotation,
+          deltaFromCheapestPkr:
+              isPriced ? quotation.sellingPkr - cheapest : 0,
           flags: flags,
           isBestValue: q.id == bestId,
-          isCheapest: isPriced && q.rate == cheapest,
+          isCheapest: isPriced && quotation.sellingPkr == cheapest,
           reason: q.id != bestId
               ? ''
-              : q.rate == cheapest
-                  ? 'Cheapest available'
+              : quotation.sellingPkr == cheapest
+                  ? 'Cheapest for the customer'
                       '${enoughHistory ? ', and this supplier has been '
                           'accepted ${(v.acceptanceRate * 100).round()}% '
                           'of the time' : ''}'
-                  : 'PKR ${q.rate - cheapest} more than the cheapest, but '
+                  : 'PKR ${quotation.sellingPkr - cheapest} more than the '
+                      'cheapest, but '
                       '${enoughHistory ? 'accepted '
                           '${(v.acceptanceRate * 100).round()}% of the '
                           'time' : 'a known supplier'}',

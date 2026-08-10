@@ -64,6 +64,10 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   // the credential in sheetWebhookUrl has to be as protected in the new
   // home as it was in the old one.
   await setDoc(doc(db, 'vendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
+  await setDoc(doc(db, 'settings/margins'), { default: { kind: 'percent', value: 12 } });
+  await setDoc(doc(db, 'settings/notifications'), { ceoWhatsApp: '+923257359610' });
+  await setDoc(doc(db, 'settings/site'), { phone: '+923257359610' });
+  await setDoc(doc(db, 'settings/hero'), { imageUrl: 'x' });
   await setDoc(doc(db, 'hotelRequestStatus/MF-REQ-260810-1111'), {
     status: 'NEW', hotel: 'Swissotel', city: 'Makkah',
     phoneKey: '211234567', updatedAt: '2026-08-10T09:00:00Z',
@@ -184,6 +188,28 @@ console.log('\n── 4b. The tracking mirror is gettable, NOT listable ──')
   await check('staff can still list them', () =>
     assertSucceeds(getDocs(query(collection(as('legacy@mavensfly.dev'),
       'hotelRequestStatus'), limit(5)))));
+}
+
+console.log('\n── 4c. Settings are private unless the storefront needs them ──');
+{
+  const anon = env.unauthenticatedContext().firestore();
+  // The rule was a denylist of ONE name, so every settings document
+  // written afterwards was world-readable by default. These two are the
+  // agency's markup structure and the CEO's mobile number.
+  await check('the margin structure is not public', () =>
+    assertFails(getDoc(doc(anon, 'settings/margins'))));
+  await check('the CEO WhatsApp number is not public', () =>
+    assertFails(getDoc(doc(anon, 'settings/notifications'))));
+  await check('nor the sheet credentials', () =>
+    assertFails(getDoc(doc(anon, 'settings/integrations'))));
+  // And the ones the public site genuinely reads still work — an
+  // allowlist that breaks the storefront is not an improvement.
+  await check('the storefront can still read site settings', () =>
+    assertSucceeds(getDoc(doc(anon, 'settings/site'))));
+  await check('and the hero image', () =>
+    assertSucceeds(getDoc(doc(anon, 'settings/hero'))));
+  await check('staff can read the margin structure', () =>
+    assertSucceeds(getDoc(doc(as('legacy@mavensfly.dev'), 'settings/margins'))));
 }
 
 console.log('\n── 5. requestFanout is server-write-only ──');

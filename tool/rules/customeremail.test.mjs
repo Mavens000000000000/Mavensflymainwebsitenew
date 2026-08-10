@@ -141,6 +141,31 @@ check('but the reference IS there — it is what they quote back',
 check('and the rate they are being offered', body.includes('185,000'));
 check('and where to check the status', body.includes('/track'));
 
+console.log('\n── 4b. The cost and the margin never leave ──');
+reset();
+await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: '' }, {
+  ...REQUEST,
+  // What the desk writes at approval. Only sellingPkr may be quoted.
+  costPkr: 150000,
+  marginPkr: 35000,
+  sellingPkr: 185000,
+  selectedQuoteId: 'q1',
+});
+const priced = sent[0]?.email?.body || '';
+check('the customer is quoted the SELLING price', priced.includes('185,000'));
+check('never the supplier cost', !priced.includes('150,000'));
+check('never the margin', !priced.includes('35,000'));
+// The fallback chain must not reach for cost when a selling price is
+// missing. "Whatever number is on the document" finds costPkr.
+reset();
+const noSelling = await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: '' }, {
+  ...REQUEST, tentativeRatePkr: 0, confirmedRatePkr: 0,
+  costPkr: 150000, marginPkr: 35000, selectedQuoteId: 'q1',
+});
+check('with no selling price it sends NOTHING rather than the cost',
+  noSelling === 'no rate to quote' && sent.length === 0,
+  `${noSelling}, ${sent.length} sent`);
+
 console.log('\n── 5. A failure is not marked done ──');
 reset();
 settings = { ...settings, masterSheetWebhook: `${base}/broken` };

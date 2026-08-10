@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/hotel_procurement.dart';
+import 'package:mavensfly/data/models/margin.dart';
 import 'package:mavensfly/data/models/vendor.dart';
 import 'package:mavensfly/features/procurement/quote_comparison.dart';
 
@@ -212,6 +213,93 @@ void main() {
     expect(out.firstWhere((i) => i.quote.id == 'a').deltaFromCheapestPkr, 0);
     expect(
         out.firstWhere((i) => i.quote.id == 'b').deltaFromCheapestPkr, 20000);
+  });
+
+  group('the comparison is about what the CUSTOMER pays', () {
+    // §14. Two suppliers can quote the same cost and produce different
+    // customer prices, because the margin deal differs. Ranking on the
+    // supplier's cost would recommend whichever earns the agency less.
+    const policy = MarginPolicy(
+      byVendor: {
+        'greedy': MarginRule(kind: MarginKind.percent, value: 40),
+        'lean': MarginRule(kind: MarginKind.percent, value: 5),
+      },
+      fallback: MarginRule(kind: MarginKind.percent, value: 10),
+    );
+
+    test('identical costs rank by the price the customer sees', () {
+      final out = compareQuotes(
+        [q('a', 100000, vendorId: 'greedy'), q('b', 100000, vendorId: 'lean')],
+        {'greedy': v('greedy'), 'lean': v('lean')},
+        now: today,
+        policy: policy,
+      );
+      final byId = {for (final i in out) i.quote.id: i};
+      expect(byId['a']!.quotation.sellingPkr, 140000);
+      expect(byId['b']!.quotation.sellingPkr, 105000);
+      expect(byId['b']!.isCheapest, isTrue);
+      expect(out.firstWhere((i) => i.isBestValue).quote.id, 'b');
+    });
+
+    test('a cheaper supplier can still be the dearer customer price', () {
+      // The case that makes ranking on cost actively wrong.
+      final out = compareQuotes(
+        [q('cheapCost', 100000, vendorId: 'greedy'),
+         q('dearCost', 120000, vendorId: 'lean')],
+        {'greedy': v('greedy'), 'lean': v('lean')},
+        now: today,
+        policy: policy,
+      );
+      final byId = {for (final i in out) i.quote.id: i};
+      expect(byId['cheapCost']!.quotation.sellingPkr, 140000);
+      expect(byId['dearCost']!.quotation.sellingPkr, 126000);
+      expect(byId['dearCost']!.isCheapest, isTrue,
+          reason: 'the customer pays less for the costlier supplier');
+    });
+
+    test('the difference shown is the difference the customer pays', () {
+      final out = compareQuotes(
+        [q('a', 100000, vendorId: 'lean'), q('b', 120000, vendorId: 'lean')],
+        {'lean': v('lean')},
+        now: today,
+        policy: policy,
+      );
+      final byId = {for (final i in out) i.quote.id: i};
+      expect(byId['a']!.deltaFromCheapestPkr, 0);
+      // 126,000 − 105,000, not 120,000 − 100,000.
+      expect(byId['b']!.deltaFromCheapestPkr, 21000);
+    });
+
+    test('cost is still carried, and is not the selling price', () {
+      final out = compareQuotes([q('a', 100000, vendorId: 'lean')],
+          {'lean': v('lean')}, now: today, policy: policy);
+      expect(out.first.quotation.costPkr, 100000);
+      expect(out.first.quotation.marginPkr, 5000);
+    });
+
+    test('selling at cost is flagged', () {
+      // No policy configured at all — the default. Every quote would go
+      // out at the supplier's own rate, which earns nothing.
+      final out = compareQuotes([q('a', 100000)], {'v1': v('v1')}, now: today);
+      expect(out.first.flags.join(), contains('No margin'));
+    });
+
+    test('an outlier is still judged on COST, not on selling price', () {
+      // The "well below the others" flag is about a supplier pricing a
+      // different room. A margin difference is not evidence of that, so
+      // it must not trigger the warning.
+      final out = compareQuotes(
+        [q('a', 100000, vendorId: 'greedy'),
+         q('b', 100000, vendorId: 'lean'),
+         q('c', 100000, vendorId: 'lean')],
+        {'greedy': v('greedy'), 'lean': v('lean')},
+        now: today,
+        policy: policy,
+      );
+      for (final i in out) {
+        expect(i.flags.join(), isNot(contains('below')), reason: i.quote.id);
+      }
+    });
   });
 
   test('no quotes at all does not throw', () {

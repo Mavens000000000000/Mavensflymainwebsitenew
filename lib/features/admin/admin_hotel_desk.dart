@@ -11,6 +11,7 @@ import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/margin.dart';
 import '../../data/models/vendor.dart';
 import '../procurement/quote_comparison.dart';
 import 'admin_delivery.dart';
@@ -66,6 +67,21 @@ final legacyVendorsProvider = StreamProvider<List<Vendor>>((ref) {
       .map((s) => [
             for (final d in s.docs) Vendor.fromMap(d.id, d.data())
           ]);
+});
+
+/// The agency's margin rules — `settings/margins`.
+///
+/// Empty means every quote is sold at the supplier's own rate, which is
+/// what the desk did before this existed. The comparison flags that
+/// rather than letting it pass as a decision.
+final marginPolicyProvider = StreamProvider<MarginPolicy>((ref) {
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(const MarginPolicy());
+  }
+  return FirebaseFirestore.instance
+      .doc('settings/margins')
+      .snapshots()
+      .map((d) => MarginPolicy.fromSettings(d.data()));
 });
 
 final hotelQuotesProvider = StreamProvider<List<VendorQuote>>((ref) {
@@ -308,6 +324,103 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
   }
 
+  /// What MavensFly adds to a supplier's cost.
+  ///
+  /// Written to `settings/margins`, which the Firestore rules keep
+  /// staff-only — it is the agency's markup structure. A house default
+  /// and a per-service override; per-vendor deals live in the same
+  /// document under `byVendor` and are set when a supplier deal is
+  /// negotiated, which is rarer than this screen needs to handle.
+  void _editMargins(BuildContext context) {
+    final current = ref.read(marginPolicyProvider).value ?? const MarginPolicy();
+    var kind = current.fallback.kind;
+    final value = TextEditingController(
+        text: current.fallback.value == 0
+            ? ''
+            : current.fallback.value.toString());
+    final roundTo = TextEditingController(
+        text: current.fallback.roundTo == 0
+            ? ''
+            : '${current.fallback.roundTo}');
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Your margin'),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'Added to whatever a supplier quotes, to produce the '
+                    'price the customer is shown. The supplier never sees '
+                    'it and neither does the customer.',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  for (final k in MarginKind.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpace.sm),
+                      child: ChoiceChip(
+                        label: Text(k.label),
+                        selected: kind == k,
+                        onSelected: (_) => setLocal(() => kind = k),
+                      ),
+                    ),
+                ]),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  controller: value,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: kind == MarginKind.percent
+                        ? 'Percent added to the supplier cost'
+                        : 'Rupees added to the supplier cost',
+                    helperText: kind == MarginKind.percent
+                        ? 'e.g. 12 — a PKR 100,000 cost is quoted at 112,000'
+                        : 'e.g. 20000 — a PKR 100,000 cost is quoted at '
+                            '120,000',
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  controller: roundTo,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Round up to the nearest (optional)',
+                    helperText: 'e.g. 500. Always rounds UP — rounding a '
+                        'selling price down comes out of your margin.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final v = double.tryParse(value.text.trim()) ?? 0;
+                await ref.read(adminRepoProvider).saveSettings('margins', {
+                  'default': {
+                    'kind': kind.id,
+                    'value': v,
+                    'roundTo': int.tryParse(roundTo.text.trim()) ?? 0,
+                  },
+                });
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final requests = ref.watch(hotelRequestsProvider).value ?? const [];
@@ -353,6 +466,15 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   onSelected: (_) => setState(() => _service = key),
                 ),
               ),
+            const SizedBox(width: AppSpace.sm),
+            // Margins are a finance decision, not a procurement one — but
+            // they are read on every comparison in this screen, so this
+            // is where somebody notices they are wrong.
+            OutlinedButton.icon(
+              onPressed: () => _editMargins(context),
+              icon: const Icon(Icons.percent, size: 16),
+              label: const Text('Margins'),
+            ),
             const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: _syncing ? null : _syncAll,
@@ -633,7 +755,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     // cautions a person should see before approving anything. See
     // quote_comparison.dart for what this replaces and why.
     final insights = {
-      for (final i in compareQuotes(quotes, vendorById)) i.quote.id: i
+      for (final i in compareQuotes(
+        quotes,
+        vendorById,
+        policy: ref.watch(marginPolicyProvider).value ?? const MarginPolicy(),
+        serviceKey: r.category.id,
+      ))
+        i.quote.id: i
     };
 
     return Dialog(
@@ -826,8 +954,18 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${q.vendorName} — ${_rs(q.rate)}',
+                Text(
+                    '${q.vendorName} — '
+                    '${_rs(insight?.quotation.sellingPkr ?? q.rate)} '
+                    'to the customer',
                     style: AppType.h3().copyWith(fontSize: 15)),
+                if (insight != null && insight.quotation.costPkr > 0)
+                  Text(
+                      'Supplier cost ${_rs(insight.quotation.costPkr)} · '
+                      'your margin ${_rs(insight.quotation.marginPkr)}'
+                      '${insight.quotation.rule.source.isEmpty ? '' : ' (${insight.quotation.rule.source})'}',
+                      style: AppType.bodySmall(color: AppColors.textSecondary)
+                          .copyWith(fontSize: 12)),
                 const SizedBox(height: AppSpace.sm),
                 if (delta > 0)
                   Text(
@@ -857,19 +995,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     style: AppType.bodySmall(color: AppColors.textSecondary)
                         .copyWith(fontSize: 12)),
                 const SizedBox(height: 6),
-                // The supplier's own rate goes straight onto the public
-                // tracker as the tentative figure — so the customer sees
-                // the cost price, with no margin on it, before the desk
-                // has quoted anything. That may be intended; it is a
-                // pricing decision, not a bug to silently "fix". Saying
-                // it out loud at the moment it happens is the honest
-                // middle: use "Set final rate" to publish a different
-                // number. See docs/VENDOR-PIPELINE.md.
                 Text(
-                    '${_rs(q.rate)} — the supplier\'s own rate — will '
-                    'show on the customer\'s tracker as the tentative '
-                    'figure. Use "Set final rate" to publish your selling '
-                    'price instead.',
+                    '${_rs(insight?.quotation.sellingPkr ?? q.rate)} will '
+                    'show on the customer\'s tracker. The supplier\'s '
+                    'cost and your margin stay internal.',
                     style: AppType.bodySmall(color: AppColors.gold700)
                         .copyWith(
                             fontSize: 12, fontWeight: FontWeight.w700)),
@@ -1024,13 +1153,27 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(q.rate > 0 ? _rs(q.rate) : '—',
+            // The customer's price, in the big type — it is the number
+            // that wins or loses the booking. The supplier's cost and
+            // our margin sit under it in small, because they are
+            // internal and must never be the figure someone reads out
+            // to a customer by accident.
+            Text(
+                (insight?.quotation.sellingPkr ?? q.rate) > 0
+                    ? _rs(insight?.quotation.sellingPkr ?? q.rate)
+                    : '—',
                 style: AppType.price().copyWith(fontSize: 17)),
+            if (insight != null && insight.quotation.costPkr > 0)
+              Text(
+                  'cost ${_rs(insight.quotation.costPkr)}'
+                  ' · margin ${_rs(insight.quotation.marginPkr)}',
+                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 10.5)),
             // What choosing this one instead of the cheapest costs, in
             // rupees. A percentage is easier to wave away than a number
             // somebody has to pay.
             if ((insight?.deltaFromCheapestPkr ?? 0) > 0)
-              Text('+${_rs(insight!.deltaFromCheapestPkr)}',
+              Text('+${_rs(insight!.deltaFromCheapestPkr)} for the customer',
                   style: AppType.bodySmall(color: AppColors.textTertiary)
                       .copyWith(fontSize: 11)),
           ],
@@ -1078,13 +1221,38 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // Approval publishes the TENTATIVE rate to the
                     // customer's tracker; Book Now stays locked until
                     // the final rate is confirmed.
+                    // The customer's tracker gets the SELLING price.
+                    //
+                    // It used to get `q.rate` — the supplier's own cost —
+                    // so a customer saw the wholesale figure with no
+                    // margin on it before anyone had quoted them, and any
+                    // later charge looked like a markup added after the
+                    // fact. cost and margin stay on the request document,
+                    // which is staff-only; only sellingPkr crosses into
+                    // the public mirror.
+                    final priced = insight?.quotation ??
+                        applyMargin(q.rate, const MarginRule());
                     await advanceHotelRequest(
                         r, RequestStatus.rateSelected,
-                        note:
-                            '${q.vendorName} approved at ${_rs(q.rate)}',
+                        note: '${q.vendorName} approved — cost '
+                            '${_rs(priced.costPkr)}, selling '
+                            '${_rs(priced.sellingPkr)}',
                         selectedQuoteId: q.id,
-                        mirrorExtra: {'tentativeRatePkr': q.rate},
+                        mirrorExtra: {
+                          'tentativeRatePkr': priced.sellingPkr
+                        },
                         audit: ref.read(adminRepoProvider));
+                    // Kept where the desk and the ledger can see them,
+                    // and nowhere a customer can.
+                    await db
+                        .collection('hotelRequests')
+                        .doc(r.id)
+                        .update({
+                      'costPkr': priced.costPkr,
+                      'marginPkr': priced.marginPkr,
+                      'sellingPkr': priced.sellingPkr,
+                      'marginSource': priced.rule.source,
+                    }).catchError((_) {});
                     // Procurement → Finance: the approved quote IS the
                     // vendor bill. Auto-post cost of sales against the
                     // vendor's payable, idempotent per request.

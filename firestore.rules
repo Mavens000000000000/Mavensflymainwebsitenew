@@ -301,8 +301,34 @@ service cloud.firestore {
     // integrations doc (API keys) is readable by staff only — real
     // delivery secrets (Twilio) live in Cloud Function secrets and are
     // never stored in Firestore at all.
+    // Settings the STOREFRONT needs, and therefore the internet gets.
+    //
+    // This was a denylist — `id != 'integrations'` — which meant every
+    // settings document added afterwards was world-readable by default.
+    // `settings/margins` is the agency's markup structure and
+    // `settings/notifications` holds the CEO's WhatsApp number; both
+    // would have been public the day they were written, and nobody would
+    // have had a reason to look.
+    //
+    // An allowlist inverts that: a new document is private until someone
+    // decides otherwise. Every name below was checked against what the
+    // public app actually reads — remove one and that part of the site
+    // stops working, so they are not here by accident.
+    function isPublicSetting(id) {
+      return id in [
+        'site',      // footer, contact details
+        'branding',  // logo
+        'hero',      // homepage imagery
+        'seo',
+        'currency',  // conversion rates shown to visitors
+        'payment',   // which methods the booking screen offers
+        'pricing',   // booking-screen tax and discount rules
+        'bot',       // the travel assistant's configuration
+        'ticketing'  // partner toggles read by flight search and compare
+      ];
+    }
     match /settings/{id} {
-      allow read: if id != 'integrations' || isStaff();
+      allow read: if isPublicSetting(id) || isStaff();
       allow write: if isSuperAdmin();
     }
 

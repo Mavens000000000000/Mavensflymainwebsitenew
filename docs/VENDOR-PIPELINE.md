@@ -272,6 +272,44 @@ A row whose answer columns are all empty is not a quote — that is every
 request the moment it is pushed, and writing them would fill the
 comparison screen with zero-rate entries from every supplier.
 
+## Cost, margin, selling price
+
+`lib/data/models/margin.dart`. Two numbers that must never be confused:
+
+- **cost** — what the supplier invoices MavensFly. Internal.
+- **selling** — what the customer is quoted. The only one that leaves.
+
+Approving a quote used to publish `q.rate` — **the supplier's own cost** —
+straight onto the customer's tracker. So a customer saw the wholesale
+figure with no margin on it before anyone had quoted them, and any later
+attempt to charge more read as a markup applied after the fact.
+
+Margins live in `settings/margins`, staff-only by rule, edited from
+Admin → Procurement → **Margins**. Fixed amount or percentage, with an
+optional round-up. Resolution is most-specific-wins: a deal with one
+supplier beats the service rate card, which beats the house default.
+
+Rounding is always **up**. Rounding a selling price down takes the
+difference out of the margin, and on a 500-rupee step across a few
+hundred bookings that is real money given away by a default nobody chose.
+A negative margin is floored at cost — a minus typed into a percentage
+field is a data-entry error every time.
+
+Selling at cost is **flagged** on the comparison rather than passing
+silently: it is a margin rule nobody filled in far more often than a
+decision.
+
+The comparison ranks on the **selling** price, not the cost. Two
+suppliers can quote the same cost and produce different customer prices
+when they carry different margin deals, and ranking on cost recommends
+whichever earns less. The outlier warnings still judge **cost**, because
+"well below the others" is about a supplier pricing a different room, and
+a margin difference is not evidence of that.
+
+`tool/rules/customeremail.test.mjs` asserts the customer email quotes the
+selling price and never the cost or the margin — including that a missing
+selling price sends **nothing** rather than falling through to cost.
+
 ## Choosing between quotes
 
 `lib/features/procurement/quote_comparison.dart`. Nothing selects itself:
