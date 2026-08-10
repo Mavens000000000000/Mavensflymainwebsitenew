@@ -186,10 +186,16 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                             decoration: const InputDecoration(
                                 hintText:
                                     'Phone / WhatsApp (03xx xxxxxxx)'),
-                            validator: (v) =>
-                                (v == null || v.trim().length < 10)
-                                    ? 'Please enter a valid number'
-                                    : null,
+                            // Digits, not characters — see the note in
+                            // booking_screen.dart. A phone number the
+                            // desk cannot ring is a lost enquiry that
+                            // looks like a received one.
+                            validator: (v) => (v ?? '')
+                                        .replaceAll(RegExp(r'[^0-9]'), '')
+                                        .length <
+                                    10
+                                ? 'Please enter a valid number'
+                                : null,
                           ),
                           const SizedBox(height: AppSpace.md),
                           TextFormField(
