@@ -97,6 +97,29 @@ firebase deploy --only functions
 
 Blaze plan required (the function makes outbound HTTP calls).
 
+## Vendors never see a customer
+
+The sheet contract carries **no customer block at all** — not a name, not
+a phone number, not an email, and no key even named `customer*`. An
+earlier version had four headed columns of exactly that, which handed
+every supplier a working call list of MavensFly's customers: the agency's
+whole book, given to the people best placed to go around it.
+
+A supplier quotes against a service, a destination, dates and quantities.
+Who is travelling is not one of the inputs.
+
+| columns 1–6 — MavensFly asks | columns 7–14 — the vendor answers |
+|---|---|
+| `requestId` `requestDate` `serviceCategory` `serviceType` `destination` `requirements` | `availability` `rate` `currency` `rateValidUntil` `vendorNotes` `vendorResponseDate` `attachmentUrl` `status` |
+
+The answer columns are sent empty and tinted in the sheet, so the vendor
+can reply in place. A sheet without them is a notification the supplier
+has to answer somewhere else — which is how a procurement thread ends up
+in WhatsApp with no record.
+
+`tool/rules/fanout.test.mjs` asserts the absence: no customer name,
+phone or email anywhere in the payload, and no key named `customer*`.
+
 ## Security
 
 The endpoint URL is a **bearer credential** — whoever holds it can append

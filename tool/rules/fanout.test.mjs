@@ -126,14 +126,33 @@ check('a vendor with no endpoint is reported, not skipped silently',
 console.log('\n── 3. The row the vendor sees ──');
 const row = received.find((r) => r.path === '/hotel')?.payload;
 check('the shared token is sent', row?.token === 'TEST-TOKEN');
-check('reference is the human request number',
-  row?.row?.reference === 'HR-240810-1234');
-check('customer name reaches the vendor', row?.row?.customerName === 'Bilal Ahmed');
-check('customer phone reaches the vendor', row?.row?.customerPhone === '03211234567');
-check('service key is resolved for them', row?.row?.serviceKey === 'hotel');
-check('the form fields survive in details',
-  (row?.row?.details || '').includes('rooms: 2'),
-  `got: ${row?.row?.details}`);
+check('the MavensFly request id is the reference',
+  row?.row?.requestId === 'HR-240810-1234');
+check('service category is resolved for them',
+  row?.row?.serviceCategory === 'hotel');
+check('the destination is the SERVICE destination',
+  row?.row?.destination === 'Makkah', `got: ${row?.row?.destination}`);
+check('the requirements they quote against arrive',
+  (row?.row?.requirements || '').includes('rooms: 2'),
+  `got: ${row?.row?.requirements}`);
+check('the answer columns arrive empty, ready to fill',
+  row?.row?.availability === '' && row?.row?.rate === '' &&
+  row?.row?.currency === '' && row?.row?.vendorNotes === '');
+check('the row states what MavensFly is waiting for',
+  row?.row?.status === 'AWAITING VENDOR RESPONSE');
+
+// ── THE HARD REQUIREMENT ───────────────────────────────────────────────
+// "The vendor must NOT receive customer name, phone, WhatsApp, email,
+// personal information or internal ID." An earlier contract carried four
+// headed customer columns, so every supplier held a working call list of
+// MavensFly's customers.
+const asText = JSON.stringify(row?.row || {});
+check('NO customer name anywhere in the row', !asText.includes('Bilal'));
+check('NO customer phone anywhere in the row', !asText.includes('03211234567'));
+check('NO customer email anywhere in the row', !asText.includes('b@x.com'));
+check('no key even NAMED customer*',
+  !Object.keys(row?.row || {}).some((k) => k.toLowerCase().includes('customer')),
+  Object.keys(row?.row || {}).join(','));
 
 // ── 4. A broken vendor sheet must not stop the others ──────────────────
 console.log('\n── 4. One broken sheet does not take the rest down ──');
@@ -174,7 +193,38 @@ check('the master sheet still got it', hit('/master') === 1);
 console.log('\n── 7. Three collections, one shape ──');
 const b = normalise('bookings', 'b1', { packageTitle: '14-night Umrah', name: 'X' });
 check('a booking normalises to kind=booking', b.kind === 'booking');
-check('a booking keeps its title', sheetRow(b).title === '14-night Umrah');
+check('a booking reaches the vendor as its service type',
+  sheetRow(b).serviceType === '14-night Umrah',
+  JSON.stringify(sheetRow(b)));
+check('and carries no customer block',
+  !Object.keys(sheetRow(b)).some((k) => k.toLowerCase().includes('customer')));
+
+// ── 8. Nothing private leaves the building ─────────────────────────────
+// The first version flattened every field on the document except a
+// five-item denylist, so a booking's `receiptUrl` — a base64 data URI of
+// the customer's BANK TRANSFER RECEIPT — was posted to every vendor's
+// sheet. This is the regression that must never return.
+console.log('\n── 8. A booking receipt must never reach a supplier ──');
+received.length = 0;
+await fanOut(db, 'bookings', 'bk-1', {
+  packageTitle: '14-night Umrah', service: 'umrah',
+  customerName: '03211234567', phone: '03211234567',
+  travelers: 4, checkIn: '2026-03-01', notes: 'ground floor if possible',
+  // The three that must not travel.
+  receiptUrl: 'data:image/jpeg;base64,' + 'A'.repeat(200000),
+  totalPkr: 1700000,
+  paymentMethod: 'bankTransfer',
+}, sendWhatsApp, twilioConfig);
+const sent = JSON.stringify(received.find((r) => r.path === '/multi')?.payload || {});
+check('the base64 receipt is not in the payload', !sent.includes('base64'));
+check('the payload is not megabytes', sent.length < 4000,
+  `payload was ${sent.length} chars`);
+check('what MavensFly charged is not shown to the supplier',
+  !sent.includes('1700000'));
+check('the payment method is not shown either', !sent.includes('bankTransfer'));
+check('but the details they need to quote DO arrive',
+  sent.includes('travelers: 4') && sent.includes('ground floor'),
+  sent.slice(0, 300));
 
 // ── 8. Nothing private leaves the building ─────────────────────────────
 // The first version flattened every field on the document except a

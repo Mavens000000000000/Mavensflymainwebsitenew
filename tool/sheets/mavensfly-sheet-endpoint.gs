@@ -64,20 +64,42 @@ const SHEET_NAME = "Requests";
  * is not.
  */
 const COLUMNS = [
-  "receivedAt",
-  "reference",
-  "kind",
-  "service",
-  "serviceKey",
-  "title",
-  "customerName",
-  "customerPhone",
-  "customerEmail",
-  "customerCity",
-  "source",
-  "campaign",
-  "details",
+  // ── What MavensFly is asking for ──────────────────────────────────────
+  "requestId",
+  "requestDate",
+  "serviceCategory",
+  "serviceType",
+  "destination",
+  "requirements",
+  // ── What the vendor fills in ──────────────────────────────────────────
+  // Sent empty on purpose. A sheet that arrives WITH these columns is a
+  // form the supplier can answer in place; one without them is a
+  // notification they have to reply to somewhere else, which is how a
+  // procurement thread ends up in WhatsApp with no record.
+  "availability",
+  "rate",
+  "currency",
+  "rateValidUntil",
+  "vendorNotes",
+  "vendorResponseDate",
+  "attachmentUrl",
+  "status",
 ];
+
+/**
+ * Columns 1-6 are MavensFly's. Columns 7-14 are the vendor's.
+ *
+ * NOTHING IN EITHER GROUP IDENTIFIES A CUSTOMER, and that is a hard
+ * requirement rather than a nicety. An earlier version of this contract
+ * carried customerName, customerPhone, customerEmail and customerCity as
+ * four headed columns, so every supplier who opened their sheet held a
+ * working call list of MavensFly's customers — the agency's whole book,
+ * handed to the people best placed to go around it.
+ *
+ * A supplier quotes against a service, a destination, dates and
+ * quantities. Who is travelling is not one of the inputs.
+ */
+const VENDOR_INPUT_FROM = 7;
 
 function doPost(e) {
   try {
@@ -145,14 +167,23 @@ function ensureHeader(sheet) {
   header.setBackground("#102748");
   header.setFontColor("#ffffff");
   sheet.setFrozenRows(1);
+  // The vendor's own columns are tinted, so "which bits am I supposed to
+  // fill in" is answered by looking rather than by reading instructions.
+  sheet
+    .getRange(1, VENDOR_INPUT_FROM, 1, COLUMNS.length - VENDOR_INPUT_FROM + 1)
+    .setBackground("#0E7BDA");
+  sheet.getRange(1, 1, 1, COLUMNS.length).setNote(
+    "Columns 1-6 are the MavensFly request. Please complete the tinted " +
+    "columns (availability onward). Leave requestId untouched — it is how " +
+    "your answer is matched back to the request."
+  );
   // Widths chosen so the columns a vendor actually reads — who, what,
   // when — are legible without touching anything.
-  sheet.setColumnWidth(1, 160); // receivedAt
-  sheet.setColumnWidth(2, 130); // reference
-  sheet.setColumnWidth(6, 260); // title
-  sheet.setColumnWidth(7, 160); // customerName
-  sheet.setColumnWidth(8, 140); // customerPhone
-  sheet.setColumnWidth(COLUMNS.length, 520); // details
+  sheet.setColumnWidth(1, 150); // requestId
+  sheet.setColumnWidth(2, 150); // requestDate
+  sheet.setColumnWidth(5, 180); // destination
+  sheet.setColumnWidth(6, 460); // requirements
+  sheet.setColumnWidth(11, 300); // vendorNotes
 }
 
 function reply(obj) {
