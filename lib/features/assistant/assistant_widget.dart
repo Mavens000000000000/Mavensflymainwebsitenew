@@ -306,6 +306,18 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
       await openWhatsApp(
           message: 'Assalam o Alaikum! Call back please — '
               '${name.text.trim()}, ${phone.text.trim()}');
+    } catch (_) {
+      // Any other failure. The assistant answers in the chat, so say so
+      // there — a silent no-op after someone has typed their number is
+      // the worst possible ending to this conversation.
+      if (mounted) {
+        setState(() => _messages.add(const _Msg(
+            'I could not file that just now — opening WhatsApp so your '
+            'request still reaches the team.')));
+      }
+      await openWhatsApp(
+          message: 'Assalam o Alaikum! Call back please — '
+              '${name.text.trim()}, ${phone.text.trim()}');
     }
   }
 

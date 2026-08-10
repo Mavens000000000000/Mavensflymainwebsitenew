@@ -59,6 +59,26 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
         message: 'Assalam o Alaikum! I\'m ${inquiry.name} '
             '(${inquiry.phone}). ${inquiry.message}',
       );
+    } catch (_) {
+      // Anything else — a permission error, a timeout, a serialisation
+      // failure. Without this the visitor tapped Send, the button
+      // flickered back from "Sending…", and NOTHING happened: no
+      // message, no error, no WhatsApp. The lead was dropped in silence
+      // on the page whose only job is collecting leads.
+      //
+      // Same destination as the offline case, because the visitor's
+      // intent was to send this message and WhatsApp still can.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'We could not send that just now — opening WhatsApp so your '
+              'message still reaches us.'),
+        ));
+      }
+      await openWhatsApp(
+        message: 'Assalam o Alaikum! I\'m ${inquiry.name} '
+            '(${inquiry.phone}). ${inquiry.message}',
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
