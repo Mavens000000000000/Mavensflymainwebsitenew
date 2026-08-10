@@ -318,7 +318,23 @@ function vendorMessage(req, vendorName) {
  * Exported separately from the trigger registration so it can be called
  * for a replay from the admin console without a document write.
  */
-async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
+/**
+ * How old a request can be before suppliers stop being WhatsApped about
+ * it. Six hours: comfortably longer than any real request takes to reach
+ * this function, and far shorter than a backfill.
+ */
+const STALE_MS = 6 * 60 * 60 * 1000;
+
+/** Was this document written just now, or is it history being loaded? */
+function isBackfill(data, now) {
+  if (data.fanout && data.fanout.done) return true;
+  const at = Date.parse(data.createdAt || "");
+  if (!Number.isFinite(at)) return false; // no date: assume it is real
+  return now - at > STALE_MS;
+}
+
+async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now) {
+  const at = Number.isFinite(now) ? now : Date.now();
   const req = normalise(collection, id, data);
   const key = serviceKey(req.service);
   const row = sheetRow(req);
@@ -405,8 +421,23 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
   }
 
   // ── WhatsApp to each vendor ───────────────────────────────────────────
+  //
+  // Not for a backfill. Importing an Excel file of 300 historical leads
+  // creates 300 `inquiries` documents, each of which lands here — and
+  // without this, every supplier's phone rings 300 times for enquiries
+  // that were answered weeks ago. Both importers stamp `fanout.done` to
+  // prevent exactly that, but a guard that lives only at the call sites
+  // fails the day somebody adds a third import path and does not know to
+  // stamp it. So the fan-out decides for itself.
+  //
+  // A backfilled request still gets its SHEET ROW: a supplier's sheet
+  // gaining a row nobody expected is untidy, a supplier's phone ringing
+  // three hundred times is a relationship.
+  const backfill = isBackfill(data, at);
   const waResults = [];
-  if (settings.notifyVendors !== false && vendors.length) {
+  if (backfill) {
+    waResults.push({ ok: false, skipped: "backfill — not a new request" });
+  } else if (settings.notifyVendors !== false && vendors.length) {
     const { sid, token: tok, from } = await twilioConfig(db);
     if (sid && tok && from) {
       for (const v of vendors) {
@@ -474,4 +505,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
   return result;
 }
 
-module.exports = { SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone };
+module.exports = {
+  SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone,
+  isBackfill, STALE_MS,
+};

@@ -13,7 +13,7 @@
  *   node tool/rules/fanout.test.mjs
  */
 import http from 'node:http';
-import { fanOut, serviceKey, normalise, sheetRow } from '../../functions/request-fanout.js';
+import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS } from '../../functions/request-fanout.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -287,6 +287,52 @@ await fanOut(db, 'hotelRequests', 'req-migrated', {
 check('each supplier is told exactly once, not twice',
   hit('/hotel') === 1 && hit('/multi') === 1,
   `hotel=${hit('/hotel')} multi=${hit('/multi')}`);
+
+// ── 12. A backfill must not ring three hundred phones ─────────────────
+// Importing an Excel file of historical leads creates one `inquiries`
+// document per row, and every one lands in the fan-out. Both importers
+// stamp fanout.done — but a guard that lives only at the call sites fails
+// the day somebody adds a third import path and does not know about it,
+// and by then every supplier's phone has rung three hundred times.
+console.log('\n── 12. A backfill does not WhatsApp anybody ──');
+const NOW = Date.parse('2026-08-10T12:00:00Z');
+check('a stamped import is a backfill',
+  isBackfill({ fanout: { done: true, skipped: 'excel import' } }, NOW));
+check('a request from last week is a backfill even unstamped',
+  isBackfill({ createdAt: '2026-08-01T12:00:00Z' }, NOW));
+check('a request from a minute ago is NOT',
+  !isBackfill({ createdAt: '2026-08-10T11:59:00Z' }, NOW));
+// No date at all means we cannot tell, and silently dropping a real
+// supplier notification is worse than one unexpected WhatsApp.
+check('no date at all is treated as real, not skipped',
+  !isBackfill({}, NOW));
+check('unparseable rubbish is treated as real too',
+  !isBackfill({ createdAt: 'last Tuesday' }, NOW));
+check('the window is hours, not minutes',
+  STALE_MS >= 60 * 60 * 1000);
+
+received.length = 0;
+sentWhatsApp.length = 0;
+const backfillRun = await fanOut(db, 'inquiries', 'old-1', {
+  name: 'Historic Lead', phone: '03211112222', service: 'umrah',
+  createdAt: '2026-07-01T09:00:00Z',
+}, sendWhatsApp, twilioConfig, NOW);
+check('no supplier was WhatsApped about it', sentWhatsApp.length === 0,
+  JSON.stringify(sentWhatsApp));
+check('and the record says why, rather than looking like a failure',
+  JSON.stringify(backfillRun.whatsapp || []).includes('backfill'),
+  JSON.stringify(backfillRun.whatsapp));
+// The sheet row still goes: a row nobody expected is untidy, a phone
+// ringing three hundred times is a relationship.
+check('but the sheet row still arrived', hit('/multi') === 1);
+
+sentWhatsApp.length = 0;
+await fanOut(db, 'inquiries', 'new-1', {
+  name: 'Real Lead', phone: '03211112222', service: 'umrah',
+  createdAt: '2026-08-10T11:58:00Z',
+}, sendWhatsApp, twilioConfig, NOW);
+check('a genuinely new request still reaches suppliers by WhatsApp',
+  sentWhatsApp.length > 0);
 
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);

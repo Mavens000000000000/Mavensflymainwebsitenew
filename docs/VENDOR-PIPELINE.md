@@ -190,6 +190,24 @@ to that sheet. So:
 
 If a URL leaks, redeploy that web app. The old URL dies immediately.
 
+## A backfill is not three hundred new demands
+
+Importing an Excel file of historical leads creates one `inquiries`
+document per row, and every one of them lands in the fan-out. Both
+importers stamp `fanout: {done: true}` to prevent that — but a guard that
+lives only at the call sites fails the day somebody adds a third import
+path and does not know to stamp it, and by then every supplier's phone
+has rung three hundred times.
+
+So the fan-out decides for itself: a request stamped as an import, **or
+carrying a `createdAt` more than six hours old**, gets its sheet row and
+no WhatsApp. Six hours is comfortably longer than any real request takes
+to reach the function and far shorter than a backfill.
+
+A document with no date, or an unreadable one, is treated as real —
+silently dropping a genuine supplier notification is worse than one
+unexpected WhatsApp.
+
 ## Delivery guarantees, honestly
 
 `retry: false`, matching the existing notification dispatcher. A retried
