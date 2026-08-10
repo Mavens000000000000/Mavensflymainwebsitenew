@@ -162,18 +162,6 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Vendor fan-out audit: who was told about which request, whether
-    // their sheet accepted the row, whether the WhatsApp sent.
-    //
-    // Staff-readable, and writable by NOBODY from a client. Only the
-    // Cloud Function (Admin SDK, which bypasses these rules) writes here.
-    // A client that could write this could forge a delivery record and
-    // make a request that reached no supplier look as though it had.
-    match /requestFanout/{id} {
-      allow read: if isStaff();
-      allow write: if false;
-    }
-
     // ── Integrations & notifications ─────────────────────────────────────
     match /sheetConnections/{id} {
       allow read, write: if isStaff();
