@@ -1245,15 +1245,35 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               // their rate sheet had it silently discarded and the desk
               // compared rates without the document behind them.
               if (q.attachmentUrl.isNotEmpty)
-                TextButton.icon(
-                  onPressed: () => openExternal(q.attachmentUrl),
-                  style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact),
-                  icon: const Icon(Icons.attachment, size: 14),
-                  label: const Text('Supplier attachment',
-                      style: TextStyle(fontSize: 11.5)),
-                ),
+                Row(children: [
+                  TextButton.icon(
+                    // The archived copy when we have one — a supplier's
+                    // own link is the thing that stops resolving.
+                    onPressed: () => openExternal(
+                        q.archivedUrl.isNotEmpty
+                            ? q.archivedUrl
+                            : q.attachmentUrl),
+                    style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact),
+                    icon: Icon(
+                        q.archivedUrl.isNotEmpty
+                            ? Icons.cloud_done_outlined
+                            : Icons.attachment,
+                        size: 14),
+                    label: Text(
+                        q.archivedUrl.isNotEmpty
+                            ? 'Attachment (filed in Drive)'
+                            : 'Supplier attachment',
+                        style: const TextStyle(fontSize: 11.5)),
+                  ),
+                  if (q.archivedUrl.isEmpty) ...[
+                    const SizedBox(width: 6),
+                    Text('not filed yet',
+                        style: AppType.bodySmall(color: AppColors.textTertiary)
+                            .copyWith(fontSize: 10.5)),
+                  ],
+                ]),
             ],
           ),
         ),

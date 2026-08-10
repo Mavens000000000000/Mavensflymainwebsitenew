@@ -184,6 +184,7 @@ class VendorQuote {
     this.notes = '',
     this.validity = '',
     this.attachmentUrl = '',
+    this.archivedUrl = '',
     this.status = 'pending', // see ReviewDecision
     this.reviewNote = '',
     this.reviewedBy = '',
@@ -210,6 +211,13 @@ class VendorQuote {
   /// so a supplier who attached their tariff had it silently discarded and
   /// the desk compared rates without the document behind them.
   final String attachmentUrl;
+
+  /// MavensFly's own copy, filed in Drive under the request and the
+  /// supplier. Supplier links rot — they tidy up, the share expires, the
+  /// account closes — and the screenshot a quotation was approved on is
+  /// the evidence for what was agreed. Empty when the archive has not
+  /// run or could not fetch it; [attachmentUrl] is always kept.
+  final String archivedUrl;
 
   /// A [ReviewDecision] id. The one part of a quote's state that is a
   /// person's opinion rather than an observable event, which is why it
@@ -238,6 +246,7 @@ class VendorQuote {
         'notes': notes,
         'validity': validity,
         'attachmentUrl': attachmentUrl,
+        'archivedUrl': archivedUrl,
         'status': status,
         'reviewNote': reviewNote,
         'reviewedBy': reviewedBy,
@@ -260,6 +269,7 @@ class VendorQuote {
         notes: m['notes'] as String? ?? '',
         validity: m['validity'] as String? ?? '',
         attachmentUrl: m['attachmentUrl'] as String? ?? '',
+        archivedUrl: m['archivedUrl'] as String? ?? '',
         status: m['status'] as String? ?? 'pending',
         reviewNote: m['reviewNote'] as String? ?? '',
         reviewedBy: m['reviewedBy'] as String? ?? '',

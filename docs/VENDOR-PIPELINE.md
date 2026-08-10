@@ -337,6 +337,37 @@ the field (usually a different room category or a per-person figure), an
 expired validity date, a first-time supplier, or a request where only one
 quote arrived.
 
+## A supplier's screenshot, filed rather than linked (§9, §11)
+
+Suppliers paste a link into the `attachmentUrl` column — their own Drive,
+a Dropbox, an image host. **Those links rot.** They tidy up, the share
+expires, the account closes — and a quotation approved six weeks ago
+loses the screenshot it was approved *on*. That screenshot is the
+evidence for what was agreed.
+
+So the pull copies it into the agency's own Drive, filed by request and
+supplier:
+
+```
+MavensFLY Procurement / MF-REQ-260810-4821 / Makkah Rooms / …
+```
+
+The copying is done by the **owner's** master-sheet Apps Script, because
+`DriveApp` files into whichever account deployed the script — a vendor's
+copy would file into the vendor's Drive.
+
+- The supplier's original link is **always kept**. A failed archive
+  degrades to "the link we were given", never to no attachment at all.
+- Filenames are stable per vendor per request, so the Drive side
+  recognises a re-pull. Without that the same screenshot lands 96 times
+  a day.
+- `http(s)` only, checked on both sides, and 25 MB max. Nothing typed by
+  a third party into a spreadsheet should decide what the agency's Google
+  account reaches for.
+- Media never reaches the customer. It is attached to the quote, and the
+  customer email carries the reference, the dates and the rate — nothing
+  else.
+
 ## Three answers, not one (§12, §15, §18)
 
 A reviewer can **Approve**, **Reject** or **Request revision**. A desk

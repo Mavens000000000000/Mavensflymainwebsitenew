@@ -48,6 +48,47 @@ const MAX_ROWS = 500;
 /** Requests loaded to match references against. */
 const REQUEST_WINDOW = 500;
 
+/**
+ * Files a supplier's attachment into MavensFly's own Drive (§9, §11).
+ *
+ * The supplier pastes a link — their Drive, a Dropbox, an image host —
+ * and those links rot. The supplier tidies up, the share expires, the
+ * account closes, and a quotation approved six weeks ago loses the
+ * screenshot it was approved ON. That screenshot is the evidence for
+ * what was agreed.
+ *
+ * Copying it is done by the OWNER'S master-sheet Apps Script, because
+ * DriveApp files into whichever account deployed the script and a
+ * vendor's copy would file into the vendor's Drive.
+ *
+ * Returns the Drive link, or "" — a failure here must never lose the
+ * quote it came with. The original link is kept either way.
+ */
+async function archiveAttachment(fetchImpl, endpoint, token, {
+  url, requestRef, vendor, name,
+}) {
+  if (!endpoint || !url) return "";
+  // http(s) only, checked on both sides. Nothing typed by a third party
+  // into a spreadsheet should decide what the agency's Google account
+  // reaches for.
+  if (!/^https?:\/\//i.test(url)) return "";
+  try {
+    const r = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token,
+        action: "archive",
+        archive: { url, requestRef, vendor, name },
+      }),
+    });
+    const parsed = JSON.parse(await r.text());
+    return parsed && parsed.ok && parsed.url ? String(parsed.url) : "";
+  } catch {
+    return "";
+  }
+}
+
 /** Longest free-text field we store from a sheet cell. */
 const MAX_CELL = 500;
 
@@ -112,6 +153,13 @@ function rowToQuote(row, vendor, requestRef) {
     respondedAt: clip(row.vendorResponseDate) || new Date().toISOString(),
     syncedAt: new Date().toISOString(),
   };
+}
+
+/** A filename for the archived copy, stable per vendor and request. */
+function attachmentName(url, vendorId, requestRef) {
+  const tail = String(url).split("?")[0].split("/").pop() || "";
+  const ext = /\.[a-z0-9]{2,5}$/i.test(tail) ? tail.slice(tail.lastIndexOf(".")) : "";
+  return `${requestRef}-${vendorId}${ext}`;
 }
 
 /** GET the vendor's endpoint and return its rows. */
@@ -225,6 +273,27 @@ async function pullQuotes(db, fetchImpl) {
         const quote = rowToQuote(row, v, ref);
         if (!quote) continue;
 
+        // A supplier's screenshot, filed in the agency's Drive rather
+        // than left as a link that will rot. The archive endpoint is
+        // idempotent by filename, so re-pulling does not re-upload.
+        if (quote.attachmentUrl) {
+          const archived = await archiveAttachment(
+            fetchImpl,
+            settings.masterSheetWebhook || "",
+            token,
+            {
+              url: quote.attachmentUrl,
+              requestRef: ref,
+              vendor: quote.vendorName || v.id,
+              name: attachmentName(quote.attachmentUrl, v.id, ref),
+            }
+          );
+          // The supplier's own link is kept whatever happens. A failed
+          // archive must degrade to "the link we were given", never to
+          // no attachment at all.
+          if (archived) quote.archivedUrl = archived;
+        }
+
         // Deterministic id: one quote per vendor per request. A re-pull
         // updates in place. Without this, every quarter-hour would add
         // another copy of the same offer to the comparison screen.
@@ -301,4 +370,7 @@ async function pullQuotes(db, fetchImpl) {
   return { collection, vendors: report };
 }
 
-module.exports = { pullQuotes, rowToQuote, isAvailable, toAmount, MAX_ROWS };
+module.exports = {
+  pullQuotes, rowToQuote, isAvailable, toAmount, MAX_ROWS,
+  archiveAttachment, attachmentName,
+};

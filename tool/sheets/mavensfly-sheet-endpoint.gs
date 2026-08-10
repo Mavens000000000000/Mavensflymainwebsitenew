@@ -53,6 +53,13 @@
 /** Must match Admin → Integrations → Sheet token exactly. */
 const SHARED_TOKEN = "CHANGE-ME-to-a-long-random-string";
 
+/** Where supplier attachments are filed. Created on first use. */
+const ARCHIVE_ROOT = "MavensFLY Procurement";
+
+/** Refuse anything larger. A supplier pasting a video should not fill
+ * the agency's Drive, and 25 MB covers every screenshot and PDF. */
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
 /** Tab to append to. Created automatically if missing. */
 const SHEET_NAME = "Requests";
 
@@ -113,6 +120,60 @@ function doPost(e) {
       // find out a URL has leaked.
       console.warn("rejected: bad token");
       return reply({ error: "unauthorised" });
+    }
+
+    // ── Filing a supplier's attachment in Drive (§9, §11) ─────────────
+    //
+    // Suppliers paste a link into the attachmentUrl column — their own
+    // Drive, a Dropbox, an image host. Those links rot: the supplier
+    // tidies up, the share expires, the account closes, and a quotation
+    // MavensFly approved six weeks ago loses the screenshot it was
+    // approved on. That screenshot is the evidence for what was agreed.
+    //
+    // So the file is COPIED into the agency's own Drive, filed by
+    // request and supplier:
+    //
+    //   MavensFLY Procurement / MF-REQ-260810-4821 / Makkah Rooms / …
+    //
+    // Only on the owner's master-sheet script — it files into whichever
+    // Drive deployed it, and a vendor's copy would file into theirs.
+    if (String(payload.action || "") === "archive") {
+      const a = payload.archive || {};
+      if (!a.url || !a.requestRef) {
+        return reply({ error: "archive needs url and requestRef" });
+      }
+      // http(s) only. A Google Apps Script will happily fetch a file://
+      // or an internal address, and nothing typed by a third party into
+      // a spreadsheet should decide what this account reaches for.
+      if (!/^https?:\/\//i.test(String(a.url))) {
+        return reply({ error: "only http(s) attachments are archived" });
+      }
+      const root = folder(DriveApp.getRootFolder(), ARCHIVE_ROOT);
+      const byRequest = folder(root, String(a.requestRef).slice(0, 60));
+      const byVendor = folder(byRequest, String(a.vendor || "vendor").slice(0, 60));
+
+      // Already filed. Suppliers re-save their sheet and the pull runs
+      // every fifteen minutes; without this the same screenshot lands in
+      // Drive ninety-six times a day.
+      const name = String(a.name || "attachment").slice(0, 80);
+      const existing = byVendor.getFilesByName(name);
+      if (existing.hasNext()) {
+        return reply({ ok: true, url: existing.next().getUrl(), reused: true });
+      }
+
+      const res = UrlFetchApp.fetch(String(a.url), {
+        muteHttpExceptions: true,
+        followRedirects: true,
+      });
+      if (res.getResponseCode() >= 400) {
+        return reply({ error: "could not fetch: HTTP " + res.getResponseCode() });
+      }
+      const blob = res.getBlob();
+      if (blob.getBytes().length > MAX_ATTACHMENT_BYTES) {
+        return reply({ error: "attachment is larger than 25 MB" });
+      }
+      const file = byVendor.createFile(blob.setName(name));
+      return reply({ ok: true, url: file.getUrl() });
     }
 
     // ── Sending a customer their rate ─────────────────────────────────
@@ -263,6 +324,12 @@ function ensureHeader(sheet) {
   sheet.setColumnWidth(5, 180); // destination
   sheet.setColumnWidth(6, 460); // requirements
   sheet.setColumnWidth(11, 300); // vendorNotes
+}
+
+/** A named subfolder, created once and reused. */
+function folder(parent, name) {
+  const found = parent.getFoldersByName(name);
+  return found.hasNext() ? found.next() : parent.createFolder(name);
 }
 
 function reply(obj) {

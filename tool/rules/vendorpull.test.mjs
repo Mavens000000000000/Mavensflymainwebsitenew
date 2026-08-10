@@ -13,7 +13,7 @@
  *   node tool/rules/vendorpull.test.mjs
  */
 import http from 'node:http';
-import { pullQuotes, isAvailable, toAmount, rowToQuote } from '../../functions/vendor-pull.js';
+import { pullQuotes, isAvailable, toAmount, rowToQuote, archiveAttachment, attachmentName } from '../../functions/vendor-pull.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -28,7 +28,8 @@ const sheets = {
     // Answered.
     { requestId: 'MF-REQ-260810-1111', availability: 'Yes', rate: 'PKR 185,000',
       currency: 'PKR', rateValidUntil: '2026-08-20', vendorNotes: 'Haram view',
-      vendorResponseDate: '2026-08-10T09:00:00Z', attachmentUrl: '' },
+      vendorResponseDate: '2026-08-10T09:00:00Z',
+      attachmentUrl: 'https://vendor.example/rate-screenshot.png' },
     // Pushed but not yet answered — every request starts like this.
     { requestId: 'MF-REQ-260810-2222', availability: '', rate: '', currency: '',
       rateValidUntil: '', vendorNotes: '', vendorResponseDate: '' },
@@ -68,6 +69,18 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, service: 'MavensFly sheet endpoint', rows: 4 }));
     return;
   }
+  if (url.pathname === '/master') {
+    // The owner's script: files the attachment and returns a Drive link.
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      const p = JSON.parse(body || '{}');
+      archived.push(p.archive || {});
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, url: 'https://drive.google.com/file/FILED' }));
+    });
+    return;
+  }
   if (url.searchParams.get('action') !== 'rows') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, service: 'MavensFly sheet endpoint' }));
@@ -85,6 +98,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 // ── A fake Firestore, only the surface pullQuotes touches ──────────────
+const archived = [];
 const written = { hotelQuotes: {}, updates: [], mirror: {} };
 const vendorList = [
   { id: 'v-hotel', name: 'Makkah Rooms', enabled: true,
@@ -112,7 +126,9 @@ const collections = { vendors: vendorList, hotelVendors: [] };
 const db = {
   doc: (path) => ({
     get: async () => ({
-      data: () => (path === 'settings/integrations' ? { sheetToken: TOKEN } : {}),
+      data: () => (path === 'settings/integrations'
+        ? { sheetToken: TOKEN, masterSheetWebhook: `${base}/master` }
+        : {}),
     }),
   }),
   collection: (name) => ({
@@ -238,6 +254,44 @@ check('the public mirror moved with it',
 check('a CONFIRMED request was NOT dragged backwards to quoting',
   !written.updates.some((u) => u.name === 'hotelRequests' && u.id === 'r3'),
   'a supplier answering late would have reopened a confirmed booking');
+
+console.log('\n── 6b. A supplier\'s screenshot is filed, not just linked ──');
+// §9/§11. The supplier pastes a link to their own Drive or an image
+// host, and those links rot: they tidy up, the share expires, the
+// account closes — and a quotation approved six weeks ago loses the
+// screenshot it was approved ON.
+check('the attachment was sent to the owner\'s Drive script',
+  archived.length === 1, JSON.stringify(archived));
+check('filed under the request reference',
+  archived[0]?.requestRef === 'MF-REQ-260810-1111');
+check('and under the supplier who sent it',
+  archived[0]?.vendor === 'Makkah Rooms');
+check('the Drive copy is stored on the quote',
+  written.hotelQuotes['v-hotel_MF-REQ-260810-1111']?.archivedUrl
+    === 'https://drive.google.com/file/FILED');
+check('and the supplier\'s original link is kept too',
+  written.hotelQuotes['v-hotel_MF-REQ-260810-1111']?.attachmentUrl
+    === 'https://vendor.example/rate-screenshot.png',
+  'a failed archive must degrade to the link we were given, never to '
+    + 'no attachment at all');
+// The filename is stable per vendor per request, so the Drive side can
+// recognise a re-pull and not upload the same screenshot 96 times a day.
+check('the archive filename is stable across pulls',
+  attachmentName('https://x/a.png?v=2', 'v-hotel', 'MF-REQ-1')
+    === attachmentName('https://x/a.png?v=9', 'v-hotel', 'MF-REQ-1'));
+check('and keeps the extension so Drive previews it',
+  attachmentName('https://x/shot.png', 'v1', 'MF-REQ-1').endsWith('.png'));
+// Nothing typed by a third party into a spreadsheet should decide what
+// the agency's Google account reaches for.
+check('a file:// attachment is never fetched',
+  (await archiveAttachment(fetch, `${base}/master`, TOKEN,
+    { url: 'file:///etc/passwd', requestRef: 'r', vendor: 'v' })) === '');
+check('nor a javascript: one',
+  (await archiveAttachment(fetch, `${base}/master`, TOKEN,
+    { url: 'javascript:alert(1)', requestRef: 'r', vendor: 'v' })) === '');
+check('and with no master sheet configured it simply does not archive',
+  (await archiveAttachment(fetch, '', TOKEN,
+    { url: 'https://x/a.png', requestRef: 'r', vendor: 'v' })) === '');
 
 console.log('\n── 7. The token is required to read rows ──');
 const noToken = await fetch(`${base}/hotel?action=rows`);
