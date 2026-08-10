@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/exporter.dart';
+import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
@@ -368,6 +370,38 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       ),
                     ),
                   ),
+                  // Exports follow the FILTER and the SEARCH, not the
+                  // whole collection. "Everything open for Makkah this
+                  // week" is the thing anyone actually needs to send
+                  // someone, and an export that silently ignores the
+                  // filters above it produces a file nobody trusts twice.
+                  if (visible.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Export these ${visible.length} to CSV',
+                      onPressed: () => exportCsv(
+                        'mavensfly-requests',
+                        _requestHeaders,
+                        [for (final r in visible) _requestRow(r, quotes)],
+                      ),
+                      icon: const Icon(Icons.table_view_outlined,
+                          size: 19),
+                    ),
+                    IconButton(
+                      tooltip: 'Export these ${visible.length} to PDF',
+                      onPressed: () => exportPdf(
+                        'Procurement requests',
+                        _requestHeaders,
+                        [for (final r in visible) _requestRow(r, quotes)],
+                        note: 'Filter: ${_filter.toUpperCase()}'
+                            '${_service == 'all' ? '' : ' · desk: $_service'}'
+                            '${_search.isEmpty ? '' : ' · search: "$_search"'}'
+                            ' · ${visible.length} request(s).',
+                      ),
+                      icon: const Icon(Icons.picture_as_pdf_outlined,
+                          size: 19),
+                    ),
+                  ],
                 ]),
                 const SizedBox(height: AppSpace.sm),
                 Expanded(
@@ -445,6 +479,30 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             ]),
       );
 }
+
+/// Columns for the request exports — one definition for CSV and PDF, so
+/// the two cannot drift.
+const _requestHeaders = <String>[
+  'Request No', 'Status', 'Service', 'Customer', 'Phone', 'City / route',
+  'Hotel / option', 'Check-in', 'Check-out', 'Rooms', 'Pax', 'Quotes',
+  'Received',
+];
+
+List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
+      r.number,
+      r.status.label,
+      r.service,
+      r.customerName,
+      r.phone,
+      r.city,
+      r.hotelName,
+      DateFormat('d MMM yyyy').format(r.checkIn),
+      DateFormat('d MMM yyyy').format(r.checkOut),
+      '${r.rooms}',
+      '${r.adults + r.children}',
+      '${quotes.where((q) => q.requestNumber == r.number).length}',
+      _dt(r.createdAt),
+    ];
 
 Widget _statusPill(HotelRequestStatus s) {
   final (bg, fg) = switch (s) {
@@ -854,12 +912,41 @@ class _VendorsTab extends ConsumerWidget {
     final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
     return Column(children: [
       Row(children: [
-        Text(
-            'Each vendor works in their own Google Sheet — columns: '
-            'Request No · Available · Rate · Currency · Room Type · '
-            'Meal Plan · Notes · Validity.',
-            style: AppType.bodySmall().copyWith(fontSize: 12)),
-        const Spacer(),
+        Expanded(
+          child: Text(
+              'Each vendor works in their own Google Sheet — columns: '
+              'Request No · Available · Rate · Currency · Room Type · '
+              'Meal Plan · Notes · Validity.',
+              style: AppType.bodySmall().copyWith(fontSize: 12)),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        // Export the supplier list. A procurement desk is asked "who do
+        // we buy from and how reliable are they" often enough that
+        // reading it off a screen and retyping it is not a workflow.
+        if (vendors.isNotEmpty) ...[
+          OutlinedButton.icon(
+            onPressed: () => exportCsv(
+              'mavensfly-vendors',
+              _vendorHeaders,
+              [for (final v in vendors) _vendorRow(v)],
+            ),
+            icon: const Icon(Icons.table_view_outlined, size: 16),
+            label: const Text('CSV'),
+          ),
+          const SizedBox(width: 6),
+          OutlinedButton.icon(
+            onPressed: () => exportPdf(
+              'Vendor list',
+              _vendorHeaders,
+              [for (final v in vendors) _vendorRow(v)],
+              note: 'Acceptance rate is quotes accepted ÷ quotes '
+                  'received, over the lifetime of the vendor.',
+            ),
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+            label: const Text('PDF'),
+          ),
+          const SizedBox(width: 6),
+        ],
         FilledButton.icon(
           onPressed: () => showDialog<void>(
               context: context,
@@ -921,6 +1008,15 @@ class _VendorsTab extends ConsumerWidget {
                             icon: const Icon(Icons.sync, size: 19),
                           ),
                           IconButton(
+                            tooltip: 'View details',
+                            onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (_) =>
+                                    _VendorDetailDialog(vendor: v)),
+                            icon: const Icon(
+                                Icons.visibility_outlined, size: 19),
+                          ),
+                          IconButton(
                             tooltip: 'Edit',
                             onPressed: () => showDialog<void>(
                                 context: context,
@@ -929,6 +1025,13 @@ class _VendorsTab extends ConsumerWidget {
                             icon: const Icon(Icons.edit_outlined,
                                 size: 19),
                           ),
+                          IconButton(
+                            tooltip: 'Delete vendor',
+                            onPressed: () => _confirmDeleteVendor(
+                                context, ref, v),
+                            icon: const Icon(Icons.delete_outline,
+                                size: 19, color: AppColors.error),
+                          ),
                         ]),
                   );
                 },
@@ -936,6 +1039,230 @@ class _VendorsTab extends ConsumerWidget {
       ),
     ]);
   }
+}
+
+/// Columns for the vendor exports. One definition so the CSV and the PDF
+/// can never drift apart — which is the usual way an export becomes
+/// untrustworthy.
+const _vendorHeaders = <String>[
+  'Vendor', 'Services', 'Contact', 'Phone', 'Active',
+  'Quotes', 'Accepted %', 'Sheet endpoint', 'Last sync', 'Last error',
+];
+
+List<String> _vendorRow(HotelVendor v) => [
+      v.name,
+      v.serviceKeys.join(', '),
+      v.contact,
+      v.phone,
+      v.enabled ? 'yes' : 'no',
+      '${v.quotesCount}',
+      (v.acceptanceRate * 100).toStringAsFixed(0),
+      // The URL itself is a bearer credential — anyone holding it can
+      // append to that supplier's sheet — so an export that leaves the
+      // building carries only whether it is set.
+      v.sheetWebhookUrl.isEmpty ? 'not configured' : 'configured',
+      _dt(v.lastSyncAt),
+      v.lastError,
+    ];
+
+/// Deleting a supplier is not the same as switching one off.
+///
+/// The quotes they have already given stay in hotelQuotes and are still
+/// referenced by past requests, so removing the vendor record leaves those
+/// quotes pointing at a name that no longer exists. Almost every time, the
+/// intent is "stop sending them requests" — which is what Active does.
+Future<void> _confirmDeleteVendor(
+  BuildContext context,
+  WidgetRef ref,
+  HotelVendor v,
+) async {
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('Delete ${v.name}?'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(
+          v.quotesCount > 0
+              ? 'This supplier has given ${v.quotesCount} quotation'
+                  '${v.quotesCount == 1 ? '' : 's'}. Those stay on the '
+                  'requests they belong to, but will show a supplier that '
+                  'no longer exists.'
+              : 'This supplier has given no quotations yet.',
+        ),
+        const SizedBox(height: AppSpace.md),
+        const Text(
+          'If you only want them to stop receiving new requests, close '
+          'this and switch Active off instead — the history stays intact '
+          'and you can switch them back on later.',
+          style: TextStyle(fontSize: 12.5),
+        ),
+      ]),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Delete permanently'),
+        ),
+      ],
+    ),
+  );
+  if (go != true) return;
+  try {
+    await ref
+        .read(adminRepoProvider)
+        .deleteDoc('hotelVendors', v.id, logAs: 'Deleted vendor ${v.name}');
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${v.name} deleted.')));
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not delete: $e')));
+    }
+  }
+}
+
+/// Everything known about one supplier, on one screen.
+///
+/// The list row carried a name and a sync timestamp, so answering "is this
+/// vendor actually wired up, and are they any good" meant opening the edit
+/// form and reading fields intended for typing into. This reads instead of
+/// edits, and shows the two things the edit form cannot: whether the sheet
+/// endpoint is configured, and what happened on the last deliveries.
+class _VendorDetailDialog extends ConsumerWidget {
+  const _VendorDetailDialog({required this.vendor});
+  final HotelVendor vendor;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final v = (ref.watch(hotelVendorsProvider).value ?? const [])
+            .where((x) => x.id == vendor.id)
+            .firstOrNull ??
+        vendor;
+    final quotes = (ref.watch(hotelQuotesProvider).value ?? const [])
+        .where((q) => q.vendorId == v.id)
+        .toList();
+    return AlertDialog(
+      title: Row(children: [
+        Expanded(child: Text(v.name)),
+        if (!v.enabled)
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+                color: AppColors.mist,
+                borderRadius: BorderRadius.circular(AppRadius.pill)),
+            child: Text('INACTIVE',
+                style: AppType.eyebrow(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 9)),
+          ),
+      ]),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _kv('Services', v.serviceKeys.isEmpty
+                  ? 'every service (nothing selected)'
+                  : v.serviceKeys.join(', ')),
+              _kv('Contact', v.contact.isEmpty ? '—' : v.contact),
+              _kv('Phone', v.phone.isEmpty ? '—' : v.phone),
+              _kv('WhatsApp on new request',
+                  v.notifyWhatsApp ? 'yes' : 'no'),
+              const Divider(height: AppSpace.xl),
+              _kv('Quote sheet',
+                  v.sheetUrl.isEmpty ? 'not set' : v.sheetUrl),
+              // The single most useful line here: a supplier with no
+              // endpoint silently receives nothing, and until now the
+              // only way to discover that was to notice they never quote.
+              _kv(
+                'Sheet endpoint',
+                v.sheetWebhookUrl.isEmpty
+                    ? 'NOT CONFIGURED — new requests will not reach them'
+                    : 'configured',
+                warn: v.sheetWebhookUrl.isEmpty,
+              ),
+              _kv('Last sync', _dt(v.lastSyncAt)),
+              if (v.lastError.isNotEmpty)
+                _kv('Last error', v.lastError, warn: true),
+              const Divider(height: AppSpace.xl),
+              _kv('Quotations received', '${v.quotesCount}'),
+              _kv('Accepted',
+                  '${v.acceptedCount} '
+                  '(${(v.acceptanceRate * 100).toStringAsFixed(0)}%)'),
+              if (quotes.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text('RECENT QUOTES',
+                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                        .copyWith(fontSize: 9, letterSpacing: 1.4)),
+                const SizedBox(height: 4),
+                for (final q in quotes.take(8))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      '${q.requestNumber} · '
+                      '${q.available ? _rs(q.rate) : 'not available'}'
+                      '${q.roomType.isEmpty ? '' : ' · ${q.roomType}'}',
+                      style: AppType.bodySmall().copyWith(fontSize: 12),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        if (v.sheetUrl.isNotEmpty)
+          TextButton.icon(
+            onPressed: () => openExternal(v.sheetUrl),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('Open sheet'),
+          ),
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+        FilledButton.icon(
+          onPressed: () {
+            Navigator.pop(context);
+            showDialog<void>(
+                context: context,
+                builder: (_) => _VendorDialog(existing: v));
+          },
+          icon: const Icon(Icons.edit_outlined, size: 16),
+          label: const Text('Edit'),
+        ),
+      ],
+    );
+  }
+
+  Widget _kv(String k, String v, {bool warn = false}) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: 170,
+            child: Text(k,
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 12)),
+          ),
+          Expanded(
+            child: SelectableText(
+              v,
+              style: AppType.bodySmall(
+                      color: warn ? AppColors.error : AppColors.textPrimary)
+                  .copyWith(
+                      fontSize: 12.5,
+                      fontWeight:
+                          warn ? FontWeight.w700 : FontWeight.w500),
+            ),
+          ),
+        ]),
+      );
 }
 
 class _VendorDialog extends ConsumerStatefulWidget {
