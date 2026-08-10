@@ -16,7 +16,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where, limit, setDoc, updateDoc } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'mavensfly-rules-test',
@@ -64,6 +64,10 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   // the credential in sheetWebhookUrl has to be as protected in the new
   // home as it was in the old one.
   await setDoc(doc(db, 'vendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
+  await setDoc(doc(db, 'hotelRequestStatus/MF-REQ-260810-1111'), {
+    status: 'NEW', hotel: 'Swissotel', city: 'Makkah',
+    phoneKey: '211234567', updatedAt: '2026-08-10T09:00:00Z',
+  });
   await setDoc(doc(db, 'invoices/inv1'), { total: 1 });
   await setDoc(doc(db, 'groupTickets/gt1'), { seats: 10 });
 });
@@ -156,6 +160,30 @@ console.log('\n── 4. The owner keeps everything ──');
     assertSucceeds(setDoc(doc(owner, 'vendors/v2'), { name: 'Moved' })));
   await check('super admin edits procurement', () =>
     assertSucceeds(updateDoc(doc(owner, 'hotelRequests/req1'), { status: 'x' })));
+}
+
+console.log('\n── 4b. The tracking mirror is gettable, NOT listable ──');
+{
+  const anon = env.unauthenticatedContext().firestore();
+  const mirror = collection(anon, 'hotelRequestStatus');
+  // `get` stays public: the document id IS the customer's reference, so
+  // reading one means you were given it.
+  await check('a customer with their reference can track it', () =>
+    assertSucceeds(getDoc(doc(anon, 'hotelRequestStatus/MF-REQ-260810-1111'))));
+  // `list` does not. `allow read` grants both, and a listable collection
+  // of trailing phone digits, hotels and dates is the agency's entire
+  // customer book published to the internet. Nine digits is not a
+  // redaction: a Pakistani mobile is eleven and starts 03.
+  await check('a stranger CANNOT enumerate every request', () =>
+    assertFails(getDocs(mirror)));
+  await check('nor filter their way to one by phone', () =>
+    assertFails(getDocs(query(mirror, where('phoneKey', '==', '211234567'), limit(5)))));
+  await check('nor page through a few at a time', () =>
+    assertFails(getDocs(query(mirror, limit(1)))));
+  // Staff still need the list — the desk shows every live request.
+  await check('staff can still list them', () =>
+    assertSucceeds(getDocs(query(collection(as('legacy@mavensfly.dev'),
+      'hotelRequestStatus'), limit(5)))));
 }
 
 console.log('\n── 5. requestFanout is server-write-only ──');

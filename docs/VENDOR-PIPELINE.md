@@ -319,6 +319,28 @@ something to change quietly, so the approval dialog now says it plainly
 and points at **Set final rate**, which publishes a different number and
 takes precedence in the email.
 
+## Tracking, without publishing the customers
+
+`hotelRequestStatus` is the public mirror: one document per request, keyed
+by the reference, carrying the status, the destination and `phoneKey` —
+the last nine digits of the customer's number, so somebody who lost their
+reference can still find their request.
+
+The rule was `allow read: if true`. **In Firestore `read` grants `list` as
+well as `get`**, so anyone at all could enumerate the collection and walk
+off with every customer's destination, dates and phone number. Nine digits
+is not a redaction: a Pakistani mobile is eleven digits and starts `03`, so
+the last nine leave nothing to guess. The "privacy-safe trailing-digits
+key" was the number itself.
+
+Now `allow get: if true` — the document id *is* the reference, so reading
+one means you were given it — and `allow list: if isStaff()`. Lookup by
+phone runs through `trackRequest` (`functions/track.js`), where the caller
+must already know the number instead of downloading the set, and the
+response is built from an **allowlist**: a field added to the mirror next
+year is not public by default, which is exactly how `phoneKey` became
+readable.
+
 ## Not done
 
 - **No admin screen reads `requestFanout` or `vendorPulls` yet.** Both are

@@ -61,6 +61,41 @@ void main() {
     });
   });
 
+  group('the tracker can find what it issued', () {
+    // The rule the tracker uses to tell "a reference" from "a phone
+    // number". It used to be startsWith('HR'|'TR'|'FR'), which stopped
+    // matching the moment references became MF-REQ- — so a customer
+    // typing the reference they had just been given fell through to the
+    // phone branch, which read "2608104821" out of MF-REQ-260810-4821,
+    // matched nothing, and told them no such request existed.
+    bool looksLikeReference(String input) =>
+        RegExp(r'[A-Z]').hasMatch(input.toUpperCase());
+
+    test('a reference this system issues is recognised as one', () {
+      for (var i = 0; i < 50; i++) {
+        expect(looksLikeReference(newRequestRef()), isTrue);
+      }
+    });
+
+    test('the old per-service references still are', () {
+      for (final old in ['HR-260718-4821', 'TR-260718-4821',
+                         'FR-260718-4821']) {
+        expect(looksLikeReference(old), isTrue, reason: old);
+      }
+    });
+
+    test('a phone number is not mistaken for a reference', () {
+      for (final phone in ['03211234567', '0321-123 4567',
+                           '+92 321 1234567', '3211234567']) {
+        expect(looksLikeReference(phone), isFalse, reason: phone);
+      }
+    });
+
+    test('lower case works — people do not type in capitals', () {
+      expect(looksLikeReference('mf-req-260810-4821'), isTrue);
+    });
+  });
+
   group('RequestStatus', () {
     test('cancelled is not progress', () {
       expect(RequestStatus.cancelled.step, -1);

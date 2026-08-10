@@ -6,6 +6,24 @@ Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKL
 
 ---
 
+## 🔴 Task 0a — Deploy the rules and functions (5 minutes) — WITH Task 0
+
+Until this runs, **anyone on the internet can download your customer
+list** — every request's destination, dates and phone number. The
+tracking mirror was readable in bulk; the fix is in the code and does
+nothing until it is deployed.
+
+```sh
+firebase deploy --only firestore:rules
+firebase deploy --only functions
+```
+
+Deploy the rules first. Customers can still track a request by their
+reference throughout; tracking by phone number needs the functions, so do
+both in one sitting.
+
+---
+
 ## 🔴 Task 0 — Turn off the eleven test logins (10 minutes) — DO THIS TODAY
 
 While the customer portal was being built, eleven test accounts were created so

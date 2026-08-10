@@ -156,7 +156,23 @@ service cloud.firestore {
     // fields only, no personal data. Created once with the request
     // (whitelisted keys only); all later updates come from staff.
     match /hotelRequestStatus/{number} {
-      allow read: if true;
+      // `get` is public because the document id IS the customer's
+      // reference: you cannot read one without already having been given
+      // it. `list` is not, and that distinction is the whole point —
+      // `allow read` grants both, so the previous rule let anyone
+      // enumerate the collection and walk off with every customer's
+      // destination, dates and phone number.
+      //
+      // `phoneKey` is the last nine digits. A Pakistani mobile is eleven
+      // and starts 03, so those nine leave nothing to guess: the
+      // "privacy-safe trailing-digits key" was the number itself. That
+      // was the agency's whole customer book, published to the internet.
+      //
+      // Lookup by phone still works — it goes through the trackRequest
+      // function, where the caller has to know the number rather than
+      // download the set. See functions/track.js.
+      allow get: if true;
+      allow list: if isStaff();
       allow create: if request.resource.data.keys().hasOnly(
           ['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);
       allow update, delete: if isStaff();

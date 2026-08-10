@@ -1,7 +1,10 @@
+import 'dart:convert' show json;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
@@ -667,6 +670,30 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
     super.dispose();
   }
 
+  /// Looks a request up by phone number, through the Cloud Function.
+  ///
+  /// Returns null when there is no match — and also when the function is
+  /// not deployed, which is the state of every environment until
+  /// `firebase deploy --only functions` has run. That degrades to "no
+  /// request found", and the tracker's message already points at
+  /// WhatsApp, which is where this audience would go anyway.
+  Future<Map<String, dynamic>?> _trackByPhone(String digits) async {
+    final uri = Uri.parse(
+        'https://us-central1-${FirebaseConfigValues.projectId}'
+        '.cloudfunctions.net/trackRequest?phone=$digits');
+    try {
+      final r = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 12));
+      if (r.statusCode != 200) return null;
+      final body = json.decode(r.body);
+      if (body is! Map || body['found'] != true) return null;
+      return Map<String, dynamic>.from(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _track() async {
     final input = _number.text.trim();
     if (input.isEmpty) return;
@@ -683,30 +710,30 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       Map<String, dynamic>? data;
       final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
       final upper = input.toUpperCase();
-      // One tracker for every service desk: HR (hotels), TR
-      // (transport) and FR (flights) share the status collection.
-      if (upper.startsWith('HR') ||
-          upper.startsWith('TR') ||
-          upper.startsWith('FR')) {
+      // A reference is anything with a letter in it. It used to be
+      // `startsWith('HR'|'TR'|'FR')`, which stopped matching the moment
+      // references became MF-REQ- — so every new customer typing the
+      // reference they had just been given fell through to the phone
+      // branch, which read "2608104821" out of MF-REQ-260810-4821, found
+      // nothing, and told them no such request existed.
+      //
+      // Phone numbers have no letters, so this covers both formats and
+      // anything the desk issues next.
+      if (RegExp(r'[A-Z]').hasMatch(upper)) {
+        // A `get` by document id: the reference is the id, so having it
+        // is the permission. This is the one path that still talks to
+        // Firestore directly.
         final doc =
             await db.collection('hotelRequestStatus').doc(upper).get();
         data = doc.data();
       } else if (digits.length >= 7) {
-        // Phone lookup via the privacy-safe trailing-digits key.
-        final key = digits.length > 9
-            ? digits.substring(digits.length - 9)
-            : digits;
-        final q = await db
-            .collection('hotelRequestStatus')
-            .where('phoneKey', isEqualTo: key)
-            .limit(5)
-            .get();
-        if (q.docs.isNotEmpty) {
-          final docs = [...q.docs]..sort((a, b) =>
-              (b.data()['updatedAt'] as String? ?? '')
-                  .compareTo(a.data()['updatedAt'] as String? ?? ''));
-          data = docs.first.data();
-        }
+        // Phone lookup runs on the server now.
+        //
+        // It used to be a `where('phoneKey', ...)` query from the
+        // browser, which needed the collection to be publicly LISTABLE —
+        // and a listable collection of trailing phone digits, hotels and
+        // dates is the agency's customer book with the lock left off.
+        data = await _trackByPhone(digits);
       }
       if (data == null) {
         setState(() => _error =

@@ -32,6 +32,8 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { pullQuotes } = require("./vendor-pull");
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { notifyCustomer } = require("./customer-email");
+const { onRequest } = require("firebase-functions/v2/https");
+const { trackByPhone } = require("./track");
 
 admin.initializeApp();
 
@@ -344,6 +346,40 @@ exports.emailCustomerOnApproval = onDocumentUpdated(
           },
         })
         .catch(() => {});
+    }
+  }
+);
+
+/**
+ * Public request tracking by phone number.
+ *
+ * The storefront can no longer query `hotelRequestStatus` by phoneKey —
+ * that rule granted `list` to the whole internet, which published every
+ * customer's number, destination and dates. See functions/track.js.
+ *
+ * Unauthenticated on purpose: the caller is a visitor who lost their
+ * reference. What protects the data is that they must already know the
+ * phone number, and that the response carries no identifying field.
+ */
+exports.trackRequest = onRequest(
+  { region: "us-central1", cors: true, maxInstances: 10 },
+  async (req, res) => {
+    const phone = String(
+      (req.query && req.query.phone) || (req.body && req.body.phone) || ""
+    );
+    if (!phone) {
+      res.status(400).json({ error: "phone required" });
+      return;
+    }
+    try {
+      const found = await trackByPhone(admin.firestore(), phone);
+      // 200 with found:false rather than 404 — a different status code
+      // for "no such request" is an oracle worth nothing to the visitor
+      // and something to anyone probing numbers.
+      res.status(200).json(found ? { found: true, ...found } : { found: false });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "lookup failed" });
     }
   }
 );

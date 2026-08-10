@@ -15,7 +15,7 @@ npx firebase-tools emulators:exec --only firestore \
   --project mavensfly-rules-test "node tool/rules/rules.test.mjs"
 ```
 
-Needs Java (the emulator is a JVM process). 28 assertions in six groups:
+Needs Java (the emulator is a JVM process). 33 assertions in seven groups:
 
 1. **a legacy account is not locked out** — the deploy-day question
 2. **Accounts & Finance gets accounting + read-only leads** — the owner's
@@ -23,7 +23,11 @@ Needs Java (the emulator is a JVM process). 28 assertions in six groups:
 3. **strangers and suspended accounts get nothing**
 4. **the owner keeps everything**
 5. **`requestFanout` cannot be forged by any client**
-6. **the renamed `vendors` collection is as locked down as `hotelVendors`
+6. **the public tracking mirror is gettable but not listable** — `allow
+   read` grants both, and a listable collection of trailing phone digits,
+   hotels and dates is the agency's whole customer book published to the
+   internet
+7. **the renamed `vendors` collection is as locked down as `hotelVendors`
    was**, and the owner can perform the migration's write — a supplier's
    `sheetWebhookUrl` is a bearer credential, and a rename that quietly
    dropped its protection would be worse than no rename
@@ -35,6 +39,7 @@ real local HTTP server, so they assert on what crosses the wire:
 node tool/rules/fanout.test.mjs        # requests reaching vendor sheets
 node tool/rules/vendorpull.test.mjs    # quotes coming back from them
 node tool/rules/customeremail.test.mjs # what a customer is told, and not
+node tool/rules/track.test.mjs         # tracking without publishing anyone
 ```
 
 Most of `customeremail.test.mjs` is about NOT sending: not twice, not
