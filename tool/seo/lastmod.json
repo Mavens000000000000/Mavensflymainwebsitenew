@@ -1,11 +1,11 @@
 {
  "/": {
-  "hash": "2d4badc74cddd11d",
-  "date": "2026-08-08"
+  "hash": "dcd3cdfa71ebd3c7",
+  "date": "2026-08-10"
  },
  "/umrah-packages": {
-  "hash": "8fd0367994f47d4b",
-  "date": "2026-08-08"
+  "hash": "82cc6c798dfd2fcc",
+  "date": "2026-08-10"
  },
  "/hajj-packages": {
   "hash": "298d2368e9ccb4d9",
@@ -24,8 +24,8 @@
   "date": "2026-08-05"
  },
  "/tours": {
-  "hash": "390dffcf474b090c",
-  "date": "2026-08-05"
+  "hash": "dffa972ce398f268",
+  "date": "2026-08-10"
  },
  "/package/umrah-economy-15": {
   "hash": "0957952bbb9a2c5d",
@@ -40,12 +40,12 @@
   "date": "2026-08-05"
  },
  "/package/baku-tour": {
-  "hash": "fb2e8585fd165803",
-  "date": "2026-08-05"
+  "hash": "357854c7b5838034",
+  "date": "2026-08-10"
  },
  "/package/4-countries-tour": {
-  "hash": "dafbdfd35ac95c6d",
-  "date": "2026-08-05"
+  "hash": "3053cac30f790c60",
+  "date": "2026-08-10"
  },
  "/package/turkey-tour": {
   "hash": "6db3a1d92cfecf14",
@@ -188,8 +188,8 @@
   "date": "2026-08-05"
  },
  "/destinations/baku": {
-  "hash": "667df276e7a9f6a5",
-  "date": "2026-08-05"
+  "hash": "b1cd682b14222ea1",
+  "date": "2026-08-10"
  },
  "/destinations/doha": {
   "hash": "732c30f33965250e",

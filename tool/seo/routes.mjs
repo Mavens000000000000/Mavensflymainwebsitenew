@@ -66,15 +66,15 @@ const packages = [
     type: 'umrah',
   },
   {
-    id: 'baku-tour', title: 'Baku Azerbaijan Tour', days: 6, nights: 5, price: 185000,
+    id: 'baku-tour', title: 'Azerbaijan Tour Package', days: 5, nights: 4, price: 240000,
     subtitle: 'The Land of Fire — city lights, old town & Caspian shores',
-    detail: '5 nights in Baku including ASAN e-visa (3 working days), return airfare, hotel, daily breakfast and guided tours of the Old City, Flame Towers, Gobustan and the Caspian corniche. Azerbaijan is one of the easiest visas for Pakistani travelers.',
+    detail: '4 nights in Baku including visa processing assistance, return airfare, hotel, airport transfers and guided tours — the Old City, Ateshgah Fire Temple, Yanar Dag and a full-day Baku city tour. Azerbaijan is one of the easiest visas for Pakistani travelers. Meals are not included.',
     type: 'tour',
   },
   {
-    id: '4-countries-tour', title: '4 Countries Europe Tour', days: 12, nights: 11, price: 565000,
-    subtitle: 'One journey, four unforgettable destinations',
-    detail: '11 nights across four countries in one itinerary with visa guidance, flights, hotels and guided sightseeing — our signature multi-country group tour from Pakistan.',
+    id: '4-countries-tour', title: '4 Countries Tour', days: 10, nights: 9, price: 475000,
+    subtitle: 'Sri Lanka · Thailand · Indonesia · Malaysia — one journey, four countries',
+    detail: '9 nights across Sri Lanka, Thailand, Indonesia and Malaysia in one itinerary with visa guidance, flights, premium hotels, daily breakfast and guided sightseeing — our signature multi-country group tour from Pakistan.',
     type: 'tour',
   },
 {
@@ -244,7 +244,7 @@ const destinations = [
   { slug: 'abu-dhabi', name: 'Abu Dhabi', tagline: 'Grand mosques, grand prix and island culture', extra: 'Combine with Dubai on one UAE visit visa.' },
   { slug: 'istanbul', name: 'Istanbul', tagline: 'Two continents, a thousand minarets', extra: 'Turkey tour packages and e-visa/sticker visa assistance available from all Pakistani cities.' },
   { slug: 'cappadocia', name: 'Cappadocia', tagline: 'Hot-air balloons over a fairy-tale valley', extra: 'Best combined with Istanbul on a 7–10 day Turkey itinerary.' },
-  { slug: 'baku', name: 'Baku', tagline: 'The Land of Fire’s windswept capital', extra: 'Our 5-night Baku tour from PKR 185,000 includes the easy ASAN e-visa (3 working days).' },
+  { slug: 'baku', name: 'Baku', tagline: 'The Land of Fire’s windswept capital', extra: 'Our 4-night Baku tour from PKR 240,000 includes visa processing assistance (the ASAN e-visa takes about 3 working days).' },
   { slug: 'doha', name: 'Doha', tagline: 'Museums, souqs and skyline on the Gulf', extra: 'Qatar visit visas process in 3–7 working days via the Hayya platform.' },
   { slug: 'cairo', name: 'Cairo', tagline: 'Pyramids, the Nile and a thousand years of Al-Azhar', extra: 'Egypt tourist visas take 10–15 working days for Pakistani passports.' },
   { slug: 'kuala-lumpur', name: 'Kuala Lumpur', tagline: 'Twin towers, street food and easy halal travel', extra: 'Malaysia e-visas process in 3–5 working days — a favorite family destination.' },
@@ -476,7 +476,7 @@ routes.push({
     '<h2>Our services</h2><ul>' +
     '<li><a href="/umrah-packages">Umrah packages</a> — economy to VIP, all durations, departures from every major Pakistani city</li>' +
     '<li><a href="/umrah-visa-assistance">Umrah visa assistance</a> — Nusuk e-visa processing in 3–7 working days</li>' +
-    '<li><a href="/tours">International tours</a> — Baku from PKR 185,000, multi-country group tours</li>' +
+    '<li><a href="/tours">International tours</a> — Baku from PKR 240,000, multi-country group tours</li>' +
     '<li><a href="/visas">Visit visa assistance</a> — Turkey, UAE/Dubai, UK, Schengen, Malaysia, Thailand and 15+ countries</li>' +
     '<li><a href="/hotels">Hotels</a>, <a href="/flights">flights</a> and <a href="/transport">transport</a> arrangements</li></ul>' +
     faqHtml([
@@ -658,7 +658,7 @@ routes.push({
 routes.push({
   path: '/tours',
   title: 'International Tour Packages from Pakistan 2026 | MavensFly',
-  desc: 'Group and private tour packages from Pakistan: Baku Azerbaijan from PKR 185,000 (visa included), 4-countries Europe tour PKR 565,000. Flights, hotels & guides included.',
+  desc: 'Group and private tour packages from Pakistan: Baku Azerbaijan from PKR 240,000, 4-countries Asia tour (Sri Lanka, Thailand, Indonesia, Malaysia) PKR 475,000. Flights, hotels & guides included.',
   h1: 'International Tour Packages from Pakistan',
   body:
     '<p>MavensFly group and private tours include flights, hotels, visas or visa assistance, and guided sightseeing — departing from Lahore, Karachi and Islamabad.</p>' +

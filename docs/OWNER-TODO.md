@@ -203,6 +203,40 @@ the emailing in it).
 
 ---
 
+## 🟡 Task 8 — Confirm two tour prices, and check five pages exist
+
+**a) Two packages were advertised on Google differently from how the site
+sells them.** I have made Google match the site, because the page a
+customer lands on is the product — but please confirm the site is the one
+that is right:
+
+| Package | The site sells | Google was told |
+|---|---|---|
+| Azerbaijan / Baku | **PKR 240,000**, 5 days, meals not included | PKR 185,000, 6 days, "daily breakfast" |
+| 4 Countries Tour | **PKR 475,000**, 10 days, Sri Lanka · Thailand · Indonesia · Malaysia | PKR 565,000, 12 days, "4 Countries **Europe** Tour" |
+
+Anyone searching for a Europe tour was being shown a result for a Europe
+tour you do not sell, and landing on a Southeast Asia holiday. Anyone
+clicking the Baku result saw a price 30% higher than the one advertised.
+
+If the site's figures are out of date, change them in **Admin → Packages**
+and tell me, and I will bring the Google side with them.
+
+**b) Five packages are prerendered for Google but are not in the built-in
+sample list:** Turkey, Dubai, Maldives, Malaysia, Thailand. That is fine
+*if* they exist in **Admin → Packages** — but if any is missing, its
+Google result leads to an empty page. Please open each and check:
+
+- mavensflytravel.com/package/turkey-tour
+- mavensflytravel.com/package/dubai-tour
+- mavensflytravel.com/package/maldives-honeymoon
+- mavensflytravel.com/package/malaysia-tour
+- mavensflytravel.com/package/thailand-tour
+
+From now on the build refuses to ship if the two ever disagree again.
+
+---
+
 ## 🔁 Ongoing (light, weekly)
 - 1 Google Business Profile post/week (Task 2b).
 - Ask every booked customer for a Google review.
