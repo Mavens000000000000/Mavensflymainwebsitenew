@@ -16,11 +16,59 @@ service cloud.firestore {
     function staffPath() {
       return /databases/$(database)/documents/staff/$(request.auth.token.email);
     }
+    function myStaff() {
+      return get(staffPath()).data;
+    }
     function isStaff() {
       return isSuperAdmin()
         || (request.auth != null
             && exists(staffPath())
             && get(staffPath()).data.enabled == true);
+    }
+
+    // ── Permission check, server side ────────────────────────────────────
+    //
+    // The console's granular permissions were client-side decoration:
+    // `staffCan()` existed, ten modules and ~50 actions were configurable
+    // per user, and the only thing consulting it was the screen where you
+    // EDIT permissions. Everything under isStaff() was open to every
+    // enabled account regardless.
+    //
+    // THE EMPTY-MAP FALLBACK IS DELIBERATE AND TEMPORARY.
+    //
+    // Every existing staff document predates this and carries no `perms`
+    // field. Requiring perms[p] == true outright would sign every member
+    // of staff out of the portal the business runs on, at the moment the
+    // rules deploy. So an account with no map yet still passes, exactly as
+    // it did yesterday, while the app applies lib/data/models/
+    // permissions.dart's department defaults on its side.
+    //
+    // Admin → Users → "Apply department defaults" writes real maps onto
+    // the staff documents. Once every account has one, this clause stops
+    // matching anything and the fallback is inert — no second deploy, no
+    // flag to remember to flip.
+    //
+    // It cannot be abused to escalate: the /staff rule below only lets a
+    // member change their own `mustChangePassword`, so nobody can delete
+    // their own permission map to get back through this door.
+    // `.get(p, false)` and NOT `[p]`: indexing a map with a key it does
+    // not hold raises in rules rather than returning null. The first
+    // draft used `[p]` and denied by throwing — "Property crm.edit is
+    // undefined on object" — which reaches the right answer for the
+    // wrong reason and buries genuine misconfiguration in log noise.
+    //
+    // (A residual "evaluation error" line still appears in the emulator
+    // log on any DENIED WRITE whose rule performed a get(). Isolated
+    // against a three-rule test file: `if false` logs nothing, while both
+    // `.keys()` and `.get()` forms log it. isStaff() has always done a
+    // get(), so this predates permissions entirely and is emulator
+    // reporting, not a fault in the condition.)
+    function hasPerm(p) {
+      return isSuperAdmin()
+        || (isStaff()
+            && (myStaff().get('role', '') == 'systemAdmin'
+                || myStaff().get('perms', {}).get(p, false) == true
+                || myStaff().get('perms', {}).keys().size() == 0));
     }
 
     // ── Public storefront content (CMS) ──────────────────────────────────
@@ -58,7 +106,8 @@ service cloud.firestore {
     // Group ticket inventory — public storefront reads, staff manage.
     match /groupTickets/{id} {
       allow read: if true;
-      allow write: if isStaff();
+      allow create, update: if hasPerm('groupTickets.edit');
+      allow delete: if hasPerm('groupTickets.delete');
     }
 
     // ── Hotel procurement ────────────────────────────────────────────────
@@ -74,8 +123,9 @@ service cloud.firestore {
 
     match /hotelRequests/{id} {
       allow create: if true;
-      allow read: if isStaff() || ownsEmail();
-      allow update, delete: if isStaff();
+      allow read: if hasPerm('procurement.view') || ownsEmail();
+      allow update: if hasPerm('procurement.manage');
+      allow delete: if isSuperAdmin();
     }
     // Privacy-safe public mirror keyed by request number: status + offer
     // fields only, no personal data. Created once with the request
@@ -92,10 +142,12 @@ service cloud.firestore {
       allow write: if isStaff();
     }
     match /hotelVendors/{id} {
-      allow read, write: if isStaff();
+      allow read: if hasPerm('procurement.view');
+      allow write: if hasPerm('procurement.vendors');
     }
     match /hotelQuotes/{id} {
-      allow read, write: if isStaff();
+      allow read: if hasPerm('procurement.view');
+      allow write: if hasPerm('procurement.manage');
     }
 
     // Vendor fan-out audit: who was told about which request, whether
@@ -133,7 +185,9 @@ service cloud.firestore {
 
     // Invoices & receipts — internal documents, staff only.
     match /invoices/{id} {
-      allow read, create, update: if isStaff();
+      allow read: if hasPerm('invoices.view');
+      allow create: if hasPerm('invoices.create');
+      allow update: if hasPerm('invoices.edit');
       allow delete: if isSuperAdmin();
     }
 
@@ -190,20 +244,30 @@ service cloud.firestore {
 
     // ── CRM: customer data ───────────────────────────────────────────────
     // Customers create; staff work them; only super admin deletes.
+    //
+    // Gated on PERMISSIONS, not merely on being staff.
+    //
+    // Until now `isStaff()` was the whole check on this data: the staff
+    // document exists and enabled == true. Every enabled member of every
+    // department could read and write every lead, booking and payment
+    // straight through the API, whatever their sidebar showed them.
+    // Hiding a tab is not access control — the console is a client, and a
+    // client is a suggestion.
     match /inquiries/{id} {
       allow create: if true;
-      allow read: if isStaff() || ownsEmail();
-      allow update: if isStaff();
+      allow read: if hasPerm('crm.view') || ownsEmail();
+      allow update: if hasPerm('crm.edit');
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
-        allow read, create: if isStaff();
+        allow read: if hasPerm('crm.view');
+        allow create: if hasPerm('crm.edit');
         allow update, delete: if isSuperAdmin();
       }
     }
     match /bookings/{id} {
       allow create: if true;
-      allow read: if isStaff() || ownsEmail();
-      allow update: if isStaff();
+      allow read: if hasPerm('bookings.view') || ownsEmail();
+      allow update: if hasPerm('bookings.update');
       allow delete: if isSuperAdmin();
       match /notes/{noteId} {
         allow read, create: if isStaff();
@@ -227,9 +291,6 @@ service cloud.firestore {
     // Delegated administration: System Admins manage everyone;
     // Department Admins holding users.create manage their own
     // department and can never mint a System Admin (no escalation).
-    function myStaff() {
-      return get(staffPath()).data;
-    }
     match /staff/{email} {
       allow read: if isStaff();
       allow create, update: if isSuperAdmin()

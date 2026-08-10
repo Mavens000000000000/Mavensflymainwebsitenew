@@ -1,0 +1,129 @@
+/**
+ * Does the new server-side permission check do what it claims?
+ *
+ * Two questions, and the second one is the one that would take the
+ * business down:
+ *
+ *   1. does hasPerm() actually RESTRICT anybody?
+ *   2. does it lock out the existing staff, none of whom have a `perms`
+ *      map yet?
+ *
+ * Run against the real Firestore emulator with the real firestore.rules.
+ */
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import { readFileSync } from 'node:fs';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+
+const env = await initializeTestEnvironment({
+  projectId: 'mavensfly-rules-test',
+  firestore: {
+    rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
+    host: '127.0.0.1',
+    port: 8080,
+  },
+});
+
+let pass = 0, fail = 0;
+const check = async (name, fn) => {
+  try { await fn(); console.log(`  ok    ${name}`); pass++; }
+  catch (e) { console.log(`  FAIL  ${name}\n        ${String(e).split('\n')[0]}`); fail++; }
+};
+
+// ── Seed staff documents and some data, rules bypassed ──────────────────
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  // A legacy account: enabled, department set, NO perms map. Every real
+  // staff document looks like this today.
+  await setDoc(doc(db, 'staff/legacy@mavensfly.dev'), {
+    email: 'legacy@mavensfly.dev', department: 'umrah', enabled: true, role: 'staff',
+  });
+  // Accounts & Finance, with the owner's chosen map applied.
+  await setDoc(doc(db, 'staff/asif@mavensfly.dev'), {
+    email: 'asif@mavensfly.dev', department: 'accounts', enabled: true, role: 'staff',
+    perms: {
+      'accounts.view': true, 'accounts.post': true, 'accounts.reports': true,
+      'invoices.view': true, 'invoices.create': true, 'invoices.edit': true,
+      'crm.view': true, 'notifications.view': true,
+    },
+  });
+  // A suspended account.
+  await setDoc(doc(db, 'staff/gone@mavensfly.dev'), {
+    email: 'gone@mavensfly.dev', department: 'sales', enabled: false, role: 'staff',
+    perms: { 'crm.view': true },
+  });
+  await setDoc(doc(db, 'inquiries/lead1'), { name: 'A', email: 'cust@x.com', service: 'umrah' });
+  await setDoc(doc(db, 'hotelRequests/req1'), { number: 'HR-1', email: 'cust@x.com' });
+  await setDoc(doc(db, 'hotelVendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
+  await setDoc(doc(db, 'invoices/inv1'), { total: 1 });
+  await setDoc(doc(db, 'groupTickets/gt1'), { seats: 10 });
+});
+
+const as = (email) => env.authenticatedContext(email, { email }).firestore();
+
+console.log('\n── 1. The legacy account must NOT be locked out ──');
+{
+  const db = as('legacy@mavensfly.dev');
+  await check('legacy staff can still read leads', () =>
+    assertSucceeds(getDoc(doc(db, 'inquiries/lead1'))));
+  await check('legacy staff can still update leads', () =>
+    assertSucceeds(updateDoc(doc(db, 'inquiries/lead1'), { handled: true })));
+  await check('legacy staff can still read procurement', () =>
+    assertSucceeds(getDoc(doc(db, 'hotelRequests/req1'))));
+  await check('legacy staff can still read invoices', () =>
+    assertSucceeds(getDoc(doc(db, 'invoices/inv1'))));
+}
+
+console.log('\n── 2. Accounts & Finance: accounting + READ-ONLY leads ──');
+{
+  const db = as('asif@mavensfly.dev');
+  await check('CAN read a lead (needed to invoice a customer)', () =>
+    assertSucceeds(getDoc(doc(db, 'inquiries/lead1'))));
+  await check('CANNOT edit a lead', () =>
+    assertFails(updateDoc(doc(db, 'inquiries/lead1'), { handled: true })));
+  await check('CANNOT read procurement requests', () =>
+    assertFails(getDoc(doc(db, 'hotelRequests/req1'))));
+  await check('CANNOT read vendor records (they hold sheet credentials)', () =>
+    assertFails(getDoc(doc(db, 'hotelVendors/v1'))));
+  await check('CANNOT change group ticket stock', () =>
+    assertFails(updateDoc(doc(db, 'groupTickets/gt1'), { seats: 0 })));
+  await check('CAN read invoices', () =>
+    assertSucceeds(getDoc(doc(db, 'invoices/inv1'))));
+  await check('CAN edit invoices', () =>
+    assertSucceeds(updateDoc(doc(db, 'invoices/inv1'), { total: 2 })));
+}
+
+console.log('\n── 3. Outsiders and suspended accounts ──');
+{
+  const anon = env.unauthenticatedContext().firestore();
+  await check('a stranger cannot read leads', () =>
+    assertFails(getDoc(doc(anon, 'inquiries/lead1'))));
+  await check('a stranger cannot read vendors', () =>
+    assertFails(getDoc(doc(anon, 'hotelVendors/v1'))));
+  const off = as('gone@mavensfly.dev');
+  await check('a suspended account cannot read leads', () =>
+    assertFails(getDoc(doc(off, 'inquiries/lead1'))));
+}
+
+console.log('\n── 4. The owner keeps everything ──');
+{
+  const owner = as('m.mukhtar.ali445@gmail.com');
+  await check('super admin reads vendors', () =>
+    assertSucceeds(getDoc(doc(owner, 'hotelVendors/v1'))));
+  await check('super admin edits procurement', () =>
+    assertSucceeds(updateDoc(doc(owner, 'hotelRequests/req1'), { status: 'x' })));
+}
+
+console.log('\n── 5. requestFanout is server-write-only ──');
+{
+  const db = as('legacy@mavensfly.dev');
+  await check('no client can forge a delivery record', () =>
+    assertFails(setDoc(doc(db, 'requestFanout/x'), { done: true })));
+}
+
+await env.cleanup();
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
