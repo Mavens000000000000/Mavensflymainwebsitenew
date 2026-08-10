@@ -15,7 +15,7 @@ npx firebase-tools emulators:exec --only firestore \
   --project mavensfly-rules-test "node tool/rules/rules.test.mjs"
 ```
 
-Needs Java (the emulator is a JVM process). 26 assertions in six groups:
+Needs Java (the emulator is a JVM process). 28 assertions in six groups:
 
 1. **a legacy account is not locked out** — the deploy-day question
 2. **Accounts & Finance gets accounting + read-only leads** — the owner's
@@ -27,6 +27,14 @@ Needs Java (the emulator is a JVM process). 26 assertions in six groups:
    was**, and the owner can perform the migration's write — a supplier's
    `sheetWebhookUrl` is a bearer credential, and a rename that quietly
    dropped its protection would be worse than no rename
+
+The two rigs beside it need no emulator and no Java — a fake `db` and a
+real local HTTP server, so they assert on what crosses the wire:
+
+```sh
+node tool/rules/fanout.test.mjs      # requests reaching vendor sheets
+node tool/rules/vendorpull.test.mjs  # quotes coming back from them
+```
 
 ### One thing the log will show you
 

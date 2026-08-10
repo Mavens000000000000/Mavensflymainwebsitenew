@@ -183,6 +183,7 @@ class VendorQuote {
     this.mealPlan = '',
     this.notes = '',
     this.validity = '',
+    this.attachmentUrl = '',
     this.status = 'pending', // pending | approved | rejected
     this.respondedAt,
     this.syncedAt,
@@ -199,6 +200,14 @@ class VendorQuote {
   final String mealPlan;
   final String notes;
   final String validity;
+
+  /// A rate sheet or contract the supplier linked in their own sheet.
+  ///
+  /// Part of the sheet contract from the start and dropped on the way in,
+  /// so a supplier who attached their tariff had it silently discarded and
+  /// the desk compared rates without the document behind them.
+  final String attachmentUrl;
+
   final String status;
   final DateTime? respondedAt;
   final DateTime? syncedAt;
@@ -214,6 +223,7 @@ class VendorQuote {
         'mealPlan': mealPlan,
         'notes': notes,
         'validity': validity,
+        'attachmentUrl': attachmentUrl,
         'status': status,
         'respondedAt': respondedAt?.toUtc().toIso8601String(),
         'syncedAt': (syncedAt ?? DateTime.now()).toUtc().toIso8601String(),
@@ -232,6 +242,7 @@ class VendorQuote {
         mealPlan: m['mealPlan'] as String? ?? '',
         notes: m['notes'] as String? ?? '',
         validity: m['validity'] as String? ?? '',
+        attachmentUrl: m['attachmentUrl'] as String? ?? '',
         status: m['status'] as String? ?? 'pending',
         respondedAt:
             DateTime.tryParse(m['respondedAt'] as String? ?? '')?.toLocal(),

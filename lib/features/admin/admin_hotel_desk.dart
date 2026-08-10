@@ -887,6 +887,21 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ' · synced ${_dt(q.syncedAt)}',
                 style: AppType.bodySmall().copyWith(fontSize: 11.5),
               ),
+              // The tariff or contract the supplier linked in their own
+              // sheet. It was part of the sheet contract from the start
+              // and dropped on the way in, so a supplier who attached
+              // their rate sheet had it silently discarded and the desk
+              // compared rates without the document behind them.
+              if (q.attachmentUrl.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => openExternal(q.attachmentUrl),
+                  style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact),
+                  icon: const Icon(Icons.attachment, size: 14),
+                  label: const Text('Supplier attachment',
+                      style: TextStyle(fontSize: 11.5)),
+                ),
             ],
           ),
         ),

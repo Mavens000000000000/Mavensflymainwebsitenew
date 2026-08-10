@@ -28,6 +28,8 @@
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
 const { SOURCES, fanOut } = require("./request-fanout");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { pullQuotes } = require("./vendor-pull");
 
 admin.initializeApp();
 
@@ -264,3 +266,32 @@ for (const collection of SOURCES) {
     }
   );
 }
+
+/**
+ * Vendor sheets → Firestore, every 15 minutes.
+ *
+ * The push half of the pipeline has always worked; nothing brought the
+ * answers back for a vendor configured the way the setup guide describes
+ * (see functions/vendor-pull.js for why the admin's own sync did not
+ * cover it). Suppliers type their rate into the tinted columns and it
+ * needs to arrive without a staff member having the console open.
+ *
+ * Fifteen minutes is chosen against how a supplier actually works: they
+ * fill several rows in a sitting, and a shorter interval mostly re-reads
+ * the same unanswered rows. Every pull is idempotent — one quote document
+ * per vendor per request — so a slow interval costs latency and never
+ * duplicates.
+ */
+exports.pullVendorQuotes = onSchedule(
+  { schedule: "every 15 minutes", region: "us-central1", timeoutSeconds: 300 },
+  async () => {
+    const result = await pullQuotes(admin.firestore(), fetch);
+    // Written where the owner can see which supplier answered and which
+    // sheet is broken, rather than only into the function log.
+    await admin
+      .firestore()
+      .collection("vendorPulls")
+      .add({ at: new Date().toISOString(), ...result })
+      .catch(() => {});
+  }
+);

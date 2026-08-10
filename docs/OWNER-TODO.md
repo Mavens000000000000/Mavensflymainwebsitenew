@@ -129,6 +129,35 @@ be the ones being used — so press it when you see the banner.
 
 ---
 
+## 🟡 Task 6 — Re-paste the sheet script for each vendor (5 min per sheet)
+
+Only needed for sheets you set up **before** this update, and only once
+each.
+
+Quotes now come back from your suppliers automatically, every 15 minutes,
+without anyone opening the admin. The script in each vendor's sheet has to
+be the new version for that to work — the old one could only be written
+to, not read.
+
+For each vendor sheet (and your own master sheet):
+
+1. Open the sheet → **Extensions → Apps Script**
+2. Select everything, delete it, paste `tool/sheets/mavensfly-sheet-endpoint.gs`
+3. Put your **Sheet token** back into `SHARED_TOKEN` at the top (the same
+   one as Admin → Integrations)
+4. **Deploy → Manage deployments** → the pencil icon → *Version:* **New
+   version** → **Deploy**
+
+**Keep the same deployment** (step 4 edits the existing one) so the URL
+does not change and nothing needs re-pasting into the vendor record.
+
+You do not have to guess which sheets still need this: Admin →
+Procurement → Vendors shows the reason against any vendor it could not
+read, and for these it says *"running the older, write-only script —
+re-paste and redeploy"*.
+
+---
+
 ## 🔁 Ongoing (light, weekly)
 - 1 Google Business Profile post/week (Task 2b).
 - Ask every booked customer for a Google review.

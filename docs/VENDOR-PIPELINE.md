@@ -204,14 +204,72 @@ So a vendor sheet that is down means a visible failed delivery, not a
 silent one and not a duplicate row. Someone still has to look — see the
 open item below.
 
+## And back again — quotes returning
+
+```
+  vendor types a rate into the tinted columns of their own sheet
+            │
+            ▼
+  pullVendorQuotes  (Cloud Function, every 15 minutes)
+            │
+            ├── GET <sheetWebhookUrl>?action=rows&token=…
+            ├── match each row's requestId to a real request
+            ├── skip rows the vendor has not answered yet
+            ├── upsert hotelQuotes/<vendorId>_<requestRef>
+            ├── move the request to QUOTATIONS_RECEIVED (and no further)
+            └── write vendorPulls/<id> — who answered, what failed and why
+```
+
+Code: `functions/vendor-pull.js`, scheduled in `functions/index.js`.
+
+**This did not exist.** `syncVendorSheet` in the admin reads a sheet
+through the public gviz CSV endpoint, which needs `sheetId` and `gid` and
+a link-shared sheet — and the desk's "Sync all" filters on
+`sheetId.isNotEmpty`. A vendor set up exactly as this guide describes has
+a `sheetWebhookUrl` and nothing else, so rows went out to them forever
+and nothing came back. It also only ran while a staff member had the
+console open and pressed a button; quotes arrive when the supplier is at
+their desk, not when you are at yours.
+
+The same URL now serves both directions, so a vendor still pastes one
+thing. `doGet(action=rows)` in the Apps Script returns the sheet, and the
+token is required for it — the URL alone is treated as leaked until
+proven otherwise.
+
+### What a supplier cannot do
+
+- **Quote as somebody else.** The vendor identity on a quote comes from
+  the record we pulled *from*, never from anything typed in the sheet.
+  Otherwise a supplier could post a rate under a competitor's name.
+- **Quote against a request that does not exist.** Unmatched references
+  are counted and reported, never written.
+- **Drive the pipeline.** A sheet can move a request to
+  *quotations received* and no further. Selecting a rate, confirming and
+  taking payment stay decisions a person makes in the console — Firestore
+  is the source of truth and the sheet is a communication layer.
+- **Reopen a finished booking.** A supplier answering weeks late cannot
+  drag a CONFIRMED request back to quoting.
+
+A row whose answer columns are all empty is not a quote — that is every
+request the moment it is pushed, and writing them would fill the
+comparison screen with zero-rate entries from every supplier.
+
 ## Not done
 
-- **No admin screen reads `requestFanout` yet.** The data is written and
-  is correct; nothing surfaces it. Until that exists, a failed delivery is
-  discoverable but not obvious.
+- **No admin screen reads `requestFanout` or `vendorPulls` yet.** Both are
+  written and correct; nothing surfaces them. A failed delivery or an
+  unreadable vendor sheet is discoverable but not obvious — the per-vendor
+  `lastError` is the visible half.
+- **Sheets set up before the pull shipped need one re-paste each.** The
+  older script could only be written to. The pull names this exactly
+  ("running the older, write-only script — re-paste and redeploy") rather
+  than reporting a broken sheet. See Task 6 in OWNER-TODO.md.
 - **Untested against live Firebase.** This session has no Firebase
-  credentials and cannot deploy or run the emulator, so the function is
-  written defensively and reviewed but has not executed once. Test on one
+  credentials, so neither function has run against a real project. Both
+  are exercised end-to-end against a fake Firestore and a real local HTTP
+  server (`tool/rules/fanout.test.mjs`, `tool/rules/vendorpull.test.mjs`)
+  and the rules against the emulator, but the Apps Script itself has
+  never executed — Google runs it, and nothing here can. Test on one
   vendor with one sheet before switching the rest on.
 - **`reviews` is deliberately not fanned out.** A customer review is not a
   request and no supplier needs to quote for it.

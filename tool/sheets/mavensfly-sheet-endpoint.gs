@@ -142,15 +142,67 @@ function doPost(e) {
 }
 
 /**
- * A GET returns a health line, so "is this URL alive?" can be answered
- * from a browser without writing a row.
+ * GET does two things.
+ *
+ * Without a token: a health line, so "is this URL alive?" can be answered
+ * from a browser without writing a row and without revealing anything.
+ *
+ * With `?action=rows&token=…`: the sheet's contents, as one object per
+ * row keyed by the header. This is how the quotes you type get back to
+ * MavensFly — the same URL in both directions, so there is only ever one
+ * thing to paste into the vendor record.
+ *
+ * The token is required for rows and not for the health line, because the
+ * URL alone is treated as leaked-until-proven-otherwise: anyone who finds
+ * it may confirm the endpoint exists, and only MavensFly may read what is
+ * in it. Rows are read ONLY by the scheduled Cloud Function, never by a
+ * browser — see the note on bearer credentials at the top of this file.
  */
-function doGet() {
+function doGet(e) {
+  const params = (e && e.parameter) || {};
+  if (String(params.action || "") === "rows") {
+    if (String(params.token || "") !== SHARED_TOKEN) {
+      console.warn("rejected rows read: bad token");
+      return reply({ error: "unauthorised" });
+    }
+    return reply({ ok: true, rows: readRows() });
+  }
   return reply({
     ok: true,
     service: "MavensFly sheet endpoint",
     sheet: SHEET_NAME,
     rows: Math.max(0, getSheet().getLastRow() - 1),
+  });
+}
+
+/**
+ * Every data row as an object keyed by the live header.
+ *
+ * Read by NAME against the header row for the same reason writes are: a
+ * vendor reordering or inserting columns in their own sheet is normal,
+ * and reading by position would silently return the wrong values rather
+ * than fail — a currency read as a rate, quoted to a customer.
+ */
+function readRows() {
+  const sheet = getSheet();
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow < 2 || lastCol < 1) return [];
+  const values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  const header = values[0].map(function (h) {
+    return String(h).trim();
+  });
+  return values.slice(1).map(function (row) {
+    const obj = {};
+    header.forEach(function (name, i) {
+      if (!name) return;
+      const v = row[i];
+      // Dates come back as Date objects and JSON.stringify would render
+      // them in the script's timezone; ISO keeps them unambiguous.
+      obj[name] =
+        v instanceof Date ? v.toISOString() : v === null ? "" : String(v);
+    });
+    return obj;
   });
 }
 

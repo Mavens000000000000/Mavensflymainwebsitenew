@@ -198,6 +198,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // The mirror image: what came BACK from each supplier's sheet on each
+    // scheduled pull — how many rows, how many became quotes, and the
+    // reason any sheet could not be read.
+    //
+    // Same shape and same reasoning as requestFanout. A client that could
+    // write here could manufacture a record showing a supplier answered
+    // when they never did.
+    match /vendorPulls/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     // ── Integrations & notifications ─────────────────────────────────────
     match /sheetConnections/{id} {
       allow read, write: if isStaff();

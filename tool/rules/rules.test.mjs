@@ -163,6 +163,13 @@ console.log('\n── 5. requestFanout is server-write-only ──');
   const db = as('legacy@mavensfly.dev');
   await check('no client can forge a delivery record', () =>
     assertFails(setDoc(doc(db, 'requestFanout/x'), { done: true })));
+  // The inbound mirror of that record. Forging one would manufacture
+  // evidence that a supplier answered when they never did.
+  await check('no client can forge a vendor-pull record', () =>
+    assertFails(setDoc(doc(db, 'vendorPulls/x'), { vendors: [] })));
+  await check('not even the owner, who has everything else', () =>
+    assertFails(setDoc(doc(as('m.mukhtar.ali445@gmail.com'), 'vendorPulls/y'),
+      { vendors: [] })));
 }
 
 await env.cleanup();

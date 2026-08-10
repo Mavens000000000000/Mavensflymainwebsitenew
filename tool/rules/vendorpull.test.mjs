@@ -1,0 +1,253 @@
+/**
+ * Do the quotes a supplier types actually come back?
+ *
+ * The push half is covered by fanout.test.mjs. This is the other
+ * direction, and it had no coverage because it had no implementation: a
+ * vendor set up the way the guide describes got rows pushed to them
+ * forever and had no path back.
+ *
+ * Like the fan-out rig, this needs no Firebase — a fake `db` and a real
+ * local HTTP server standing in for the Apps Script web app, so the
+ * assertions are about what actually crosses the wire.
+ *
+ *   node tool/rules/vendorpull.test.mjs
+ */
+import http from 'node:http';
+import { pullQuotes, isAvailable, toAmount, rowToQuote } from '../../functions/vendor-pull.js';
+
+let pass = 0, fail = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) { console.log(`  ok    ${name}`); pass++; }
+  else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
+};
+
+// ── A local stand-in for the Apps Script web app ───────────────────────
+const TOKEN = 'TEST-TOKEN';
+const sheets = {
+  '/hotel': [
+    // Answered.
+    { requestId: 'MF-REQ-260810-1111', availability: 'Yes', rate: 'PKR 185,000',
+      currency: 'PKR', rateValidUntil: '2026-08-20', vendorNotes: 'Haram view',
+      vendorResponseDate: '2026-08-10T09:00:00Z', attachmentUrl: '' },
+    // Pushed but not yet answered — every request starts like this.
+    { requestId: 'MF-REQ-260810-2222', availability: '', rate: '', currency: '',
+      rateValidUntil: '', vendorNotes: '', vendorResponseDate: '' },
+    // A reference nobody issued.
+    { requestId: 'MF-REQ-991231-9999', availability: 'Yes', rate: '1' },
+    // Declined, with a reason.
+    { requestId: 'MF-REQ-260810-3333', availability: 'No', rate: '',
+      vendorNotes: 'Sold out for those dates' },
+  ],
+  '/multi': [
+    { requestId: 'MF-REQ-260810-1111', availability: 'available', rate: '172500',
+      currency: 'pkr', vendorNotes: 'Street view' },
+  ],
+  '/broken': null,     // 500
+  '/signin': 'html',   // deployed wrong: Google's sign-in page, HTTP 200
+  '/oldscript': 'old', // the previous, write-only version of the script
+};
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const rows = sheets[url.pathname];
+  if (rows === null) {
+    res.writeHead(500, { 'Content-Type': 'text/plain' });
+    res.end('script exploded');
+    return;
+  }
+  if (rows === 'html') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<!DOCTYPE html><html><body>Sign in with Google</body></html>');
+    return;
+  }
+  if (rows === 'old') {
+    // The write-only script ignores action=rows and always answers the
+    // health line. This is the state of every vendor set up before the
+    // pull shipped, so it is the most likely failure in production.
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, service: 'MavensFly sheet endpoint', rows: 4 }));
+    return;
+  }
+  if (url.searchParams.get('action') !== 'rows') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, service: 'MavensFly sheet endpoint' }));
+    return;
+  }
+  if (url.searchParams.get('token') !== TOKEN) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'unauthorised' }));
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ok: true, rows: rows || [] }));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+// ── A fake Firestore, only the surface pullQuotes touches ──────────────
+const written = { hotelQuotes: {}, updates: [], mirror: {} };
+const vendorList = [
+  { id: 'v-hotel', name: 'Makkah Rooms', enabled: true,
+    sheetWebhookUrl: `${base}/hotel` },
+  { id: 'v-multi', name: 'Al-Haram Group', enabled: true,
+    sheetWebhookUrl: `${base}/multi` },
+  { id: 'v-broken', name: 'Broken Sheet Co', enabled: true,
+    sheetWebhookUrl: `${base}/broken` },
+  { id: 'v-signin', name: 'Misdeployed Ltd', enabled: true,
+    sheetWebhookUrl: `${base}/signin` },
+  { id: 'v-old', name: 'Old Script Ltd', enabled: true,
+    sheetWebhookUrl: `${base}/oldscript` },
+  { id: 'v-nourl', name: 'No Endpoint Ltd', enabled: true, sheetWebhookUrl: '' },
+];
+const requestDocs = [
+  { id: 'r1', number: 'MF-REQ-260810-1111', status: 'SENT_TO_VENDORS',
+    service: 'hotel', createdAt: '2026-08-10T08:00:00Z' },
+  { id: 'r2', number: 'MF-REQ-260810-2222', status: 'SENT_TO_VENDORS',
+    service: 'hotel', createdAt: '2026-08-10T08:00:00Z' },
+  { id: 'r3', number: 'MF-REQ-260810-3333', status: 'CONFIRMED',
+    service: 'hotel', createdAt: '2026-08-10T08:00:00Z' },
+];
+const collections = { vendors: vendorList, hotelVendors: [] };
+
+const db = {
+  doc: (path) => ({
+    get: async () => ({
+      data: () => (path === 'settings/integrations' ? { sheetToken: TOKEN } : {}),
+    }),
+  }),
+  collection: (name) => ({
+    where: () => ({
+      get: async () => {
+        const docs = (collections[name] || []).filter((v) => v.enabled)
+          .map((v) => ({ id: v.id, data: () => v }));
+        return { docs, empty: docs.length === 0 };
+      },
+    }),
+    orderBy: () => ({
+      limit: () => ({
+        get: async () => ({
+          docs: requestDocs.map((r) => ({ id: r.id, data: () => r })),
+        }),
+      }),
+    }),
+    doc: (id) => ({
+      set: async (d) => {
+        if (name === 'hotelQuotes') written.hotelQuotes[id] = d;
+        if (name === 'hotelRequestStatus') written.mirror[id] = d;
+      },
+      update: async (d) => { written.updates.push({ name, id, d }); },
+    }),
+    add: async () => {},
+  }),
+};
+
+console.log('\n── 1. Reading a cell a supplier actually typed ──');
+check('"Yes" is available', isAvailable('Yes'));
+check('"available" is available', isAvailable('available'));
+check('"OK" is available', isAvailable('OK'));
+check('"No" is NOT available', !isAvailable('No'));
+check('"sold out" is NOT available', !isAvailable('sold out'));
+check('empty is NOT available', !isAvailable(''));
+// The one that protects a pilgrim: a cell nobody understood must never
+// become an offer. Quoting a rate for a room that does not exist is
+// worse than showing no quote at all.
+check('a cell nobody understands is NOT available', !isAvailable('maybe?'));
+check('"PKR 185,000" reads as 185000', toAmount('PKR 185,000') === 185000);
+check('"185000.00" reads as 185000', toAmount('185000.00') === 185000);
+check('a blank rate is 0, not NaN', toAmount('') === 0);
+check('text-only rate is 0, not NaN', toAmount('call me') === 0);
+
+console.log('\n── 2. An unanswered row is not a quote ──');
+check('a row with empty answer columns yields nothing',
+  rowToQuote({ requestId: 'X', availability: '', rate: '', vendorNotes: '' },
+    { id: 'v', name: 'V' }, 'X') === null);
+check('a row with only a note IS a quote (a decline is an answer)',
+  rowToQuote({ availability: '', rate: '', vendorNotes: 'sold out' },
+    { id: 'v', name: 'V' }, 'X') !== null);
+
+console.log('\n── 3. A full pull ──');
+const report = await pullQuotes(db, fetch);
+const byVendor = Object.fromEntries(report.vendors.map((v) => [v.vendor, v]));
+
+check('the answered quote was written',
+  !!written.hotelQuotes['v-hotel_MF-REQ-260810-1111'],
+  Object.keys(written.hotelQuotes).join(', '));
+check('the rate came through',
+  written.hotelQuotes['v-hotel_MF-REQ-260810-1111']?.rate === 185000);
+check('the decline came through as unavailable',
+  written.hotelQuotes['v-hotel_MF-REQ-260810-3333']?.available === false);
+check('the UNANSWERED row was not written as a zero-rate quote',
+  !written.hotelQuotes['v-hotel_MF-REQ-260810-2222'],
+  'an empty row became a quote — the comparison screen would fill with '
+    + 'zero-rate entries from every supplier');
+check('a reference nobody issued was not written',
+  !Object.keys(written.hotelQuotes).some((k) => k.includes('991231')));
+check('and it is reported rather than silently dropped',
+  byVendor['v-hotel']?.unmatched === 1, JSON.stringify(byVendor['v-hotel']));
+check('the second supplier competed on the same request',
+  written.hotelQuotes['v-multi_MF-REQ-260810-1111']?.rate === 172500);
+check('lower-case "pkr" is normalised',
+  written.hotelQuotes['v-multi_MF-REQ-260810-1111']?.currency === 'PKR');
+
+console.log('\n── 4. A supplier cannot quote as somebody else ──');
+// The identity on a quote comes from the vendor record we pulled FROM.
+// If it came from the sheet, a supplier could post a rate under a
+// competitor's name and undercut them on our own record.
+const forged = rowToQuote(
+  { availability: 'Yes', rate: '1', vendorId: 'v-multi', vendorName: 'Al-Haram Group' },
+  { id: 'v-hotel', name: 'Makkah Rooms' }, 'MF-REQ-260810-1111');
+check('vendorId comes from the record, not the sheet', forged.vendorId === 'v-hotel');
+check('vendorName comes from the record, not the sheet',
+  forged.vendorName === 'Makkah Rooms');
+
+console.log('\n── 5. A broken sheet does not stop the others ──');
+check('the 500 is reported against that vendor',
+  byVendor['v-broken']?.result.startsWith('failed'), byVendor['v-broken']?.result);
+check('a misdeployed web app says WHY, not "unexpected token <"',
+  /not deployed|Who has access/.test(byVendor['v-signin']?.result || ''),
+  byVendor['v-signin']?.result);
+check('a vendor with no endpoint is reported, not skipped silently',
+  byVendor['v-nourl']?.result === 'not configured');
+// Every vendor set up before this shipped is in exactly this state, so
+// the message has to name the one-line fix. "no rows in response" would
+// read as twelve broken sheets rather than twelve that need a re-paste.
+check('an older, write-only script is told to re-paste and redeploy',
+  /re-paste|redeploy/.test(byVendor['v-old']?.result || ''),
+  byVendor['v-old']?.result);
+check('the healthy suppliers still succeeded',
+  byVendor['v-hotel']?.result === 'ok' && byVendor['v-multi']?.result === 'ok');
+check('the failures were stamped on the vendor row',
+  written.updates.some((u) => u.id === 'v-broken' && u.d.lastError));
+// quotesCount is a LIFETIME counter and the vendor list divides
+// acceptedCount by it. An earlier version of the pull wrote this pull's
+// count into it, which would have shown a supplier who answered two
+// requests today and won nine over the year as 450% reliable.
+check('the pull does not overwrite the lifetime quote counter',
+  !written.updates.some((u) => 'quotesCount' in u.d),
+  JSON.stringify(written.updates.map((u) => Object.keys(u.d))));
+
+console.log('\n── 6. A sheet cannot drive the pipeline past quoting ──');
+// §21: Firestore is the source of truth. A supplier typing in their own
+// sheet may say "I have quoted"; they may not confirm a booking or take
+// a request off payment hold.
+check('a waiting request moved to QUOTATIONS_RECEIVED',
+  written.updates.some((u) => u.name === 'hotelRequests' && u.id === 'r1'
+    && u.d.status === 'QUOTATIONS_RECEIVED'));
+check('the public mirror moved with it',
+  written.mirror['MF-REQ-260810-1111']?.status === 'QUOTATIONS_RECEIVED');
+check('a CONFIRMED request was NOT dragged backwards to quoting',
+  !written.updates.some((u) => u.name === 'hotelRequests' && u.id === 'r3'),
+  'a supplier answering late would have reopened a confirmed booking');
+
+console.log('\n── 7. The token is required to read rows ──');
+const noToken = await fetch(`${base}/hotel?action=rows`);
+check('a rows read without the token is refused',
+  (await noToken.json()).error === 'unauthorised');
+const health = await fetch(`${base}/hotel`);
+const healthBody = await health.json();
+check('but the health line still answers, with no data in it',
+  healthBody.ok === true && healthBody.rows === undefined);
+
+server.close();
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
