@@ -49,7 +49,10 @@ const unfence = (h, mark) =>
     '',
   );
 
-const stripInjected = (h) => unfence(unfence(h, HEAD_MARK), BODY_MARK);
+const BOOT_MARK = 'mf-boot-copy';
+
+const stripInjected = (h) =>
+  unfence(unfence(unfence(h, HEAD_MARK), BODY_MARK), BOOT_MARK);
 
 const template = stripInjected(readFileSync(templatePath, 'utf8'));
 
@@ -71,7 +74,10 @@ const clampDesc = (s) => {
   if (t.length <= MAX_DESC) return t;
   const cut = t.slice(0, MAX_DESC - 1);
   const at = cut.lastIndexOf(' ');
-  return (at > MAX_DESC * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '') + '…';
+  // The full stop belongs in that character class: without it a cut
+  // landing after a sentence produced "…Baku tours.…", which is what
+  // Google was shown on every over-length route.
+  return (at > MAX_DESC * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.—-]+$/, '') + '…';
 };
 const jsonld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replaceAll('</', '<\\/')}</script>`;
 
@@ -102,6 +108,24 @@ function renderPage(route) {
     FOOTER +
     `</div>`;
   html = html.replace(/<body>/, `<body>\n  <!--${BODY_MARK}-->\n  ${seo}\n  <!--/${BODY_MARK}-->\n`);
+
+  // The splash carries this route's own headline and a working WhatsApp
+  // link. It is the only thing a visitor can see or do while ~2.5 MB of
+  // engine downloads, and it costs nothing: the text is already in this
+  // document, and the link needs no JavaScript.
+  //
+  // Deliberately NOT route.body — the splash is a held breath, not the
+  // page. One line of what this page is, one line of what to do next.
+  const boot =
+    `<div class="mf-boot">` +
+    `<p class="mf-boot-title">${attr(route.h1)}</p>` +
+    `<p class="mf-boot-sub">${attr(clampDesc(route.desc))}</p>` +
+    `<a class="mf-boot-cta" href="https://wa.me/923257359610" rel="noopener">` +
+    `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.2 1.3-1.9 1.4-.5.1-1.1.1-1.8-.1a13 13 0 0 1-5.6-4.6c-.4-.6-1-1.5-1-2.9 0-1.3.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.4.5-.3.3c-.1.2-.2.3 0 .6.3.5.9 1.4 1.7 2 .9.8 1.7 1.1 2 1.2.2.1.4.1.5-.1l.8-.9c.2-.2.3-.2.6-.1l1.9.9c.3.1.4.2.5.3.1.2.1.7-.1 1.4Z"/></svg>` +
+    `WhatsApp us now</a></div>`;
+  html = html.replace(
+    /<div class="mf-splash-anchor"><\/div>|(<div class="mf-bar"><\/div>)/,
+    `<!--${BOOT_MARK}-->\n    ${boot}\n    <!--/${BOOT_MARK}-->\n    $1`);
 
   return html;
 }
