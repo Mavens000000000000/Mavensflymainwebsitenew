@@ -109,8 +109,20 @@ List<QuoteInsight> compareQuotes(
     return d == ReviewDecision.pending || d == ReviewDecision.approved;
   }
 
+  // Only same-currency quotes are RANKED against each other. A SAR
+  // 2,000 hotel bid sorted numerically under PKR 150,000 would look
+  // like the bargain of the year — never compare across currencies
+  // silently. Foreign-currency quotes stay visible, flagged, and out of
+  // the cheapest/best-value race until somebody converts them on
+  // purpose.
+  bool isBase(VendorQuote q) =>
+      q.currency.trim().isEmpty || q.currency.trim().toUpperCase() == 'PKR';
+
   final priced = quotes
-      .where((q) => inPlay(q) && q.available && q.rate > 0)
+      .where((q) => inPlay(q) && q.available && q.rate > 0 && isBase(q))
+      .toList(growable: false);
+  final foreign = quotes
+      .where((q) => inPlay(q) && q.available && q.rate > 0 && !isBase(q))
       .toList(growable: false);
   if (priced.isEmpty) {
     return [
@@ -120,6 +132,9 @@ List<QuoteInsight> compareQuotes(
           quotation: priceOf(q),
           deltaFromCheapestPkr: 0,
           flags: [
+            if (q.available && q.rate > 0 && !isBase(q))
+              'Quoted in ${q.currency.trim().toUpperCase()} — convert '
+                  'before comparing',
             if (!q.available) 'Supplier says not available',
             if (q.available && q.rate == 0) 'No rate given',
           ],
@@ -173,7 +188,8 @@ List<QuoteInsight> compareQuotes(
   return [
     for (final q in quotes)
       () {
-        final isPriced = inPlay(q) && q.available && q.rate > 0;
+        final isPriced = inPlay(q) && q.available && q.rate > 0 && isBase(q);
+        final isForeign = foreign.contains(q);
         final quotation = priceOf(q);
         final decision = ReviewDecision.byId(q.status);
         final flags = <String>[
@@ -182,6 +198,12 @@ List<QuoteInsight> compareQuotes(
           if (decision == ReviewDecision.revision)
             'Waiting on a revised quote'
                 '${q.reviewNote.isEmpty ? '' : ' — ${q.reviewNote}'}',
+          if (isForeign)
+            'Quoted in ${q.currency.trim().toUpperCase()} — not ranked '
+                'against the PKR quotes; convert before comparing',
+          if (isForeign)
+            'Quoted in ${q.currency.trim().toUpperCase()} — not ranked '
+                'against the PKR quotes; convert before comparing',
           if (!q.available) 'Supplier says not available',
           if (q.available && q.rate == 0) 'No rate given',
           if (isPriced && q.rate < median * kSuspiciouslyLow)

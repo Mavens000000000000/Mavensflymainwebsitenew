@@ -6,8 +6,11 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -325,6 +328,8 @@ class _AdminSheetsSectionState
   void _editPipeline(BuildContext context, Map<String, dynamic>? settings) {
     final token =
         TextEditingController(text: settings?['sheetToken'] as String? ?? '');
+    var revealToken = false;
+    var rotated = false;
     final master = TextEditingController(
         text: settings?['masterSheetWebhook'] as String? ?? '');
     var notifyVendors = settings?['notifyVendors'] != false;
@@ -334,6 +339,13 @@ class _AdminSheetsSectionState
     final reminders = TextEditingController(
         text: (settings?['reminderHours'] as List?)?.join(', ') ?? '24, 72');
     var remindVendors = settings?['remindVendors'] != false;
+    var notifyOnQuote = settings?['notifyOnQuote'] == true;
+    final internalWhatsApp = TextEditingController(
+        text: settings?['internalWhatsApp'] as String? ?? '');
+    final quietFrom = TextEditingController(
+        text: (settings?['quietFrom'] as num?)?.toInt().toString() ?? '');
+    final quietTo = TextEditingController(
+        text: (settings?['quietTo'] as num?)?.toInt().toString() ?? '');
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -353,12 +365,80 @@ class _AdminSheetsSectionState
                       'five-minute setup per sheet.',
                       style: AppType.bodySmall()),
                   const SizedBox(height: AppSpace.md),
+                  // The token is a credential: masked by default,
+                  // revealed on purpose, copied without being shown.
                   TextField(
                     controller: token,
-                    decoration: const InputDecoration(
+                    obscureText: !revealToken,
+                    decoration: InputDecoration(
                       labelText: 'Sheet token',
                       helperText: 'Must match SHARED_TOKEN in every '
                           'sheet\'s Apps Script, exactly',
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: revealToken ? 'Hide' : 'Reveal',
+                            icon: Icon(revealToken
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined),
+                            onPressed: () => setLocal(
+                                () => revealToken = !revealToken),
+                          ),
+                          IconButton(
+                            tooltip: 'Copy token',
+                            icon: const Icon(Icons.copy, size: 18),
+                            onPressed: () {
+                              Clipboard.setData(
+                                  ClipboardData(text: token.text.trim()));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Token copied.')));
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.autorenew, size: 16),
+                      label: const Text('Rotate token'),
+                      onPressed: () async {
+                        final go = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('Rotate the sheet token?'),
+                            content: const Text(
+                                'A new token is generated NOW, but every '
+                                'vendor sheet keeps rejecting the server '
+                                'until its SHARED_TOKEN is updated by '
+                                'hand.\n\nAfter saving:\n'
+                                '1. Open each vendor sheet → Extensions → '
+                                'Apps Script\n'
+                                '2. Replace SHARED_TOKEN with the new '
+                                'value and save\n'
+                                '3. The vendor list marks each supplier '
+                                '“token ✗” until their next successful '
+                                'sync proves the sheet was updated.'),
+                            actions: [
+                              TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('Cancel')),
+                              FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, true),
+                                  child: const Text('Generate new token')),
+                            ],
+                          ),
+                        );
+                        if (go != true) return;
+                        token.text = _newToken();
+                        rotated = true;
+                        setLocal(() => revealToken = true);
+                      },
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),
@@ -381,6 +461,49 @@ class _AdminSheetsSectionState
                         'Off means their sheet fills silently.',
                         style: AppType.bodySmall().copyWith(fontSize: 11.5)),
                   ),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: internalWhatsApp,
+                        decoration: const InputDecoration(
+                          labelText: 'Internal WhatsApp number',
+                          helperText: 'Where "vendor has quoted" pings go',
+                        ),
+                      ),
+                    ),
+                  ]),
+                  SwitchListTile(
+                    value: notifyOnQuote,
+                    onChanged: (v) => setLocal(() => notifyOnQuote = v),
+                    title: const Text('Tell us when a vendor quotes'),
+                    subtitle: Text(
+                        'Global default — each vendor can override it',
+                        style: AppType.bodySmall()),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: quietFrom,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Quiet from (hour 0–23, PKT)',
+                          helperText: 'Vendor WhatsApps queue overnight',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: TextField(
+                        controller: quietTo,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Quiet until (hour 0–23, PKT)',
+                          helperText: 'Blank pair = no quiet hours',
+                        ),
+                      ),
+                    ),
+                  ]),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: emailCustomers,
@@ -445,11 +568,35 @@ class _AdminSheetsSectionState
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
+                if (rotated) {
+                  // The next successful pull from each endpoint flips
+                  // this back — see functions/vendor-pull.js. Until
+                  // then the vendor list shows who still needs their
+                  // sheet's SHARED_TOKEN pasted.
+                  final vendors = await FirebaseFirestore.instance
+                      .collection('vendors')
+                      .get();
+                  final batch = FirebaseFirestore.instance.batch();
+                  for (final d in vendors.docs) {
+                    batch.update(d.reference, {'tokenOk': false});
+                  }
+                  await batch.commit();
+                }
                 await ref.read(adminRepoProvider).saveSettings('integrations', {
                   'sheetToken': token.text.trim(),
                   'masterSheetWebhook': master.text.trim(),
                   'notifyVendors': notifyVendors,
                   'emailCustomers': emailCustomers,
+                  'notifyOnQuote': notifyOnQuote,
+                  'internalWhatsApp': internalWhatsApp.text.trim(),
+                  if (int.tryParse(quietFrom.text.trim()) != null)
+                    'quietFrom': int.parse(quietFrom.text.trim()) % 24
+                  else
+                    'quietFrom': FieldValue.delete(),
+                  if (int.tryParse(quietTo.text.trim()) != null)
+                    'quietTo': int.parse(quietTo.text.trim()) % 24
+                  else
+                    'quietTo': FieldValue.delete(),
                 });
                 // Reminder timings are read by the scheduled function
                 // from its own document, so the two can be tightened
@@ -731,4 +878,13 @@ class _AdminSheetsSectionState
       ),
     );
   }
+}
+
+
+/// `MF-` + 32 characters, from a cryptographic source.
+String _newToken() {
+  const chars =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  final r = Random.secure();
+  return 'MF-${List.generate(32, (_) => chars[r.nextInt(chars.length)]).join()}';
 }

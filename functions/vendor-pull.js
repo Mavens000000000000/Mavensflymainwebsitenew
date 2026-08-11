@@ -43,6 +43,8 @@
  */
 
 /** Rows accepted from one sheet in one pull. */
+const { shouldNotifyOnQuote } = require("./notify-policy.js");
+
 const MAX_ROWS = 500;
 
 /** Requests loaded to match references against. */
@@ -392,11 +394,56 @@ async function pullQuotes(db, fetchImpl) {
         // Deterministic id: one quote per vendor per request. A re-pull
         // updates in place. Without this, every quarter-hour would add
         // another copy of the same offer to the comparison screen.
-        await db
-          .collection("hotelQuotes")
-          .doc(`${v.id}_${ref}`)
-          .set(quote, { merge: true });
+        const quoteRef = db.collection("hotelQuotes").doc(`${v.id}_${ref}`);
+        // Dedupe key for "tell us when this vendor quotes": the same
+        // filled row re-synced every fifteen minutes must notify ONCE.
+        // Rate or response-date changing is a new event; anything else
+        // is the same row seen again.
+        const notifyKey =
+          `${ref}|${quote.respondedAt}|${quote.rate}|${quote.available}`;
+        const beforeSnap = await quoteRef.get().catch(() => null);
+        const alreadyNotified =
+          beforeSnap && beforeSnap.exists &&
+          (beforeSnap.data() || {}).notifiedKey === notifyKey;
+        await quoteRef.set(quote, { merge: true });
         written++;
+
+        if (!alreadyNotified && shouldNotifyOnQuote(v, settings)) {
+          // Staff ping, both channels the desk already watches. NO
+          // customer PII — the vendor row never had any, and this body
+          // is built only from it.
+          const line =
+            `${v.name || v.id} quoted ${ref}: ` +
+            (quote.available
+              ? `${quote.currency} ${quote.rate}`
+              : "not available") +
+            (quote.validity ? ` (valid until ${quote.validity})` : "");
+          await db.collection("notificationOutbox").add({
+            title: `Quote received — ${ref}`,
+            body: line,
+            type: "quote",
+            dept: "sales",
+            toEmail: "",
+            byEmail: "vendor-pull",
+            at: new Date().toISOString(),
+            readBy: [],
+          }).catch(() => {});
+          if (settings.internalWhatsApp) {
+            await db
+              .collection("internalMessages")
+              .doc(`quote_${v.id}_${ref}_${quote.rate}`)
+              .set({
+                to: String(settings.internalWhatsApp),
+                body: `\u{1F4E5} MavensFly — ${line}`,
+                sent: false,
+                at: new Date().toISOString(),
+              })
+              .catch(() => {});
+          }
+          await quoteRef
+            .set({ notifiedKey: notifyKey }, { merge: true })
+            .catch(() => {});
+        }
 
         // Which waiting status this request lands on is decided after the
         // whole run, not here — see advanceRequest. Vendor B's rows are
@@ -419,7 +466,14 @@ async function pullQuotes(db, fetchImpl) {
       await db
         .collection(collection)
         .doc(v.id)
-        .update({ lastSyncAt: new Date().toISOString(), lastError: "" })
+        // tokenOk: a successful authorised read IS the proof that this
+        // sheet's SHARED_TOKEN matches — which is exactly what the
+        // rotate flow needs a vendor to demonstrate before its ✗ clears.
+        .update({
+          lastSyncAt: new Date().toISOString(),
+          lastError: "",
+          tokenOk: true,
+        })
         .catch(() => {});
       report.push({
         vendor: v.id,

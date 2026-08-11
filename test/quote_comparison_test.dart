@@ -12,6 +12,7 @@ VendorQuote q(
   String validity = '',
   String status = 'pending',
   String reviewNote = '',
+  String currency = 'PKR',
 }) =>
     VendorQuote(
       id: id,
@@ -23,6 +24,7 @@ VendorQuote q(
       validity: validity,
       status: status,
       reviewNote: reviewNote,
+      currency: currency,
     );
 
 Vendor v(String id, {int quoted = 0, int accepted = 0}) => Vendor(
@@ -370,5 +372,33 @@ void main() {
 
   test('no quotes at all does not throw', () {
     expect(compareQuotes(const [], const {}, now: today), isEmpty);
+  });
+
+  group('currencies never race each other', () {
+    test('a SAR quote cannot become the cheapest against PKR bids', () {
+      // SAR 2,000 sorted numerically under PKR 150,000 looks like the
+      // bargain of the year. It must be flagged, not ranked.
+      final insights = compareQuotes(
+        [
+          q('a', 150000, vendorId: 'v1'),
+          q('b', 2000, vendorId: 'v2', currency: 'SAR'),
+        ],
+        const {},
+      );
+      final sar = insights.firstWhere((i) => i.quote.vendorId == 'v2');
+      final pkr = insights.firstWhere((i) => i.quote.vendorId == 'v1');
+      expect(sar.isCheapest, isFalse);
+      expect(sar.isBestValue, isFalse);
+      expect(sar.flags.join(), contains('SAR'));
+      expect(pkr.isCheapest, isTrue);
+    });
+
+    test('a blank currency counts as PKR, matching the sheet default', () {
+      final insights = compareQuotes(
+        [q('a', 100, vendorId: 'v1', currency: '')],
+        const {},
+      );
+      expect(insights.single.isCheapest, isTrue);
+    });
   });
 }

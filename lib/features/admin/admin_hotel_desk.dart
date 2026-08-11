@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
@@ -15,7 +16,9 @@ import '../../data/models/hotel_procurement.dart';
 import '../../data/models/margin.dart';
 import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
+import '../../data/vendor_urls.dart';
 import '../procurement/desk_metrics.dart';
+import '../procurement/new_request_dialog.dart';
 import '../procurement/quote_comparison.dart';
 import 'admin_delivery.dart';
 import '../../data/models/procurement.dart';
@@ -480,6 +483,16 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             ),
             const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
+              onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => NewRequestDialog(
+                      initialService:
+                          _service == 'all' ? 'flight' : _service)),
+              icon: const Icon(Icons.add, size: 17),
+              label: const Text('New request'),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            FilledButton.icon(
               onPressed: _syncing ? null : _syncAll,
               style: FilledButton.styleFrom(
                   backgroundColor: AppColors.ink800),
@@ -656,7 +669,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 ),
               ]),
               // ── Vendors ───────────────────────────────────────────
-              _VendorsTab(requests: requests),
+              _VendorsTab(requests: requests, desk: _service),
               // ── Did any of it actually arrive ─────────────────────
               const AdminDeliveryTab(),
               // ── Hotel directory content ───────────────────────────
@@ -1579,12 +1592,24 @@ class _MigrateVendorsBannerState
 
 /// Vendor management: CRUD + per-vendor sheet sync + performance.
 class _VendorsTab extends ConsumerWidget {
-  const _VendorsTab({required this.requests});
+  const _VendorsTab({required this.requests, this.desk = 'all'});
+
+  /// The desk chip from the header. 'all' shows everybody; otherwise
+  /// only suppliers who serve that desk — an untagged vendor serves
+  /// every desk (the fan-out's own rule) and so appears under all of
+  /// them.
+  final String desk;
   final List<HotelRequest> requests;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final vendors = ref.watch(vendorsProvider).value ?? const [];
+    final all = ref.watch(vendorsProvider).value ?? const [];
+    final vendors = desk == 'all'
+        ? all
+        : [
+            for (final v in all)
+              if (v.serviceKeys.isEmpty || v.serviceKeys.contains(desk)) v
+          ];
     final legacy = ref.watch(legacyVendorsProvider).value ?? const [];
     // Suppliers that exist in the old collection and not the new one.
     final unmigrated =
@@ -1597,9 +1622,12 @@ class _VendorsTab extends ConsumerWidget {
       Row(children: [
         Expanded(
           child: Text(
-              'Each vendor works in their own Google Sheet — columns: '
-              'Request No · Available · Rate · Currency · Room Type · '
-              'Meal Plan · Notes · Validity.',
+              // The old text listed Room Type and Meal Plan for every
+              // vendor — wrong for air-ticket, transport, visa and tour
+              // suppliers, whose sheets carry no such columns.
+              'Each vendor works in their own Google Sheet — one shared '
+              'layout for every service; suppliers fill the tinted '
+              'answer columns for the services they quote.',
               style: AppType.bodySmall().copyWith(fontSize: 12)),
         ),
         const SizedBox(width: AppSpace.sm),
@@ -1664,6 +1692,7 @@ class _VendorsTab extends ConsumerWidget {
                       '${v.quotesCount} quotes · '
                       '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
                       'accepted · last sync ${_dt(v.lastSyncAt)}'
+                      '${v.tokenOk ? '' : ' · ⚠ token not updated in sheet'}'
                       '${v.lastError.isEmpty ? '' : ' · error: ${v.lastError}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1672,6 +1701,16 @@ class _VendorsTab extends ConsumerWidget {
                     ),
                     trailing: Row(mainAxisSize: MainAxisSize.min,
                         children: [
+                          IconButton(
+                            tooltip: 'Test connection',
+                            onPressed: () =>
+                                _testVendorConnection(context, ref, v),
+                            icon: Icon(Icons.network_check,
+                                size: 19,
+                                color: v.tokenOk
+                                    ? null
+                                    : AppColors.error),
+                          ),
                           IconButton(
                             tooltip: 'Sync this sheet now',
                             onPressed: () async {
@@ -1747,6 +1786,73 @@ List<String> _vendorRow(Vendor v) => [
       _dt(v.lastSyncAt),
       v.lastError,
     ];
+
+/// One authorised read against the vendor's endpoint, from the browser.
+///
+/// Three verdicts, matching what the operator can actually act on:
+/// authorised (token matches), unauthorised (their sheet's SHARED_TOKEN
+/// is stale — the rotate checklist), or unreachable (deployment or
+/// access problem). A browser sometimes cannot read a cross-origin Apps
+/// Script response at all, so "unreachable" names that caveat and points
+/// at the server-side sync, which checks the same thing authoritatively
+/// every 15 minutes and stamps lastError.
+Future<void> _testVendorConnection(
+    BuildContext context, WidgetRef ref, Vendor v) async {
+  final hook = v.sheetWebhookUrl.trim();
+  if (hook.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No endpoint URL saved for this vendor.')));
+    return;
+  }
+  final settings = await FirebaseFirestore.instance
+      .doc('settings/integrations')
+      .get();
+  final token = (settings.data()?['sheetToken'] as String? ?? '').trim();
+  String verdict;
+  try {
+    final r = await http
+        .get(Uri.parse(
+            '$hook${hook.contains('?') ? '&' : '?'}action=rows'
+            '&token=${Uri.encodeComponent(token)}'))
+        .timeout(const Duration(seconds: 8));
+    final body = r.body.trimLeft();
+    if (body.startsWith('<')) {
+      verdict = 'Reachable, but it answered a sign-in PAGE — redeploy '
+          'the Apps Script with "Who has access: Anyone".';
+    } else if (body.contains('unauthorised')) {
+      verdict = 'Reachable but UNAUTHORISED — the sheet\'s SHARED_TOKEN '
+          'does not match. Open the sheet\'s Apps Script and paste the '
+          'current token.';
+    } else if (body.contains('"ok"')) {
+      verdict = 'Connected and authorised. ✓';
+      await FirebaseFirestore.instance
+          .collection('vendors')
+          .doc(v.id)
+          .update({'tokenOk': true});
+    } else {
+      verdict = 'Unexpected answer: ${body.substring(0, body.length.clamp(0, 120))}';
+    }
+  } catch (e) {
+    verdict = 'Unreachable from this browser ($e). This can be a '
+        'cross-origin limit rather than a real fault — the server-side '
+        'sync verifies it properly every 15 minutes; check "last sync" '
+        'and "last error" on this row after the next run.';
+  }
+  if (context.mounted) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Connection test — ${v.name}'),
+        content: Text(verdict),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+}
 
 /// Deleting a supplier is not the same as switching one off.
 ///
@@ -2118,6 +2224,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           ? ''
           : '${widget.existing?.priority}');
   late String _dept = widget.existing?.dept ?? '';
+  late bool? _notifyOnQuote = widget.existing?.notifyOnQuote;
   late bool _enabled = widget.existing?.enabled ?? true;
   late bool _notify = widget.existing?.notifyWhatsApp ?? true;
   late final String _vService = widget.existing?.service ?? 'hotel';
@@ -2156,7 +2263,60 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   }
 
   Future<void> _save() async {
-    final url = _sheet.text.trim();
+    // A swapped pair of URLs breaks sync SILENTLY — the fan-out POSTs at
+    // a spreadsheet page that answers 200 with HTML. Hard-stop the swap;
+    // everything softer is a warning the operator can override.
+    final url = normalizeVendorUrl(_sheet.text);
+    final hook = normalizeVendorUrl(_hook.text);
+    final hardError = sheetUrlError(url) ?? endpointUrlError(hook);
+    if (hardError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(hardError)));
+      return;
+    }
+    if (hook.isNotEmpty) {
+      // One anonymous GET against the endpoint's health line. The real
+      // script answers JSON to a token-less GET; an HTML sign-in page
+      // means it is not deployed with "Anyone". A browser cannot always
+      // read a cross-origin Apps Script response, so an unreadable
+      // answer is a WARNING with an override, never a hard block — a
+      // temporarily-down sheet must still be saveable.
+      String? warning;
+      try {
+        final r = await http
+            .get(Uri.parse(hook))
+            .timeout(const Duration(seconds: 6));
+        final body = r.body.trimLeft();
+        if (body.startsWith('<')) {
+          warning = 'This endpoint answered with a sign-in PAGE, not '
+              'JSON — it is probably not deployed with "Who has access: '
+              'Anyone". Requests sent to it will vanish.';
+        }
+      } catch (_) {
+        warning = 'Could not reach the endpoint from this browser just '
+            'now (this can be a cross-origin limit rather than a real '
+            'fault — the server checks it properly on every sync).';
+      }
+      if (warning != null && mounted) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Endpoint not verified'),
+            content: Text('$warning\n\nSave anyway?'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Go back')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Save anyway')),
+            ],
+          ),
+        );
+        if (proceed != true) return;
+      }
+    }
+    if (!mounted) return;
     final vendor = Vendor(
       service: _vServices.isEmpty ? _vService : _vServices.first,
       services: _vServices.toList()..sort(),
@@ -2168,8 +2328,9 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       dept: _dept,
       priority: int.tryParse(_priority.text.trim()) ?? 0,
       sheetUrl: url,
-      sheetWebhookUrl: _hook.text.trim(),
+      sheetWebhookUrl: hook,
       notifyWhatsApp: _notify,
+      notifyOnQuote: _notifyOnQuote,
       sheetId: SheetConnection.parseSheetId(url),
       gid: SheetConnection.parseGid(url),
       enabled: _enabled,
@@ -2185,9 +2346,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // Never service-specific: one vendor can supply several services,
+      // and "Add hotel vendor" on the air-ticket desk reads as a bug.
       title: Text(widget.existing == null
-          ? 'Add hotel vendor'
-          : 'Edit ${widget.existing!.name}'),
+          ? 'Add vendor'
+          : 'Edit vendor — ${widget.existing!.name}'),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -2217,15 +2380,16 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 ),
             ],
           ),
-          const Align(
+          Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: EdgeInsets.only(top: 4, bottom: 8),
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
               child: Text(
                 'Leave all unticked and this vendor hears about every '
                 'request. A vendor who receives too much is a nuisance; '
-                'one who receives nothing is a hole in the pipeline.',
-                style: TextStyle(fontSize: 11.5),
+                'one who receives nothing is a hole in the pipeline.\n'
+                '${columnsHintFor(_vServices)}',
+                style: const TextStyle(fontSize: 11.5),
               ),
             ),
           ),
@@ -2281,14 +2445,20 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                       'automatically; this is for their own documents')),
           TextField(
               controller: _sheet,
-              decoration: const InputDecoration(
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
                   labelText: 'Google Sheet URL (their quote sheet)',
+                  errorText: sheetUrlError(_sheet.text),
+                  errorMaxLines: 4,
                   helperText:
                       'Share the sheet as "Anyone with link can view"')),
           TextField(
               controller: _hook,
-              decoration: const InputDecoration(
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
                   labelText: 'Sheet endpoint URL (…/exec)',
+                  errorText: endpointUrlError(_hook.text),
+                  errorMaxLines: 4,
                   helperText:
                       'Apps Script Web App — new requests append '
                       'themselves. Setup: tool/sheets/'
@@ -2300,6 +2470,24 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             subtitle: const Text(
                 'Off = their sheet fills silently, no message'),
             contentPadding: EdgeInsets.zero,
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _notifyOnQuote == null
+                ? 'default'
+                : (_notifyOnQuote! ? 'on' : 'off'),
+            decoration: const InputDecoration(
+                labelText: 'Tell us when this vendor quotes',
+                helperText: 'WhatsApp to the internal number set in '
+                    'Google Sheets → Vendor pipeline. "Default" follows '
+                    'the global switch there.'),
+            items: const [
+              DropdownMenuItem(
+                  value: 'default', child: Text('Default (global setting)')),
+              DropdownMenuItem(value: 'on', child: Text('Always notify')),
+              DropdownMenuItem(value: 'off', child: Text('Never notify')),
+            ],
+            onChanged: (v) => setState(() => _notifyOnQuote =
+                v == 'default' ? null : v == 'on'),
           ),
           SwitchListTile(
             value: _enabled,

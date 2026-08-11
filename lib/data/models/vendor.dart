@@ -33,6 +33,8 @@ class Vendor {
     this.acceptedCount = 0,
     this.lastSyncAt,
     this.lastError = '',
+    this.tokenOk = true,
+    this.notifyOnQuote,
   });
 
   final String id;
@@ -53,6 +55,15 @@ class Vendor {
   /// duplicate vendor records to express that, and duplicate records mean
   /// duplicate WhatsApps to the same person.
   final List<String> services;
+
+  /// Set to false when the shared sheet token is rotated; flipped back
+  /// to true by the next successful sync from this vendor's endpoint —
+  /// proof their sheet's SHARED_TOKEN was actually updated.
+  final bool tokenOk;
+
+  /// Per-vendor override of Integrations' "notify us when a vendor
+  /// quotes". Null = follow the global default.
+  final bool? notifyOnQuote;
 
   final String name;
   final String contact;
@@ -137,6 +148,8 @@ class Vendor {
         'acceptedCount': acceptedCount,
         'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
         'lastError': lastError,
+        'tokenOk': tokenOk,
+        if (notifyOnQuote != null) 'notifyOnQuote': notifyOnQuote,
       };
 
   factory Vendor.fromMap(String id, Map<String, dynamic> m) =>
@@ -162,6 +175,8 @@ class Vendor {
         enabled: m['enabled'] as bool? ?? true,
         quotesCount: (m['quotesCount'] as num?)?.toInt() ?? 0,
         acceptedCount: (m['acceptedCount'] as num?)?.toInt() ?? 0,
+        tokenOk: m['tokenOk'] as bool? ?? true,
+        notifyOnQuote: m['notifyOnQuote'] as bool?,
         lastSyncAt:
             DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
         lastError: m['lastError'] as String? ?? '',

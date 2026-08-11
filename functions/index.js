@@ -404,6 +404,10 @@ exports.deliverVendorMessage = onDocumentCreated(
     if (!snap) return;
     const m = snap.data() || {};
     if (m.sent) return;
+    // A message queued during quiet hours carries its release time; the
+    // hourly flush below sends it then. Sending it now, from the
+    // create trigger, would defeat the whole point of the queue.
+    if (m.sendAfter && Date.parse(m.sendAfter) > Date.now()) return;
     const db = admin.firestore();
     const fail = (why) =>
       snap.ref.update({ sent: false, error: String(why).slice(0, 300) })
@@ -460,6 +464,61 @@ exports.remindVendors = onSchedule(
   { schedule: "every 60 minutes", region: "us-central1", timeoutSeconds: 300 },
   async () => {
     const result = await queueReminders(admin.firestore(), Date.now());
+
+    // Release anything quiet-hours queued whose time has come, and any
+    // internal staff pings the pull filed. Hourly is enough: a message
+    // already held for the night does not mind ten more minutes.
+    try {
+      const db = admin.firestore();
+      const { sid, token, from } = await twilioConfig(db);
+      if (sid && token && from) {
+        const now = Date.now();
+        const held = await db
+          .collection("vendorMessages")
+          .where("sent", "==", false)
+          .get();
+        for (const doc of held.docs) {
+          const msg = doc.data() || {};
+          if (msg.sendAfter && Date.parse(msg.sendAfter) > now) continue;
+          if (!msg.sendAfter) continue; // create-trigger territory
+          let v = await db.collection("vendors").doc(msg.vendorId).get();
+          if (!v.exists) {
+            v = await db.collection("hotelVendors").doc(msg.vendorId).get();
+          }
+          const to = normalizePhone((v.data() || {}).phone);
+          if (!to) {
+            await doc.ref.update({ sent: false, error: "no number" });
+            continue;
+          }
+          const r = await sendWhatsApp(sid, token, from, to, msg.body || "");
+          await doc.ref.update({
+            sent: !!r.ok,
+            deliveredAt: new Date().toISOString(),
+            ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+          });
+        }
+        const internal = await db
+          .collection("internalMessages")
+          .where("sent", "==", false)
+          .get();
+        for (const doc of internal.docs) {
+          const msg = doc.data() || {};
+          const to = normalizePhone(msg.to);
+          if (!to) {
+            await doc.ref.update({ sent: false, error: "bad number" });
+            continue;
+          }
+          const r = await sendWhatsApp(sid, token, from, to, msg.body || "");
+          await doc.ref.update({
+            sent: !!r.ok,
+            deliveredAt: new Date().toISOString(),
+            ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+          });
+        }
+      }
+    } catch (e) {
+      console.error("deferred-message flush failed:", e);
+    }
     if (result.queued) {
       console.log(`queued ${result.queued} vendor reminder(s)`);
     }

@@ -69,6 +69,8 @@
 // the module impossible to run outside the deployed function.
 
 /** Requests are distributed from these collections. */
+const { inQuietHours, quietHoursEndMs } = require("./notify-policy.js");
+
 const SOURCES = ["inquiries", "bookings", "hotelRequests"];
 
 /**
@@ -477,6 +479,35 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
   const waResults = [];
   if (backfill) {
     waResults.push({ ok: false, skipped: "backfill — not a new request" });
+  } else if (inQuietHours(settings, at)) {
+    // Quiet hours (owner-configured, Pakistan time): the sheet row went
+    // through above — the sheet does not beep — but the phone waits.
+    // Each message is QUEUED with a release time instead of dropped, so
+    // a 2 a.m. request still reaches every supplier at breakfast. The
+    // deterministic id makes a retried fan-out re-queue nothing.
+    const releaseAt = quietHoursEndMs(settings, at);
+    for (const v of vendors) {
+      if (v.notifyWhatsApp === false) continue;
+      if (!normalizePhone(v.phone)) continue;
+      await db
+        .collection("vendorMessages")
+        .doc(`newreq_${req.number}_${v.id}`)
+        .set({
+          vendorId: v.id,
+          requestRef: req.number,
+          kind: "newRequest",
+          body: vendorMessage(req, v.name || "MavensFly"),
+          sent: false,
+          sendAfter: new Date(releaseAt).toISOString(),
+          at: new Date(at).toISOString(),
+        })
+        .catch(() => {});
+      waResults.push({
+        ok: false,
+        queued: true,
+        until: new Date(releaseAt).toISOString(),
+      });
+    }
   } else if (settings.notifyVendors !== false && vendors.length) {
     const { sid, token: tok, from } = await twilioConfig(db);
     if (sid && tok && from) {

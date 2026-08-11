@@ -80,6 +80,14 @@ export function startSheetServer({ token, sheets, dumpPath }) {
       }
 
       if (!state[sheet]) state[sheet] = [];
+      // Mirrors the real Apps Script: appends are idempotent on
+      // requestId, so a retried fan-out cannot hand a vendor the same
+      // request twice.
+      const rid = String((p.row || {}).requestId || '');
+      if (rid && state[sheet].some((r) => r.requestId === rid)) {
+        dump();
+        return json({ ok: true, duplicate: true });
+      }
       state[sheet].push({ ...(p.row || {}) });
       dump();
       json({ ok: true });

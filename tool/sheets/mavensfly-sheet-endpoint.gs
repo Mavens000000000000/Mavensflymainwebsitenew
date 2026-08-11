@@ -224,6 +224,24 @@ function doPost(e) {
       .getRange(1, 1, 1, sheet.getLastColumn())
       .getValues()[0]
       .map(String);
+
+    // Idempotent on requestId: a retried fan-out, a redeploy replaying
+    // events, or an operator pressing "resend" must NOT hand the vendor
+    // a duplicate row — they would quote the same request twice and one
+    // of the answers would be silently ignored.
+    const idCol = header.indexOf("requestId");
+    const wantId = String(row.requestId || "").trim();
+    if (idCol >= 0 && wantId && sheet.getLastRow() > 1) {
+      const ids = sheet
+        .getRange(2, idCol + 1, sheet.getLastRow() - 1, 1)
+        .getValues();
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]).trim() === wantId) {
+          return reply({ ok: true, row: i + 2, duplicate: true });
+        }
+      }
+    }
+
     const values = header.map((h) => {
       const v = row[h];
       if (v === undefined || v === null) return "";
