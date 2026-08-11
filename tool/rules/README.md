@@ -51,6 +51,16 @@ when it is switched off, not with a supplier's name in it, and not with
 what the supplier charged. It is the only part of the pipeline that
 reaches a member of the public directly.
 
+`server.test.mjs` is the exception that DOES need the emulator: it
+proves the Coolify server's trigger shells (`server/triggers.js`), and
+the property under test — a restarted `onSnapshot` listener re-reads
+but never re-sends — only exists against real snapshot semantics:
+
+```sh
+npx firebase-tools emulators:exec --only firestore \
+  --project mavensfly-server-test "node tool/rules/server.test.mjs"
+```
+
 ### One thing the log will show you
 
 A denied WRITE whose rule performed a `get()` also logs an

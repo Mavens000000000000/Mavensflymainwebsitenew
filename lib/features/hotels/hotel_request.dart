@@ -16,6 +16,7 @@ import '../../core/widgets/responsive.dart';
 import '../../core/utils/export/pdf_lazy.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
+import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/procurement.dart';
@@ -674,17 +675,16 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
     super.dispose();
   }
 
-  /// Looks a request up by phone number, through the Cloud Function.
+  /// Looks a request up by phone number, through the backend API on the
+  /// agency's own server (kApiBase — see lib/data/api_base.dart).
   ///
-  /// Returns null when there is no match — and also when the function is
-  /// not deployed, which is the state of every environment until
-  /// `firebase deploy --only functions` has run. That degrades to "no
-  /// request found", and the tracker's message already points at
-  /// WhatsApp, which is where this audience would go anyway.
+  /// Returns null when there is no match — and also when the API is not
+  /// reachable yet, which is the state until api.mavensflytravel.com is
+  /// live on Coolify. That degrades to "no request found", and the
+  /// tracker's message already points at WhatsApp, which is where this
+  /// audience would go anyway.
   Future<Map<String, dynamic>?> _trackByPhone(String digits) async {
-    final uri = Uri.parse(
-        'https://us-central1-${FirebaseConfigValues.projectId}'
-        '.cloudfunctions.net/trackRequest?phone=$digits');
+    final uri = Uri.parse('$kApiBase/trackRequest?phone=$digits');
     try {
       final r = await http
           .get(uri)

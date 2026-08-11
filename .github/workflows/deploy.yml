@@ -13,9 +13,10 @@
 #     2. Add it as repository secret GCP_SA_KEY (paste the whole JSON).
 #
 # After that, every push to the branches below builds the Flutter web
-# app and deploys hosting + Firestore rules automatically. Functions
-# deploy too once the project is on the Blaze plan and the Twilio
-# secrets are set (that step is continue-on-error until then).
+# app and deploys hosting + Firestore rules automatically. The backend
+# (former Cloud Functions) deploys separately as a Node service on the
+# Coolify server — see docs/COOLIFY_MIGRATION.md — so nothing here needs
+# the Blaze plan.
 
 name: Deploy to Firebase
 
@@ -181,94 +182,9 @@ jobs:
             echo "COOLIFY_WEBHOOK not set — skipping."
           fi
 
-      # ── Can this identity actually deploy functions? ──────────────────
-      #
-      # The deploy below was `continue-on-error: true` and had been
-      # failing on EVERY run since it was written — 193 green workflow
-      # runs, and not one Cloud Function ever deployed. The whole
-      # procurement pipeline lives in Cloud Functions, so no supplier had
-      # ever been sent anything, no quote had ever been read back, and no
-      # notification had ever been delivered. The build said success
-      # every time.
-      #
-      # The failure is one line, and it is not the Blaze plan:
-      #
-      #   Request to serviceusage.googleapis.com/v1/projects/mavensfly/
-      #   services/runtimeconfig.googleapis.com had HTTP Error: 403,
-      #   Permission denied to get service
-      #
-      # The Firebase CLI checks whether required APIs are enabled before
-      # deploying, and the deploying service account cannot READ that.
-      # Note the rules step above succeeds — it bypasses the CLI and
-      # calls the Rules API with a self-minted token, so the account has
-      # firebaserules access and not serviceusage access.
-      #
-      # This step asks the same question first and answers it in words,
-      # because "403 on runtimeconfig" is not a sentence anyone should
-      # have to decode from a log they were never told to open.
-      - name: Check this identity can deploy functions
-        env:
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-        run: |
-          if [ -z "$GCP_SA_KEY" ]; then
-            echo "Token auth in use — skipping the service-account check."
-            exit 0
-          fi
-          printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/sa2.json"
-          jq -r .private_key "$RUNNER_TEMP/sa2.json" > "$RUNNER_TEMP/sa2.pem"
-          email=$(jq -r .client_email "$RUNNER_TEMP/sa2.json")
-          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-          header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-          now=$(date +%s)
-          claims=$(printf \
-            '{"iss":"%s","scope":"https://www.googleapis.com/auth/cloud-platform","aud":"https://oauth2.googleapis.com/token","iat":%s,"exp":%s}' \
-            "$email" "$now" $((now + 3600)) | b64url)
-          sig=$(printf '%s.%s' "$header" "$claims" \
-            | openssl dgst -sha256 -sign "$RUNNER_TEMP/sa2.pem" | b64url)
-          rm -f "$RUNNER_TEMP/sa2.pem"
-          TOKEN=$(curl -s https://oauth2.googleapis.com/token \
-            -d "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=$header.$claims.$sig" \
-            | jq -r '.access_token // empty')
-          code=$(curl -s -o "$RUNNER_TEMP/su.json" -w '%{http_code}' \
-            -H "Authorization: Bearer $TOKEN" \
-            "https://serviceusage.googleapis.com/v1/projects/mavensfly/services/cloudfunctions.googleapis.com")
-          if [ "$code" = "200" ]; then
-            echo "✔ $email can read service state — functions deploy can proceed."
-            exit 0
-          fi
-          echo "::error::The deploy service account cannot deploy Cloud Functions."
-          echo ""
-          echo "  Identity : $email"
-          echo "  Check    : serviceusage.services.get → HTTP $code"
-          cat "$RUNNER_TEMP/su.json" || true
-          echo ""
-          echo "  This is why no Cloud Function has ever deployed, and why"
-          echo "  no vendor has ever received a request. Fix it once, here:"
-          echo ""
-          echo "  console.cloud.google.com/iam-admin/iam?project=mavensfly"
-          echo "    → find $email → edit → ADD these roles:"
-          echo "        Service Usage Consumer"
-          echo "        Cloud Functions Admin"
-          echo "        Service Account User"
-          echo "        Artifact Registry Administrator"
-          echo "        Cloud Build Editor"
-          echo ""
-          echo "  Then re-run this workflow. Nothing in the code needs to"
-          echo "  change."
-          exit 1
-
-      # NOT continue-on-error. The whole procurement pipeline is in here:
-      # a silent failure means suppliers hear nothing and the console says
-      # everything is fine, which is the worst of both.
-      #
-      # Requires the Blaze plan (the functions make outbound HTTP calls).
-      - name: Deploy Cloud Functions
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          cd functions && npm ci && cd ..
-          firebase deploy \
-            --only functions \
-            --project mavensfly \
-            --non-interactive \
-            ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
+      # Cloud Functions no longer deploy from here. The backend runs as a
+      # plain Node service on the Coolify box (server/ — see
+      # docs/COOLIFY_MIGRATION.md and server/Dockerfile), because deploying
+      # functions requires the Blaze plan and the whole point of that
+      # service is to avoid it. Firestore rules and Hosting above are the
+      # only Firebase deploys left, and both work on Spark.

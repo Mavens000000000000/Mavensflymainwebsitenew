@@ -1,0 +1,295 @@
+/**
+ * The Coolify server, proven against a real Firestore.
+ *
+ * The logic modules have their own rigs (fanout, vendorpull, e2e, …) —
+ * this one tests what is NEW in the migration: the trigger SHELLS.
+ * Cloud Functions fired exactly once per event; `onSnapshot` listeners
+ * replay current state on every boot, so the thing that must be proven
+ * is that a restart re-READS but never re-SENDS. That property lives in
+ * Firestore markers, which is why this rig runs against the emulator
+ * (real snapshot semantics) and not a mock.
+ *
+ *   npx firebase-tools emulators:exec --only firestore \
+ *     --project mavensfly-server-test "node tool/rules/server.test.mjs"
+ *
+ * The vendor endpoint here mirrors the deployed Apps Script exactly:
+ * POST answers with a 302 (as script.google.com does), the body only
+ * says ok after the redirect is followed, appends dedupe on requestId,
+ * and GET ?action=rows returns what the supplier typed.
+ */
+import http from 'node:http';
+import { createRequire } from 'node:module';
+
+const require = createRequire(new URL('../../server/index.js', import.meta.url));
+const admin = require('firebase-admin');
+const { startListeners } = require('./triggers');
+const { createApp } = require('./app');
+const { runPullOnce } = require('./crons');
+const { phoneKeyOf } = require('../functions/track');
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) {
+  console.error('run under: npx firebase-tools emulators:exec --only firestore');
+  process.exit(1);
+}
+admin.initializeApp({ projectId: 'mavensfly-server-test' });
+const db = admin.firestore();
+const FieldValue = admin.firestore.FieldValue;
+
+// Quiet structured logger for the rig — failures assert, not log.
+const logLines = [];
+const log = {
+  info: (m, f) => logLines.push({ level: 'info', m, ...f }),
+  warn: (m, f) => logLines.push({ level: 'warn', m, ...f }),
+  error: (m, f) => { logLines.push({ level: 'error', m, ...f }); },
+};
+
+let pass = 0, fail = 0;
+function ok(cond, name) {
+  if (cond) { pass++; console.log(`  ok  ${name}`); }
+  else { fail++; console.log(`FAIL  ${name}`); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn, name, ms = 12000) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() - t0 > ms) { ok(false, `${name} (timed out)`); return null; }
+    await sleep(150);
+  }
+}
+
+// ── Mock Apps Script vendor endpoint (302 + requestId dedupe) ───────────
+const sheet = { rows: [], postAttempts: 0, appends: 0 };
+const vendorSrv = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (req.method === 'POST' && url.pathname === '/exec') {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      const { token, row } = JSON.parse(body || '{}');
+      if (token !== 'tok-server-test') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end('{"error":"unauthorized"}');
+      }
+      sheet.postAttempts++;
+      const dup = sheet.rows.some((r) => r.requestId === row.requestId);
+      if (!dup) { sheet.rows.push(row); sheet.appends++; }
+      // Apps Script never answers a POST directly — it 302s to
+      // script.googleusercontent.com and THAT carries the JSON.
+      res.writeHead(302, { Location: `http://127.0.0.1:${port}/echo?dup=${dup}` });
+      res.end();
+    });
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/echo') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, deduplicated: url.searchParams.get('dup') === 'true' }));
+  }
+  if (req.method === 'GET' && url.pathname === '/exec' && url.searchParams.get('action') === 'rows') {
+    if (url.searchParams.get('token') !== 'tok-server-test') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end('{"error":"unauthorized"}');
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, rows: sheet.rows }));
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ok: true, service: 'MavensFly sheet endpoint' }));
+});
+await new Promise((r) => vendorSrv.listen(0, '127.0.0.1', r));
+const port = vendorSrv.address().port;
+const EXEC = `http://127.0.0.1:${port}/exec`;
+
+// ── Seed ────────────────────────────────────────────────────────────────
+await db.doc('settings/integrations').set({
+  sheetToken: 'tok-server-test',
+  notifyVendors: false,   // WhatsApp exercised by the fanout rig; not here
+  emailCustomers: false,  // the OFF default — the transition still records
+});
+await db.collection('vendors').doc('v1').set({
+  name: 'Makkah Rooms', enabled: true, services: ['hotel'],
+  sheetWebhookUrl: EXEC, phone: '0300 111 2223',
+});
+
+const REF = 'MF-REQ-20260811-9001';
+const PII = { name: 'Walk-in Customer', phone: '03001234567', email: 'pii@example.com' };
+
+const listenerDeps = { messaging: null, FieldValue, log };
+let listeners = startListeners(db, listenerDeps);
+
+console.log('1. create-trigger fan-out through the listener');
+const reqRef = await db.collection('hotelRequests').add({
+  service: 'hotel', number: REF, requestRef: REF,
+  customerName: PII.name, phone: PII.phone, email: PII.email,
+  country: 'Makkah', city: 'Makkah', hotelName: '5-star near Haram',
+  checkIn: '2026-09-01', checkOut: '2026-09-06', guests: 4,
+  status: 'newRequest', createdAt: new Date().toISOString(),
+});
+const fanned = await waitFor(async () => {
+  const d = (await reqRef.get()).data();
+  return d.fanout && d.fanout.done ? d : null;
+}, 'fanout.done marker written');
+if (fanned) {
+  ok(sheet.rows.length === 1, 'exactly one row landed on the vendor sheet');
+  ok(sheet.rows[0].requestId === REF, 'row carries the request number');
+  ok(fanned.fanout.delivered === 1, 'fanout.delivered counts the 2xx/ok:true delivery');
+  ok(fanned.fanout.deliveryFailed === false, 'not flagged as delivery failure');
+  ok(fanned.status === 'SENT_TO_VENDORS', 'status follows delivery');
+  const dump = JSON.stringify(sheet.rows[0]);
+  ok(!dump.includes(PII.name), 'no customer name in the vendor row');
+  ok(!dump.includes(PII.phone), 'no customer phone in the vendor row');
+  ok(!dump.includes(PII.email), 'no customer email in the vendor row');
+}
+
+console.log('2. restart: listeners detach, reattach, nothing re-sends');
+listeners.stop();
+const attemptsBeforeRestart = sheet.postAttempts;
+listeners = startListeners(db, listenerDeps);
+await sleep(2000); // initial snapshot replays the whole collection here
+ok(sheet.postAttempts === attemptsBeforeRestart,
+  'restart re-read the request but did not re-POST (fanout.done marker)');
+ok(sheet.rows.length === 1, 'still exactly one row after restart');
+
+console.log('3. resend on demand (fanoutRetry), Apps Script dedupes');
+await reqRef.update({ fanoutRetry: true });
+await waitFor(() => sheet.postAttempts >= attemptsBeforeRestart + 1 ? true : null,
+  'fanoutRetry triggered a re-POST');
+ok(sheet.rows.length === 1, 'sheet-side requestId dedupe kept one row');
+const afterRetry = await waitFor(async () => {
+  const d = (await reqRef.get()).data();
+  return d.fanoutRetry === undefined && d.fanout && d.fanout.done ? d : null;
+}, 'fanoutRetry flag cleared before resend');
+if (afterRetry) ok(afterRetry.fanout.delivered >= 1, 'resend recorded as delivered');
+
+console.log('4. delivery truth: dead endpoint means NO SENT_TO_VENDORS');
+await db.collection('vendors').doc('v1').update({ sheetWebhookUrl: 'http://127.0.0.1:9/exec' });
+const REF2 = 'MF-REQ-20260811-9002';
+const req2 = await db.collection('hotelRequests').add({
+  service: 'hotel', number: REF2, requestRef: REF2,
+  city: 'Madinah', hotelName: 'Any 4-star', checkIn: '2026-10-01',
+  checkOut: '2026-10-04', status: 'newRequest',
+  createdAt: new Date().toISOString(),
+});
+const failed = await waitFor(async () => {
+  const d = (await req2.get()).data();
+  return d.fanout && d.fanout.done ? d : null;
+}, 'failed fan-out still marks fanout.done');
+if (failed) {
+  ok(failed.fanout.deliveryFailed === true, 'deliveryFailed flag raised');
+  ok(failed.status === 'newRequest', 'status did NOT claim SENT_TO_VENDORS');
+}
+await db.collection('vendors').doc('v1').update({ sheetWebhookUrl: EXEC });
+await req2.update({ fanoutRetry: true });
+const recovered = await waitFor(async () => {
+  const d = (await req2.get()).data();
+  return d.fanout && d.fanout.done && d.fanout.delivered > 0 ? d : null;
+}, 'resend after endpoint recovery delivers');
+if (recovered) {
+  ok(recovered.status === 'SENT_TO_VENDORS', 'status flips only once a row landed');
+  ok(sheet.rows.some((r) => r.requestId === REF2), 'second request row present');
+}
+
+console.log('5. notificationOutbox: delivered marker, restart-safe');
+const outRef = await db.collection('notificationOutbox').add({
+  type: 'general', title: 'Test', body: 'Server rig', delivered: false,
+});
+const out = await waitFor(async () => {
+  const d = (await outRef.get()).data();
+  return d.delivered === true ? d : null;
+}, 'outbox doc marked delivered');
+if (out) {
+  ok(Array.isArray(out.whatsapp) && out.whatsapp.some((w) => /not configured/i.test(w.error || '')),
+    'Twilio-unconfigured recorded on the doc, not thrown');
+}
+const deliveredAt = out && out.deliveredAt;
+listeners.stop();
+listeners = startListeners(db, listenerDeps);
+await sleep(1500);
+ok((await outRef.get()).data().deliveredAt === deliveredAt,
+  'restart did not re-deliver the outbox doc (query excludes delivered)');
+
+console.log('6. vendorMessages: quiet-hours deferral is left to the flush');
+const heldRef = await db.collection('vendorMessages').add({
+  vendorId: 'v1', requestRef: REF, body: 'please re-quote', sent: false,
+  sendAfter: new Date(Date.now() + 3600_000).toISOString(),
+});
+const nowRef = await db.collection('vendorMessages').add({
+  vendorId: 'v1', requestRef: REF, body: 'please re-quote now', sent: false,
+});
+await waitFor(async () => {
+  const d = (await nowRef.get()).data();
+  return d.error ? d : null;
+}, 'immediate message attempted (fails: Twilio unconfigured)');
+await sleep(800);
+const held = (await heldRef.get()).data();
+ok(held.error === undefined && held.sent === false,
+  'sendAfter-in-future message untouched by the create path');
+const nowMsg = (await nowRef.get()).data();
+ok(/Twilio not configured/i.test(nowMsg.error || ''),
+  'failure named on the message document');
+
+console.log('7. HTTP surface: /healthz and /trackRequest contract');
+const app = createApp(db, { log });
+const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+const base = `http://127.0.0.1:${srv.address().port}`;
+await db.collection('hotelRequestStatus').doc(REF).set({
+  status: 'SENT_TO_VENDORS', hotel: '5-star near Haram', city: 'Makkah',
+  phoneKey: phoneKeyOf(PII.phone), updatedAt: new Date().toISOString(),
+});
+{
+  const h = await (await fetch(`${base}/healthz`)).json();
+  ok(h.ok === true, '/healthz answers ok');
+  const r400 = await fetch(`${base}/trackRequest`);
+  ok(r400.status === 400, 'trackRequest without phone is a 400');
+  const rHit = await (await fetch(`${base}/trackRequest?phone=${PII.phone}`)).json();
+  ok(rHit.found === true && rHit.status === 'SENT_TO_VENDORS',
+    'tracker finds the request by phone, same contract as the function');
+  ok(!JSON.stringify(rHit).includes(PII.phone.slice(-9)) &&
+     rHit.phoneKey === undefined && rHit.phone === undefined,
+    'tracker response carries no identifying field');
+  const rMiss = await (await fetch(`${base}/trackRequest?phone=03119999999`)).json();
+  ok(rMiss.found === false, 'unknown phone: 200 {found:false}, not a 404 oracle');
+  const rMissing = await fetch(`${base}/nope`);
+  ok(rMissing.status === 404, 'unknown route is a 404');
+}
+
+console.log('8. scheduled pull: idempotent quote import');
+// The supplier answers: type a rate into the row the fan-out pushed.
+const rowIdx = sheet.rows.findIndex((r) => r.requestId === REF);
+sheet.rows[rowIdx] = {
+  ...sheet.rows[rowIdx],
+  availability: 'yes', rate: '55000', currency: 'PKR',
+  vendorResponseDate: new Date().toISOString(), vendorNotes: 'incl. breakfast',
+};
+await runPullOnce(db, { log });
+await runPullOnce(db, { log }); // second run must change nothing
+{
+  const quotes = await db.collection('hotelQuotes').get();
+  const forReq = quotes.docs.filter((d) => d.id === `v1_${REF}`);
+  ok(forReq.length === 1, 'one quote document per vendor per request (two pulls)');
+  const q = forReq[0] && forReq[0].data();
+  ok(q && Number(q.rate) === 55000, 'the typed rate arrived');
+  const pulls = await db.collection('vendorPulls').get();
+  ok(pulls.size >= 2, 'each pull recorded where the owner can see it');
+  const reqNow = (await reqRef.get()).data();
+  ok(reqNow.status === 'QUOTATIONS_RECEIVED' || reqNow.status === 'PARTIAL_RESPONSE',
+    `request advanced on quotes (now: ${reqNow.status})`);
+}
+
+console.log('9. rate selection detected by the listener (email path, OFF)');
+await reqRef.update({ selectedQuoteId: `v1_${REF}` });
+const emailRec = await waitFor(async () => {
+  const d = (await reqRef.get()).data();
+  return d.customerEmail ? d.customerEmail : null;
+}, 'selection transition noticed and recorded');
+if (emailRec) {
+  ok(emailRec.verdict === 'disabled',
+    'emailCustomers=false: verdict recorded, nothing sent');
+}
+
+listeners.stop();
+srv.close();
+vendorSrv.close();
+console.log(`\nserver rig: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

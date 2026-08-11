@@ -1,0 +1,105 @@
+/**
+ * MavensFly API — composition root.
+ *
+ * The whole Cloud Functions backend as one long-running Node process on
+ * the Coolify box: an Express app for the HTTP routes, Admin SDK
+ * listeners for what used to be Firestore triggers, node-cron for what
+ * used to be Cloud Scheduler. Firestore and Firebase Auth stay on the
+ * free Spark plan; only compute moved.
+ *
+ * Credentials, in order of preference:
+ *   FIREBASE_SERVICE_ACCOUNT          the service-account key JSON,
+ *                                     pasted whole into a Coolify
+ *                                     secret env var (recommended)
+ *   GOOGLE_APPLICATION_CREDENTIALS    path to a mounted key file
+ *   FIRESTORE_EMULATOR_HOST           no key needed (tests)
+ *
+ * The key is a secret. It is never committed (.gitignore covers it) and
+ * never shipped to the Flutter client — this process is its only home.
+ */
+
+const admin = require("firebase-admin");
+const log = require("./log");
+const { createApp } = require("./app");
+const { startListeners } = require("./triggers");
+const { startCrons } = require("./crons");
+
+function credential() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT || "";
+  if (raw.trim()) {
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      throw new Error(
+        "FIREBASE_SERVICE_ACCOUNT is set but is not valid JSON — paste " +
+        "the whole service-account key file, including the braces."
+      );
+    }
+    return admin.credential.cert(parsed);
+  }
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    return admin.credential.applicationDefault();
+  }
+  if (process.env.FIRESTORE_EMULATOR_HOST) return null;
+  throw new Error(
+    "No Firebase credentials. Set FIREBASE_SERVICE_ACCOUNT to the " +
+    "service-account key JSON (Coolify -> the app -> Environment " +
+    "Variables, mark it as secret), or GOOGLE_APPLICATION_CREDENTIALS " +
+    "to a mounted key file."
+  );
+}
+
+function main() {
+  const cred = credential();
+  admin.initializeApp({
+    ...(cred ? { credential: cred } : {}),
+    projectId: process.env.FIREBASE_PROJECT_ID || "mavensfly",
+  });
+  const db = admin.firestore();
+
+  // FCM needs real credentials; against the emulator there are none.
+  const messaging = cred ? admin.messaging() : null;
+
+  const listeners = startListeners(db, {
+    messaging,
+    FieldValue: admin.firestore.FieldValue,
+    log,
+  });
+  const crons = startCrons(db, { log });
+
+  const port = Number(process.env.PORT || 8080);
+  const server = createApp(db, { log }).listen(port, () => {
+    log.info("mavensfly-api up", {
+      port,
+      project: process.env.FIREBASE_PROJECT_ID || "mavensfly",
+      emulator: process.env.FIRESTORE_EMULATOR_HOST || null,
+    });
+  });
+
+  const shutdown = (signal) => {
+    log.info("shutting down", { signal });
+    // Listeners first so no new work starts, then the HTTP socket. Any
+    // handler mid-flight finishes against Firestore markers, so a kill
+    // here is exactly as safe as a crash — which the markers already
+    // survive.
+    listeners.stop();
+    crons.stop();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 8000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+
+  process.on("unhandledRejection", (e) => {
+    log.error("unhandled rejection", { error: String(e).slice(0, 800) });
+  });
+  process.on("uncaughtException", (e) => {
+    // Log and exit non-zero: Docker's restart policy brings the process
+    // back, and the Firestore markers make the restart safe.
+    log.error("uncaught exception", { error: String(e && e.stack || e).slice(0, 800) });
+    process.exit(1);
+  });
+}
+
+main();

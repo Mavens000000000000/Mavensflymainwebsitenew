@@ -36,8 +36,9 @@ test/
 integration_test/
 coverage/
 
-# Cloud Functions / Node backend (deploys separately to Firebase)
+# Node backend dependencies (the API image runs npm ci itself)
 functions/node_modules/
+server/node_modules/
 node_modules/
 
 # Firebase local state / emulator artifacts

@@ -48,3 +48,14 @@ app.*.map.json
 .firebase/
 .claude/
 tool/demo/proof/
+
+# Coolify API service (server/)
+server/node_modules/
+server/.env
+
+# Firebase service-account keys are SECRETS. They live only in Coolify's
+# FIREBASE_SERVICE_ACCOUNT env var and in GitHub's GCP_SA_KEY secret —
+# never in git.
+*service-account*.json
+*serviceAccountKey*.json
+mavensfly-*firebase-adminsdk*.json
