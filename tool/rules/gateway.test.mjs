@@ -525,6 +525,41 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   check('testGateway reports reachable + auth valid through the API',
     t1.reachable === true && t1.auth === 'valid');
 
+  console.log('\n== transient HTML responses are retried, never duplicated ==');
+  // Every 2nd POST loses its response AFTER the write — the measured
+  // live failure. The retry must succeed AND the sheet must still hold
+  // exactly one row for the id (append is idempotent on Request ID).
+  gw.state.flakyEveryN = 2;
+  const flakySheet = await (await call({
+    action: 'createVendorSheet', vendorName: 'FlakyCheck',
+    services: ['Hotels'], email: 'flaky@vendor.pk',
+  })).json();
+  const f1 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: flakySheet.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-FLAKY-1', 'City': 'Makkah' } });
+  const f2 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: flakySheet.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-FLAKY-2', 'City': 'Madinah' } });
+  gw.state.flakyEveryN = 0;
+  const flakyRows = requestsOnSheet(flakySheet.sheetId);
+  check('deliveries succeed through the garbage (retried)',
+    f1.ok === true && f2.ok === true);
+  check('at least one delivery actually needed a retry',
+    f1.attempts > 1 || f2.attempts > 1);
+  check('no duplicate rows from the retries',
+    flakyRows.filter((r) => r['Request ID'] === 'MF-FLAKY-1').length === 1 &&
+    flakyRows.filter((r) => r['Request ID'] === 'MF-FLAKY-2').length === 1);
+  // A definitive JSON refusal must NOT retry.
+  const refuse = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: 'rogue-1', tab: 'Hotels',
+    row: { 'Request ID': 'MF-REFUSED-1' } });
+  check('forbidden_sheet returns immediately, no retries',
+    refuse.ok === false && refuse.attempts === 1 &&
+    refuse.body.includes('forbidden_sheet'));
+
   srv.close();
 }
 

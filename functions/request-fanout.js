@@ -396,7 +396,7 @@ function isBackfill(data, now) {
  * including a 200 carrying an error body, is a failed delivery with the
  * status and body recorded. Follows the 302 Apps Script answers with.
  */
-async function postGateway(url, payload) {
+async function postGatewayOnce(url, payload) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -421,6 +421,33 @@ async function postGateway(url, payload) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * postGatewayOnce with transient-garbage retries. Measured live: ~1 in
+ * 6 POSTs to script.google.com comes back as Google's HTML error page
+ * AFTER the Apps Script has already run and written the row. That is
+ * not a failed delivery — it is a lost response — and retrying is safe
+ * precisely because appendRequest is idempotent on Request ID (a retry
+ * updates the same row, never duplicates it).
+ *
+ * Only TRANSPORT garbage retries: no JSON in the body, a 5xx, or a
+ * network error. A well-formed JSON error ("unauthorized",
+ * "forbidden_sheet") is the Gateway's real answer and returns
+ * immediately — retrying a definitive refusal just hammers it.
+ */
+async function postGateway(url, payload) {
+  let last = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    last = await postGatewayOnce(url, payload);
+    if (last.ok) return { ...last, attempts: attempt };
+    const transient = last.status === 0 || last.status >= 500 || !last.parsed;
+    if (!transient) return { ...last, attempts: attempt };
+    if (attempt < 3) {
+      await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
+  }
+  return { ...last, attempts: 3 };
 }
 
 const TIER_RANK = { preferred: 0, standard: 1, backup: 2 };

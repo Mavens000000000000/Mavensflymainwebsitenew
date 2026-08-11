@@ -28,6 +28,11 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
     echoes: new Map(),    // redirect id -> pending JSON body
     drive: new Map(),     // sheetId -> {title, inVendorsFolder, editors:Set, tabs:Map}
     allowed: new Set(),
+    // Reproduces the measured live failure: every Nth POST answers with
+    // Google's HTML error page AFTER the action has been applied — the
+    // row is written, the response is garbage. 0 = healthy.
+    flakyEveryN: 0,
+    postCount: 0,
   };
 
   const sheetOf = (id) => state.drive.get(id);
@@ -199,6 +204,13 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
           }
         }
       } catch { out = { error: 'invalid JSON' }; }
+      // The action has ALREADY been applied above; a flaky tick loses
+      // only the response, exactly like the live endpoint does.
+      state.postCount++;
+      if (state.flakyEveryN && state.postCount % state.flakyEveryN === 0) {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        return res.end('<html><body>Google Drive encountered an error.</body></html>');
+      }
       // Apps Script never answers a POST directly: 302 first, JSON after.
       const id = String(++echoN);
       state.echoes.set(id, JSON.stringify(out));
