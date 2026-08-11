@@ -356,6 +356,93 @@ check('but the DESTINATION is — it is what they quote against',
 check('and the reference, so the reply can be matched back',
   wa.includes(waLead.number));
 
+
+// ── Status follows delivery, never intention ─────────────────────────
+//
+// A request read "SENT TO VENDORS" over an EMPTY supplier sheet on the
+// live desk. The badge is a claim about the world — a row landed and
+// the endpoint said ok — so only a confirmed delivery may write it, and
+// a fan-out where nothing landed must say "delivery failed" instead.
+console.log('\n── 14. The badge and the sheet cannot disagree ──');
+{
+  written.updates.length = 0;
+  const req = {
+    requestRef: 'MF-REQ-20260811-0400', number: 'MF-REQ-20260811-0400',
+    service: 'hotel', city: 'Makkah', customerName: 'Status Test',
+    phone: '03210000001', status: 'NEW',
+    createdAt: new Date().toISOString(),
+  };
+  await fanOut(db, 'hotelRequests', 'st1', req, sendWhatsApp,
+    twilioConfig, Date.now());
+  const statusWrite = written.updates.find(
+    (u) => u.name === 'hotelRequests' && u.id === 'st1'
+      && u.d.status === 'SENT_TO_VENDORS');
+  check('a delivered request IS marked SENT_TO_VENDORS by the fan-out',
+    !!statusWrite);
+  check('and the public mirror moves with it',
+    (written.hotelRequestStatus || []).some(
+      (w) => w.id === 'MF-REQ-20260811-0400'
+        && w.status === 'SENT_TO_VENDORS'));
+  const record = written.updates.find(
+    (u) => u.id === 'st1' && u.d.fanout);
+  check('the record counts what actually landed',
+    (record?.d.fanout.delivered ?? 0) > 0
+      && record?.d.fanout.deliveryFailed === false,
+    JSON.stringify(record?.d.fanout.delivered));
+}
+{
+  // Every supplier endpoint broken → nothing lands → the status must
+  // NOT flip, and the record must say delivery failed.
+  written.updates.length = 0;
+  const saved = collections.vendors.map((v) => v.sheetWebhookUrl);
+  collections.vendors.forEach((v) => {
+    v.sheetWebhookUrl = `${base}/broken`;
+  });
+
+  const req = {
+    requestRef: 'MF-REQ-20260811-0401', number: 'MF-REQ-20260811-0401',
+    service: 'hotel', city: 'Makkah', customerName: 'Fail Test',
+    phone: '03210000002', status: 'NEW',
+    createdAt: new Date().toISOString(),
+  };
+  const out = await fanOut(db, 'hotelRequests', 'st2', req, sendWhatsApp,
+    twilioConfig, Date.now());
+  collections.vendors.forEach((v, i) => { v.sheetWebhookUrl = saved[i]; });
+  check('when nothing lands, the status is NOT flipped',
+    !written.updates.some((u) => u.id === 'st2'
+      && u.d.status === 'SENT_TO_VENDORS'));
+  check('and the record says delivery failed, loudly',
+    out.deliveryFailed === true && out.delivered === 0,
+    JSON.stringify({ delivered: out.delivered, failed: out.deliveryFailed }));
+}
+
+// ── The outbound row, key by key ─────────────────────────────────────
+//
+// The PII checks above assert specific values are absent. This one
+// asserts the SHAPE: every key that leaves the building is on the sheet
+// contract, so a future field added to the request document cannot ride
+// along uninvited — which is exactly how a customer's city once did.
+console.log('\n── 15. Every outbound key is on the contract ──');
+{
+  const CONTRACT = new Set([
+    'requestId', 'requestDate', 'serviceCategory', 'serviceType',
+    'destination', 'route', 'travelDate', 'passengers', 'tripType',
+    'requirements', 'availability', 'rate', 'currency', 'vendorMargin',
+    'finalRate', 'rateValidUntil', 'vendorNotes', 'vendorResponseDate',
+    'attachmentUrl', 'status',
+  ]);
+  const offContract = received
+    .filter((x) => x.payload && x.payload.row)
+    .flatMap((x) => Object.keys(x.payload.row))
+    .filter((k) => !CONTRACT.has(k));
+  check('no row ever carried a key outside the 20-column contract',
+    offContract.length === 0, [...new Set(offContract)].join(', '));
+  const banned = ['customerName', 'name', 'phone', 'email', 'whatsapp'];
+  check('and in particular no identity-shaped key',
+    !received.some((x) => x.payload && x.payload.row
+      && banned.some((b) => Object.keys(x.payload.row).includes(b))));
+}
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

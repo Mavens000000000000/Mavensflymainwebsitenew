@@ -524,3 +524,42 @@ exports.remindVendors = onSchedule(
     }
   }
 );
+
+/**
+ * Resend to vendors, on demand (delivery-failure recovery).
+ *
+ * The create-time fan-out runs once and never retries by design — a
+ * platform retry would duplicate sheet rows. When every delivery failed
+ * (endpoint down, token stale), the desk sets `fanoutRetry: true` on the
+ * request and this runs the SAME fan-out again with the guard cleared.
+ * The Apps Script is idempotent on requestId, so a supplier who already
+ * has the row cannot receive it twice; only the ones who missed it gain
+ * a row.
+ */
+for (const collection of SOURCES) {
+  exports[`refanout_${collection}`] = onDocumentUpdated(
+    { document: `${collection}/{id}`, region: "us-central1", retry: false },
+    async (event) => {
+      const after = event.data && event.data.after;
+      if (!after) return;
+      const data = after.data() || {};
+      if (data.fanoutRetry !== true) return;
+      // Clear the flag FIRST so a failure inside fanOut cannot loop this
+      // trigger; the outcome lands in the fanout record either way.
+      await after.ref.update({ fanoutRetry: admin.firestore.FieldValue.delete() })
+        .catch(() => {});
+      try {
+        const { fanout, fanoutRetry, ...clean } = data;
+        await fanOut(
+          admin.firestore(), collection, event.params.id, clean,
+          sendWhatsApp, twilioConfig
+        );
+      } catch (e) {
+        await after.ref
+          .update({ fanout: { done: true, error: String(e).slice(0, 400) } })
+          .catch(() => {});
+      }
+    }
+  );
+}
+

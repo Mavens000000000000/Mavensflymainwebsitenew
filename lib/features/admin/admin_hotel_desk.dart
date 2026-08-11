@@ -654,15 +654,74 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                   style: AppType.h3()
                                       .copyWith(fontSize: 14.5)),
                               subtitle: Text(
-                                '${r.hotelName.isEmpty ? r.city : r.hotelName}'
-                                ' · ${DateFormat('d MMM').format(r.checkIn)}'
-                                ' → ${DateFormat('d MMM').format(r.checkOut)}'
-                                ' · ${r.rooms} room${r.rooms == 1 ? '' : 's'}'
+                                '${_requestSummary(r)}'
                                 ' · $rQuotes quote${rQuotes == 1 ? '' : 's'}',
                                 style: AppType.bodySmall()
                                     .copyWith(fontSize: 12),
                               ),
-                              trailing: _statusPill(r.status),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // The fan-out ran and NO supplier's
+                                  // sheet accepted the row. Without this
+                                  // the card reads "0 quotes" — silence —
+                                  // when the truth is "nothing was ever
+                                  // delivered", which is actionable.
+                                  if (r.fanoutFailed &&
+                                      r.fanoutDelivered == 0) ...[
+                                    Tooltip(
+                                      message: 'The fan-out ran but no '
+                                          'supplier sheet accepted the '
+                                          'row. Fix the endpoint or '
+                                          'token, then resend.',
+                                      child: Container(
+                                        padding: const EdgeInsets
+                                            .symmetric(
+                                            horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.error
+                                              .withValues(alpha: 0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border: Border.all(
+                                              color: AppColors.error
+                                                  .withValues(
+                                                      alpha: 0.5)),
+                                        ),
+                                        child: Text('DELIVERY FAILED',
+                                            style: AppType.eyebrow(
+                                                    color:
+                                                        AppColors.error)
+                                                .copyWith(fontSize: 9.5)),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Resend to vendors',
+                                      icon: const Icon(Icons.refresh,
+                                          size: 18),
+                                      onPressed: () async {
+                                        await FirebaseFirestore.instance
+                                            .collection('hotelRequests')
+                                            .doc(r.id)
+                                            .update(
+                                                {'fanoutRetry': true});
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(const SnackBar(
+                                                  content: Text(
+                                                      'Resend queued — the '
+                                                      'server retries the '
+                                                      'delivery now. Sheets '
+                                                      'already holding the '
+                                                      'row are skipped.')));
+                                        }
+                                      },
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  _statusPill(r.status),
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -679,6 +738,34 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         ],
       ),
     );
+  }
+
+  /// One line a desk operator scans, in the vocabulary of the SERVICE.
+  ///
+  /// The card used to say "1 room" on an air-ticket request, because the
+  /// desk grew up around hotels. A summary in the wrong trade's words
+  /// reads as a bug even when the data underneath is right.
+  String _requestSummary(HotelRequest r) {
+    final dates = r.checkIn == r.checkOut
+        ? DateFormat('d MMM').format(r.checkIn)
+        : '${DateFormat('d MMM').format(r.checkIn)}'
+            ' → ${DateFormat('d MMM').format(r.checkOut)}';
+    switch (r.service) {
+      case 'flight':
+      case 'groupTicket':
+        // city carries the route, hotelName the cabin/fare label.
+        return '${r.city} · ${r.hotelName} · $dates'
+            ' · ${r.adults + r.children} pax';
+      case 'transport':
+        return '${r.city} · ${r.hotelName} · $dates'
+            ' · ${r.adults + r.children} pax';
+      case 'visa':
+        return '${r.city} · ${r.hotelName} · ${r.adults} applicant'
+            '${r.adults == 1 ? '' : 's'}';
+      default:
+        return '${r.hotelName.isEmpty ? r.city : r.hotelName} · $dates'
+            ' · ${r.rooms} room${r.rooms == 1 ? '' : 's'}';
+    }
   }
 
   Widget _kpi(String label, int value) => Container(
@@ -952,10 +1039,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    // sentToVendors / waitingForResponse /
+                    // partialResponse are deliberately NOT offered here.
+                    // Those three are claims about DELIVERY, and only the
+                    // fan-out and the quote pull know whether a row
+                    // actually landed — a chip that lets a person assert
+                    // "sent to vendors" is how a request showed that
+                    // badge over an empty supplier sheet.
                     for (final s in [
-                      RequestStatus.sentToVendors,
-                      RequestStatus.waitingForResponse,
-                      RequestStatus.partialResponse,
                       RequestStatus.underReview,
                       RequestStatus.rateSelected,
                       RequestStatus.awaitingCustomer,
