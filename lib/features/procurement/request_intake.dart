@@ -25,7 +25,7 @@ class IntakeField {
 const Map<String, List<IntakeField>> intakeFields = {
   'hotel': [
     IntakeField('city', 'City', hint: 'Makkah'),
-    IntakeField('hotelCategory', 'Hotel category', hint: '5★ or by name'),
+    IntakeField('hotelCategory', 'Hotel category', hint: '5-star or by name'),
     IntakeField('checkIn', 'Check-in', hint: '2026-09-01'),
     IntakeField('checkOut', 'Check-out', hint: '2026-09-06'),
     IntakeField('roomType', 'Room type', hint: 'Quad'),
@@ -57,7 +57,7 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('packageTier', 'Package tier', hint: 'Economy / Executive'),
     IntakeField('makkahNights', 'Makkah nights', hint: '7'),
     IntakeField('madinahNights', 'Madinah nights', hint: '7'),
-    IntakeField('hotelCategory', 'Hotel category', hint: '4★'),
+    IntakeField('hotelCategory', 'Hotel category', hint: '4-star'),
     IntakeField('travelMonth', 'Travel month', hint: 'Ramadan 2026'),
     IntakeField('pax', 'Pilgrims', hint: '4'),
     IntakeField('visaIncluded', 'Visa included?', hint: 'yes / no'),
@@ -84,7 +84,7 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('startDate', 'Start date'),
     IntakeField('nights', 'Nights', hint: '5'),
     IntakeField('pax', 'Travellers', hint: '2'),
-    IntakeField('hotelCategory', 'Hotel category', hint: '4★'),
+    IntakeField('hotelCategory', 'Hotel category', hint: '4-star'),
     IntakeField('inclusions', 'Inclusions', hint: 'flights, transfers, tours'),
   ],
   'groupTicket': [
