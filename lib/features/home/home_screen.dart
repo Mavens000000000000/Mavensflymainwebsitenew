@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../flights/saudia_promo_strip.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/brand_images.dart';
 import '../../core/debug_flags.dart';
@@ -108,6 +109,10 @@ class HomeScreen extends ConsumerWidget {
         // in reveal.dart for why that read as a plugin rather than as
         // choreography, and where the choreography lives instead.
         const Reveal(child: MarketplaceSection()),
+        SizedBox(height: gap),
+        // The running campaign, above the general flight module — a
+        // promotion nobody scrolls to is not a promotion.
+        const ContentContainer(child: Reveal(child: SaudiaPromoStrip())),
         SizedBox(height: gap),
         // One flight module: the live search panel (the old inquiry
         // form duplicated it and remains on /flights for deep links).

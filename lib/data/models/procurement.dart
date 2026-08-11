@@ -192,4 +192,8 @@ String newRequestRef({DateTime? now, math.Random? random}) {
 }
 
 /// True for anything shaped like a reference this system issued.
-final RegExp requestRefPattern = RegExp(r'^MF-REQ-\d{6}-\d{4}$');
+///
+/// Both date widths: the backend counter issues eight digits
+/// (`MF-REQ-20260811-0001`) and older references carry six. A reference
+/// already sitting in a customer's WhatsApp thread has to keep working.
+final RegExp requestRefPattern = RegExp(r'^MF-REQ-(\d{8}|\d{6})-\d{4}$');

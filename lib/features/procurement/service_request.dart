@@ -14,6 +14,7 @@ import '../../core/widgets/section_header.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/procurement.dart';
+import '../../data/request_number.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Generalized procurement request form: the same vendor-network engine
@@ -99,7 +100,14 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
     final now = DateTime.now();
     // One reference format for every service. A per-service prefix meant
     // the tracker had to teach customers which letters their enquiry got.
-    final number = newRequestRef(now: now);
+    //
+    // Allocated by the backend in a transaction (§2), so two people
+    // submitting in the same second cannot be given the same number. It
+    // falls back to an offline reference rather than failing — a visitor
+    // on a dropped connection still leaves with something to quote back.
+    final number = FirebaseBootstrap.initialized
+        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
+        : offlineRequestNumber(now: now);
     final route = '${_from.text.trim()} → ${_to.text.trim()}';
     final request = HotelRequest(
       service: widget.service,

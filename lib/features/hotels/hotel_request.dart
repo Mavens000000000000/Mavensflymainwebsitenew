@@ -19,6 +19,7 @@ import '../../core/widgets/smart_image.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/procurement.dart';
+import '../../data/request_number.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Customer side of the hotel procurement workflow:
@@ -129,10 +130,13 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
     }
     setState(() => _submitting = true);
     final now = DateTime.now();
-    // Issued here, before anything is written, so the customer has a
-    // reference even when the backend is unreachable — which is exactly
-    // when they most need something to quote back to us.
-    final number = newRequestRef(now: now);
+    // Allocated by the backend in a transaction (§2) so it is sequential
+    // and unique, falling back to an offline reference when the backend
+    // is unreachable — which is exactly when a visitor most needs
+    // something to quote back to us.
+    final number = FirebaseBootstrap.initialized
+        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
+        : offlineRequestNumber(now: now);
     final request = HotelRequest(
       number: number,
       customerName: _name.text.trim(),

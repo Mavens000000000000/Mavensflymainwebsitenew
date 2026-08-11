@@ -146,6 +146,26 @@ service cloud.firestore {
         && resource.data.email == request.auth.token.email;
     }
 
+    // The request-number counter (§2). One document per day, holding the
+    // last number issued.
+    //
+    // A visitor submitting a form has to be able to advance it, so this
+    // is writable unauthenticated — but ONLY upward, and only by one.
+    // Without the `n + 1` check a passer-by could set the counter to a
+    // billion, or back to 1 so tomorrow's requests collide with today's.
+    //
+    // Nothing readable here identifies anybody: it is a number and a
+    // date. `get` is open because the transaction has to read before it
+    // writes; `list` is not, so the collection cannot be swept to learn
+    // the shape of the business.
+    match /counters/{id} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create: if request.resource.data.n == 1;
+      allow update: if request.resource.data.n == resource.data.n + 1;
+      allow delete: if isSuperAdmin();
+    }
+
     match /hotelRequests/{id} {
       allow create: if true;
       allow read: if hasPerm('procurement.view') || ownsEmail();
