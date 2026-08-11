@@ -171,6 +171,26 @@ for (const cdn of ['fonts.gstatic.com', 'fonts.googleapis.com', 'images.unsplash
 // the modules are fetched here and handed to the page. Same bytes,
 // same versions, cached so the four-odd modules are fetched once.
 const cdn = new Map();
+// Warmed BEFORE the browser starts. main.dart gives Firebase four
+// seconds to initialise before falling back to offline mode, and a
+// cold first fetch of these modules through the sandbox proxy can
+// lose that race — which turns into the 9xxx offline request number
+// and no Firestore write, intermittently.
+const FIREBASE_MODULES = [
+  'firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js',
+  'firebase-firestore-pipelines.js', 'firebase-analytics.js',
+].map((m) => `https://www.gstatic.com/firebasejs/12.15.0/${m}`);
+await Promise.all(FIREBASE_MODULES.map(async (url) => {
+  try {
+    const res = await fetch(url);
+    cdn.set(url, {
+      status: res.status,
+      body: Buffer.from(await res.arrayBuffer()),
+      ct: res.headers.get('content-type') || 'text/javascript',
+    });
+  } catch { /* the route falls back to a live fetch */ }
+}));
+console.log(`  ${cdn.size} Firebase modules pre-warmed`);
 await ctx.route('**://www.gstatic.com/firebasejs/**', async (r) => {
   const url = r.request().url();
   if (!cdn.has(url)) {
@@ -281,6 +301,19 @@ await page.getByText(/Submit Inquiry/i).first().click({ timeout: 15000 });
 await page.waitForTimeout(6000);
 await shot(page, 'b2c-confirmation');
 
+// Everything Flutter has told the a11y layer, whether it landed as an
+// aria-label or as span text inside a semantics node.
+const pageText = () => page.evaluate(() => {
+  const bits = [];
+  document.querySelectorAll('flt-semantics, [aria-label]').forEach((e) => {
+    const l = e.getAttribute && e.getAttribute('aria-label');
+    if (l) bits.push(l);
+    else if (e.childElementCount === 0 && e.textContent.trim())
+      bits.push(e.textContent.trim());
+  });
+  return bits.join('\n');
+});
+
 // ══ 2. The request number came from the backend (§2, §5) ══════════════
 say('2. The request number');
 const snap = await db.collection('hotelRequests')
@@ -298,7 +331,7 @@ const counter = await db.collection('counters')
 check('the counter document was advanced', counter.exists && counter.data().n === 1,
   JSON.stringify(counter.data()));
 check('the customer was shown that exact number on screen',
-  (await page.locator(`[aria-label*="${REF}"]`).count()) > 0, REF);
+  (await pageText()).includes(REF), REF);
 check('the public tracker mirror was written',
   (await db.collection('hotelRequestStatus').doc(REF).get()).exists);
 
@@ -389,22 +422,23 @@ await shot(page, 'admin-dashboard');
 // Canvas widgets take taps through their semantics node. Try every
 // node carrying the label — the sidebar text and its button wrapper
 // are separate nodes and only one of them owns the tap action.
-const deskNodes = page.locator('[aria-label*="Procurement Desk"]');
+console.log('  sidebar has Procurement Desk:',
+  (await pageText()).includes('Procurement Desk'));
+const deskNodes = page.locator(
+  'flt-semantics:has-text("Procurement Desk"), [aria-label*="Procurement Desk"]');
 const nDesk = await deskNodes.count();
 console.log(`  ${nDesk} node(s) labelled Procurement Desk`);
 for (let i = 0; i < nDesk; i++) {
   await deskNodes.nth(i).dispatchEvent('click').catch(() => {});
   await page.waitForTimeout(2500);
-  if (await page.locator('[aria-label*="Procurement requests" i]').count()) break;
+  if ((await pageText()).includes('Procurement requests')) break;
 }
 await page.waitForTimeout(6000);
 await shot(page, 'admin-procurement-desk');
-const deskAria = await page.evaluate(() =>
-  [...document.querySelectorAll('[aria-label]')]
-    .map((e) => e.getAttribute('aria-label')).join('\n'));
-check('the desk opened', deskAria.includes('Procurement'),
-  deskAria.slice(0, 300));
-check('and shows the request number', deskAria.includes(REF), REF);
+const deskText = await pageText();
+check('the desk opened', deskText.includes('Procurement requests')
+  || deskText.includes('REQUESTS'), deskText.slice(0, 300));
+check('and shows the request number', deskText.includes(REF), REF);
 
 // ══ 6. Margin and approval (§10, §16) ═════════════════════════════════
 say('6. Margin, and the admin approves');
@@ -434,9 +468,7 @@ await page.locator('[aria-label="Track"]').first().dispatchEvent('click')
   .catch(async () => page.keyboard.press('Enter'));
 await page.waitForTimeout(7000);
 await shot(page, 'customer-tracking');
-const trackAria = await page.evaluate(() =>
-  [...document.querySelectorAll('[aria-label]')]
-    .map((e) => e.getAttribute('aria-label')).join('\n'));
+const trackAria = await pageText();
 // The result panel does not repeat the reference (it is in the box the
 // customer just typed) — what proves the lookup worked is the route,
 // the tentative SELLING rate and the status timeline.
