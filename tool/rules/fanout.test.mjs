@@ -13,7 +13,7 @@
  *   node tool/rules/fanout.test.mjs
  */
 import http from 'node:http';
-import { fanOut, serviceKey, normalise, sheetRow } from '../../functions/request-fanout.js';
+import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage } from '../../functions/request-fanout.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -67,6 +67,12 @@ const settings = {
   notifyVendors: true,
 };
 
+// Which supplier collection holds what. The fake honours the collection
+// NAME because fanOut now prefers `vendors` and falls back to the
+// pre-rename `hotelVendors` — a fake that returns the same list for both
+// would make that fallback untestable and always green.
+const collections = { vendors, hotelVendors: [] };
+
 const db = {
   doc: (path) => ({
     get: async () => ({
@@ -75,11 +81,12 @@ const db = {
   }),
   collection: (name) => ({
     where: () => ({
-      get: async () => ({
+      get: async () => {
         // fanOut filters enabled==true in the query; the fake honours it.
-        docs: vendors.filter((v) => v.enabled)
-          .map((v) => ({ id: v.id, data: () => v })),
-      }),
+        const docs = (collections[name] || []).filter((v) => v.enabled)
+          .map((v) => ({ id: v.id, data: () => v }));
+        return { docs, empty: docs.length === 0 };
+      },
     }),
     doc: (id) => ({
       update: async (d) => { written.updates.push({ name, id, d }); },
@@ -226,32 +233,128 @@ check('but the details they need to quote DO arrive',
   sent.includes('travelers: 4') && sent.includes('ground floor'),
   sent.slice(0, 300));
 
-// ── 8. Nothing private leaves the building ─────────────────────────────
-// The first version flattened every field on the document except a
-// five-item denylist, so a booking's `receiptUrl` — a base64 data URI of
-// the customer's BANK TRANSFER RECEIPT — was posted to every vendor's
-// sheet. This is the regression that must never return.
-console.log('\n── 8. A booking receipt must never reach a supplier ──');
+// ── 9. The customer and the vendor quote the same reference ───────────
+// The customer is shown an MF-REQ- reference the instant they submit. If
+// the vendor sheet carries a different identifier — the Firestore
+// document id, say — then a customer ringing to ask about MF-REQ-260810-
+// 4821 cannot be matched to any row a supplier has, and the whole point
+// of issuing a reference is gone.
+console.log('\n── 9. One reference, customer to supplier ──');
+const REF = 'MF-REQ-260810-4821';
+for (const [collection, doc] of [
+  ['hotelRequests', { requestRef: REF, service: 'hotel', city: 'Makkah' }],
+  ['bookings', { requestRef: REF, packageTitle: '14-night Umrah' }],
+  ['inquiries', { requestRef: REF, service: 'Turkey visa' }],
+]) {
+  check(`${collection}: the sheet row carries the customer's reference`,
+    sheetRow(normalise(collection, 'doc-id-nobody-was-shown', doc))
+      .requestId === REF);
+}
+check('a pre-reference record still gets an identifier, not a blank',
+  sheetRow(normalise('inquiries', 'legacy-doc-id', { service: 'visa' }))
+    .requestId === 'legacy-doc-id');
+
+// ── 10. The rename must not stop distribution ─────────────────────────
+// Suppliers moved from `hotelVendors` to `vendors`, and the migration is
+// a BUTTON somebody has to press. If the function read only `vendors`,
+// every request between the deploy and that click would reach no
+// supplier at all — silently, with a clean fan-out record saying zero
+// vendors matched. That is the worst kind of outage: one that looks fine.
+console.log('\n── 10. A deploy before the migration still distributes ──');
 received.length = 0;
-await fanOut(db, 'bookings', 'bk-1', {
-  packageTitle: '14-night Umrah', service: 'umrah',
-  customerName: '03211234567', phone: '03211234567',
-  travelers: 4, checkIn: '2026-03-01', notes: 'ground floor if possible',
-  // The three that must not travel.
-  receiptUrl: 'data:image/jpeg;base64,' + 'A'.repeat(200000),
-  totalPkr: 1700000,
-  paymentMethod: 'bankTransfer',
+collections.vendors = [];
+collections.hotelVendors = vendors;
+const legacyRun = await fanOut(db, 'hotelRequests', 'req-legacy', {
+  requestRef: 'MF-REQ-260810-5555', service: 'hotel', city: 'Madinah',
+  customerName: 'Bilal Ahmed', phone: '03211234567',
 }, sendWhatsApp, twilioConfig);
-const sent = JSON.stringify(received.find((r) => r.path === '/multi')?.payload || {});
-check('the base64 receipt is not in the payload', !sent.includes('base64'));
-check('the payload is not megabytes', sent.length < 4000,
-  `payload was ${sent.length} chars`);
-check('what MavensFly charged is not shown to the supplier',
-  !sent.includes('1700000'));
-check('the payment method is not shown either', !sent.includes('bankTransfer'));
-check('but the details they need to quote DO arrive',
-  sent.includes('travelers: 4') && sent.includes('ground floor'),
-  sent.slice(0, 300));
+check('suppliers still in the old collection are still reached',
+  hit('/hotel') === 1 && hit('/multi') === 1,
+  JSON.stringify(legacyRun.vendors));
+check('and the flight vendor is still not spammed', hit('/flight') === 0);
+
+// And once the migration HAS run, the old collection is ignored — not
+// merged. Reading both at once would double every delivery: two sheet
+// rows and two WhatsApps to the same supplier for one request.
+console.log('\n── 11. After the migration, the old list is ignored ──');
+received.length = 0;
+collections.vendors = vendors;
+collections.hotelVendors = vendors;
+await fanOut(db, 'hotelRequests', 'req-migrated', {
+  requestRef: 'MF-REQ-260810-6666', service: 'hotel', city: 'Makkah',
+  customerName: 'Bilal Ahmed', phone: '03211234567',
+}, sendWhatsApp, twilioConfig);
+check('each supplier is told exactly once, not twice',
+  hit('/hotel') === 1 && hit('/multi') === 1,
+  `hotel=${hit('/hotel')} multi=${hit('/multi')}`);
+
+// ── 12. A backfill must not ring three hundred phones ─────────────────
+// Importing an Excel file of historical leads creates one `inquiries`
+// document per row, and every one lands in the fan-out. Both importers
+// stamp fanout.done — but a guard that lives only at the call sites fails
+// the day somebody adds a third import path and does not know about it,
+// and by then every supplier's phone has rung three hundred times.
+console.log('\n── 12. A backfill does not WhatsApp anybody ──');
+const NOW = Date.parse('2026-08-10T12:00:00Z');
+check('a stamped import is a backfill',
+  isBackfill({ fanout: { done: true, skipped: 'excel import' } }, NOW));
+check('a request from last week is a backfill even unstamped',
+  isBackfill({ createdAt: '2026-08-01T12:00:00Z' }, NOW));
+check('a request from a minute ago is NOT',
+  !isBackfill({ createdAt: '2026-08-10T11:59:00Z' }, NOW));
+// No date at all means we cannot tell, and silently dropping a real
+// supplier notification is worse than one unexpected WhatsApp.
+check('no date at all is treated as real, not skipped',
+  !isBackfill({}, NOW));
+check('unparseable rubbish is treated as real too',
+  !isBackfill({ createdAt: 'last Tuesday' }, NOW));
+check('the window is hours, not minutes',
+  STALE_MS >= 60 * 60 * 1000);
+
+received.length = 0;
+sentWhatsApp.length = 0;
+const backfillRun = await fanOut(db, 'inquiries', 'old-1', {
+  name: 'Historic Lead', phone: '03211112222', service: 'umrah',
+  createdAt: '2026-07-01T09:00:00Z',
+}, sendWhatsApp, twilioConfig, NOW);
+check('no supplier was WhatsApped about it', sentWhatsApp.length === 0,
+  JSON.stringify(sentWhatsApp));
+check('and the record says why, rather than looking like a failure',
+  JSON.stringify(backfillRun.whatsapp || []).includes('backfill'),
+  JSON.stringify(backfillRun.whatsapp));
+// The sheet row still goes: a row nobody expected is untidy, a phone
+// ringing three hundred times is a relationship.
+check('but the sheet row still arrived', hit('/multi') === 1);
+
+sentWhatsApp.length = 0;
+await fanOut(db, 'inquiries', 'new-1', {
+  name: 'Real Lead', phone: '03211112222', service: 'umrah',
+  createdAt: '2026-08-10T11:58:00Z',
+}, sendWhatsApp, twilioConfig, NOW);
+check('a genuinely new request still reaches suppliers by WhatsApp',
+  sentWhatsApp.length > 0);
+
+// ── 13. The WhatsApp withholds what the sheet withholds ───────────────
+// The sheet contract carries no customer block at all. The WhatsApp used
+// to send `customer.city` as "From: …" — and for an inquiry that field
+// is the CUSTOMER'S OWN city, not the destination. A supplier who cannot
+// see a customer in the sheet but can in the message has still seen the
+// customer.
+console.log('\n── 13. Both channels withhold the same things ──');
+const waLead = normalise('inquiries', 'i-1', {
+  name: 'Bilal Ahmed', phone: '03211234567', email: 'b@x.com',
+  city: 'Faisalabad',              // the customer's OWN city
+  service: 'Umrah', destination: 'Makkah',
+});
+const wa = vendorMessage(waLead, 'Makkah Rooms');
+check('the customer is not named in the WhatsApp', !wa.includes('Bilal'));
+check('their phone is not in it', !wa.includes('03211234567'));
+check('their email is not in it', !wa.includes('b@x.com'));
+check('their home city is not in it', !wa.includes('Faisalabad'), wa);
+check('but the DESTINATION is — it is what they quote against',
+  wa.includes('Makkah'), wa);
+check('and the reference, so the reply can be matched back',
+  wa.includes(waLead.number));
 
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);

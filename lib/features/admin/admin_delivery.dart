@@ -1,0 +1,262 @@
+/// Did the request actually reach the supplier, and did anything come
+/// back?
+///
+/// Every fan-out writes `requestFanout/<id>` — who was told, whether their
+/// sheet accepted the row, whether the WhatsApp sent. Every scheduled pull
+/// writes `vendorPulls/<id>` — how many rows came back and the reason any
+/// sheet could not be read. Both have been correct and **invisible**: the
+/// data was written and nothing anywhere displayed it.
+///
+/// That gap is the whole reason "vendor sheets not working" was a hunch
+/// rather than a diagnosis. A supplier whose Apps Script is deployed with
+/// the wrong access setting, or who is still running the write-only
+/// version, or who has no endpoint configured at all, looks exactly like a
+/// supplier who simply has not replied yet.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/vendor.dart';
+import 'admin_hotel_desk.dart' show vendorsProvider;
+
+/// One attempt to reach the suppliers for one request.
+class FanoutRecord {
+  const FanoutRecord({
+    required this.id,
+    required this.reference,
+    required this.at,
+    required this.service,
+    required this.vendors,
+    required this.master,
+  });
+
+  final String id;
+  final String reference;
+  final DateTime? at;
+  final String service;
+
+  /// `{vendor, name, sheet}` per supplier. `sheet` is `ok`,
+  /// `not configured`, or `failed <status>: <body>`.
+  final List<Map<String, dynamic>> vendors;
+  final String master;
+
+  int get delivered => vendors.where((v) => v['sheet'] == 'ok').length;
+  int get failed =>
+      vendors.where((v) => '${v['sheet']}'.startsWith('failed')).length;
+  int get unconfigured =>
+      vendors.where((v) => v['sheet'] == 'not configured').length;
+
+  factory FanoutRecord.fromMap(String id, Map<String, dynamic> m) =>
+      FanoutRecord(
+        id: id,
+        reference: m['reference'] as String? ?? m['requestId'] as String? ?? id,
+        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+        service: m['service'] as String? ?? '',
+        vendors: [
+          for (final v in (m['vendors'] as List? ?? const []))
+            if (v is Map) Map<String, dynamic>.from(v),
+        ],
+        master: m['master'] as String? ?? '',
+      );
+}
+
+final fanoutRecordsProvider = StreamProvider<List<FanoutRecord>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('requestFanout')
+      .limit(200)
+      .snapshots()
+      .map((s) {
+    final items = [
+      for (final d in s.docs) FanoutRecord.fromMap(d.id, d.data())
+    ]..sort((a, b) => (b.at ?? DateTime(2000)).compareTo(a.at ?? DateTime(2000)));
+    return items;
+  });
+});
+
+/// A tolerant date format: these come from the server as ISO strings.
+String _when(DateTime? d) =>
+    d == null ? '—' : DateFormat('d MMM, HH:mm').format(d);
+
+/// Delivery health: one screen that answers "is the pipeline working".
+class AdminDeliveryTab extends ConsumerWidget {
+  const AdminDeliveryTab({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];
+    final fanouts = ref.watch(fanoutRecordsProvider).value ??
+        const <FanoutRecord>[];
+
+    return ListView(
+      children: [
+        Text('Supplier health',
+            style: AppType.h3().copyWith(fontSize: 15)),
+        const SizedBox(height: 4),
+        Text(
+            'Every supplier, whether their sheet is reachable, and the '
+            'exact reason if it is not. A supplier with no endpoint looks '
+            'the same as one who has not replied — until you look here.',
+            style: AppType.bodySmall(color: AppColors.textSecondary)
+                .copyWith(fontSize: 12)),
+        const SizedBox(height: AppSpace.md),
+        if (vendors.isEmpty)
+          _empty('No suppliers yet. Add them under Vendors.')
+        else
+          for (final v in vendors) _vendorHealth(v),
+        const SizedBox(height: AppSpace.xl),
+        Text('Recent distributions',
+            style: AppType.h3().copyWith(fontSize: 15)),
+        const SizedBox(height: 4),
+        Text(
+            'One row per request that went out. "Delivered" means that '
+            'supplier\'s sheet accepted the row.',
+            style: AppType.bodySmall(color: AppColors.textSecondary)
+                .copyWith(fontSize: 12)),
+        const SizedBox(height: AppSpace.md),
+        if (fanouts.isEmpty)
+          _empty(
+              'Nothing distributed yet. This fills in once the Cloud '
+              'Functions are deployed and a request comes in.')
+        else
+          for (final f in fanouts.take(50)) _fanoutTile(f),
+      ],
+    );
+  }
+
+  Widget _empty(String message) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpace.lg),
+        decoration: BoxDecoration(
+          color: AppColors.paper,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Text(message,
+            style: AppType.bodySmall(color: AppColors.textSecondary)),
+      );
+
+  Widget _vendorHealth(Vendor v) {
+    // Three distinct states, and the distinction is the point: an
+    // unconfigured supplier is a setup task, a failing one is a broken
+    // sheet, and a quiet one is working.
+    final (icon, colour, line) = switch (v) {
+      _ when !v.enabled => (
+          Icons.pause_circle_outline,
+          AppColors.textTertiary,
+          'Disabled — receives nothing',
+        ),
+      _ when v.sheetWebhookUrl.isEmpty => (
+          Icons.link_off,
+          AppColors.gold700,
+          'No sheet endpoint set — requests reach them by WhatsApp only, '
+              'and no quote can come back',
+        ),
+      _ when v.lastError.isNotEmpty => (
+          Icons.error_outline,
+          AppColors.error,
+          v.lastError,
+        ),
+      _ when v.lastSyncAt == null => (
+          Icons.schedule,
+          AppColors.textTertiary,
+          'Configured, not yet contacted',
+        ),
+      _ => (
+          Icons.check_circle_outline,
+          AppColors.success,
+          'Reachable — last read ${_when(v.lastSyncAt)}',
+        ),
+    };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 18, color: colour),
+        const SizedBox(width: AppSpace.sm + 2),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(
+                  child: Text(v.name.isEmpty ? v.id : v.name,
+                      style: AppType.h3().copyWith(fontSize: 13.5)),
+                ),
+                if (v.serviceKeys.isNotEmpty)
+                  Text(v.serviceKeys.join(' · '),
+                      style: AppType.bodySmall(color: AppColors.textTertiary)
+                          .copyWith(fontSize: 11)),
+              ]),
+              const SizedBox(height: 2),
+              // The supplier's endpoint URL is a bearer credential and is
+              // never rendered — only whether one exists, and what
+              // happened when it was last used.
+              Text(line,
+                  style: AppType.bodySmall(color: colour)
+                      .copyWith(fontSize: 11.5)),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _fanoutTile(FanoutRecord f) {
+    final bad = f.failed > 0 || (f.delivered == 0 && f.vendors.isNotEmpty);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: bad ? const Color(0x0BB3442E) : Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: bad ? AppColors.error : AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                  '${f.reference}'
+                  '${f.service.isEmpty ? '' : ' · ${f.service}'}',
+                  style: AppType.h3().copyWith(fontSize: 13)),
+            ),
+            Text(_when(f.at),
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 11)),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+              '${f.delivered} delivered'
+              '${f.failed > 0 ? ' · ${f.failed} failed' : ''}'
+              '${f.unconfigured > 0 ? ' · ${f.unconfigured} unconfigured' : ''}'
+              '${f.master.isEmpty ? '' : ' · master sheet ${f.master}'}',
+              style: AppType.bodySmall(
+                      color: bad ? AppColors.error : AppColors.textSecondary)
+                  .copyWith(fontSize: 11.5)),
+          // Only the failures are expanded. A list of twelve "ok" lines
+          // buries the one that matters.
+          for (final v in f.vendors)
+            if ('${v['sheet']}'.startsWith('failed')) ...[
+              const SizedBox(height: 3),
+              Text('  ${v['name'] ?? v['vendor']}: ${v['sheet']}',
+                  style: AppType.bodySmall(color: AppColors.error)
+                      .copyWith(fontSize: 11)),
+            ],
+        ],
+      ),
+    );
+  }
+}

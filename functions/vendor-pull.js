@@ -1,0 +1,511 @@
+/**
+ * The other direction: vendor sheets → Firestore.
+ *
+ * `request-fanout.js` pushes a request out to every supplier's sheet.
+ * Nothing brought the answers back for a supplier configured the way the
+ * setup guide describes.
+ *
+ * ── WHY THE ADMIN'S EXISTING SYNC DOES NOT COVER THIS ───────────────────
+ *
+ * `syncVendorSheet` in admin_hotel_desk.dart reads a sheet through the
+ * public gviz CSV endpoint, which needs `sheetId` and `gid` — the sheet
+ * must be link-shared or published. The Apps Script setup gives a vendor
+ * a `sheetWebhookUrl` and nothing else, and the desk's "Sync all" filters
+ * on `sheetId.isNotEmpty`. So a vendor set up exactly as documented gets
+ * rows pushed to them forever and has no path back: quotes typed into the
+ * tinted columns are read by nobody.
+ *
+ * It also only ran while a staff member had the admin console open and
+ * pressed a button. Quotes arrive when the supplier is at their desk, not
+ * when MavensFly is at theirs.
+ *
+ * ── WHY SERVER-SIDE ────────────────────────────────────────────────────
+ *
+ * The same URL that accepts a row can serve the rows back (see
+ * `doGet(action=rows)` in tool/sheets/mavensfly-sheet-endpoint.gs), so a
+ * vendor still pastes ONE thing. But that URL is a bearer credential and
+ * must never reach a browser — which rules out fetching it from the
+ * Flutter admin — and an Apps Script `/exec` GET redirects to
+ * googleusercontent.com, where cross-origin reads from a browser are not
+ * dependable. Server-side has neither problem and runs on a schedule.
+ *
+ * ── WHAT A SUPPLIER CANNOT DO ──────────────────────────────────────────
+ *
+ * The vendor identity on a quote comes from the vendor record we pulled
+ * FROM, never from anything typed in the sheet. A supplier editing their
+ * own sheet therefore cannot post a quote as a competitor, undercut them
+ * on the record, or write to a vendor id that is not theirs.
+ *
+ * A row is only accepted against a request that exists. Rows are capped
+ * per pull. Firestore stays the source of truth: the sheet is a
+ * communication layer, and nothing in it moves a request past
+ * "quotations received" on its own.
+ */
+
+/** Rows accepted from one sheet in one pull. */
+const { shouldNotifyOnQuote } = require("./notify-policy.js");
+
+const MAX_ROWS = 500;
+
+/** Requests loaded to match references against. */
+const REQUEST_WINDOW = 500;
+
+/**
+ * Files a supplier's attachment into MavensFly's own Drive (§9, §11).
+ *
+ * The supplier pastes a link — their Drive, a Dropbox, an image host —
+ * and those links rot. The supplier tidies up, the share expires, the
+ * account closes, and a quotation approved six weeks ago loses the
+ * screenshot it was approved ON. That screenshot is the evidence for
+ * what was agreed.
+ *
+ * Copying it is done by the OWNER'S master-sheet Apps Script, because
+ * DriveApp files into whichever account deployed the script and a
+ * vendor's copy would file into the vendor's Drive.
+ *
+ * Returns the Drive link, or "" — a failure here must never lose the
+ * quote it came with. The original link is kept either way.
+ */
+async function archiveAttachment(fetchImpl, endpoint, token, {
+  url, requestRef, vendor, name,
+}) {
+  if (!endpoint || !url) return "";
+  // http(s) only, checked on both sides. Nothing typed by a third party
+  // into a spreadsheet should decide what the agency's Google account
+  // reaches for.
+  if (!/^https?:\/\//i.test(url)) return "";
+  try {
+    const r = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token,
+        action: "archive",
+        archive: { url, requestRef, vendor, name },
+      }),
+    });
+    const parsed = JSON.parse(await r.text());
+    return parsed && parsed.ok && parsed.url ? String(parsed.url) : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Longest free-text field we store from a sheet cell. */
+const MAX_CELL = 500;
+
+const clip = (v) =>
+  v === undefined || v === null ? "" : String(v).slice(0, MAX_CELL).trim();
+
+/**
+ * A sheet cell that means "yes, I have this".
+ *
+ * Suppliers type "Yes", "Y", "available", "OK", "confirmed", "1" — and
+ * "No", "N", "not available", "sold out", "full". Anything unrecognised
+ * counts as UNAVAILABLE, deliberately: treating a cell nobody understood
+ * as an offer is how a rate gets quoted to a pilgrim for a room that does
+ * not exist.
+ */
+function isAvailable(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return false;
+  if (/^(n|no|not|none|unavailable|sold|full|closed|0|false)/.test(s)) {
+    return false;
+  }
+  return /^(y|yes|a|avail|ok|confirm|have|1|true)/.test(s);
+}
+
+/** "PKR 185,000" / "185000.00" → 185000. Returns 0 when there is no number. */
+function toAmount(raw) {
+  const digits = String(raw || "").replace(/[^0-9.]/g, "");
+  if (!digits) return 0;
+  const n = Math.round(Number.parseFloat(digits));
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+/**
+ * Turns one sheet row into a quote, or null if the supplier has not
+ * answered yet.
+ *
+ * "Has not answered" is the common case by a wide margin — every request
+ * we push lands as a row with the answer columns empty, and most sit that
+ * way for hours. Writing those as quotes would fill the comparison screen
+ * with zero-rate entries from everyone.
+ */
+function rowToQuote(row, vendor, requestRef) {
+  const availability = clip(row.availability);
+  const rate = toAmount(row.rate);
+  const notes = clip(row.vendorNotes);
+  if (!availability && !rate && !notes) return null;
+
+  return {
+    requestNumber: requestRef,
+    // From the vendor record we pulled from — NEVER from the sheet.
+    vendorId: vendor.id,
+    vendorName: clip(vendor.name),
+    available: isAvailable(availability),
+    rate,
+    currency: (clip(row.currency) || "PKR").toUpperCase().slice(0, 8),
+    roomType: "",
+    mealPlan: "",
+    notes,
+    // The vendor's own margin/final-rate PROPOSAL (§11). Stored so the
+    // desk can see what the supplier suggested; the selling price is
+    // still set by MavensFly's margin rules at approval, never by this.
+    vendorMarginPkr: toAmount(row.vendorMargin),
+    vendorFinalRatePkr: toAmount(row.finalRate),
+    validity: clip(row.rateValidUntil),
+    attachmentUrl: clip(row.attachmentUrl),
+    status: "pending",
+    respondedAt: clip(row.vendorResponseDate) || new Date().toISOString(),
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+/** A filename for the archived copy, stable per vendor and request. */
+function attachmentName(url, vendorId, requestRef) {
+  const tail = String(url).split("?")[0].split("/").pop() || "";
+  const ext = /\.[a-z0-9]{2,5}$/i.test(tail) ? tail.slice(tail.lastIndexOf(".")) : "";
+  return `${requestRef}-${vendorId}${ext}`;
+}
+
+/** GET the vendor's endpoint and return its rows. */
+async function fetchRows(fetchImpl, url, token) {
+  const sep = url.includes("?") ? "&" : "?";
+  const r = await fetchImpl(
+    `${url}${sep}action=rows&token=${encodeURIComponent(token)}`,
+    { method: "GET", redirect: "follow" }
+  );
+  const body = await r.text();
+  if (!r.ok) {
+    throw new Error(`${r.status} ${body.slice(0, 200)}`);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    // An Apps Script that is not deployed, or deployed with the wrong
+    // access setting, answers with a Google sign-in PAGE and HTTP 200.
+    // Reporting "unexpected token <" helps nobody; name the real cause.
+    throw new Error(
+      body.trim().startsWith("<")
+        ? "got an HTML page, not JSON — the web app is probably not " +
+          'deployed with "Who has access: Anyone"'
+        : `unreadable response: ${body.slice(0, 160)}`
+    );
+  }
+  if (parsed.error) throw new Error(String(parsed.error).slice(0, 200));
+  if (!Array.isArray(parsed.rows)) {
+    // A sheet still running the version of the script that could only be
+    // written to answers the health line and ignores action=rows. That is
+    // the expected state of EVERY vendor set up before this shipped, so
+    // it has to name the fix rather than say "no rows in response" — the
+    // owner would otherwise be told twelve sheets are broken when they
+    // each need one re-paste.
+    if (parsed.service) {
+      throw new Error(
+        "this sheet is running the older, write-only script — re-paste " +
+          "tool/sheets/mavensfly-sheet-endpoint.gs and redeploy it"
+      );
+    }
+    throw new Error("no rows in response");
+  }
+  return parsed.rows.slice(0, MAX_ROWS);
+}
+
+/**
+ * Statuses a supplier's own typing is allowed to move a request out of.
+ *
+ * Firestore is the source of truth (§21): a supplier can carry a request
+ * as far as "we have quotes" and no further. Selecting a rate, confirming
+ * and taking payment stay decisions a person makes in the admin console,
+ * so anything at or past RATE_SELECTED is left alone.
+ *
+ * PARTIAL_RESPONSE is in the list because a request sitting there must
+ * still be able to reach QUOTATIONS_RECEIVED when the last supplier
+ * finally answers.
+ */
+const ADVANCEABLE = [
+  "NEW",
+  "SENT_TO_VENDORS",
+  "WAITING_FOR_RESPONSE",
+  "PARTIAL_RESPONSE",
+  "received",
+  "sentToVendors",
+  "waitingVendors",
+];
+
+/**
+ * Moves a request to the right waiting status once quotes have landed.
+ *
+ * The distinction is worth more than it looks. Marking a request
+ * "quotations received" the moment the FIRST supplier answers announces
+ * to the rest of the system that the waiting is over — and
+ * `queueReminders` reads exactly that field to decide whether a request
+ * is still open. So the suppliers who stayed silent were never chased,
+ * which is precisely the case the reminder scheduler was written for:
+ * ten vendors go out, four reply, and the other six are the whole reason
+ * a procurement desk has a telephone.
+ *
+ * Some answered → PARTIAL_RESPONSE, which the scheduler treats as open.
+ * Everyone answered → QUOTATIONS_RECEIVED, and the chasing stops.
+ *
+ * Returns the status it wrote, or null if it left the request alone.
+ */
+async function advanceRequest(db, ref, request) {
+  const status = request.status || "";
+  if (!ADVANCEABLE.includes(status)) return null;
+
+  // Who was asked, from the fan-out record — the same predicate
+  // `queueReminders` uses, so the two cannot disagree about who owes an
+  // answer. A vendor with no endpoint was never asked, and counting them
+  // would strand every request at PARTIAL_RESPONSE forever.
+  const fanSnap = await db
+    .collection("requestFanout")
+    .doc(`hotelRequests_${request.id}`)
+    .get()
+    .catch(() => null);
+  const fan = fanSnap && fanSnap.exists ? fanSnap.data() || {} : null;
+  const asked = (fan && Array.isArray(fan.vendors) ? fan.vendors : [])
+    .filter((v) => v && v.sheet === "ok")
+    .map((v) => v.vendor);
+
+  // With no fan-out record — an imported or hand-entered request — we
+  // cannot tell "everybody answered" from "we never asked anybody", and
+  // the honest reading is that the quotes in hand are all there are.
+  let next = "QUOTATIONS_RECEIVED";
+  for (const vendorId of asked) {
+    const q = await db
+      .collection("hotelQuotes")
+      .doc(`${vendorId}_${ref}`)
+      .get()
+      .catch(() => null);
+    if (!q || !q.exists) {
+      next = "PARTIAL_RESPONSE";
+      break;
+    }
+  }
+  if (next === status) return null;
+
+  await db
+    .collection("hotelRequests")
+    .doc(request.id)
+    .update({ status: next })
+    .catch(() => {});
+  await db
+    .collection("hotelRequestStatus")
+    .doc(ref)
+    .set({ status: next, updatedAt: new Date().toISOString() }, { merge: true })
+    .catch(() => {});
+  request.status = next;
+  return next;
+}
+
+/**
+ * Pulls every enabled vendor's sheet and writes the quotes it finds.
+ *
+ * `db` is a Firestore instance, `fetchImpl` is `fetch`. Neither is
+ * imported here so this can be exercised against a fake database and a
+ * local HTTP server — see tool/rules/vendorpull.test.mjs.
+ *
+ * Returns a per-vendor report. Nothing throws: one supplier whose sheet
+ * is down must not stop the other eleven.
+ */
+async function pullQuotes(db, fetchImpl) {
+  const settings = (await db.doc("settings/integrations").get()).data() || {};
+  const token = settings.sheetToken || "";
+
+  // `vendors` with a fallback to the pre-rename `hotelVendors`, matching
+  // request-fanout.js exactly. Pulling from a different collection than
+  // we push to would answer requests from suppliers who never got them.
+  let collection = "vendors";
+  let snap = await db.collection(collection).where("enabled", "==", true).get();
+  if (snap.empty) {
+    collection = "hotelVendors";
+    snap = await db.collection(collection).where("enabled", "==", true).get();
+  }
+  const vendors = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  // One read for the reference → request map, rather than a query per
+  // row. Twelve vendors × 200 rows would otherwise be 2,400 queries a
+  // quarter of an hour.
+  const reqSnap = await db
+    .collection("hotelRequests")
+    .orderBy("createdAt", "desc")
+    .limit(REQUEST_WINDOW)
+    .get();
+  const requests = new Map();
+  reqSnap.docs.forEach((d) => {
+    const data = d.data() || {};
+    const ref = data.requestRef || data.number;
+    if (ref) requests.set(String(ref).trim().toUpperCase(), { id: d.id, ...data });
+  });
+
+  const report = [];
+  /** Requests that gained a quote this run, resolved once at the end. */
+  const touched = new Map();
+
+  for (const v of vendors) {
+    const url = v.sheetWebhookUrl || "";
+    if (!url) {
+      report.push({ vendor: v.id, name: v.name || "", result: "not configured" });
+      continue;
+    }
+    try {
+      const rows = await fetchRows(fetchImpl, url, token);
+      let written = 0;
+      let unmatched = 0;
+      for (const row of rows) {
+        const ref = clip(row.requestId).toUpperCase();
+        if (!ref) continue;
+        const request = requests.get(ref);
+        if (!request) {
+          // A reference we do not recognise: an older request that has
+          // fallen out of the window, or a row the supplier typed by
+          // hand. Counted and reported, never written — a quote against
+          // a request that does not exist is not a quote.
+          unmatched++;
+          continue;
+        }
+        const quote = rowToQuote(row, v, ref);
+        if (!quote) continue;
+
+        // A supplier's screenshot, filed in the agency's Drive rather
+        // than left as a link that will rot. The archive endpoint is
+        // idempotent by filename, so re-pulling does not re-upload.
+        if (quote.attachmentUrl) {
+          const archived = await archiveAttachment(
+            fetchImpl,
+            settings.masterSheetWebhook || "",
+            token,
+            {
+              url: quote.attachmentUrl,
+              requestRef: ref,
+              vendor: quote.vendorName || v.id,
+              name: attachmentName(quote.attachmentUrl, v.id, ref),
+            }
+          );
+          // The supplier's own link is kept whatever happens. A failed
+          // archive must degrade to "the link we were given", never to
+          // no attachment at all.
+          if (archived) quote.archivedUrl = archived;
+        }
+
+        // Deterministic id: one quote per vendor per request. A re-pull
+        // updates in place. Without this, every quarter-hour would add
+        // another copy of the same offer to the comparison screen.
+        const quoteRef = db.collection("hotelQuotes").doc(`${v.id}_${ref}`);
+        // Dedupe key for "tell us when this vendor quotes": the same
+        // filled row re-synced every fifteen minutes must notify ONCE.
+        // Rate or response-date changing is a new event; anything else
+        // is the same row seen again.
+        const notifyKey =
+          `${ref}|${quote.respondedAt}|${quote.rate}|${quote.available}`;
+        const beforeSnap = await quoteRef.get().catch(() => null);
+        const alreadyNotified =
+          beforeSnap && beforeSnap.exists &&
+          (beforeSnap.data() || {}).notifiedKey === notifyKey;
+        await quoteRef.set(quote, { merge: true });
+        written++;
+
+        if (!alreadyNotified && shouldNotifyOnQuote(v, settings)) {
+          // Staff ping, both channels the desk already watches. NO
+          // customer PII — the vendor row never had any, and this body
+          // is built only from it.
+          const line =
+            `${v.name || v.id} quoted ${ref}: ` +
+            (quote.available
+              ? `${quote.currency} ${quote.rate}`
+              : "not available") +
+            (quote.validity ? ` (valid until ${quote.validity})` : "");
+          await db.collection("notificationOutbox").add({
+            title: `Quote received — ${ref}`,
+            body: line,
+            type: "quote",
+            dept: "sales",
+            toEmail: "",
+            byEmail: "vendor-pull",
+            at: new Date().toISOString(),
+            readBy: [],
+          }).catch(() => {});
+          if (settings.internalWhatsApp) {
+            await db
+              .collection("internalMessages")
+              .doc(`quote_${v.id}_${ref}_${quote.rate}`)
+              .set({
+                to: String(settings.internalWhatsApp),
+                body: `\u{1F4E5} MavensFly — ${line}`,
+                sent: false,
+                at: new Date().toISOString(),
+              })
+              .catch(() => {});
+          }
+          await quoteRef
+            .set({ notifiedKey: notifyKey }, { merge: true })
+            .catch(() => {});
+        }
+
+        // Which waiting status this request lands on is decided after the
+        // whole run, not here — see advanceRequest. Vendor B's rows are
+        // read later in this same loop, so a decision taken while looping
+        // vendor A is stale before it is written.
+        touched.set(ref, request);
+      }
+      // Deliberately does NOT touch `quotesCount`.
+      //
+      // That field is a LIFETIME counter, and the vendor list divides
+      // `acceptedCount` by it to show an acceptance rate. Writing this
+      // pull's count into it would set a lifetime total to whatever the
+      // last quarter-hour happened to contain — and since acceptedCount
+      // keeps accumulating, a supplier who answered two requests today
+      // and won nine over the year would be shown as 450% reliable.
+      //
+      // The pull is idempotent by design (one document per vendor per
+      // request), so incrementing would be just as wrong in the other
+      // direction: the same quote counted again every fifteen minutes.
+      await db
+        .collection(collection)
+        .doc(v.id)
+        // tokenOk: a successful authorised read IS the proof that this
+        // sheet's SHARED_TOKEN matches — which is exactly what the
+        // rotate flow needs a vendor to demonstrate before its ✗ clears.
+        .update({
+          lastSyncAt: new Date().toISOString(),
+          lastError: "",
+          tokenOk: true,
+        })
+        .catch(() => {});
+      report.push({
+        vendor: v.id,
+        name: v.name || "",
+        result: "ok",
+        written,
+        unmatched,
+        rows: rows.length,
+      });
+    } catch (e) {
+      const message = String(e.message || e).slice(0, 300);
+      // Stamped on the vendor row, because "last sync —" with no error is
+      // indistinguishable from a vendor nobody has tried yet.
+      await db
+        .collection(collection)
+        .doc(v.id)
+        .update({ lastSyncAt: new Date().toISOString(), lastError: message })
+        .catch(() => {});
+      report.push({ vendor: v.id, name: v.name || "", result: `failed: ${message}` });
+    }
+  }
+
+  const advanced = [];
+  for (const [ref, request] of touched) {
+    const to = await advanceRequest(db, ref, request);
+    if (to) advanced.push({ ref, status: to });
+  }
+
+  return { collection, vendors: report, advanced };
+}
+
+module.exports = {
+  pullQuotes, rowToQuote, isAvailable, toAmount, MAX_ROWS,
+  archiveAttachment, attachmentName, advanceRequest, ADVANCEABLE,
+};

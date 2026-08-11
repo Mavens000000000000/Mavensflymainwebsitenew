@@ -16,7 +16,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, where, limit, setDoc, updateDoc } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'mavensfly-rules-test',
@@ -60,6 +60,18 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, 'inquiries/lead1'), { name: 'A', email: 'cust@x.com', service: 'umrah' });
   await setDoc(doc(db, 'hotelRequests/req1'), { number: 'HR-1', email: 'cust@x.com' });
   await setDoc(doc(db, 'hotelVendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
+  // Post-rename collection. Both exist at once during the migration, and
+  // the credential in sheetWebhookUrl has to be as protected in the new
+  // home as it was in the old one.
+  await setDoc(doc(db, 'vendors/v1'), { name: 'V', sheetWebhookUrl: 'https://secret' });
+  await setDoc(doc(db, 'settings/margins'), { default: { kind: 'percent', value: 12 } });
+  await setDoc(doc(db, 'settings/notifications'), { ceoWhatsApp: '+923257359610' });
+  await setDoc(doc(db, 'settings/site'), { phone: '+923257359610' });
+  await setDoc(doc(db, 'settings/hero'), { imageUrl: 'x' });
+  await setDoc(doc(db, 'hotelRequestStatus/MF-REQ-260810-1111'), {
+    status: 'NEW', hotel: 'Swissotel', city: 'Makkah',
+    phoneKey: '211234567', updatedAt: '2026-08-10T09:00:00Z',
+  });
   await setDoc(doc(db, 'invoices/inv1'), { total: 1 });
   await setDoc(doc(db, 'groupTickets/gt1'), { seats: 10 });
 });
@@ -90,6 +102,8 @@ console.log('\n── 2. Accounts & Finance: accounting + READ-ONLY leads ──
     assertFails(getDoc(doc(db, 'hotelRequests/req1'))));
   await check('CANNOT read vendor records (they hold sheet credentials)', () =>
     assertFails(getDoc(doc(db, 'hotelVendors/v1'))));
+  await check('CANNOT read the renamed vendor collection either', () =>
+    assertFails(getDoc(doc(db, 'vendors/v1'))));
   await check('CANNOT change group ticket stock', () =>
     assertFails(updateDoc(doc(db, 'groupTickets/gt1'), { seats: 0 })));
   await check('CAN read invoices', () =>
@@ -105,6 +119,8 @@ console.log('\n── 3. Outsiders and suspended accounts ──');
     assertFails(getDoc(doc(anon, 'inquiries/lead1'))));
   await check('a stranger cannot read vendors', () =>
     assertFails(getDoc(doc(anon, 'hotelVendors/v1'))));
+  await check('a stranger cannot read the renamed vendors either', () =>
+    assertFails(getDoc(doc(anon, 'vendors/v1'))));
   const off = as('gone@mavensfly.dev');
   await check('a suspended account cannot read leads', () =>
     assertFails(getDoc(doc(off, 'inquiries/lead1'))));
@@ -129,6 +145,8 @@ console.log('\n── 3b. An account locked down to NOTHING holds nothing ──
     assertFails(getDoc(doc(db, 'invoices/inv1'))));
   await check('cannot read vendors', () =>
     assertFails(getDoc(doc(db, 'hotelVendors/v1'))));
+  await check('cannot read the renamed vendors either', () =>
+    assertFails(getDoc(doc(db, 'vendors/v1'))));
   await check('cannot touch group ticket stock', () =>
     assertFails(updateDoc(doc(db, 'groupTickets/gt1'), { seats: 0 })));
 }
@@ -138,8 +156,78 @@ console.log('\n── 4. The owner keeps everything ──');
   const owner = as('m.mukhtar.ali445@gmail.com');
   await check('super admin reads vendors', () =>
     assertSucceeds(getDoc(doc(owner, 'hotelVendors/v1'))));
+  await check('super admin reads the renamed vendors', () =>
+    assertSucceeds(getDoc(doc(owner, 'vendors/v1'))));
+  // The migration copies hotelVendors → vendors under the pressing
+  // user's own credentials, so it needs BOTH: read there, write here.
+  await check('super admin can run the migration write', () =>
+    assertSucceeds(setDoc(doc(owner, 'vendors/v2'), { name: 'Moved' })));
   await check('super admin edits procurement', () =>
     assertSucceeds(updateDoc(doc(owner, 'hotelRequests/req1'), { status: 'x' })));
+}
+
+console.log('\n── 4b. The tracking mirror is gettable, NOT listable ──');
+{
+  const anon = env.unauthenticatedContext().firestore();
+  const mirror = collection(anon, 'hotelRequestStatus');
+  // `get` stays public: the document id IS the customer's reference, so
+  // reading one means you were given it.
+  await check('a customer with their reference can track it', () =>
+    assertSucceeds(getDoc(doc(anon, 'hotelRequestStatus/MF-REQ-260810-1111'))));
+  // `list` does not. `allow read` grants both, and a listable collection
+  // of trailing phone digits, hotels and dates is the agency's entire
+  // customer book published to the internet. Nine digits is not a
+  // redaction: a Pakistani mobile is eleven and starts 03.
+  await check('a stranger CANNOT enumerate every request', () =>
+    assertFails(getDocs(mirror)));
+  await check('nor filter their way to one by phone', () =>
+    assertFails(getDocs(query(mirror, where('phoneKey', '==', '211234567'), limit(5)))));
+  await check('nor page through a few at a time', () =>
+    assertFails(getDocs(query(mirror, limit(1)))));
+  // Staff still need the list — the desk shows every live request.
+  await check('staff can still list them', () =>
+    assertSucceeds(getDocs(query(collection(as('legacy@mavensfly.dev'),
+      'hotelRequestStatus'), limit(5)))));
+}
+
+console.log('\n── 4c. Settings are private unless the storefront needs them ──');
+{
+  const anon = env.unauthenticatedContext().firestore();
+  // The rule was a denylist of ONE name, so every settings document
+  // written afterwards was world-readable by default. These two are the
+  // agency's markup structure and the CEO's mobile number.
+  await check('the margin structure is not public', () =>
+    assertFails(getDoc(doc(anon, 'settings/margins'))));
+  await check('the CEO WhatsApp number is not public', () =>
+    assertFails(getDoc(doc(anon, 'settings/notifications'))));
+  await check('nor the sheet credentials', () =>
+    assertFails(getDoc(doc(anon, 'settings/integrations'))));
+  // And the ones the public site genuinely reads still work — an
+  // allowlist that breaks the storefront is not an improvement.
+  await check('the storefront can still read site settings', () =>
+    assertSucceeds(getDoc(doc(anon, 'settings/site'))));
+  await check('and the hero image', () =>
+    assertSucceeds(getDoc(doc(anon, 'settings/hero'))));
+  await check('staff can read the margin structure', () =>
+    assertSucceeds(getDoc(doc(as('legacy@mavensfly.dev'), 'settings/margins'))));
+}
+
+console.log('\n── 4d. A revision request cannot be faked as delivered ──');
+{
+  const staff = as('legacy@mavensfly.dev');
+  await check('staff can queue a revision request', () =>
+    assertSucceeds(setDoc(doc(staff, 'vendorMessages/m1'),
+      { vendorId: 'v1', requestRef: 'MF-REQ-260810-1111', body: 'per person?', sent: false })));
+  // Only the Cloud Function marks one delivered. A client that could set
+  // `sent` could mark an undelivered message as sent, and the desk would
+  // stop chasing a supplier who was never actually told.
+  await check('but cannot mark it delivered', () =>
+    assertFails(updateDoc(doc(staff, 'vendorMessages/m1'), { sent: true })));
+  await check('nor delete the evidence', () =>
+    assertFails(deleteDoc(doc(staff, 'vendorMessages/m1'))));
+  const anon = env.unauthenticatedContext().firestore();
+  await check('a stranger cannot read what we told a supplier', () =>
+    assertFails(getDoc(doc(anon, 'vendorMessages/m1'))));
 }
 
 console.log('\n── 5. requestFanout is server-write-only ──');
@@ -147,6 +235,13 @@ console.log('\n── 5. requestFanout is server-write-only ──');
   const db = as('legacy@mavensfly.dev');
   await check('no client can forge a delivery record', () =>
     assertFails(setDoc(doc(db, 'requestFanout/x'), { done: true })));
+  // The inbound mirror of that record. Forging one would manufacture
+  // evidence that a supplier answered when they never did.
+  await check('no client can forge a vendor-pull record', () =>
+    assertFails(setDoc(doc(db, 'vendorPulls/x'), { vendors: [] })));
+  await check('not even the owner, who has everything else', () =>
+    assertFails(setDoc(doc(as('m.mukhtar.ali445@gmail.com'), 'vendorPulls/y'),
+      { vendors: [] })));
 }
 
 await env.cleanup();

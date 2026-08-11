@@ -15,7 +15,7 @@ npx firebase-tools emulators:exec --only firestore \
   --project mavensfly-rules-test "node tool/rules/rules.test.mjs"
 ```
 
-Needs Java (the emulator is a JVM process). 17 assertions in five groups:
+Needs Java (the emulator is a JVM process). 43 assertions in seven groups:
 
 1. **a legacy account is not locked out** — the deploy-day question
 2. **Accounts & Finance gets accounting + read-only leads** — the owner's
@@ -23,6 +23,33 @@ Needs Java (the emulator is a JVM process). 17 assertions in five groups:
 3. **strangers and suspended accounts get nothing**
 4. **the owner keeps everything**
 5. **`requestFanout` cannot be forged by any client**
+6. **the public tracking mirror is gettable but not listable** — `allow
+   read` grants both, and a listable collection of trailing phone digits,
+   hotels and dates is the agency's whole customer book published to the
+   internet
+7. **the renamed `vendors` collection is as locked down as `hotelVendors`
+   was**, and the owner can perform the migration's write — a supplier's
+   `sheetWebhookUrl` is a bearer credential, and a rename that quietly
+   dropped its protection would be worse than no rename
+
+The rigs beside it need no emulator and no Java — a fake `db` and a
+real local HTTP server, so they assert on what crosses the wire:
+
+```sh
+node tool/rules/fanout.test.mjs        # requests reaching vendor sheets
+node tool/rules/vendorpull.test.mjs    # quotes coming back from them
+node tool/rules/customeremail.test.mjs # what the customer is told
+node tool/rules/track.test.mjs         # "where is my request?"
+node tool/rules/reminders.test.mjs     # chasing the suppliers who went quiet
+node tool/rules/e2e.test.mjs           # all of the above, one request
+node tool/rules/customeremail.test.mjs # what a customer is told, and not
+node tool/rules/track.test.mjs         # tracking without publishing anyone
+```
+
+Most of `customeremail.test.mjs` is about NOT sending: not twice, not
+when it is switched off, not with a supplier's name in it, and not with
+what the supplier charged. It is the only part of the pipeline that
+reaches a member of the public directly.
 
 ### One thing the log will show you
 
@@ -46,7 +73,7 @@ denied by throwing, reaching the right answer for the wrong reason.
 node tool/rules/fanout.test.mjs      # no emulator, no Firebase, no install
 ```
 
-31 assertions. The fan-out shipped unable to run — no Firebase
+65 assertions. The fan-out shipped unable to run — no Firebase
 credentials here — so "vendor sheets not working" could not be answered
 by re-reading it.
 
@@ -59,7 +86,9 @@ asserts on what arrives over the wire:
 - one hotel demand reaches every hotel vendor, the multi-service vendor,
   and the owner's master sheet — and *not* the flight vendor or the
   disabled one
-- the row carries reference, customer name and phone, and the form fields
+- the row carries the reference and the requirement — and **not the
+  customer's name, phone, email or their own city**, which a vendor has
+  no need for and once travelled in a field labelled "From:"
 - **a vendor with no endpoint is reported, not skipped silently**
 - **a vendor whose sheet returns 500 does not stop the others** — its
   failure is recorded against that vendor alone
@@ -70,3 +99,46 @@ This is why `request-fanout.js` takes its `db` and both Twilio helpers as
 arguments and imports `firebase-admin` nowhere. An earlier draft required
 it out of habit, used it in no line, and made the module impossible to
 execute outside a deployed function.
+
+
+---
+
+# One request, all the way through
+
+```sh
+node tool/rules/e2e.test.mjs         # no emulator, no Firebase, no install
+```
+
+39 assertions. Every other rig here tests one module against fakes, which
+leaves the seams untested — and the seams are where this pipeline breaks.
+The reference the fan-out writes into a supplier's sheet has to be the
+exact string the pull matches quotes back on; the price the desk approves
+has to be the one the customer email quotes. No single-module test can
+see either.
+
+So this drives ONE request through the real modules in order against one
+shared fake Firestore and three supplier endpoints on localhost:
+
+    submit → fan out to 3 suppliers → two answer in their sheets →
+    pull → chase the third → margin → approve → customer email → track
+
+It found a real one on its first run. `pullQuotes` marked a request
+*quotations received* the moment **any** supplier typed a rate, and
+`queueReminders` reads that field to decide whether a request is still
+open — so from the first reply onward, the suppliers who had said nothing
+were never chased. That is the exact case the reminder scheduler exists
+for. `PARTIAL_RESPONSE` was already in the status enum and already in the
+scheduler's open list; nothing had ever written it.
+
+It also carries the brief's own named scenarios: a ten-supplier air
+ticket request (no hotel supplier troubled, no passenger named), and a
+rejected quotation reaching nobody.
+
+Two things it asserts that are easy to get wrong in a fixture:
+
+- **the suppliers are separate objects**, so "vendor A never sees vendor
+  B's quotation" is a property of the fixture rather than an assertion
+  bolted on afterwards
+- **the fan-out happens three hours before the reminder sweep**. Run both
+  at the same instant and every supplier has been silent for zero hours,
+  nothing is ever due, and the section passes for the wrong reason.

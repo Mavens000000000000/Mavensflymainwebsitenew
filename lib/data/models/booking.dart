@@ -1,3 +1,5 @@
+import 'procurement.dart';
+
 enum BookingStatus { pending, paymentReview, confirmed, cancelled }
 
 enum PaymentMethod {
@@ -13,8 +15,12 @@ enum PaymentMethod {
 /// A booking request for a package. Payment flows attach receipts or
 /// gateway references; staff confirm from the admin panel.
 class Booking {
-  const Booking({
+  /// See [Inquiry] for why `requestRef` is nullable-then-defaulted rather
+  /// than issued at the call sites: null means "new submission, issue
+  /// one", empty means "a record from before references existed".
+  Booking({
     this.id = '',
+    String? requestRef,
     required this.packageId,
     required this.packageTitle,
     required this.customerName,
@@ -30,7 +36,10 @@ class Booking {
     this.checkIn,
     this.checkOut,
     this.totalPkr,
-  });
+  }) : requestRef = requestRef ?? newRequestRef();
+
+  /// MF-REQ-… — the reference the customer is shown and quotes back.
+  final String requestRef;
 
   /// CRM routing department.
   final String dept;
@@ -56,6 +65,7 @@ class Booking {
   final DateTime? createdAt;
 
   Map<String, dynamic> toMap() => {
+        'requestRef': requestRef,
         'packageId': packageId,
         'packageTitle': packageTitle,
         'dept': dept,
@@ -77,6 +87,7 @@ class Booking {
 
   factory Booking.fromMap(String id, Map<String, dynamic> map) => Booking(
         id: id,
+        requestRef: map['requestRef'] as String? ?? '',
         packageId: map['packageId'] as String? ?? '',
         packageTitle: map['packageTitle'] as String? ?? '',
         customerName: map['customerName'] as String? ?? '',

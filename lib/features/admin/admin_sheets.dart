@@ -6,8 +6,11 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -107,6 +110,18 @@ class _AdminSheetsSectionState
                             ? 'API key set'
                             : 'Add API key'),
                     onPressed: () => _editApiKey(context, settings),
+                  ),
+                // The procurement pipeline's own settings. The docs have
+                // said "Admin → Integrations" for these since the fan-out
+                // shipped and there was no screen — the owner was
+                // expected to hand-edit settings/integrations in the
+                // Firebase console, including the switch that decides
+                // whether real customers get emailed.
+                if (isSuper)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.hub_outlined, size: 16),
+                    label: const Text('Vendor pipeline'),
+                    onPressed: () => _editPipeline(context, settings),
                   ),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.sync, size: 16),
@@ -305,6 +320,301 @@ class _AdminSheetsSectionState
             child: const Text('Save'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The settings the request → vendor → quote pipeline runs on.
+  void _editPipeline(BuildContext context, Map<String, dynamic>? settings) {
+    final token =
+        TextEditingController(text: settings?['sheetToken'] as String? ?? '');
+    var revealToken = false;
+    var rotated = false;
+    final master = TextEditingController(
+        text: settings?['masterSheetWebhook'] as String? ?? '');
+    var notifyVendors = settings?['notifyVendors'] != false;
+    // Exactly true, matching the server. Anything else is not consent to
+    // email a stranger.
+    var emailCustomers = settings?['emailCustomers'] == true;
+    final reminders = TextEditingController(
+        text: (settings?['reminderHours'] as List?)?.join(', ') ?? '24, 72');
+    var remindVendors = settings?['remindVendors'] != false;
+    var notifyOnQuote = settings?['notifyOnQuote'] == true;
+    final internalWhatsApp = TextEditingController(
+        text: settings?['internalWhatsApp'] as String? ?? '');
+    final quietFrom = TextEditingController(
+        text: (settings?['quietFrom'] as num?)?.toInt().toString() ?? '');
+    final quietTo = TextEditingController(
+        text: (settings?['quietTo'] as num?)?.toInt().toString() ?? '');
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Vendor pipeline'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'Requests are pushed to each supplier\'s Google '
+                      'Sheet and their quotes are read back every 15 '
+                      'minutes. See docs/VENDOR-PIPELINE.md for the '
+                      'five-minute setup per sheet.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.md),
+                  // The token is a credential: masked by default,
+                  // revealed on purpose, copied without being shown.
+                  TextField(
+                    controller: token,
+                    obscureText: !revealToken,
+                    decoration: InputDecoration(
+                      labelText: 'Sheet token',
+                      helperText: 'Must match SHARED_TOKEN in every '
+                          'sheet\'s Apps Script, exactly',
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: revealToken ? 'Hide' : 'Reveal',
+                            icon: Icon(revealToken
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined),
+                            onPressed: () => setLocal(
+                                () => revealToken = !revealToken),
+                          ),
+                          IconButton(
+                            tooltip: 'Copy token',
+                            icon: const Icon(Icons.copy, size: 18),
+                            onPressed: () {
+                              Clipboard.setData(
+                                  ClipboardData(text: token.text.trim()));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Token copied.')));
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.autorenew, size: 16),
+                      label: const Text('Rotate token'),
+                      onPressed: () async {
+                        final go = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('Rotate the sheet token?'),
+                            content: const Text(
+                                'A new token is generated NOW, but every '
+                                'vendor sheet keeps rejecting the server '
+                                'until its SHARED_TOKEN is updated by '
+                                'hand.\n\nAfter saving:\n'
+                                '1. Open each vendor sheet → Extensions → '
+                                'Apps Script\n'
+                                '2. Replace SHARED_TOKEN with the new '
+                                'value and save\n'
+                                '3. The vendor list marks each supplier '
+                                '“token not updated” until their next successful '
+                                'sync proves the sheet was updated.'),
+                            actions: [
+                              TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('Cancel')),
+                              FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, true),
+                                  child: const Text('Generate new token')),
+                            ],
+                          ),
+                        );
+                        if (go != true) return;
+                        token.text = _newToken();
+                        rotated = true;
+                        setLocal(() => revealToken = true);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                    controller: master,
+                    decoration: const InputDecoration(
+                      labelText: 'Your master sheet endpoint (…/exec)',
+                      helperText: 'Every request lands here, whatever the '
+                          'service. Customer emails send from this '
+                          'script too.',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: notifyVendors,
+                    onChanged: (v) => setLocal(() => notifyVendors = v),
+                    title: const Text('WhatsApp vendors on a new request'),
+                    subtitle: Text(
+                        'Off means their sheet fills silently.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: internalWhatsApp,
+                        decoration: const InputDecoration(
+                          labelText: 'Internal WhatsApp number',
+                          helperText: 'Where "vendor has quoted" pings go',
+                        ),
+                      ),
+                    ),
+                  ]),
+                  SwitchListTile(
+                    value: notifyOnQuote,
+                    onChanged: (v) => setLocal(() => notifyOnQuote = v),
+                    title: const Text('Tell us when a vendor quotes'),
+                    subtitle: Text(
+                        'Global default — each vendor can override it',
+                        style: AppType.bodySmall()),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: quietFrom,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Quiet from (hour 0–23, PKT)',
+                          helperText: 'Vendor WhatsApps queue overnight',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: TextField(
+                        controller: quietTo,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Quiet until (hour 0–23, PKT)',
+                          helperText: 'Blank pair = no quiet hours',
+                        ),
+                      ),
+                    ),
+                  ]),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: emailCustomers,
+                    onChanged: (v) => setLocal(() => emailCustomers = v),
+                    title: const Text('Email the customer when a rate is '
+                        'approved'),
+                    subtitle: Text(
+                        'Sends from your master sheet\'s Google account. '
+                        'Only to requests that carry an email address, '
+                        'once each, and never naming the supplier or what '
+                        'they charged.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: remindVendors,
+                    onChanged: (v) => setLocal(() => remindVendors = v),
+                    title: const Text('Chase suppliers who do not reply'),
+                    subtitle: Text(
+                        'Only suppliers the request actually reached, and '
+                        'only until they answer.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  if (remindVendors)
+                    TextField(
+                      controller: reminders,
+                      decoration: const InputDecoration(
+                        labelText: 'Remind after (hours)',
+                        helperText: 'e.g. 24, 72 — one message at each. '
+                            'Blank uses 24 and 72.',
+                      ),
+                    ),
+                  if (emailCustomers &&
+                      (settings?['emailCustomers'] != true))
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: AppSpace.sm),
+                      padding: const EdgeInsets.all(AppSpace.sm + 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.gold100,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: AppColors.gold500),
+                      ),
+                      // Turning this on starts sending mail to real
+                      // people on the next approval. Saying so once,
+                      // here, is cheaper than the first surprised reply.
+                      child: Text(
+                          'This starts sending real email on the next '
+                          'approval. The rate the customer is quoted is '
+                          'whatever is on the request — check that it is '
+                          'your selling price, not the supplier\'s.',
+                          style: AppType.bodySmall(color: AppColors.gold700)
+                              .copyWith(fontSize: 11.5)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                if (rotated) {
+                  // The next successful pull from each endpoint flips
+                  // this back — see functions/vendor-pull.js. Until
+                  // then the vendor list shows who still needs their
+                  // sheet's SHARED_TOKEN pasted.
+                  final vendors = await FirebaseFirestore.instance
+                      .collection('vendors')
+                      .get();
+                  final batch = FirebaseFirestore.instance.batch();
+                  for (final d in vendors.docs) {
+                    batch.update(d.reference, {'tokenOk': false});
+                  }
+                  await batch.commit();
+                }
+                await ref.read(adminRepoProvider).saveSettings('integrations', {
+                  'sheetToken': token.text.trim(),
+                  'masterSheetWebhook': master.text.trim(),
+                  'notifyVendors': notifyVendors,
+                  'emailCustomers': emailCustomers,
+                  'notifyOnQuote': notifyOnQuote,
+                  'internalWhatsApp': internalWhatsApp.text.trim(),
+                  if (int.tryParse(quietFrom.text.trim()) != null)
+                    'quietFrom': int.parse(quietFrom.text.trim()) % 24
+                  else
+                    'quietFrom': FieldValue.delete(),
+                  if (int.tryParse(quietTo.text.trim()) != null)
+                    'quietTo': int.parse(quietTo.text.trim()) % 24
+                  else
+                    'quietTo': FieldValue.delete(),
+                });
+                // Reminder timings are read by the scheduled function
+                // from its own document, so the two can be tightened
+                // separately without one screen overwriting the other.
+                await ref.read(adminRepoProvider).saveSettings('procurement', {
+                  'remindVendors': remindVendors,
+                  'reminderHours': [
+                    for (final part in reminders.text.split(','))
+                      if (double.tryParse(part.trim()) != null)
+                        double.parse(part.trim()),
+                  ],
+                });
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -568,4 +878,13 @@ class _AdminSheetsSectionState
       ),
     );
   }
+}
+
+
+/// `MF-` + 32 characters, from a cryptographic source.
+String _newToken() {
+  const chars =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  final r = Random.secure();
+  return 'MF-${List.generate(32, (_) => chars[r.nextInt(chars.length)]).join()}';
 }

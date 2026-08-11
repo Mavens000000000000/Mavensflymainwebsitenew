@@ -163,9 +163,19 @@ Then just add vendors for that desk with their sheets, as in section 4.
 |---|---|
 | Requests not appearing in vendor sheets | Apps Script → Executions page: look for red runs. Usually the sheet isn't shared as Editor with your account, or the vendor has no Sheet URL saved. |
 | "Sync all" shows an error for one vendor | The vendor's sheet must have a "Request No" column header (don't let them delete the header row). |
-| Customer says tracking shows nothing | They must use the exact HR/TR/FR number, or the same WhatsApp number they typed in the form. |
+| Customer says tracking shows nothing | They must use the exact reference (`MF-REQ-260810-4821`), or the same WhatsApp number they typed in the form. Older requests still carry HR/TR/FR numbers and those keep working. |
+| A request sits at "Some vendors have replied" | That is correct and deliberate: at least one supplier you asked has still not answered. It moves to "Quotations received" when the last one does — or you can simply select a rate from the quotes you already have and move on. |
 | Emails not sending | Executions page → red run on emailNewRequestConfirmations → usually Gmail daily limit (500/day) or the request had no email. |
 | Vendor answered but no quote appears | Their Rate cell must contain digits; "call me" in the rate cell is ignored by design. |
+
+---
+
+## 9a. Proving it works, once
+
+Before you trust any of the above with a real customer, walk through
+[`PROCUREMENT_ACCEPTANCE.md`](PROCUREMENT_ACCEPTANCE.md). It is one test
+request taken through every stage, with what you should see at each — and
+what it means when you do not.
 
 ---
 

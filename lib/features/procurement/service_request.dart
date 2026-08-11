@@ -13,13 +13,15 @@ import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/procurement.dart';
+import '../../data/request_number.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Generalized procurement request form: the same vendor-network engine
 /// the Hotel Desk runs, for TRANSPORT and AIR TICKETS. Every submission
-/// files a numbered request (TR-/FR-) into the shared procurement
-/// pipeline, distributes to that desk's vendors, and is trackable with
-/// the same public tracker.
+/// files an MF-REQ- reference into the shared procurement pipeline,
+/// distributes to that desk's vendors, and is trackable with the same
+/// public tracker.
 /// ─────────────────────────────────────────────────────────────────────────
 
 class ServiceRequestSection extends StatefulWidget {
@@ -53,7 +55,6 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
       : const ['Car (up to 4)', 'SUV (up to 7)', 'Van (up to 7)',
           'Coaster (up to 22)', 'Bus'];
 
-  String get _prefix => _isFlight ? 'FR' : 'TR';
 
   @override
   void initState() {
@@ -97,8 +98,16 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
     }
     setState(() => _submitting = true);
     final now = DateTime.now();
-    final number = '$_prefix-${DateFormat('yyMMdd').format(now)}-'
-        '${(now.millisecondsSinceEpoch % 9000 + 1000)}';
+    // One reference format for every service. A per-service prefix meant
+    // the tracker had to teach customers which letters their enquiry got.
+    //
+    // Allocated by the backend in a transaction (§2), so two people
+    // submitting in the same second cannot be given the same number. It
+    // falls back to an offline reference rather than failing — a visitor
+    // on a dropped connection still leaves with something to quote back.
+    final number = FirebaseBootstrap.initialized
+        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
+        : offlineRequestNumber(now: now);
     final route = '${_from.text.trim()} → ${_to.text.trim()}';
     final request = HotelRequest(
       service: widget.service,
@@ -114,7 +123,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
       adults: _pax,
       notes: _notes.text.trim(),
       timeline: [
-        StatusEvent(status: HotelRequestStatus.received.name, at: now),
+        StatusEvent(status: RequestStatus.newRequest.id, at: now),
       ],
       createdAt: now,
     );
@@ -124,7 +133,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
         await db.collection('hotelRequests').add(request.toMap());
         final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
         await db.collection('hotelRequestStatus').doc(number).set({
-          'status': HotelRequestStatus.received.name,
+          'status': RequestStatus.newRequest.id,
           'hotel': '$_option · $route',
           'city': route,
           'phoneKey': digits.length > 9
@@ -458,9 +467,14 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
           const SizedBox(height: AppSpace.md),
           Text('Request received', style: AppType.h2()),
           const SizedBox(height: 6),
-          SelectableText('Your request number: $_doneNumber',
-              style: AppType.h3(color: AppColors.gold700)
-                  .copyWith(fontSize: 16)),
+          // Same web gap as the flight form: SelectableText is silent
+          // to screen readers unless wrapped.
+          Semantics(
+            label: 'Your request number: $_doneNumber',
+            child: SelectableText('Your request number: $_doneNumber',
+                style: AppType.h3(color: AppColors.gold700)
+                    .copyWith(fontSize: 16)),
+          ),
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),

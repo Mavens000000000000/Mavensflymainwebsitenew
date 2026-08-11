@@ -87,6 +87,16 @@ RUN node tool/build/check_contrast.mjs
 # readers who had explicitly asked their system for less of that.
 RUN node tool/build/check_motion.mjs
 
+# The advert and the product must be the same thing. Packages are declared
+# in Dart (what the page renders) and in JS (what Google is told), and
+# nothing compared them: one tour was indexed at PKR 185,000 against a
+# page selling it for 240,000, and another was advertised as a "4
+# Countries EUROPE Tour" when the itinerary is Sri Lanka, Thailand,
+# Indonesia and Malaysia. Both files were internally consistent, which is
+# why review never caught it. Runs BEFORE prerender, so a mismatch is
+# never written into 125 HTML files.
+RUN node tool/build/check_package_consistency.mjs
+
 RUN node tool/seo/prerender.mjs
 
 # Dead internal links. check_meta.mjs catches a route nothing links TO;

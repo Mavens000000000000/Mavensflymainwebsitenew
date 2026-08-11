@@ -1,32 +1,12 @@
-/// Hotel procurement & vendor management core: customer availability
-/// requests, hotel vendors (each with their own connected Google Sheet),
-/// vendor quotations, and the full request status timeline.
+/// Procurement core: customer requests, vendors (each with their own
+/// connected Google Sheet), vendor quotations, and the request timeline.
+///
+/// The lifecycle itself now lives in `procurement.dart` as [RequestStatus]
+/// — it is shared by every service, so it cannot live in a file named
+/// after one of them.
 library;
 
-/// Lifecycle of one hotel request — from inquiry to voucher.
-enum HotelRequestStatus {
-  received('Request Received'),
-  sentToVendors('Sent to Vendors'),
-  waitingVendors('Waiting for Vendor Response'),
-  quotesReceived('Quotations Received'),
-  underReview('Under Review'),
-  hotelSelected('Hotel Selected'),
-  availabilityConfirmed('Availability Confirmed'),
-  awaitingCustomer('Awaiting Customer Confirmation'),
-  paymentPending('Payment Pending'),
-  paymentReceived('Payment Received'),
-  confirmed('Booking Confirmed'),
-  voucherIssued('Voucher Issued'),
-  completed('Completed'),
-  cancelled('Cancelled');
-
-  const HotelRequestStatus(this.label);
-  final String label;
-
-  static HotelRequestStatus byName(String? n) =>
-      HotelRequestStatus.values.firstWhere((s) => s.name == n,
-          orElse: () => HotelRequestStatus.received);
-}
+import 'procurement.dart';
 
 /// One step in a request's status history.
 class StatusEvent {
@@ -73,7 +53,7 @@ class HotelRequest {
     this.maxDistance = '',
     this.budgetPkr = 0,
     this.notes = '',
-    this.status = HotelRequestStatus.received,
+    this.status = RequestStatus.newRequest,
     this.timeline = const [],
     this.selectedQuoteId = '',
     this.internalNotes = '',
@@ -85,8 +65,13 @@ class HotelRequest {
   /// 'hotel' | 'transport' | 'flight'.
   final String service;
 
-  /// Human request number, e.g. HR-260718-4821 (TR-/FR- for other
-  /// services).
+  /// The customer-facing reference, e.g. MF-REQ-260810-4821, issued by
+  /// [newRequestRef] the instant the form is submitted.
+  ///
+  /// Requests filed before this change carry the old per-service scheme
+  /// (HR-/TR-/FR-). Both are looked up the same way — the reference is
+  /// the document key in the public mirror — so old numbers keep working
+  /// and nothing needs rewriting.
   final String number;
   final String customerName;
   final String phone;
@@ -108,13 +93,17 @@ class HotelRequest {
   final String maxDistance;
   final int budgetPkr;
   final String notes;
-  final HotelRequestStatus status;
+  final RequestStatus status;
   final List<StatusEvent> timeline;
   final String selectedQuoteId;
   final String internalNotes;
   final DateTime? createdAt;
 
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
+
+  /// The service, resolved against the shared category list. This is what
+  /// decides which vendors hear about the request.
+  ServiceCategory get category => ServiceCategory.fromLabel(service);
 
   Map<String, dynamic> toMap() => {
         'service': service,
@@ -135,7 +124,7 @@ class HotelRequest {
         'maxDistance': maxDistance,
         'budgetPkr': budgetPkr,
         'notes': notes,
-        'status': status.name,
+        'status': status.id,
         'timeline': [for (final e in timeline) e.toMap()],
         'selectedQuoteId': selectedQuoteId,
         'internalNotes': internalNotes,
@@ -167,7 +156,7 @@ class HotelRequest {
         maxDistance: m['maxDistance'] as String? ?? '',
         budgetPkr: (m['budgetPkr'] as num?)?.toInt() ?? 0,
         notes: m['notes'] as String? ?? '',
-        status: HotelRequestStatus.byName(m['status'] as String?),
+        status: RequestStatus.byId(m['status'] as String?),
         timeline: [
           for (final e in (m['timeline'] as List? ?? const []))
             StatusEvent.fromMap(Map<String, dynamic>.from(e as Map))
@@ -176,132 +165,6 @@ class HotelRequest {
         internalNotes: m['internalNotes'] as String? ?? '',
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
-      );
-}
-
-/// A hotel supplier with a dedicated Google Sheet connection.
-class HotelVendor {
-  const HotelVendor({
-    this.id = '',
-    this.service = 'hotel',
-    this.services = const [],
-    required this.name,
-    this.contact = '',
-    this.phone = '',
-    this.sheetUrl = '',
-    this.sheetWebhookUrl = '',
-    this.notifyWhatsApp = true,
-    this.sheetId = '',
-    this.gid = '',
-    this.enabled = true,
-    this.quotesCount = 0,
-    this.acceptedCount = 0,
-    this.lastSyncAt,
-    this.lastError = '',
-  });
-
-  final String id;
-
-  /// Which desk this vendor supplies: hotel | transport | flight.
-  ///
-  /// Kept because every existing vendor document carries it. [services]
-  /// supersedes it; this is the fallback when that is empty.
-  final String service;
-
-  /// Every service this vendor can quote for.
-  ///
-  /// The desk was built when there were three of them. The site now takes
-  /// requests for Umrah, Hajj, visas, tours, group tickets and air
-  /// tickets as well, and a supplier is rarely a supplier of exactly one
-  /// thing — the transport vendor who also does Ziyarat, the ticketing
-  /// agent who also handles group fares. A single-value field forced
-  /// duplicate vendor records to express that, and duplicate records mean
-  /// duplicate WhatsApps to the same person.
-  final List<String> services;
-
-  final String name;
-  final String contact;
-  final String phone;
-
-  /// The sheet a human opens to read quotes. Display only.
-  final String sheetUrl;
-
-  /// The Apps Script Web App that new requests are appended to.
-  ///
-  /// This is what makes the vendor's sheet fill itself. See
-  /// tool/sheets/mavensfly-sheet-endpoint.gs for the script and the
-  /// five-minute setup.
-  ///
-  /// It is a BEARER CREDENTIAL: whoever holds the URL can append to that
-  /// sheet. It lives here because Firestore rules keep vendor documents
-  /// staff-only, it is never read by the storefront, and only the Cloud
-  /// Function ever posts to it. Do not surface it in any customer-facing
-  /// widget.
-  final String sheetWebhookUrl;
-
-  /// Whether this vendor gets a WhatsApp on each new request. Some
-  /// suppliers want the sheet only.
-  final bool notifyWhatsApp;
-
-  final String sheetId;
-  final String gid;
-  final bool enabled;
-
-  /// Lifetime counters powering the reliability score.
-  final int quotesCount;
-  final int acceptedCount;
-  final DateTime? lastSyncAt;
-  final String lastError;
-
-  double get acceptanceRate =>
-      quotesCount == 0 ? 0 : acceptedCount / quotesCount;
-
-  /// Every service key this vendor answers for, with the legacy single
-  /// field as the fallback. Used by the fan-out to decide who hears about
-  /// a request.
-  List<String> get serviceKeys =>
-      services.isNotEmpty ? services : (service.isEmpty ? const [] : [service]);
-
-  Map<String, dynamic> toMap() => {
-        'service': service,
-        'services': services,
-        'name': name,
-        'contact': contact,
-        'phone': phone,
-        'sheetUrl': sheetUrl,
-        'sheetWebhookUrl': sheetWebhookUrl,
-        'notifyWhatsApp': notifyWhatsApp,
-        'sheetId': sheetId,
-        'gid': gid,
-        'enabled': enabled,
-        'quotesCount': quotesCount,
-        'acceptedCount': acceptedCount,
-        'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
-        'lastError': lastError,
-      };
-
-  factory HotelVendor.fromMap(String id, Map<String, dynamic> m) =>
-      HotelVendor(
-        id: id,
-        service: m['service'] as String? ?? 'hotel',
-        services: [
-          for (final s in (m['services'] as List? ?? const []))
-            if (s is String && s.trim().isNotEmpty) s.trim(),
-        ],
-        name: m['name'] as String? ?? '',
-        contact: m['contact'] as String? ?? '',
-        phone: m['phone'] as String? ?? '',
-        sheetUrl: m['sheetUrl'] as String? ?? '',
-        sheetWebhookUrl: m['sheetWebhookUrl'] as String? ?? '',
-        notifyWhatsApp: m['notifyWhatsApp'] as bool? ?? true,
-        sheetId: m['sheetId'] as String? ?? '',
-        gid: m['gid'] as String? ?? '',
-        enabled: m['enabled'] as bool? ?? true,
-        quotesCount: (m['quotesCount'] as num?)?.toInt() ?? 0,
-        acceptedCount: (m['acceptedCount'] as num?)?.toInt() ?? 0,
-        lastSyncAt:
-            DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
-        lastError: m['lastError'] as String? ?? '',
       );
 }
 
@@ -320,7 +183,12 @@ class VendorQuote {
     this.mealPlan = '',
     this.notes = '',
     this.validity = '',
-    this.status = 'pending', // pending | approved | rejected
+    this.attachmentUrl = '',
+    this.archivedUrl = '',
+    this.status = 'pending', // see ReviewDecision
+    this.reviewNote = '',
+    this.reviewedBy = '',
+    this.reviewedAt,
     this.respondedAt,
     this.syncedAt,
   });
@@ -336,7 +204,33 @@ class VendorQuote {
   final String mealPlan;
   final String notes;
   final String validity;
+
+  /// A rate sheet or contract the supplier linked in their own sheet.
+  ///
+  /// Part of the sheet contract from the start and dropped on the way in,
+  /// so a supplier who attached their tariff had it silently discarded and
+  /// the desk compared rates without the document behind them.
+  final String attachmentUrl;
+
+  /// MavensFly's own copy, filed in Drive under the request and the
+  /// supplier. Supplier links rot — they tidy up, the share expires, the
+  /// account closes — and the screenshot a quotation was approved on is
+  /// the evidence for what was agreed. Empty when the archive has not
+  /// run or could not fetch it; [attachmentUrl] is always kept.
+  final String archivedUrl;
+
+  /// A [ReviewDecision] id. The one part of a quote's state that is a
+  /// person's opinion rather than an observable event, which is why it
+  /// is stored and everything else in quote_status.dart is derived.
   final String status;
+
+  /// Why it was rejected, or what needs changing. Shown to the desk, and
+  /// sent to the supplier when a revision is requested — so it is
+  /// written for the supplier to read, not as an internal aside.
+  final String reviewNote;
+  final String reviewedBy;
+  final DateTime? reviewedAt;
+
   final DateTime? respondedAt;
   final DateTime? syncedAt;
 
@@ -351,7 +245,12 @@ class VendorQuote {
         'mealPlan': mealPlan,
         'notes': notes,
         'validity': validity,
+        'attachmentUrl': attachmentUrl,
+        'archivedUrl': archivedUrl,
         'status': status,
+        'reviewNote': reviewNote,
+        'reviewedBy': reviewedBy,
+        'reviewedAt': reviewedAt?.toUtc().toIso8601String(),
         'respondedAt': respondedAt?.toUtc().toIso8601String(),
         'syncedAt': (syncedAt ?? DateTime.now()).toUtc().toIso8601String(),
       };
@@ -369,7 +268,13 @@ class VendorQuote {
         mealPlan: m['mealPlan'] as String? ?? '',
         notes: m['notes'] as String? ?? '',
         validity: m['validity'] as String? ?? '',
+        attachmentUrl: m['attachmentUrl'] as String? ?? '',
+        archivedUrl: m['archivedUrl'] as String? ?? '',
         status: m['status'] as String? ?? 'pending',
+        reviewNote: m['reviewNote'] as String? ?? '',
+        reviewedBy: m['reviewedBy'] as String? ?? '',
+        reviewedAt:
+            DateTime.tryParse(m['reviewedAt'] as String? ?? '')?.toLocal(),
         respondedAt:
             DateTime.tryParse(m['respondedAt'] as String? ?? '')?.toLocal(),
         syncedAt:

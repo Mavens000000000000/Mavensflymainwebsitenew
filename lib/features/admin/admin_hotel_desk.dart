@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
@@ -9,8 +10,18 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/margin.dart';
+import '../../data/models/quote_status.dart';
+import '../../data/models/vendor.dart';
+import '../../data/vendor_urls.dart';
+import '../procurement/desk_metrics.dart';
+import '../procurement/new_request_dialog.dart';
+import '../procurement/quote_comparison.dart';
+import 'admin_delivery.dart';
+import '../../data/models/procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_providers.dart';
@@ -35,15 +46,48 @@ final hotelRequestsProvider = StreamProvider<List<HotelRequest>>((ref) {
           ]);
 });
 
-final hotelVendorsProvider = StreamProvider<List<HotelVendor>>((ref) {
+/// The supplier list. Reads `vendors`.
+final vendorsProvider = StreamProvider<List<Vendor>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
   return FirebaseFirestore.instance
-      .collection('hotelVendors')
+      .collection('vendors')
       .orderBy('name')
       .snapshots()
       .map((s) => [
-            for (final d in s.docs) HotelVendor.fromMap(d.id, d.data())
+            for (final d in s.docs) Vendor.fromMap(d.id, d.data())
           ]);
+});
+
+/// What is still sitting in the OLD `hotelVendors` collection.
+///
+/// Watched only so the desk can say "you have 9 suppliers that have not
+/// been moved across yet" instead of showing an empty vendor list and
+/// letting someone conclude the data is gone. It is never merged into
+/// [vendorsProvider]: a desk reading two collections at once is how you
+/// end up editing one and distributing from the other.
+final legacyVendorsProvider = StreamProvider<List<Vendor>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('hotelVendors')
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) Vendor.fromMap(d.id, d.data())
+          ]);
+});
+
+/// The agency's margin rules — `settings/margins`.
+///
+/// Empty means every quote is sold at the supplier's own rate, which is
+/// what the desk did before this existed. The comparison flags that
+/// rather than letting it pass as a decision.
+final marginPolicyProvider = StreamProvider<MarginPolicy>((ref) {
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(const MarginPolicy());
+  }
+  return FirebaseFirestore.instance
+      .doc('settings/margins')
+      .snapshots()
+      .map((d) => MarginPolicy.fromSettings(d.data()));
 });
 
 final hotelQuotesProvider = StreamProvider<List<VendorQuote>>((ref) {
@@ -63,37 +107,54 @@ String _dt(DateTime? d) =>
 
 /// Advances a request's status, appends the timeline event, and keeps
 /// the customer-facing mirror in step. One choke point = no drift.
+///
+/// Pass [audit] — `ref.read(adminRepoProvider)` — from anywhere a person
+/// triggered the move. Every status change on a request is a decision
+/// somebody made about somebody's money, and the audit entry records who,
+/// which reference, and what the status was before. A background caller
+/// (the sheet sync) leaves it null: the timeline still records the event,
+/// but there is no staff member to attribute it to and inventing one
+/// would be worse than the gap.
 Future<void> advanceHotelRequest(
   HotelRequest r,
-  HotelRequestStatus to, {
+  RequestStatus to, {
   String note = '',
   String? selectedQuoteId,
   Map<String, dynamic> mirrorExtra = const {},
+  AdminRepo? audit,
 }) async {
   final db = FirebaseFirestore.instance;
   await db.collection('hotelRequests').doc(r.id).update({
-    'status': to.name,
+    'status': to.id,
     ...?(selectedQuoteId == null
         ? null
         : {'selectedQuoteId': selectedQuoteId}),
     'timeline': FieldValue.arrayUnion([
-      StatusEvent(status: to.name, at: DateTime.now(), note: note).toMap()
+      StatusEvent(status: to.id, at: DateTime.now(), note: note).toMap()
     ]),
   });
   await db.collection('hotelRequestStatus').doc(r.number).set({
-    'status': to.name,
+    'status': to.id,
     'hotel': r.hotelName.isEmpty ? r.city : r.hotelName,
     'city': r.city,
     ...mirrorExtra,
     'updatedAt': DateTime.now().toUtc().toIso8601String(),
   }, SetOptions(merge: true));
+  await audit?.logChange(
+    action: 'status',
+    summary: note.isEmpty ? '${r.number} → ${to.label}' : note,
+    requestRef: r.number,
+    field: 'status',
+    from: r.status.label,
+    to: to.label,
+  );
 }
 
 /// Vendor-sheet contract: header row must contain these columns (any
 /// order, extra columns ignored): Request No, Available, Rate,
 /// Currency, Room Type, Meal Plan, Notes, Validity.
 Future<(int updated, String? error)> syncVendorSheet(
-  HotelVendor vendor,
+  Vendor vendor,
   List<HotelRequest> requests,
   SheetsSyncService sheets,
 ) async {
@@ -161,14 +222,14 @@ Future<(int updated, String? error)> syncVendorSheet(
           .doc('${vendor.id}_$number')
           .set(quote.toMap(), SetOptions(merge: true));
       updated++;
-      if (request.status.index <
-          HotelRequestStatus.quotesReceived.index) {
+      if (request.status.step <
+          RequestStatus.quotationsReceived.step) {
         await advanceHotelRequest(
-            request, HotelRequestStatus.quotesReceived,
+            request, RequestStatus.quotationsReceived,
             note: 'First quotations arrived (${vendor.name})');
       }
     }
-    await db.collection('hotelVendors').doc(vendor.id).update({
+    await db.collection('vendors').doc(vendor.id).update({
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
       'lastError': '',
       'quotesCount': FieldValue.increment(updated),
@@ -190,10 +251,10 @@ Future<(int updated, String? error)> syncVendorSheet(
 ///
 /// Every exit now stamps the row. "Attempted at 14:20 and here is what
 /// went wrong" is a diagnosis; a dash is not.
-Future<String> _noteVendor(HotelVendor vendor, String error) async {
+Future<String> _noteVendor(Vendor vendor, String error) async {
   if (vendor.id.isNotEmpty && FirebaseBootstrap.initialized) {
     await FirebaseFirestore.instance
-        .collection('hotelVendors')
+        .collection('vendors')
         .doc(vendor.id)
         .update({
       'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
@@ -231,22 +292,25 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ('all', 'All'),
   ];
 
+  // Every comparison is on `step`, not the enum's declaration order.
+  // Cancelled carries step -1, so it is excluded from "open" and
+  // "approved" by arithmetic rather than by a special case someone has to
+  // remember to add.
   bool _inFilter(HotelRequest r) => switch (_filter) {
-        'open' => r.status.index <
-            HotelRequestStatus.quotesReceived.index,
-        'quoted' => r.status == HotelRequestStatus.quotesReceived ||
-            r.status == HotelRequestStatus.underReview,
-        'approved' => r.status.index >=
-                HotelRequestStatus.hotelSelected.index &&
-            r.status.index < HotelRequestStatus.completed.index,
-        'done' => r.status == HotelRequestStatus.completed ||
-            r.status == HotelRequestStatus.cancelled,
+        'open' => r.status.step >= 0 &&
+            r.status.step < RequestStatus.quotationsReceived.step,
+        'quoted' => r.status == RequestStatus.quotationsReceived ||
+            r.status == RequestStatus.partialResponse ||
+            r.status == RequestStatus.underReview,
+        'approved' => r.status.step >= RequestStatus.rateSelected.step &&
+            r.status.step < RequestStatus.completed.step,
+        'done' => r.status.isTerminal,
         _ => true,
       };
 
   Future<void> _syncAll() async {
     setState(() => _syncing = true);
-    final vendors = (ref.read(hotelVendorsProvider).value ?? const [])
+    final vendors = (ref.read(vendorsProvider).value ?? const [])
         .where((v) => v.enabled && v.sheetId.isNotEmpty);
     final requests = ref.read(hotelRequestsProvider).value ?? const [];
     final sheets = ref.read(sheetsSyncProvider);
@@ -266,11 +330,108 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
   }
 
+  /// What MavensFly adds to a supplier's cost.
+  ///
+  /// Written to `settings/margins`, which the Firestore rules keep
+  /// staff-only — it is the agency's markup structure. A house default
+  /// and a per-service override; per-vendor deals live in the same
+  /// document under `byVendor` and are set when a supplier deal is
+  /// negotiated, which is rarer than this screen needs to handle.
+  void _editMargins(BuildContext context) {
+    final current = ref.read(marginPolicyProvider).value ?? const MarginPolicy();
+    var kind = current.fallback.kind;
+    final value = TextEditingController(
+        text: current.fallback.value == 0
+            ? ''
+            : current.fallback.value.toString());
+    final roundTo = TextEditingController(
+        text: current.fallback.roundTo == 0
+            ? ''
+            : '${current.fallback.roundTo}');
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Your margin'),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'Added to whatever a supplier quotes, to produce the '
+                    'price the customer is shown. The supplier never sees '
+                    'it and neither does the customer.',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  for (final k in MarginKind.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpace.sm),
+                      child: ChoiceChip(
+                        label: Text(k.label),
+                        selected: kind == k,
+                        onSelected: (_) => setLocal(() => kind = k),
+                      ),
+                    ),
+                ]),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  controller: value,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: kind == MarginKind.percent
+                        ? 'Percent added to the supplier cost'
+                        : 'Rupees added to the supplier cost',
+                    helperText: kind == MarginKind.percent
+                        ? 'e.g. 12 — a PKR 100,000 cost is quoted at 112,000'
+                        : 'e.g. 20000 — a PKR 100,000 cost is quoted at '
+                            '120,000',
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  controller: roundTo,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Round up to the nearest (optional)',
+                    helperText: 'e.g. 500. Always rounds UP — rounding a '
+                        'selling price down comes out of your margin.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                final v = double.tryParse(value.text.trim()) ?? 0;
+                await ref.read(adminRepoProvider).saveSettings('margins', {
+                  'default': {
+                    'kind': kind.id,
+                    'value': v,
+                    'roundTo': int.tryParse(roundTo.text.trim()) ?? 0,
+                  },
+                });
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final requests = ref.watch(hotelRequestsProvider).value ?? const [];
     final quotes = ref.watch(hotelQuotesProvider).value ?? const [];
-    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final vendors = ref.watch(vendorsProvider).value ?? const [];
     final today = DateTime.now();
     bool isToday(DateTime? d) =>
         d != null &&
@@ -291,7 +452,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ];
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -312,6 +473,25 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 ),
               ),
             const SizedBox(width: AppSpace.sm),
+            // Margins are a finance decision, not a procurement one — but
+            // they are read on every comparison in this screen, so this
+            // is where somebody notices they are wrong.
+            OutlinedButton.icon(
+              onPressed: () => _editMargins(context),
+              icon: const Icon(Icons.percent, size: 16),
+              label: const Text('Margins'),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            FilledButton.icon(
+              onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => NewRequestDialog(
+                      initialService:
+                          _service == 'all' ? 'flight' : _service)),
+              icon: const Icon(Icons.add, size: 17),
+              label: const Text('New request'),
+            ),
+            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: _syncing ? null : _syncAll,
               style: FilledButton.styleFrom(
@@ -327,33 +507,46 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             ),
           ]),
           const SizedBox(height: AppSpace.md),
-          // KPI band.
-          Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-            _kpi('Today', requests.where((r) => isToday(r.createdAt)).length),
-            _kpi(
-                'Waiting on vendors',
-                requests
-                    .where((r) =>
-                        r.status.index <
-                        HotelRequestStatus.quotesReceived.index)
-                    .length),
-            _kpi(
-                'Quotes in',
-                requests
-                    .where((r) =>
-                        r.status == HotelRequestStatus.quotesReceived ||
-                        r.status == HotelRequestStatus.underReview)
-                    .length),
-            _kpi(
-                'Confirmed',
-                requests
-                    .where((r) =>
-                        r.status.index >=
-                        HotelRequestStatus.confirmed.index &&
-                        r.status != HotelRequestStatus.cancelled)
-                    .length),
-            _kpi('Vendors', vendors.where((v) => v.enabled).length),
-          ]),
+          // ── The board (§20) ───────────────────────────────────
+          //
+          // Computed from the requests and quotes already on screen,
+          // never stored. A counter somebody increments drifts the first
+          // time a write fails halfway, and a dashboard that is quietly
+          // wrong is worse than one that is missing — it gets trusted.
+          Builder(builder: (context) {
+            final m = deskMetrics(requests: requests, quotes: quotes);
+            String pct(double? v) =>
+                v == null ? '—' : '${(v * 100).round()}%';
+            return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm,
+                children: [
+                  _kpi('Today',
+                      requests.where((r) => isToday(r.createdAt)).length),
+                  _kpi('Awaiting vendors', m.awaitingVendors),
+                  _kpi('Quotes in', m.quotesReceived),
+                  _kpi('Available', m.available),
+                  _kpi('Not available', m.notAvailable),
+                  _kpi('Under review',
+                      m.byStatus[RequestStatus.underReview] ?? 0),
+                  _kpi('Awaiting customer',
+                      m.byStatus[RequestStatus.awaitingCustomer] ?? 0),
+                  _kpi('Confirmed',
+                      m.byStatus[RequestStatus.confirmed] ?? 0),
+                  _kpi('Cancelled',
+                      m.byStatus[RequestStatus.cancelled] ?? 0),
+                  _kpi('Vendors', vendors.where((v) => v.enabled).length),
+                  // Text rather than counts: a rate and a duration are
+                  // not quantities, and rendering them in the same tile
+                  // shape as "3 confirmed" invites them being read as
+                  // one.
+                  _stat('Reply rate', pct(m.responseRate)),
+                  _stat('Typical reply',
+                      humanDuration(m.medianResponse)),
+                  if (m.hasQuotes)
+                    _stat('Quote range',
+                        '${_rs(m.lowestQuotePkr)} – '
+                        '${_rs(m.highestQuotePkr)}'),
+                ]);
+          }),
           const SizedBox(height: AppSpace.md),
           const TabBar(
             isScrollable: true,
@@ -362,6 +555,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             tabs: [
               Tab(text: 'REQUESTS'),
               Tab(text: 'VENDORS'),
+              Tab(text: 'DELIVERY'),
               Tab(text: 'HOTELS'),
             ],
           ),
@@ -475,7 +669,9 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 ),
               ]),
               // ── Vendors ───────────────────────────────────────────
-              _VendorsTab(requests: requests),
+              _VendorsTab(requests: requests, desk: _service),
+              // ── Did any of it actually arrive ─────────────────────
+              const AdminDeliveryTab(),
               // ── Hotel directory content ───────────────────────────
               const _HotelsTab(),
             ]),
@@ -528,12 +724,31 @@ List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
       _dt(r.createdAt),
     ];
 
-Widget _statusPill(HotelRequestStatus s) {
+/// A tile whose value is not a count — a rate, a duration, a range.
+Widget _stat(String label, String value) => Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: AppSpace.sm),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(value, style: AppType.h3().copyWith(fontSize: 16)),
+          Text(label,
+              style: AppType.bodySmall(color: AppColors.textSecondary)
+                  .copyWith(fontSize: 11)),
+        ],
+      ),
+    );
+
+Widget _statusPill(RequestStatus s) {
   final (bg, fg) = switch (s) {
-    HotelRequestStatus.cancelled => (const Color(0x22B3442E), AppColors.error),
-    HotelRequestStatus.completed ||
-    HotelRequestStatus.confirmed ||
-    HotelRequestStatus.voucherIssued =>
+    RequestStatus.cancelled => (const Color(0x22B3442E), AppColors.error),
+    RequestStatus.completed || RequestStatus.confirmed =>
       (const Color(0x221E8E5A), AppColors.success),
     _ => (AppColors.gold100, AppColors.gold700),
   };
@@ -565,7 +780,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         .where((x) => x.id == widget.requestId)
         .firstOrNull;
     if (r == null) return const SizedBox.shrink();
-    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final vendors = ref.watch(vendorsProvider).value ?? const [];
     final vendorById = {for (final v in vendors) v.id: v};
     var quotes = (ref.watch(hotelQuotesProvider).value ?? const [])
         .where((q) => q.requestNumber == r.number)
@@ -586,32 +801,18 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         _ => cmpPrice,
       });
 
-    // AI recommendation: price (60%), vendor track record (25%),
-    // response speed (15%). Highlight only — humans decide.
-    String? recommendedId;
-    double best = -1;
-    final maxRate = quotes
-        .where((q) => q.available && q.rate > 0)
-        .fold<int>(0, (m, q) => q.rate > m ? q.rate : m);
-    for (final q in quotes.where((q) => q.available && q.rate > 0)) {
-      final v = vendorById[q.vendorId];
-      final priceScore = maxRate == 0 ? 0.0 : 1 - (q.rate / maxRate) + 0.2;
-      final vendorScore = v?.acceptanceRate ?? 0;
-      final speedScore = q.respondedAt == null
-          ? 0.0
-          : (1 -
-                  (DateTime.now()
-                          .difference(q.respondedAt!)
-                          .inHours /
-                      72))
-              .clamp(0.0, 1.0);
-      final score =
-          priceScore * .6 + vendorScore * .25 + speedScore * .15;
-      if (score > best) {
-        best = score;
-        recommendedId = q.id;
-      }
-    }
+    // Price against track record, with the reasoning attached and the
+    // cautions a person should see before approving anything. See
+    // quote_comparison.dart for what this replaces and why.
+    final insights = {
+      for (final i in compareQuotes(
+        quotes,
+        vendorById,
+        policy: ref.watch(marginPolicyProvider).value ?? const MarginPolicy(),
+        serviceKey: r.category.id,
+      ))
+        i.quote.id: i
+    };
 
     return Dialog(
       insetPadding: const EdgeInsets.all(AppSpace.lg),
@@ -695,7 +896,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     : ListView(children: [
                         for (final q in quotes)
                           _quoteTile(context, r, q,
-                              recommended: q.id == recommendedId),
+                              insight: insights[q.id]),
                       ]),
               ),
               const Divider(height: AppSpace.lg),
@@ -731,9 +932,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // Confirmed rate unlocks Book Now on the
                       // customer's tracker.
                       await advanceHotelRequest(
-                          r, HotelRequestStatus.availabilityConfirmed,
+                          r, RequestStatus.rateSelected,
                           note: 'Final rate confirmed: ${_rs(rate)}',
-                          mirrorExtra: {'confirmedRatePkr': rate});
+                          mirrorExtra: {'confirmedRatePkr': rate},
+                          audit: ref.read(adminRepoProvider));
                     }
                   },
                   style: FilledButton.styleFrom(
@@ -751,22 +953,23 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 Expanded(
                   child: Wrap(spacing: 6, runSpacing: 6, children: [
                     for (final s in [
-                      HotelRequestStatus.sentToVendors,
-                      HotelRequestStatus.underReview,
-                      HotelRequestStatus.availabilityConfirmed,
-                      HotelRequestStatus.awaitingCustomer,
-                      HotelRequestStatus.paymentPending,
-                      HotelRequestStatus.paymentReceived,
-                      HotelRequestStatus.confirmed,
-                      HotelRequestStatus.voucherIssued,
-                      HotelRequestStatus.completed,
-                      HotelRequestStatus.cancelled,
+                      RequestStatus.sentToVendors,
+                      RequestStatus.waitingForResponse,
+                      RequestStatus.partialResponse,
+                      RequestStatus.underReview,
+                      RequestStatus.rateSelected,
+                      RequestStatus.awaitingCustomer,
+                      RequestStatus.paymentPending,
+                      RequestStatus.confirmed,
+                      RequestStatus.completed,
+                      RequestStatus.cancelled,
                     ])
                       ActionChip(
                         label: Text(s.label,
                             style: const TextStyle(fontSize: 11)),
                         onPressed: () async {
-                          await advanceHotelRequest(r, s);
+                          await advanceHotelRequest(r, s,
+                              audit: ref.read(adminRepoProvider));
                           if (context.mounted) {
                             ScaffoldMessenger.of(context)
                                 .showSnackBar(SnackBar(
@@ -785,9 +988,199 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     );
   }
 
+  /// The last look before a supplier is chosen.
+  ///
+  /// Returns false on dismissal, so a stray tap outside the dialog
+  /// cancels rather than approves.
+  Future<bool> _confirmApproval(
+      BuildContext context, VendorQuote q, QuoteInsight? insight) async {
+    final delta = insight?.deltaFromCheapestPkr ?? 0;
+    final flags = insight?.flags ?? const <String>[];
+    return await showDialog<bool>(
+          context: context,
+          builder: (dctx) => AlertDialog(
+            title: const Text('Approve this quotation?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    '${q.vendorName} — '
+                    '${_rs(insight?.quotation.sellingPkr ?? q.rate)} '
+                    'to the customer',
+                    style: AppType.h3().copyWith(fontSize: 15)),
+                if (insight != null && insight.quotation.costPkr > 0)
+                  Text(
+                      'Supplier cost ${_rs(insight.quotation.costPkr)} · '
+                      'your margin ${_rs(insight.quotation.marginPkr)}'
+                      '${insight.quotation.rule.source.isEmpty ? '' : ' (${insight.quotation.rule.source})'}',
+                      style: AppType.bodySmall(color: AppColors.textSecondary)
+                          .copyWith(fontSize: 12)),
+                const SizedBox(height: AppSpace.sm),
+                if (delta > 0)
+                  Text(
+                      'This is ${_rs(delta)} more than the cheapest quote '
+                      'on this request.',
+                      style: AppType.body(color: AppColors.error)
+                          .copyWith(fontWeight: FontWeight.w700))
+                else if (insight?.isCheapest == true)
+                  Text('This is the cheapest quote on this request.',
+                      style: AppType.bodySmall()),
+                for (final f in flags) ...[
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    const Icon(Icons.info_outline,
+                        size: 14, color: AppColors.error),
+                    const SizedBox(width: 6),
+                    Expanded(
+                        child: Text(f,
+                            style:
+                                AppType.bodySmall(color: AppColors.error))),
+                  ]),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Text(
+                    'Every other supplier on this request will be marked '
+                    'rejected, and a bill will be posted to the ledger.',
+                    style: AppType.bodySmall(color: AppColors.textSecondary)
+                        .copyWith(fontSize: 12)),
+                const SizedBox(height: 6),
+                Text(
+                    '${_rs(insight?.quotation.sellingPkr ?? q.rate)} will '
+                    'show on the customer\'s tracker. The supplier\'s '
+                    'cost and your margin stay internal.',
+                    style: AppType.bodySmall(color: AppColors.gold700)
+                        .copyWith(
+                            fontSize: 12, fontWeight: FontWeight.w700)),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dctx, true),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.ink800),
+                  child: const Text('Approve')),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  /// Rejects a quote, or asks the supplier to send a new one.
+  ///
+  /// A revision request is written into `vendorMessages`, which the
+  /// deployed Cloud Function drains to the supplier's WhatsApp. That is
+  /// why the note field says "the supplier will read this": an internal
+  /// aside typed here is delivered verbatim to a third party.
+  Future<void> _review(
+      BuildContext context, VendorQuote q, ReviewDecision to) async {
+    final revising = to == ReviewDecision.revision;
+    final note = TextEditingController(text: q.reviewNote);
+    final ok = await showDialog<bool>(
+          context: context,
+          builder: (dctx) => AlertDialog(
+            title: Text(switch (to) {
+              ReviewDecision.revision => 'Ask ${q.vendorName} to re-quote',
+              ReviewDecision.rejected => 'Reject this quote',
+              _ => 'Reopen this quote',
+            }),
+            content: SizedBox(
+              width: 460,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (to != ReviewDecision.pending)
+                    TextField(
+                      controller: note,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: revising
+                            ? 'What should they change?'
+                            : 'Why (internal)',
+                        helperText: revising
+                            ? 'The supplier will read this, word for word, '
+                                'on WhatsApp.'
+                            : 'Kept on the record. Not sent anywhere.',
+                      ),
+                    ),
+                  if (revising) ...[
+                    const SizedBox(height: AppSpace.md),
+                    Text(
+                        'Their existing quote stays on the record until a '
+                        'new one arrives, and they drop out of the '
+                        'comparison in the meantime.',
+                        style: AppType.bodySmall(color: AppColors.textSecondary)
+                            .copyWith(fontSize: 12)),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dctx, true),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: to == ReviewDecision.rejected
+                          ? AppColors.error
+                          : AppColors.ink800),
+                  child: Text(switch (to) {
+                    ReviewDecision.revision => 'Send request',
+                    ReviewDecision.rejected => 'Reject',
+                    _ => 'Reopen',
+                  })),
+            ],
+          ),
+        ) ??
+        false;
+    if (!ok) return;
+    final me = ref.read(staffSelfProvider).value;
+    final db = FirebaseFirestore.instance;
+    await db.collection('hotelQuotes').doc(q.id).update({
+      'status': to.id,
+      'reviewNote': note.text.trim(),
+      'reviewedBy': me?.email ?? '',
+      'reviewedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+    if (revising) {
+      // Queued, not sent from here: WhatsApp goes through Twilio, whose
+      // credentials only the Cloud Function holds. Writing the intent
+      // and letting the server deliver it is also what makes the attempt
+      // recoverable if delivery fails.
+      await db.collection('vendorMessages').add({
+        'vendorId': q.vendorId,
+        'requestRef': q.requestNumber,
+        'kind': 'revision',
+        'body': note.text.trim(),
+        'at': DateTime.now().toUtc().toIso8601String(),
+        'sent': false,
+      });
+    }
+    await ref.read(adminRepoProvider).logChange(
+          action: 'quote',
+          summary: '${q.vendorName} — ${to.label}',
+          requestRef: q.requestNumber,
+          field: 'quote.status',
+          from: ReviewDecision.byId(q.status).label,
+          to: to.label,
+        );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(revising
+              ? 'Revision requested — ${q.vendorName} will be messaged.'
+              : '${q.vendorName}: ${to.label.toLowerCase()}.')));
+    }
+  }
+
   Widget _quoteTile(BuildContext context, HotelRequest r, VendorQuote q,
-      {required bool recommended}) {
+      {QuoteInsight? insight}) {
     final approved = q.status == 'approved';
+    final recommended = insight?.isBestValue ?? false;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
@@ -823,12 +1216,39 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       borderRadius:
                           BorderRadius.circular(AppRadius.pill),
                     ),
-                    child: const Text('AI RECOMMENDED',
+                    // Was "AI RECOMMENDED". It was a weighted sum, not
+                    // AI, and a machine's verdict with no reason attached
+                    // trains a person to defer to it — which is the thing
+                    // the brief is guarding against when it says the
+                    // cheapest quote must not select itself.
+                    child: const Text('BEST VALUE',
                         style: TextStyle(
                             fontSize: 8.5,
                             letterSpacing: 1.1,
                             fontWeight: FontWeight.w800,
                             color: Colors.white)),
+                  ),
+                ],
+                if (insight?.isCheapest == true && !recommended) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.ink100,
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                    ),
+                    // Shown separately from BEST VALUE, and only when
+                    // they disagree — that disagreement is the whole
+                    // point of comparing, and hiding it would be picking
+                    // for them.
+                    child: Text('CHEAPEST',
+                        style: TextStyle(
+                            fontSize: 8.5,
+                            letterSpacing: 1.1,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink700)),
                   ),
                 ],
                 if (approved) ...[
@@ -847,17 +1267,137 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ' · synced ${_dt(q.syncedAt)}',
                 style: AppType.bodySmall().copyWith(fontSize: 11.5),
               ),
+              // Why this one is marked best value, in words, for whoever
+              // has to defend the decision to a customer later.
+              if ((insight?.reason ?? '').isNotEmpty)
+                Text(insight!.reason,
+                    style: AppType.bodySmall(color: AppColors.gold700)
+                        .copyWith(
+                            fontSize: 11.5, fontWeight: FontWeight.w700)),
+              // What a person should look at before approving. Never
+              // blocking — a supplier really can be cheaper — but never
+              // hidden either.
+              for (final f in insight?.flags ?? const <String>[])
+                Row(children: [
+                  const Icon(Icons.info_outline,
+                      size: 12, color: AppColors.error),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(f,
+                        style: AppType.bodySmall(color: AppColors.error)
+                            .copyWith(fontSize: 11)),
+                  ),
+                ]),
+              // The tariff or contract the supplier linked in their own
+              // sheet. It was part of the sheet contract from the start
+              // and dropped on the way in, so a supplier who attached
+              // their rate sheet had it silently discarded and the desk
+              // compared rates without the document behind them.
+              if (q.attachmentUrl.isNotEmpty)
+                Row(children: [
+                  TextButton.icon(
+                    // The archived copy when we have one — a supplier's
+                    // own link is the thing that stops resolving.
+                    onPressed: () => openExternal(
+                        q.archivedUrl.isNotEmpty
+                            ? q.archivedUrl
+                            : q.attachmentUrl),
+                    style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact),
+                    icon: Icon(
+                        q.archivedUrl.isNotEmpty
+                            ? Icons.cloud_done_outlined
+                            : Icons.attachment,
+                        size: 14),
+                    label: Text(
+                        q.archivedUrl.isNotEmpty
+                            ? 'Attachment (filed in Drive)'
+                            : 'Supplier attachment',
+                        style: const TextStyle(fontSize: 11.5)),
+                  ),
+                  if (q.archivedUrl.isEmpty) ...[
+                    const SizedBox(width: 6),
+                    Text('not filed yet',
+                        style: AppType.bodySmall(color: AppColors.textTertiary)
+                            .copyWith(fontSize: 10.5)),
+                  ],
+                ]),
             ],
           ),
         ),
         const SizedBox(width: AppSpace.md),
-        Text(q.rate > 0 ? _rs(q.rate) : '—',
-            style: AppType.price().copyWith(fontSize: 17)),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The customer's price, in the big type — it is the number
+            // that wins or loses the booking. The supplier's cost and
+            // our margin sit under it in small, because they are
+            // internal and must never be the figure someone reads out
+            // to a customer by accident.
+            Text(
+                (insight?.quotation.sellingPkr ?? q.rate) > 0
+                    ? _rs(insight?.quotation.sellingPkr ?? q.rate)
+                    : '—',
+                style: AppType.price().copyWith(fontSize: 17)),
+            if (insight != null && insight.quotation.costPkr > 0)
+              Text(
+                  'cost ${_rs(insight.quotation.costPkr)}'
+                  ' · margin ${_rs(insight.quotation.marginPkr)}',
+                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 10.5)),
+            // What choosing this one instead of the cheapest costs, in
+            // rupees. A percentage is easier to wave away than a number
+            // somebody has to pay.
+            if ((insight?.deltaFromCheapestPkr ?? 0) > 0)
+              Text('+${_rs(insight!.deltaFromCheapestPkr)} for the customer',
+                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 11)),
+          ],
+        ),
         const SizedBox(width: AppSpace.md),
-        if (!approved)
+        // §12/§15: a reviewer has three answers, not one. Rejecting a
+        // quote and asking a supplier to re-quote are different acts with
+        // different consequences, and a desk that can only approve ends
+        // up approving something it does not like because there is no
+        // other button.
+        if (!approved && q.status == ReviewDecision.pending.id) ...[
+          TextButton(
+            onPressed: () => _review(context, q, ReviewDecision.revision),
+            child: const Text('Revise', style: TextStyle(fontSize: 12)),
+          ),
+          TextButton(
+            onPressed: () => _review(context, q, ReviewDecision.rejected),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Reject', style: TextStyle(fontSize: 12)),
+          ),
+          const SizedBox(width: 4),
+        ],
+        if (!approved && q.status != ReviewDecision.pending.id)
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpace.sm),
+            child: TextButton(
+              onPressed: () => _review(context, q, ReviewDecision.pending),
+              child: const Text('Reopen', style: TextStyle(fontSize: 12)),
+            ),
+          ),
+        if (!approved && q.status == ReviewDecision.pending.id)
           FilledButton(
             onPressed: q.available
                 ? () async {
+                    // Approving is the decision the whole desk exists to
+                    // make: it rejects every other supplier, publishes a
+                    // rate to the customer's tracker and posts a bill to
+                    // the ledger. It fired on one click, with the
+                    // comparison scrolled off screen above.
+                    //
+                    // The confirmation repeats what is being chosen and
+                    // what it costs against the cheapest — the brief's
+                    // "do not auto-select the cheapest" is only real if
+                    // the person is told when they are not choosing it.
+                    final ok = await _confirmApproval(context, q, insight);
+                    if (!ok) return;
                     final db = FirebaseFirestore.instance;
                     await db
                         .collection('hotelQuotes')
@@ -876,7 +1416,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       }
                     }
                     await db
-                        .collection('hotelVendors')
+                        .collection('vendors')
                         .doc(q.vendorId)
                         .update({
                       'acceptedCount': FieldValue.increment(1)
@@ -884,12 +1424,38 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // Approval publishes the TENTATIVE rate to the
                     // customer's tracker; Book Now stays locked until
                     // the final rate is confirmed.
+                    // The customer's tracker gets the SELLING price.
+                    //
+                    // It used to get `q.rate` — the supplier's own cost —
+                    // so a customer saw the wholesale figure with no
+                    // margin on it before anyone had quoted them, and any
+                    // later charge looked like a markup added after the
+                    // fact. cost and margin stay on the request document,
+                    // which is staff-only; only sellingPkr crosses into
+                    // the public mirror.
+                    final priced = insight?.quotation ??
+                        applyMargin(q.rate, const MarginRule());
                     await advanceHotelRequest(
-                        r, HotelRequestStatus.hotelSelected,
-                        note:
-                            '${q.vendorName} approved at ${_rs(q.rate)}',
+                        r, RequestStatus.rateSelected,
+                        note: '${q.vendorName} approved — cost '
+                            '${_rs(priced.costPkr)}, selling '
+                            '${_rs(priced.sellingPkr)}',
                         selectedQuoteId: q.id,
-                        mirrorExtra: {'tentativeRatePkr': q.rate});
+                        mirrorExtra: {
+                          'tentativeRatePkr': priced.sellingPkr
+                        },
+                        audit: ref.read(adminRepoProvider));
+                    // Kept where the desk and the ledger can see them,
+                    // and nowhere a customer can.
+                    await db
+                        .collection('hotelRequests')
+                        .doc(r.id)
+                        .update({
+                      'costPkr': priced.costPkr,
+                      'marginPkr': priced.marginPkr,
+                      'sellingPkr': priced.sellingPkr,
+                      'marginSource': priced.rule.source,
+                    }).catchError((_) {});
                     // Procurement → Finance: the approved quote IS the
                     // vendor bill. Auto-post cost of sales against the
                     // vendor's payable, idempotent per request.
@@ -926,21 +1492,142 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   }
 }
 
+/// "You have N suppliers that have not been moved across yet."
+///
+/// The desk reads `vendors`; the old collection is `hotelVendors`. Without
+/// this the first person to open the tab after the rename sees an empty
+/// vendor list and reasonably concludes the supplier book has been lost —
+/// and the pipeline really would be distributing to nobody until someone
+/// noticed. An empty state that explains itself and offers the fix costs
+/// one banner.
+class _MigrateVendorsBanner extends ConsumerStatefulWidget {
+  const _MigrateVendorsBanner({required this.count});
+  final int count;
+
+  @override
+  ConsumerState<_MigrateVendorsBanner> createState() =>
+      _MigrateVendorsBannerState();
+}
+
+class _MigrateVendorsBannerState
+    extends ConsumerState<_MigrateVendorsBanner> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    setState(() => _busy = true);
+    try {
+      final (copied, skipped) =
+          await ref.read(adminRepoProvider).migrateVendors();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$copied supplier(s) moved across'
+            '${skipped > 0 ? ', $skipped already there' : ''}. '
+            'The old list is untouched.'),
+        backgroundColor: AppColors.success,
+        duration: const Duration(seconds: 8),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      // Named, not swallowed: the likely cause is a permission the
+      // signed-in staff member does not have, and "nothing happened" is
+      // the least useful thing to show them.
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Could not migrate: $e'),
+        backgroundColor: AppColors.error,
+        duration: const Duration(seconds: 10),
+      ));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: AppColors.gold100,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.gold500),
+      ),
+      child: Row(children: [
+        const Icon(Icons.move_down, size: 20, color: AppColors.gold700),
+        const SizedBox(width: AppSpace.sm + 4),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${widget.count} supplier(s) still in the old list',
+                  style: AppType.h3().copyWith(fontSize: 14)),
+              Text(
+                  'Suppliers moved from "hotelVendors" to "vendors" — the '
+                  'same people also supply transport, tickets and ground '
+                  'handling, so the name no longer fits. Nothing is '
+                  'deleted and the old list stays exactly as it is.',
+                  style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        FilledButton.icon(
+          onPressed: _busy ? null : _run,
+          style: FilledButton.styleFrom(
+              backgroundColor: AppColors.ink800,
+              visualDensity: VisualDensity.compact),
+          icon: _busy
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.move_down, size: 15),
+          label: Text(_busy ? 'Moving…' : 'Move them across',
+              style: const TextStyle(fontSize: 12)),
+        ),
+      ]),
+    );
+  }
+}
+
 /// Vendor management: CRUD + per-vendor sheet sync + performance.
 class _VendorsTab extends ConsumerWidget {
-  const _VendorsTab({required this.requests});
+  const _VendorsTab({required this.requests, this.desk = 'all'});
+
+  /// The desk chip from the header. 'all' shows everybody; otherwise
+  /// only suppliers who serve that desk — an untagged vendor serves
+  /// every desk (the fan-out's own rule) and so appears under all of
+  /// them.
+  final String desk;
   final List<HotelRequest> requests;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final vendors = ref.watch(hotelVendorsProvider).value ?? const [];
+    final all = ref.watch(vendorsProvider).value ?? const [];
+    final vendors = desk == 'all'
+        ? all
+        : [
+            for (final v in all)
+              if (v.serviceKeys.isEmpty || v.serviceKeys.contains(desk)) v
+          ];
+    final legacy = ref.watch(legacyVendorsProvider).value ?? const [];
+    // Suppliers that exist in the old collection and not the new one.
+    final unmigrated =
+        legacy.where((v) => !vendors.any((n) => n.id == v.id)).toList();
     return Column(children: [
+      if (unmigrated.isNotEmpty) ...[
+        _MigrateVendorsBanner(count: unmigrated.length),
+        const SizedBox(height: AppSpace.md),
+      ],
       Row(children: [
         Expanded(
           child: Text(
-              'Each vendor works in their own Google Sheet — columns: '
-              'Request No · Available · Rate · Currency · Room Type · '
-              'Meal Plan · Notes · Validity.',
+              // The old text listed Room Type and Meal Plan for every
+              // vendor — wrong for air-ticket, transport, visa and tour
+              // suppliers, whose sheets carry no such columns.
+              'Each vendor works in their own Google Sheet — one shared '
+              'layout for every service; suppliers fill the tinted '
+              'answer columns for the services they quote.',
               style: AppType.bodySmall().copyWith(fontSize: 12)),
         ),
         const SizedBox(width: AppSpace.sm),
@@ -1005,6 +1692,7 @@ class _VendorsTab extends ConsumerWidget {
                       '${v.quotesCount} quotes · '
                       '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
                       'accepted · last sync ${_dt(v.lastSyncAt)}'
+                      '${v.tokenOk ? '' : ' · token not updated in sheet'}'
                       '${v.lastError.isEmpty ? '' : ' · error: ${v.lastError}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1013,6 +1701,16 @@ class _VendorsTab extends ConsumerWidget {
                     ),
                     trailing: Row(mainAxisSize: MainAxisSize.min,
                         children: [
+                          IconButton(
+                            tooltip: 'Test connection',
+                            onPressed: () =>
+                                _testVendorConnection(context, ref, v),
+                            icon: Icon(Icons.network_check,
+                                size: 19,
+                                color: v.tokenOk
+                                    ? null
+                                    : AppColors.error),
+                          ),
                           IconButton(
                             tooltip: 'Sync this sheet now',
                             onPressed: () async {
@@ -1073,7 +1771,7 @@ const _vendorHeaders = <String>[
   'Quotes', 'Accepted %', 'Sheet endpoint', 'Last sync', 'Last error',
 ];
 
-List<String> _vendorRow(HotelVendor v) => [
+List<String> _vendorRow(Vendor v) => [
       v.name,
       v.serviceKeys.join(', '),
       v.contact,
@@ -1089,6 +1787,73 @@ List<String> _vendorRow(HotelVendor v) => [
       v.lastError,
     ];
 
+/// One authorised read against the vendor's endpoint, from the browser.
+///
+/// Three verdicts, matching what the operator can actually act on:
+/// authorised (token matches), unauthorised (their sheet's SHARED_TOKEN
+/// is stale — the rotate checklist), or unreachable (deployment or
+/// access problem). A browser sometimes cannot read a cross-origin Apps
+/// Script response at all, so "unreachable" names that caveat and points
+/// at the server-side sync, which checks the same thing authoritatively
+/// every 15 minutes and stamps lastError.
+Future<void> _testVendorConnection(
+    BuildContext context, WidgetRef ref, Vendor v) async {
+  final hook = v.sheetWebhookUrl.trim();
+  if (hook.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No endpoint URL saved for this vendor.')));
+    return;
+  }
+  final settings = await FirebaseFirestore.instance
+      .doc('settings/integrations')
+      .get();
+  final token = (settings.data()?['sheetToken'] as String? ?? '').trim();
+  String verdict;
+  try {
+    final r = await http
+        .get(Uri.parse(
+            '$hook${hook.contains('?') ? '&' : '?'}action=rows'
+            '&token=${Uri.encodeComponent(token)}'))
+        .timeout(const Duration(seconds: 8));
+    final body = r.body.trimLeft();
+    if (body.startsWith('<')) {
+      verdict = 'Reachable, but it answered a sign-in PAGE — redeploy '
+          'the Apps Script with "Who has access: Anyone".';
+    } else if (body.contains('unauthorised')) {
+      verdict = 'Reachable but UNAUTHORISED — the sheet\'s SHARED_TOKEN '
+          'does not match. Open the sheet\'s Apps Script and paste the '
+          'current token.';
+    } else if (body.contains('"ok"')) {
+      verdict = 'Connected and authorised.';
+      await FirebaseFirestore.instance
+          .collection('vendors')
+          .doc(v.id)
+          .update({'tokenOk': true});
+    } else {
+      verdict = 'Unexpected answer: ${body.substring(0, body.length.clamp(0, 120))}';
+    }
+  } catch (e) {
+    verdict = 'Unreachable from this browser ($e). This can be a '
+        'cross-origin limit rather than a real fault — the server-side '
+        'sync verifies it properly every 15 minutes; check "last sync" '
+        'and "last error" on this row after the next run.';
+  }
+  if (context.mounted) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Connection test — ${v.name}'),
+        content: Text(verdict),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+}
+
 /// Deleting a supplier is not the same as switching one off.
 ///
 /// The quotes they have already given stay in hotelQuotes and are still
@@ -1098,7 +1863,7 @@ List<String> _vendorRow(HotelVendor v) => [
 Future<void> _confirmDeleteVendor(
   BuildContext context,
   WidgetRef ref,
-  HotelVendor v,
+  Vendor v,
 ) async {
   final go = await showDialog<bool>(
     context: context,
@@ -1137,7 +1902,7 @@ Future<void> _confirmDeleteVendor(
   try {
     await ref
         .read(adminRepoProvider)
-        .deleteDoc('hotelVendors', v.id, logAs: 'Deleted vendor ${v.name}');
+        .deleteDoc('vendors', v.id, logAs: 'Deleted vendor ${v.name}');
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${v.name} deleted.')));
@@ -1163,7 +1928,7 @@ Future<void> _confirmDeleteVendor(
 /// A vendor can be perfectly configured one way and dead the other. This
 /// reports each leg separately rather than one verdict for both.
 Future<List<(bool, String)>> _diagnoseVendor(
-  HotelVendor v,
+  Vendor v,
   List<HotelRequest> requests,
   SheetsSyncService sheets,
 ) async {
@@ -1247,12 +2012,12 @@ Future<List<(bool, String)>> _diagnoseVendor(
 class _VendorDetailDialog extends ConsumerWidget {
   const _VendorDetailDialog(
       {required this.vendor, this.requests = const []});
-  final HotelVendor vendor;
+  final Vendor vendor;
   final List<HotelRequest> requests;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final v = (ref.watch(hotelVendorsProvider).value ?? const [])
+    final v = (ref.watch(vendorsProvider).value ?? const [])
             .where((x) => x.id == vendor.id)
             .firstOrNull ??
         vendor;
@@ -1433,7 +2198,7 @@ class _VendorDetailDialog extends ConsumerWidget {
 
 class _VendorDialog extends ConsumerStatefulWidget {
   const _VendorDialog({this.existing});
-  final HotelVendor? existing;
+  final Vendor? existing;
 
   @override
   ConsumerState<_VendorDialog> createState() => _VendorDialogState();
@@ -1450,6 +2215,16 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       TextEditingController(text: widget.existing?.sheetUrl ?? '');
   late final _hook =
       TextEditingController(text: widget.existing?.sheetWebhookUrl ?? '');
+  late final _email =
+      TextEditingController(text: widget.existing?.email ?? '');
+  late final _drive =
+      TextEditingController(text: widget.existing?.driveFolderUrl ?? '');
+  late final _priority = TextEditingController(
+      text: (widget.existing?.priority ?? 0) == 0
+          ? ''
+          : '${widget.existing?.priority}');
+  late String _dept = widget.existing?.dept ?? '';
+  late bool? _notifyOnQuote = widget.existing?.notifyOnQuote;
   late bool _enabled = widget.existing?.enabled ?? true;
   late bool _notify = widget.existing?.notifyWhatsApp ?? true;
   late final String _vService = widget.existing?.service ?? 'hotel';
@@ -1488,16 +2263,74 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   }
 
   Future<void> _save() async {
-    final url = _sheet.text.trim();
-    final vendor = HotelVendor(
+    // A swapped pair of URLs breaks sync SILENTLY — the fan-out POSTs at
+    // a spreadsheet page that answers 200 with HTML. Hard-stop the swap;
+    // everything softer is a warning the operator can override.
+    final url = normalizeVendorUrl(_sheet.text);
+    final hook = normalizeVendorUrl(_hook.text);
+    final hardError = sheetUrlError(url) ?? endpointUrlError(hook);
+    if (hardError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(hardError)));
+      return;
+    }
+    if (hook.isNotEmpty) {
+      // One anonymous GET against the endpoint's health line. The real
+      // script answers JSON to a token-less GET; an HTML sign-in page
+      // means it is not deployed with "Anyone". A browser cannot always
+      // read a cross-origin Apps Script response, so an unreadable
+      // answer is a WARNING with an override, never a hard block — a
+      // temporarily-down sheet must still be saveable.
+      String? warning;
+      try {
+        final r = await http
+            .get(Uri.parse(hook))
+            .timeout(const Duration(seconds: 6));
+        final body = r.body.trimLeft();
+        if (body.startsWith('<')) {
+          warning = 'This endpoint answered with a sign-in PAGE, not '
+              'JSON — it is probably not deployed with "Who has access: '
+              'Anyone". Requests sent to it will vanish.';
+        }
+      } catch (_) {
+        warning = 'Could not reach the endpoint from this browser just '
+            'now (this can be a cross-origin limit rather than a real '
+            'fault — the server checks it properly on every sync).';
+      }
+      if (warning != null && mounted) {
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Endpoint not verified'),
+            content: Text('$warning\n\nSave anyway?'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Go back')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Save anyway')),
+            ],
+          ),
+        );
+        if (proceed != true) return;
+      }
+    }
+    if (!mounted) return;
+    final vendor = Vendor(
       service: _vServices.isEmpty ? _vService : _vServices.first,
       services: _vServices.toList()..sort(),
       name: _name.text.trim(),
       contact: _contact.text.trim(),
       phone: _phone.text.trim(),
+      email: _email.text.trim(),
+      driveFolderUrl: _drive.text.trim(),
+      dept: _dept,
+      priority: int.tryParse(_priority.text.trim()) ?? 0,
       sheetUrl: url,
-      sheetWebhookUrl: _hook.text.trim(),
+      sheetWebhookUrl: hook,
       notifyWhatsApp: _notify,
+      notifyOnQuote: _notifyOnQuote,
       sheetId: SheetConnection.parseSheetId(url),
       gid: SheetConnection.parseGid(url),
       enabled: _enabled,
@@ -1505,7 +2338,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       acceptedCount: widget.existing?.acceptedCount ?? 0,
     );
     await ref.read(adminRepoProvider).saveDoc(
-        'hotelVendors', widget.existing?.id, vendor.toMap(),
+        'vendors', widget.existing?.id, vendor.toMap(),
         logAs: 'Hotel vendor ${vendor.name}');
     if (mounted) Navigator.pop(context);
   }
@@ -1513,9 +2346,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // Never service-specific: one vendor can supply several services,
+      // and "Add hotel vendor" on the air-ticket desk reads as a bug.
       title: Text(widget.existing == null
-          ? 'Add hotel vendor'
-          : 'Edit ${widget.existing!.name}'),
+          ? 'Add vendor'
+          : 'Edit vendor — ${widget.existing!.name}'),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -1545,15 +2380,16 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 ),
             ],
           ),
-          const Align(
+          Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: EdgeInsets.only(top: 4, bottom: 8),
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
               child: Text(
                 'Leave all unticked and this vendor hears about every '
                 'request. A vendor who receives too much is a nuisance; '
-                'one who receives nothing is a hole in the pipeline.',
-                style: TextStyle(fontSize: 11.5),
+                'one who receives nothing is a hole in the pipeline.\n'
+                '${columnsHintFor(_vServices)}',
+                style: const TextStyle(fontSize: 11.5),
               ),
             ),
           ),
@@ -1570,15 +2406,59 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               decoration:
                   const InputDecoration(labelText: 'WhatsApp / phone')),
           TextField(
-              controller: _sheet,
+              controller: _email,
               decoration: const InputDecoration(
+                  labelText: 'Email (contracts, rate cards)',
+                  helperText: 'Requests and reminders go by WhatsApp; this '
+                      'is for the paper trail')),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: _dept,
+                decoration:
+                    const InputDecoration(labelText: 'Owned by'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('No owner')),
+                  for (final d in Department.values)
+                    DropdownMenuItem(value: d.id, child: Text(d.label)),
+                ],
+                onChanged: (v) => setState(() => _dept = v ?? ''),
+              ),
+            ),
+            const SizedBox(width: AppSpace.md),
+            SizedBox(
+              width: 150,
+              child: TextField(
+                controller: _priority,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                    labelText: 'Priority',
+                    helperText: 'Higher first. Blank = unranked'),
+              ),
+            ),
+          ]),
+          TextField(
+              controller: _drive,
+              decoration: const InputDecoration(
+                  labelText: 'Their Drive folder (optional)',
+                  helperText: 'Per-request attachments are filed '
+                      'automatically; this is for their own documents')),
+          TextField(
+              controller: _sheet,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
                   labelText: 'Google Sheet URL (their quote sheet)',
+                  errorText: sheetUrlError(_sheet.text),
+                  errorMaxLines: 4,
                   helperText:
                       'Share the sheet as "Anyone with link can view"')),
           TextField(
               controller: _hook,
-              decoration: const InputDecoration(
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
                   labelText: 'Sheet endpoint URL (…/exec)',
+                  errorText: endpointUrlError(_hook.text),
+                  errorMaxLines: 4,
                   helperText:
                       'Apps Script Web App — new requests append '
                       'themselves. Setup: tool/sheets/'
@@ -1590,6 +2470,24 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             subtitle: const Text(
                 'Off = their sheet fills silently, no message'),
             contentPadding: EdgeInsets.zero,
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _notifyOnQuote == null
+                ? 'default'
+                : (_notifyOnQuote! ? 'on' : 'off'),
+            decoration: const InputDecoration(
+                labelText: 'Tell us when this vendor quotes',
+                helperText: 'WhatsApp to the internal number set in '
+                    'Google Sheets → Vendor pipeline. "Default" follows '
+                    'the global switch there.'),
+            items: const [
+              DropdownMenuItem(
+                  value: 'default', child: Text('Default (global setting)')),
+              DropdownMenuItem(value: 'on', child: Text('Always notify')),
+              DropdownMenuItem(value: 'off', child: Text('Never notify')),
+            ],
+            onChanged: (v) => setState(() => _notifyOnQuote =
+                v == 'default' ? null : v == 'on'),
           ),
           SwitchListTile(
             value: _enabled,

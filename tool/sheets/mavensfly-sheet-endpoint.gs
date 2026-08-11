@@ -53,6 +53,13 @@
 /** Must match Admin → Integrations → Sheet token exactly. */
 const SHARED_TOKEN = "CHANGE-ME-to-a-long-random-string";
 
+/** Where supplier attachments are filed. Created on first use. */
+const ARCHIVE_ROOT = "MavensFLY Procurement";
+
+/** Refuse anything larger. A supplier pasting a video should not fill
+ * the agency's Drive, and 25 MB covers every screenshot and PDF. */
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
 /** Tab to append to. Created automatically if missing. */
 const SHEET_NAME = "Requests";
 
@@ -70,6 +77,10 @@ const COLUMNS = [
   "serviceCategory",
   "serviceType",
   "destination",
+  "route",
+  "travelDate",
+  "passengers",
+  "tripType",
   "requirements",
   // ── What the vendor fills in ──────────────────────────────────────────
   // Sent empty on purpose. A sheet that arrives WITH these columns is a
@@ -79,6 +90,11 @@ const COLUMNS = [
   "availability",
   "rate",
   "currency",
+  // The vendor may propose a margin and final rate (§11). Read back as a
+  // PROPOSAL — MavensFly's own margin rules still decide the selling
+  // price, and nothing a vendor types here reaches a customer.
+  "vendorMargin",
+  "finalRate",
   "rateValidUntil",
   "vendorNotes",
   "vendorResponseDate",
@@ -99,7 +115,7 @@ const COLUMNS = [
  * A supplier quotes against a service, a destination, dates and
  * quantities. Who is travelling is not one of the inputs.
  */
-const VENDOR_INPUT_FROM = 7;
+const VENDOR_INPUT_FROM = 11;
 
 function doPost(e) {
   try {
@@ -115,6 +131,87 @@ function doPost(e) {
       return reply({ error: "unauthorised" });
     }
 
+    // ── Filing a supplier's attachment in Drive (§9, §11) ─────────────
+    //
+    // Suppliers paste a link into the attachmentUrl column — their own
+    // Drive, a Dropbox, an image host. Those links rot: the supplier
+    // tidies up, the share expires, the account closes, and a quotation
+    // MavensFly approved six weeks ago loses the screenshot it was
+    // approved on. That screenshot is the evidence for what was agreed.
+    //
+    // So the file is COPIED into the agency's own Drive, filed by
+    // request and supplier:
+    //
+    //   MavensFLY Procurement / MF-REQ-260810-4821 / Makkah Rooms / …
+    //
+    // Only on the owner's master-sheet script — it files into whichever
+    // Drive deployed it, and a vendor's copy would file into theirs.
+    if (String(payload.action || "") === "archive") {
+      const a = payload.archive || {};
+      if (!a.url || !a.requestRef) {
+        return reply({ error: "archive needs url and requestRef" });
+      }
+      // http(s) only. A Google Apps Script will happily fetch a file://
+      // or an internal address, and nothing typed by a third party into
+      // a spreadsheet should decide what this account reaches for.
+      if (!/^https?:\/\//i.test(String(a.url))) {
+        return reply({ error: "only http(s) attachments are archived" });
+      }
+      const root = folder(DriveApp.getRootFolder(), ARCHIVE_ROOT);
+      const byRequest = folder(root, String(a.requestRef).slice(0, 60));
+      const byVendor = folder(byRequest, String(a.vendor || "vendor").slice(0, 60));
+
+      // Already filed. Suppliers re-save their sheet and the pull runs
+      // every fifteen minutes; without this the same screenshot lands in
+      // Drive ninety-six times a day.
+      const name = String(a.name || "attachment").slice(0, 80);
+      const existing = byVendor.getFilesByName(name);
+      if (existing.hasNext()) {
+        return reply({ ok: true, url: existing.next().getUrl(), reused: true });
+      }
+
+      const res = UrlFetchApp.fetch(String(a.url), {
+        muteHttpExceptions: true,
+        followRedirects: true,
+      });
+      if (res.getResponseCode() >= 400) {
+        return reply({ error: "could not fetch: HTTP " + res.getResponseCode() });
+      }
+      const blob = res.getBlob();
+      if (blob.getBytes().length > MAX_ATTACHMENT_BYTES) {
+        return reply({ error: "attachment is larger than 25 MB" });
+      }
+      const file = byVendor.createFile(blob.setName(name));
+      return reply({ ok: true, url: file.getUrl() });
+    }
+
+    // ── Sending a customer their rate ─────────────────────────────────
+    //
+    // Only on the OWNER'S master sheet, never a vendor's: this sends from
+    // whichever Google account deployed the script, so a vendor's script
+    // would send the agency's customer email from the vendor's mailbox.
+    // MavensFly only ever posts this to `masterSheetWebhook`.
+    //
+    // MailApp needs no API key, no domain verification and no monthly
+    // bill — it is the same mailbox a customer would be replying to
+    // anyway. Google's daily quota is 100 messages on a free account,
+    // 1,500 on Workspace; a quota refusal comes back as an error rather
+    // than being swallowed, so a silent day is not mistaken for a quiet
+    // one.
+    if (String(payload.action || "") === "email") {
+      const mail = payload.email || {};
+      if (!mail.to || !mail.subject || !mail.body) {
+        return reply({ error: "email needs to, subject and body" });
+      }
+      MailApp.sendEmail({
+        to: String(mail.to),
+        subject: String(mail.subject),
+        body: String(mail.body),
+        name: "MavensFly Travel & Tours",
+      });
+      return reply({ ok: true, sent: String(mail.to) });
+    }
+
     const row = payload.row || {};
     const sheet = getSheet();
     ensureHeader(sheet);
@@ -127,6 +224,24 @@ function doPost(e) {
       .getRange(1, 1, 1, sheet.getLastColumn())
       .getValues()[0]
       .map(String);
+
+    // Idempotent on requestId: a retried fan-out, a redeploy replaying
+    // events, or an operator pressing "resend" must NOT hand the vendor
+    // a duplicate row — they would quote the same request twice and one
+    // of the answers would be silently ignored.
+    const idCol = header.indexOf("requestId");
+    const wantId = String(row.requestId || "").trim();
+    if (idCol >= 0 && wantId && sheet.getLastRow() > 1) {
+      const ids = sheet
+        .getRange(2, idCol + 1, sheet.getLastRow() - 1, 1)
+        .getValues();
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]).trim() === wantId) {
+          return reply({ ok: true, row: i + 2, duplicate: true });
+        }
+      }
+    }
+
     const values = header.map((h) => {
       const v = row[h];
       if (v === undefined || v === null) return "";
@@ -142,15 +257,67 @@ function doPost(e) {
 }
 
 /**
- * A GET returns a health line, so "is this URL alive?" can be answered
- * from a browser without writing a row.
+ * GET does two things.
+ *
+ * Without a token: a health line, so "is this URL alive?" can be answered
+ * from a browser without writing a row and without revealing anything.
+ *
+ * With `?action=rows&token=…`: the sheet's contents, as one object per
+ * row keyed by the header. This is how the quotes you type get back to
+ * MavensFly — the same URL in both directions, so there is only ever one
+ * thing to paste into the vendor record.
+ *
+ * The token is required for rows and not for the health line, because the
+ * URL alone is treated as leaked-until-proven-otherwise: anyone who finds
+ * it may confirm the endpoint exists, and only MavensFly may read what is
+ * in it. Rows are read ONLY by the scheduled Cloud Function, never by a
+ * browser — see the note on bearer credentials at the top of this file.
  */
-function doGet() {
+function doGet(e) {
+  const params = (e && e.parameter) || {};
+  if (String(params.action || "") === "rows") {
+    if (String(params.token || "") !== SHARED_TOKEN) {
+      console.warn("rejected rows read: bad token");
+      return reply({ error: "unauthorised" });
+    }
+    return reply({ ok: true, rows: readRows() });
+  }
   return reply({
     ok: true,
     service: "MavensFly sheet endpoint",
     sheet: SHEET_NAME,
     rows: Math.max(0, getSheet().getLastRow() - 1),
+  });
+}
+
+/**
+ * Every data row as an object keyed by the live header.
+ *
+ * Read by NAME against the header row for the same reason writes are: a
+ * vendor reordering or inserting columns in their own sheet is normal,
+ * and reading by position would silently return the wrong values rather
+ * than fail — a currency read as a rate, quoted to a customer.
+ */
+function readRows() {
+  const sheet = getSheet();
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow < 2 || lastCol < 1) return [];
+  const values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  const header = values[0].map(function (h) {
+    return String(h).trim();
+  });
+  return values.slice(1).map(function (row) {
+    const obj = {};
+    header.forEach(function (name, i) {
+      if (!name) return;
+      const v = row[i];
+      // Dates come back as Date objects and JSON.stringify would render
+      // them in the script's timezone; ISO keeps them unambiguous.
+      obj[name] =
+        v instanceof Date ? v.toISOString() : v === null ? "" : String(v);
+    });
+    return obj;
   });
 }
 
@@ -184,6 +351,12 @@ function ensureHeader(sheet) {
   sheet.setColumnWidth(5, 180); // destination
   sheet.setColumnWidth(6, 460); // requirements
   sheet.setColumnWidth(11, 300); // vendorNotes
+}
+
+/** A named subfolder, created once and reused. */
+function folder(parent, name) {
+  const found = parent.getFoldersByName(name);
+  return found.hasNext() ? found.next() : parent.createFolder(name);
 }
 
 function reply(obj) {

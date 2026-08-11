@@ -6,6 +6,61 @@ Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKL
 
 ---
 
+## 🔴 Task 0a — Five IAM roles. Nothing works without this. (3 minutes)
+
+**This is why the Procurement Desk does not work.**
+
+Your deploy pipeline has run 193 times and reported success every time.
+It has been deploying the website and the security rules correctly — and
+**failing to deploy the Cloud Functions on every single run**, silently,
+because that one step was marked "ignore errors".
+
+The whole procurement engine lives in those functions. So:
+
+- no supplier has ever been sent a request, by sheet or by WhatsApp
+- no vendor quote has ever been read back
+- no staff notification has ever been delivered
+- the customer tracker's phone lookup has never worked
+
+The code is there and is tested. It has simply never been switched on.
+
+The error, from the build log, is one line and it is **not** the Blaze
+plan and **not** anything in the code:
+
+> `Permission denied to get service [runtimeconfig.googleapis.com]` — 403
+
+The account that deploys cannot check whether Google's APIs are enabled.
+It needs five roles.
+
+**Do this:**
+
+1. Open **console.cloud.google.com/iam-admin/iam?project=mavensfly**
+2. Find the service account the deploy uses — its email is printed in
+   every build log under "Show deploy identity".
+3. Click the pencil → **+ ADD ANOTHER ROLE**, and add all five:
+   - Service Usage Consumer
+   - Cloud Functions Admin
+   - Service Account User
+   - Artifact Registry Administrator
+   - Cloud Build Editor
+4. **Save.**
+5. GitHub → **Actions** → "Deploy to Firebase" → **Re-run all jobs**.
+
+The build now **fails loudly** if this is still wrong, and prints these
+same instructions — so you will never again see a green tick over a
+pipeline that is not running.
+
+You also need the project on the **Blaze** plan: the functions make
+outbound calls to Google Sheets and Twilio, which the free plan blocks.
+
+**Once the re-run is green**, walk through
+[`PROCUREMENT_ACCEPTANCE.md`](PROCUREMENT_ACCEPTANCE.md) — twenty minutes,
+one test request, and at the end of it you will know the pipeline works
+rather than being told it does. Do it before you point a real customer at
+any of this.
+
+---
+
 ## 🔴 Task 0 — Turn off the eleven test logins (10 minutes) — DO THIS TODAY
 
 While the customer portal was being built, eleven test accounts were created so
@@ -70,7 +125,7 @@ Your profile already exists (5★, verified). It just needs a description, regul
 **b) Post once a week** — click **Posts → Add update** → paste one of these each week (rotate):
 - 🕋 Umrah Packages 2026 from Pakistan — Economy from PKR 285,000. Nusuk visa, return flights, Makkah & Madinah hotels, transfers & guided Ziyarat included. 👉 mavensflytravel.com/umrah-packages · WhatsApp +92 325 7359610
 - 🌍 Visit-visa assistance — Dubai, Turkey, UK, Schengen, Malaysia, Thailand & more. Honest file prep, fees & refusal-reason guidance. 👉 mavensflytravel.com/visas
-- ✈️ Baku tour from PKR 185,000 (visa included) — plus Turkey, Dubai, Maldives, Malaysia & Thailand packages. 👉 mavensflytravel.com/tours
+- ✈️ Azerbaijan / Baku tour from PKR 240,000 (visa assistance included) — plus Turkey, Dubai, Maldives, Malaysia & Thailand packages. 👉 mavensflytravel.com/tours
 - 🌙 Ramadan Umrah 2027 — book early, fills fast. 👉 mavensflytravel.com/ramadan-umrah-packages-2027  _(start posting this from ~November)_
 
 **c) Get reviews** — click **"Ask for reviews"** to copy your review link; send it on WhatsApp to every customer after their trip. You have 4 — aim for 20+. Reply to every review.
@@ -100,6 +155,127 @@ Do these **top 5 first** (the rest are in [BACKLINKS.md](BACKLINKS.md)):
 
 ## ✅ Task 4 — Bing Webmaster Tools (5 minutes, optional but easy)
 - Go to **bing.com/webmasters** → **Import from Google Search Console** (one click, since GSC is already set up). This gets you on Bing/Copilot too. Your sitemap comes across automatically.
+
+---
+
+## 🟡 Task 5 — After the next deploy: move the supplier list across (1 minute)
+
+Only needed once, and only after the next code deploy.
+
+Your suppliers used to live under the name `hotelVendors` — a name from
+when the desk only did hotels. The same suppliers now also handle
+transport, tickets and ground handling, so the list is simply called
+**vendors**.
+
+1. Open **Admin → Procurement → Vendors**.
+2. If a gold banner says "*N supplier(s) still in the old list*", press
+   **Move them across**.
+3. That's it. It tells you how many moved.
+
+**Nothing is deleted.** The old list stays exactly as it is, so if
+anything looks wrong the originals are still there. Pressing the button
+twice is safe — it skips anyone already moved rather than overwriting
+them.
+
+**If you deploy and forget:** requests keep reaching your suppliers
+anyway. The server falls back to the old list until you press it. You
+just won't see them on the Vendors screen, and edits you make there won't
+be the ones being used — so press it when you see the banner.
+
+---
+
+## 🟡 Task 6 — Re-paste the sheet script for each vendor (5 min per sheet)
+
+Only needed for sheets you set up **before** this update, and only once
+each.
+
+Quotes now come back from your suppliers automatically, every 15 minutes,
+without anyone opening the admin. The script in each vendor's sheet has to
+be the new version for that to work — the old one could only be written
+to, not read.
+
+For each vendor sheet (and your own master sheet):
+
+1. Open the sheet → **Extensions → Apps Script**
+2. Select everything, delete it, paste `tool/sheets/mavensfly-sheet-endpoint.gs`
+3. Put your **Sheet token** back into `SHARED_TOKEN` at the top (the same
+   one as Admin → Integrations)
+4. **Deploy → Manage deployments** → the pencil icon → *Version:* **New
+   version** → **Deploy**
+
+**Keep the same deployment** (step 4 edits the existing one) so the URL
+does not change and nothing needs re-pasting into the vendor record.
+
+You do not have to guess which sheets still need this: Admin →
+Procurement → Vendors shows the reason against any vendor it could not
+read, and for these it says *"running the older, write-only script —
+re-paste and redeploy"*.
+
+---
+
+## 🟡 Task 7 — Decide whether customers get emailed (2 minutes)
+
+When your desk approves a supplier's rate, MavensFly can email the
+customer straight away with their reference, dates and the rate — no
+extra service, no monthly bill. It sends from your own master sheet's
+Google account.
+
+**It is switched off.** Nothing is sent until you turn it on:
+
+1. **Admin → Google Sheets Integration → Vendor pipeline**
+2. Turn on **"Email the customer when a rate is approved"** → **Save**
+
+Only requests that carry an email address are emailed, once each. The
+customer is never told which supplier was chosen or what that supplier
+charged.
+
+The same screen has **"Chase suppliers who do not reply"** and the hours
+to wait — 24 and 72 by default. It only chases suppliers the request
+actually reached, only until they answer, and never more than 40
+messages in one hour.
+
+**Check this first.** Approving a quote publishes *the supplier's rate*
+to the customer's tracker, and that is the figure the email quotes. If
+you add a margin, use **Set final rate** on the request before approving
+— that number takes precedence. If you are happy quoting the supplier's
+rate, nothing to do.
+
+You will also need Task 6 done on your master sheet (the newer script has
+the emailing in it).
+
+---
+
+## 🟡 Task 8 — Confirm two tour prices, and check five pages exist
+
+**a) Two packages were advertised on Google differently from how the site
+sells them.** I have made Google match the site, because the page a
+customer lands on is the product — but please confirm the site is the one
+that is right:
+
+| Package | The site sells | Google was told |
+|---|---|---|
+| Azerbaijan / Baku | **PKR 240,000**, 5 days, meals not included | PKR 185,000, 6 days, "daily breakfast" |
+| 4 Countries Tour | **PKR 475,000**, 10 days, Sri Lanka · Thailand · Indonesia · Malaysia | PKR 565,000, 12 days, "4 Countries **Europe** Tour" |
+
+Anyone searching for a Europe tour was being shown a result for a Europe
+tour you do not sell, and landing on a Southeast Asia holiday. Anyone
+clicking the Baku result saw a price 30% higher than the one advertised.
+
+If the site's figures are out of date, change them in **Admin → Packages**
+and tell me, and I will bring the Google side with them.
+
+**b) Five packages are prerendered for Google but are not in the built-in
+sample list:** Turkey, Dubai, Maldives, Malaysia, Thailand. That is fine
+*if* they exist in **Admin → Packages** — but if any is missing, its
+Google result leads to an empty page. Please open each and check:
+
+- mavensflytravel.com/package/turkey-tour
+- mavensflytravel.com/package/dubai-tour
+- mavensflytravel.com/package/maldives-honeymoon
+- mavensflytravel.com/package/malaysia-tour
+- mavensflytravel.com/package/thailand-tour
+
+From now on the build refuses to ship if the two ever disagree again.
 
 ---
 

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/build_when_near.dart';
+import '../flights/saudia_promo_strip.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/brand_images.dart';
 import '../../core/debug_flags.dart';
@@ -109,30 +111,38 @@ class HomeScreen extends ConsumerWidget {
         // choreography, and where the choreography lives instead.
         const Reveal(child: MarketplaceSection()),
         SizedBox(height: gap),
+        // The running campaign, above the general flight module — a
+        // promotion nobody scrolls to is not a promotion.
+        const ContentContainer(child: Reveal(child: SaudiaPromoStrip())),
+        SizedBox(height: gap),
         // One flight module: the live search panel (the old inquiry
         // form duplicated it and remains on /flights for deep links).
         const ContentContainer(
             child: Reveal(child: FlightSearchPanel())),
         SizedBox(height: gap),
+        // ── Below the fold: staged builds (see build_when_near.dart) ──
+        // Everything from here down builds one batch per frame AFTER
+        // first paint instead of taxing it. Reserved heights hold the
+        // layout, so nothing shifts and the scrollbar does not jump.
         // Hotel comparison twin — MavensFly trade rate leads, retail
         // partners follow with dates/guests pre-filled.
-        const ContentContainer(
-            child: Reveal(child: HotelCompareStrip())),
+        StagedSection(stage: 1, reservedHeight: 560, child: ContentContainer(
+            child: Reveal(child: HotelCompareStrip()))),
         SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
         // Full-bleed bands settle with a soft scale where a plain rise
         // would look like the band had been nudged; the finale rises
         // further. Everything else simply arrives.
-        const Reveal(scaleFrom: 0.98, child: UmrahCustomizerBand()),
+        StagedSection(stage: 1, reservedHeight: 640, child: Reveal(scaleFrom: 0.98, child: UmrahCustomizerBand())),
         SizedBox(height: gap),
         // Straight after the customiser, because the customiser collects
         // exactly these inputs and then hands them to a human. This
         // answers the question it raises — "so what does that cost?" —
         // before the visitor leaves to go and ask a competitor.
-        const Reveal(child: UmrahEstimatorSection()),
+        StagedSection(stage: 2, reservedHeight: 620, child: Reveal(child: UmrahEstimatorSection())),
         SizedBox(height: gap),
-        const Reveal(child: DestinationShowcase()),
+        StagedSection(stage: 2, reservedHeight: 640, child: Reveal(child: DestinationShowcase())),
         SizedBox(height: gap),
         // ── One chapter: how we work → why us → how that compares ────
         // These three are full-bleed bands that each carry their own
@@ -142,21 +152,21 @@ class HomeScreen extends ConsumerWidget {
         // to ~180px of dead scroll. Butting them together makes the
         // dark → dark → light run read as deliberate banding, and the
         // alternating grounds do the separating instead of whitespace.
-        const Reveal(scaleFrom: 0.98, child: ProcessTimeline()),
-        const _WhyUsBand(),
+        StagedSection(stage: 3, reservedHeight: 560, child: Reveal(scaleFrom: 0.98, child: ProcessTimeline())),
+        StagedSection(stage: 3, reservedHeight: 620, child: _WhyUsBand()),
         // The comparison every traveler runs privately against an OTA,
         // run out loud and without rubbishing the alternative.
-        const CompareBand(),
+        StagedSection(stage: 3, reservedHeight: 620, child: CompareBand()),
         SizedBox(height: gap),
-        const Reveal(child: GlobalReachStrip()),
+        StagedSection(stage: 4, reservedHeight: 420, child: Reveal(child: GlobalReachStrip())),
         SizedBox(height: gap),
-        const Reveal(scaleFrom: 0.97, child: PartnersStrip()),
+        StagedSection(stage: 4, reservedHeight: 320, child: Reveal(scaleFrom: 0.97, child: PartnersStrip())),
         SizedBox(height: gap),
-        const Reveal(child: _Testimonials()),
+        StagedSection(stage: 4, reservedHeight: 560, child: Reveal(child: _Testimonials())),
         SizedBox(height: gap),
-        const Reveal(scaleFrom: 0.98, child: AppEverywhereBand()),
+        StagedSection(stage: 5, reservedHeight: 560, child: Reveal(scaleFrom: 0.98, child: AppEverywhereBand())),
         SizedBox(height: gap),
-        const Reveal(child: B2bBand()),
+        StagedSection(stage: 5, reservedHeight: 520, child: Reveal(child: B2bBand())),
         SizedBox(height: gap),
         // The site's departure-city pages and guide library were
         // unreachable from the homepage — a visitor who wanted "from
@@ -164,18 +174,18 @@ class HomeScreen extends ConsumerWidget {
         // internal link treats a page as an orphan whatever the sitemap
         // claims. Placed before the FAQ because both answer questions,
         // and these two answer them with a page rather than a paragraph.
-        const DiscoveryBand(),
+        StagedSection(stage: 5, reservedHeight: 560, child: DiscoveryBand()),
         SizedBox(height: gap),
-        const Reveal(child: FaqPreview()),
+        StagedSection(stage: 6, reservedHeight: 620, child: Reveal(child: FaqPreview())),
         SizedBox(height: gap),
         // The last unanswered question before someone transfers money
         // to a travel company they found online — answered where the
         // hesitation actually happens, immediately above the CTA.
-        const Reveal(child: PaymentAssuranceStrip()),
+        StagedSection(stage: 6, reservedHeight: 380, child: Reveal(child: PaymentAssuranceStrip())),
         const SizedBox(height: AppSpace.xl),
-        const ContentContainer(
+        StagedSection(stage: 6, reservedHeight: 480, child: ContentContainer(
             child: Reveal(
-                offset: 44, scaleFrom: 0.97, child: _CtaPanel())),
+                offset: 44, scaleFrom: 0.97, child: _CtaPanel()))),
         SizedBox(height: gap),
       ],
     );

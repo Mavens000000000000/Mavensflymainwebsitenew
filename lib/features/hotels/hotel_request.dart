@@ -1,7 +1,10 @@
+import 'dart:convert' show json;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
@@ -15,6 +18,8 @@ import '../../core/widgets/section_header.dart';
 import '../../core/widgets/smart_image.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/procurement.dart';
+import '../../data/request_number.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Customer side of the hotel procurement workflow:
@@ -125,8 +130,13 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
     }
     setState(() => _submitting = true);
     final now = DateTime.now();
-    final number = 'HR-${DateFormat('yyMMdd').format(now)}-'
-        '${(now.millisecondsSinceEpoch % 9000 + 1000)}';
+    // Allocated by the backend in a transaction (§2) so it is sequential
+    // and unique, falling back to an offline reference when the backend
+    // is unreachable — which is exactly when a visitor most needs
+    // something to quote back to us.
+    final number = FirebaseBootstrap.initialized
+        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
+        : offlineRequestNumber(now: now);
     final request = HotelRequest(
       number: number,
       customerName: _name.text.trim(),
@@ -144,8 +154,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
       mealPlan: _mealPlan,
       notes: _notes.text.trim(),
       timeline: [
-        StatusEvent(
-            status: HotelRequestStatus.received.name, at: now),
+        StatusEvent(status: RequestStatus.newRequest.id, at: now),
       ],
       createdAt: now,
     );
@@ -159,7 +168,7 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
         final digits =
             _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
         await db.collection('hotelRequestStatus').doc(number).set({
-          'status': HotelRequestStatus.received.name,
+          'status': RequestStatus.newRequest.id,
           'hotel': _hotel.text.trim().isEmpty
               ? _city.text.trim()
               : _hotel.text.trim(),
@@ -665,6 +674,30 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
     super.dispose();
   }
 
+  /// Looks a request up by phone number, through the Cloud Function.
+  ///
+  /// Returns null when there is no match — and also when the function is
+  /// not deployed, which is the state of every environment until
+  /// `firebase deploy --only functions` has run. That degrades to "no
+  /// request found", and the tracker's message already points at
+  /// WhatsApp, which is where this audience would go anyway.
+  Future<Map<String, dynamic>?> _trackByPhone(String digits) async {
+    final uri = Uri.parse(
+        'https://us-central1-${FirebaseConfigValues.projectId}'
+        '.cloudfunctions.net/trackRequest?phone=$digits');
+    try {
+      final r = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 12));
+      if (r.statusCode != 200) return null;
+      final body = json.decode(r.body);
+      if (body is! Map || body['found'] != true) return null;
+      return Map<String, dynamic>.from(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _track() async {
     final input = _number.text.trim();
     if (input.isEmpty) return;
@@ -681,35 +714,36 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       Map<String, dynamic>? data;
       final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
       final upper = input.toUpperCase();
-      // One tracker for every service desk: HR (hotels), TR
-      // (transport) and FR (flights) share the status collection.
-      if (upper.startsWith('HR') ||
-          upper.startsWith('TR') ||
-          upper.startsWith('FR')) {
+      // A reference is anything with a letter in it. It used to be
+      // `startsWith('HR'|'TR'|'FR')`, which stopped matching the moment
+      // references became MF-REQ- — so every new customer typing the
+      // reference they had just been given fell through to the phone
+      // branch, which read "2608104821" out of MF-REQ-260810-4821, found
+      // nothing, and told them no such request existed.
+      //
+      // Phone numbers have no letters, so this covers both formats and
+      // anything the desk issues next.
+      if (RegExp(r'[A-Z]').hasMatch(upper)) {
+        // A `get` by document id: the reference is the id, so having it
+        // is the permission. This is the one path that still talks to
+        // Firestore directly.
         final doc =
             await db.collection('hotelRequestStatus').doc(upper).get();
         data = doc.data();
       } else if (digits.length >= 7) {
-        // Phone lookup via the privacy-safe trailing-digits key.
-        final key = digits.length > 9
-            ? digits.substring(digits.length - 9)
-            : digits;
-        final q = await db
-            .collection('hotelRequestStatus')
-            .where('phoneKey', isEqualTo: key)
-            .limit(5)
-            .get();
-        if (q.docs.isNotEmpty) {
-          final docs = [...q.docs]..sort((a, b) =>
-              (b.data()['updatedAt'] as String? ?? '')
-                  .compareTo(a.data()['updatedAt'] as String? ?? ''));
-          data = docs.first.data();
-        }
+        // Phone lookup runs on the server now.
+        //
+        // It used to be a `where('phoneKey', ...)` query from the
+        // browser, which needed the collection to be publicly LISTABLE —
+        // and a listable collection of trailing phone digits, hotels and
+        // dates is the agency's customer book with the lock left off.
+        data = await _trackByPhone(digits);
       }
       if (data == null) {
         setState(() => _error =
-            'No request found. Check the request number (HR, TR or FR) '
-            'or the WhatsApp number you used, or ask us on WhatsApp.');
+            'No request found. Check the reference (it looks like '
+            'MF-REQ-260810-4821) or the WhatsApp number you used, or '
+            'ask us on WhatsApp.');
       } else {
         setState(() => _result = data);
       }
@@ -726,7 +760,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
   Widget build(BuildContext context) {
     final status = _result == null
         ? null
-        : HotelRequestStatus.byName(_result!['status'] as String?);
+        : RequestStatus.byId(_result!['status'] as String?);
     return ContentContainer(
       maxWidth: 760,
       child: Container(
@@ -744,8 +778,8 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                 style: AppType.h3().copyWith(fontSize: 17)),
             const SizedBox(height: 4),
             Text(
-                'Enter the HR- / TR- / FR- number from your '
-                'confirmation, or your WhatsApp number.',
+                'Enter the MF-REQ- reference from your confirmation, or '
+                'your WhatsApp number.',
                 style: AppType.bodySmall(color: AppColors.textTertiary)),
             const SizedBox(height: AppSpace.md),
             Row(children: [
@@ -754,7 +788,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                   controller: _number,
                   onSubmitted: (_) => _track(),
                   decoration: InputDecoration(
-                    hintText: 'e.g. HR-260718-4821',
+                    hintText: 'e.g. MF-REQ-260810-4821',
                     filled: true,
                     fillColor: AppColors.paper,
                     isDense: true,
@@ -804,9 +838,55 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                   '${_result!['hotel'] ?? ''} · '
                   '${_result!['city'] ?? ''}',
                   style: AppType.h3().copyWith(fontSize: 15)),
+              // A cancelled request shows the cancellation and nothing
+              // else. It has no rate to accept and no progress to draw —
+              // see the timeline note below for what that used to look
+              // like.
+              if (status.isAbandoned) ...[
+                const SizedBox(height: AppSpace.md),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: const Color(0x14B3442E),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.error),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        const Icon(Icons.cancel_outlined,
+                            size: 18, color: AppColors.error),
+                        const SizedBox(width: 8),
+                        Text('This request was cancelled',
+                            style: AppType.h3(color: AppColors.error)
+                                .copyWith(fontSize: 14)),
+                      ]),
+                      const SizedBox(height: 6),
+                      Text(
+                          'Nothing is booked and no payment is due. If '
+                          'this is not what you expected, message us and '
+                          'we will reopen it.',
+                          style: AppType.bodySmall()
+                              .copyWith(fontSize: 12)),
+                      const SizedBox(height: AppSpace.sm + 4),
+                      OutlinedButton.icon(
+                        onPressed: () => openWhatsApp(
+                            service: 'hotel',
+                            message: 'Assalam o Alaikum! My request '
+                                '${_number.text.trim().toUpperCase()} '
+                                'shows as cancelled — can you check?'),
+                        icon: const Icon(Icons.chat_outlined, size: 16),
+                        label: const Text('Ask us about it'),
+                      ),
+                    ],
+                  ),
+                ),
+              ]
               // Two-stage rates: tentative while vendors compete, then
               // the confirmed rate that unlocks booking.
-              if ((_result!['confirmedRatePkr'] as num?) != null &&
+              else if ((_result!['confirmedRatePkr'] as num?) != null &&
                   (_result!['confirmedRatePkr'] as num) > 0) ...[
                 const SizedBox(height: AppSpace.md),
                 Container(
@@ -882,34 +962,44 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                 ),
               ],
               const SizedBox(height: AppSpace.md),
-              for (final s in HotelRequestStatus.values.where(
-                  (s) => s != HotelRequestStatus.cancelled))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
-                  child: Row(children: [
-                    Icon(
-                      s.index < status.index
-                          ? Icons.check_circle
-                          : s == status
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_off,
-                      size: 16,
-                      color: s.index <= status.index
-                          ? AppColors.gold600
-                          : AppColors.ink200,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(s.label,
-                        style: AppType.bodySmall(
-                                color: s.index <= status.index
-                                    ? AppColors.textPrimary
-                                    : AppColors.textTertiary)
-                            .copyWith(
-                                fontWeight: s == status
-                                    ? FontWeight.w800
-                                    : FontWeight.w600)),
-                  ]),
-                ),
+              // Progress is measured by RequestStatus.step, never by the
+              // enum's declaration index.
+              //
+              // It used to be the index, and cancelled was declared last,
+              // so a pilgrim whose Makkah request had been cancelled
+              // opened this page and saw every step ticked green through
+              // "Voucher Issued" — with a live Book Now button under it.
+              // They would either stop chasing us or pay against a
+              // booking that did not exist. `cancelled` now carries
+              // step -1 and is drawn by the banner above instead.
+              if (!status.isAbandoned)
+                for (final s in RequestStatus.track)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: Row(children: [
+                      Icon(
+                        s.step < status.step
+                            ? Icons.check_circle
+                            : s == status
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_off,
+                        size: 16,
+                        color: s.step <= status.step
+                            ? AppColors.gold600
+                            : AppColors.ink200,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(s.label,
+                          style: AppType.bodySmall(
+                                  color: s.step <= status.step
+                                      ? AppColors.textPrimary
+                                      : AppColors.textTertiary)
+                              .copyWith(
+                                  fontWeight: s == status
+                                      ? FontWeight.w800
+                                      : FontWeight.w600)),
+                    ]),
+                  ),
             ],
           ],
         ),

@@ -187,13 +187,17 @@ class FlightsScreen extends StatelessWidget {
           imageUrl: BrandImages.bannerWing,
         ),
         const SizedBox(height: 48),
-        // Vendor-network fare procurement + request tracking.
-        const Reveal(child: ServiceRequestSection(service: 'flight')),
-        const SizedBox(height: 40),
-        const Reveal(child: HotelRequestTracker()),
-        const SizedBox(height: 48),
+        // ONE ticket request form on this page.
+        //
+        // There were two, stacked: this "Find Your Perfect Flights" form
+        // and a second, thinner one above it. Two forms asking for the
+        // same thing on one page is a coin toss for the customer, and
+        // only one of them fed the Procurement Desk. The remaining one
+        // does — see FlightInquirySection._submit.
         const ContentContainer(
             child: Reveal(child: FlightInquirySection())),
+        const SizedBox(height: 40),
+        const Reveal(child: HotelRequestTracker()),
         const SizedBox(height: 48),
         ContentContainer(
           child: Column(

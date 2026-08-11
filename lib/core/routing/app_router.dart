@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/content/city_data.dart';
+import '../../features/flights/saudia_promo_screen.dart';
 import '../../features/cities/city_landing_screen.dart';
 import '../../features/about/about_screen.dart';
 // Deferred: the admin portal (the largest subtree in the app, plus the
@@ -170,6 +171,10 @@ final appRouter = GoRouter(
         GoRoute(
             path: '/flights',
             pageBuilder: (_, state) => _page(state, const FlightsScreen())),
+        GoRoute(
+            path: '/saudi-airline-promo-2026',
+            pageBuilder: (_, state) =>
+                _page(state, const SaudiaPromoScreen())),
         GoRoute(
             path: '/transport',
             pageBuilder: (_, state) =>

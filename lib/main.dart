@@ -11,7 +11,20 @@ import 'core/theme/app_theme.dart';
 import 'data/firebase/firebase_bootstrap.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  // Publish the semantics tree when asked.
+  //
+  // Flutter web paints to a canvas, so a widget is pixels and nothing
+  // else until semantics are switched on — at which point the engine
+  // mirrors every widget into real DOM nodes carrying their labels. A
+  // screen reader turns this on by itself; the end-to-end run in
+  // tool/demo needs it for the same reason, because there is otherwise
+  // no handle on a text field to type into.
+  //
+  // Off unless the define is passed, so the shipped bundle is unchanged.
+  if (const bool.fromEnvironment('FORCE_SEMANTICS')) {
+    binding.ensureSemantics();
+  }
   // Freeze ?layer=0 diagnostic switches before the router rewrites the URL.
   captureDebugFlags(Uri.base);
   // Clean URLs on web (no /#/ prefix) — matters for SEO and shared links.

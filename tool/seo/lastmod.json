@@ -1,11 +1,11 @@
 {
  "/": {
-  "hash": "2d4badc74cddd11d",
-  "date": "2026-08-08"
+  "hash": "dcd3cdfa71ebd3c7",
+  "date": "2026-08-10"
  },
  "/umrah-packages": {
-  "hash": "8fd0367994f47d4b",
-  "date": "2026-08-08"
+  "hash": "82cc6c798dfd2fcc",
+  "date": "2026-08-10"
  },
  "/hajj-packages": {
   "hash": "298d2368e9ccb4d9",
@@ -24,8 +24,8 @@
   "date": "2026-08-05"
  },
  "/tours": {
-  "hash": "390dffcf474b090c",
-  "date": "2026-08-05"
+  "hash": "dffa972ce398f268",
+  "date": "2026-08-10"
  },
  "/package/umrah-economy-15": {
   "hash": "0957952bbb9a2c5d",
@@ -40,12 +40,12 @@
   "date": "2026-08-05"
  },
  "/package/baku-tour": {
-  "hash": "fb2e8585fd165803",
-  "date": "2026-08-05"
+  "hash": "357854c7b5838034",
+  "date": "2026-08-10"
  },
  "/package/4-countries-tour": {
-  "hash": "dafbdfd35ac95c6d",
-  "date": "2026-08-05"
+  "hash": "3053cac30f790c60",
+  "date": "2026-08-10"
  },
  "/package/turkey-tour": {
   "hash": "6db3a1d92cfecf14",
@@ -72,84 +72,84 @@
   "date": "2026-08-08"
  },
  "/visas/saudi-arabia-umrah": {
-  "hash": "c7aa2b66ef1c47b9",
-  "date": "2026-08-10"
+  "hash": "7651e667532c2b1f",
+  "date": "2026-08-11"
  },
  "/visas/turkey": {
-  "hash": "c77dcf4791ab2f14",
-  "date": "2026-08-10"
+  "hash": "7568a240b1ecac37",
+  "date": "2026-08-11"
  },
  "/visas/azerbaijan": {
-  "hash": "4a81da0b9af50fdb",
-  "date": "2026-08-10"
+  "hash": "64604664bdd20d73",
+  "date": "2026-08-11"
  },
  "/visas/uae": {
-  "hash": "9127dcd0c4fa4f1c",
-  "date": "2026-08-10"
+  "hash": "0570fd7cb6c1ea12",
+  "date": "2026-08-11"
  },
  "/visas/malaysia": {
-  "hash": "7b8a0882596b4de7",
-  "date": "2026-08-10"
+  "hash": "da9807daa62fbd1a",
+  "date": "2026-08-11"
  },
  "/visas/thailand": {
-  "hash": "d9ec4e1746777188",
-  "date": "2026-08-10"
+  "hash": "dcbe6f52d24596fa",
+  "date": "2026-08-11"
  },
  "/visas/singapore": {
-  "hash": "7f1ce23396e0c83d",
-  "date": "2026-08-10"
+  "hash": "c74f8d58f4ce0aea",
+  "date": "2026-08-11"
  },
  "/visas/indonesia": {
-  "hash": "a3f4f8ebd6a60d53",
-  "date": "2026-08-10"
+  "hash": "4497878c8a068afe",
+  "date": "2026-08-11"
  },
  "/visas/qatar": {
-  "hash": "3372b69923d64f17",
-  "date": "2026-08-10"
+  "hash": "85717200266839ea",
+  "date": "2026-08-11"
  },
  "/visas/egypt": {
-  "hash": "25ccd144446e0a2d",
-  "date": "2026-08-10"
+  "hash": "d4a98d8ee2de6cda",
+  "date": "2026-08-11"
  },
  "/visas/schengen": {
-  "hash": "e7107e4d5c69ad1c",
-  "date": "2026-08-10"
+  "hash": "494d8e4def2a6a67",
+  "date": "2026-08-11"
  },
  "/visas/united-kingdom": {
-  "hash": "f3976924658b44e1",
-  "date": "2026-08-10"
+  "hash": "0ad03f519d3bca2e",
+  "date": "2026-08-11"
  },
  "/visas/united-states": {
-  "hash": "86f5845b31a35788",
-  "date": "2026-08-10"
+  "hash": "878e6cb7b6273a35",
+  "date": "2026-08-11"
  },
  "/visas/canada": {
-  "hash": "8edb11d2af4c820c",
-  "date": "2026-08-10"
+  "hash": "3b99cd94418434e8",
+  "date": "2026-08-11"
  },
  "/visas/china": {
-  "hash": "daf71e75d617b798",
-  "date": "2026-08-10"
+  "hash": "fab21c97125d05f6",
+  "date": "2026-08-11"
  },
  "/visas/italy": {
-  "hash": "03b20def20d5d633",
-  "date": "2026-08-10"
+  "hash": "c1869fb7569017af",
+  "date": "2026-08-11"
  },
  "/visas/france": {
-  "hash": "f935d3c5930c60b2",
-  "date": "2026-08-10"
+  "hash": "5f2614b6e673f32d",
+  "date": "2026-08-11"
  },
  "/visas/spain": {
-  "hash": "5cd8497791b45edf",
-  "date": "2026-08-10"
+  "hash": "351f29eba7351b9b",
+  "date": "2026-08-11"
  },
  "/visas/germany": {
-  "hash": "19027aeb47926821",
-  "date": "2026-08-10"
+  "hash": "de87007c7adc37c1",
+  "date": "2026-08-11"
  },
  "/visas/greece": {
-  "hash": "a237005c4b8c97cc",
-  "date": "2026-08-10"
+  "hash": "988b9e7d34df6868",
+  "date": "2026-08-11"
  },
  "/destinations": {
   "hash": "ea1a4fcd0bfe8264",
@@ -188,8 +188,8 @@
   "date": "2026-08-05"
  },
  "/destinations/baku": {
-  "hash": "667df276e7a9f6a5",
-  "date": "2026-08-05"
+  "hash": "b1cd682b14222ea1",
+  "date": "2026-08-10"
  },
  "/destinations/doha": {
   "hash": "732c30f33965250e",
@@ -240,108 +240,108 @@
   "date": "2026-08-08"
  },
  "/guides/how-to-perform-umrah": {
-  "hash": "1ab0fd24035feef5",
-  "date": "2026-08-10"
+  "hash": "ba3d4066cf20a8f1",
+  "date": "2026-08-11"
  },
  "/guides/ihram-guide": {
-  "hash": "56134f4cfd18ecbb",
-  "date": "2026-08-10"
+  "hash": "9a8f579e6ec28916",
+  "date": "2026-08-11"
  },
  "/guides/ziyarat-makkah": {
-  "hash": "10fa63507b443c08",
-  "date": "2026-08-10"
+  "hash": "c268152ac4b0decd",
+  "date": "2026-08-11"
  },
  "/guides/ziyarat-madinah": {
-  "hash": "28179256561e31e0",
-  "date": "2026-08-10"
+  "hash": "9477cf87822700c4",
+  "date": "2026-08-11"
  },
  "/guides/umrah-packing-checklist": {
-  "hash": "509b2207134afec3",
-  "date": "2026-08-10"
+  "hash": "1236b46ddf28ed00",
+  "date": "2026-08-11"
  },
  "/guides/umrah-with-family": {
-  "hash": "75c366630db2cb0a",
-  "date": "2026-08-10"
+  "hash": "fd5efce57d52de26",
+  "date": "2026-08-11"
  },
  "/guides/best-time-for-umrah": {
-  "hash": "7086a488accd856c",
-  "date": "2026-08-10"
+  "hash": "0d9a21c7e30d17fa",
+  "date": "2026-08-11"
  },
  "/guides/first-international-trip": {
-  "hash": "8588cc35a1fcaa16",
-  "date": "2026-08-10"
+  "hash": "3a289c0e021ba0c1",
+  "date": "2026-08-11"
  },
  "/guides/halal-travel-tips": {
-  "hash": "eb980e781d47d52f",
-  "date": "2026-08-10"
+  "hash": "96dcf771ab82da6d",
+  "date": "2026-08-11"
  },
  "/guides/travel-insurance-why": {
-  "hash": "bccc352ca77ce5c7",
-  "date": "2026-08-10"
+  "hash": "6b99490d3348e026",
+  "date": "2026-08-11"
  },
  "/guides/nusuk-app-guide": {
-  "hash": "58de5f142b3ac493",
-  "date": "2026-08-10"
+  "hash": "1d8539decdbd7a6f",
+  "date": "2026-08-11"
  },
  "/guides/rawdah-permit": {
-  "hash": "2958976ef5a54ad0",
-  "date": "2026-08-10"
+  "hash": "b191767238a72f2f",
+  "date": "2026-08-11"
  },
  "/guides/umrah-visa-requirements-pakistan": {
-  "hash": "a77edf72377aa478",
-  "date": "2026-08-10"
+  "hash": "74f48386f39552fd",
+  "date": "2026-08-11"
  },
  "/guides/umrah-health-and-vaccinations": {
-  "hash": "831dc90431f443a8",
-  "date": "2026-08-10"
+  "hash": "b0ca692b42ffff23",
+  "date": "2026-08-11"
  },
  "/guides/haramain-train-makkah-madinah": {
-  "hash": "a098d74c5fb77807",
-  "date": "2026-08-10"
+  "hash": "5235a9b389f8abda",
+  "date": "2026-08-11"
  },
  "/guides/makkah-hotel-distance-explained": {
-  "hash": "9cf023e816497a8f",
-  "date": "2026-08-10"
+  "hash": "5c1db2f269e6c766",
+  "date": "2026-08-11"
  },
  "/guides/best-time-for-tawaf": {
-  "hash": "02aa6a849cebf8b0",
-  "date": "2026-08-10"
+  "hash": "abea0c73429d511e",
+  "date": "2026-08-11"
  },
  "/guides/carrying-zamzam-home": {
-  "hash": "c4d7beb44e0247b5",
-  "date": "2026-08-10"
+  "hash": "e4f9fc0cde06f964",
+  "date": "2026-08-11"
  },
  "/guides/umrah-for-women": {
-  "hash": "62068a77ba9eff86",
-  "date": "2026-08-10"
+  "hash": "16ea80e3afa06214",
+  "date": "2026-08-11"
  },
  "/guides/umrah-budget-breakdown": {
-  "hash": "0d2db060c84e7a13",
-  "date": "2026-08-10"
+  "hash": "55c21735ac6c7938",
+  "date": "2026-08-11"
  },
  "/guides/money-and-payments-in-saudi": {
-  "hash": "436c78a88cb1f8d9",
-  "date": "2026-08-10"
+  "hash": "1afff74cb9a853dc",
+  "date": "2026-08-11"
  },
  "/guides/staying-connected-in-saudi": {
-  "hash": "cfc135248d82f01f",
-  "date": "2026-08-10"
+  "hash": "6a4d296617d7edd2",
+  "date": "2026-08-11"
  },
  "/guides/forty-prayers-in-madinah": {
-  "hash": "9d756e47e5a05f5e",
-  "date": "2026-08-10"
+  "hash": "8ddb22b323168c67",
+  "date": "2026-08-11"
  },
  "/guides/umrah-in-ramadan": {
-  "hash": "6929c7531baf29b2",
-  "date": "2026-08-10"
+  "hash": "6b7a24fd1807b25a",
+  "date": "2026-08-11"
  },
  "/guides/luggage-and-baggage-allowance": {
-  "hash": "a58342215d13637f",
-  "date": "2026-08-10"
+  "hash": "babfb5ee36e91d4f",
+  "date": "2026-08-11"
  },
  "/guides/common-umrah-mistakes": {
-  "hash": "80ddc8a42c194d35",
-  "date": "2026-08-10"
+  "hash": "be12784147b279d1",
+  "date": "2026-08-11"
  },
  "/hotels": {
   "hash": "f5409dd2d821e4b1",

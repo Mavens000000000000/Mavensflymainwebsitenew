@@ -1,7 +1,19 @@
+import 'procurement.dart';
+
 /// A customer inquiry (contact/lead form submission or manual CRM entry).
 class Inquiry {
-  const Inquiry({
+  /// [requestRef] is issued here rather than by each of the twenty-odd
+  /// forms that build an Inquiry, so no form can forget to.
+  ///
+  /// `null` — the default — means "this is a new submission, give it a
+  /// reference". An explicit empty string means "this record genuinely has
+  /// none", which is what [Inquiry.fromMap] passes for the inquiries filed
+  /// before references existed. The distinction matters: if `fromMap`
+  /// minted one, an old lead would show a different, invented reference
+  /// every time the admin list rebuilt.
+  Inquiry({
     this.id = '',
+    String? requestRef,
     required this.name,
     required this.phone,
     required this.message,
@@ -15,10 +27,14 @@ class Inquiry {
     this.handled = false,
     this.createdAt,
     this.dept = 'sales',
-  });
+  }) : requestRef = requestRef ?? newRequestRef();
 
   /// CRM routing department (see Department ids in cms_models.dart).
   final String dept;
+
+  /// MF-REQ-… — the reference the customer is shown and quotes back.
+  /// Empty only on records created before references existed.
+  final String requestRef;
 
   final String id;
   final String name;
@@ -42,6 +58,7 @@ class Inquiry {
   final DateTime? createdAt;
 
   Map<String, dynamic> toMap() => {
+        'requestRef': requestRef,
         'name': name,
         'phone': phone,
         'email': email,
@@ -63,6 +80,7 @@ class Inquiry {
 
   factory Inquiry.fromMap(String id, Map<String, dynamic> map) => Inquiry(
         id: id,
+        requestRef: map['requestRef'] as String? ?? '',
         name: map['name'] as String? ?? '',
         phone: map['phone'] as String? ?? '',
         email: map['email'] as String? ?? '',

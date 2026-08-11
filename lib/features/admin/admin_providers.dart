@@ -248,6 +248,75 @@ class AdminRepo {
   final StaffMember? _me;
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
+  /// Records a CHANGE, with the value it replaced.
+  ///
+  /// `_log` writes a sentence, which answers "who did something" and not
+  /// "what did it say before". A supplier disputing a rate, or a customer
+  /// disputing a quote, is settled by the previous value — so anything
+  /// that alters a request should come through here instead.
+  Future<void> logChange({
+    required String action,
+    required String summary,
+    String requestRef = '',
+    String field = '',
+    Object? from,
+    Object? to,
+  }) async {
+    final me = _me;
+    if (me == null) return;
+    await _db.collection('activity').add(ActivityEntry(
+          byEmail: me.email,
+          dept: me.department.id,
+          action: action,
+          summary: summary,
+          requestRef: requestRef,
+          field: field,
+          previousValue: from?.toString() ?? '',
+          newValue: to?.toString() ?? '',
+        ).toMap());
+  }
+
+  /// Copies `hotelVendors` into `vendors`, keeping the document ids.
+  ///
+  /// Returns (copied, skipped).
+  ///
+  /// Three deliberate properties, because a migration someone is afraid to
+  /// press does not get pressed:
+  ///
+  /// - **Nothing is deleted.** `hotelVendors` is left exactly as it is. If
+  ///   this turns out to have gone wrong, the original is still there and
+  ///   the fix is to delete `vendors` and press it again.
+  /// - **It never overwrites.** A vendor that already exists in `vendors`
+  ///   is skipped, not merged. Otherwise pressing it twice would push
+  ///   stale legacy data over edits made since the first run — which is
+  ///   exactly what someone does when they are not sure whether it
+  ///   worked.
+  /// - **The ids are preserved**, so `hotelQuotes.vendorId` and every
+  ///   `requestFanout` record still point at the right supplier. A
+  ///   migration that re-keyed them would silently orphan every quote in
+  ///   the system.
+  Future<(int copied, int skipped)> migrateVendors() async {
+    final legacy = await _db.collection('hotelVendors').get();
+    var copied = 0, skipped = 0;
+    for (final d in legacy.docs) {
+      final target = _db.collection('vendors').doc(d.id);
+      if ((await target.get()).exists) {
+        skipped++;
+        continue;
+      }
+      await target.set(d.data());
+      copied++;
+    }
+    await logChange(
+      action: 'migration',
+      summary: 'hotelVendors → vendors',
+      field: 'vendors',
+      from: '${legacy.docs.length} in hotelVendors',
+      to: '$copied copied, $skipped already present',
+    );
+    return (copied, skipped);
+  }
+
   Future<void> _log(String action, String summary) async {
     final me = _me;
     if (me == null) return;

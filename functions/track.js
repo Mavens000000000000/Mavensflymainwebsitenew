@@ -1,0 +1,90 @@
+/**
+ * "Where is my request?" — by phone number, without publishing the
+ * phone numbers.
+ *
+ * ── THE HOLE THIS CLOSES ────────────────────────────────────────────────
+ *
+ * `hotelRequestStatus` is the public tracking mirror: one document per
+ * request, keyed by the reference, carrying the status, the destination
+ * and `phoneKey` — the last nine digits of the customer's number, so
+ * somebody who lost their reference can still find their request.
+ *
+ * The rule was `allow read: if true`, and in Firestore `read` grants
+ * `list` as well as `get`. So anyone at all could enumerate the whole
+ * collection and walk off with every customer's destination, travel
+ * dates and phone number.
+ *
+ * Nine digits is not a redaction here. A Pakistani mobile is eleven
+ * digits and starts `03`, so the last nine leave nothing to guess: the
+ * "privacy-safe trailing-digits key" was the number itself. That is the
+ * agency's entire customer book, published to the internet — the same
+ * harm as handing the vendor sheets a call list, but to everybody.
+ *
+ * ── WHY THIS RATHER THAN JUST TURNING LISTING OFF ──────────────────────
+ *
+ * Turning `list` off closes it in one line and takes the phone lookup
+ * with it. For a WhatsApp-first audience — most of whom will not have
+ * kept a reference number — that is the feature they actually use.
+ *
+ * So listing is now staff-only and the lookup happens here, where the
+ * query runs against a phone number the caller already had to know. An
+ * attacker must guess a full number one at a time instead of downloading
+ * the set; the response carries the status and nothing that identifies
+ * anybody.
+ */
+
+/** Never returned, whatever else is on the document. */
+const PRIVATE_FIELDS = ["phoneKey", "phone", "email", "customerName"];
+
+/** Matching requests considered before picking the most recent. */
+const MAX_MATCHES = 5;
+
+/** Last nine digits, matching what the submission forms store. */
+function phoneKeyOf(raw) {
+  const digits = String(raw || "").replace(/[^0-9]/g, "");
+  if (digits.length < 7) return "";
+  return digits.length > 9 ? digits.slice(digits.length - 9) : digits;
+}
+
+/**
+ * The subset of a status document that is safe to hand back.
+ *
+ * An allowlist, not a denylist. The mirror gains fields over time —
+ * `confirmedRatePkr` arrived after it was written — and a denylist means
+ * the next field added is public by default, which is how `phoneKey`
+ * became readable in the first place.
+ */
+function publicView(d) {
+  return {
+    status: d.status || "",
+    hotel: d.hotel || "",
+    city: d.city || "",
+    updatedAt: d.updatedAt || "",
+    ...(d.tentativeRatePkr ? { tentativeRatePkr: d.tentativeRatePkr } : {}),
+    ...(d.confirmedRatePkr ? { confirmedRatePkr: d.confirmedRatePkr } : {}),
+  };
+}
+
+/**
+ * Finds the most recently updated request for a phone number.
+ *
+ * `db` is injected so this can run against a fake — see
+ * tool/rules/track.test.mjs.
+ */
+async function trackByPhone(db, phone) {
+  const key = phoneKeyOf(phone);
+  if (!key) return null;
+  const snap = await db
+    .collection("hotelRequestStatus")
+    .where("phoneKey", "==", key)
+    .limit(MAX_MATCHES)
+    .get();
+  if (snap.empty) return null;
+  const docs = snap.docs
+    .map((d) => ({ ref: d.id, ...(d.data() || {}) }))
+    .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+  const best = docs[0];
+  return { ref: best.ref, ...publicView(best) };
+}
+
+module.exports = { trackByPhone, phoneKeyOf, publicView, PRIVATE_FIELDS };

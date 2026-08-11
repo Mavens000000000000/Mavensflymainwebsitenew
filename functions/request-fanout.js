@@ -69,6 +69,8 @@
 // the module impossible to run outside the deployed function.
 
 /** Requests are distributed from these collections. */
+const { inQuietHours, quietHoursEndMs } = require("./notify-policy.js");
+
 const SOURCES = ["inquiries", "bookings", "hotelRequests"];
 
 /**
@@ -136,7 +138,7 @@ function normalise(collection, id, d) {
     return {
       ...common,
       kind: "procurement",
-      number: d.number || id,
+      number: d.requestRef || d.number || id,
       service: d.service || "hotel",
       title: [d.hotelName, d.city].filter(Boolean).join(" · "),
       details: d,
@@ -146,7 +148,7 @@ function normalise(collection, id, d) {
     return {
       ...common,
       kind: "booking",
-      number: d.reference || d.number || id,
+      number: d.requestRef || d.reference || d.number || id,
       service: d.service || d.packageTitle || "booking",
       title: d.packageTitle || d.service || "Booking",
       details: d,
@@ -155,7 +157,11 @@ function normalise(collection, id, d) {
   return {
     ...common,
     kind: "inquiry",
-    number: id,
+    // The MF-REQ- reference the customer was shown at submission. The
+    // Firestore document id is the fallback for inquiries filed before
+    // references existed — a vendor row with no reference is worse than
+    // one with an opaque id, because nothing can be matched back to it.
+    number: d.requestRef || id,
     service: d.service || "general",
     title: d.packageTitle || d.service || "Inquiry",
     details: d,
@@ -230,6 +236,14 @@ function sheetRow(req) {
     serviceCategory: serviceKey(req.service),
     serviceType: req.service,
     destination: destinationOf(req),
+    // §9's dedicated columns, so a supplier scans a row instead of
+    // parsing a requirements blob. All derived from the request's
+    // operational fields — nothing here identifies the customer.
+    route: routeOf(req),
+    travelDate: clipCell((req.details || {}).checkIn
+      || (req.details || {}).travelDate || (req.details || {}).date || ""),
+    passengers: passengersOf(req),
+    tripType: clipCell((req.details || {}).tripType || ""),
     requirements: flat.join(" | "),
     // Left blank on purpose: these are the columns the VENDOR fills in.
     // A sheet that arrives with the answer columns already present is a
@@ -253,6 +267,32 @@ function sheetRow(req) {
  * inquiry forms call it, but for procurement the meaningful value is the
  * destination on the request itself: the hotel's city, the flight's route.
  */
+/** "Lahore → Jeddah", from wherever the form put it. */
+function routeOf(req) {
+  const d = req.details || {};
+  const c = String(d.city || "");
+  // The generic forms store the route in `city` already arrow-joined.
+  if (c.includes("→")) return clipCell(c);
+  if (d.from && d.to) return clipCell(`${d.from} → ${d.to}`);
+  return clipCell(d.route || "");
+}
+
+/** "2 adults, 1 child" — quantities only. */
+function passengersOf(req) {
+  const d = req.details || {};
+  const parts = [];
+  const n = (v) => Number(v) || 0;
+  if (n(d.adults)) parts.push(`${n(d.adults)} adult${n(d.adults) === 1 ? "" : "s"}`);
+  if (n(d.children)) parts.push(`${n(d.children)} child${n(d.children) === 1 ? "" : "ren"}`);
+  if (n(d.infants)) parts.push(`${n(d.infants)} infant${n(d.infants) === 1 ? "" : "s"}`);
+  if (!parts.length && n(d.pax)) parts.push(`${n(d.pax)} pax`);
+  return parts.join(", ");
+}
+
+function clipCell(v) {
+  return String(v === null || v === undefined ? "" : v).slice(0, 200);
+}
+
 function destinationOf(req) {
   const d = req.details || {};
   return (
@@ -294,13 +334,19 @@ async function appendToSheet(url, token, row) {
 
 /** The WhatsApp a vendor receives. Short — they read it on a phone. */
 function vendorMessage(req, vendorName) {
-  const c = req.customer;
+  // NO customer block. This used to send `req.customer.city` as
+  // "From: …", and for an inquiry that field is the CUSTOMER'S OWN city,
+  // not the destination — so the WhatsApp leaked exactly the thing the
+  // sheet contract goes out of its way to withhold. The two paths carry
+  // the same request and must withhold the same things; a supplier who
+  // cannot see a customer in the sheet but can in the message has still
+  // seen the customer.
   return [
     "🧾 *New request — MavensFly*",
     `Ref: ${req.number}`,
     `Service: ${req.service}`,
     req.title ? `Details: ${req.title}` : "",
-    c.city ? `From: ${c.city}` : "",
+    destinationOf(req) ? `Destination: ${destinationOf(req)}` : "",
     "",
     `Please quote in your sheet. — ${vendorName}`,
   ]
@@ -314,7 +360,23 @@ function vendorMessage(req, vendorName) {
  * Exported separately from the trigger registration so it can be called
  * for a replay from the admin console without a document write.
  */
-async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
+/**
+ * How old a request can be before suppliers stop being WhatsApped about
+ * it. Six hours: comfortably longer than any real request takes to reach
+ * this function, and far shorter than a backfill.
+ */
+const STALE_MS = 6 * 60 * 60 * 1000;
+
+/** Was this document written just now, or is it history being loaded? */
+function isBackfill(data, now) {
+  if (data.fanout && data.fanout.done) return true;
+  const at = Date.parse(data.createdAt || "");
+  if (!Number.isFinite(at)) return false; // no date: assume it is real
+  return now - at > STALE_MS;
+}
+
+async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now) {
+  const at = Number.isFinite(now) ? now : Date.now();
   const req = normalise(collection, id, data);
   const key = serviceKey(req.service);
   const row = sheetRow(req);
@@ -328,10 +390,26 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
   // general-purpose rather than skipped: an unconfigured vendor that
   // receives too much is a nuisance, one that receives nothing is a
   // silent hole in the pipeline.
-  const vendorSnap = await db
-    .collection("hotelVendors")
+  //
+  // `vendors` is the collection; `hotelVendors` is what it used to be
+  // called. The fallback is not tidiness — the admin migration is a button
+  // somebody has to press, and if this function shipped reading only
+  // `vendors` then every request between the deploy and that click would
+  // reach NO supplier, silently, with a clean fan-out record saying zero
+  // vendors matched. It falls back only when `vendors` is genuinely empty,
+  // so it can never distribute from both at once.
+  let vendorCollection = "vendors";
+  let vendorSnap = await db
+    .collection(vendorCollection)
     .where("enabled", "==", true)
     .get();
+  if (vendorSnap.empty) {
+    vendorCollection = "hotelVendors";
+    vendorSnap = await db
+      .collection(vendorCollection)
+      .where("enabled", "==", true)
+      .get();
+  }
   const vendors = vendorSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((v) => {
@@ -364,8 +442,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
         name: v.name || "",
         sheet: r.ok ? "ok" : `failed ${r.status}: ${r.body}`,
       });
+      // Written back to whichever collection they were READ from, so a
+      // half-migrated system stamps the record the desk is showing.
       await db
-        .collection("hotelVendors")
+        .collection(vendorCollection)
         .doc(v.id)
         .update({
           lastSyncAt: new Date().toISOString(),
@@ -383,8 +463,52 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
   }
 
   // ── WhatsApp to each vendor ───────────────────────────────────────────
+  //
+  // Not for a backfill. Importing an Excel file of 300 historical leads
+  // creates 300 `inquiries` documents, each of which lands here — and
+  // without this, every supplier's phone rings 300 times for enquiries
+  // that were answered weeks ago. Both importers stamp `fanout.done` to
+  // prevent exactly that, but a guard that lives only at the call sites
+  // fails the day somebody adds a third import path and does not know to
+  // stamp it. So the fan-out decides for itself.
+  //
+  // A backfilled request still gets its SHEET ROW: a supplier's sheet
+  // gaining a row nobody expected is untidy, a supplier's phone ringing
+  // three hundred times is a relationship.
+  const backfill = isBackfill(data, at);
   const waResults = [];
-  if (settings.notifyVendors !== false && vendors.length) {
+  if (backfill) {
+    waResults.push({ ok: false, skipped: "backfill — not a new request" });
+  } else if (inQuietHours(settings, at)) {
+    // Quiet hours (owner-configured, Pakistan time): the sheet row went
+    // through above — the sheet does not beep — but the phone waits.
+    // Each message is QUEUED with a release time instead of dropped, so
+    // a 2 a.m. request still reaches every supplier at breakfast. The
+    // deterministic id makes a retried fan-out re-queue nothing.
+    const releaseAt = quietHoursEndMs(settings, at);
+    for (const v of vendors) {
+      if (v.notifyWhatsApp === false) continue;
+      if (!normalizePhone(v.phone)) continue;
+      await db
+        .collection("vendorMessages")
+        .doc(`newreq_${req.number}_${v.id}`)
+        .set({
+          vendorId: v.id,
+          requestRef: req.number,
+          kind: "newRequest",
+          body: vendorMessage(req, v.name || "MavensFly"),
+          sent: false,
+          sendAfter: new Date(releaseAt).toISOString(),
+          at: new Date(at).toISOString(),
+        })
+        .catch(() => {});
+      waResults.push({
+        ok: false,
+        queued: true,
+        until: new Date(releaseAt).toISOString(),
+      });
+    }
+  } else if (settings.notifyVendors !== false && vendors.length) {
     const { sid, token: tok, from } = await twilioConfig(db);
     if (sid && tok && from) {
       for (const v of vendors) {
@@ -432,7 +556,12 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
 
   const result = {
     done: true,
-    at: new Date().toISOString(),
+    // The injected clock, not the wall clock. `queueReminders` measures
+    // how long a supplier has been silent from exactly this field, so a
+    // stamp that ignores `now` makes the two disagree — and a run where
+    // the fan-out appears to happen after the reminder sweep reads as a
+    // negative wait, which the scheduler discards as clock skew.
+    at: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(),
     serviceKey: key,
     vendors: deliveries,
     master,
@@ -452,4 +581,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig) {
   return result;
 }
 
-module.exports = { SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone };
+module.exports = {
+  SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone,
+  isBackfill, STALE_MS, vendorMessage,
+};

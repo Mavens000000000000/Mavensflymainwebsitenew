@@ -1,4 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/a11y/spoken_label.dart';
@@ -8,8 +10,12 @@ import '../../core/widgets/autocomplete_options.dart';
 import '../../core/widgets/focus_ring.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/content/flight_data.dart';
+import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/hotel_procurement.dart';
 import '../../data/models/inquiry.dart';
+import '../../data/models/procurement.dart';
 import '../../data/repositories.dart';
+import '../../data/request_number.dart';
 
 enum _TripType { oneWay, roundTrip, multiCity }
 
@@ -18,7 +24,11 @@ class _Segment {
   final to = TextEditingController();
   final fromFocus = FocusNode();
   final toFocus = FocusNode();
-  DateTime? date;
+  // Two weeks out, matching the hotel and transfer forms. A pre-filled
+  // date the customer can change beats an empty one that blocks the
+  // submit — most enquiries are "roughly then", and the desk confirms
+  // exact dates on WhatsApp anyway.
+  DateTime? date = DateTime.now().add(const Duration(days: 14));
 
   void dispose() {
     from.dispose();
@@ -33,7 +43,26 @@ class _Segment {
 /// files a Ticketing-department CRM lead; the team quotes back on
 /// WhatsApp or email.
 class FlightInquirySection extends ConsumerStatefulWidget {
-  const FlightInquirySection({super.key});
+  const FlightInquirySection({
+    super.key,
+    this.campaign,
+    this.lockedAirline,
+    this.title = 'Find Your Perfect Flights',
+    this.subtitle =
+        'Share your travel details and we\'ll get back to you within 3–4 hours.',
+  });
+
+  /// Tags the request so a promotion's enquiries can be told apart on the
+  /// Procurement Desk and routed to the supplier who owns that fare.
+  final String? campaign;
+
+  /// Fixes the airline and hides the picker. A promotion for one carrier
+  /// that still shows a full airline list is an invitation to enquire
+  /// about a fare the promotion does not cover.
+  final String? lockedAirline;
+
+  final String title;
+  final String subtitle;
 
   @override
   ConsumerState<FlightInquirySection> createState() =>
@@ -55,6 +84,15 @@ class _FlightInquirySectionState
   final _email = TextEditingController();
   bool _submitting = false;
   bool _submitted = false;
+  /// Shown on the confirmation and copyable — the customer's handle on
+  /// everything that happens next.
+  String? _requestNumber;
+
+  @override
+  void initState() {
+    super.initState();
+    _airline = widget.lockedAirline;
+  }
 
   @override
   void dispose() {
@@ -128,7 +166,43 @@ class _FlightInquirySectionState
       return;
     }
     setState(() => _submitting = true);
+
+    // The request number comes first, and from the backend (§2). This
+    // form used to file a CRM lead and stop there: no request number the
+    // customer could quote, nothing on the Procurement Desk, and no
+    // supplier ever told. A ticketing enquiry IS a procurement request,
+    // so it enters the same pipeline every other service uses.
+    final now = DateTime.now();
+    final number = FirebaseBootstrap.initialized
+        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
+        : offlineRequestNumber(now: now);
+    if (mounted) setState(() => _requestNumber = number);
+
+    final first = _segments.first;
+    final route = _segments
+        .map((s) => '${s.from.text.trim()} → ${s.to.text.trim()}')
+        .join(' · ');
+    final request = HotelRequest(
+      service: 'flight',
+      number: number,
+      customerName: _name.text.trim(),
+      phone: _phone.text.trim(),
+      email: _email.text.trim(),
+      country: 'Flights',
+      city: route,
+      hotelName: _travelClass,
+      checkIn: first.date ?? now,
+      checkOut: _returnDate ?? first.date ?? now,
+      adults: _adults,
+      children: _children,
+      notes: _composeMessage()
+          + (widget.campaign == null ? '' : '\nCampaign: ${widget.campaign}'),
+      timeline: [StatusEvent(status: RequestStatus.newRequest.id, at: now)],
+      createdAt: now,
+    );
+
     final inquiry = Inquiry(
+      requestRef: number,
       name: _name.text.trim(),
       phone: _phone.text.trim(),
       email: _email.text.trim(),
@@ -138,9 +212,27 @@ class _FlightInquirySectionState
       message: _composeMessage(),
     );
     try {
+      if (FirebaseBootstrap.initialized) {
+        final db = FirebaseFirestore.instance;
+        // The procurement request, which is what the fan-out watches.
+        await db.collection('hotelRequests').add(request.toMap());
+        // The public tracking mirror — status only, never personal data.
+        final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
+        await db.collection('hotelRequestStatus').doc(number).set({
+          'status': RequestStatus.newRequest.id,
+          'hotel': '$_travelClass · ${widget.campaign ?? 'Air ticket'}',
+          'city': route,
+          'phoneKey':
+              digits.length > 9 ? digits.substring(digits.length - 9) : digits,
+          'updatedAt': now.toUtc().toIso8601String(),
+        });
+      }
+      // The CRM lead as well, so the ticketing desk's own list is
+      // unchanged — this adds procurement, it does not replace anything.
       await ref.read(customerActionsProvider).submitInquiry(inquiry);
       if (mounted) setState(() => _submitted = true);
     } on BackendOfflineException {
+      if (mounted) setState(() => _submitted = true);
       await openWhatsApp(service: 'flight',
           message: '${_composeMessage()}\nName: ${_name.text.trim()} '
               '/ ${_phone.text.trim()} / ${_email.text.trim()}');
@@ -177,13 +269,11 @@ class _FlightInquirySectionState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Find Your Perfect Flights',
+                Text(widget.title,
                     style: AppType.h2(color: Colors.white)
                         .copyWith(fontSize: 24)),
                 const SizedBox(height: 4),
-                Text(
-                    'Share your travel details and we\'ll get back to '
-                    'you within 3–4 hours.',
+                Text(widget.subtitle,
                     style: AppType.bodySmall(
                         color: AppColors.textOnDarkMuted)),
               ],
@@ -206,23 +296,80 @@ class _FlightInquirySectionState
         const Icon(Icons.mark_email_read_outlined,
             size: 46, color: AppColors.ink500),
         const SizedBox(height: AppSpace.md),
-        Text('Inquiry received!',
+        Text('Request submitted successfully',
             style: AppType.h2().copyWith(fontSize: 20)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
+        // The number, big and selectable. It is the customer's handle on
+        // every later conversation, so it is the loudest thing here.
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.gold500.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.gold500.withValues(alpha: 0.45)),
+          ),
+          child: Column(children: [
+            Text('REQUEST NUMBER',
+                style: AppType.eyebrow(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 10, letterSpacing: 1.6)),
+            const SizedBox(height: 4),
+            // Wrapped in Semantics because SelectableText publishes
+            // NOTHING to the accessibility tree on Flutter web — a
+            // screen-reader user would be read the heading and then
+            // silence, on the one string they most need to keep.
+            Semantics(
+              label: 'Request number ${_requestNumber ?? ''}',
+              child: SelectableText(_requestNumber ?? '—',
+                  style: AppType.h3(color: AppColors.gold700)
+                      .copyWith(fontSize: 19, letterSpacing: 0.5)),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 10),
         Text(
-          'Our ticketing team is preparing your quote — you\'ll hear '
-          'from us on WhatsApp or email, usually within 3–4 hours '
-          'during working hours.',
+          'Our ticketing team is collecting fares from every partner '
+          'against this number. You\'ll hear from us on WhatsApp or '
+          'email, usually within 3–4 hours during working hours.',
           textAlign: TextAlign.center,
           style: AppType.bodySmall(color: AppColors.textSecondary),
         ),
         const SizedBox(height: AppSpace.md),
-        OutlinedButton.icon(
-          onPressed: () => setState(() {
-            _submitted = false;
-          }),
-          icon: const Icon(Icons.add, size: 16),
-          label: const Text('Submit another inquiry'),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          alignment: WrapAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: _requestNumber ?? ''));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Request number copied.')));
+              },
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('Copy Request Number'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).pushNamed('/track'),
+              icon: const Icon(Icons.travel_explore_outlined, size: 16),
+              label: const Text('Track Request'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => openWhatsApp(
+                  service: 'flight',
+                  message: 'Assalam o Alaikum! My request number is '
+                      '${_requestNumber ?? ''}.'),
+              icon: const Icon(Icons.chat, size: 16),
+              label: const Text('WhatsApp'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => setState(() {
+                _submitted = false;
+                _requestNumber = null;
+              }),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Continue'),
+            ),
+          ],
         ),
       ],
     );
@@ -322,11 +469,16 @@ class _FlightInquirySectionState
                 flex: wide ? 1 : 0,
                 child: _labeled(
                   Icons.airlines_outlined,
-                  'PREFERRED AIRLINE',
-                  _AirlinePickerField(
-                    value: _airline,
-                    onChanged: (v) => setState(() => _airline = v),
-                  ),
+                  'AIRLINE',
+                  widget.lockedAirline != null
+                      // A promotion for one carrier that still offers a
+                      // full airline list invites enquiries about fares
+                      // the promotion does not cover.
+                      ? _LockedAirline(name: widget.lockedAirline!)
+                      : _AirlinePickerField(
+                          value: _airline,
+                          onChanged: (v) => setState(() => _airline = v),
+                        ),
                 ),
               ),
               SizedBox(
@@ -1101,6 +1253,40 @@ class _Stepper extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// A promotion's carrier, shown as a fact rather than a choice.
+class _LockedAirline extends StatelessWidget {
+  const _LockedAirline({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+      ),
+      alignment: Alignment.centerLeft,
+      child: Row(children: [
+        const Icon(Icons.verified_outlined, size: 18, color: AppColors.gold700),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Semantics(
+            label: 'Airline: $name',
+            child: Text(name,
+                style: AppType.body(color: AppColors.ink900)
+                    .copyWith(fontWeight: FontWeight.w600)),
+          ),
+        ),
+      ]),
     );
   }
 }

@@ -60,6 +60,8 @@ class _AdminLoginState extends State<_AdminLogin> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  /// useAuthEmulator throws if called twice on one instance.
+  bool _emulatorWired = false;
   bool _showPassword = false;
   String? _error;
 
@@ -111,6 +113,14 @@ class _AdminLoginState extends State<_AdminLogin> {
       _error = null;
     });
     try {
+      // Only ever set in an emulator build (see FirebaseBootstrap), and
+      // idempotent — calling it twice on the same instance throws.
+      if (FirebaseBootstrap.authEmulator.isNotEmpty && !_emulatorWired) {
+        final parts = FirebaseBootstrap.authEmulator.split(':');
+        await FirebaseAuth.instance
+            .useAuthEmulator(parts.first, int.tryParse(parts.last) ?? 9099);
+        _emulatorWired = true;
+      }
       await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: _email.text.trim(), password: _password.text);
     } on FirebaseAuthException catch (e) {

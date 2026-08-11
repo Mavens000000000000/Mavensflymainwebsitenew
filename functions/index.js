@@ -28,6 +28,13 @@
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
 const { SOURCES, fanOut } = require("./request-fanout");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { pullQuotes } = require("./vendor-pull");
+const { queueReminders } = require("./reminders");
+const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { notifyCustomer } = require("./customer-email");
+const { onRequest } = require("firebase-functions/v2/https");
+const { trackByPhone } = require("./track");
 
 admin.initializeApp();
 
@@ -264,3 +271,256 @@ for (const collection of SOURCES) {
     }
   );
 }
+
+/**
+ * Vendor sheets → Firestore, every 15 minutes.
+ *
+ * The push half of the pipeline has always worked; nothing brought the
+ * answers back for a vendor configured the way the setup guide describes
+ * (see functions/vendor-pull.js for why the admin's own sync did not
+ * cover it). Suppliers type their rate into the tinted columns and it
+ * needs to arrive without a staff member having the console open.
+ *
+ * Fifteen minutes is chosen against how a supplier actually works: they
+ * fill several rows in a sitting, and a shorter interval mostly re-reads
+ * the same unanswered rows. Every pull is idempotent — one quote document
+ * per vendor per request — so a slow interval costs latency and never
+ * duplicates.
+ */
+exports.pullVendorQuotes = onSchedule(
+  { schedule: "every 15 minutes", region: "us-central1", timeoutSeconds: 300 },
+  async () => {
+    const result = await pullQuotes(admin.firestore(), fetch);
+    // Written where the owner can see which supplier answered and which
+    // sheet is broken, rather than only into the function log.
+    await admin
+      .firestore()
+      .collection("vendorPulls")
+      .add({ at: new Date().toISOString(), ...result })
+      .catch(() => {});
+  }
+);
+
+/**
+ * A rate was chosen for a customer — tell them (§17).
+ *
+ * Fires on the transition only: `selectedQuoteId` going from empty (or
+ * from another quote) to a quote. A desk editing an internal note on an
+ * already-approved request must not send the customer a second
+ * quotation.
+ *
+ * OFF until settings/integrations.emailCustomers is exactly true. There
+ * are live requests in the database right now, and deploying a function
+ * that emails real customers the moment it lands is not a decision code
+ * gets to make.
+ *
+ * retry:false, matching the other triggers — a retried send is a second
+ * email quoting a rate, which is worse for a customer than a late one.
+ * The verdict is recorded on the request either way.
+ */
+exports.emailCustomerOnApproval = onDocumentUpdated(
+  { document: "hotelRequests/{id}", region: "us-central1", retry: false },
+  async (event) => {
+    const before = event.data?.before?.data() || {};
+    const after = event.data?.after?.data() || {};
+    try {
+      const verdict = await notifyCustomer(
+        admin.firestore(),
+        fetch,
+        event.params.id,
+        before,
+        after
+      );
+      if (verdict !== "no selection change" && verdict !== "already notified") {
+        await event.data.after.ref
+          .update({ customerEmail: { at: new Date().toISOString(), verdict } })
+          .catch(() => {});
+      }
+    } catch (e) {
+      // Never throw: the platform retries some error classes and a retry
+      // means a second quotation in the customer's inbox.
+      await event.data.after.ref
+        .update({
+          customerEmail: {
+            at: new Date().toISOString(),
+            verdict: `failed: ${String(e).slice(0, 300)}`,
+          },
+        })
+        .catch(() => {});
+    }
+  }
+);
+
+/**
+ * Public request tracking by phone number.
+ *
+ * The storefront can no longer query `hotelRequestStatus` by phoneKey —
+ * that rule granted `list` to the whole internet, which published every
+ * customer's number, destination and dates. See functions/track.js.
+ *
+ * Unauthenticated on purpose: the caller is a visitor who lost their
+ * reference. What protects the data is that they must already know the
+ * phone number, and that the response carries no identifying field.
+ */
+exports.trackRequest = onRequest(
+  { region: "us-central1", cors: true, maxInstances: 10 },
+  async (req, res) => {
+    const phone = String(
+      (req.query && req.query.phone) || (req.body && req.body.phone) || ""
+    );
+    if (!phone) {
+      res.status(400).json({ error: "phone required" });
+      return;
+    }
+    try {
+      const found = await trackByPhone(admin.firestore(), phone);
+      // 200 with found:false rather than 404 — a different status code
+      // for "no such request" is an oracle worth nothing to the visitor
+      // and something to anyone probing numbers.
+      res.status(200).json(found ? { found: true, ...found } : { found: false });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "lookup failed" });
+    }
+  }
+);
+
+/**
+ * A revision request reaches the supplier (§15).
+ *
+ * The admin writes the intent into `vendorMessages`; this delivers it.
+ * Two reasons it is split that way: Twilio's credentials live only here,
+ * and a queued intent survives a delivery failure — the document keeps
+ * the reason, so a message that did not send is a visible row rather
+ * than a click that appeared to work.
+ *
+ * The supplier is told the reference and what to change. Nothing about
+ * the customer, and nothing about what any other supplier quoted.
+ */
+exports.deliverVendorMessage = onDocumentCreated(
+  { document: "vendorMessages/{id}", region: "us-central1", retry: false },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+    const m = snap.data() || {};
+    if (m.sent) return;
+    // A message queued during quiet hours carries its release time; the
+    // hourly flush below sends it then. Sending it now, from the
+    // create trigger, would defeat the whole point of the queue.
+    if (m.sendAfter && Date.parse(m.sendAfter) > Date.now()) return;
+    const db = admin.firestore();
+    const fail = (why) =>
+      snap.ref.update({ sent: false, error: String(why).slice(0, 300) })
+        .catch(() => {});
+    try {
+      // `vendors` with the same fallback the rest of the pipeline uses,
+      // so a half-migrated system still reaches the supplier.
+      let doc = await db.collection("vendors").doc(m.vendorId).get();
+      if (!doc.exists) {
+        doc = await db.collection("hotelVendors").doc(m.vendorId).get();
+      }
+      const v = doc.data() || {};
+      const to = normalizePhone(v.phone);
+      if (!to) return fail("vendor has no usable WhatsApp number");
+
+      const { sid, token, from } = await twilioConfig(db);
+      if (!sid || !token || !from) return fail("Twilio not configured");
+
+      const body = [
+        "\u{1F9FE} *MavensFly \u2014 please re-quote*",
+        `Ref: ${m.requestRef || ""}`,
+        "",
+        m.body || "Please review your quotation for this request.",
+        "",
+        "Update your sheet and we will pick it up automatically.",
+      ]
+        .filter((l) => l !== "")
+        .join("\n");
+
+      const r = await sendWhatsApp(sid, token, from, to, body);
+      await snap.ref.update({
+        sent: !!r.ok,
+        deliveredAt: new Date().toISOString(),
+        ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+      });
+    } catch (e) {
+      await fail(e);
+    }
+  }
+);
+
+/**
+ * Chase suppliers who have not answered (§19), hourly.
+ *
+ * Hourly rather than every fifteen minutes because the thresholds are
+ * measured in DAYS — a reminder that is an hour later than it could have
+ * been is not a worse reminder, and every extra run is another pass over
+ * the request list for nothing.
+ *
+ * The timings are the owner's: settings/procurement.reminderHours, e.g.
+ * [24, 72]. `remindVendors: false` switches it off entirely.
+ */
+exports.remindVendors = onSchedule(
+  { schedule: "every 60 minutes", region: "us-central1", timeoutSeconds: 300 },
+  async () => {
+    const result = await queueReminders(admin.firestore(), Date.now());
+
+    // Release anything quiet-hours queued whose time has come, and any
+    // internal staff pings the pull filed. Hourly is enough: a message
+    // already held for the night does not mind ten more minutes.
+    try {
+      const db = admin.firestore();
+      const { sid, token, from } = await twilioConfig(db);
+      if (sid && token && from) {
+        const now = Date.now();
+        const held = await db
+          .collection("vendorMessages")
+          .where("sent", "==", false)
+          .get();
+        for (const doc of held.docs) {
+          const msg = doc.data() || {};
+          if (msg.sendAfter && Date.parse(msg.sendAfter) > now) continue;
+          if (!msg.sendAfter) continue; // create-trigger territory
+          let v = await db.collection("vendors").doc(msg.vendorId).get();
+          if (!v.exists) {
+            v = await db.collection("hotelVendors").doc(msg.vendorId).get();
+          }
+          const to = normalizePhone((v.data() || {}).phone);
+          if (!to) {
+            await doc.ref.update({ sent: false, error: "no number" });
+            continue;
+          }
+          const r = await sendWhatsApp(sid, token, from, to, msg.body || "");
+          await doc.ref.update({
+            sent: !!r.ok,
+            deliveredAt: new Date().toISOString(),
+            ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+          });
+        }
+        const internal = await db
+          .collection("internalMessages")
+          .where("sent", "==", false)
+          .get();
+        for (const doc of internal.docs) {
+          const msg = doc.data() || {};
+          const to = normalizePhone(msg.to);
+          if (!to) {
+            await doc.ref.update({ sent: false, error: "bad number" });
+            continue;
+          }
+          const r = await sendWhatsApp(sid, token, from, to, msg.body || "");
+          await doc.ref.update({
+            sent: !!r.ok,
+            deliveredAt: new Date().toISOString(),
+            ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+          });
+        }
+      }
+    } catch (e) {
+      console.error("deferred-message flush failed:", e);
+    }
+    if (result.queued) {
+      console.log(`queued ${result.queued} vendor reminder(s)`);
+    }
+  }
+);

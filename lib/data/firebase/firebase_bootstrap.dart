@@ -40,6 +40,13 @@ abstract final class FirebaseBootstrap {
   static bool _initialized = false;
   static bool get initialized => _initialized;
 
+  /// `host:port` of a local Auth emulator, empty in every normal build.
+  ///
+  /// Set only when FIRESTORE_EMULATOR is also set, so a build can never
+  /// end up reading a local database while authenticating against the
+  /// live user directory.
+  static String authEmulator = '';
+
   /// Initializes Firebase when configured; silently no-ops otherwise so the
   /// app keeps working on sample data.
   static Future<void> ensureInitialized() async {
@@ -57,6 +64,36 @@ abstract final class FirebaseBootstrap {
         ),
       );
       _initialized = true;
+
+      // Point at a local Firestore emulator when asked.
+      //
+      // Built with:
+      //   flutter build web --dart-define=FIRESTORE_EMULATOR=127.0.0.1:8080
+      //
+      // This exists so the whole request pipeline can be exercised for
+      // real — a real browser, the real forms, real Firestore reads and
+      // writes — without touching the live customer database. It is off
+      // unless the define is passed, so a normal build cannot pick it up
+      // by accident.
+      const emulator = String.fromEnvironment('FIRESTORE_EMULATOR');
+      if (emulator.isNotEmpty) {
+        final host = emulator.split(':').first;
+        final port = int.tryParse(emulator.split(':').last) ?? 8080;
+        FirebaseFirestore.instance.useFirestoreEmulator(host, port);
+        debugPrint('Firestore → emulator $host:$port');
+        // The admin console needs a signed-in staff user, so the auth
+        // emulator has to be pointed at too — otherwise the demo signs in
+        // against the LIVE user directory while reading a local database.
+        // `const` is load-bearing: dart2js only substitutes dart-define
+        // values into CONST fromEnvironment expressions, and the
+        // non-const form silently evaluates to the empty default.
+        authEmulator = const String.fromEnvironment('AUTH_EMULATOR');
+        // Persistence and the emulator together serve stale documents
+        // between runs, which makes a test look like it passed on data
+        // the previous run left behind.
+        return;
+      }
+
       // Local persistent cache: pages and the admin console render
       // instantly from the on-device copy while fresh data streams in —
       // and keep working through short network drops.
