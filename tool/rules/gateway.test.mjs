@@ -484,6 +484,47 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   check('a fan-out immediately after rotation succeeds',
     res2.delivered >= 1);
 
+  console.log('\n== live-defect regressions: row numbers + auth diagnostic ==');
+  // BUG 1: the first request on a fresh sheet must land at ROW 2 —
+  // directly under the header — never behind a painted grid.
+  const fresh = await (await call({
+    action: 'createVendorSheet', vendorName: 'RowCheck',
+    services: ['Hotels'], email: 'rows@vendor.pk',
+  })).json();
+  const a1 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: fresh.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-ROW-1', 'City': 'Makkah' } });
+  const a2 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: fresh.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-ROW-2', 'City': 'Madinah' } });
+  const a3 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: fresh.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-ROW-1', 'City': 'Makkah (edit)' } });
+  check('first request lands at row 2, not 1001',
+    a1.parsed.row === 2 && a1.parsed.updated === false);
+  check('second lands at row 3', a2.parsed.row === 3);
+  check('re-send returns the SAME row with updated:true',
+    a3.parsed.row === 2 && a3.parsed.updated === true);
+
+  // BUG 3: the health GET distinguishes missing / wrong / right token
+  // without revealing anything else.
+  const h0 = await (await fetch(gw.url.replace('/exec', '/'))).json();
+  const hNone = await (await fetch(`${gw.url}`)).json();
+  const hBad = await (await fetch(`${gw.url}?token=WRONG`)).json();
+  const hGood = await (await fetch(`${gw.url}?token=${gw.state.token}`)).json();
+  check('health without a token has NO auth field',
+    hNone.ok === true && hNone.auth === undefined && h0.ok === true);
+  check('wrong token -> auth invalid', hBad.auth === 'invalid');
+  check('right token -> auth valid', hGood.auth === 'valid');
+
+  // The admin Test button path: API -> Gateway with the server token.
+  const t1 = await (await call({ action: 'testGateway' })).json();
+  check('testGateway reports reachable + auth valid through the API',
+    t1.reachable === true && t1.auth === 'valid');
+
   srv.close();
 }
 

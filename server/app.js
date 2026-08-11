@@ -30,7 +30,7 @@ const SUPER_ADMINS = [
  *  performs deliveries, it only manages vendors. */
 const ADMIN_GATEWAY_ACTIONS = [
   "createVendorSheet", "syncVendorTabs", "reshareVendorSheet",
-  "revokeVendorAccess", "allowSheet", "rotateToken",
+  "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
 ];
 
 function createApp(db, { log, auth = null }) {
@@ -133,6 +133,31 @@ function createApp(db, { log, auth = null }) {
           error: "no Gateway configured — set the Gateway URL in " +
             "Admin -> Integrations first",
         });
+        return;
+      }
+      if (action === "testGateway") {
+        // The Gateway's health GET with the server-held token: its
+        // `auth` field (valid/invalid) is the diagnostic that was
+        // missing the night the admin token was blank and the health
+        // check stayed green while every write bounced.
+        try {
+          const hr = await fetch(
+            `${settings.gatewayUrl}?token=` +
+              encodeURIComponent(settings.sheetToken || ""),
+            { redirect: "follow" });
+          const parsed = await hr.json().catch(() => ({}));
+          res.status(200).json({
+            ok: true,
+            reachable: hr.ok && parsed.ok === true,
+            auth: parsed.auth || "unknown",
+            version: parsed.version ?? null,
+          });
+        } catch (e) {
+          res.status(200).json({
+            ok: true, reachable: false, auth: "unknown",
+            error: String(e).slice(0, 200),
+          });
+        }
         return;
       }
       const r = await postGateway(settings.gatewayUrl, {

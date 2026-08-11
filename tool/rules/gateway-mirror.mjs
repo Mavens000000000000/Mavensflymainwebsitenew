@@ -172,8 +172,11 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
       return res.end(body);
     }
     if (req.method === 'GET') {
+      const health = { ok: true, service: 'MavensFLY sheet gateway', version: 2 };
+      const t = url.searchParams.get('token');
+      if (t) health.auth = t === state.token ? 'valid' : 'invalid';
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ok: true, service: 'MavensFLY sheet gateway', version: 1 }));
+      return res.end(JSON.stringify(health));
     }
     let raw = '';
     req.on('data', (c) => (raw += c));

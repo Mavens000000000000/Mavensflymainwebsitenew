@@ -629,13 +629,62 @@ class _AdminSheetsSectionState
                   ),
                   TextField(
                     controller: gateway,
-                    decoration: const InputDecoration(
+                    onChanged: (_) => setLocal(() {}),
+                    decoration: InputDecoration(
                       labelText: 'Sheet Gateway URL (.../exec)',
+                      errorText: gateway.text.trim().isEmpty ||
+                              RegExp(r'^https://script\.google\.com/macros/s/[\w-]+/exec$')
+                                  .hasMatch(gateway.text.trim())
+                          ? null
+                          : 'Must be an Apps Script Web App /exec URL '
+                              '(https://script.google.com/macros/s/.../exec)',
+                      errorMaxLines: 3,
                       helperText: 'The ONE company Apps Script Web App '
                           '(tool/sheets/mavensfly-gateway.gs). Vendor '
                           'sheets, sharing and quotes all go through it '
                           '- no per-vendor scripts.',
                       helperMaxLines: 3,
+                      suffixIcon: IconButton(
+                        tooltip: 'Test: is it reachable, and does the '
+                            'token match?',
+                        icon: const Icon(Icons.network_check, size: 18),
+                        onPressed: gateway.text.trim().isEmpty
+                            ? null
+                            : () async {
+                                // Through the API, which holds the real
+                                // token — this also proves the whole
+                                // admin -> API -> Gateway chain, not
+                                // just DNS.
+                                try {
+                                  final r = await adminGateway(
+                                      {'action': 'testGateway'});
+                                  final auth = r['auth'] ?? 'unknown';
+                                  final reach = r['reachable'] == true;
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(SnackBar(
+                                            content: Text(!reach
+                                                ? 'Gateway NOT reachable '
+                                                    '- check the URL.'
+                                                : auth == 'valid'
+                                                    ? 'Gateway reachable, '
+                                                        'token VALID.'
+                                                    : 'Gateway reachable '
+                                                        'but the token is '
+                                                        '$auth - rotate '
+                                                        'or re-paste '
+                                                        'SHARED_TOKEN.')));
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(SnackBar(
+                                            content:
+                                                Text('Test failed: $e')));
+                                  }
+                                }
+                              },
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpace.sm),
@@ -919,10 +968,21 @@ class _AdminSheetsSectionState
                   }
                   await batch.commit();
                 }
+                final gwUrl = gateway.text.trim();
+                if (gwUrl.isNotEmpty &&
+                    !RegExp(r'^https://script\.google\.com/macros/s/[\w-]+/exec$')
+                        .hasMatch(gwUrl)) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Gateway URL must be an Apps Script '
+                            '/exec URL - not saved.')));
+                  }
+                  return;
+                }
                 await ref.read(adminRepoProvider).saveSettings('integrations', {
                   'sheetToken': token.text.trim(),
                   'masterSheetWebhook': master.text.trim(),
-                  'gatewayUrl': gateway.text.trim(),
+                  'gatewayUrl': gwUrl,
                   'pipelineEnabled': pipelineEnabled,
                   'autoFanout': autoFanout,
                   'pullMinutes': pullMinutes,

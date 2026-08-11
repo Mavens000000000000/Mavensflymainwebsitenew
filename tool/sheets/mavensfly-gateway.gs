@@ -157,6 +157,25 @@ function headerMap_(sheet) {
 }
 
 /**
+ * The last grid row that actually holds a request, by scanning the
+ * Request ID column. NEVER getLastRow(): checkbox data validation
+ * writes FALSE into every painted cell, so a freshly formatted 1000-row
+ * grid reports getLastRow()=1000 and the first request lands at 1001 —
+ * behind a thousand blank rows the vendor has to scroll past.
+ * Returns 1 (the header row) when no request exists yet.
+ */
+function lastRequestRow_(sheet, idCol) {
+  var maxRows = sheet.getMaxRows();
+  if (!idCol || maxRows < 2) return 1;
+  var ids = sheet.getRange(2, idCol, maxRows - 1, 1).getValues();
+  var last = 1;
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() !== "") last = i + 2;
+  }
+  return last;
+}
+
+/**
  * Ensures a service tab exists with headers, dropdowns, protections,
  * conditional formatting and frozen panes. Safe to re-run.
  */
@@ -173,6 +192,16 @@ function ensureTab_(ss, tabName) {
   headers.forEach(function (h) {
     if (!map[h]) { sheet.getRange(1, nextCol).setValue(h); map[h] = nextCol; nextCol++; }
   });
+
+  // Trim the default 1000-row grid to a ~50-row working buffer past the
+  // last real request (BUG 1 safeguard 2). Painting a thousand rows up
+  // front is what buried row 2 under row 1001 — and made every dedupe
+  // scan read 1000 rows. The grid grows again as requests arrive
+  // (appendRequest_ inserts more rows near the end).
+  var keep = lastRequestRow_(sheet, map["Request ID"]) + 50;
+  if (sheet.getMaxRows() > keep) {
+    sheet.deleteRows(keep + 1, sheet.getMaxRows() - keep);
+  }
 
   var maxRows = sheet.getMaxRows();
   var quoteStart = map[QUOTE_COLUMNS[0]];
@@ -293,17 +322,32 @@ function appendRequest_(p) {
   var reqId = String(row["Request ID"] || "").trim();
   if (!reqId) return { error: "row needs a Request ID" };
 
+  // ONE pass over the Request ID column answers both questions: is this
+  // id already here (dedupe), and where does the next request go. Never
+  // getLastRow() — see lastRequestRow_ for why it lies on a formatted
+  // grid (BUG 1 safeguard 1: correct even on an untrimmed old sheet).
   var idCol = map["Request ID"];
-  var last = sheet.getLastRow();
+  var maxRows = sheet.getMaxRows();
   var target = 0;
-  if (last >= 2) {
-    var ids = sheet.getRange(2, idCol, last - 1, 1).getValues();
+  var lastData = 1;
+  if (maxRows >= 2) {
+    var ids = sheet.getRange(2, idCol, maxRows - 1, 1).getValues();
     for (var i = 0; i < ids.length; i++) {
-      if (String(ids[i][0]).trim() === reqId) { target = i + 2; break; }
+      var cell = String(ids[i][0]).trim();
+      if (cell === "") continue;
+      lastData = i + 2;
+      if (cell === reqId) target = i + 2;
     }
   }
   var updated = target !== 0;
-  if (!target) target = last + 1;
+  if (!target) target = lastData + 1;
+  // Grow the trimmed grid before it runs out, and repaint the new rows'
+  // dropdowns/formatting by re-running ensureTab_.
+  if (target > sheet.getMaxRows() - 5) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), 50);
+    sheet = ensureTab_(ss, sheet.getName());
+    map = headerMap_(sheet);
+  }
 
   Object.keys(row).forEach(function (name) {
     var col = map[String(name)];
@@ -401,16 +445,24 @@ function createVendorSheet_(p) {
   }
 
   ensureStartHere_(ss);
+  // Only the ticked services get tabs — an empty tab reads as "nothing
+  // to do" and trains the vendor to ignore the sheet. Built BEFORE the
+  // template cleanup so the sheet always has a surviving tab to keep.
+  services.forEach(function (tabName) { ensureTab_(ss, String(tabName)); });
   // Delete every non-service, non-START-HERE tab the template brought.
+  // Collected first, deleted second: removing entries while forEach
+  // iterates the same collection skips their neighbours, and a vendor
+  // ends up with template tabs that are not theirs (BUG 2).
+  var doomed = [];
   ss.getSheets().forEach(function (sheet) {
     var n = sheet.getName();
     if (n === "START HERE") return;
     if (services.indexOf(n) !== -1) return;
+    doomed.push(sheet);
+  });
+  doomed.forEach(function (sheet) {
     if (ss.getSheets().length > 1) ss.deleteSheet(sheet);
   });
-  // Only the ticked services get tabs — an empty tab reads as "nothing
-  // to do" and trains the vendor to ignore the sheet.
-  services.forEach(function (tabName) { ensureTab_(ss, String(tabName)); });
 
   DriveApp.getFileById(ss.getId()).addEditor(email);
 
@@ -424,12 +476,21 @@ function syncVendorTabs_(p) {
   var services = p.services || [];
   ensureStartHere_(ss);
   services.forEach(function (tabName) { ensureTab_(ss, String(tabName)); });
+  // Collect first, mutate second (the BUG 2 pattern), and judge
+  // emptiness by the Request ID column, not getLastRow() — a painted
+  // grid reports content it does not have.
+  var unticked = [];
   ss.getSheets().forEach(function (sheet) {
     var n = sheet.getName();
     if (n === "START HERE" || services.indexOf(n) !== -1) return;
     if (!SERVICE_TABS[n]) return; // not ours to touch
-    if (sheet.getLastRow() > 1) {
-      sheet.setName(n + " (archived)"); // rows exist: archive, never delete
+    unticked.push(sheet);
+  });
+  unticked.forEach(function (sheet) {
+    var idCol = headerMap_(sheet)["Request ID"];
+    if (lastRequestRow_(sheet, idCol) > 1) {
+      // rows exist: archive, never delete
+      sheet.setName(sheet.getName() + " (archived)");
     } else {
       ss.deleteSheet(sheet);
     }
@@ -519,13 +580,18 @@ function doPost(e) {
 
 function doGet(e) {
   var params = (e && e.parameter) || {};
-  if (!tokenOk_(params.token)) {
-    // Health without token: name the service, reveal nothing else.
-    return reply_({ ok: true, service: "MavensFLY sheet gateway", version: 1 });
-  }
-  if (String(params.action || "") === "readQuotes" && params.sheetId) {
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 2 };
+  // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
+  // token and a missing token used to return the same cheerful ok:true,
+  // which kept the health check green while every write was being
+  // rejected unauthorized. `auth` says which — and nothing about the
+  // sheets, the folder or the token is revealed either way.
+  var supplied = String(params.token || "") !== "";
+  if (supplied) health.auth = tokenOk_(params.token) ? "valid" : "invalid";
+  if (tokenOk_(params.token) &&
+      String(params.action || "") === "readQuotes" && params.sheetId) {
     try { return reply_(readQuotes_({ sheetId: params.sheetId })); }
     catch (err) { return reply_({ error: String(err).slice(0, 200) }); }
   }
-  return reply_({ ok: true, service: "MavensFLY sheet gateway", version: 1 });
+  return reply_(health);
 }
