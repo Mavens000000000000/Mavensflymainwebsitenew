@@ -420,7 +420,7 @@ class _AdminSheetsSectionState
                                 '2. Replace SHARED_TOKEN with the new '
                                 'value and save\n'
                                 '3. The vendor list marks each supplier '
-                                '“token ✗” until their next successful '
+                                '“token not updated” until their next successful '
                                 'sync proves the sheet was updated.'),
                             actions: [
                               TextButton(

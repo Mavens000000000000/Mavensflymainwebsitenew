@@ -1692,7 +1692,7 @@ class _VendorsTab extends ConsumerWidget {
                       '${v.quotesCount} quotes · '
                       '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
                       'accepted · last sync ${_dt(v.lastSyncAt)}'
-                      '${v.tokenOk ? '' : ' · ⚠ token not updated in sheet'}'
+                      '${v.tokenOk ? '' : ' · token not updated in sheet'}'
                       '${v.lastError.isEmpty ? '' : ' · error: ${v.lastError}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1824,7 +1824,7 @@ Future<void> _testVendorConnection(
           'does not match. Open the sheet\'s Apps Script and paste the '
           'current token.';
     } else if (body.contains('"ok"')) {
-      verdict = 'Connected and authorised. ✓';
+      verdict = 'Connected and authorised.';
       await FirebaseFirestore.instance
           .collection('vendors')
           .doc(v.id)
