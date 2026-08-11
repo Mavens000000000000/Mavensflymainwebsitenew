@@ -1,0 +1,17 @@
+{
+  "name": "mavensfly-api",
+  "description": "MavensFly backend as a plain Node service — the Cloud Functions, off Firebase billing, on the Coolify box",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase-admin": "^12.7.0",
+    "node-cron": "^3.0.3"
+  }
+}
