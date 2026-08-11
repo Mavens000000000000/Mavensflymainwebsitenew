@@ -2388,6 +2388,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late bool _notify = widget.existing?.notifyWhatsApp ?? true;
   late String _tier = widget.existing?.tier ?? 'standard';
   late bool _includeInFanout = widget.existing?.includeInFanout ?? true;
+  late final _sheetId =
+      TextEditingController(text: widget.existing?.sheetId ?? '');
   bool _gwBusy = false;
   late final String _vService = widget.existing?.service ?? 'hotel';
 
@@ -2421,6 +2423,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     _phone.dispose();
     _sheet.dispose();
     _hook.dispose();
+    _sheetId.dispose();
     super.dispose();
   }
 
@@ -2495,7 +2498,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       notifyOnQuote: _notifyOnQuote,
       tier: _tier,
       includeInFanout: _includeInFanout,
-      sheetId: SheetConnection.parseSheetId(url),
+      sheetId: _sheetIdNow(),
       gid: SheetConnection.parseGid(url),
       enabled: _enabled,
       quotesCount: widget.existing?.quotesCount ?? 0,
@@ -2507,8 +2510,13 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     if (mounted) Navigator.pop(context);
   }
 
-  /// The sheet id as currently entered (URL field) or already stored.
+  /// The sheet id as the dialog currently knows it: the explicit field
+  /// wins, then the Google Sheet URL, then what was already stored. The
+  /// explicit field exists because a legacy vendor may have ONLY an
+  /// /exec endpoint saved — with no sheet URL there was previously
+  /// nothing on this dialog that could set a sheetId at all.
   String _sheetIdNow() {
+    if (_sheetId.text.trim().isNotEmpty) return _sheetId.text.trim();
     final fromUrl = SheetConnection.parseSheetId(
         normalizeVendorUrl(_sheet.text));
     if (fromUrl.isNotEmpty) return fromUrl;
@@ -2537,6 +2545,50 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
                 '$action failed: ${e.toString().replaceFirst('Exception: ', '')}')));
+      }
+    } finally {
+      if (mounted) setState(() => _gwBusy = false);
+    }
+  }
+
+  /// Legacy /exec vendor -> Gateway: allow-list their existing sheet
+  /// (it lives outside MavensFLY Procurement/Vendors, so the folder
+  /// guard refuses it otherwise), then verify the Gateway can be
+  /// reached with the server token. The sheetId itself is stored when
+  /// the vendor is SAVED - the button never half-migrates a record.
+  Future<void> _migrateToGateway() async {
+    final id = _sheetIdNow();
+    if (id.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Paste the vendor\'s Google Sheet URL (or its '
+              'Sheet ID) first - the id migrates, the /exec does not.')));
+      return;
+    }
+    setState(() => _gwBusy = true);
+    try {
+      await adminGateway({'action': 'allowSheet', 'sheetId': id});
+      final t = await adminGateway({'action': 'testGateway'});
+      _sheetId.text = id;
+      if (mounted) {
+        setState(() {});
+        final auth = t['auth'] ?? 'unknown';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(auth == 'valid'
+                ? 'Migrated: sheet allow-listed and the Gateway '
+                    'verified (token valid). Save the vendor to finish - '
+                    'deliveries then use the Gateway with dedupe and '
+                    'per-service tabs; the old per-sheet script is no '
+                    'longer used.'
+                : 'Sheet allow-listed, but the Gateway test says the '
+                    'token is $auth - fix that before relying on it.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Migrate failed: '
+                '${e.toString().replaceFirst('Exception: ', '')}\n'
+                'If it says the sheet cannot be opened, share the sheet '
+                'with mavensflytravelandtours@gmail.com first.')));
       }
     } finally {
       if (mounted) setState(() => _gwBusy = false);
@@ -2808,17 +2860,31 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             child: Text('Sheet Gateway',
                 style: AppType.eyebrow(color: AppColors.ink500)),
           ),
+          TextField(
+            controller: _sheetId,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Sheet ID',
+              helperText: 'Filled by "Create sheet" or "Migrate". Can '
+                  'also be pasted by hand (the long id in the sheet\'s '
+                  'URL between /d/ and /edit).',
+              helperMaxLines: 3,
+              isDense: true,
+            ),
+          ),
           Align(
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 6),
               child: Text(
                 _sheetIdNow().isEmpty
-                    ? 'No sheet yet. "Create sheet" builds one from the '
-                        'template with a tab per ticked service, files it '
-                        'in the company Drive and emails this vendor an '
-                        'Editor invite — no Apps Script, no copying.'
-                    : 'Sheet ID: ${_sheetIdNow()}',
+                    ? 'No sheet yet. "Create sheet" builds one with a '
+                        'tab per ticked service, files it in the company '
+                        'Drive and emails this vendor an Editor invite - '
+                        'no Apps Script, no copying. For a LEGACY vendor, '
+                        'paste their Google Sheet URL above (or the id '
+                        'here) and press "Migrate to Gateway".'
+                    : 'Gateway will deliver to sheet ${_sheetIdNow()}.',
                 style: const TextStyle(fontSize: 11.5),
               ),
             ),
@@ -2855,14 +2921,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.merge_type, size: 16),
                   label: const Text('Migrate to Gateway'),
-                  onPressed: _gwBusy
-                      ? null
-                      : () => _gwCall('allowSheet', {
-                            'sheetId': _sheetIdNow(),
-                          },
-                          'Sheet allow-listed on the Gateway. The '
-                          'per-sheet Apps Script is no longer used for '
-                          'this vendor once you save.'),
+                  onPressed: _gwBusy ? null : _migrateToGateway,
                 ),
             ],
           ]),
