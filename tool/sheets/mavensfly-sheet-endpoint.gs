@@ -77,6 +77,10 @@ const COLUMNS = [
   "serviceCategory",
   "serviceType",
   "destination",
+  "route",
+  "travelDate",
+  "passengers",
+  "tripType",
   "requirements",
   // ── What the vendor fills in ──────────────────────────────────────────
   // Sent empty on purpose. A sheet that arrives WITH these columns is a
@@ -86,6 +90,11 @@ const COLUMNS = [
   "availability",
   "rate",
   "currency",
+  // The vendor may propose a margin and final rate (§11). Read back as a
+  // PROPOSAL — MavensFly's own margin rules still decide the selling
+  // price, and nothing a vendor types here reaches a customer.
+  "vendorMargin",
+  "finalRate",
   "rateValidUntil",
   "vendorNotes",
   "vendorResponseDate",
@@ -106,7 +115,7 @@ const COLUMNS = [
  * A supplier quotes against a service, a destination, dates and
  * quantities. Who is travelling is not one of the inputs.
  */
-const VENDOR_INPUT_FROM = 7;
+const VENDOR_INPUT_FROM = 11;
 
 function doPost(e) {
   try {

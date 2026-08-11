@@ -322,6 +322,9 @@ check('no hotel supplier was troubled with an air ticket',
   !flightRows.some((r) => ['/a', '/b', '/c'].includes(r.path)));
 check('every one of them carries the flight reference',
   flightRows.every((r) => r.row.requestId === FREF));
+check('and the route in its own column, not buried in a blob',
+  flightRows.every((r) => (r.row.route || '').includes('→')),
+  JSON.stringify(flightRows[0]?.row.route));
 const flightOut = JSON.stringify(posted.slice(before8))
   + JSON.stringify(sentWhatsApp.slice(wa8));
 check('and none of them was told who is flying',

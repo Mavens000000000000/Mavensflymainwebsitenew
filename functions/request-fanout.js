@@ -234,6 +234,14 @@ function sheetRow(req) {
     serviceCategory: serviceKey(req.service),
     serviceType: req.service,
     destination: destinationOf(req),
+    // §9's dedicated columns, so a supplier scans a row instead of
+    // parsing a requirements blob. All derived from the request's
+    // operational fields — nothing here identifies the customer.
+    route: routeOf(req),
+    travelDate: clipCell((req.details || {}).checkIn
+      || (req.details || {}).travelDate || (req.details || {}).date || ""),
+    passengers: passengersOf(req),
+    tripType: clipCell((req.details || {}).tripType || ""),
     requirements: flat.join(" | "),
     // Left blank on purpose: these are the columns the VENDOR fills in.
     // A sheet that arrives with the answer columns already present is a
@@ -257,6 +265,32 @@ function sheetRow(req) {
  * inquiry forms call it, but for procurement the meaningful value is the
  * destination on the request itself: the hotel's city, the flight's route.
  */
+/** "Lahore → Jeddah", from wherever the form put it. */
+function routeOf(req) {
+  const d = req.details || {};
+  const c = String(d.city || "");
+  // The generic forms store the route in `city` already arrow-joined.
+  if (c.includes("→")) return clipCell(c);
+  if (d.from && d.to) return clipCell(`${d.from} → ${d.to}`);
+  return clipCell(d.route || "");
+}
+
+/** "2 adults, 1 child" — quantities only. */
+function passengersOf(req) {
+  const d = req.details || {};
+  const parts = [];
+  const n = (v) => Number(v) || 0;
+  if (n(d.adults)) parts.push(`${n(d.adults)} adult${n(d.adults) === 1 ? "" : "s"}`);
+  if (n(d.children)) parts.push(`${n(d.children)} child${n(d.children) === 1 ? "" : "ren"}`);
+  if (n(d.infants)) parts.push(`${n(d.infants)} infant${n(d.infants) === 1 ? "" : "s"}`);
+  if (!parts.length && n(d.pax)) parts.push(`${n(d.pax)} pax`);
+  return parts.join(", ");
+}
+
+function clipCell(v) {
+  return String(v === null || v === undefined ? "" : v).slice(0, 200);
+}
+
 function destinationOf(req) {
   const d = req.details || {};
   return (

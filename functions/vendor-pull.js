@@ -147,6 +147,11 @@ function rowToQuote(row, vendor, requestRef) {
     roomType: "",
     mealPlan: "",
     notes,
+    // The vendor's own margin/final-rate PROPOSAL (§11). Stored so the
+    // desk can see what the supplier suggested; the selling price is
+    // still set by MavensFly's margin rules at approval, never by this.
+    vendorMarginPkr: toAmount(row.vendorMargin),
+    vendorFinalRatePkr: toAmount(row.finalRate),
     validity: clip(row.rateValidUntil),
     attachmentUrl: clip(row.attachmentUrl),
     status: "pending",
