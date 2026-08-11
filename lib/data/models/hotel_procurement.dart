@@ -35,6 +35,9 @@ class StatusEvent {
 class HotelRequest {
   const HotelRequest({
     this.id = '',
+    this.fanoutDone = false,
+    this.fanoutDelivered = 0,
+    this.fanoutFailed = false,
     this.service = 'hotel',
     required this.number,
     required this.customerName,
@@ -64,6 +67,15 @@ class HotelRequest {
 
   /// 'hotel' | 'transport' | 'flight'.
   final String service;
+
+  /// Delivery truth from the fan-out record the server writes back onto
+  /// this document. `fanoutDone` = the fan-out ran; `fanoutDelivered` =
+  /// how many supplier sheets accepted the row; `fanoutFailed` = it ran
+  /// and NOTHING landed. "0 quotes" and "never delivered" are different
+  /// facts, and the desk must be able to show which one is true.
+  final bool fanoutDone;
+  final int fanoutDelivered;
+  final bool fanoutFailed;
 
   /// The customer-facing reference, e.g. MF-REQ-260810-4821, issued by
   /// [newRequestRef] the instant the form is submitted.
@@ -134,6 +146,12 @@ class HotelRequest {
   factory HotelRequest.fromMap(String id, Map<String, dynamic> m) =>
       HotelRequest(
         id: id,
+        fanoutDone: (m['fanout'] as Map?)?['done'] == true,
+        fanoutDelivered:
+            ((m['fanout'] as Map?)?['delivered'] as num?)?.toInt() ?? 0,
+        fanoutFailed: (m['fanout'] as Map?)?['deliveryFailed'] == true ||
+            (((m['fanout'] as Map?)?['error'] as String?)?.isNotEmpty ??
+                false),
         service: m['service'] as String? ?? 'hotel',
         number: m['number'] as String? ?? '',
         customerName: m['customerName'] as String? ?? '',

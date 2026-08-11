@@ -554,6 +554,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
     readBy: [],
   });
 
+  const delivered = deliveries.filter((d) => d.sheet === "ok").length;
+
   const result = {
     done: true,
     // The injected clock, not the wall clock. `queueReminders` measures
@@ -564,9 +566,41 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
     at: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(),
     serviceKey: key,
     vendors: deliveries,
+    delivered,
+    // True when suppliers were matched and NONE of their sheets took the
+    // row. "0 quotes" and "nothing was ever delivered" must be
+    // distinguishable, on the record and in the UI.
+    deliveryFailed: vendors.length > 0 && delivered === 0,
     master,
     whatsapp: waResults,
   };
+
+  // ── Status follows DELIVERY, not intention ────────────────────────────
+  //
+  // "Sent to vendors" is a claim about the world: a row landed in at
+  // least one supplier's sheet and the endpoint said ok. Only this code
+  // path knows whether that happened, so only this code path may write
+  // that status. A request whose every delivery failed keeps its NEW
+  // status and carries `fanout.deliveryFailed` instead — the desk shows
+  // "delivery failed", never a badge for something that did not happen.
+  if (req.kind === "procurement" && delivered > 0) {
+    const current = String(data.status || "");
+    if (["", "NEW", "received", "newRequest"].includes(current)) {
+      await db
+        .collection(collection)
+        .doc(id)
+        .update({ status: "SENT_TO_VENDORS" })
+        .catch(() => {});
+      await db
+        .collection("hotelRequestStatus")
+        .doc(req.number)
+        .set(
+          { status: "SENT_TO_VENDORS", updatedAt: new Date().toISOString() },
+          { merge: true }
+        )
+        .catch(() => {});
+    }
+  }
 
   await db.collection(collection).doc(id).update({ fanout: result }).catch(() => {});
   await db.collection("requestFanout").doc(`${collection}_${id}`).set({
