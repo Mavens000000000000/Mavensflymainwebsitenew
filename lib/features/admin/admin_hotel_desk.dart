@@ -26,6 +26,7 @@ import '../../data/models/procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_providers.dart';
+import 'vendor_pipeline_dialogs.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// HOTEL DESK — enterprise procurement dashboard.
@@ -481,6 +482,23 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               onPressed: () => _editMargins(context),
               icon: const Icon(Icons.percent, size: 16),
               label: const Text('Margins'),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            // The desk's own controls, ON the desk. These used to live
+            // under Google Sheets (a CRM lead-import screen) because
+            // settings/integrations historically did — the pipeline
+            // they govern is this screen.
+            OutlinedButton.icon(
+              onPressed: () => showVendorPipelineDialog(context, ref,
+                  ref.read(integrationSettingsProvider).value),
+              icon: const Icon(Icons.hub_outlined, size: 16),
+              label: const Text('Vendor pipeline'),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            OutlinedButton.icon(
+              onPressed: () => showServiceRegistryDialog(context, ref),
+              icon: const Icon(Icons.category_outlined, size: 16),
+              label: const Text('Services registry'),
             ),
             const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
