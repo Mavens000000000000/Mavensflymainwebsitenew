@@ -6,6 +6,7 @@
  *
  *   node tool/rules/gateway.test.mjs
  */
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import { startGatewayMirror } from './gateway-mirror.mjs';
 const require = createRequire(import.meta.url);
@@ -559,6 +560,66 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   check('forbidden_sheet returns immediately, no retries',
     refuse.ok === false && refuse.attempts === 1 &&
     refuse.body.includes('forbidden_sheet'));
+
+  console.log('\n== atomic switchover: unmigrated legacy vendor falls back ==');
+  // Every vendor with a sheet URL carries a DERIVED sheetId, so with a
+  // Gateway configured the fan-out would try gateway mode on sheets
+  // that were never migrated. forbidden_sheet must mean "still legacy",
+  // not "delivery failed" — until allowSheet flips it, atomically.
+  const legacyRows = [];
+  const legacy = http.createServer((req2, res2) => {
+    const u = new URL(req2.url, 'http://x');
+    if (req2.method === 'GET' && u.searchParams.get('action') === 'rows') {
+      res2.writeHead(200, { 'Content-Type': 'application/json' });
+      return res2.end(JSON.stringify({ ok: true, rows: legacyRows.map((r) => ({
+        requestId: r.row.requestId, availability: 'yes', rate: '1000',
+        currency: 'PKR', vendorResponseDate: '2026-08-12',
+      })) }));
+    }
+    let raw = '';
+    req2.on('data', (c) => (raw += c));
+    req2.on('end', () => {
+      legacyRows.push(JSON.parse(raw || '{}'));
+      res2.writeHead(200, { 'Content-Type': 'application/json' });
+      res2.end('{"ok":true,"row":2}');
+    });
+  });
+  await new Promise((r) => legacy.listen(0, '127.0.0.1', r));
+  const legacyUrl = `http://127.0.0.1:${legacy.address().port}/exec`;
+
+  clearVendors();
+  await db.collection('vendors').doc('v-legacy').set({
+    name: 'Legacy Air', enabled: true, services: ['hotel'],
+    sheetId: 'rogue-1', sheetWebhookUrl: legacyUrl,
+  });
+  const legDoc = { service: 'hotel', number: 'MF-LEG-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-leg1').set(legDoc);
+  const legRes = await fanOut(db, 'hotelRequests', 'r-leg1', legDoc, wa, tw);
+  check('unmigrated sheet: delivery fell back to the legacy /exec',
+    legRes.delivered === 1 && legRes.vendors[0].mode === 'exec' &&
+    legacyRows.length === 1);
+
+  const pullRes = await pullQuotes(db, fetch);
+  check('unmigrated sheet: pull fell back to the legacy reader',
+    (await db.collection('hotelQuotes').get()).docs
+      .some((d) => d.id === 'v-legacy_MF-LEG-1'));
+  check('pull reported the vendor ok, not forbidden',
+    pullRes.vendors.some((v) => v.vendor === 'v-legacy' && v.result === 'ok'));
+
+  // The flip: allowSheet, and the SAME vendor record goes gateway-mode.
+  await postGateway(gw.url, { token: gw.state.token, action: 'allowSheet',
+    sheetId: 'rogue-1' });
+  const legDoc2 = { service: 'hotel', number: 'MF-LEG-2', city: 'Madinah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-leg2').set(legDoc2);
+  const legRes2 = await fanOut(db, 'hotelRequests', 'r-leg2', legDoc2, wa, tw);
+  check('after allowSheet the same vendor delivers via the Gateway',
+    legRes2.delivered === 1 && legRes2.vendors[0].mode === 'gateway' &&
+    requestsOnSheet('rogue-1').some((r) => r['Request ID'] === 'MF-LEG-2'));
+  check('and the legacy /exec was not touched again',
+    legacyRows.length === 1);
+  legacy.close();
 
   srv.close();
 }

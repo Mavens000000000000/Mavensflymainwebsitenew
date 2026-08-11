@@ -496,7 +496,16 @@ async function deliverToVendor(settings, entry, key, req, legacyRow, v, at) {
         token, action: "appendRequest", sheetId: v.sheetId,
         tab: gr.tab, row: gr.row,
       });
-      return { mode: "gateway", r };
+      // The atomic switchover: every vendor with a sheet URL has a
+      // DERIVED sheetId, so "has a sheetId" does not mean "migrated".
+      // An unmigrated sheet answers forbidden_sheet — that is not a
+      // failed delivery, it is a vendor still on the old path, and the
+      // legacy /exec below must keep carrying them until allowSheet
+      // flips this exact answer to ok. Any OTHER gateway outcome
+      // (success, unauthorized, transport failure) is final.
+      const unmigrated = r.parsed && r.parsed.error === "forbidden_sheet" &&
+        (v.sheetWebhookUrl || "") !== "";
+      if (!unmigrated) return { mode: "gateway", r };
     }
   }
   const url = v.sheetWebhookUrl || "";
