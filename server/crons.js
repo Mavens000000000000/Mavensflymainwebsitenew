@@ -1,27 +1,33 @@
 /**
  * Scheduled work, without Cloud Scheduler: node-cron in-process.
  *
- * Same cadences the onSchedule functions declared, and both jobs are
- * idempotent by construction, so a missed tick (deploy, crash, host
- * reboot) costs latency and never correctness:
+ * The vendor pull's cadence is the ADMIN'S (§3a "Pull frequency":
+ * 2/5/15/30/60 minutes, default 5): a one-minute tick reads the setting
+ * and runs when due, so changing it in the admin takes effect within a
+ * minute, no redeploy. A vendor filling a fare the desk cannot see for a
+ * quarter of an hour is lost turnaround time.
  *
- *  - every 15 min  pull vendor sheets -> quotes. One quote document per
- *    vendor per request (vendor-pull.js keys them), so re-reading an
- *    already-imported row is a no-op.
- *  - hourly        queue overdue-vendor reminders (thresholds measured
- *    in DAYS, deduped per level in reminders.js) and flush quiet-hours
- *    deferred messages (sent==false marker owns idempotency).
- *
- * The run functions are exported bare so the test rig can call them, and
- * so the owner could move either onto a Coolify Scheduled Task hitting
- * `node -e` later without touching logic.
+ * Both jobs stay idempotent by construction, so a missed tick (deploy,
+ * crash, host reboot) costs latency and never correctness: one quote
+ * document per vendor per request; reminders deduped per level; the
+ * hourly flush keyed on the sent==false marker; backup escalation
+ * guarded by fanout.escalated.
  */
 
 const cron = require("node-cron");
 const { pullQuotes } = require("../functions/vendor-pull");
 const { queueReminders } = require("../functions/reminders");
 const { flushDeferredMessages } = require("../functions/message-flush");
+const { escalateToBackups } = require("../functions/request-fanout");
 const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
+
+const PULL_CHOICES = [2, 5, 15, 30, 60];
+
+async function pullMinutes(db) {
+  const s = (await db.doc("settings/integrations").get()).data() || {};
+  const n = Number(s.pullMinutes);
+  return PULL_CHOICES.includes(n) ? n : 5;
+}
 
 async function runPullOnce(db, { log, fetchImpl = fetch }) {
   const result = await pullQuotes(db, fetchImpl);
@@ -46,19 +52,36 @@ async function runRemindersOnce(db, { log }) {
   } catch (e) {
     log.error("deferred-message flush failed", { error: String(e).slice(0, 400) });
   }
-  if (result.queued || flushed.released || flushed.internal) {
-    log.info("reminders", { queued: result.queued, ...flushed });
+  let escalation = { escalated: 0 };
+  try {
+    escalation = await escalateToBackups(db, Date.now());
+  } catch (e) {
+    log.error("backup escalation failed", { error: String(e).slice(0, 400) });
   }
-  return { ...result, ...flushed };
+  if (result.queued || flushed.released || flushed.internal || escalation.escalated) {
+    log.info("reminders", { queued: result.queued, ...flushed, ...escalation });
+  }
+  return { ...result, ...flushed, ...escalation };
 }
 
 function startCrons(db, { log }) {
+  let lastPull = 0;
   const jobs = [
-    cron.schedule("*/15 * * * *", () =>
-      runPullOnce(db, { log }).catch((e) =>
-        log.error("vendor pull failed", { error: String(e).slice(0, 400) }))),
-    // Minute 3, not 0: keeps the hourly job off the quarter-hour ticks
-    // so the two never contend for the same Firestore documents.
+    // Minute tick; runs the pull when the admin-configured interval has
+    // elapsed. Reading one settings doc a minute costs nothing next to
+    // being 10 minutes late on a live fare.
+    cron.schedule("* * * * *", async () => {
+      try {
+        const interval = (await pullMinutes(db)) * 60000;
+        if (Date.now() - lastPull < interval) return;
+        lastPull = Date.now();
+        await runPullOnce(db, { log });
+      } catch (e) {
+        log.error("vendor pull failed", { error: String(e).slice(0, 400) });
+      }
+    }),
+    // Minute 3, not 0: keeps the hourly job off the pull ticks so the
+    // two never contend for the same Firestore documents.
     cron.schedule("3 * * * *", () =>
       runRemindersOnce(db, { log }).catch((e) =>
         log.error("reminders failed", { error: String(e).slice(0, 400) }))),
@@ -70,4 +93,4 @@ function startCrons(db, { log }) {
   };
 }
 
-module.exports = { startCrons, runPullOnce, runRemindersOnce };
+module.exports = { startCrons, runPullOnce, runRemindersOnce, pullMinutes };

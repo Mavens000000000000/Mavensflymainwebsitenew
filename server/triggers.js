@@ -130,8 +130,10 @@ function startListeners(db, { messaging = null, FieldValue, log, fetchImpl = fet
                 .catch(() => {});
               try {
                 const { fanout, fanoutRetry, ...clean } = data;
+                // manual:true — the desk's "Send to vendors" click releases
+                // requests held by autoFanout=false or a fixed field.
                 await fanOut(db, collection, doc.id, clean,
-                  sendWhatsApp, twilioConfig);
+                  sendWhatsApp, twilioConfig, undefined, { manual: true });
                 log.info("refanout done", { collection, id: doc.id });
               } catch (e) {
                 await doc.ref
@@ -139,7 +141,8 @@ function startListeners(db, { messaging = null, FieldValue, log, fetchImpl = fet
                   .catch(() => {});
               }
             });
-          } else if (change.type === "added" && !(data.fanout && data.fanout.done)) {
+          } else if (change.type === "added" &&
+            !(data.fanout && (data.fanout.done || data.fanout.held))) {
             // First sight of an unprocessed request. On a restart this
             // branch re-reads old unmarked docs too — fanOut's isBackfill
             // rule (created more than 6h ago) marks those done WITHOUT

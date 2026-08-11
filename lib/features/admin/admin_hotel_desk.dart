@@ -9,6 +9,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/widgets/external_links.dart';
+import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/finance_models.dart';
@@ -667,6 +668,39 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                   // the card reads "0 quotes" — silence —
                                   // when the truth is "nothing was ever
                                   // delivered", which is actionable.
+                                  // A hole in the pipeline must never
+                                  // look like "waiting": each of these
+                                  // is a distinct, named state with the
+                                  // fix one click away.
+                                  if (r.fanoutNoVendor) ...[
+                                    Tooltip(
+                                      message: 'The fan-out ran and not '
+                                          'one configured vendor matched '
+                                          'this service. Add or tick a '
+                                          'vendor, then send.',
+                                      child: _deskPill('NO VENDOR MATCHED',
+                                          AppColors.gold700),
+                                    ),
+                                    _sendToVendorsButton(r.id),
+                                    const SizedBox(width: 4),
+                                  ] else if (r.fanoutHeld.isNotEmpty) ...[
+                                    Tooltip(
+                                      message: r.fanoutHeld ==
+                                              'missing required fields'
+                                          ? 'Held — missing: '
+                                              '${r.fanoutMissing.join(', ')}. '
+                                              'Fill them, then send.'
+                                          : 'Held: ${r.fanoutHeld}.',
+                                      child: _deskPill(
+                                          r.fanoutHeld == 'pipeline off'
+                                              ? 'PIPELINE OFF'
+                                              : 'HELD',
+                                          AppColors.ink500),
+                                    ),
+                                    if (r.fanoutHeld != 'pipeline off')
+                                      _sendToVendorsButton(r.id),
+                                    const SizedBox(width: 4),
+                                  ],
                                   if (r.fanoutFailed &&
                                       r.fanoutDelivered == 0) ...[
                                     Tooltip(
@@ -829,6 +863,40 @@ Widget _stat(String label, String value) => Container(
               style: AppType.bodySmall(color: AppColors.textSecondary)
                   .copyWith(fontSize: 11)),
         ],
+      ),
+    );
+
+/// A small named-state pill for the request card's trailing row.
+Widget _deskPill(String label, Color color) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(label,
+          style: AppType.eyebrow(color: color).copyWith(fontSize: 9.5)),
+    );
+
+/// The desk's manual send: sets fanoutRetry, which the server treats as
+/// a MANUAL fan-out — it releases held requests (auto fan-out off,
+/// missing fields now filled) and re-runs failed or vendor-less ones.
+Widget _sendToVendorsButton(String requestId) => Builder(
+      builder: (context) => IconButton(
+        tooltip: 'Send to vendors now',
+        icon: const Icon(Icons.send_outlined, size: 18),
+        onPressed: () async {
+          await FirebaseFirestore.instance
+              .collection('hotelRequests')
+              .doc(requestId)
+              .update({'fanoutRetry': true});
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Sending — the server fans this out now. '
+                    'Sheets already holding the row are updated in '
+                    'place, never duplicated.')));
+          }
+        },
       ),
     );
 
@@ -2318,6 +2386,9 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late bool? _notifyOnQuote = widget.existing?.notifyOnQuote;
   late bool _enabled = widget.existing?.enabled ?? true;
   late bool _notify = widget.existing?.notifyWhatsApp ?? true;
+  late String _tier = widget.existing?.tier ?? 'standard';
+  late bool _includeInFanout = widget.existing?.includeInFanout ?? true;
+  bool _gwBusy = false;
   late final String _vService = widget.existing?.service ?? 'hotel';
 
   /// Every service this vendor can quote for.
@@ -2422,6 +2493,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       sheetWebhookUrl: hook,
       notifyWhatsApp: _notify,
       notifyOnQuote: _notifyOnQuote,
+      tier: _tier,
+      includeInFanout: _includeInFanout,
       sheetId: SheetConnection.parseSheetId(url),
       gid: SheetConnection.parseGid(url),
       enabled: _enabled,
@@ -2432,6 +2505,120 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         'vendors', widget.existing?.id, vendor.toMap(),
         logAs: 'Hotel vendor ${vendor.name}');
     if (mounted) Navigator.pop(context);
+  }
+
+  /// The sheet id as currently entered (URL field) or already stored.
+  String _sheetIdNow() {
+    final fromUrl = SheetConnection.parseSheetId(
+        normalizeVendorUrl(_sheet.text));
+    if (fromUrl.isNotEmpty) return fromUrl;
+    return widget.existing?.sheetId ?? '';
+  }
+
+  /// Ticked service keys as Gateway tab names.
+  List<String> _tabsForServices() => [
+        for (final k in (_vServices.isEmpty
+            ? kServiceTabNames.keys
+            : _vServices))
+          if (kServiceTabNames.containsKey(k)) kServiceTabNames[k]!,
+      ];
+
+  Future<void> _gwCall(String action, Map<String, dynamic> params,
+      String successMessage) async {
+    setState(() => _gwBusy = true);
+    try {
+      await adminGateway({'action': action, ...params});
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(successMessage)));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+                '$action failed: ${e.toString().replaceFirst('Exception: ', '')}')));
+      }
+    } finally {
+      if (mounted) setState(() => _gwBusy = false);
+    }
+  }
+
+  Future<void> _createSheet() async {
+    final email = _email.text.trim().isNotEmpty
+        ? _email.text.trim()
+        : _contact.text.trim();
+    if (_name.text.trim().isEmpty ||
+        !email.contains('@') ||
+        _vServices.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Name, a vendor email, and at least one ticked '
+              'service are needed first — the invite goes to that '
+              'email.')));
+      return;
+    }
+    setState(() => _gwBusy = true);
+    try {
+      final r = await adminGateway({
+        'action': 'createVendorSheet',
+        'vendorName': _name.text.trim(),
+        'services': _tabsForServices(),
+        'email': email,
+      });
+      _sheet.text = r['sheetUrl'] as String? ?? '';
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Sheet created and shared with $email. '
+                'Save the vendor to finish.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Create sheet failed: '
+                '${e.toString().replaceFirst('Exception: ', '')}')));
+      }
+    } finally {
+      if (mounted) setState(() => _gwBusy = false);
+    }
+  }
+
+  Future<void> _reshare() async {
+    final email = _email.text.trim().isNotEmpty
+        ? _email.text.trim()
+        : _contact.text.trim();
+    if (!email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Add the vendor\'s email first.')));
+      return;
+    }
+    await _gwCall('reshareVendorSheet',
+        {'sheetId': _sheetIdNow(), 'email': email},
+        'Invite re-sent to $email.');
+  }
+
+  Future<void> _revoke() async {
+    final email = _email.text.trim().isNotEmpty
+        ? _email.text.trim()
+        : _contact.text.trim();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Revoke this vendor\'s access?'),
+        content: Text('$email loses the sheet immediately. The sheet and '
+            'its full history stay with MavensFly.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Revoke')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    await _gwCall('revokeVendorAccess',
+        {'sheetId': _sheetIdNow(), 'email': email}, 'Access revoked.');
   }
 
   @override
@@ -2580,12 +2767,105 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             onChanged: (v) => setState(() => _notifyOnQuote =
                 v == 'default' ? null : v == 'on'),
           ),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: _tier,
+                decoration: const InputDecoration(
+                    labelText: 'Tier',
+                    helperText: 'Preferred fills first; Backup is only '
+                        'reached when the reply-by time passes with no '
+                        'quote'),
+                items: const [
+                  DropdownMenuItem(
+                      value: 'preferred', child: Text('Preferred')),
+                  DropdownMenuItem(
+                      value: 'standard', child: Text('Standard')),
+                  DropdownMenuItem(value: 'backup', child: Text('Backup')),
+                ],
+                onChanged: (v) => setState(() => _tier = v ?? 'standard'),
+              ),
+            ),
+          ]),
+          SwitchListTile(
+            value: _includeInFanout,
+            onChanged: (v) => setState(() => _includeInFanout = v),
+            title: const Text('Include in auto fan-out'),
+            subtitle: const Text(
+                'Off keeps them on the books without sending them '
+                'anything'),
+            contentPadding: EdgeInsets.zero,
+          ),
           SwitchListTile(
             value: _enabled,
             onChanged: (v) => setState(() => _enabled = v),
             title: const Text('Active vendor'),
             contentPadding: EdgeInsets.zero,
           ),
+          const Divider(),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Sheet Gateway',
+                style: AppType.eyebrow(color: AppColors.ink500)),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 6),
+              child: Text(
+                _sheetIdNow().isEmpty
+                    ? 'No sheet yet. "Create sheet" builds one from the '
+                        'template with a tab per ticked service, files it '
+                        'in the company Drive and emails this vendor an '
+                        'Editor invite — no Apps Script, no copying.'
+                    : 'Sheet ID: ${_sheetIdNow()}',
+                style: const TextStyle(fontSize: 11.5),
+              ),
+            ),
+          ),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            if (_sheetIdNow().isEmpty)
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.add_chart, size: 16),
+                label: const Text('Create sheet'),
+                onPressed: _gwBusy ? null : _createSheet,
+              ),
+            if (_sheetIdNow().isNotEmpty) ...[
+              OutlinedButton.icon(
+                icon: const Icon(Icons.sync, size: 16),
+                label: const Text('Sync tabs'),
+                onPressed: _gwBusy
+                    ? null
+                    : () => _gwCall('syncVendorTabs', {
+                          'sheetId': _sheetIdNow(),
+                          'services': _tabsForServices(),
+                        }, 'Tabs synced to the ticked services.'),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.person_add_alt, size: 16),
+                label: const Text('Re-share'),
+                onPressed: _gwBusy ? null : _reshare,
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.person_off_outlined, size: 16),
+                label: const Text('Revoke access'),
+                onPressed: _gwBusy ? null : _revoke,
+              ),
+              if (_hook.text.trim().isNotEmpty)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.merge_type, size: 16),
+                  label: const Text('Migrate to Gateway'),
+                  onPressed: _gwBusy
+                      ? null
+                      : () => _gwCall('allowSheet', {
+                            'sheetId': _sheetIdNow(),
+                          },
+                          'Sheet allow-listed on the Gateway. The '
+                          'per-sheet Apps Script is no longer used for '
+                          'this vendor once you save.'),
+                ),
+            ],
+          ]),
         ]),
         ),
       ),

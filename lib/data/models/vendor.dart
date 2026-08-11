@@ -35,6 +35,8 @@ class Vendor {
     this.lastError = '',
     this.tokenOk = true,
     this.notifyOnQuote,
+    this.tier = 'standard',
+    this.includeInFanout = true,
   });
 
   final String id;
@@ -64,6 +66,16 @@ class Vendor {
   /// Per-vendor override of Integrations' "notify us when a vendor
   /// quotes". Null = follow the global default.
   final bool? notifyOnQuote;
+
+  /// Preferred / Standard / Backup. The fan-out fills Preferred first up
+  /// to the cap; Backup is only reached when the SLA passes with no
+  /// quote in hand (server-side escalation).
+  final String tier;
+
+  /// Off keeps a supplier on the books without sending them anything —
+  /// independent of [enabled], which hides them from the pipeline
+  /// entirely.
+  final bool includeInFanout;
 
   final String name;
   final String contact;
@@ -149,6 +161,8 @@ class Vendor {
         'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
         'lastError': lastError,
         'tokenOk': tokenOk,
+        'tier': tier,
+        'includeInFanout': includeInFanout,
         if (notifyOnQuote != null) 'notifyOnQuote': notifyOnQuote,
       };
 
@@ -177,6 +191,8 @@ class Vendor {
         acceptedCount: (m['acceptedCount'] as num?)?.toInt() ?? 0,
         tokenOk: m['tokenOk'] as bool? ?? true,
         notifyOnQuote: m['notifyOnQuote'] as bool?,
+        tier: m['tier'] as String? ?? 'standard',
+        includeInFanout: m['includeInFanout'] as bool? ?? true,
         lastSyncAt:
             DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
         lastError: m['lastError'] as String? ?? '',

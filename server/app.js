@@ -17,8 +17,23 @@
 
 const express = require("express");
 const { trackByPhone } = require("../functions/track");
+const { postGateway } = require("../functions/request-fanout");
 
-function createApp(db, { log }) {
+/** Matches isSuperAdmin() in firestore.rules. */
+const SUPER_ADMINS = [
+  "m.mukhtar.ali445@gmail.com",
+  "mavensflytravelandtours@gmail.com",
+];
+
+/** Gateway actions the admin proxy will forward — and nothing else.
+ *  appendRequest/readQuotes stay server-internal: the browser never
+ *  performs deliveries, it only manages vendors. */
+const ADMIN_GATEWAY_ACTIONS = [
+  "createVendorSheet", "syncVendorTabs", "reshareVendorSheet",
+  "revokeVendorAccess", "allowSheet", "rotateToken",
+];
+
+function createApp(db, { log, auth = null }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb" }));
@@ -60,6 +75,82 @@ function createApp(db, { log }) {
   };
   app.get("/trackRequest", track);
   app.post("/trackRequest", track);
+
+  /**
+   * Admin → Gateway proxy (§2, §3b buttons). The browser never holds the
+   * sheet token or the Gateway URL: the admin signs in with Firebase
+   * Auth, sends their ID token, and this route checks it is a staff
+   * member with procurement.manage (or a super admin) before forwarding
+   * a WHITELISTED action to the Gateway with the server-held token.
+   *
+   * rotateToken is the special case: the Gateway's Script Property and
+   * Firestore's settings/integrations.sheetToken change in the SAME
+   * request — the two ends can never be left out of sync, which is
+   * exactly the failure that cost a day of deliveries.
+   */
+  app.post("/admin/gateway", async (req, res, next) => {
+    try {
+      if (!auth) {
+        res.status(503).json({ error: "auth unavailable" });
+        return;
+      }
+      const header = String(req.headers.authorization || "");
+      const idToken = header.startsWith("Bearer ") ? header.slice(7) : "";
+      if (!idToken) {
+        res.status(401).json({ error: "sign in required" });
+        return;
+      }
+      let email = "";
+      try {
+        const decoded = await auth.verifyIdToken(idToken);
+        email = String(decoded.email || "").toLowerCase();
+      } catch {
+        res.status(401).json({ error: "invalid token" });
+        return;
+      }
+      let allowed = SUPER_ADMINS.includes(email);
+      if (!allowed && email) {
+        const staff = (await db.collection("staff").doc(email).get()).data();
+        allowed = !!staff && staff.enabled !== false &&
+          (staff.role === "systemAdmin" ||
+            (staff.perms || {})["procurement.manage"] === true);
+      }
+      if (!allowed) {
+        log.warn("admin gateway denied", { email });
+        res.status(403).json({ error: "not authorised" });
+        return;
+      }
+
+      const { action, ...params } = req.body || {};
+      if (!ADMIN_GATEWAY_ACTIONS.includes(String(action))) {
+        res.status(400).json({ error: `unsupported action: ${action}` });
+        return;
+      }
+      const settings =
+        (await db.doc("settings/integrations").get()).data() || {};
+      if (!settings.gatewayUrl) {
+        res.status(409).json({
+          error: "no Gateway configured — set the Gateway URL in " +
+            "Admin -> Integrations first",
+        });
+        return;
+      }
+      const r = await postGateway(settings.gatewayUrl, {
+        token: settings.sheetToken || "",
+        action,
+        ...params,
+      });
+      if (action === "rotateToken" && r.ok) {
+        await db.doc("settings/integrations")
+          .set({ sheetToken: String(params.newToken || "") }, { merge: true });
+      }
+      log.info("admin gateway", { email, action, ok: r.ok, status: r.status });
+      res.status(r.ok ? 200 : 502)
+        .json(r.parsed || { error: r.body || "gateway unreachable" });
+    } catch (e) {
+      next(e);
+    }
+  });
 
   app.use((req, res) => res.status(404).json({ error: "not found" }));
 

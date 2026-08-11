@@ -70,6 +70,9 @@
 
 /** Requests are distributed from these collections. */
 const { inQuietHours, quietHoursEndMs } = require("./notify-policy.js");
+const { loadRegistry } = require("./service-registry.js");
+const { gatewayRow, missingRequiredFields, routeOf: gwRouteOf } =
+  require("./vendor-row.js");
 
 const SOURCES = ["inquiries", "bookings", "hotelRequests"];
 
@@ -81,6 +84,10 @@ const SOURCES = ["inquiries", "bookings", "hotelRequests"];
  * migrate either side, both are folded through this.
  */
 const SERVICE_ALIASES = {
+  // Order matters: more specific labels first. "Group Ticket" contains
+  // "ticket", so if `flight` were checked before `groupTicket`, every
+  // group-block request would be routed to the airfare vendors.
+  groupTicket: ["group ticket", "groupticket", "group-tickets", "group"],
   hotel: ["hotel", "hotels", "accommodation", "room", "makkah", "madinah"],
   flight: ["flight", "flights", "air", "ticket", "tickets", "airline", "fare"],
   transport: ["transport", "transfer", "transfers", "bus", "car", "ziyarat"],
@@ -88,7 +95,6 @@ const SERVICE_ALIASES = {
   hajj: ["hajj"],
   visa: ["visa", "visas", "evisa"],
   tour: ["tour", "tours", "holiday", "leisure", "destination"],
-  groupTicket: ["group ticket", "groupticket", "group-tickets", "group"],
 };
 
 /** Best-effort canonical key for a free-text service label. */
@@ -295,9 +301,19 @@ function clipCell(v) {
 
 function destinationOf(req) {
   const d = req.details || {};
-  return (
-    d.destination || d.country || d.city || d.departureCity || req.title || ""
-  );
+  const key = serviceKey(req.service);
+  // For anything that MOVES, the destination is the route — the flight
+  // form stores "Flights" in `country` (a label, not a place), and that
+  // literally shipped to suppliers as the destination column.
+  if (["flight", "transport", "groupTicket"].includes(key)) {
+    const r = gwRouteOf(d);
+    if (r) return r;
+  }
+  const candidate = [d.destination, d.city, d.country, d.departureCity,
+    req.title]
+    .map((v) => String(v || "").trim())
+    .find((v) => v && !/^flights?$/i.test(v));
+  return candidate || "";
 }
 
 /**
@@ -375,7 +391,95 @@ function isBackfill(data, now) {
   return now - at > STALE_MS;
 }
 
-async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now) {
+/**
+ * Posts a Gateway action and demands 2xx + {"ok":true} — anything else,
+ * including a 200 carrying an error body, is a failed delivery with the
+ * status and body recorded. Follows the 302 Apps Script answers with.
+ */
+async function postGateway(url, payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    const text = await res.text().catch(() => "");
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch { /* not JSON */ }
+    return {
+      ok: res.ok && !!parsed && parsed.ok === true,
+      status: res.status,
+      body: text.slice(0, 200),
+      parsed,
+    };
+  } catch (e) {
+    return { ok: false, status: 0, body: String(e).slice(0, 200), parsed: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const TIER_RANK = { preferred: 0, standard: 1, backup: 2 };
+
+/**
+ * Which vendors this request goes to (§4.2): Active AND service matched
+ * AND include-in-fan-out, ordered Preferred -> Standard by priority,
+ * capped. Backup-tier vendors are held in reserve for the SLA escalation
+ * — unless backups are ALL there is, in which case reserving them would
+ * mean sending to nobody.
+ */
+function selectVendors(vendors, key, cap) {
+  const matched = vendors.filter((v) => {
+    if (v.includeInFanout === false) return false;
+    // An ABSENT services field is a legacy record from before the chips
+    // existed — general-purpose, receives everything (breaking those
+    // would silently cut off every pre-migration supplier). An EMPTY
+    // ARRAY is the admin having unticked every service — that vendor
+    // matches nothing, and a request only they could have taken shows
+    // NO VENDOR MATCHED rather than pretending to wait (§6 test 5).
+    if (Array.isArray(v.services) && v.services.length === 0) return false;
+    const list = Array.isArray(v.services) && v.services.length
+      ? v.services
+      : v.service
+        ? [v.service]
+        : [];
+    if (!list.length) return true;
+    return list.map((s) => serviceKey(s)).includes(key);
+  });
+  const rank = (v) => TIER_RANK[String(v.tier || "standard").toLowerCase()] ?? 1;
+  const prio = (v) => (Number.isFinite(Number(v.priority)) ? Number(v.priority) : 99);
+  const sorted = [...matched].sort((a, b) => rank(a) - rank(b) || prio(a) - prio(b));
+  const front = sorted.filter((v) => rank(v) < 2);
+  const chosen = (front.length ? front : sorted).slice(0, cap);
+  return { chosen, matched, reserves: sorted.filter((v) => !chosen.includes(v)) };
+}
+
+/** Deliver one request row to one vendor — Gateway when the vendor has a
+ *  sheetId and a Gateway is configured, legacy /exec otherwise. */
+async function deliverToVendor(settings, entry, key, req, legacyRow, v, at) {
+  const token = settings.sheetToken || "";
+  if (v.sheetId && settings.gatewayUrl) {
+    const gr = gatewayRow(key, req, entry, at);
+    if (gr) {
+      const r = await postGateway(settings.gatewayUrl, {
+        token, action: "appendRequest", sheetId: v.sheetId,
+        tab: gr.tab, row: gr.row,
+      });
+      return { mode: "gateway", r };
+    }
+  }
+  const url = v.sheetWebhookUrl || "";
+  if (!url) return { mode: "none", r: null };
+  const r = await appendToSheet(url, token, legacyRow);
+  return { mode: "exec", r };
+}
+
+async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now, opts) {
+  const manual = !!(opts && opts.manual);
   const at = Number.isFinite(now) ? now : Date.now();
   const req = normalise(collection, id, data);
   const key = serviceKey(req.service);
@@ -383,21 +487,40 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
 
   const settings = (await db.doc("settings/integrations").get()).data() || {};
   const token = settings.sheetToken || "";
+  const registry = await loadRegistry(db);
+  const entry = registry[key] || null;
+
+  // ── Gates (§3a, §3c). A held request is recorded as held — visibly —
+  // and released by the desk's manual send (fanoutRetry), which arrives
+  // here with manual=true. Held is never silent: silence is the failure
+  // mode this pipeline exists to remove.
+  const hold = async (why, extra) => {
+    const record = { done: false, held: why, at: new Date(at).toISOString(),
+      serviceKey: key, ...(extra || {}) };
+    await db.collection(collection).doc(id)
+      .update({ fanout: record }).catch(() => {});
+    return record;
+  };
+  if (settings.pipelineEnabled === false) {
+    return hold("pipeline off");
+  }
+  if (entry && entry.enabled === false) {
+    return hold(`service ${key} disabled`);
+  }
+  if (settings.autoFanout === false && !manual) {
+    return hold("awaiting manual send");
+  }
+  if (entry) {
+    const missing = missingRequiredFields(entry, req);
+    if (missing.length) {
+      return hold("missing required fields", { missing });
+    }
+  }
 
   // ── Vendors for this service ──────────────────────────────────────────
-  // `services` (array) is preferred and `service` (string) is the legacy
-  // field the hotel desk wrote. A vendor with neither is treated as
-  // general-purpose rather than skipped: an unconfigured vendor that
-  // receives too much is a nuisance, one that receives nothing is a
-  // silent hole in the pipeline.
-  //
   // `vendors` is the collection; `hotelVendors` is what it used to be
-  // called. The fallback is not tidiness — the admin migration is a button
-  // somebody has to press, and if this function shipped reading only
-  // `vendors` then every request between the deploy and that click would
-  // reach NO supplier, silently, with a clean fan-out record saying zero
-  // vendors matched. It falls back only when `vendors` is genuinely empty,
-  // so it can never distribute from both at once.
+  // called. The fallback is not tidiness — it falls back only when
+  // `vendors` is genuinely empty, so it can never distribute from both.
   let vendorCollection = "vendors";
   let vendorSnap = await db
     .collection(vendorCollection)
@@ -410,37 +533,60 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
       .where("enabled", "==", true)
       .get();
   }
-  const vendors = vendorSnap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((v) => {
-      const list = Array.isArray(v.services) && v.services.length
-        ? v.services
-        : v.service
-          ? [v.service]
-          : [];
-      if (!list.length) return true;
-      return list.map((s) => serviceKey(s)).includes(key);
-    });
+  const all = vendorSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const cap = Number(settings.maxVendorsPerRequest) > 0
+    ? Number(settings.maxVendorsPerRequest) : 5;
+  const { chosen: vendors, reserves } = selectVendors(all, key, cap);
+
+  // ── Zero vendors is a STATE, not a silence (§4.3) ─────────────────────
+  // A request no vendor matches must never sit looking like "waiting" —
+  // that identical-to-NEW hole is what hid request 0005. The desk shows
+  // NO VENDOR MATCHED and the fix (configure a vendor, resend) is obvious.
+  if (!vendors.length) {
+    const record = { done: true, at: new Date(at).toISOString(),
+      serviceKey: key, vendors: [], delivered: 0, deliveryFailed: false,
+      noVendorMatched: true };
+    await db.collection(collection).doc(id)
+      .update({ fanout: record }).catch(() => {});
+    if (req.kind === "procurement") {
+      const current = String(data.status || "");
+      if (["", "NEW", "received", "newRequest"].includes(current)) {
+        await db.collection(collection).doc(id)
+          .update({ status: "NO_VENDOR_MATCHED" }).catch(() => {});
+        await db.collection("hotelRequestStatus").doc(req.number)
+          .set({ status: "NO_VENDOR_MATCHED",
+            updatedAt: new Date().toISOString() }, { merge: true })
+          .catch(() => {});
+      }
+    }
+    await db.collection("requestFanout").doc(`${collection}_${id}`).set({
+      ...record, collection, requestId: id, reference: req.number,
+      service: req.service, customer: req.customer,
+    }).catch(() => {});
+    return record;
+  }
 
   const deliveries = [];
 
   // ── Vendor sheets ─────────────────────────────────────────────────────
   await Promise.all(
     vendors.map(async (v) => {
-      const url = v.sheetWebhookUrl || "";
-      if (!url) {
+      const { mode, r } = await deliverToVendor(
+        settings, entry, key, req, row, v, at);
+      if (mode === "none") {
         deliveries.push({
-          vendor: v.id,
-          name: v.name || "",
+          vendor: v.id, name: v.name || "", mode,
           sheet: "not configured",
         });
         return;
       }
-      const r = await appendToSheet(url, token, row);
       deliveries.push({
         vendor: v.id,
         name: v.name || "",
+        mode,
         sheet: r.ok ? "ok" : `failed ${r.status}: ${r.body}`,
+        httpStatus: r.status,
+        body: r.body,
       });
       // Written back to whichever collection they were READ from, so a
       // half-migrated system stamps the record the desk is showing.
@@ -456,12 +602,14 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
   );
 
   // ── The owner's master sheet: every request, every service ────────────
-  let master = "not configured";
+  // `null` when not configured — an optional integration being absent is
+  // not an error, and printing "not configured" on every distribution
+  // line taught people to ignore the lines that matter.
+  let master = null;
   if (settings.masterSheetWebhook) {
     const r = await appendToSheet(settings.masterSheetWebhook, token, row);
     master = r.ok ? "ok" : `failed ${r.status}: ${r.body}`;
   }
-
   // ── WhatsApp to each vendor ───────────────────────────────────────────
   //
   // Not for a backfill. Importing an Excel file of 300 historical leads
@@ -585,7 +733,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
   // "delivery failed", never a badge for something that did not happen.
   if (req.kind === "procurement" && delivered > 0) {
     const current = String(data.status || "");
-    if (["", "NEW", "received", "newRequest"].includes(current)) {
+    if (["", "NEW", "received", "newRequest", "NO_VENDOR_MATCHED"]
+      .includes(current)) {
       await db
         .collection(collection)
         .doc(id)
@@ -615,7 +764,84 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now)
   return result;
 }
 
+/**
+ * SLA escalation to Backup-tier vendors (§3b Tier).
+ *
+ * The initial fan-out holds backups in reserve. When a request's SLA has
+ * passed with NO quote in hand, this sends the SAME row to the backup
+ * vendors that were reserved — once (`fanout.escalated` marks it), and
+ * idempotently (the Gateway updates in place on Request ID, so even a
+ * re-run cannot duplicate). Called from the hourly cron.
+ */
+async function escalateToBackups(db, nowMs) {
+  const at = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const settings = (await db.doc("settings/integrations").get()).data() || {};
+  if (settings.pipelineEnabled === false) return { escalated: 0 };
+  const registry = await loadRegistry(db);
+
+  const snap = await db.collection("hotelRequests")
+    .orderBy("createdAt", "desc").limit(100).get();
+  let escalated = 0;
+  for (const doc of snap.docs) {
+    const data = doc.data() || {};
+    const f = data.fanout || {};
+    if (!f.done || f.escalated || f.noVendorMatched) continue;
+    if (!["SENT_TO_VENDORS", "WAITING_FOR_RESPONSE"]
+      .includes(String(data.status || ""))) continue;
+    const key = serviceKey(data.service || "hotel");
+    const entry = registry[key];
+    const slaMs = ((entry && entry.slaHours) || 24) * 3600000;
+    const sentAt = Date.parse(f.at || data.createdAt || "");
+    if (!Number.isFinite(sentAt) || at - sentAt < slaMs) continue;
+
+    const ref = data.requestRef || data.number || doc.id;
+    const quotes = await db.collection("hotelQuotes")
+      .where("requestNumber", "==", ref).limit(1).get();
+    if (!quotes.empty) continue; // quotes arrived — no escalation needed
+
+    // The backups this service has that the first wave did not reach.
+    let vendorSnap = await db.collection("vendors")
+      .where("enabled", "==", true).get();
+    if (vendorSnap.empty) {
+      vendorSnap = await db.collection("hotelVendors")
+        .where("enabled", "==", true).get();
+    }
+    const already = new Set((f.vendors || []).map((d) => d.vendor));
+    const backups = vendorSnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((v) =>
+        String(v.tier || "").toLowerCase() === "backup" &&
+        v.includeInFanout !== false && !already.has(v.id));
+    const { chosen } = selectVendors(backups, key, 5);
+    if (!chosen.length) {
+      await doc.ref.update({ "fanout.escalated": true }).catch(() => {});
+      continue;
+    }
+
+    const req = normalise("hotelRequests", doc.id, data);
+    const legacyRow = sheetRow(req);
+    const deliveries = [];
+    for (const v of chosen) {
+      const { mode, r } = await deliverToVendor(
+        settings, entry, key, req, legacyRow, v, at);
+      if (mode === "none") continue;
+      deliveries.push({
+        vendor: v.id, name: v.name || "", mode, escalation: true,
+        sheet: r.ok ? "ok" : `failed ${r.status}: ${r.body}`,
+        httpStatus: r.status, body: r.body,
+      });
+    }
+    await doc.ref.update({
+      "fanout.escalated": true,
+      "fanout.vendors": [...(f.vendors || []), ...deliveries],
+    }).catch(() => {});
+    escalated += deliveries.filter((d) => d.sheet === "ok").length;
+  }
+  return { escalated };
+}
+
 module.exports = {
   SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone,
-  isBackfill, STALE_MS, vendorMessage,
+  isBackfill, STALE_MS, vendorMessage, selectVendors, postGateway,
+  escalateToBackups, deliverToVendor,
 };

@@ -69,7 +69,8 @@ function main() {
   const crons = startCrons(db, { log });
 
   const port = Number(process.env.PORT || 8080);
-  const server = createApp(db, { log }).listen(port, () => {
+  const auth = cred ? admin.auth() : null;
+  const server = createApp(db, { log, auth }).listen(port, () => {
     log.info("mavensfly-api up", {
       port,
       project: process.env.FIREBASE_PROJECT_ID || "mavensfly",

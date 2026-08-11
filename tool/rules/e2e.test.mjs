@@ -108,6 +108,10 @@ const settings = {
   'settings/integrations': {
     sheetToken: TOKEN, masterSheetWebhook: `${base}/master`,
     notifyVendors: true, emailCustomers: true,
+    // This scenario deliberately reaches ALL ten flight suppliers; the
+    // default cap is 5 (§3a) and its behaviour is asserted in
+    // tool/rules/gateway.test.mjs, not here.
+    maxVendorsPerRequest: 10,
   },
   'settings/procurement': { reminderHours: [2, 24] },
 };

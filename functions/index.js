@@ -69,7 +69,7 @@ for (const collection of SOURCES) {
       const snap = event.data;
       if (!snap) return;
       const data = snap.data() || {};
-      if (data.fanout && data.fanout.done) return;
+      if (data.fanout && (data.fanout.done || data.fanout.held)) return;
       try {
         await fanOut(
           admin.firestore(),
@@ -232,7 +232,7 @@ for (const collection of SOURCES) {
         const { fanout, fanoutRetry, ...clean } = data;
         await fanOut(
           admin.firestore(), collection, event.params.id, clean,
-          sendWhatsApp, twilioConfig
+          sendWhatsApp, twilioConfig, undefined, { manual: true }
         );
       } catch (e) {
         await after.ref
