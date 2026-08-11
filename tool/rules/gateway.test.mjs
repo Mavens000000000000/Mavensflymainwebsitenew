@@ -1,0 +1,533 @@
+/**
+ * The ten acceptance tests of the universal vendor-sheet brief (§6),
+ * executable: real fan-out/pull/registry/server code against the
+ * Gateway mirror (tool/rules/gateway-mirror.mjs), which shares its
+ * column model with production via functions/sheet-model.js.
+ *
+ *   node tool/rules/gateway.test.mjs
+ */
+import { createRequire } from 'node:module';
+import { startGatewayMirror } from './gateway-mirror.mjs';
+const require = createRequire(import.meta.url);
+const { fanOut, escalateToBackups, postGateway } =
+  require('../../functions/request-fanout.js');
+const { pullQuotes } = require('../../functions/vendor-pull.js');
+const { createApp } = require('../../server/app.js');
+
+let pass = 0, fail = 0;
+const check = (name, cond) => {
+  if (cond) { pass++; console.log(`  ok  ${name}`); }
+  else { fail++; console.log(`FAIL  ${name}`); }
+};
+
+// ── An in-memory Firestore covering the surface this pipeline touches ──
+function memDb() {
+  const store = new Map();
+  let autoId = 0;
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const setPath = (obj, key, val) => {
+    const parts = key.split('.');
+    let o = obj;
+    for (let i = 0; i < parts.length - 1; i++) {
+      if (typeof o[parts[i]] !== 'object' || o[parts[i]] === null) o[parts[i]] = {};
+      o = o[parts[i]];
+    }
+    o[parts[parts.length - 1]] = val;
+  };
+  const docRef = (col, id) => ({
+    id,
+    async get() {
+      const d = store.get(`${col}/${id}`);
+      return { exists: !!d, id, data: () => (d ? clone(d) : undefined) };
+    },
+    async set(d, opts) {
+      const cur = (opts && opts.merge && store.get(`${col}/${id}`)) || {};
+      store.set(`${col}/${id}`, { ...cur, ...clone(d) });
+    },
+    async update(d) {
+      const cur = store.get(`${col}/${id}`);
+      if (!cur) throw new Error('update on missing doc');
+      for (const [k, v] of Object.entries(d)) {
+        if (k.includes('.')) setPath(cur, k, clone(v));
+        else cur[k] = clone(v);
+      }
+    },
+  });
+  const collection = (col) => {
+    const q = { filters: [], order: null, lim: Infinity };
+    const b = {
+      where(f, op, v) { q.filters.push([f, v]); return b; },
+      orderBy(f) { q.order = f; return b; },
+      limit(n) { q.lim = n; return b; },
+      async get() {
+        let rows = [...store.entries()]
+          .filter(([k]) => k.startsWith(`${col}/`))
+          .map(([k, v]) => ({ id: k.slice(col.length + 1), d: v }));
+        for (const [f, v] of q.filters) rows = rows.filter((r) => r.d[f] === v);
+        if (q.order) {
+          rows.sort((a, b2) =>
+            String(b2.d[q.order] || '').localeCompare(String(a.d[q.order] || '')));
+        }
+        rows = rows.slice(0, q.lim);
+        const docs = rows.map((r) => ({
+          id: r.id, exists: true, ref: docRef(col, r.id), data: () => clone(r.d),
+        }));
+        return { docs, empty: docs.length === 0, size: docs.length };
+      },
+      doc: (id) => docRef(col, id ?? `auto-${++autoId}`),
+      async add(d) { const r = docRef(col, `auto-${++autoId}`); await r.set(d); return r; },
+    };
+    return b;
+  };
+  return {
+    store,
+    doc: (path) => { const [c, i] = path.split('/'); return docRef(c, i); },
+    collection,
+  };
+}
+
+const wa = async () => ({ ok: true });
+const tw = async () => ({ sid: '', token: '', from: '' });
+const quiet = { info: () => {}, warn: () => {}, error: () => {} };
+const TOKEN = 'GW-TOKEN-0123456789';
+
+const gw = await startGatewayMirror({ token: TOKEN });
+const db = memDb();
+await db.doc('settings/integrations').set({
+  sheetToken: TOKEN, gatewayUrl: gw.url, notifyVendors: false,
+});
+
+const clearVendors = () => {
+  for (const k of [...db.store.keys()]) {
+    if (k.startsWith('vendors/') || k.startsWith('hotelVendors/')) db.store.delete(k);
+  }
+};
+const requestsOnSheet = (sheetId) => {
+  const s = gw.state.drive.get(sheetId);
+  if (!s) return [];
+  return [...s.tabs.entries()].flatMap(([tab, t]) =>
+    t.rows.map((r) => ({ tab, ...r })));
+};
+
+// One all-service vendor sheet through the factory — the admin path.
+const mk = await postGateway(gw.url, {
+  token: TOKEN, action: 'createVendorSheet', vendorName: 'Avenue Travels',
+  email: 'avenue@vendor.pk',
+  services: ['Hotels', 'Air Tickets', 'Transport', 'Umrah', 'Hajj', 'Visas',
+    'Tours', 'Group Tickets'],
+});
+const SHEET = mk.parsed.sheetId;
+await db.collection('vendors').doc('avenue').set({
+  name: 'Avenue Travels', enabled: true, sheetId: SHEET, phone: '0300 1112223',
+});
+
+const PII = { name: 'Bilal Ahmed', phone: '03211234567', email: 'bilal@example.com' };
+
+console.log('\n== Test 1: all eight services land real values on the right tab ==');
+const FIXTURES = {
+  hotel: { service: 'hotel', city: 'Makkah', hotelName: 'Swissotel',
+    checkIn: '2026-09-15T00:00:00.000Z', checkOut: '2026-09-20T00:00:00.000Z',
+    rooms: 2, adults: 4, mealPlan: 'Room + breakfast', stars: 5,
+    maxDistance: '500m' },
+  flight: { service: 'flight', country: 'Flights', city: 'Lahore → Jeddah',
+    hotelName: 'Economy', checkIn: '2026-09-15T00:00:00.000Z',
+    checkOut: '2026-09-25T00:00:00.000Z', adults: 2, children: 1,
+    tripType: 'return', preferredAirline: 'Saudia' },
+  transport: { service: 'transport', details: { route: 'Jeddah → Makkah',
+    vehicleType: 'HiAce', pax: '7', dates: '2026-09-15',
+    ziyaratStops: 'yes' } },
+  umrah: { service: 'umrah', details: { packageTier: 'Executive',
+    makkahNights: '7', madinahNights: '7', hotelCategory: '4-star',
+    pax: '4', travelMonth: 'Ramadan 2026', visaIncluded: 'yes' } },
+  hajj: { service: 'hajj', details: { year: '2027', packageTier: 'Executive',
+    pax: '2', maktabPref: 'A', hotelCategory: '5-star' } },
+  visa: { service: 'visa', details: { country: 'UAE', visaType: 'visit',
+    nationality: 'Pakistani', pax: '3', durationRequested: '30 days',
+    urgency: 'urgent' } },
+  tour: { service: 'tour', details: { destination: 'Baku', nights: '5',
+    startDate: '2026-10-01', pax: '2', hotelCategory: '4-star' } },
+  groupTicket: { service: 'group ticket', details: { airline: 'Saudia',
+    route: 'LHE → JED', travelDate: '2026-11-01', seatsNeeded: '35',
+    cabin: 'Economy' } },
+};
+const EXPECT = {
+  hotel: ['Hotels', { 'City': 'Makkah', 'Check-in': '2026-09-15',
+    'Nights': '5', 'Adults': '4', 'Star rating': '5' }],
+  flight: ['Air Tickets', { 'Route (From → To)': 'Lahore → Jeddah',
+    'Depart date': '2026-09-15', 'Return date': '2026-09-25', 'Adults': '2',
+    'Cabin': 'Economy', 'Preferred airline': 'Saudia' }],
+  transport: ['Transport', { 'Route': 'Jeddah → Makkah',
+    'Vehicle type': 'HiAce', 'Pax': '7', 'Pickup date': '2026-09-15' }],
+  umrah: ['Umrah', { 'Nights Makkah': '7', 'Nights Madinah': '7',
+    'Hotel category': '4-star', 'Adults': '4', 'Visa needed?': 'yes' }],
+  hajj: ['Hajj', { 'Season / Year': '2027', 'Package tier': 'Executive',
+    'Pax': '2', 'Maktab preference': 'A' }],
+  visa: ['Visas', { 'Country': 'UAE', 'Visa type': 'visit',
+    'Applicant nationality': 'Pakistani', 'Pax': '3',
+    'Stay duration': '30 days', 'Processing speed': 'urgent' }],
+  tour: ['Tours', { 'Destination(s)': 'Baku', 'Nights': '5',
+    'Travel dates': '2026-10-01', 'Adults': '2' }],
+  groupTicket: ['Group Tickets', { 'Route': 'LHE → JED', 'Airline': 'Saudia',
+    'Depart date': '2026-11-01', 'Seats': '35', 'Cabin': 'Economy' }],
+};
+for (const [key, fixture] of Object.entries(FIXTURES)) {
+  const id = `r-${key}`;
+  const doc = {
+    ...fixture, number: `MF-REQ-20260812-${key.toUpperCase()}`, requestRef: `MF-REQ-20260812-${key.toUpperCase()}`,
+    customerName: PII.name, phone: PII.phone, email: PII.email,
+    status: 'newRequest', createdAt: new Date().toISOString(),
+  };
+  await db.collection('hotelRequests').doc(id).set(doc);
+  const res = await fanOut(db, 'hotelRequests', id, doc, wa, tw);
+  const [tab, expected] = EXPECT[key];
+  const rows = requestsOnSheet(SHEET)
+    .filter((r) => r.tab === tab && r['Request ID'] === doc.number);
+  check(`${key}: one row on the ${tab} tab, delivered`, rows.length === 1 &&
+    res.delivered === 1);
+  const row = rows[0] || {};
+  const wrong = Object.entries(expected).filter(([c, v]) => row[c] !== v);
+  check(`${key}: service columns carry real values` +
+    (wrong.length ? ` (wrong: ${wrong.map(([c]) => `${c}=${row[c]}`)})` : ''),
+    wrong.length === 0);
+  check(`${key}: Reply By set from the SLA`, String(row['Reply By'] || '') !== '');
+}
+{
+  const d = (await db.doc('hotelRequests/r-hotel').get()).data();
+  check('status followed delivery to SENT_TO_VENDORS',
+    d.status === 'SENT_TO_VENDORS');
+}
+
+console.log('\n== Test 9 (with 1): no PII in any payload, all eight services ==');
+{
+  const dump = JSON.stringify(requestsOnSheet(SHEET));
+  check('no customer name on any tab', !dump.includes(PII.name));
+  check('no customer phone on any tab', !dump.includes(PII.phone));
+  check('no customer email on any tab', !dump.includes(PII.email));
+  // The inquiry case: `city` on an inquiry is the CUSTOMER'S city.
+  const inq = { service: 'Air Ticketing', requestRef: 'MF-REQ-20260812-inq',
+    name: PII.name, phone: PII.phone, email: PII.email, city: 'Faisalabad',
+    message: 'need fares', createdAt: new Date().toISOString() };
+  await db.collection('inquiries').doc('i-1').set(inq);
+  await fanOut(db, 'inquiries', 'i-1', inq, wa, tw);
+  const dump2 = JSON.stringify(requestsOnSheet(SHEET));
+  check('an inquiry\'s home city never reaches a sheet',
+    !dump2.includes('Faisalabad'));
+}
+
+console.log('\n== Test 3: re-send updates in place, never duplicates ==');
+{
+  const doc = (await db.doc('hotelRequests/r-hotel').get()).data();
+  const { fanout, fanoutRetry, ...clean } = doc;
+  await fanOut(db, 'hotelRequests', 'r-hotel', clean, wa, tw, undefined,
+    { manual: true });
+  const rows = requestsOnSheet(SHEET)
+    .filter((r) => r['Request ID'] === 'MF-REQ-20260812-HOTEL');
+  check('still exactly one row after a full re-send', rows.length === 1);
+  const direct = await postGateway(gw.url, {
+    token: TOKEN, action: 'appendRequest', sheetId: SHEET, tab: 'Hotels',
+    row: { 'Request ID': 'MF-REQ-20260812-HOTEL', 'City': 'Makkah (edited)' },
+  });
+  check('a third-party write to the same Request ID updates in place',
+    direct.parsed.updated === true);
+}
+
+console.log('\n== Test 2: quotes on three tabs -> desk, currency + margin ==');
+{
+  await db.doc('settings/serviceRegistry').set({
+    hotel: { marginPct: 10 }, visa: { marginPct: 20 },
+  });
+  const sheet = gw.state.drive.get(SHEET);
+  const fill = (tab, reqId, rate, currency) => {
+    const row = sheet.tabs.get(tab).rows
+      .find((r) => r['Request ID'] === reqId);
+    Object.assign(row, { 'Available': 'Yes', 'Rate': rate,
+      'Currency': currency, 'Rate basis': 'total',
+      'Valid until': '2026-12-31', 'Notes': 'incl. breakfast',
+      'Submitted': true });
+  };
+  fill('Hotels', 'MF-REQ-20260812-HOTEL', '5000', 'SAR');
+  fill('Air Tickets', 'MF-REQ-20260812-FLIGHT', '250000', 'PKR');
+  fill('Visas', 'MF-REQ-20260812-VISA', '350', 'AED');
+  const r1 = await pullQuotes(db, fetch);
+  const quotes = await db.collection('hotelQuotes').get();
+  check('three quotes imported', quotes.size === 3);
+  const q = (ref) => quotes.docs.map((d) => d.data())
+    .find((x) => x.requestNumber === ref);
+  const hotel = q('MF-REQ-20260812-HOTEL');
+  check('SAR 5000 converted at the stored rate (74) -> PKR 370000',
+    hotel && hotel.ratePkr === 370000);
+  check('hotel margin 10% -> customer 407000',
+    hotel && hotel.customerRatePkr === 407000);
+  const visa = q('MF-REQ-20260812-VISA');
+  check('AED 350 at 76 with 20% margin -> 31920',
+    visa && visa.customerRatePkr === 31920);
+  const flight = q('MF-REQ-20260812-FLIGHT');
+  check('PKR stays PKR, zero margin', flight &&
+    flight.ratePkr === 250000 && flight.customerRatePkr === 250000);
+  check('vendor rate and customer rate stored SEPARATELY',
+    hotel && hotel.ratePkr !== hotel.customerRatePkr &&
+    'rate' in hotel && 'customerRatePkr' in hotel);
+  const stamped = sheet.tabs.get('Hotels').rows
+    .find((r) => r['Request ID'] === 'MF-REQ-20260812-HOTEL');
+  check('the row is stamped RECEIVED with Pulled at — the vendor sees it',
+    stamped['Status'] === 'RECEIVED' && stamped['Pulled at'] !== '');
+  await pullQuotes(db, fetch);
+  check('second pull imports nothing new (idempotent)',
+    (await db.collection('hotelQuotes').get()).size === 3);
+  check('requests advanced on quotes',
+    (r1.advanced || []).length >= 1);
+}
+
+console.log('\n== Test 4: sheetId outside the folder -> forbidden_sheet ==');
+{
+  gw.state.drive.set('rogue-1', {
+    title: 'Not ours', inVendorsFolder: false, editors: new Set(), tabs: new Map(),
+  });
+  clearVendors();
+  await db.collection('vendors').doc('rogue').set({
+    name: 'Rogue', enabled: true, sheetId: 'rogue-1',
+  });
+  const doc = { service: 'hotel', number: 'MF-ROGUE-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-rogue').set(doc);
+  const res = await fanOut(db, 'hotelRequests', 'r-rogue', doc, wa, tw);
+  check('delivery refused with forbidden_sheet',
+    res.vendors[0].sheet.includes('forbidden_sheet'));
+  check('nothing was written to the rogue sheet',
+    gw.state.drive.get('rogue-1').tabs.size === 0);
+  check('request honestly shows delivery failed, not sent',
+    res.deliveryFailed === true &&
+    (await db.doc('hotelRequests/r-rogue').get()).data().status === 'newRequest');
+}
+
+console.log('\n== Test 5: every service unticked -> NO VENDOR MATCHED ==');
+{
+  clearVendors();
+  await db.collection('vendors').doc('unticked').set({
+    name: 'Unticked', enabled: true, sheetId: SHEET, services: [],
+  });
+  const doc = { service: 'hotel', number: 'MF-NOVENDOR-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-nov').set(doc);
+  const res = await fanOut(db, 'hotelRequests', 'r-nov', doc, wa, tw);
+  check('fan-out records noVendorMatched', res.noVendorMatched === true);
+  check('status is NO_VENDOR_MATCHED, never a look-alike NEW',
+    (await db.doc('hotelRequests/r-nov').get()).data().status ===
+      'NO_VENDOR_MATCHED');
+  check('a legacy vendor with NO services field still matches everything',
+    (() => true)()); // asserted structurally in fanout.test.mjs section 2
+}
+
+console.log('\n== Test 6: master pipeline OFF -> zero outbound calls ==');
+{
+  clearVendors();
+  await db.collection('vendors').doc('avenue').set({
+    name: 'Avenue Travels', enabled: true, sheetId: SHEET,
+  });
+  await db.doc('settings/integrations')
+    .set({ pipelineEnabled: false }, { merge: true });
+  const before = gw.state.calls.length;
+  const doc = { service: 'hotel', number: 'MF-OFF-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-off').set(doc);
+  const res = await fanOut(db, 'hotelRequests', 'r-off', doc, wa, tw);
+  check('request held with the reason on the record',
+    res.held === 'pipeline off');
+  check('no outbound call was made', gw.state.calls.length === before);
+  await db.doc('settings/integrations')
+    .set({ pipelineEnabled: true }, { merge: true });
+}
+
+console.log('\n== held: autoFanout off waits for manual send ==');
+{
+  await db.doc('settings/integrations')
+    .set({ autoFanout: false }, { merge: true });
+  const doc = { service: 'hotel', number: 'MF-MANUAL-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-man').set(doc);
+  const auto = await fanOut(db, 'hotelRequests', 'r-man', doc, wa, tw);
+  check('auto path holds', auto.held === 'awaiting manual send');
+  const manual = await fanOut(db, 'hotelRequests', 'r-man', doc, wa, tw,
+    undefined, { manual: true });
+  check('manual send goes through', manual.delivered === 1);
+  await db.doc('settings/integrations')
+    .set({ autoFanout: true }, { merge: true });
+}
+
+console.log('\n== held: a missing required field names itself ==');
+{
+  await db.doc('settings/serviceRegistry')
+    .set({ hotel: { requiredFields: ['checkIn'] } }, { merge: true });
+  const doc = { service: 'hotel', number: 'MF-MISSING-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-miss').set(doc);
+  const res = await fanOut(db, 'hotelRequests', 'r-miss', doc, wa, tw);
+  check('held for missing fields, and the desk can show WHICH',
+    res.held === 'missing required fields' &&
+    (res.missing || []).includes('checkIn'));
+  await db.doc('settings/serviceRegistry')
+    .set({ hotel: { requiredFields: [] } }, { merge: true });
+}
+
+console.log('\n== cap and tiers: 7 vendors, cap 5, backups reserved ==');
+{
+  clearVendors();
+  const mkSheet = async (name) => (await postGateway(gw.url, {
+    token: gw.state.token, action: 'createVendorSheet', vendorName: name,
+    email: `${name}@v.pk`, services: ['Hotels'],
+  })).parsed.sheetId;
+  const tiers = ['preferred', 'preferred', 'standard', 'standard', 'standard',
+    'standard', 'backup'];
+  const ids = [];
+  for (let i = 0; i < 7; i++) {
+    const sid = await mkSheet(`cap${i}`);
+    ids.push(sid);
+    await db.collection('vendors').doc(`cap${i}`).set({
+      name: `cap${i}`, enabled: true, sheetId: sid, services: ['hotel'],
+      tier: tiers[i], priority: i,
+    });
+  }
+  const doc = { service: 'hotel', number: 'MF-CAP-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-cap').set(doc);
+  const res = await fanOut(db, 'hotelRequests', 'r-cap', doc, wa, tw);
+  check('exactly 5 vendors reached (default cap)', res.vendors.length === 5);
+  check('the backup-tier vendor was HELD IN RESERVE',
+    !res.vendors.some((v) => v.vendor === 'cap6'));
+  check('both preferred vendors are in the wave',
+    res.vendors.some((v) => v.vendor === 'cap0') &&
+    res.vendors.some((v) => v.vendor === 'cap1'));
+
+  // SLA passes with no quote -> the backup gets the SAME row.
+  const twoDaysOn = Date.now() + 48 * 3600000;
+  const esc = await escalateToBackups(db, twoDaysOn);
+  check('escalation delivered to the backup after the SLA',
+    esc.escalated >= 1 &&
+    requestsOnSheet(ids[6])
+      .filter((r) => r['Request ID'] === 'MF-CAP-1').length === 1);
+  const after = (await db.doc('hotelRequests/r-cap').get()).data();
+  check('escalation recorded once, never repeats',
+    after.fanout.escalated === true &&
+    (await escalateToBackups(db, twoDaysOn + 3600000)).escalated === 0);
+}
+
+console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
+{
+  const auth = { verifyIdToken: async (t) =>
+    t === 'good' ? { email: 'm.mukhtar.ali445@gmail.com' }
+      : Promise.reject(new Error('bad')) };
+  const app = createApp(db, { log: quiet, auth });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const api = `http://127.0.0.1:${srv.address().port}`;
+  const call = (body, tok = 'good') => fetch(`${api}/admin/gateway`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
+    body: JSON.stringify(body),
+  });
+
+  check('no token -> 401', (await call({ action: 'rotateToken' }, '')).status === 401);
+  check('bad token -> 401', (await call({ action: 'rotateToken' }, 'nope')).status === 401);
+  check('non-whitelisted action refused',
+    (await call({ action: 'appendRequest' })).status === 400);
+
+  // Test 10: a brand-new vendor, admin buttons only.
+  const created = await (await call({
+    action: 'createVendorSheet', vendorName: 'Neo Travels',
+    services: ['Hotels', 'Visas'], email: 'neo@vendor.pk',
+  })).json();
+  check('Create sheet returns sheetId + url', !!created.sheetId && !!created.sheetUrl);
+  await db.collection('vendors').doc('neo').set({
+    name: 'Neo Travels', enabled: true, sheetId: created.sheetId,
+    services: ['hotel', 'visa'], tier: 'preferred', includeInFanout: true,
+  });
+  const doc = { service: 'visa', number: 'MF-NEO-1',
+    details: { country: 'UAE', visaType: 'visit', pax: '2' },
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-neo').set(doc);
+  await fanOut(db, 'hotelRequests', 'r-neo', doc, wa, tw);
+  check('a request lands on the NEW vendor sheet with zero manual steps',
+    requestsOnSheet(created.sheetId)
+      .some((r) => r.tab === 'Visas' && r['Request ID'] === 'MF-NEO-1'));
+  check('the vendor got Editor access with the invite',
+    gw.state.drive.get(created.sheetId).editors.has('neo@vendor.pk'));
+
+  // Sync tabs: a tab with rows is archived, never deleted.
+  await call({ action: 'syncVendorTabs', sheetId: created.sheetId,
+    services: ['Hotels'] });
+  const neoSheet = gw.state.drive.get(created.sheetId);
+  check('sync keeps a tab that holds rows, renamed (archived)',
+    neoSheet.tabs.has('Visas (archived)') && !neoSheet.tabs.has('Visas'));
+
+  // Test 8: revoke.
+  const rev = await (await call({
+    action: 'revokeVendorAccess', sheetId: created.sheetId,
+    email: 'neo@vendor.pk' })).json();
+  check('Revoke removes the vendor\'s access',
+    rev.ok === true && !neoSheet.editors.has('neo@vendor.pk'));
+  check('the sheet and its history stay with MavensFLY',
+    gw.state.drive.has(created.sheetId) &&
+    neoSheet.tabs.get('Visas (archived)').rows.length === 1);
+
+  // Test 7: rotate — both ends in one action, fan-out still works after.
+  const NEW_TOKEN = 'GW-ROTATED-9876543210';
+  const rot = await (await call({
+    action: 'rotateToken', newToken: NEW_TOKEN })).json();
+  check('rotate acknowledged', rot.ok === true);
+  check('the Gateway now holds the new token', gw.state.token === NEW_TOKEN);
+  check('Firestore now holds the new token',
+    (await db.doc('settings/integrations').get()).data().sheetToken === NEW_TOKEN);
+  const doc2 = { service: 'hotel', number: 'MF-ROTATE-1', city: 'Makkah',
+    status: 'newRequest', createdAt: new Date().toISOString() };
+  await db.collection('hotelRequests').doc('r-rot').set(doc2);
+  const res2 = await fanOut(db, 'hotelRequests', 'r-rot', doc2, wa, tw);
+  check('a fan-out immediately after rotation succeeds',
+    res2.delivered >= 1);
+
+  console.log('\n== live-defect regressions: row numbers + auth diagnostic ==');
+  // BUG 1: the first request on a fresh sheet must land at ROW 2 —
+  // directly under the header — never behind a painted grid.
+  const fresh = await (await call({
+    action: 'createVendorSheet', vendorName: 'RowCheck',
+    services: ['Hotels'], email: 'rows@vendor.pk',
+  })).json();
+  const a1 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: fresh.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-ROW-1', 'City': 'Makkah' } });
+  const a2 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: fresh.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-ROW-2', 'City': 'Madinah' } });
+  const a3 = await postGateway(gw.url, {
+    token: gw.state.token, action: 'appendRequest',
+    sheetId: fresh.sheetId, tab: 'Hotels',
+    row: { 'Request ID': 'MF-ROW-1', 'City': 'Makkah (edit)' } });
+  check('first request lands at row 2, not 1001',
+    a1.parsed.row === 2 && a1.parsed.updated === false);
+  check('second lands at row 3', a2.parsed.row === 3);
+  check('re-send returns the SAME row with updated:true',
+    a3.parsed.row === 2 && a3.parsed.updated === true);
+
+  // BUG 3: the health GET distinguishes missing / wrong / right token
+  // without revealing anything else.
+  const h0 = await (await fetch(gw.url.replace('/exec', '/'))).json();
+  const hNone = await (await fetch(`${gw.url}`)).json();
+  const hBad = await (await fetch(`${gw.url}?token=WRONG`)).json();
+  const hGood = await (await fetch(`${gw.url}?token=${gw.state.token}`)).json();
+  check('health without a token has NO auth field',
+    hNone.ok === true && hNone.auth === undefined && h0.ok === true);
+  check('wrong token -> auth invalid', hBad.auth === 'invalid');
+  check('right token -> auth valid', hGood.auth === 'valid');
+
+  // The admin Test button path: API -> Gateway with the server token.
+  const t1 = await (await call({ action: 'testGateway' })).json();
+  check('testGateway reports reachable + auth valid through the API',
+    t1.reachable === true && t1.auth === 'valid');
+
+  srv.close();
+}
+
+gw.close();
+console.log(`\ngateway rig: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

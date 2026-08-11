@@ -1,0 +1,97 @@
+/**
+ * The vendor-sheet contract, as data: tabs, columns, and which block each
+ * column belongs to. ONE sheet per vendor, one TAB per service — the §1
+ * decision — and this file is the single JS source of truth for it. The
+ * Gateway Apps Script (tool/sheets/mavensfly-gateway.gs) carries a copy
+ * of the same tables because Apps Script cannot require(); if you edit
+ * here, edit there.
+ *
+ * Block A (REQUEST) is written by MavensFly and locked in the sheet.
+ * Block B (YOUR QUOTE) is identical on every tab — that identity is what
+ * keeps the pull logic to a single code path regardless of service.
+ * Block C (SYSTEM) is written by the pull and hidden from the vendor.
+ *
+ * Headers are matched BY NAME, never by index, at both ends. Adding a
+ * column must never break an older sheet.
+ */
+
+const COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service"];
+
+/** Tab name + Block-A service columns, per canonical service key. */
+const SERVICE_TABS = {
+  hotel: {
+    tab: "Hotels",
+    columns: ["City", "Area / Hotel name", "Check-in", "Check-out", "Nights",
+      "Rooms", "Room type", "Adults", "Children", "Meal plan", "Star rating",
+      "Distance from Haram"],
+  },
+  flight: {
+    tab: "Air Tickets",
+    columns: ["Route (From → To)", "Trip type", "Depart date", "Return date",
+      "Adults", "Children", "Infants", "Cabin", "Preferred airline",
+      "Baggage", "Refundable?"],
+  },
+  transport: {
+    tab: "Transport",
+    columns: ["City / Sector", "Route", "Vehicle type", "Pax", "Pickup date",
+      "Pickup time", "Days", "Ziyarat included?"],
+  },
+  umrah: {
+    tab: "Umrah",
+    columns: ["Departure city", "Travel dates", "Nights Makkah",
+      "Nights Madinah", "Hotel category", "Adults", "Children",
+      "Visa needed?", "Transport needed?", "Meal plan"],
+  },
+  hajj: {
+    tab: "Hajj",
+    columns: ["Season / Year", "Package tier", "Pax", "Nights Makkah",
+      "Nights Madinah", "Mina/Arafat category", "Hotel category",
+      "Maktab preference"],
+  },
+  visa: {
+    tab: "Visas",
+    columns: ["Country", "Visa type", "Applicant nationality", "Pax",
+      "Entry type", "Stay duration", "Processing speed", "Documents ready?"],
+  },
+  tour: {
+    tab: "Tours",
+    columns: ["Destination(s)", "Nights", "Travel dates", "Adults",
+      "Children", "Hotel category", "Meals", "Transfers", "Sightseeing",
+      "Visa included?"],
+  },
+  groupTicket: {
+    tab: "Group Tickets",
+    columns: ["Route", "Airline", "Depart date", "Return date", "Seats",
+      "Cabin", "Baggage", "Deposit terms", "Name-change policy",
+      "Names deadline"],
+  },
+};
+
+/** Block B — identical on every tab. The vendor's columns. */
+const QUOTE_COLUMNS = ["Available", "Rate", "Currency", "Rate basis",
+  "Valid until", "Inclusions", "Exclusions", "Notes", "Attachment link",
+  "Submitted"];
+
+/** Block C — the pull's columns. Locked and hidden. */
+const SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash"];
+
+/** Every header a given service's tab carries, in order. */
+function headersFor(serviceKey) {
+  const svc = SERVICE_TABS[serviceKey];
+  if (!svc) return null;
+  return [...COMMON_REQUEST_COLUMNS, ...svc.columns,
+    ...QUOTE_COLUMNS, ...SYSTEM_COLUMNS];
+}
+
+/** Tab display name → canonical service key. */
+function serviceForTab(tabName) {
+  for (const [key, v] of Object.entries(SERVICE_TABS)) {
+    if (v.tab === String(tabName)) return key;
+  }
+  return null;
+}
+
+module.exports = {
+  COMMON_REQUEST_COLUMNS, SERVICE_TABS, QUOTE_COLUMNS, SYSTEM_COLUMNS,
+  headersFor, serviceForTab,
+};

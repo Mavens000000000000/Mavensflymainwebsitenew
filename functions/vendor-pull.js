@@ -44,6 +44,60 @@
 
 /** Rows accepted from one sheet in one pull. */
 const { shouldNotifyOnQuote } = require("./notify-policy.js");
+const { loadRegistry } = require("./service-registry.js");
+const { serviceForTab } = require("./sheet-model.js");
+const { postGateway } = require("./request-fanout.js");
+
+/**
+ * PKR conversion rates, admin-stored in settings/currencyRates and
+ * defaulted conservatively. A currency the table does not know converts
+ * at 0 — a rate of zero is visibly wrong on the desk, where a silently
+ * unconverted foreign rate would read as a bargain.
+ */
+const DEFAULT_RATES = { PKR: 1, SAR: 74, USD: 278, AED: 76 };
+async function currencyRates(db) {
+  const saved = (await db.doc("settings/currencyRates").get()).data() || {};
+  const out = { ...DEFAULT_RATES };
+  for (const [k, v] of Object.entries(saved)) {
+    if (Number.isFinite(Number(v)) && Number(v) > 0) {
+      out[String(k).toUpperCase()] = Number(v);
+    }
+  }
+  return out;
+}
+const toPkr = (amount, currency, rates) =>
+  Math.round(Number(amount || 0) * (rates[String(currency || "PKR").toUpperCase()] || 0));
+
+/**
+ * Quotes from a Gateway-mode vendor, reshaped to the legacy row keys so
+ * everything downstream of here — rowToQuote, dedupe, notify, advance —
+ * is ONE code path for both modes (§4: that identity is the point of
+ * Block B being the same on every tab).
+ */
+async function gatewayReadQuotes(gatewayUrl, token, sheetId) {
+  const r = await postGateway(gatewayUrl, {
+    token, action: "readQuotes", sheetId,
+  });
+  if (!r.ok) {
+    throw new Error(`gateway readQuotes ${r.status}: ${r.body}`);
+  }
+  return (r.parsed.quotes || []).map((q) => ({
+    requestId: q["Request ID"],
+    availability: q["Available"],
+    rate: q["Rate"],
+    currency: q["Currency"],
+    rateValidUntil: q["Valid until"],
+    vendorNotes: [q["Notes"], q["Inclusions"] && `Incl: ${q["Inclusions"]}`,
+      q["Exclusions"] && `Excl: ${q["Exclusions"]}`]
+      .filter(Boolean).join(" | "),
+    vendorResponseDate: "",
+    attachmentUrl: q["Attachment link"],
+    __tab: q.tab,
+    __rateBasis: q["Rate basis"],
+    __inclusions: q["Inclusions"],
+    __exclusions: q["Exclusions"],
+  }));
+}
 
 const MAX_ROWS = 500;
 
@@ -314,6 +368,8 @@ async function advanceRequest(db, ref, request) {
 async function pullQuotes(db, fetchImpl) {
   const settings = (await db.doc("settings/integrations").get()).data() || {};
   const token = settings.sheetToken || "";
+  const registry = await loadRegistry(db);
+  const rates = await currencyRates(db);
 
   // `vendors` with a fallback to the pre-rename `hotelVendors`, matching
   // request-fanout.js exactly. Pulling from a different collection than
@@ -346,15 +402,19 @@ async function pullQuotes(db, fetchImpl) {
   const touched = new Map();
 
   for (const v of vendors) {
+    const gatewayMode = !!(v.sheetId && settings.gatewayUrl);
     const url = v.sheetWebhookUrl || "";
-    if (!url) {
+    if (!gatewayMode && !url) {
       report.push({ vendor: v.id, name: v.name || "", result: "not configured" });
       continue;
     }
     try {
-      const rows = await fetchRows(fetchImpl, url, token);
+      const rows = gatewayMode
+        ? await gatewayReadQuotes(settings.gatewayUrl, token, v.sheetId)
+        : await fetchRows(fetchImpl, url, token);
       let written = 0;
       let unmatched = 0;
+      const pulled = [];
       for (const row of rows) {
         const ref = clip(row.requestId).toUpperCase();
         if (!ref) continue;
@@ -369,6 +429,29 @@ async function pullQuotes(db, fetchImpl) {
         }
         const quote = rowToQuote(row, v, ref);
         if (!quote) continue;
+
+        // §4.2 landed cost, one code path for both modes: the vendor's
+        // raw rate is converted at the stored rate and the service's
+        // default margin produces the customer-facing figure. Both are
+        // kept — `rate`/`ratePkr` never appear on a customer document.
+        const svcKey = (row.__tab && serviceForTab(row.__tab)) ||
+          Object.keys(registry).find((k) =>
+            registry[k].tab && request.service &&
+            String(request.service).toLowerCase().includes(k.toLowerCase())) ||
+          "hotel";
+        const entry = registry[svcKey] || null;
+        quote.rateBasis = clip(row.__rateBasis || "");
+        quote.inclusions = clip(row.__inclusions || "");
+        quote.exclusions = clip(row.__exclusions || "");
+        quote.ratePkr = toPkr(quote.rate, quote.currency, rates);
+        quote.customerRatePkr = Math.round(
+          quote.ratePkr * (1 + ((entry && Number(entry.marginPct)) || 0) / 100));
+        // Quote expiry (§3a): stale N hours after Valid until passes.
+        const validUntil = Date.parse(quote.validity || "");
+        quote.stale = Number.isFinite(validUntil) &&
+          Date.now() > validUntil +
+            ((Number(settings.quoteExpiryHours) || 0) * 3600000);
+        if (row.__tab) pulled.push({ tab: row.__tab, requestId: ref });
 
         // A supplier's screenshot, filed in the agency's Drive rather
         // than left as a link that will rot. The archive endpoint is
@@ -463,6 +546,14 @@ async function pullQuotes(db, fetchImpl) {
       // The pull is idempotent by design (one document per vendor per
       // request), so incrementing would be just as wrong in the other
       // direction: the same quote counted again every fifteen minutes.
+      // Stamp what was collected so the vendor SEES it arrived: their
+      // row turns green with Status RECEIVED. This one write does more
+      // for supplier trust than any amount of chasing.
+      if (gatewayMode && pulled.length) {
+        await postGateway(settings.gatewayUrl, {
+          token, action: "markPulled", sheetId: v.sheetId, items: pulled,
+        });
+      }
       await db
         .collection(collection)
         .doc(v.id)

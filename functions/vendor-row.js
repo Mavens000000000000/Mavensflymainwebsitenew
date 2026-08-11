@@ -1,0 +1,203 @@
+/**
+ * The Gateway row: REAL values in service-specific columns (§1, §4.4).
+ *
+ * Today's payload fails precisely here — `destination: "Flights"` (a
+ * label, not a place) and a `key: value | key: value` dump where the
+ * dates and pax should be. This module builds the row a supplier can
+ * quote from without decoding anything: keys are the EXACT header names
+ * of that service's tab (functions/sheet-model.js), values come from the
+ * request's operational fields wherever the form happened to put them.
+ *
+ * PII rule unchanged and test-enforced: no customer name, phone, email
+ * or home city ever enters a row. Every getter below reads operational
+ * fields only; there is no code path from `req.customer` into a row.
+ */
+
+const { SERVICE_TABS } = require("./sheet-model");
+
+const clip = (v, n = 300) =>
+  v === null || v === undefined ? "" : String(v).slice(0, n).trim();
+
+/** First non-empty of the given detail keys. */
+function pick(d, ...keys) {
+  for (const k of keys) {
+    const v = d[k];
+    if (v !== null && v !== undefined && String(v).trim() !== "") {
+      return clip(v);
+    }
+  }
+  return "";
+}
+
+const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0
+  ? String(Number(v)) : "");
+
+/** "Lahore → Jeddah", from wherever the form put it. */
+function routeOf(d) {
+  const joined = [d.city, d.route, d.destination]
+    .map((v) => String(v || "")).find((v) => v.includes("→"));
+  if (joined) return clip(joined);
+  const from = pick(d, "from", "origin", "departureCity");
+  const to = pick(d, "to", "destination");
+  if (from && to) return clip(`${from} → ${to}`);
+  return pick(d, "route");
+}
+
+/** A date cell: keeps the calendar date, drops a midnight time suffix. */
+function dateCell(v) {
+  const s = clip(v, 40);
+  return s.includes("T00:00:00") ? s.slice(0, 10) : s;
+}
+
+function nightsBetween(a, b) {
+  const t0 = Date.parse(a), t1 = Date.parse(b);
+  if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) return "";
+  return String(Math.round((t1 - t0) / 86400000));
+}
+
+/**
+ * Block-A values for one service. `d` is the request document's data
+ * merged with its `details` map (desk intake puts structured fields in
+ * `details`; the public forms put them at top level — both are honoured).
+ */
+const BUILDERS = {
+  hotel: (d) => ({
+    "City": pick(d, "city"),
+    "Area / Hotel name": pick(d, "hotelName", "area"),
+    "Check-in": dateCell(pick(d, "checkIn")),
+    "Check-out": dateCell(pick(d, "checkOut")),
+    "Nights": num(d.nights) || nightsBetween(d.checkIn, d.checkOut),
+    "Rooms": num(d.rooms),
+    "Room type": pick(d, "roomType"),
+    "Adults": num(d.adults) || num(d.pax),
+    "Children": num(d.children),
+    "Meal plan": pick(d, "mealPlan"),
+    "Star rating": num(d.stars) || pick(d, "hotelCategory"),
+    "Distance from Haram": pick(d, "maxDistance"),
+  }),
+  flight: (d) => ({
+    "Route (From → To)": routeOf(d),
+    "Trip type": pick(d, "tripType"),
+    "Depart date": dateCell(pick(d, "departDate", "checkIn", "travelDate")),
+    "Return date": (() => {
+      const r = dateCell(pick(d, "returnDate", "checkOut"));
+      // The flight form mirrors depart into checkOut for one-way trips —
+      // a "return" equal to departure is no return at all.
+      return r === dateCell(pick(d, "departDate", "checkIn")) ? "" : r;
+    })(),
+    "Adults": num(d.adults) || num(d.pax),
+    "Children": num(d.children),
+    "Infants": num(d.infants),
+    "Cabin": pick(d, "cabin", "travelClass", "hotelName"),
+    "Preferred airline": pick(d, "preferredAirline", "airlinePref", "airline"),
+    "Baggage": pick(d, "baggageNeeds", "baggage"),
+    "Refundable?": pick(d, "refundable"),
+  }),
+  transport: (d) => ({
+    "City / Sector": pick(d, "city", "sector"),
+    "Route": routeOf(d),
+    "Vehicle type": pick(d, "vehicleType"),
+    "Pax": num(d.pax) || num(d.adults),
+    "Pickup date": dateCell(pick(d, "dates", "travelDate", "checkIn")),
+    "Pickup time": pick(d, "pickupTime"),
+    "Days": num(d.days) || pick(d, "hoursOrTransfers"),
+    "Ziyarat included?": pick(d, "ziyaratStops", "ziyarat"),
+  }),
+  umrah: (d) => ({
+    "Departure city": pick(d, "departureCity", "from"),
+    "Travel dates": pick(d, "travelMonth", "travelDate", "dates")
+      || dateCell(pick(d, "checkIn")),
+    "Nights Makkah": num(d.makkahNights),
+    "Nights Madinah": num(d.madinahNights),
+    "Hotel category": pick(d, "hotelCategory", "packageTier"),
+    "Adults": num(d.adults) || num(d.pax),
+    "Children": num(d.children),
+    "Visa needed?": pick(d, "visaIncluded"),
+    "Transport needed?": pick(d, "transportIncluded"),
+    "Meal plan": pick(d, "mealPlan"),
+  }),
+  hajj: (d) => ({
+    "Season / Year": pick(d, "year"),
+    "Package tier": pick(d, "packageTier"),
+    "Pax": num(d.pax) || num(d.adults),
+    "Nights Makkah": num(d.makkahNights),
+    "Nights Madinah": num(d.madinahNights),
+    "Mina/Arafat category": pick(d, "minaCategory"),
+    "Hotel category": pick(d, "hotelCategory"),
+    "Maktab preference": pick(d, "maktabPref"),
+  }),
+  visa: (d) => ({
+    "Country": pick(d, "country"),
+    "Visa type": pick(d, "visaType"),
+    "Applicant nationality": pick(d, "nationality"),
+    "Pax": num(d.pax) || num(d.adults),
+    "Entry type": pick(d, "entryType"),
+    "Stay duration": pick(d, "durationRequested", "duration"),
+    "Processing speed": pick(d, "urgency"),
+    "Documents ready?": pick(d, "documentsReady"),
+  }),
+  tour: (d) => ({
+    "Destination(s)": pick(d, "destination", "city"),
+    "Nights": num(d.nights),
+    "Travel dates": pick(d, "startDate", "travelDate")
+      || dateCell(pick(d, "checkIn")),
+    "Adults": num(d.adults) || num(d.pax),
+    "Children": num(d.children),
+    "Hotel category": pick(d, "hotelCategory"),
+    "Meals": pick(d, "mealPlan", "meals"),
+    "Transfers": pick(d, "transfers"),
+    "Sightseeing": pick(d, "sightseeing", "inclusions"),
+    "Visa included?": pick(d, "visaIncluded"),
+  }),
+  groupTicket: (d) => ({
+    "Route": routeOf(d),
+    "Airline": pick(d, "airline", "preferredAirline"),
+    "Depart date": dateCell(pick(d, "travelDate", "departDate", "checkIn")),
+    "Return date": dateCell(pick(d, "returnDate")),
+    "Seats": num(d.seatsNeeded) || num(d.pax),
+    "Cabin": pick(d, "cabin"),
+    "Baggage": pick(d, "baggage", "baggageNeeds"),
+    "Deposit terms": pick(d, "depositTerms"),
+    "Name-change policy": pick(d, "nameChangePolicy"),
+    "Names deadline": pick(d, "namesDeadline"),
+  }),
+};
+
+/**
+ * The full Gateway row for a normalised request: common columns + the
+ * service's Block-A columns, keyed by exact header name. Returns null
+ * for services with no tab (the "general" bucket) — those go legacy.
+ */
+function gatewayRow(serviceKey, req, registryEntry, nowMs = Date.now()) {
+  const svc = SERVICE_TABS[serviceKey];
+  const builder = BUILDERS[serviceKey];
+  if (!svc || !builder) return null;
+  const d = { ...(req.details || {}), ...((req.details || {}).details || {}) };
+  // On an INQUIRY document, `city` is where the CUSTOMER lives (the
+  // contact forms call it that) — not a destination, and not a vendor's
+  // business. Procurement documents use `city` for the destination and
+  // keep it. This deletion is what the PII test leans on for inquiries.
+  if (req.kind === "inquiry") delete d.city;
+  const slaHours = (registryEntry && registryEntry.slaHours) || 24;
+  const row = {
+    "Request ID": clip(req.number, 60),
+    "Sent On": new Date(nowMs).toISOString(),
+    "Reply By": new Date(nowMs + slaHours * 3600000).toISOString(),
+    "Service": (registryEntry && registryEntry.name) || serviceKey,
+    ...builder(d),
+  };
+  return { tab: svc.tab, row };
+}
+
+/**
+ * Which of a registry entry's required fields the request is missing.
+ * Field keys are checked in details AND at top level, because the desk
+ * intake nests them and the public forms do not.
+ */
+function missingRequiredFields(registryEntry, req) {
+  const d = { ...(req.details || {}), ...((req.details || {}).details || {}) };
+  return (registryEntry.requiredFields || [])
+    .filter((k) => String(d[k] ?? "").trim() === "");
+}
+
+module.exports = { gatewayRow, missingRequiredFields, routeOf, BUILDERS };

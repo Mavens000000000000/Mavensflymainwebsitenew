@@ -15,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
+import '../../data/admin_api.dart';
+import '../../data/firebase/firebase_bootstrap.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/sheet_connection.dart';
@@ -122,6 +124,12 @@ class _AdminSheetsSectionState
                     icon: const Icon(Icons.hub_outlined, size: 16),
                     label: const Text('Vendor pipeline'),
                     onPressed: () => _editPipeline(context, settings),
+                  ),
+                if (isSuper)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.category_outlined, size: 16),
+                    label: const Text('Services registry'),
+                    onPressed: () => _editRegistry(context),
                   ),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.sync, size: 16),
@@ -324,6 +332,225 @@ class _AdminSheetsSectionState
     );
   }
 
+  /// §3c — one row per service, admin-editable, no deploys to operate.
+  ///
+  /// The seed IS today's behaviour (everything enabled, no required
+  /// fields, zero margin), so opening and saving this changes nothing
+  /// until a value is actually edited. The server merges what is saved
+  /// here over the same defaults — functions/service-registry.js.
+  void _editRegistry(BuildContext context) async {
+    const services = <String, String>{
+      'hotel': 'Hotels',
+      'flight': 'Air tickets',
+      'transport': 'Transport & Ziyarat',
+      'umrah': 'Umrah packages',
+      'hajj': 'Hajj packages',
+      'visa': 'Visas',
+      'tour': 'Tours & holidays',
+      'groupTicket': 'Group tickets',
+    };
+    const defaultSla = <String, int>{
+      'hotel': 24, 'flight': 12, 'transport': 24, 'umrah': 48,
+      'hajj': 72, 'visa': 48, 'tour': 48, 'groupTicket': 24,
+    };
+    // The per-service intake keys an admin can mark required — the same
+    // keys the desk intake and public forms write.
+    const fieldChoices = <String, List<String>>{
+      'hotel': ['city', 'hotelName', 'checkIn', 'checkOut', 'rooms',
+        'adults', 'mealPlan'],
+      'flight': ['city', 'checkIn', 'adults', 'tripType'],
+      'transport': ['route', 'vehicleType', 'pax', 'dates'],
+      'umrah': ['packageTier', 'makkahNights', 'madinahNights', 'pax',
+        'travelMonth'],
+      'hajj': ['year', 'packageTier', 'pax'],
+      'visa': ['country', 'visaType', 'nationality', 'pax'],
+      'tour': ['destination', 'nights', 'startDate', 'pax'],
+      'groupTicket': ['airline', 'route', 'travelDate', 'seatsNeeded'],
+    };
+    final saved = FirebaseBootstrap.initialized
+        ? (await FirebaseFirestore.instance
+                .doc('settings/serviceRegistry')
+                .get())
+            .data() ??
+            {}
+        : <String, dynamic>{};
+    if (!context.mounted) return;
+
+    final state = <String, Map<String, dynamic>>{
+      for (final key in services.keys)
+        key: {
+          'enabled': (saved[key] as Map?)?['enabled'] != false,
+          'marginPct':
+              ((saved[key] as Map?)?['marginPct'] as num?)?.toDouble() ?? 0,
+          'slaHours': ((saved[key] as Map?)?['slaHours'] as num?)?.toInt() ??
+              defaultSla[key]!,
+          'currency': (saved[key] as Map?)?['currency'] as String? ?? 'PKR',
+          'requiredFields': <String>{
+            for (final f
+                in ((saved[key] as Map?)?['requiredFields'] as List? ??
+                    const []))
+              f.toString(),
+          },
+          'blurb': TextEditingController(
+              text: (saved[key] as Map?)?['blurb'] as String? ?? ''),
+        },
+    };
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Services registry'),
+          content: SizedBox(
+            width: 640,
+            height: 520,
+            child: ListView(children: [
+              Text(
+                  'One row per service. Disabled = no fan-out and hidden '
+                  'from the desk filter. A required field that is blank '
+                  'HOLDS the request and names the gap on the desk. '
+                  'Margin is applied to vendor rates to produce the '
+                  'customer-facing price.',
+                  style: AppType.bodySmall()),
+              const SizedBox(height: AppSpace.sm),
+              for (final e in services.entries)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Row(children: [
+                    Switch(
+                      value: state[e.key]!['enabled'] as bool,
+                      onChanged: (v) => setLocal(
+                          () => state[e.key]!['enabled'] = v),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(e.value),
+                  ]),
+                  subtitle: Text(
+                      'margin ${state[e.key]!['marginPct']}% - reply-by '
+                      '${state[e.key]!['slaHours']}h - '
+                      '${state[e.key]!['currency']}',
+                      style: AppType.bodySmall().copyWith(fontSize: 11)),
+                  children: [
+                    Row(children: [
+                      SizedBox(
+                        width: 120,
+                        child: TextFormField(
+                          initialValue:
+                              '${state[e.key]!['marginPct']}',
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Margin %', isDense: true),
+                          onChanged: (v) => state[e.key]!['marginPct'] =
+                              double.tryParse(v) ?? 0,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      SizedBox(
+                        width: 120,
+                        child: TextFormField(
+                          initialValue: '${state[e.key]!['slaHours']}',
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Reply-by SLA (h)', isDense: true),
+                          onChanged: (v) => state[e.key]!['slaHours'] =
+                              int.tryParse(v) ?? defaultSla[e.key]!,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      SizedBox(
+                        width: 110,
+                        child: DropdownButtonFormField<String>(
+                          initialValue:
+                              state[e.key]!['currency'] as String,
+                          decoration: const InputDecoration(
+                              labelText: 'Currency', isDense: true),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'PKR', child: Text('PKR')),
+                            DropdownMenuItem(
+                                value: 'SAR', child: Text('SAR')),
+                            DropdownMenuItem(
+                                value: 'USD', child: Text('USD')),
+                            DropdownMenuItem(
+                                value: 'AED', child: Text('AED')),
+                          ],
+                          onChanged: (v) => state[e.key]!['currency'] =
+                              v ?? 'PKR',
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Required before sending to vendors:',
+                          style:
+                              AppType.bodySmall().copyWith(fontSize: 11)),
+                    ),
+                    Wrap(spacing: 6, runSpacing: 4, children: [
+                      for (final f in fieldChoices[e.key]!)
+                        FilterChip(
+                          label: Text(f, style: const TextStyle(fontSize: 11)),
+                          selected: (state[e.key]!['requiredFields']
+                                  as Set<String>)
+                              .contains(f),
+                          onSelected: (on) => setLocal(() {
+                            final set = state[e.key]!['requiredFields']
+                                as Set<String>;
+                            if (on) {
+                              set.add(f);
+                            } else {
+                              set.remove(f);
+                            }
+                          }),
+                        ),
+                    ]),
+                    TextField(
+                      controller: state[e.key]!['blurb']
+                          as TextEditingController,
+                      decoration: const InputDecoration(
+                          labelText: 'Vendor-facing note for this tab',
+                          isDense: true),
+                    ),
+                    const SizedBox(height: AppSpace.sm),
+                  ],
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                await ref
+                    .read(adminRepoProvider)
+                    .saveSettings('serviceRegistry', {
+                  for (final key in services.keys)
+                    key: {
+                      'enabled': state[key]!['enabled'],
+                      'marginPct': state[key]!['marginPct'],
+                      'slaHours': state[key]!['slaHours'],
+                      'currency': state[key]!['currency'],
+                      'requiredFields':
+                          (state[key]!['requiredFields'] as Set<String>)
+                              .toList()
+                            ..sort(),
+                      'blurb': (state[key]!['blurb']
+                              as TextEditingController)
+                          .text
+                          .trim(),
+                    },
+                });
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// The settings the request → vendor → quote pipeline runs on.
   void _editPipeline(BuildContext context, Map<String, dynamic>? settings) {
     final token =
@@ -346,6 +573,20 @@ class _AdminSheetsSectionState
         text: (settings?['quietFrom'] as num?)?.toInt().toString() ?? '');
     final quietTo = TextEditingController(
         text: (settings?['quietTo'] as num?)?.toInt().toString() ?? '');
+    final gateway = TextEditingController(
+        text: settings?['gatewayUrl'] as String? ?? '');
+    var pipelineEnabled = settings?['pipelineEnabled'] != false;
+    var autoFanout = settings?['autoFanout'] != false;
+    var pullMinutes = const [2, 5, 15, 30, 60]
+            .contains((settings?['pullMinutes'] as num?)?.toInt())
+        ? (settings?['pullMinutes'] as num).toInt()
+        : 5;
+    final maxVendors = TextEditingController(
+        text: ((settings?['maxVendorsPerRequest'] as num?)?.toInt() ?? 5)
+            .toString());
+    final quoteExpiry = TextEditingController(
+        text: ((settings?['quoteExpiryHours'] as num?)?.toInt() ?? 0)
+            .toString());
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -365,6 +606,128 @@ class _AdminSheetsSectionState
                       'five-minute setup per sheet.',
                       style: AppType.bodySmall()),
                   const SizedBox(height: AppSpace.md),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: pipelineEnabled,
+                    onChanged: (v) => setLocal(() => pipelineEnabled = v),
+                    title: const Text('Vendor sheet pipeline'),
+                    subtitle: Text(
+                        'Master switch. Off = nothing fans out, and every '
+                        'request says PIPELINE OFF on the desk rather '
+                        'than silently doing nothing.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: autoFanout,
+                    onChanged: (v) => setLocal(() => autoFanout = v),
+                    title: const Text('Auto fan-out on new request'),
+                    subtitle: Text(
+                        'Off = requests wait for a manual "Send to '
+                        'vendors" on the desk.',
+                        style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  ),
+                  TextField(
+                    controller: gateway,
+                    onChanged: (_) => setLocal(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Sheet Gateway URL (.../exec)',
+                      errorText: gateway.text.trim().isEmpty ||
+                              RegExp(r'^https://script\.google\.com/macros/s/[\w-]+/exec$')
+                                  .hasMatch(gateway.text.trim())
+                          ? null
+                          : 'Must be an Apps Script Web App /exec URL '
+                              '(https://script.google.com/macros/s/.../exec)',
+                      errorMaxLines: 3,
+                      helperText: 'The ONE company Apps Script Web App '
+                          '(tool/sheets/mavensfly-gateway.gs). Vendor '
+                          'sheets, sharing and quotes all go through it '
+                          '- no per-vendor scripts.',
+                      helperMaxLines: 3,
+                      suffixIcon: IconButton(
+                        tooltip: 'Test: is it reachable, and does the '
+                            'token match?',
+                        icon: const Icon(Icons.network_check, size: 18),
+                        onPressed: gateway.text.trim().isEmpty
+                            ? null
+                            : () async {
+                                // Through the API, which holds the real
+                                // token — this also proves the whole
+                                // admin -> API -> Gateway chain, not
+                                // just DNS.
+                                try {
+                                  final r = await adminGateway(
+                                      {'action': 'testGateway'});
+                                  final auth = r['auth'] ?? 'unknown';
+                                  final reach = r['reachable'] == true;
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(SnackBar(
+                                            content: Text(!reach
+                                                ? 'Gateway NOT reachable '
+                                                    '- check the URL.'
+                                                : auth == 'valid'
+                                                    ? 'Gateway reachable, '
+                                                        'token VALID.'
+                                                    : 'Gateway reachable '
+                                                        'but the token is '
+                                                        '$auth - rotate '
+                                                        'or re-paste '
+                                                        'SHARED_TOKEN.')));
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(SnackBar(
+                                            content:
+                                                Text('Test failed: $e')));
+                                  }
+                                }
+                              },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Row(children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: pullMinutes,
+                        decoration: const InputDecoration(
+                            labelText: 'Pull frequency',
+                            helperText: 'How often quotes are read back'),
+                        items: const [
+                          DropdownMenuItem(value: 2, child: Text('Every 2 min')),
+                          DropdownMenuItem(value: 5, child: Text('Every 5 min')),
+                          DropdownMenuItem(
+                              value: 15, child: Text('Every 15 min')),
+                          DropdownMenuItem(
+                              value: 30, child: Text('Every 30 min')),
+                          DropdownMenuItem(
+                              value: 60, child: Text('Every 60 min')),
+                        ],
+                        onChanged: (v) => setLocal(() => pullMinutes = v ?? 5),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: TextField(
+                        controller: maxVendors,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Max vendors per request',
+                            helperText: 'Fan-out cap - protects goodwill'),
+                      ),
+                    ),
+                  ]),
+                  TextField(
+                    controller: quoteExpiry,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Quote expiry (hours after Valid until)',
+                        helperText: '0 = a quote goes stale the moment its '
+                            'Valid until passes'),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
                   // The token is a credential: masked by default,
                   // revealed on purpose, copied without being shown.
                   TextField(
@@ -435,7 +798,30 @@ class _AdminSheetsSectionState
                           ),
                         );
                         if (go != true) return;
-                        token.text = _newToken();
+                        final next = _newToken();
+                        // With a Gateway configured, both ends rotate in
+                        // ONE action: the API tells the Gateway the new
+                        // token (authenticated with the old one) and
+                        // updates Firestore in the same request. Leaving
+                        // the two out of sync is exactly the failure
+                        // that cost a day of deliveries.
+                        if (gateway.text.trim().isNotEmpty) {
+                          try {
+                            await adminGateway({
+                              'action': 'rotateToken',
+                              'newToken': next,
+                            });
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text('Rotate failed - '
+                                          'nothing changed: $e')));
+                            }
+                            return;
+                          }
+                        }
+                        token.text = next;
                         rotated = true;
                         setLocal(() => revealToken = true);
                       },
@@ -582,9 +968,28 @@ class _AdminSheetsSectionState
                   }
                   await batch.commit();
                 }
+                final gwUrl = gateway.text.trim();
+                if (gwUrl.isNotEmpty &&
+                    !RegExp(r'^https://script\.google\.com/macros/s/[\w-]+/exec$')
+                        .hasMatch(gwUrl)) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Gateway URL must be an Apps Script '
+                            '/exec URL - not saved.')));
+                  }
+                  return;
+                }
                 await ref.read(adminRepoProvider).saveSettings('integrations', {
                   'sheetToken': token.text.trim(),
                   'masterSheetWebhook': master.text.trim(),
+                  'gatewayUrl': gwUrl,
+                  'pipelineEnabled': pipelineEnabled,
+                  'autoFanout': autoFanout,
+                  'pullMinutes': pullMinutes,
+                  'maxVendorsPerRequest':
+                      int.tryParse(maxVendors.text.trim()) ?? 5,
+                  'quoteExpiryHours':
+                      int.tryParse(quoteExpiry.text.trim()) ?? 0,
                   'notifyVendors': notifyVendors,
                   'emailCustomers': emailCustomers,
                   'notifyOnQuote': notifyOnQuote,

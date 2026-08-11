@@ -38,6 +38,9 @@ class HotelRequest {
     this.fanoutDone = false,
     this.fanoutDelivered = 0,
     this.fanoutFailed = false,
+    this.fanoutHeld = '',
+    this.fanoutNoVendor = false,
+    this.fanoutMissing = const [],
     this.service = 'hotel',
     required this.number,
     required this.customerName,
@@ -76,6 +79,20 @@ class HotelRequest {
   final bool fanoutDone;
   final int fanoutDelivered;
   final bool fanoutFailed;
+
+  /// Why the fan-out is holding this request instead of sending it —
+  /// 'pipeline off', 'awaiting manual send', 'missing required fields'.
+  /// Empty = not held. The desk's Send button releases it.
+  final String fanoutHeld;
+
+  /// True when the fan-out ran and NOT ONE configured vendor matched
+  /// this request's service. A distinct state on purpose: a hole in the
+  /// pipeline must never look like "waiting".
+  final bool fanoutNoVendor;
+
+  /// The required intake fields (service registry) this request is
+  /// missing, when held for that reason.
+  final List<String> fanoutMissing;
 
   /// The customer-facing reference, e.g. MF-REQ-260810-4821, issued by
   /// [newRequestRef] the instant the form is submitted.
@@ -147,6 +164,13 @@ class HotelRequest {
       HotelRequest(
         id: id,
         fanoutDone: (m['fanout'] as Map?)?['done'] == true,
+        fanoutHeld: (m['fanout'] as Map?)?['held'] as String? ?? '',
+        fanoutNoVendor: (m['fanout'] as Map?)?['noVendorMatched'] == true,
+        fanoutMissing: [
+          for (final f in ((m['fanout'] as Map?)?['missing'] as List? ??
+              const []))
+            f.toString(),
+        ],
         fanoutDelivered:
             ((m['fanout'] as Map?)?['delivered'] as num?)?.toInt() ?? 0,
         fanoutFailed: (m['fanout'] as Map?)?['deliveryFailed'] == true ||
