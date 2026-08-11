@@ -313,9 +313,16 @@ class _FlightInquirySectionState
                 style: AppType.eyebrow(color: AppColors.textTertiary)
                     .copyWith(fontSize: 10, letterSpacing: 1.6)),
             const SizedBox(height: 4),
-            SelectableText(_requestNumber ?? '—',
-                style: AppType.h3(color: AppColors.gold700)
-                    .copyWith(fontSize: 19, letterSpacing: 0.5)),
+            // Wrapped in Semantics because SelectableText publishes
+            // NOTHING to the accessibility tree on Flutter web — a
+            // screen-reader user would be read the heading and then
+            // silence, on the one string they most need to keep.
+            Semantics(
+              label: 'Request number ${_requestNumber ?? ''}',
+              child: SelectableText(_requestNumber ?? '—',
+                  style: AppType.h3(color: AppColors.gold700)
+                      .copyWith(fontSize: 19, letterSpacing: 0.5)),
+            ),
           ]),
         ),
         const SizedBox(height: 10),

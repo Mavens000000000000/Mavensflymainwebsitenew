@@ -467,9 +467,14 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
           const SizedBox(height: AppSpace.md),
           Text('Request received', style: AppType.h2()),
           const SizedBox(height: 6),
-          SelectableText('Your request number: $_doneNumber',
-              style: AppType.h3(color: AppColors.gold700)
-                  .copyWith(fontSize: 16)),
+          // Same web gap as the flight form: SelectableText is silent
+          // to screen readers unless wrapped.
+          Semantics(
+            label: 'Your request number: $_doneNumber',
+            child: SelectableText('Your request number: $_doneNumber',
+                style: AppType.h3(color: AppColors.gold700)
+                    .copyWith(fontSize: 16)),
+          ),
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),

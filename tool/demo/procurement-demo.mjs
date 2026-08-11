@@ -303,16 +303,26 @@ await shot(page, 'b2c-confirmation');
 
 // Everything Flutter has told the a11y layer, whether it landed as an
 // aria-label or as span text inside a semantics node.
+const norm = (t) => t.replace(/[^\x20-\x7E\n]/g, '');
 const pageText = () => page.evaluate(() => {
   const bits = [];
-  document.querySelectorAll('flt-semantics, [aria-label]').forEach((e) => {
-    const l = e.getAttribute && e.getAttribute('aria-label');
-    if (l) bits.push(l);
-    else if (e.childElementCount === 0 && e.textContent.trim())
-      bits.push(e.textContent.trim());
-  });
+  // Pierce shadow roots too — parts of the semantics tree can live
+  // inside flt-glass-pane's shadow DOM depending on renderer version.
+  const walk = (root) => {
+    root.querySelectorAll('*').forEach((e) => {
+      const l = e.getAttribute && e.getAttribute('aria-label');
+      if (l) bits.push(l);
+      // SelectableText and text fields surface their content as the
+      // VALUE of an <input>/<textarea>, not as label or text node.
+      if (e.value && typeof e.value === 'string') bits.push(e.value);
+      if (e.childElementCount === 0 && e.textContent && e.textContent.trim())
+        bits.push(e.textContent.trim());
+      if (e.shadowRoot) walk(e.shadowRoot);
+    });
+  };
+  walk(document);
   return bits.join('\n');
-});
+}).then(norm);
 
 // ══ 2. The request number came from the backend (§2, §5) ══════════════
 say('2. The request number');
@@ -330,8 +340,12 @@ const counter = await db.collection('counters')
   .doc(`requests-${REF.split('-')[2]}`).get();
 check('the counter document was advanced', counter.exists && counter.data().n === 1,
   JSON.stringify(counter.data()));
-check('the customer was shown that exact number on screen',
-  (await pageText()).includes(REF), REF);
+{
+  const t = await pageText();
+  fs.writeFileSync(path.join(SHOTS, 'confirmation-text.txt'), t);
+  check('the customer was shown that exact number on screen',
+    t.includes(REF), `dumped ${t.length} chars, MF-REQ present: ${t.includes('MF-REQ')}`);
+}
 check('the public tracker mirror was written',
   (await db.collection('hotelRequestStatus').doc(REF).get()).exists);
 
@@ -435,10 +449,24 @@ for (let i = 0; i < nDesk; i++) {
 }
 await page.waitForTimeout(6000);
 await shot(page, 'admin-procurement-desk');
+// A quoted request lives under the desk's "Quoted" filter — "Open"
+// deliberately means "no quotes back yet", which the metrics tiles
+// above the list already proved is not this request's state.
+for (const chip of ['Quoted']) {
+  const c = page.locator(`flt-semantics:has-text("${chip}"), [aria-label*="${chip}"]`);
+  const nC = await c.count();
+  for (let i = 0; i < nC; i++) {
+    await c.nth(i).dispatchEvent('click').catch(() => {});
+  }
+  await page.waitForTimeout(2500);
+}
+await shot(page, 'admin-desk-quoted');
 const deskText = await pageText();
+fs.writeFileSync(path.join(SHOTS, 'desk-text.txt'), deskText);
 check('the desk opened', deskText.includes('Procurement requests')
   || deskText.includes('REQUESTS'), deskText.slice(0, 300));
-check('and shows the request number', deskText.includes(REF), REF);
+check('and shows the request number', deskText.includes(REF),
+  `MF-REQ present: ${deskText.includes('MF-REQ')}`);
 
 // ══ 6. Margin and approval (§10, §16) ═════════════════════════════════
 say('6. Margin, and the admin approves');
