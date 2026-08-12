@@ -944,6 +944,67 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                     ),
                                     const SizedBox(width: 4),
                                   ],
+                                  // Customer-delivery truth (email /
+                                  // WhatsApp), written by the server on
+                                  // approval. Red pill + one Retry that
+                                  // re-runs BOTH channels — a quotation
+                                  // that silently never reached the
+                                  // customer is not a state this desk
+                                  // can be in.
+                                  if (r.emailStatus.isNotEmpty ||
+                                      r.waStatus.isNotEmpty) ...[
+                                    if (r.emailStatus.isNotEmpty)
+                                      Tooltip(
+                                        message: r.emailStatus['ok'] == true
+                                            ? 'Quotation emailed via '
+                                                '${r.emailStatus['via']}'
+                                            : 'Email failed: '
+                                                '${r.emailStatus['error']}',
+                                        child: _deskPill(
+                                            r.emailStatus['ok'] == true
+                                                ? 'EMAILED'
+                                                : 'EMAIL FAILED',
+                                            r.emailStatus['ok'] == true
+                                                ? AppColors.success
+                                                : AppColors.error),
+                                      ),
+                                    if (r.waStatus.isNotEmpty) ...[
+                                      const SizedBox(width: 4),
+                                      Tooltip(
+                                        message: r.waStatus['ok'] == true
+                                            ? 'Quotation sent on WhatsApp'
+                                            : 'WhatsApp failed: '
+                                                '${r.waStatus['error']}',
+                                        child: _deskPill(
+                                            r.waStatus['ok'] == true
+                                                ? 'WHATSAPP OK'
+                                                : 'WHATSAPP FAILED',
+                                            r.waStatus['ok'] == true
+                                                ? AppColors.success
+                                                : AppColors.error),
+                                      ),
+                                    ],
+                                    if (r.emailStatus['ok'] != true ||
+                                        (r.waStatus.isNotEmpty &&
+                                            r.waStatus['ok'] != true))
+                                      IconButton(
+                                        tooltip:
+                                            'Retry customer email + WhatsApp',
+                                        visualDensity:
+                                            VisualDensity.compact,
+                                        icon: const Icon(
+                                            Icons.notifications_active_outlined,
+                                            size: 18),
+                                        onPressed: () =>
+                                            FirebaseFirestore.instance
+                                                .collection('hotelRequests')
+                                                .doc(r.id)
+                                                .update({
+                                              'notifyCustomerRetry': true
+                                            }),
+                                      ),
+                                    const SizedBox(width: 4),
+                                  ],
                                   _statusPill(r.status),
                                   // The per-request delivery control
                                   // (DEFECT 4): on EVERY row, not only
@@ -1945,6 +2006,35 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                             .copyWith(fontSize: 10.5)),
                   ],
                 ]),
+              // AI-read flight details from the screenshot, with the
+              // desk in charge: the badge says how the extraction went,
+              // the summary shows what was read, and "Ticket details"
+              // opens the editor where a person corrects anything
+              // before it can reach a customer.
+              if (q.attachmentUrl.isNotEmpty || q.extractStatus.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(children: [
+                    _extractBadge(q),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _ticketSummary(q.ticket),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall().copyWith(fontSize: 11),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact),
+                      onPressed: () => _editTicketDialog(context, q),
+                      child: const Text('Ticket details',
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ]),
+                ),
             ],
           ),
         ),
@@ -2208,6 +2298,175 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       ]),
     );
   }
+}
+
+/// One line of the extracted ticket, for the quote tile.
+String _ticketSummary(Map<String, dynamic> t) {
+  if (t.isEmpty) return 'no flight details yet';
+  final bits = <String>[];
+  void add(dynamic v) {
+    final s = '${v ?? ''}'.trim();
+    if (s.isNotEmpty && s != 'null') bits.add(s);
+  }
+
+  add(t['airline']);
+  add(t['flightNumber']);
+  if ('${t['fromAirport'] ?? ''}'.isNotEmpty &&
+      '${t['toAirport'] ?? ''}'.isNotEmpty) {
+    add('${t['fromAirport']} → ${t['toAirport']}');
+  }
+  add(t['departDate']);
+  if (t['stops'] == 0) add('direct');
+  add(t['cabin']);
+  return bits.isEmpty ? 'no flight details yet' : bits.join(' · ');
+}
+
+Widget _extractBadge(VendorQuote q) {
+  final (label, color) = switch (q.extractStatus) {
+    'done' => ('AI EXTRACTED', AppColors.success),
+    'reviewed' => ('REVIEWED', AppColors.success),
+    'needs_review' => ('NEEDS REVIEW', AppColors.gold700),
+    'failed' => ('EXTRACT FAILED', AppColors.error),
+    'unconfigured' => ('AI OFF', AppColors.textTertiary),
+    _ => ('PROCESSING', AppColors.textTertiary),
+  };
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: 0.5)),
+    ),
+    child: Text(label,
+        style: AppType.eyebrow(color: color).copyWith(fontSize: 8.5)),
+  );
+}
+
+/// The human in charge of the AI: every customer-facing field is
+/// editable here, and saving marks the extraction REVIEWED. "Re-run"
+/// clears the status, which makes the server extract the screenshot
+/// again. Nothing reaches a customer that a person has not had the
+/// chance to correct.
+Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
+  const fields = <(String, String)>[
+    ('airline', 'Airline'),
+    ('flightNumber', 'Flight number'),
+    ('fromAirport', 'From (airport)'),
+    ('toAirport', 'To (airport)'),
+    ('departDate', 'Depart date (YYYY-MM-DD)'),
+    ('departTime', 'Depart time (HH:MM)'),
+    ('arriveDate', 'Arrive date'),
+    ('arriveTime', 'Arrive time'),
+    ('duration', 'Duration'),
+    ('stops', 'Stops (0 = direct)'),
+    ('stopCities', 'Via (stop cities)'),
+    ('returnFlightNumber', 'Return flight number'),
+    ('returnDepartDate', 'Return depart date'),
+    ('returnDepartTime', 'Return depart time'),
+    ('returnArriveDate', 'Return arrive date'),
+    ('returnArriveTime', 'Return arrive time'),
+    ('cabin', 'Cabin'),
+    ('baggage', 'Baggage'),
+    ('notes', 'Notes (customer-visible)'),
+  ];
+  final ctrls = {
+    for (final (key, _) in fields)
+      key: TextEditingController(
+          text: '${q.ticket[key] ?? ''}' == 'null'
+              ? ''
+              : '${q.ticket[key] ?? ''}'),
+  };
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text('Ticket details — ${q.requestNumber}'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (q.extractNote.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                  child: Row(children: [
+                    const Icon(Icons.info_outline,
+                        size: 14, color: AppColors.gold700),
+                    const SizedBox(width: 6),
+                    Expanded(
+                        child: Text(q.extractNote,
+                            style: AppType.bodySmall(
+                                    color: AppColors.gold700)
+                                .copyWith(fontSize: 11.5))),
+                  ]),
+                ),
+              for (var i = 0; i < fields.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                  child: Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: ctrls[fields[i].$1],
+                        decoration: InputDecoration(
+                            labelText: fields[i].$2, isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: i + 1 < fields.length
+                          ? TextField(
+                              controller: ctrls[fields[i + 1].$1],
+                              decoration: InputDecoration(
+                                  labelText: fields[i + 1].$2,
+                                  isDense: true),
+                            )
+                          : const SizedBox(),
+                    ),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        if (q.attachmentUrl.isNotEmpty)
+          TextButton(
+            onPressed: () async {
+              await FirebaseFirestore.instance
+                  .collection('hotelQuotes')
+                  .doc(q.id)
+                  .update({'extractStatus': FieldValue.delete()});
+              if (dialogContext.mounted) {
+                Navigator.of(dialogContext).pop();
+              }
+            },
+            child: const Text('Re-run extraction'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final ticket = <String, dynamic>{
+              for (final e in ctrls.entries)
+                e.key: e.key == 'stops'
+                    ? int.tryParse(e.value.text.trim())
+                    : (e.value.text.trim().isEmpty
+                        ? null
+                        : e.value.text.trim()),
+            };
+            await FirebaseFirestore.instance
+                .collection('hotelQuotes')
+                .doc(q.id)
+                .update({'ticket': ticket, 'extractStatus': 'reviewed'});
+            if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+          },
+          child: const Text('Save (mark reviewed)'),
+        ),
+      ],
+    ),
+  );
 }
 
 /// "You have N suppliers that have not been moved across yet."

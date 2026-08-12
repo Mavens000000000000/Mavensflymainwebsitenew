@@ -256,6 +256,14 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Email delivery ledger (recipient MASKED server-side before write).
+    // Staff see whether a quotation actually left the building; no
+    // client ever writes one.
+    match /emailLog/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     match /requestFanout/{id} {
       allow read: if isStaff();
       // Server-written ledger: no client may ever create or edit one (a

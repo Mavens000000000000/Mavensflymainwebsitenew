@@ -52,47 +52,14 @@ const money = (n) =>
  * likely to be in Gmail's basic view as anywhere, and because an HTML
  * mail from a new sender is more likely to be filed as spam.
  */
-function composeEmail(request, ratePkr) {
-  const ref = clip(request.requestRef || request.number, 40);
-  const name = clip(request.customerName, 80) || "Assalam o Alaikum";
-  const service = clip(request.service, 40) || "travel";
-  const where = clip(request.city, 120);
-  const dates =
-    request.checkIn && request.checkOut && request.checkIn !== request.checkOut
-      ? `${clip(request.checkIn, 10)} to ${clip(request.checkOut, 10)}`
-      : clip(request.checkIn, 10);
-
-  const lines = [
-    `Assalam o Alaikum ${name},`,
-    "",
-    `We have a confirmed rate for your ${service} request${
-      where ? ` in ${where}` : ""
-    }.`,
-    "",
-    `Reference:  ${ref}`,
-    where ? `Destination: ${where}` : "",
-    dates ? `Dates:      ${dates}` : "",
-    `Rate:       ${money(ratePkr)}`,
-    "",
-    "What happens next:",
-    "",
-    "  1. Reply to this email, or message us on WhatsApp, to confirm.",
-    "  2. We hold the booking and send you the payment details.",
-    "  3. Your voucher and documents follow once payment clears.",
-    "",
-    `You can check the status of this request any time at`,
-    `https://mavensflytravel.com/track — quote ${ref}.`,
-    "",
-    "Rates move with availability, so please confirm as soon as you can.",
-    "",
-    "JazakAllah khair,",
-    "MavensFly Travel & Tours",
-    "WhatsApp: +92 325 7359610",
-  ];
-  return {
-    subject: `Your rate is ready — ${ref}`,
-    body: lines.filter((l) => l !== "").join("\n").replace(/\n{3,}/g, "\n\n"),
-  };
+function composeEmail(request, ratePkr, ticket = null) {
+  // Delegated to the shared premium template (email-template.js): one
+  // composer for the automatic approval email, the desk's manual send,
+  // and the WhatsApp twin, so no two channels can quote different
+  // terms. Returns {subject, body (plain text), html}.
+  // eslint-disable-next-line global-require
+  const { quotationEmail } = require("./email-template");
+  return quotationEmail(request, ratePkr, ticket);
 }
 
 /**
@@ -113,13 +80,15 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
 
   const settings = (await db.doc("settings/integrations").get()).data() || {};
   if (settings.emailCustomers !== true) return "disabled";
-  // The central Gateway carries a sendEmail action (v8+); the legacy
-  // master-sheet script is the fallback for a not-yet-redeployed
-  // Gateway. Preferring the Gateway is what makes this feature WORK on
-  // a system whose master webhook was never configured — which is the
-  // live system.
-  const endpoint = settings.gatewayUrl || settings.masterSheetWebhook || "";
-  if (!endpoint) return "no email endpoint (gateway or master sheet)";
+  // Channel chain lives in email-channel.js: company SMTP mailbox
+  // (Hostinger, env-configured) first, Gateway MailApp second, legacy
+  // master-sheet webhook last. Named verdict when NOTHING is armed.
+  // eslint-disable-next-line global-require
+  const { sendEmail, smtpConfigured } = require("./email-channel");
+  if (!smtpConfigured() && !settings.gatewayUrl &&
+      !settings.masterSheetWebhook) {
+    return "no email endpoint (gateway or master sheet)";
+  }
 
   const to = validEmail(after.email);
   // Most requests arrive from a WhatsApp-first audience and carry a phone
@@ -140,29 +109,26 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
     Number(after.tentativeRatePkr || 0);
   if (!rate) return "no rate to quote";
 
-  const { subject, body } = composeEmail(after, rate);
-  // Gateway v8 answers "sendEmail"; the legacy master-sheet script
-  // answered "email". Send the action the endpoint understands.
-  const viaGateway = endpoint === settings.gatewayUrl;
-  const r = await fetchImpl(endpoint, {
-    method: "POST",
-    redirect: "follow",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      token: settings.sheetToken || "",
-      action: viaGateway ? "sendEmail" : "email",
-      email: { to, subject, body },
-    }),
-  });
-  const text = await r.text();
-  if (!r.ok) throw new Error(`${r.status} ${text.slice(0, 200)}`);
-  let parsed = {};
+  // The desk-reviewed ticket details ride on the SELECTED quote — the
+  // AI extraction after any corrections. Absent for non-flight
+  // services; the template simply renders without the flight table.
+  let ticket = null;
   try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error(`unreadable response: ${text.slice(0, 160)}`);
-  }
-  if (parsed.error) throw new Error(clip(parsed.error, 200));
+    const q = await db.collection("hotelQuotes")
+      .doc(String(after.selectedQuoteId)).get();
+    ticket = (q.data() || {}).ticket || null;
+  } catch { /* a missing quote never blocks the email */ }
+
+  const { subject, body, html } = composeEmail(after, rate, ticket);
+  const res = await sendEmail(db, settings,
+    { to, subject, text: body, html }, { fetchImpl });
+  // Delivery state on the request, visible on the desk with a retry
+  // path (DELIVERY status must never be a mystery).
+  await db.collection("hotelRequests").doc(requestId).update({
+    emailStatus: { ok: res.ok, via: res.via,
+      error: res.error || "", at: new Date().toISOString() },
+  }).catch(() => {});
+  if (!res.ok) throw new Error(clip(res.error || "email send failed", 200));
 
   // Stamped only after the send succeeded, so a failure is retried by the
   // next selection rather than being marked done and forgotten.
@@ -174,4 +140,52 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   return "sent";
 }
 
-module.exports = { notifyCustomer, composeEmail, validEmail, NOTIFIED_FIELD };
+/** Sends at most one customer WhatsApp per request. */
+const WA_NOTIFIED_FIELD = "customerWaNotified";
+
+/**
+ * The WhatsApp twin of the approval email: concise quotation to the
+ * customer's own number. Same guards (transition owned by the caller,
+ * durable once-stamp, selling price only, ticket details from the
+ * SELECTED quote), same failure visibility (waStatus on the request,
+ * desk retry). A customer with no valid phone is a named verdict, not
+ * an error.
+ */
+async function notifyCustomerWhatsApp(db, requestId, data,
+  { sendWhatsApp, twilioConfig }) {
+  if (data[WA_NOTIFIED_FIELD]) return "already notified";
+  if (!data.selectedQuoteId) return "no selection";
+  // eslint-disable-next-line global-require
+  const { normalizePhone } = require("./twilio");
+  const to = normalizePhone(data.phone);
+  if (!to) return "no phone";
+  const rate =
+    Number(data.sellingPkr || 0) ||
+    Number(data.confirmedRatePkr || 0) ||
+    Number(data.tentativeRatePkr || 0);
+  if (!rate) return "no rate to quote";
+  const cfg = await twilioConfig(db);
+  if (!cfg.sid || !cfg.token || !cfg.from) return "twilio not configured";
+
+  let ticket = null;
+  try {
+    const q = await db.collection("hotelQuotes")
+      .doc(String(data.selectedQuoteId)).get();
+    ticket = (q.data() || {}).ticket || null;
+  } catch { /* never blocks the message */ }
+
+  // eslint-disable-next-line global-require
+  const { quotationWhatsApp } = require("./email-template");
+  const body = quotationWhatsApp(data, rate, ticket);
+  const r = await sendWhatsApp(cfg.sid, cfg.token, cfg.from, to, body);
+  await db.collection("hotelRequests").doc(requestId).update({
+    waStatus: { ok: r.ok, status: r.status || 0,
+      error: r.ok ? "" : `twilio ${r.status}`,
+      at: new Date().toISOString() },
+    ...(r.ok ? { [WA_NOTIFIED_FIELD]: new Date().toISOString() } : {}),
+  }).catch(() => {});
+  return r.ok ? "sent" : `failed: twilio ${r.status}`;
+}
+
+module.exports = { notifyCustomer, notifyCustomerWhatsApp, composeEmail,
+  validEmail, NOTIFIED_FIELD, WA_NOTIFIED_FIELD };

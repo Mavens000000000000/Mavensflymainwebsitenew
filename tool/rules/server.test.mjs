@@ -115,7 +115,18 @@ await db.collection('vendors').doc('v1').set({
 const REF = 'MF-REQ-20260811-9001';
 const PII = { name: 'Walk-in Customer', phone: '03001234567', email: 'pii@example.com' };
 
-const listenerDeps = { messaging: null, FieldValue, log };
+// Extraction injected: the rig proves the LISTENER path (guard, update,
+// no-loop) without a network or key; the extractor's own contract has
+// its own rig (ticketextract.test.mjs).
+const extractCalls = [];
+const listenerDeps = { messaging: null, FieldValue, log,
+  extractFn: async ({ imageUrl }) => {
+    extractCalls.push(imageUrl);
+    return { status: 'done', missing: [], note: '',
+      fields: { airline: 'Serene Air', flightNumber: 'ER-501',
+        fromAirport: 'LHE', toAirport: 'JED', departDate: '2026-08-27',
+        stops: 0 } };
+  } };
 let listeners = startListeners(db, listenerDeps);
 
 console.log('1. create-trigger fan-out through the listener');
@@ -335,6 +346,41 @@ console.log('9b. /admin/gateway answers 202 + a truthful job (DEFECT C)');
     'the job records the TRUTHFUL result of the 3s call');
   aSrv.close();
   slowGw.close();
+}
+
+console.log('9c. a quote with a screenshot gets an AI ticket, exactly once');
+{
+  await db.collection('hotelQuotes').doc('vT_MF-REQ-T1').set({
+    requestNumber: 'MF-REQ-T1', vendorId: 'vT', vendorName: 'Air V',
+    rate: 150000, attachmentUrl: 'https://drive.google.com/file/d/ss1',
+    status: 'pending',
+  });
+  let q = null;
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    q = (await db.collection('hotelQuotes').doc('vT_MF-REQ-T1').get()).data();
+    if (q && q.extractStatus) break;
+  }
+  ok(q && q.extractStatus === 'done' &&
+     q.ticket && q.ticket.airline === 'Serene Air',
+    'the extracted ticket landed on the quote');
+  ok(extractCalls.length === 1 &&
+     extractCalls[0] === 'https://drive.google.com/file/d/ss1',
+    'the extractor ran ONCE, on the attachment URL');
+  // A later unrelated update must not re-extract.
+  await db.collection('hotelQuotes').doc('vT_MF-REQ-T1')
+    .update({ notes: 'edited' });
+  await new Promise((r) => setTimeout(r, 600));
+  ok(extractCalls.length === 1, 'an edit does not re-bill the screenshot');
+  // Desk "re-run": clearing extractStatus re-triggers.
+  await db.collection('hotelQuotes').doc('vT_MF-REQ-T1')
+    .update({ extractStatus: FieldValue.delete() });
+  let reran = false;
+  for (let i = 0; i < 40; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (extractCalls.length === 2) { reran = true; break; }
+  }
+  ok(reran, 'clearing extractStatus re-runs the extraction (desk retry)');
 }
 
 console.log('10. campaign analytics endpoint (/campaign/track)');

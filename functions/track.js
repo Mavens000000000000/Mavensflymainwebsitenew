@@ -55,6 +55,17 @@ function phoneKeyOf(raw) {
  * became readable in the first place.
  */
 function publicView(d) {
+  // The approved flight details, re-sanitised through the ticket
+  // vocabulary even though the writer already stores only safe fields —
+  // the allowlist principle applied twice. Vendor identity, cost and
+  // margin are not representable in this map by construction.
+  let ticket;
+  if (d.ticket && typeof d.ticket === "object") {
+    // eslint-disable-next-line global-require
+    const { sanitise } = require("./ticket-extract");
+    ticket = sanitise(d.ticket);
+    delete ticket.fareSeen; // OCR fare reference is internal-only
+  }
   return {
     status: d.status || "",
     hotel: d.hotel || "",
@@ -62,6 +73,7 @@ function publicView(d) {
     updatedAt: d.updatedAt || "",
     ...(d.tentativeRatePkr ? { tentativeRatePkr: d.tentativeRatePkr } : {}),
     ...(d.confirmedRatePkr ? { confirmedRatePkr: d.confirmedRatePkr } : {}),
+    ...(ticket ? { ticket } : {}),
   };
 }
 

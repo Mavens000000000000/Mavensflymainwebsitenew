@@ -883,10 +883,84 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                     ],
                   ),
                 ),
-              ]
+              ],
+              // The approved flight details — the same reviewed fields
+              // the quotation email carries, mirrored server-side on
+              // approval. Safe by construction: the ticket vocabulary
+              // has no field for vendor identity, cost, or margin.
+              // Standalone (not part of the cancelled/rate chain): the
+              // flight card and the price card complement each other.
+              if (!status.isAbandoned &&
+                  _result!['ticket'] is Map &&
+                  (_result!['ticket'] as Map).values
+                      .any((v) => v != null && '$v'.isNotEmpty)) ...[
+                const SizedBox(height: AppSpace.md),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.line),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('YOUR FLIGHT',
+                          style: AppType.eyebrow(color: AppColors.gold700)
+                              .copyWith(fontSize: 9, letterSpacing: 1.8)),
+                      const SizedBox(height: 6),
+                      for (final (label, key) in const <(String, String)>[
+                        ('Airline', 'airline'),
+                        ('Flight', 'flightNumber'),
+                        ('Departure', 'departDate'),
+                        ('Time', 'departTime'),
+                        ('Duration', 'duration'),
+                        ('Cabin', 'cabin'),
+                        ('Baggage', 'baggage'),
+                      ])
+                        if ('${(_result!['ticket'] as Map)[key] ?? ''}'
+                                .isNotEmpty &&
+                            '${(_result!['ticket'] as Map)[key]}' != 'null')
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Row(children: [
+                              SizedBox(
+                                  width: 90,
+                                  child: Text(label,
+                                      style: AppType.bodySmall(
+                                              color:
+                                                  AppColors.textTertiary)
+                                          .copyWith(fontSize: 11.5))),
+                              Expanded(
+                                child: Text(
+                                    '${(_result!['ticket'] as Map)[key]}',
+                                    style: AppType.bodySmall().copyWith(
+                                        fontWeight: FontWeight.w600)),
+                              ),
+                            ]),
+                          ),
+                      if ('${(_result!['ticket'] as Map)['fromAirport'] ?? ''}'
+                              .isNotEmpty &&
+                          '${(_result!['ticket'] as Map)['toAirport'] ?? ''}'
+                              .isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                              '${(_result!['ticket'] as Map)['fromAirport']}'
+                              ' → '
+                              '${(_result!['ticket'] as Map)['toAirport']}',
+                              style: AppType.body().copyWith(
+                                  fontWeight: FontWeight.w700)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               // Two-stage rates: tentative while vendors compete, then
               // the confirmed rate that unlocks booking.
-              else if ((_result!['confirmedRatePkr'] as num?) != null &&
+              if (!status.isAbandoned &&
+                  (_result!['confirmedRatePkr'] as num?) != null &&
                   (_result!['confirmedRatePkr'] as num) > 0) ...[
                 const SizedBox(height: AppSpace.md),
                 Container(

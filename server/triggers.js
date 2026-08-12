@@ -44,7 +44,9 @@
  */
 
 const { SOURCES, fanOut } = require("../functions/request-fanout");
-const { notifyCustomer } = require("../functions/customer-email");
+const { notifyCustomer, notifyCustomerWhatsApp } =
+  require("../functions/customer-email");
+const { extractTicket } = require("../functions/ticket-extract");
 const { deliverOutbox } = require("../functions/notify-outbox");
 const { deliverVendorMessage } = require("../functions/vendor-message");
 const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
@@ -58,7 +60,8 @@ const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
  * @returns { stop() } — detaches every listener (used by tests to prove
  *          a restart cannot double-send)
  */
-function startListeners(db, { messaging = null, FieldValue, log, fetchImpl = fetch }) {
+function startListeners(db, { messaging = null, FieldValue, log,
+  fetchImpl = fetch, extractFn = extractTicket }) {
   const unsubs = [];
   const inFlight = new Set();
   const attempted = new Set();
@@ -173,6 +176,30 @@ function startListeners(db, { messaging = null, FieldValue, log, fetchImpl = fet
           // customerNotified stamp guarantees at most one email per
           // request no matter how many restarts replay this.
           if (collection === "hotelRequests") {
+            // The desk's Retry button for customer delivery: clears the
+            // once-stamps and re-runs BOTH channels. Flag cleared first
+            // so a crash mid-retry cannot loop.
+            if (data.notifyCustomerRetry === true) {
+              withGuard(`notify-retry:${doc.id}`, async () => {
+                await doc.ref.update({
+                  notifyCustomerRetry: FieldValue.delete(),
+                }).catch(() => {});
+                const { customerNotified, customerWaNotified,
+                  notifyCustomerRetry, ...clean } = data;
+                try {
+                  const verdict = await notifyCustomer(db, fetchImpl,
+                    doc.id, { selectedQuoteId: "" }, clean);
+                  log.info("customer email retry", { id: doc.id, verdict });
+                } catch (e) {
+                  log.error("customer email retry failed",
+                    { id: doc.id, error: String(e).slice(0, 200) });
+                }
+                const wv = await notifyCustomerWhatsApp(db, doc.id, clean,
+                  { sendWhatsApp, twilioConfig }).catch((e) => String(e));
+                log.info("customer wa retry", { id: doc.id, verdict: wv });
+              });
+              continue;
+            }
             const before = { selectedQuoteId: prevSelected.get(doc.id) };
             prevSelected.set(doc.id, data.selectedQuoteId);
             withGuard(`email:${doc.id}`, async () => {
@@ -196,12 +223,84 @@ function startListeners(db, { messaging = null, FieldValue, log, fetchImpl = fet
                   })
                   .catch(() => {});
               }
+              // WhatsApp rides the same transition, after the email —
+              // its own once-stamp keeps it single-shot across restarts.
+              const justSelected = !!data.selectedQuoteId &&
+                data.selectedQuoteId !== before.selectedQuoteId;
+              if (justSelected) {
+                const wv = await notifyCustomerWhatsApp(db, doc.id, data,
+                  { sendWhatsApp, twilioConfig }).catch((e) => String(e));
+                if (wv !== "already notified" && wv !== "no selection") {
+                  log.info("customer whatsapp", { id: doc.id, verdict: wv });
+                }
+                // The customer's tracker gets the SAFE flight details —
+                // exactly the reviewed ticket fields the email carries.
+                // No vendor identity, no cost, no margin: those fields
+                // do not exist on the ticket map by construction.
+                try {
+                  const qd = (await db.collection("hotelQuotes")
+                    .doc(String(data.selectedQuoteId)).get()).data() || {};
+                  if (qd.ticket && (data.number || data.requestRef)) {
+                    await db.collection("hotelRequestStatus")
+                      .doc(String(data.number || data.requestRef))
+                      .set({ ticket: qd.ticket }, { merge: true });
+                  }
+                } catch { /* the tracker extra never blocks approval */ }
+              }
             });
           }
         }
       }, (e) => log.error("request listener error", { collection, error: String(e) }))
     );
   }
+
+  // ── hotelQuotes with a screenshot → AI ticket extraction ───────────────
+  // Background by design: the quote is already imported and visible on
+  // the desk before extraction starts, and whatever the AI reads lands
+  // as an UPDATE the desk reviews and can correct. extractStatus is the
+  // durable once-marker: unconfigured/failed/needs_review all set it, so
+  // a restart can never re-bill the same screenshot. The desk's
+  // "Re-run extraction" clears the field, which re-triggers this.
+  unsubs.push(
+    db.collection("hotelQuotes").onSnapshot((snap) => {
+      for (const change of snap.docChanges()) {
+        if (change.type === "removed") continue;
+        const doc = change.doc;
+        const q = doc.data() || {};
+        const imageUrl = q.archivedUrl || q.attachmentUrl || "";
+        if (!imageUrl || q.extractStatus) continue;
+        const key = `extract:${doc.id}`;
+        if (attempted.has(key)) continue;
+        attempted.add(key);
+        withGuard(key, async () => {
+          try {
+            const r = await extractFn({ imageUrl, fetchImpl });
+            await doc.ref.update({
+              ticket: r.fields,
+              extractStatus: r.status,
+              extractNote: r.note || "",
+              extractMissing: r.missing || [],
+              extractedAt: new Date().toISOString(),
+            });
+            log.info("ticket extracted",
+              { id: doc.id, status: r.status });
+          } catch (e) {
+            // Transport-level failure: marked, visible, retryable from
+            // the desk — never a silent loop, never a lost quote.
+            await doc.ref.update({
+              extractStatus: "failed",
+              extractNote: String(e).slice(0, 300),
+              extractedAt: new Date().toISOString(),
+            }).catch(() => {});
+          } finally {
+            // The update above re-fires this listener; extractStatus
+            // being set makes it a no-op. Allow desk-triggered re-runs.
+            attempted.delete(key);
+          }
+        });
+      }
+    }, (e) => log.error("extract listener error", { error: String(e) }))
+  );
 
   // ── vendorMessages → WhatsApp to the supplier ──────────────────────────
   // Quiet-hours deferred messages (they carry sendAfter) return

@@ -288,3 +288,37 @@ From now on the build refuses to ship if the two ever disagree again.
 
 ## What's already done for you (no action needed)
 Site live on your server with HTTPS · 125 pages Google can read (incl. Lahore/Karachi/Islamabad Umrah pages, Schengen visa pages, Ramadan page) · sitemap submitted to Google · top pages sent for indexing · Bing/Yandex pinged (IndexNow) · GA4 tracking code live · Business Profile confirmed. Rankings build over **3–6 months** as the tasks above accumulate — weeks 1–4 are about Google *finding* everything (already in motion).
+
+## Ticketing department — credentials that arm the new channels (2026-08-12)
+
+The code for all three is deployed and tested; each channel stays
+cleanly OFF (with named status, never a fake success) until its
+credential exists. All go in **Coolify → mavensfly-api → Environment
+Variables**, then Redeploy:
+
+1. **Official email identity** (ticketing@mavensflytravel.com via
+   Hostinger SMTP):
+   - `SMTP_HOST` = `smtp.hostinger.com`
+   - `SMTP_PORT` = `465`
+   - `SMTP_USER` = `ticketing@mavensflytravel.com`
+   - `SMTP_PASS` = the mailbox password (hPanel → Emails → Mailboxes)
+   - `MAIL_FROM_NAME` = `MavensFly Travel & Tours` (optional)
+   Until set, quotation emails fall back to the Gateway's Google
+   account (Apps Script v8, MailApp — which itself still needs the
+   one-time "Send email as you" authorization in the Apps Script
+   editor). `/healthz` shows `email: smtp` once armed.
+
+2. **AI ticket-screenshot extraction**:
+   - `ANTHROPIC_API_KEY` = an Anthropic API key (console.anthropic.com)
+   - `ANTHROPIC_MODEL` = optional override (default `claude-sonnet-5`)
+   Until set, every screenshot quote is flagged AI OFF / needs manual
+   review on the desk — nothing is lost, nothing is invented.
+   `/healthz` shows `aiExtraction: configured` once armed.
+
+3. **Customer WhatsApp** (Twilio): credentials are already configured
+   via Admin → Twilio / WhatsApp Setup, but live sends have been
+   answering HTTP 400 — that is Twilio/Meta's side, not the code:
+   the WhatsApp sender (or the message template) needs approval in
+   the Twilio console (Messaging → Senders → WhatsApp). Until then
+   every attempt is recorded on the request (WHATSAPP FAILED pill,
+   Retry button) rather than silently dropped.
