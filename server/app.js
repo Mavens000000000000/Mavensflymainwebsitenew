@@ -164,17 +164,31 @@ function createApp(db, { log, auth = null }) {
           // `auth` field (valid/invalid) is the diagnostic that was
           // missing the night the admin token was blank and the health
           // check stayed green while every write bounced.
-          const hr = await fetch(
-            `${settings.gatewayUrl}?token=` +
-              encodeURIComponent(settings.sheetToken || ""),
-            { redirect: "follow" });
-          const parsed = await hr.json().catch(() => ({}));
+          //
+          // Retried like postGateway: ~1 in 6 Apps Script answers is
+          // Google's transient HTML page, and a Test now that flaps
+          // "unreachable" on a healthy Gateway is the operator-lying
+          // failure mode all over again. Measured live: two of three
+          // presses reported false-unreachable before this retry.
+          let parsed = null;
+          let ok = false;
+          for (let attempt = 0; attempt < 3 && !parsed; attempt++) {
+            if (attempt) await new Promise((r2) => setTimeout(r2, 1500));
+            try {
+              const hr = await fetch(
+                `${settings.gatewayUrl}?token=` +
+                  encodeURIComponent(settings.sheetToken || ""),
+                { redirect: "follow" });
+              const body = await hr.json().catch(() => null);
+              if (body) { parsed = body; ok = hr.ok; }
+            } catch { /* retry */ }
+          }
           await finish({
             status: "done",
             result: {
-              reachable: hr.ok && parsed.ok === true,
-              auth: parsed.auth || "unknown",
-              version: parsed.version ?? null,
+              reachable: !!(ok && parsed && parsed.ok === true),
+              auth: (parsed && parsed.auth) || "unknown",
+              version: (parsed && parsed.version) ?? null,
             },
           });
           return;
