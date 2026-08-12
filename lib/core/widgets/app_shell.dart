@@ -156,40 +156,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               top: 0,
               left: 0,
               right: 0,
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  // hasContentDimensions is the ONLY safe gate here:
-                  // before the first scroll layout, maxScrollExtent/pixels
-                  // THROW (null-check inside Flutter). That crash replaced
-                  // this full-viewport subtree with release-mode's gray
-                  // ErrorWidget — the recurring "page veil".
-                  double progress = 0;
-                  if (_controller.hasClients) {
-                    final pos = _controller.positions.first;
-                    if (pos.hasContentDimensions &&
-                        pos.hasPixels &&
-                        pos.maxScrollExtent > 0) {
-                      progress = (pos.pixels / pos.maxScrollExtent).clamp(
-                        0.0,
-                        1.0,
-                      );
-                    }
-                  }
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: progress,
-                      child: Container(
-                        height: 2.5,
-                        decoration: const BoxDecoration(
-                          gradient: AppColors.goldGradient,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+              child: _ReadingProgressBar(controller: _controller),
             ),
           if (wide)
             const Positioned(
@@ -231,6 +198,75 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ],
       ),
+      ),
+    );
+  }
+}
+
+/// The scroll-progress bar, isolated from the shell.
+///
+/// It used to be an AnimatedBuilder inline in the shell's Stack: every
+/// scroll pixel rebuilt and re-laid-out a FractionallySizedBox gradient
+/// on the hot path, and (before the page had repaint boundaries) dirtied
+/// the surrounding paint too. Now the value is quantised to 0.5% steps —
+/// a 2.5px bar cannot show finer anyway — so scrolling produces at most
+/// 200 rebuilds across the whole page instead of one per pixel, and the
+/// RepaintBoundary keeps each one inside these 2.5px.
+class _ReadingProgressBar extends StatefulWidget {
+  const _ReadingProgressBar({required this.controller});
+
+  final ScrollController controller;
+
+  @override
+  State<_ReadingProgressBar> createState() => _ReadingProgressBarState();
+}
+
+class _ReadingProgressBarState extends State<_ReadingProgressBar> {
+  double _progress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_update);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_update);
+    super.dispose();
+  }
+
+  void _update() {
+    // hasContentDimensions is the ONLY safe gate here: before the first
+    // scroll layout, maxScrollExtent/pixels THROW (null-check inside
+    // Flutter). That crash replaced this full-viewport subtree with
+    // release-mode's gray ErrorWidget — the recurring "page veil".
+    double p = 0;
+    if (widget.controller.hasClients) {
+      final pos = widget.controller.positions.first;
+      if (pos.hasContentDimensions &&
+          pos.hasPixels &&
+          pos.maxScrollExtent > 0) {
+        p = (pos.pixels / pos.maxScrollExtent).clamp(0.0, 1.0);
+      }
+    }
+    p = (p * 200).roundToDouble() / 200;
+    if (p != _progress) setState(() => _progress = p);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: _progress,
+          child: Container(
+            height: 2.5,
+            decoration:
+                const BoxDecoration(gradient: AppColors.goldGradient),
+          ),
+        ),
       ),
     );
   }

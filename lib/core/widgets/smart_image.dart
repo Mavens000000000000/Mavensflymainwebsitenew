@@ -23,36 +23,54 @@ class SmartImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Kept beneath the loaded photo rather than swapped out on
-        // arrival: removing it at the moment the first frame lands would
-        // expose an empty box for the length of the fade. It costs one
-        // gradient and one lattice, and GeometricPattern carries its own
-        // RepaintBoundary with shouldRepaint false, so it rasterises once
-        // and is only composited thereafter.
-        const _PatternFallback(),
-        Image.network(
-          url,
-          fit: fit,
-          width: double.infinity,
-          height: double.infinity,
-          frameBuilder: (context, child, frame, wasSync) {
-            if (wasSync) return child;
-            return AnimatedOpacity(
-              opacity: frame == null ? 0 : 1,
-              duration: AppMotion.slow,
-              curve: Curves.easeOut,
-              child: child,
-            );
-          },
-          // The ground below is the fallback — nothing extra to draw.
-          errorBuilder: (context, error, stackTrace) =>
-              const SizedBox.shrink(),
-        ),
-      ],
-    );
+    return LayoutBuilder(builder: (context, constraints) {
+      // Decode at DISPLAY size, not source size. The CDN serves w=1000
+      // and w=1920 files that mostly back ~350px cards: full-res decode
+      // lands mid-scroll and blocks the raster thread, and every such
+      // bitmap holds 4–16x the needed GPU texture memory. `cacheWidth`
+      // makes the decoder downscale once, up front. Unbounded widths
+      // (rare) fall back to full-size decode.
+      // Quantised up to the next 128px so the same photo at 349px and
+      // 351px shares one cache entry instead of decoding twice.
+      // maxWidth can be 0 during a first collapsed layout pass, and
+      // Image.network asserts cacheWidth > 0 — treat that like unbounded.
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      final cacheWidth =
+          constraints.maxWidth.isFinite && constraints.maxWidth > 0
+              ? ((constraints.maxWidth * dpr) / 128).ceil() * 128
+              : null;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          // Kept beneath the loaded photo rather than swapped out on
+          // arrival: removing it at the moment the first frame lands would
+          // expose an empty box for the length of the fade. It costs one
+          // gradient and one lattice, and GeometricPattern carries its own
+          // RepaintBoundary with shouldRepaint false, so it rasterises once
+          // and is only composited thereafter.
+          const _PatternFallback(),
+          Image.network(
+            url,
+            fit: fit,
+            width: double.infinity,
+            height: double.infinity,
+            cacheWidth: cacheWidth,
+            frameBuilder: (context, child, frame, wasSync) {
+              if (wasSync) return child;
+              return AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: AppMotion.slow,
+                curve: Curves.easeOut,
+                child: child,
+              );
+            },
+            // The ground below is the fallback — nothing extra to draw.
+            errorBuilder: (context, error, stackTrace) =>
+                const SizedBox.shrink(),
+          ),
+        ],
+      );
+    });
   }
 }
 

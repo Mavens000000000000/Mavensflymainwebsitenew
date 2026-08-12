@@ -12,7 +12,6 @@ import '../../core/widgets/responsive.dart';
 import '../../core/widgets/reveal.dart';
 import '../../data/content/services_data.dart';
 import '../flights/flight_inquiry_section.dart';
-import '../hotels/hotel_compare.dart';
 import '../hotels/hotel_request.dart';
 import '../procurement/service_request.dart';
 
@@ -37,12 +36,11 @@ class HotelsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 48),
         // Procurement workflow: request → vendor network → best offer.
+        // (The "compare live hotel prices" strip that used to follow it
+        // only deep-linked to Booking.com and Agoda — removed on the
+        // owner's directive against fake functionality: this page's job
+        // is the request form, not sending visitors to competitors.)
         const Reveal(child: HotelRequestSection()),
-        const SizedBox(height: 40),
-        // Live retail comparison: see partner prices, then let our
-        // vendor network beat them.
-        const ContentContainer(
-            child: Reveal(child: HotelCompareStrip())),
         const SizedBox(height: 40),
         const Reveal(child: HotelRequestTracker()),
         const SizedBox(height: 48),

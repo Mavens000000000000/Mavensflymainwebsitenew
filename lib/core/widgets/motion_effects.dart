@@ -280,6 +280,13 @@ class AutoSheen extends StatefulWidget {
 
 class _AutoSheenState extends State<AutoSheen>
     with SingleTickerProviderStateMixin {
+  /// With the kill-switch off the sweep can never play, yet the periodic
+  /// timer still woke the isolate every few seconds forever and every
+  /// child carried a dead Stack + AnimatedBuilder. Compile-time const:
+  /// inert AutoSheen is just its child, and the whole machinery below is
+  /// tree-shaken out of the web bundle.
+  static const _inert = !AppMotion.ambient;
+
   late final AnimationController _controller = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1100));
   Timer? _timer;
@@ -287,6 +294,7 @@ class _AutoSheenState extends State<AutoSheen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_inert) return;
     _timer ??= Timer.periodic(widget.interval, (_) {
       if (!mounted) return;
       if (AppMotion.reduced(context)) return;
@@ -297,12 +305,15 @@ class _AutoSheenState extends State<AutoSheen>
   @override
   void dispose() {
     _timer?.cancel();
-    _controller.dispose();
+    // `late final`: an inert AutoSheen never constructed the controller,
+    // and disposing it here would construct it on the way out.
+    if (!_inert) _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_inert) return widget.child;
     return Stack(
       children: [
         widget.child,

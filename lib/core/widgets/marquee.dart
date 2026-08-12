@@ -142,6 +142,26 @@ class _MarqueeState extends State<Marquee>
 
   @override
   Widget build(BuildContext context) {
+    // Decide BEFORE constructing the AnimatedBuilder. The old shape
+    // checked reduced-motion inside the builder — correct visually, but
+    // the builder stayed subscribed to the ScrollPosition, so a
+    // byte-identical Row of twenty stateful links was rebuilt on every
+    // scroll pixel, directly under the hero. Static strip = no
+    // listenable at all.
+    if (AppMotion.reduced(context)) {
+      return SizedBox(
+        height: widget.height,
+        child: RepaintBoundary(
+          child: ClipRect(
+            child: OverflowBox(
+              maxWidth: double.infinity,
+              alignment: Alignment.centerLeft,
+              child: _row(key: _contentKey),
+            ),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       height: widget.height,
       // RepaintBoundary: the drift repaints only this strip, never the
@@ -157,16 +177,6 @@ class _MarqueeState extends State<Marquee>
               ? _controller
               : Listenable.merge([_controller, _position]),
           builder: (context, _) {
-            // The scroll gearing has to go too, not just the loop: a
-            // strip that slides sideways whenever the page scrolls is
-            // still a strip that slides sideways.
-            if (AppMotion.reduced(context)) {
-              return OverflowBox(
-                maxWidth: double.infinity,
-                alignment: Alignment.centerLeft,
-                child: _row(key: _contentKey),
-              );
-            }
             // Autonomous drift + scroll-geared nudge, wrapped onto the
             // seamless loop so the strip never shows a seam.
             final scroll = (_position?.hasPixels ?? false)

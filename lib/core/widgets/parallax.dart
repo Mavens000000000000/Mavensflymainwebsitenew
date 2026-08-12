@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../design/tokens.dart';
 import 'responsive.dart';
 
 /// Scroll parallax for full-bleed section photography: the image drifts
@@ -31,12 +32,20 @@ class Parallax extends StatefulWidget {
 }
 
 class _ParallaxState extends State<Parallax> {
+  /// This was the only motion primitive reading neither `AppMotion.ambient`
+  /// nor `AppMotion.reduced` — its scroll listener did a localToGlobal
+  /// ancestor walk + setState effectively every scroll frame, repainting a
+  /// full-bleed photo at 1.16x overscale. Compile-time const, so the whole
+  /// listener path tree-shakes while the kill-switch is off.
+  static const _inert = !AppMotion.ambient;
+
   ScrollPosition? _position;
   double _shift = 0;
 
   @override
   void initState() {
     super.initState();
+    if (_inert) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _attach());
   }
 
@@ -70,13 +79,16 @@ class _ParallaxState extends State<Parallax> {
 
   @override
   Widget build(BuildContext context) {
+    if (_inert || AppMotion.reduced(context)) return widget.child;
     return ClipRect(
       child: Transform.translate(
         offset: Offset(0, _shift),
-        // Over-scale once so the drifting image never shows gaps.
+        // Over-scale once so the drifting image never shows gaps. The
+        // boundary keeps the per-frame translation from re-recording the
+        // photo's paint if parallax is ever switched back on.
         child: Transform.scale(
           scale: 1.16,
-          child: widget.child,
+          child: RepaintBoundary(child: widget.child),
         ),
       ),
     );
