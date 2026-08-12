@@ -92,6 +92,10 @@ const kPermCatalog = <PermModule>[
     ('manage', 'Distribute to vendors, approve quotes'),
     ('vendors', 'Add & edit vendors'),
   ]),
+  PermModule('marketing', 'Marketing Pages', [
+    ('view', 'View campaigns & stats'),
+    ('manage', 'Create, edit, publish & pause campaigns'),
+  ]),
 ];
 
 /// System roles. Granular permissions always apply on top — a role is

@@ -1,0 +1,491 @@
+/// Marketing Pages — the campaign CMS console.
+///
+/// Every promotional landing page is a `marketingPages/{slug}` document
+/// the marketing team manages here without a developer: content, price
+/// framing, dates, SEO, CTAs. The public renderer
+/// (features/marketing/campaign_screen.dart) draws only what is
+/// PUBLISHED and inside the campaign window; everything else here is
+/// invisible to visitors and fully recoverable.
+///
+/// Draft-safety: edits land on `draft`; Publish is the single act that
+/// copies draft over `published`. Pausing, expiring or archiving never
+/// touches the content.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/widgets/external_links.dart';
+import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/marketing_page.dart';
+import 'widgets/admin_ui.dart';
+
+final marketingPagesProvider =
+    StreamProvider<List<MarketingPage>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('marketingPages')
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) MarketingPage.fromMap(d.id, d.data()),
+          ]..sort((a, b) => (b.updatedAt ?? DateTime(2000))
+              .compareTo(a.updatedAt ?? DateTime(2000))));
+});
+
+class AdminMarketingSection extends ConsumerStatefulWidget {
+  const AdminMarketingSection({super.key});
+  @override
+  ConsumerState<AdminMarketingSection> createState() =>
+      _AdminMarketingSectionState();
+}
+
+class _AdminMarketingSectionState
+    extends ConsumerState<AdminMarketingSection> {
+  String _filter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = ref.watch(marketingPagesProvider).value ?? const [];
+    final visible = [
+      for (final p in pages)
+        if (_filter == 'all' ||
+            (_filter == 'live' && p.liveNow) ||
+            p.status == _filter)
+          p
+    ];
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SectionToolbar(
+          title: 'Marketing Pages',
+          subtitle: 'Campaign landing pages, managed without a deploy. '
+              'Ads land on /promo/<slug>; leads carry the campaign and '
+              'UTM into CRM.',
+          count: pages.length,
+          actions: [
+            FilledButton.icon(
+              icon: const Icon(Icons.add, size: 17),
+              label: const Text('New campaign'),
+              onPressed: () => _edit(context, null),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm),
+        Wrap(spacing: 6, children: [
+          for (final f in ['all', 'live', 'draft', 'published', 'paused',
+            'archived'])
+            ChoiceChip(
+              label: Text(f, style: const TextStyle(fontSize: 12)),
+              selected: _filter == f,
+              onSelected: (_) => setState(() => _filter = f),
+            ),
+        ]),
+        const SizedBox(height: AppSpace.md),
+        Expanded(
+          child: visible.isEmpty
+              ? EmptyState(
+                  icon: Icons.campaign_outlined,
+                  title: 'No campaigns yet',
+                  message: 'The Saudi Promo Tickets page runs on its '
+                      'built-in defaults until you create its campaign '
+                      'here and take over the content.',
+                  action: FilledButton.icon(
+                    icon: const Icon(Icons.add, size: 17),
+                    label: const Text('Create Saudi Promo campaign'),
+                    onPressed: () => _createSaudiSeed(context),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: visible.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpace.sm),
+                  itemBuilder: (context, i) => _pageCard(visible[i]),
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _statusPill(MarketingPage p) {
+    final (label, color) = p.liveNow
+        ? ('LIVE', AppColors.success)
+        : switch (p.status) {
+            'draft' => ('DRAFT', AppColors.textTertiary),
+            'published' => ('SCHEDULED / WINDOW', AppColors.gold700),
+            'paused' => ('PAUSED', AppColors.error),
+            'archived' => ('ARCHIVED', AppColors.textTertiary),
+            _ => (p.status.toUpperCase(), AppColors.textSecondary),
+          };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .1),
+        border: Border.all(color: color.withValues(alpha: .5)),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(label,
+          style: AppType.eyebrow(color: color).copyWith(fontSize: 9)),
+    );
+  }
+
+  Widget _pageCard(MarketingPage p) {
+    final conv = (p.conversionRate * 100).toStringAsFixed(1);
+    return AdminPanel(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md, vertical: 6),
+        title: Row(children: [
+          Flexible(
+              child: Text(p.internalName.isEmpty ? p.slug : p.internalName,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.h3().copyWith(fontSize: 15))),
+          const SizedBox(width: 8),
+          _statusPill(p),
+        ]),
+        subtitle: Text(
+            '/promo/${p.slug} · ${p.views} views · ${p.waClicks} WhatsApp '
+            '· ${p.leads} leads · $conv% conv'
+            '${p.startAt != null ? ' · from ${p.startAt!.toLocal().toString().substring(0, 10)}' : ''}'
+            '${p.endAt != null ? ' · until ${p.endAt!.toLocal().toString().substring(0, 10)}' : ''}',
+            style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+        trailing: Wrap(spacing: 0, children: [
+          IconButton(
+            tooltip: 'Preview / open live page',
+            icon: const Icon(Icons.open_in_new, size: 18),
+            onPressed: () => openExternal(
+                'https://mavensflytravel.com/promo/${p.slug}'),
+          ),
+          IconButton(
+            tooltip: 'Edit content & settings',
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            onPressed: () => _edit(context, p),
+          ),
+          if (p.status != 'published')
+            IconButton(
+              tooltip: 'Publish (copies draft to the live page)',
+              icon: const Icon(Icons.publish_outlined,
+                  size: 18, color: AppColors.success),
+              onPressed: () => _setStatus(p, 'published', publish: true),
+            ),
+          if (p.status == 'published')
+            IconButton(
+              tooltip: 'Pause (page shows "promotion ended")',
+              icon: const Icon(Icons.pause_circle_outline, size: 18),
+              onPressed: () => _setStatus(p, 'paused'),
+            ),
+          IconButton(
+            tooltip: 'Duplicate as a new campaign',
+            icon: const Icon(Icons.copy_all_outlined, size: 18),
+            onPressed: () => _duplicate(p),
+          ),
+          IconButton(
+            tooltip: p.status == 'archived' ? 'Restore' : 'Archive',
+            icon: Icon(
+                p.status == 'archived'
+                    ? Icons.unarchive_outlined
+                    : Icons.archive_outlined,
+                size: 18),
+            onPressed: () => _setStatus(
+                p, p.status == 'archived' ? 'draft' : 'archived'),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _setStatus(MarketingPage p, String status,
+      {bool publish = false}) async {
+    final ref = FirebaseFirestore.instance
+        .collection('marketingPages')
+        .doc(p.id);
+    await ref.set({
+      'status': status,
+      if (publish)
+        'published': p.draft.isEmpty && p.slug == 'saudi-promo-tickets'
+            ? saudiPromoSeed
+            : p.draft,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    }, SetOptions(merge: true));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(publish
+              ? '${p.slug} published — the live page now shows the '
+                  'draft content.'
+              : '${p.slug} → $status.')));
+    }
+  }
+
+  Future<void> _duplicate(MarketingPage p) async {
+    final slug = '${p.slug}-copy-${DateTime.now().millisecondsSinceEpoch % 10000}';
+    await FirebaseFirestore.instance
+        .collection('marketingPages')
+        .doc(slug)
+        .set(MarketingPage(
+          slug: slug,
+          internalName: '${p.internalName} (copy)',
+          status: 'draft',
+          draft: p.draft.isEmpty ? p.published : p.draft,
+          seo: p.seo,
+        ).toMap());
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Duplicated as $slug (draft) — rename its slug '
+              'in Edit before publishing.')));
+    }
+  }
+
+  Future<void> _createSaudiSeed(BuildContext context) async {
+    await FirebaseFirestore.instance
+        .collection('marketingPages')
+        .doc('saudi-promo-tickets')
+        .set(MarketingPage(
+          slug: 'saudi-promo-tickets',
+          internalName: 'Saudi Promo Tickets',
+          status: 'published',
+          draft: saudiPromoSeed,
+          published: saudiPromoSeed,
+        ).toMap());
+  }
+
+  void _edit(BuildContext context, MarketingPage? existing) {
+    showDialog<void>(
+        context: context,
+        builder: (_) => _CampaignEditor(existing: existing));
+  }
+}
+
+class _CampaignEditor extends ConsumerStatefulWidget {
+  const _CampaignEditor({this.existing});
+  final MarketingPage? existing;
+  @override
+  ConsumerState<_CampaignEditor> createState() => _CampaignEditorState();
+}
+
+class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
+  late final Map<String, TextEditingController> _c = {};
+  late final _slug = TextEditingController(
+      text: widget.existing?.slug ?? '');
+  late final _name = TextEditingController(
+      text: widget.existing?.internalName ?? '');
+  late final _start = TextEditingController(
+      text: widget.existing?.startAt
+              ?.toLocal()
+              .toString()
+              .substring(0, 16) ??
+          '');
+  late final _end = TextEditingController(
+      text: widget.existing?.endAt?.toLocal().toString().substring(0, 16) ??
+          '');
+  late final _seoTitle = TextEditingController(
+      text: widget.existing?.seo['title'] as String? ?? '');
+  late final _seoDesc = TextEditingController(
+      text: widget.existing?.seo['description'] as String? ?? '');
+  late final _seoOg = TextEditingController(
+      text: widget.existing?.seo['ogImage'] as String? ?? '');
+  late bool _noindex = widget.existing?.seo['noindex'] == true;
+  late final _why = TextEditingController(
+      text: (_draft['whyBullets'] as List? ?? const []).join('\n'));
+  late final _trust = TextEditingController(
+      text: (_draft['trust'] as List? ?? const []).join('\n'));
+  late final _faqs = TextEditingController(
+      text: [
+    for (final f in (_draft['faqs'] as List? ?? const []))
+      '${(f as Map)['q']} || ${f['a']}'
+  ].join('\n'));
+
+  Map<String, dynamic> get _draft {
+    final d = widget.existing?.draft ?? const {};
+    if (d.isNotEmpty) return d;
+    return widget.existing?.slug == 'saudi-promo-tickets' ||
+            widget.existing == null
+        ? saudiPromoSeed
+        : d;
+  }
+
+  TextEditingController _ctl(String key) => _c.putIfAbsent(
+      key,
+      () =>
+          TextEditingController(text: _draft[key] as String? ?? ''));
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final slug = _slug.text.trim().toLowerCase().replaceAll(
+        RegExp(r'[^a-z0-9-]'), '-');
+    if (slug.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('A slug is required — it is the '
+              'ad URL: /promo/<slug>')));
+      return;
+    }
+    final draft = <String, dynamic>{
+      for (final (key, _) in contentKeys) key: _ctl(key).text.trim(),
+      'whyBullets': [
+        for (final l in _why.text.split('\n'))
+          if (l.trim().isNotEmpty) l.trim()
+      ],
+      'trust': [
+        for (final l in _trust.text.split('\n'))
+          if (l.trim().isNotEmpty) l.trim()
+      ],
+      'faqs': [
+        for (final l in _faqs.text.split('\n'))
+          if (l.contains('||'))
+            {
+              'q': l.split('||')[0].trim(),
+              'a': l.split('||').sublist(1).join('||').trim(),
+            }
+      ],
+    };
+    final page = MarketingPage(
+      slug: slug,
+      internalName: _name.text.trim(),
+      status: widget.existing?.status ?? 'draft',
+      startAt: DateTime.tryParse(_start.text.trim()),
+      endAt: DateTime.tryParse(_end.text.trim()),
+      draft: draft,
+      published: widget.existing?.published ?? const {},
+      seo: {
+        'title': _seoTitle.text.trim(),
+        'description': _seoDesc.text.trim(),
+        'ogImage': _seoOg.text.trim(),
+        'noindex': _noindex,
+      },
+      views: widget.existing?.views ?? 0,
+      waClicks: widget.existing?.waClicks ?? 0,
+      leads: widget.existing?.leads ?? 0,
+    );
+    await FirebaseFirestore.instance
+        .collection('marketingPages')
+        .doc(slug)
+        .set(page.toMap(), SetOptions(merge: true));
+    if (mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Saved as draft. Publish from the card when '
+              'ready — /promo/$slug')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.existing == null
+          ? 'New campaign'
+          : 'Edit — ${widget.existing!.slug}'),
+      content: SizedBox(
+        width: 640,
+        height: 560,
+        child: ListView(children: [
+          Row(children: [
+            Expanded(
+                child: TextField(
+                    controller: _name,
+                    decoration: const InputDecoration(
+                        labelText: 'Internal campaign name',
+                        isDense: true))),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+                child: TextField(
+                    controller: _slug,
+                    enabled: widget.existing == null,
+                    decoration: const InputDecoration(
+                        labelText: 'Slug (/promo/...)',
+                        helperText: 'Fixed after creation — ads link to it',
+                        isDense: true))),
+          ]),
+          Row(children: [
+            Expanded(
+                child: TextField(
+                    controller: _start,
+                    decoration: const InputDecoration(
+                        labelText: 'Start (YYYY-MM-DD HH:MM, blank = now)',
+                        isDense: true))),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+                child: TextField(
+                    controller: _end,
+                    decoration: const InputDecoration(
+                        labelText: 'End (blank = no end)',
+                        isDense: true))),
+          ]),
+          const Divider(height: 24),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Page content',
+                  style: AppType.eyebrow(color: AppColors.ink500))),
+          const SizedBox(height: 6),
+          for (final (key, label) in contentKeys)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: TextField(
+                controller: _ctl(key),
+                maxLines: key == 'subheading' || key == 'terms' ? 3 : 1,
+                decoration:
+                    InputDecoration(labelText: label, isDense: true),
+              ),
+            ),
+          TextField(
+              controller: _why,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                  labelText: 'Why-us bullets (one per line)',
+                  isDense: true)),
+          const SizedBox(height: 4),
+          TextField(
+              controller: _trust,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                  labelText: 'Trust strip lines (one per line)',
+                  isDense: true)),
+          const SizedBox(height: 4),
+          TextField(
+              controller: _faqs,
+              maxLines: 6,
+              decoration: const InputDecoration(
+                  labelText: 'FAQs (one per line: Question || Answer)',
+                  isDense: true)),
+          const Divider(height: 24),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('SEO',
+                  style: AppType.eyebrow(color: AppColors.ink500))),
+          TextField(
+              controller: _seoTitle,
+              decoration: const InputDecoration(
+                  labelText: 'SEO title', isDense: true)),
+          TextField(
+              controller: _seoDesc,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                  labelText: 'Meta description', isDense: true)),
+          TextField(
+              controller: _seoOg,
+              decoration: const InputDecoration(
+                  labelText: 'Social share image URL', isDense: true)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _noindex,
+            onChanged: (v) => setState(() => _noindex = v),
+            title: const Text('No-index (hide from search engines)'),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Save draft')),
+      ],
+    );
+  }
+}

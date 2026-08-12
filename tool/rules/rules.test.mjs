@@ -74,6 +74,10 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   });
   await setDoc(doc(db, 'invoices/inv1'), { total: 1 });
   await setDoc(doc(db, 'groupTickets/gt1'), { seats: 10 });
+  await setDoc(doc(db, 'marketingPages/saudi-promo-tickets'), {
+    slug: 'saudi-promo-tickets', status: 'published',
+    published: { heading: 'Saudia Promo' }, views: 10, leads: 2,
+  });
 });
 
 const as = (email) => env.authenticatedContext(email, { email }).firestore();
@@ -242,6 +246,30 @@ console.log('\n── 5. requestFanout is server-write-only ──');
   await check('not even the owner, who has everything else', () =>
     assertFails(setDoc(doc(as('m.mukhtar.ali445@gmail.com'), 'vendorPulls/y'),
       { vendors: [] })));
+}
+
+console.log('\n── 6. Marketing Pages: public gets one, staff manage all ──');
+{
+  const anon = env.unauthenticatedContext().firestore();
+  await check('a visitor from an ad link can read the campaign doc', () =>
+    assertSucceeds(getDoc(doc(anon, 'marketingPages/saudi-promo-tickets'))));
+  await check('a visitor cannot enumerate the campaign portfolio', () =>
+    assertFails(getDocs(collection(anon, 'marketingPages'))));
+  await check('a visitor cannot edit a campaign', () =>
+    assertFails(updateDoc(doc(anon, 'marketingPages/saudi-promo-tickets'),
+      { status: 'archived' })));
+  // asif has an explicit permission map (accounts + read-only CRM), so
+  // the legacy no-map fallback does not apply to him.
+  const finance = as('asif@mavensfly.dev');
+  await check('staff without marketing.manage cannot edit campaigns', () =>
+    assertFails(updateDoc(doc(finance, 'marketingPages/saudi-promo-tickets'),
+      { status: 'archived' })));
+  const owner = as('m.mukhtar.ali445@gmail.com');
+  await check('the owner manages campaigns', () =>
+    assertSucceeds(setDoc(doc(owner, 'marketingPages/new-campaign'),
+      { slug: 'new-campaign', status: 'draft' })));
+  await check('the owner can list the portfolio', () =>
+    assertSucceeds(getDocs(collection(owner, 'marketingPages'))));
 }
 
 await env.cleanup();

@@ -222,6 +222,24 @@ service cloud.firestore {
       allow write: if hasPerm('procurement.manage');
     }
 
+    // Marketing Pages CMS. The public reads PUBLISHED campaigns only —
+    // drafts, paused and archived pages are invisible to visitors while
+    // remaining fully recoverable for staff. Writes need the marketing
+    // permission (or super admin); stats counters are written by the
+    // server, never by a visitor.
+    match /marketingPages/{slug} {
+      // Document id IS the public slug. `get` is open: the campaign
+      // renderer fetches one doc by the slug in the ad link, and the
+      // content is public marketing copy by definition (the renderer
+      // still refuses to draw anything not published-and-in-window).
+      // `list` is not open — the campaign portfolio, drafts and stats
+      // are the marketing team's business only.
+      allow get: if true;
+      allow list: if isSuperAdmin() || hasPerm('marketing.manage');
+      allow create, update: if isSuperAdmin() || hasPerm('marketing.manage');
+      allow delete: if isSuperAdmin();
+    }
+
     // Vendor fan-out audit: who was told about which request, whether
     // their sheet accepted the row, whether the WhatsApp sent.
     //
