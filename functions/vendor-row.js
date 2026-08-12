@@ -164,6 +164,52 @@ const BUILDERS = {
 };
 
 /**
+ * The vendor-facing service name — what D2's acceptance check reads in
+ * the Service cell. The registry's editable name is honoured UNLESS it
+ * is empty or collides with a column header of the vendor sheet: cell
+ * D2 was seen live containing the literal word "Service" because the
+ * registry name had been edited to exactly that, and a cell that quotes
+ * its own header carries no information. Never emit a header as a value.
+ */
+const SERVICE_LABELS = {
+  hotel: "Hotel", flight: "Air ticket", transport: "Transport",
+  umrah: "Umrah package", hajj: "Hajj package", visa: "Visa",
+  tour: "Tour", groupTicket: "Group ticket",
+};
+
+const HEADER_NAMES = new Set(
+  Object.values(SERVICE_TABS)
+    .flatMap((v) => v.columns)
+    .concat(["Request ID", "Sent On", "Reply By", "Service", "Last updated",
+      "Available", "Rate", "Currency", "Rate basis", "Valid until",
+      "Inclusions", "Exclusions", "Notes", "Attachment link", "Submitted",
+      "Status", "Pulled at", "Row hash"])
+    .map((h) => h.toLowerCase()));
+
+function serviceDisplayName(serviceKey, registryEntry) {
+  const fromRegistry = clip(registryEntry && registryEntry.name, 60);
+  if (fromRegistry && !HEADER_NAMES.has(fromRegistry.toLowerCase())) {
+    return fromRegistry;
+  }
+  return SERVICE_LABELS[serviceKey] || serviceKey;
+}
+
+/**
+ * True when the row carries NOT ONE service-specific value — a supplier
+ * would see a request id, timestamps and a service name, and nothing to
+ * quote. Such a payload must FAIL the delivery loudly
+ * (`empty_requirement_payload`), never land as a hollow row: a hollow
+ * row teaches vendors to ignore the sheet. Seen live on
+ * MF-REQ-20260812-0002.
+ */
+function emptyRequirementPayload(serviceKey, row) {
+  const svc = SERVICE_TABS[serviceKey];
+  if (!svc) return false;
+  return svc.columns.every(
+    (c) => String((row || {})[c] ?? "").trim() === "");
+}
+
+/**
  * The full Gateway row for a normalised request: common columns + the
  * service's Block-A columns, keyed by exact header name. Returns null
  * for services with no tab (the "general" bucket) — those go legacy.
@@ -183,7 +229,7 @@ function gatewayRow(serviceKey, req, registryEntry, nowMs = Date.now()) {
     "Request ID": clip(req.number, 60),
     "Sent On": new Date(nowMs).toISOString(),
     "Reply By": new Date(nowMs + slaHours * 3600000).toISOString(),
-    "Service": (registryEntry && registryEntry.name) || serviceKey,
+    "Service": serviceDisplayName(serviceKey, registryEntry),
     ...builder(d),
   };
   return { tab: svc.tab, row };
@@ -200,4 +246,5 @@ function missingRequiredFields(registryEntry, req) {
     .filter((k) => String(d[k] ?? "").trim() === "");
 }
 
-module.exports = { gatewayRow, missingRequiredFields, routeOf, BUILDERS };
+module.exports = { gatewayRow, missingRequiredFields, routeOf, BUILDERS,
+  emptyRequirementPayload, serviceDisplayName, SERVICE_LABELS };

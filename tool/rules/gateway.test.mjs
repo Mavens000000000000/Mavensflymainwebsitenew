@@ -561,26 +561,56 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
     refuse.ok === false && refuse.attempts === 1 &&
     refuse.body.includes('forbidden_sheet'));
 
-  console.log('\n== clobber safety: the poorer writer cannot blank the richer row ==');
+  console.log('\n== refresh in place (DEFECT 3): correct the request, never the quote ==');
   {
     const cs = await (await call({
-      action: 'createVendorSheet', vendorName: 'ClobberCheck',
-      services: ['Air Tickets'], email: 'clobber@vendor.pk',
+      action: 'createVendorSheet', vendorName: 'RefreshCheck',
+      services: ['Air Tickets'], email: 'refresh@vendor.pk',
     })).json();
+    const sentOn = '2026-08-12T02:41:45.184Z';
     await postGateway(gw.url, { token: gw.state.token,
       action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
-      row: { 'Request ID': 'MF-CLOB-1', 'Route (From → To)': 'Lahore → Jeddah',
+      row: { 'Request ID': 'MF-REFRESH-1', 'Sent On': sentOn,
+        'Route (From → To)': 'Lahore → Jeddah',
         'Depart date': '2026-09-20', 'Adults': '2' } });
-    // The bare CRM-lead writer arrives second with empty fields.
+    // The vendor answers: types a rate and ticks Submitted.
+    const tab = gw.state.drive.get(cs.sheetId).tabs.get('Air Tickets');
+    const vrow = tab.rows.find((r) => r['Request ID'] === 'MF-REFRESH-1');
+    vrow['Rate'] = '185000'; vrow['Submitted'] = true;
+    // The desk re-sends with a CHANGED route (the acceptance scenario).
+    const upd = await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      row: { 'Request ID': 'MF-REFRESH-1', 'Sent On': '2026-08-12T03:55:00.000Z',
+        'Route (From → To)': 'Lahore → Madinah',
+        'Depart date': '2026-09-20', 'Adults': '2' } });
+    const row = tab.rows.find((r) => r['Request ID'] === 'MF-REFRESH-1');
+    check('the changed route cell updated',
+      row['Route (From → To)'] === 'Lahore → Madinah');
+    check('Sent On kept the ORIGINAL send time', row['Sent On'] === sentOn);
+    check('Last updated was stamped on the refresh',
+      String(row['Last updated'] || '') !== '');
+    check('the vendor\'s Rate and Submitted tick survived the re-sync',
+      row['Rate'] === '185000' && row['Submitted'] === true);
+    check('fieldsChanged reports exactly what moved',
+      upd.parsed.updated === true &&
+      Array.isArray(upd.parsed.fieldsChanged) &&
+      upd.parsed.fieldsChanged.includes('Route (From → To)') &&
+      !upd.parsed.fieldsChanged.includes('Sent On'));
+    // Vendor columns are unreachable from a payload, even maliciously.
     await postGateway(gw.url, { token: gw.state.token,
       action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
-      row: { 'Request ID': 'MF-CLOB-1', 'Route (From → To)': '',
-        'Depart date': '', 'Adults': '' } });
-    const row = requestsOnSheet(cs.sheetId)
-      .find((r) => r['Request ID'] === 'MF-CLOB-1');
-    check('empty update left the route intact',
-      row['Route (From → To)'] === 'Lahore → Jeddah' &&
-      row['Depart date'] === '2026-09-20' && row['Adults'] === '2');
+      row: { 'Request ID': 'MF-REFRESH-1', 'Rate': '1',
+        'Submitted': 'false', 'Adults': '3' } });
+    check('a payload cannot touch the vendor\'s quote columns',
+      row['Rate'] === '185000' && row['Submitted'] === true &&
+      row['Adults'] === '3');
+    // readRequest returns the row as the vendor sees it.
+    const rr = await postGateway(gw.url, { token: gw.state.token,
+      action: 'readRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      requestId: 'MF-REFRESH-1' });
+    check('readRequest returns the live row for verification',
+      rr.parsed.found === true &&
+      rr.parsed.values['Route (From → To)'] === 'Lahore → Madinah');
   }
 
   console.log('\n== an inquiry mirroring a procurement request does not fan out ==');
