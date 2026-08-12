@@ -182,6 +182,24 @@ Future<(int updated, String? error)> syncVendorSheet(
     final cNotes = col(['note']);
     final cValid = col(['valid']);
     if (cReq < 0) {
+      // A MIGRATED sheet's first tab is START HERE (the Gateway's
+      // instructions page), so this reader — which only understands the
+      // old single-tab layout — used to stamp a scary "No Request No
+      // column" error on a perfectly healthy vendor the moment their
+      // tabs were created. Recognise the Gateway layout and say what is
+      // actually true: the server pull owns this sheet now.
+      final joined = headers.join(' ');
+      if (joined.contains('mavensfly') ||
+          joined.contains('how this sheet works')) {
+        return (
+          0,
+          await _noteVendor(
+              vendor,
+              'Gateway-managed sheet — quotes arrive through the '
+              'server pull automatically; this manual sync does not '
+              'apply.'),
+        );
+      }
       return (
         0,
         await _noteVendor(

@@ -409,9 +409,26 @@ async function pullQuotes(db, fetchImpl) {
       continue;
     }
     try {
-      const rows = gatewayMode
-        ? await gatewayReadQuotes(settings.gatewayUrl, token, v.sheetId)
-        : await fetchRows(fetchImpl, url, token);
+      let rows;
+      let usedGateway = gatewayMode;
+      if (gatewayMode) {
+        try {
+          rows = await gatewayReadQuotes(settings.gatewayUrl, token, v.sheetId);
+        } catch (e) {
+          // Unmigrated legacy sheet (derived sheetId, never allowSheet'd):
+          // the Gateway refuses it with forbidden_sheet. Same atomic rule
+          // as the fan-out — fall back to the legacy /exec reader until
+          // the migration flips this answer.
+          if (String(e).includes("forbidden_sheet") && url) {
+            rows = await fetchRows(fetchImpl, url, token);
+            usedGateway = false;
+          } else {
+            throw e;
+          }
+        }
+      } else {
+        rows = await fetchRows(fetchImpl, url, token);
+      }
       let written = 0;
       let unmatched = 0;
       const pulled = [];
@@ -549,7 +566,7 @@ async function pullQuotes(db, fetchImpl) {
       // Stamp what was collected so the vendor SEES it arrived: their
       // row turns green with Status RECEIVED. This one write does more
       // for supplier trust than any amount of chasing.
-      if (gatewayMode && pulled.length) {
+      if (usedGateway && pulled.length) {
         await postGateway(settings.gatewayUrl, {
           token, action: "markPulled", sheetId: v.sheetId, items: pulled,
         });
