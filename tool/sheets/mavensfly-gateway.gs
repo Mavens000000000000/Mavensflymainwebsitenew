@@ -404,11 +404,16 @@ function appendRequest_(p) {
   var looksLikePii = function (v) {
     var s = String(v);
     if (/@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(s)) return true;
-    // Dates and times are digit-heavy but are not phone numbers: strip
-    // every date/time-shaped token first, then look for a phone-length
-    // digit run in what remains.
+    // Dates, times and REQUEST REFERENCES are digit-heavy but are not
+    // phone numbers: strip every such token first, then look for a
+    // phone-length digit run in what remains. The reference pattern is
+    // load-bearing — MF-REQ-20260812-0002 carries a twelve-digit run,
+    // and the first version of this guard refused every single request
+    // because of it (caught live, same day).
     var stripped = s
+      .replace(/\b[A-Z]{2,}(?:-[A-Z]+)*-\d{6,8}-\d{3,5}\b/g, "")
       .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?/g, "")
+      .replace(/\b\d{8}-\d{3,5}\b/g, "")
       .replace(/\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/g, "")
       .replace(/\d{1,2}:\d{2}/g, "");
     var run = stripped.match(/\+?\d[\d\s().-]*\d/g) || [];
@@ -782,12 +787,10 @@ function doGet(e) {
   var params = (e && e.parameter) || {};
   // Bump on every behavioural change: the health check's version is how
   // anyone can tell WHICH code answers the live URL without opening the
-  // Apps Script editor. v6 = Sent On presentation normalised on refresh
-  // (moment preserved) + pii_in_payload runtime guard (2026-08-12).
-  // (The editor's own deployment counter ran ahead of this constant —
-  // the live v5 deployment answers version:3; only THIS number is the
-  // code-identity signal.)
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 6 };
+  // Apps Script editor. v7 = the PII guard no longer misreads a request
+  // reference (MF-REQ-YYYYMMDD-NNNN) as a phone number — v6 refused
+  // every real delivery because of it (2026-08-12).
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 7 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

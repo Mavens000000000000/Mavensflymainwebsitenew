@@ -78,7 +78,9 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
       for (const [k, v] of Object.entries(clean)) {
         const s = String(v);
         const stripped = s
+          .replace(/\b[A-Z]{2,}(?:-[A-Z]+)*-\d{6,8}-\d{3,5}\b/g, '')
           .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?/g, '')
+          .replace(/\b\d{8}-\d{3,5}\b/g, '')
           .replace(/\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/g, '')
           .replace(/\d{1,2}:\d{2}/g, '');
         const emailish = /@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(s);
