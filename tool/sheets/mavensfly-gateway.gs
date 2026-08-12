@@ -449,7 +449,17 @@ function appendRequest_(p) {
     // A refresh corrects the request but never rewrites history: the
     // original send time stands, and the vendor sees the change through
     // "Last updated" instead (DEFECT 3).
-    if (updated && name === "Sent On") return;
+    if (updated && name === "Sent On") {
+      // Preserve the original send INSTANT but normalise its
+      // presentation: rows written before the shared formatter existed
+      // still hold raw ISO strings. Re-render in PKT without changing
+      // the moment (DEFECT B, refresh path).
+      var curSent = sheet.getRange(target, col).getValue();
+      if (typeof curSent === "string" && isoDateTime.test(curSent)) {
+        writeCell(col, curSent);
+      }
+      return;
+    }
     var v = row[name] === null || row[name] === undefined
       ? "" : String(row[name]).slice(0, 2000);
     if (updated) {
@@ -458,21 +468,22 @@ function appendRequest_(p) {
     }
     writeCell(col, v);
   });
+  // Normalise a legacy ISO "Sent On" cell on ANY refresh, whether or
+  // not the payload carries the key — backends may omit it on resend.
+  // The INSTANT is untouched; only the presentation becomes PKT.
+  // (Subsumes the in-loop branch above; both stay so the two paths can
+  // never diverge again. Matches the LIVE script — deployment Version 8,
+  // patched directly by the owner on 2026-08-12.)
+  if (updated && map["Sent On"]) {
+    var sentCell = sheet.getRange(target, map["Sent On"]);
+    var sentCur = sentCell.getValue();
+    if (typeof sentCur === "string" && isoDateTime.test(sentCur)) {
+      sentCell.setValue(new Date(sentCur));
+      sentCell.setNumberFormat(DATETIME_FORMAT);
+    }
+  }
   if (updated && fieldsChanged.length && map["Last updated"]) {
     writeCell(map["Last updated"], new Date().toISOString());
-  }
-  // DEFECT B: rows written before the date-typing shipped hold "Sent On"
-  // as an ISO STRING, and the refresh preserves that cell verbatim — so
-  // old rows never converted. Preserve the MOMENT, normalise the
-  // PRESENTATION: an ISO-string Sent On is re-written as a real Date in
-  // the shared PKT format. A cell that is already a Date is left alone.
-  if (updated && map["Sent On"]) {
-    var sentRange = sheet.getRange(target, map["Sent On"]);
-    var sentVal = sentRange.getValue();
-    if (typeof sentVal === "string" && isoDateTime.test(sentVal.trim())) {
-      sentRange.setValue(new Date(sentVal.trim()));
-      sentRange.setNumberFormat(DATETIME_FORMAT);
-    }
   }
   if (!updated && map["Status"] && !row["Status"]) {
     sheet.getRange(target, map["Status"]).setValue("AWAITING VENDOR RESPONSE");

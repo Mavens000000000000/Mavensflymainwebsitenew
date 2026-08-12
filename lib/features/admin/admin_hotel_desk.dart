@@ -1175,10 +1175,18 @@ Future<void> showResendDialog(
                       .doc('requestFanout/hotelRequests_${r.id}')
                       .snapshots(),
                   builder: (context, snap) {
+                    // A dropped Firestore channel is NOT a failed
+                    // delivery. The night this shipped, Listen channels
+                    // answered 503 and every abort was rendered as
+                    // DELIVERY FAILED while the rows sat in the vendor
+                    // sheets. An error here reads as "still delivering"
+                    // and the stream resumes when the channel recovers
+                    // — the ledger document is the only truth.
                     final data = snap.data?.data();
                     final at =
                         DateTime.tryParse(data?['at'] as String? ?? '');
-                    if (data == null ||
+                    if (snap.hasError ||
+                        data == null ||
                         at == null ||
                         at.isBefore(pressedAt)) {
                       return Row(children: [
@@ -1188,7 +1196,15 @@ Future<void> showResendDialog(
                             child:
                                 CircularProgressIndicator(strokeWidth: 2)),
                         const SizedBox(width: 8),
-                        Text('Delivering…', style: AppType.bodySmall()),
+                        Expanded(
+                          child: Text(
+                              snap.hasError
+                                  ? 'Still delivering — connection blip, '
+                                      'result will appear when it '
+                                      'recovers. Do not re-click.'
+                                  : 'Delivering…',
+                              style: AppType.bodySmall()),
+                        ),
                       ]);
                     }
                     final error = data['error'] as String? ?? '';

@@ -493,10 +493,28 @@ async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
   if (v.sheetId && settings.gatewayUrl && !skipGatewaySheet) {
     const gr = gatewayRow(key, req, entry, at);
     if (gr) {
-      const r = await postGateway(settings.gatewayUrl, {
+      let r = await postGateway(settings.gatewayUrl, {
         token, action: "appendRequest", sheetId: v.sheetId,
         tab: gr.tab, row: gr.row,
       });
+      // A transport-level failure (status 0: abort, timeout, connection
+      // reset) does NOT mean the write failed — Apps Script executions
+      // were observed Completing in 2-15s while the caller saw
+      // AbortError, and the desk then showed DELIVERY FAILED for a row
+      // that was sitting in the vendor's sheet. Before declaring
+      // failure, ask the sheet: if the Request ID is there, the
+      // delivery HAPPENED and is recorded as such.
+      if (!r.ok && (!r.status || r.status === 0)) {
+        const check = await postGateway(settings.gatewayUrl, {
+          token, action: "readRequest", sheetId: v.sheetId,
+          tab: gr.tab, requestId: String(gr.row["Request ID"] || ""),
+        });
+        if (check.ok && check.parsed && check.parsed.found === true) {
+          r = { ok: true, status: 200,
+            parsed: { ok: true, row: check.parsed.row, verified: true },
+            body: "verified after transport error" };
+        }
+      }
       // The atomic switchover: every vendor with a sheet URL has a
       // DERIVED sheetId, so "has a sheetId" does not mean "migrated".
       // An unmigrated sheet answers forbidden_sheet — that is not a

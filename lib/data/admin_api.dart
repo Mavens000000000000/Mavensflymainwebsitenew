@@ -7,7 +7,6 @@
 /// server/app.js (/admin/gateway) for the whitelist.
 library;
 
-import 'dart:async' show TimeoutException;
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -58,24 +57,39 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
     // An API still answering the old synchronous contract.
     return Map<String, dynamic>.from(decoded);
   }
-  try {
-    final done = await FirebaseFirestore.instance
-        .doc('gatewayJobs/$jobId')
-        .snapshots()
-        .map((d) => d.data())
-        .firstWhere((d) => d != null && d['status'] != 'running')
-        .timeout(const Duration(seconds: 90));
-    if (done!['status'] == 'failed') {
-      throw Exception(done['error']?.toString() ?? 'Gateway action failed');
+  // POLL with per-attempt error absorption, deliberately not a stream
+  // subscription: the night this shipped, the browser's Firestore
+  // Listen channel was answering 503 and every aborted subscription was
+  // surfaced as "failed 0: AbortError" for deliveries that had
+  // demonstrably COMPLETED. A dropped channel is not a failed job — the
+  // only statements this function ever makes are the job document's own
+  // status, or "still running". Transport errors just mean try again.
+  final deadline = DateTime.now().add(const Duration(seconds: 90));
+  while (DateTime.now().isBefore(deadline)) {
+    Map<String, dynamic>? job;
+    try {
+      job = (await FirebaseFirestore.instance
+              .doc('gatewayJobs/$jobId')
+              .get()
+              .timeout(const Duration(seconds: 10)))
+          .data();
+    } on Exception {
+      // 503, abort, offline blip — absorb and re-poll. Never let a
+      // channel problem masquerade as a Gateway result.
     }
-    return {
-      'ok': true,
-      ...Map<String, dynamic>.from(done['result'] as Map? ?? const {}),
-    };
-  } on TimeoutException {
-    throw Exception('Still running — the Gateway is taking longer than '
-        'usual. It has NOT failed: check again shortly, do not re-click.');
+    if (job != null && job['status'] != 'running') {
+      if (job['status'] == 'failed') {
+        throw Exception(job['error']?.toString() ?? 'Gateway action failed');
+      }
+      return {
+        'ok': true,
+        ...Map<String, dynamic>.from(job['result'] as Map? ?? const {}),
+      };
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
   }
+  throw Exception('Still running — the Gateway is taking longer than '
+      'usual. It has NOT failed: check again shortly, do not re-click.');
 }
 
 /// Service key → the tab name on the vendor sheet, matching
