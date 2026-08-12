@@ -731,7 +731,11 @@ function doPost(e) {
 
 function doGet(e) {
   var params = (e && e.parameter) || {};
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 2 };
+  // Bump on every behavioural change: the health check's version is how
+  // anyone can tell WHICH code answers the live URL without opening the
+  // Apps Script editor. v3 = refresh-in-place + Last updated + PKT date
+  // values + readRequest + Requests-tab retirement (2026-08-12).
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 3 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
