@@ -63,6 +63,8 @@ class HotelRequest {
     this.timeline = const [],
     this.selectedQuoteId = '',
     this.internalNotes = '',
+    this.emailStatus = const {},
+    this.waStatus = const {},
     this.createdAt,
   });
 
@@ -126,6 +128,13 @@ class HotelRequest {
   final List<StatusEvent> timeline;
   final String selectedQuoteId;
   final String internalNotes;
+
+  /// Customer-delivery truth, written by the server on approval:
+  /// {ok, via|status, error, at}. Empty = not attempted yet. The desk
+  /// renders these as pills with a Retry — a quotation that silently
+  /// failed to reach the customer is the failure mode these end.
+  final Map<String, dynamic> emailStatus;
+  final Map<String, dynamic> waStatus;
   final DateTime? createdAt;
 
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
@@ -205,6 +214,10 @@ class HotelRequest {
         ],
         selectedQuoteId: m['selectedQuoteId'] as String? ?? '',
         internalNotes: m['internalNotes'] as String? ?? '',
+        emailStatus:
+            Map<String, dynamic>.from(m['emailStatus'] as Map? ?? const {}),
+        waStatus:
+            Map<String, dynamic>.from(m['waStatus'] as Map? ?? const {}),
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
       );
@@ -228,6 +241,9 @@ class VendorQuote {
     this.attachmentUrl = '',
     this.archivedUrl = '',
     this.status = 'pending', // see ReviewDecision
+    this.ticket = const {},
+    this.extractStatus = '',
+    this.extractNote = '',
     this.reviewNote = '',
     this.reviewedBy = '',
     this.reviewedAt,
@@ -266,6 +282,17 @@ class VendorQuote {
   /// is stored and everything else in quote_status.dart is derived.
   final String status;
 
+  /// AI-extracted (then desk-reviewed) flight details from the vendor's
+  /// screenshot. Customer-safe by construction: the extraction
+  /// vocabulary has no field for vendor identity, cost, or margin.
+  final Map<String, dynamic> ticket;
+
+  /// '' | 'done' | 'needs_review' | 'reviewed' | 'unconfigured' |
+  /// 'failed' — the extraction lifecycle. Empty = no screenshot or not
+  /// yet processed.
+  final String extractStatus;
+  final String extractNote;
+
   /// Why it was rejected, or what needs changing. Shown to the desk, and
   /// sent to the supplier when a revision is requested — so it is
   /// written for the supplier to read, not as an internal aside.
@@ -290,6 +317,9 @@ class VendorQuote {
         'attachmentUrl': attachmentUrl,
         'archivedUrl': archivedUrl,
         'status': status,
+        'ticket': ticket,
+        'extractStatus': extractStatus,
+        'extractNote': extractNote,
         'reviewNote': reviewNote,
         'reviewedBy': reviewedBy,
         'reviewedAt': reviewedAt?.toUtc().toIso8601String(),
@@ -313,6 +343,9 @@ class VendorQuote {
         attachmentUrl: m['attachmentUrl'] as String? ?? '',
         archivedUrl: m['archivedUrl'] as String? ?? '',
         status: m['status'] as String? ?? 'pending',
+        ticket: Map<String, dynamic>.from(m['ticket'] as Map? ?? const {}),
+        extractStatus: m['extractStatus'] as String? ?? '',
+        extractNote: m['extractNote'] as String? ?? '',
         reviewNote: m['reviewNote'] as String? ?? '',
         reviewedBy: m['reviewedBy'] as String? ?? '',
         reviewedAt:

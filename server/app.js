@@ -57,7 +57,17 @@ function createApp(db, { log, auth = null }) {
 
   const started = Date.now();
   app.get("/healthz", (req, res) => {
-    res.json({ ok: true, uptimeSec: Math.round((Date.now() - started) / 1000) });
+    // Channel visibility, not secrets: which email path is armed and
+    // whether AI extraction has a key — the admin's "is it configured"
+    // question answered without opening Coolify.
+    // eslint-disable-next-line global-require
+    const { smtpConfigured } = require("../functions/email-channel");
+    res.json({
+      ok: true,
+      uptimeSec: Math.round((Date.now() - started) / 1000),
+      email: smtpConfigured() ? "smtp" : "gateway",
+      aiExtraction: process.env.ANTHROPIC_API_KEY ? "configured" : "off",
+    });
   });
 
   const track = async (req, res, next) => {

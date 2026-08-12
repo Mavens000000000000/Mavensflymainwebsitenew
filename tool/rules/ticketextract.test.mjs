@@ -1,0 +1,155 @@
+// AI ticket extraction + email channel: the contracts, without a network.
+//
+// The extractor is exercised against canned Anthropic responses (good,
+// partial, garbage, unconfigured) — proving "never invent" is enforced
+// by the PARSER, not just requested by the prompt. The email channel is
+// exercised with an injected SMTP transport and a fake gateway,
+// proving the chain order and that a mailbox outage falls through to
+// the Gateway instead of losing the quotation.
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { extractTicket, summariseTicket, sanitise, TICKET_FIELDS, PROMPT } =
+  require('../../functions/ticket-extract.js');
+const { sendEmail, smtpConfigured } =
+  require('../../functions/email-channel.js');
+const { quotationEmail, quotationWhatsApp } =
+  require('../../functions/email-template.js');
+
+let pass = 0, fail = 0;
+const check = (name, ok, detail = '') => {
+  if (ok) { pass++; console.log(`  ok    ${name}`); }
+  else { fail++; console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ''}`); }
+};
+
+const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+const anthropicAnswer = (obj) => ({
+  ok: true,
+  json: async () => ({ content: [{ type: 'text', text: JSON.stringify(obj) }] }),
+});
+const fetchFor = (answer) => async (url) => {
+  if (String(url).includes('api.anthropic.com')) return answer;
+  return { ok: true, headers: { get: () => 'image/png' },
+    arrayBuffer: async () => PNG };
+};
+
+console.log('── 1. The prompt forbids inventing and vendor branding ──');
+check('prompt says never guess', /NEVER guess/i.test(PROMPT));
+check('prompt says ignore vendor branding', /IGNORE all vendor/i.test(PROMPT));
+
+console.log('\n── 2. A clean screenshot extracts fully ──');
+{
+  const r = await extractTicket({
+    imageUrl: 'https://drive.google.com/x', apiKey: 'k',
+    fetchImpl: fetchFor(anthropicAnswer({
+      airline: 'Serene Air', flightNumber: 'ER-501',
+      fromAirport: 'LHE', toAirport: 'JED',
+      departDate: '2026-08-27', departTime: '09:30',
+      arriveDate: '2026-08-27', arriveTime: '13:05',
+      duration: '5h 35m', stops: 0, cabin: 'Economy',
+      baggage: '30kg', fareSeen: 'PKR 150,000',
+    })),
+  });
+  check('status done', r.status === 'done', r.note);
+  check('fields carried through', r.fields.airline === 'Serene Air' &&
+    r.fields.flightNumber === 'ER-501' && r.fields.stops === 0);
+  check('every vocabulary key present',
+    TICKET_FIELDS.every((k) => k in r.fields));
+  check('summary line reads like a ticket',
+    summariseTicket(r.fields).includes('Serene Air') &&
+    summariseTicket(r.fields).includes('LHE → JED') &&
+    summariseTicket(r.fields).includes('direct'));
+}
+
+console.log('\n── 3. Uncertainty flags, never invents ──');
+{
+  const r = await extractTicket({
+    imageUrl: 'https://x', apiKey: 'k',
+    fetchImpl: fetchFor(anthropicAnswer({
+      airline: 'Saudia', fromAirport: null, toAirport: 'JED',
+      departDate: null })),
+  });
+  check('partial extraction is needs_review', r.status === 'needs_review');
+  check('missing names the unreadable required fields',
+    r.missing.includes('fromAirport') && r.missing.includes('departDate'));
+  check('what WAS read is kept', r.fields.airline === 'Saudia');
+  const g = await extractTicket({ imageUrl: 'https://x', apiKey: 'k',
+    fetchImpl: fetchFor({ ok: true, json: async () =>
+      ({ content: [{ type: 'text', text: 'sorry, I cannot' }] }) }) });
+  check('garbage answer is needs_review, not a crash',
+    g.status === 'needs_review');
+  const u = await extractTicket({ imageUrl: 'https://x', apiKey: '' });
+  check('no API key is a NAMED unconfigured state',
+    u.status === 'unconfigured' && u.note.includes('ANTHROPIC_API_KEY'));
+  const pdf = await extractTicket({ imageUrl: 'https://x', apiKey: 'k',
+    fetchImpl: async (url) => String(url).includes('anthropic')
+      ? anthropicAnswer({})
+      : { ok: true, headers: { get: () => 'application/pdf' },
+          arrayBuffer: async () => PNG } });
+  check('a non-image attachment goes to manual review',
+    pdf.status === 'needs_review' && pdf.note.includes('not an image'));
+}
+
+console.log('\n── 4. Email channel: SMTP first, Gateway catches a mailbox outage ──');
+{
+  const logs = [];
+  const db = { collection: () => ({ add: async (d) => { logs.push(d); } }) };
+  const sent = [];
+  const okTransport = { sendMail: async (m) => { sent.push(m); } };
+  const r1 = await sendEmail(db, { gatewayUrl: 'http://gw' },
+    { to: 'c@x.com', subject: 'S', text: 'T', html: '<p>H</p>' },
+    { transport: okTransport, fetchImpl: async () => { throw new Error('no'); } });
+  check('SMTP wins when configured', r1.ok && r1.via === 'smtp');
+  check('the HTML body rode along', sent[0].html === '<p>H</p>');
+  check('sender is the company identity',
+    sent[0].from.includes('MavensFly') &&
+    sent[0].from.includes('ticketing@mavensflytravel.com'));
+  const gwHits = [];
+  const badTransport = { sendMail: async () => { throw new Error('535 auth'); } };
+  const r2 = await sendEmail(db, { gatewayUrl: 'http://gw', sheetToken: 't' },
+    { to: 'c@x.com', subject: 'S', text: 'T' },
+    { transport: badTransport,
+      fetchImpl: async (url, opts) => {
+        gwHits.push(JSON.parse(opts.body));
+        return { ok: true, json: async () => ({ ok: true, sent: true }) };
+      } });
+  check('a mailbox outage falls through to the Gateway',
+    r2.ok && r2.via === 'gateway' && gwHits[0].action === 'sendEmail');
+  check('every attempt was logged with a MASKED recipient',
+    logs.length === 2 && logs.every((l) => l.to === 'c***@x.com'));
+  check('smtpConfigured reads only the env',
+    smtpConfigured({}) === false &&
+    smtpConfigured({ SMTP_HOST: 'h', SMTP_USER: 'u', SMTP_PASS: 'p' }) === true);
+}
+
+console.log('\n── 5. The quotation carries no vendor, cost, or margin — ever ──');
+{
+  const request = { number: 'MF-REQ-20260812-0004', customerName: 'Ali',
+    service: 'flight', city: 'Lahore → Jeddah',
+    // Poisoned internals that must be unreachable:
+    costPkr: 111111, marginPkr: 22222, vendorName: 'POISON VENDOR' };
+  const ticket = sanitise({ airline: 'Serene Air', flightNumber: 'ER-501',
+    fromAirport: 'LHE', toAirport: 'JED', departDate: '2026-08-27',
+    departTime: '09:30', stops: 0, cabin: 'Economy', baggage: '30kg' });
+  const { subject, body, html } = quotationEmail(request, 175000, ticket);
+  const wa = quotationWhatsApp(request, 175000, ticket);
+  for (const [name, s] of [['email text', body], ['email html', html],
+    ['whatsapp', wa]]) {
+    check(`${name}: selling price only, no cost/margin/vendor`,
+      s.includes('175,000') && !s.includes('111111') &&
+      !s.includes('111,111') && !s.includes('22,222') &&
+      !s.includes('POISON'));
+  }
+  check('subject carries the reference',
+    subject.includes('MF-REQ-20260812-0004'));
+  check('html shows the flight table',
+    html.includes('Serene Air') && html.includes('ER-501') &&
+    html.includes('LHE → JED') && html.includes('Direct flight'));
+  check('html is branded MavensFly with confirm CTA',
+    html.includes('MAVENS FLY') && html.includes('Confirm on WhatsApp'));
+  check('whatsapp is concise and branded',
+    wa.startsWith('*MavensFly') && wa.includes('ER-501') &&
+    wa.length < 700);
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
