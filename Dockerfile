@@ -50,12 +50,13 @@ COPY . .
 #
 # The build image has no Node, so this runs in the SEO stage's node:20
 # container below, before the artifacts are compressed and served.
-# --wasm builds BOTH bundles: Skwasm (main.dart.wasm) for wasmGC
-# browsers — measurably smoother scrolling, the perf spec's Tier 3 item
-# 11 — and the classic JS bundle as an automatic fallback for everything
-# else (Safari included). flutter_bootstrap.js feature-detects at load;
-# no browser gets a build it cannot run. Rollback is removing one flag.
-RUN flutter build web --release --wasm --no-web-resources-cdn
+# NO --wasm. It shipped on 2026-08-12 and dart2wasm's runtime broke the
+# flight-inquiry submit on Chrome within the hour ("type 'minified:IN'
+# is not a subtype of type 'String'" out of the Firebase interop) — the
+# compile-time dry run passes, the REAL browser runtime does not. Do
+# not re-add the flag without driving a real wasmGC browser through
+# every form submit first.
+RUN flutter build web --release --no-web-resources-cdn
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — Prerender crawlable SEO HTML for every marketing route
