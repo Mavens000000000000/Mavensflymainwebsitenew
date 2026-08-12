@@ -33,7 +33,8 @@ const ROOT = 'build/web';
 /// already compressed, and a .br sibling would only waste build time and
 /// disk while never being smaller.
 const EXTS = new Set([
-  '.js', '.wasm', '.json', '.css', '.html', '.svg', '.xml', '.txt', '.map',
+  '.js', '.mjs', '.wasm', '.json', '.css', '.html', '.svg', '.xml', '.txt',
+  '.map',
 ]);
 
 /// Below ~1 KB the compression header costs more than it saves, and the
