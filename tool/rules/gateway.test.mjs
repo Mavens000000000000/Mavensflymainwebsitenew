@@ -650,6 +650,15 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
         'Route (From → To)': 'Lahore → Jeddah 12-08-2026 to 27-08-2026' } });
     check('date-heavy values do NOT trip the guard',
       notPii.parsed.ok === true);
+    // Regression (caught LIVE): the production reference format carries
+    // a twelve-digit run and the first guard refused every delivery.
+    const realRef = await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      row: { 'Request ID': 'MF-REQ-20260812-0002',
+        'Sent On': '2026-08-12T14:45:46.579Z',
+        'Route (From → To)': 'Lahore → Jeddah', 'Adults': '6' } });
+    check('a real MF-REQ-YYYYMMDD-NNNN reference is NEVER refused as PII',
+      realRef.parsed.ok === true);
     const guardRows = gw.state.drive.get(cs.sheetId).tabs.get('Air Tickets')
       .rows.filter((r) => r['Request ID'].startsWith('MF-PII-GUARD'));
     check('the refused rows never landed', guardRows.length === 1 &&
