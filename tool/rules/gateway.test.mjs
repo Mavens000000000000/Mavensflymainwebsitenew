@@ -426,6 +426,24 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
       ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
     body: JSON.stringify(body),
   });
+  // The route is ASYNC (DEFECT C): 202 {jobId} immediately, truthful
+  // outcome in gatewayJobs/{jobId}. This follows the job like the admin
+  // client does and hands back the result map (or {error}).
+  const callJob = async (body, tok = 'good') => {
+    const resp = await call(body, tok);
+    const first = await resp.json();
+    if (resp.status !== 202 || !first.jobId) return first;
+    for (let i = 0; i < 100; i++) {
+      const job = (await db.doc(`gatewayJobs/${first.jobId}`).get()).data();
+      if (job && job.status !== 'running') {
+        return job.status === 'done'
+          ? { ok: true, ...(job.result || {}) }
+          : { error: job.error || 'failed' };
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return { error: 'job never finished' };
+  };
 
   check('no token -> 401', (await call({ action: 'rotateToken' }, '')).status === 401);
   check('bad token -> 401', (await call({ action: 'rotateToken' }, 'nope')).status === 401);
@@ -433,10 +451,10 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
     (await call({ action: 'appendRequest' })).status === 400);
 
   // Test 10: a brand-new vendor, admin buttons only.
-  const created = await (await call({
+  const created = await callJob({
     action: 'createVendorSheet', vendorName: 'Neo Travels',
     services: ['Hotels', 'Visas'], email: 'neo@vendor.pk',
-  })).json();
+  });
   check('Create sheet returns sheetId + url', !!created.sheetId && !!created.sheetUrl);
   await db.collection('vendors').doc('neo').set({
     name: 'Neo Travels', enabled: true, sheetId: created.sheetId,
@@ -454,16 +472,16 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
     gw.state.drive.get(created.sheetId).editors.has('neo@vendor.pk'));
 
   // Sync tabs: a tab with rows is archived, never deleted.
-  await call({ action: 'syncVendorTabs', sheetId: created.sheetId,
+  await callJob({ action: 'syncVendorTabs', sheetId: created.sheetId,
     services: ['Hotels'] });
   const neoSheet = gw.state.drive.get(created.sheetId);
   check('sync keeps a tab that holds rows, renamed (archived)',
     neoSheet.tabs.has('Visas (archived)') && !neoSheet.tabs.has('Visas'));
 
   // Test 8: revoke.
-  const rev = await (await call({
+  const rev = await callJob({
     action: 'revokeVendorAccess', sheetId: created.sheetId,
-    email: 'neo@vendor.pk' })).json();
+    email: 'neo@vendor.pk' });
   check('Revoke removes the vendor\'s access',
     rev.ok === true && !neoSheet.editors.has('neo@vendor.pk'));
   check('the sheet and its history stay with MavensFLY',
@@ -472,8 +490,8 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
 
   // Test 7: rotate — both ends in one action, fan-out still works after.
   const NEW_TOKEN = 'GW-ROTATED-9876543210';
-  const rot = await (await call({
-    action: 'rotateToken', newToken: NEW_TOKEN })).json();
+  const rot = await callJob({
+    action: 'rotateToken', newToken: NEW_TOKEN });
   check('rotate acknowledged', rot.ok === true);
   check('the Gateway now holds the new token', gw.state.token === NEW_TOKEN);
   check('Firestore now holds the new token',
@@ -488,10 +506,10 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   console.log('\n== live-defect regressions: row numbers + auth diagnostic ==');
   // BUG 1: the first request on a fresh sheet must land at ROW 2 —
   // directly under the header — never behind a painted grid.
-  const fresh = await (await call({
+  const fresh = await callJob({
     action: 'createVendorSheet', vendorName: 'RowCheck',
     services: ['Hotels'], email: 'rows@vendor.pk',
-  })).json();
+  });
   const a1 = await postGateway(gw.url, {
     token: gw.state.token, action: 'appendRequest',
     sheetId: fresh.sheetId, tab: 'Hotels',
@@ -522,7 +540,7 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   check('right token -> auth valid', hGood.auth === 'valid');
 
   // The admin Test button path: API -> Gateway with the server token.
-  const t1 = await (await call({ action: 'testGateway' })).json();
+  const t1 = await callJob({ action: 'testGateway' });
   check('testGateway reports reachable + auth valid through the API',
     t1.reachable === true && t1.auth === 'valid');
 
@@ -531,10 +549,10 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   // live failure. The retry must succeed AND the sheet must still hold
   // exactly one row for the id (append is idempotent on Request ID).
   gw.state.flakyEveryN = 2;
-  const flakySheet = await (await call({
+  const flakySheet = await callJob({
     action: 'createVendorSheet', vendorName: 'FlakyCheck',
     services: ['Hotels'], email: 'flaky@vendor.pk',
-  })).json();
+  });
   const f1 = await postGateway(gw.url, {
     token: gw.state.token, action: 'appendRequest',
     sheetId: flakySheet.sheetId, tab: 'Hotels',
@@ -563,10 +581,10 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
 
   console.log('\n== refresh in place (DEFECT 3): correct the request, never the quote ==');
   {
-    const cs = await (await call({
+    const cs = await callJob({
       action: 'createVendorSheet', vendorName: 'RefreshCheck',
       services: ['Air Tickets'], email: 'refresh@vendor.pk',
-    })).json();
+    });
     const sentOn = '2026-08-12T02:41:45.184Z';
     await postGateway(gw.url, { token: gw.state.token,
       action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
@@ -641,10 +659,10 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   console.log('\n== an inquiry mirroring a procurement request does not fan out ==');
   {
     clearVendors();
-    const cs = await (await call({
+    const cs = await callJob({
       action: 'createVendorSheet', vendorName: 'MirrorCheck',
       services: ['Air Tickets'], email: 'mirror@vendor.pk',
-    })).json();
+    });
     await db.collection('vendors').doc('v-mirror').set({
       name: 'MirrorCheck', enabled: true, services: ['flight'],
       sheetId: cs.sheetId,
