@@ -561,6 +561,60 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
     refuse.ok === false && refuse.attempts === 1 &&
     refuse.body.includes('forbidden_sheet'));
 
+  console.log('\n== clobber safety: the poorer writer cannot blank the richer row ==');
+  {
+    const cs = await (await call({
+      action: 'createVendorSheet', vendorName: 'ClobberCheck',
+      services: ['Air Tickets'], email: 'clobber@vendor.pk',
+    })).json();
+    await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      row: { 'Request ID': 'MF-CLOB-1', 'Route (From → To)': 'Lahore → Jeddah',
+        'Depart date': '2026-09-20', 'Adults': '2' } });
+    // The bare CRM-lead writer arrives second with empty fields.
+    await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      row: { 'Request ID': 'MF-CLOB-1', 'Route (From → To)': '',
+        'Depart date': '', 'Adults': '' } });
+    const row = requestsOnSheet(cs.sheetId)
+      .find((r) => r['Request ID'] === 'MF-CLOB-1');
+    check('empty update left the route intact',
+      row['Route (From → To)'] === 'Lahore → Jeddah' &&
+      row['Depart date'] === '2026-09-20' && row['Adults'] === '2');
+  }
+
+  console.log('\n== an inquiry mirroring a procurement request does not fan out ==');
+  {
+    clearVendors();
+    const cs = await (await call({
+      action: 'createVendorSheet', vendorName: 'MirrorCheck',
+      services: ['Air Tickets'], email: 'mirror@vendor.pk',
+    })).json();
+    await db.collection('vendors').doc('v-mirror').set({
+      name: 'MirrorCheck', enabled: true, services: ['flight'],
+      sheetId: cs.sheetId,
+    });
+    const REFM = 'MF-MIRROR-1';
+    const reqDoc = { service: 'flight', number: REFM, requestRef: REFM,
+      city: 'Lahore → Jeddah', checkIn: '2026-09-20T00:00:00.000Z',
+      adults: 2, hotelName: 'Economy', status: 'newRequest',
+      createdAt: new Date().toISOString() };
+    await db.collection('hotelRequests').doc('r-mir').set(reqDoc);
+    await fanOut(db, 'hotelRequests', 'r-mir', reqDoc, wa, tw);
+    const inqDoc = { service: 'Air Ticketing', requestRef: REFM,
+      name: 'Someone', phone: '0300', city: 'Lahore',
+      createdAt: new Date().toISOString() };
+    await db.collection('inquiries').doc('i-mir').set(inqDoc);
+    const res = await fanOut(db, 'inquiries', 'i-mir', inqDoc, wa, tw);
+    check('inquiry twin skipped, named on the record',
+      res.skipped === 'mirrored by procurement request' && res.delivered === 0);
+    const row = requestsOnSheet(cs.sheetId)
+      .find((r) => r['Request ID'] === REFM);
+    check('the rich procurement row survived untouched',
+      row && row['Route (From → To)'] === 'Lahore → Jeddah' &&
+      row['Adults'] === '2');
+  }
+
   console.log('\n== atomic switchover: unmigrated legacy vendor falls back ==');
   // Every vendor with a sheet URL carries a DERIVED sheetId, so with a
   // Gateway configured the fan-out would try gateway mode on sheets

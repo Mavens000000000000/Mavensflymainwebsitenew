@@ -553,6 +553,29 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     }
   }
 
+  // ── An inquiry that MIRRORS a procurement request must not fan out ────
+  // The flight form writes two documents: the hotelRequests procurement
+  // doc (full operational payload) and an inquiries CRM lead — both
+  // carrying the same Request ID. Fanning out both raced: the bare lead
+  // (whose PII rules strip even the city) landed an all-empty row that
+  // update-in-place then used to CLOBBER the rich one. Seen live on
+  // MF-REQ-20260812-0002 — a vendor opened a request with no route, no
+  // dates, no pax. The procurement doc is the carrier; the lead is CRM.
+  if (req.kind === "inquiry" && (data.requestRef || "")) {
+    const twin = await db.collection("hotelRequests")
+      .where("number", "==", data.requestRef).limit(1).get();
+    if (!twin.empty) {
+      const record = {
+        done: true, at: new Date(at).toISOString(), serviceKey: key,
+        vendors: [], delivered: 0, deliveryFailed: false,
+        skipped: "mirrored by procurement request",
+      };
+      await db.collection(collection).doc(id)
+        .update({ fanout: record }).catch(() => {});
+      return record;
+    }
+  }
+
   // ── Vendors for this service ──────────────────────────────────────────
   // `vendors` is the collection; `hotelVendors` is what it used to be
   // called. The fallback is not tidiness — it falls back only when

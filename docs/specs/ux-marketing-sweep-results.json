@@ -1,0 +1,227 @@
+{
+  "summary": "Parallel research + audits: Saudia Meta landing page, scroll perf, admin UX, deletion/attachment gaps",
+  "agentCount": 8,
+  "logs": [],
+  "result": {
+    "landingSpec": "# Implementation Spec — /saudi-airline-promo-2026 (Saudia Meta Campaign LP)\n\nMavensFly Travel, Lahore | Mobile-first | Brand: navy/ink base, restrained gold accents only (thin rules, small badges, icon strokes — never gold/yellow backgrounds or buttons). WhatsApp CTA buttons use standard WhatsApp green for instant recognition; all other CTAs navy.\n\n---\n\n## 1. Section order (top to bottom)\n\n1. **Slim header** — MavensFly logo (left) + one gold-outlined chip: \"Saudia Ticketing Specialists — Lahore\". No nav menu, no links.\n2. **Hero + fare card** (one mobile viewport): H1, subheadline, fare-range card, primary WhatsApp CTA, secondary \"Get Exact Fare\" anchor to form, one urgency line, one proof line.\n3. **Sticky bottom bar (mobile)** — slim, two buttons: WhatsApp (green, \"WhatsApp — 2 min reply\") + tap-to-call icon. Persists on scroll.\n4. **Why Saudia strip** — 5 icon bullets: 2×23kg checked baggage (state fare class honestly), 5L Zamzam allowance, direct Lahore → Jeddah & Madinah, halal meals + prayer announcements onboard, fly-in Jeddah / return-from-Madinah open-jaw option.\n5. **Flight enquiry form (existing procurement-wired form)** — with the fixes in §8. Headline above it: \"Get your confirmed Saudia fare — reply within office hours, usually under 1 hour.\"\n6. **Trust strip** (§5).\n7. **Testimonials** — 2–3 named, specific (e.g., mother's wheelchair assistance, Zamzam handled at Jeddah). Real photos or WhatsApp-screenshot snippets; no stock, no star widgets without a real review source.\n8. **Groups & Families band** — three tiers (2–4 family / 5–9 / 10+ caravan), no group prices; tier-specific WhatsApp CTA: \"Send your group size — group fare sheet the same day.\"\n9. **FAQ accordion** — 5 items (§6), FAQPage schema in the SSR layer.\n10. **Final CTA block** — repeat urgency deadline line + WhatsApp button + \"Get Exact Fare\" scroll-up link.\n11. **Micro-footer** — office address (Lahore, with Google Maps link), landline, license/registration numbers, privacy link only. Nothing else.\n\n## 2. Headline / subheadline copy\n\n- **H1:** \"Saudia Se Jeddah & Madinah — Direct From Lahore\"\n- **Subheadline:** \"Promo fares for Umrah season 2026, confirmed on WhatsApp in minutes. Sahi fare, seedha jawab — no hidden charges, no payment until your ticket is confirmed.\"\n- Hero CTA labels: primary \"Get This Week's Fare on WhatsApp\" (green); secondary \"Request Exact Quote\" (navy outline, scrolls to form). Never \"Submit\".\n- If an Urdu ad set runs, serve an Urdu-first H1 variant on that ad set's URL parameter — message match per language.\n- H1 must echo the live ad creative verbatim per campaign; treat the above as the default and override per ad set.\n\n## 3. Fare-display approach (no specific price promises)\n\n- **Fare-range card** in hero: \"Lahore ⇄ Jeddah — Return, Economy\" / \"This week's promo band: PKR ___,000 – ___,000 (taxes included)\" / small print: \"Fares released weekly by Saudia. Your exact fare is confirmed on WhatsApp before any payment. Band updated: [date].\" Populate the band weekly from the desk; render the updated-date dynamically so it is always true.\n- Below hero, a 4-row route grid: LHE–JED, LHE–MED, ISB–JED, KHI–JED — each row shows route, \"direct\" note, the band (\"from PKR ___,000*\"), and a per-row WhatsApp CTA pre-filled with that route. Mark LHE–JED \"Most requested.\"\n- One disclaimer line under the grid, not buried: \"*Indicative band, subject to availability and date. Final fare in writing before booking — what we quote is what you pay.\"\n- Never publish a number the desk can't honor that week; the WhatsApp conversation dies otherwise. If the desk won't commit to any band, fall back to \"Economy return fares in the PKR ___-to-___ range this season\" with the same confirmed-in-writing framing — but ship a number range of some kind; a numberless page kills ad scent (audit P0).\n\n## 4. Urgency (honest only)\n\n- Hero line: \"This week's fare band valid till Friday [date] — next release may be higher.\" (Tied to real weekly fare cycles; date rendered dynamically.)\n- Final CTA line: \"Ramadan 2027 Umrah fares historically rise 20–40% after [month] — lock your dates early.\" Use only while factually defensible.\n- Exactly these two placements. No countdown timers, no fake seat counters, no stacked widgets — this audience is primed to fear Umrah fraud.\n\n## 5. Trust strip content\n\nSingle horizontal band, navy background, gold icon strokes:\n- License/registration: MoRA cert number if held (state \"verify on ministry list\"); otherwise company registration + \"IATA-verifiable\" only if true. Never fabricate.\n- \"Serving pilgrims since [year] · [N]+ tickets issued\" (real numbers only).\n- Lahore office address + photo thumbnail + Maps link + landline.\n- Payment logos: JazzCash, EasyPaisa, bank transfer, Visa/Mastercard — signals PKR payment, no card required.\n- Reassurance line: \"No advance payment — pay only after fare confirmation in writing.\"\n\n## 6. FAQ items (5)\n\n1. **How much baggage do I get on Saudia for Umrah?** Economy Flex includes 2×23kg checked + 7kg cabin; Basic/Saver differ — we always tell you which fare class your quote is, so no airport surprises. Plus up to 5L Zamzam allowed separately on Saudi return flights.\n2. **Is the fare you quote final? Koi hidden charges to nahin?** The WhatsApp quote is the total in PKR including taxes. It stays valid for the period we state (fares are seat-inventory based). You pay nothing until the fare is confirmed in writing.\n3. **How and when do I pay?** After written confirmation: JazzCash, EasyPaisa, bank transfer, or card at our Lahore office. Ticket issued and sent on WhatsApp after payment.\n4. **Can you change my dates after booking?** Yes — Saudia date changes carry an airline fee that depends on fare class; we state the change/refund policy with your quote before you pay.\n5. **Do you also arrange the Umrah visa and hotels?** Yes, ticket-only or full package (visa, Makkah/Madinah hotels, transport). Tell us on WhatsApp and we quote both — no obligation.\n\nEach answer ends with a small \"Ask on WhatsApp\" text link.\n\n## 7. REMOVE for paid traffic\n\n- **AppShell** — take the route out of the ShellRoute (`app_router.dart:92-93`): full nav menu and mega footer (Umrah/visas/tours/socials links) are click leakage. Replace with slim header + micro-footer above.\n- **HotelRequestTracker** section (`saudia_promo_screen.dart:65`) — irrelevant competing module.\n- **\"Other airline\" form field** (`flight_inquiry_section.dart:487-497`) — contradicts the airline lock, invites off-promo enquiries.\n- **Required email field** — make optional or drop; WhatsApp number is the channel.\n- The four evidence-free benefit cards in current form — replaced by the Why-Saudia strip + trust strip.\n- Any generic shared hero banner as sole visual — use a Saudia-aircraft/Haram-matching image mirroring ad creative (WebP, <100KB, preloaded).\n- No popups/interstitials of any kind.\n\n## 8. Implementation notes (from audit — required)\n\n- **Fix** `flight_inquiry_section.dart:352`: `Navigator.of(context).pushNamed('/track')` → `context.go('/track')` (GoRouter; current code breaks post-conversion tracking).\n- **Tracking (P0):** add Meta Pixel + CAPI; fire distinct events: `ViewContent` (page), `Contact` (WhatsApp tap), `Lead` (form submit), call-tap. Capture UTM/fbclid into the procurement request notes on submit.\n- **WhatsApp deep links:** `https://wa.me/923257359610?text=` pre-filled per CTA, e.g. \"AoA, Saudia Promo 2026 — mujhe Lahore–Jeddah return fare chahiye, dates: ___\" — route-specific for grid rows, group-size prompt for the groups band. Auto-first-reply configured on WhatsApp Business; state reply hours (\"9am–11pm\").\n- **Form:** keep the procurement-wired form but restructure as 2 steps — step 1 trip details (route dropdown of the 4 fixed pairs, dates, passengers), step 2 name + \"WhatsApp number\". Submit button: \"Get My Saudia Fare on WhatsApp\"; reassurance line beneath: \"Free quote · No payment now · Reply within 1 hour (office hours)\". Confirmation screen: request number + \"Continue on WhatsApp\" button + working Track link.\n- **Performance:** Flutter Web payload is the risk on PK Android/4G — strongly prefer a static/SSR HTML variant for this one URL posting to the same Firestore/procurement endpoint; target LCP ≤2.5s tested inside the Facebook in-app browser. System fonts or self-hosted single family; lazy-load everything below the form.\n- **Design tokens:** navy/ink backgrounds and CTAs, gold only as accent (badges, rules, icons); WhatsApp buttons green; base font ≥16px; tap targets ≥48px; single column throughout.",
+    "perfSpec": "# MavensFly Home Page — Ordered Scroll-Smoothness Fix List\n(Flutter 3.44 web CanvasKit; all fixes are visually invisible — no redesign. Verified against source.)\n\n## Tier 1 — do first (minutes of work, largest wins)\n\n**1. Gate `Parallax` behind the motion kill-switch (P0, ~5 lines)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/parallax.dart`\nChange: mirror the `KenBurns`/`ScrollDrift` pattern — add `static const _inert = !AppMotion.ambient;` to `_ParallaxState`; in `initState` (line 38) early-return before `addPostFrameCallback` when `_inert`; at the top of `build` (line 72) add `if (_inert || AppMotion.reduced(context)) return widget.child;`. If parallax is ever re-enabled, additionally wrap `widget.child` (line 79) in `RepaintBoundary`.\nWhy: lines 46–62 attach a scroll listener that does a `localToGlobal` ancestor walk + `setState` effectively every scroll frame, repainting the 1920px StatsBand photo at 1.16x overscale — and (via fix 2's problem) dirtying the whole viewport layer. `Parallax` is the only motion primitive that reads neither `AppMotion.ambient` nor `AppMotion.reduced`.\nImpact: removes the single worst per-frame CPU+raster cost; also tree-shakes dead code.\n\n**2. One-line paint isolation for every staged section (P0, 1 line)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/build_when_near.dart` line 71\nChange: `if (released >= stage) return child;` → `if (released >= stage) return RepaintBoundary(child: child);`\nWhy: the page is `SingleChildScrollView > Column` (app_shell.dart:134-137) with RenderViewport as the nearest boundary, so any repaint anywhere re-records paint for all ~28 sections — including every 4-layer Gaussian `BoxShadow` (`AppShadows.rest`, tokens.dart:159-173, blurs 2/8/20/44 on every card). With boundaries, each section rasters once and is merely translated during scroll; CanvasKit's static-content scroll optimization can finally engage.\nImpact: converts dozens of per-frame Gaussian blurs into cached textures — the largest raster win on the page, zero visual change.\n\n**3. Wrap the ~10 above-the-fold (non-staged) sections in `RepaintBoundary` (P0)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/features/home/home_screen.dart` lines 51–121\nChange: wrap each of OffersStrip, `_Hero`, DestinationMarquee, BookDirectRail, StatsBand, PlanByIntentGrid, the featured/AutoSheen block, MarketplaceSection, SaudiaPromoStrip, FlightSearchPanel in `RepaintBoundary(...)`. For the hero specifically, put one `RepaintBoundary` around the `_Hero` root Container (line 210), OUTSIDE the ScrollDrift wrappers — its two full-viewport gradient scrims (249–281), DriftingGlows (333–354) and text collapse into one cached texture, and the nested RBs (photo, CinematicGrade, GeometricPattern) fold into it.\nImpact: completes fix 2 for the hottest region (first viewport). Do NOT blanket-wrap smaller widgets — section granularity only.\n\n**4. `SmartImage`: decode at display size via `cacheWidth` (P0)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/smart_image.dart` lines 36–53\nChange: wrap the `Stack` body in a `LayoutBuilder` and pass to `Image.network`:\n```dart\ncacheWidth: constraints.maxWidth.isFinite\n    ? (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context)).round()\n    : null,\n```\n(or add an optional `cacheWidth` param and set it at the ~6 card-sized call sites: package_card.dart:104, home_sections.dart:1314, marketplace_section.dart:886, discovery_sections.dart:346; skip the w=2560 full-bleed hero, already right-sized).\nWhy: w=1000/1920 sources back ~20 surfaces rendered at ~350px; full-res decode lands mid-scroll and blocks the raster thread, and each bitmap holds 4–16x needed GPU texture memory (mobile eviction/re-decode churn).\nImpact: eliminates mid-scroll decode spikes and most texture memory; biggest mobile win after fixes 1–3.\n\n## Tier 2 — same day (small, targeted)\n\n**5. `Marquee`: stop listening to the ScrollPosition when motion is reduced (P1)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/marquee.dart` lines 155–197\nChange: check reduced-motion BEFORE constructing the AnimatedBuilder — in `build()`: `if (AppMotion.reduced(context)) return SizedBox(height: widget.height, child: ClipRect(child: OverflowBox(maxWidth: double.infinity, alignment: Alignment.centerLeft, child: _row(key: _contentKey))));` — or minimally `animation: AppMotion.reduced(context) ? _controller : Listenable.merge([_controller, _position])`.\nWhy: with `AppMotion.ambient=false` the builder currently rebuilds a byte-identical Row of 20 stateful InkWell links on every scroll pixel, directly under the hero (hottest path). The RB at line 149 contains repaint but not rebuild/layout.\nImpact: removes constant UI-thread rebuild work during initial scrolling.\n\n**6. Trim `AppShadows.rest` from 4 layers to 2 (P1)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/design/tokens.dart` lines 159–173\nChange: drop the blur-2 contact layer and blur-44 ambient layer from `.rest` (keep blurs 8/20); consider capping `.hover`'s blur-64 layer similarly. Applied via HoverLift (hover_lift.dart:107) to every card.\nWhy: at grid-card size the dropped layers are invisible; halves remaining blur cost wherever sections DO legitimately repaint (entrances, hover, resize). Also aligns with shader-warmup guidance: fewer distinct effect combos = fewer first-scroll shader-compile hitches.\nImpact: moderate raster savings + fewer one-time stutters; imperceptible visually.\n\n**7. `AutoSheen`: go fully inert under the kill-switch (P2)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/motion_effects.dart` lines 283–345\nChange: `static const _inert = !AppMotion.ambient;`; skip creating the `Timer.periodic(7s)` (line 290) and controller when inert; in `build`: `if (_inert) return widget.child;`.\nWhy: the timer wakes the isolate forever though the sweep can never play, and each child (home_screen.dart:87–98, lead PackageCard) carries a dead Stack + Positioned.fill + AnimatedBuilder.\nImpact: small steady-state CPU + smaller web bundle (tree-shaken const).\n\n**8. Reading-progress bar: isolate and quantize (P2)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/app_shell.dart` lines 154–193\nChange: wrap the bar's Positioned child in `RepaintBoundary`, and quantize progress to ~0.5% steps before building (early-return identical values) — or replace with a `CustomPaint` whose painter listens to the controller directly (repaint without widget rebuild).\nImpact: removes per-pixel rebuild+relayout of the FractionallySizedBox gradient on the hot path.\n\n**9. `CursorSpotlight` static branch + mobile lattice overdraw (P2)**\nFiles: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/depth_3d.dart` lines 443–466; dark bands at home_screen.dart:666–682, 945–971; home_sections.dart:478, 1419, 1837\nChange: in CursorSpotlight's touch/reduced branch, either wrap the radial-gradient overlay in `RepaintBoundary` or skip it entirely when `!AppMotion.ambient` (tracking is its whole point); on mobile, drop `GeometricPattern` from bands that also carry `CinematicGrade` (opacity 0.04 under the grade is invisible on a phone but still a full-band texture to alpha-blend).\nImpact: cuts 1–2 band-sized composited textures per visible dark band — GPU fill-rate relief on low-end mobile.\n\n**10. `InstallAppButton`: stop the 3-second forever-poll (P2)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/install_app_button.dart` line 32\nChange: replace `Timer.periodic(3s)` with a `beforeinstallprompt` JS event listener, or cancel the timer after ~10 checks.\nImpact: minor; removes a recurring rebuild that (pre fixes 2–3) dirtied surrounding paint.\n\n## Tier 3 — deployment/build (no widget code)\n\n**11. Ship `flutter build web --wasm` (Skwasm) (P1)**\nChange: build with `--wasm` (JS+CanvasKit fallback is auto-generated). Verify no `dart:html`-only interop packages first. Defer the multithreaded (COOP/COEP `crossOriginIsolated`) tier — `require-corp` breaks cross-origin embeds and Google/Firebase OAuth popups, and had a Chrome 146 blank-screen regression (flutter/flutter#184843); single-threaded Skwasm alone reports ~40% faster scrolling.\nImpact: moderate-to-high on CPU-bound jank (build/layout/listeners); lower on raster-bound jank.\n\n**12. Asset/server hygiene (P2)**\nChanges: (a) serve card images pre-resized as WebP from the CDN — fix 4's `cacheWidth` cuts decode/GPU cost but not network bytes; (b) brotli + long-lived immutable cache headers on `canvaskit.wasm`/`skwasm.wasm`; keep `canvasKitVariant: auto`; (c) preload the site's .woff2 fonts so glyph-atlas building doesn't hitch the first text-heavy scroll; (d) `precacheImage()` in the home screen's `didChangeDependencies` for the hero + first-two-sections images.\n\n## Tier 4 — structural (larger effort, do only if profiling still shows jank)\n\n**13. Convert the home scroller to `CustomScrollView` slivers (P1 effort-heavy)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/app_shell.dart` lines 134–137 (+ home_screen.dart:49–191)\nChange: replace `SingleChildScrollView(child: Column(...))` with `CustomScrollView(cacheExtent: 1000, slivers: [one SliverToBoxAdapter per section..., SliverToBoxAdapter(child: AppFooter())])`. Keeps StagedSection semantics; no `shrinkWrap` anywhere.\nWhy: a plain Column has no viewport culling — paint for the entire ~20k-px column is re-recorded whenever the shared layer dirties, and all layout is eager. Slivers give offscreen paint-culling and lazy build/decode with `cacheExtent` headroom.\nImpact: large on low-end devices; fixes 2–3 capture most of it cheaply first, which is why this is last.\n\n**14. Optional: clamp effective DPR to 2 on high-DPI screens (P2, test visually)**\nChange: MediaQuery/view-configuration override on the landing route capping devicePixelRatio at 2.\nImpact: up to ~2.25x fewer rastered pixels on DPR-3 mobile; near-lossless for marketing content, but eyeball text sharpness before shipping.\n\n## Verify after each tier\nProfile builds only (`flutter run -d chrome --profile`). With `debugRepaintRainbowEnabled = true`, static sections must NOT cycle colors while scrolling (proves fixes 1–3). Use Chrome DevTools Performance panel to classify remaining jank: main-thread-bound → fixes 4, 5, 11, 13; GPU-bound → fixes 6, 9, 14.",
+    "deskAudit": {
+      "findings": [
+        {
+          "title": "One malformed hotelQuotes doc silently blanks ALL quotes in the admin (most likely cause of 'no way to see the quote')",
+          "detail": "lib/features/admin/admin_hotel_desk.dart:95-104 — hotelQuotesProvider maps every doc through VendorQuote.fromMap (lib/data/models/hotel_procurement.dart:300-324) which uses hard casts: `m['available'] as bool?`, `(m['rate'] as num?)`, `m['currency'] as String?`, etc. A gateway/hand-imported doc storing available as the string \"TRUE\"/\"yes\", rate as a string \"45000\", or any field with an unexpected type throws inside the stream's .map, putting the provider into AsyncError. Every consumer reads it as `ref.watch(hotelQuotesProvider).value ?? const []` (admin_hotel_desk.dart:453, 1066, 2309), so the error is swallowed and the ENTIRE desk renders 0 quotes — no chip at :713, 'No quotations yet' in the dialog at :1171-1176 — with no error surfaced anywhere. FIX: (1) make VendorQuote.fromMap tolerant: `available: m['available'] is bool ? m['available'] as bool : '${m['available']}'.toLowerCase().startsWith(RegExp(r'y|t|1'))`, `rate: m['rate'] is num ? (m['rate'] as num).toInt() : int.tryParse('${m['rate']}'.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0`; (2) wrap per-doc parsing in try/catch inside the provider so one bad doc is skipped, not fatal: `.map((s) { final out = <VendorQuote>[]; for (final d in s.docs) { try { out.add(VendorQuote.fromMap(d.id, d.data())); } catch (_) {} } return out; })`; (3) in _RequestDialog use `ref.watch(hotelQuotesProvider).when(...)` (or at least show `.hasError`) so a failed stream reads as an error banner, never as 'No quotations yet'.",
+          "priority": "P0"
+        },
+        {
+          "title": "Join mismatch: importer keys quotes by UPPERCASED requestRef, admin joins case-sensitively on r.number only",
+          "detail": "Client joins are exact string equality `q.requestNumber == r.number` at lib/features/admin/admin_hotel_desk.dart:676-677 (card count + View-quote chip), :916 (CSV/PDF export), :1067 (_RequestDialog quote list), :1005-1006 (delete cascade query), and lib/features/procurement/desk_metrics.dart:75, 82, 90-92 (KPIs). But functions/vendor-pull.js writes `quote.requestNumber = ref` where `ref = clip(row.requestId).toUpperCase()` (:436, rowToQuote :189-217) and resolves the request via `data.requestRef || data.number` uppercased (:396-397); request-fanout.js:147 likewise sends `d.requestRef || d.number || id` to the sheet. So a quote imports fine server-side but never joins client-side whenever (a) the stored `number` differs in case from the sheet's Request ID (legacy HR-/TR- refs, hand-typed rows), or (b) the request doc's `requestRef` differs from `number` — HotelRequest.fromMap (lib/data/models/hotel_procurement.dart:163-210) reads ONLY `m['number']` and has no requestRef fallback. Result: quote doc `vendorId_requestRef` exists with status 'pending' yet card shows '0 quotes' and the dialog says 'No quotations yet'. FIX: (1) add `requestRef` to HotelRequest (`requestRef: m['requestRef'] as String? ?? m['number'] as String? ?? ''`); (2) normalize the join everywhere: `String _key(String s) => s.trim().toUpperCase();` then `_key(q.requestNumber) == _key(r.number) || _key(q.requestNumber) == _key(r.requestRef)`; apply at admin_hotel_desk.dart:676, :916, :1067 and desk_metrics.dart:75/82/90-92; (3) the delete-cascade Firestore query at :1005-1006 must use the same normalized key(s) — query `whereIn: [r.number, r.number.toUpperCase(), r.requestRef]` or delete by deterministic id `${vendorId}_${REF}` from the requestFanout record — otherwise deleting a request orphans its uppercased quote docs.",
+          "priority": "P0"
+        },
+        {
+          "title": "Per-quote delete action is missing — a bad imported quote can never be removed",
+          "detail": "lib/features/admin/admin_hotel_desk.dart:1465-1780 — _quoteTile offers only Revise/Reject/Reopen (:1650-1669) and Approve (:1670+). There is no way to delete an individual hotelQuotes doc: a test row, a duplicate from a legacy hotelVendors id (vendor-pull.js:377-382 falls back to that collection, producing a second `${legacyId}_${ref}` doc alongside `${newId}_${ref}`), or a quote whose vendor was deleted (comment at :2144 — quotes survive vendor deletion by design) stays forever, still counted in the card count (:676), the 'Quotes in'/'Available' KPIs (desk_metrics.dart:107-110) and the comparison. The only path that removes quotes is deleting the whole request (:1002-1015). FIX: add to _quoteTile's action row a delete IconButton (tooltip 'Delete quote', Icons.delete_outline) that confirms, then `await FirebaseFirestore.instance.collection('hotelQuotes').doc(q.id).delete();` followed by `ref.read(adminRepoProvider).logChange(action: 'quote', summary: '${q.vendorName} quote deleted', requestRef: q.requestNumber, field: 'quote', from: '${q.rate} ${q.currency}', to: 'deleted')`. firestore.rules:220-223 already grants write (which covers delete) under hasPerm('procurement.manage'), so no rules change is needed.",
+          "priority": "P1"
+        },
+        {
+          "title": "hotelQuotesProvider truncates at 2000 docs in documentId order — newest quotes can silently drop out",
+          "detail": "lib/features/admin/admin_hotel_desk.dart:97-99 — `.collection('hotelQuotes').limit(2000)` with no orderBy uses Firestore's default __name__ ordering; doc ids are `${vendorId}_${requestNumber}`, so once the collection passes 2000 documents the cut is alphabetical by vendor id: every quote from vendors late in the alphabet (including brand-new gateway imports) is silently never loaded, reproducing 'the quote exists in Firestore but the admin cannot see it' at scale. FIX: `.orderBy('syncedAt', descending: true).limit(2000)` so the window is newest-first (rowToQuote always writes syncedAt, functions/vendor-pull.js:215; the Dart sheet-sync writes it via toMap, hotel_procurement.dart:297). Caveat: docs missing syncedAt would be excluded by the orderBy — backfill them once, or additionally give _RequestDialog its own targeted stream `where('requestNumber', isEqualTo: <normalized ref>)` so the dialog is immune to the global window.",
+          "priority": "P1"
+        },
+        {
+          "title": "Request delete exists but only on the list row; dialog lacks it, and its cascade query inherits the join bug",
+          "detail": "Delete request IS present: list-row IconButton at lib/features/admin/admin_hotel_desk.dart:821-828 calling _confirmDeleteRequest (:979-1027), which batch-deletes hotelRequests/{id}, hotelRequestStatus/{number}, requestFanout/hotelRequests_{id} and all quotes matching where('requestNumber', isEqualTo: r.number) (:1005-1006). Two gaps: (1) the _RequestDialog (:1047+) has no delete action, so from the screen where an operator actually inspects a bad request they must close it and hunt the row; add the same delete IconButton next to the close button at :1113-1115. (2) the cascade's equality query misses quotes stored under an uppercased or requestRef-keyed requestNumber (see the P0 join finding), leaving orphan hotelQuotes docs that keep inflating KPIs; delete by the deterministic ids recorded in the requestFanout doc, or query on the normalized ref.",
+          "priority": "P2"
+        },
+        {
+          "title": "Lead delete exists but is superAdmin-only, buried in the detail dialog, and orphans the notes subcollection",
+          "detail": "lib/features/admin/admin_leads.dart:1178-1192 — the Delete button is rendered only `if (me?.department == Department.superAdmin)` and only inside the lead detail dialog's actions; every other staff member sees no delete anywhere, which matches an owner report of 'no way to delete leads'. It calls AdminRepo.deleteLead (lib/features/admin/admin_providers.dart:584-587) which deletes only the parent doc — the `notes` subcollection written by addNote (:574-581) is left orphaned in Firestore. FIX: (1) decide the intended audience — if managers should delete, gate on the lead's department manage permission instead of superAdmin, or keep the gate but show a disabled button with a tooltip so the capability is discoverable; (2) in deleteLead, delete the subcollection first: `final notes = await _db.collection(lead.collection).doc(lead.id).collection('notes').get(); for (final d in notes.docs) { await d.reference.delete(); }` before deleting the doc; (3) optionally add a delete affordance on the list row like the procurement desk has at admin_hotel_desk.dart:821-828.",
+          "priority": "P2"
+        },
+        {
+          "title": "Empty-state copy sends gateway-mode operators to a dead-end remedy",
+          "detail": "lib/features/admin/admin_hotel_desk.dart:1171-1176 — when the join yields zero quotes, the dialog says 'No quotations yet. Sync vendor sheets or copy the request into them.' For Gateway-managed vendors the manual sync is explicitly a no-op (the sync itself says so at :192-201: 'Gateway-managed sheet — quotes arrive through the server pull automatically; this manual sync does not apply'), so when a gateway quote is invisible due to any bug above, the operator is directed at a button that cannot help and concludes the pipeline is broken. FIX: branch the empty-state text on whether any enabled vendor has sheetId set (gateway mode): e.g. 'No quotations matched this request yet — the server pull imports them automatically every 15 minutes. If a vendor says they quoted, check the request reference on their sheet matches ${r.number}.' and pair it with the provider error surfacing from the P0 finding so 'stream failed' never renders as this message.",
+          "priority": "P2"
+        }
+      ]
+    }
+  },
+  "workflowProgress": [
+    {
+      "type": "workflow_phase",
+      "index": 1,
+      "title": "Research"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 2,
+      "title": "Audit"
+    },
+    {
+      "type": "workflow_phase",
+      "index": 3,
+      "title": "Synthesize"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 1,
+      "label": "meta-landing-research",
+      "phaseIndex": 1,
+      "phaseTitle": "Research",
+      "agentId": "ab20310cdac5b0a90",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786500507465,
+      "queuedAt": 1786500507437,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Research current (2025-2026) best practices for META ADS CAMPAIGN LANDING PAGES for flight/airline ticket booking, specifically for a Pakistani travel agency selling Saudia airline tickets (Lahore/Pakistan to Jeddah/Madinah, Umrah travelers). Use web search extensively. Cover: above-the-fold structure for paid traffic, message match with ad creative, form vs WhatsApp CTA for Pakistani audience, ur…",
+      "lastProgressAt": 1786500702048,
+      "tokens": 60782,
+      "toolCalls": 16,
+      "durationMs": 194581,
+      "resultPreview": "{\"findings\":[{\"title\":\"Message match: the landing page hero must mirror the ad exactly (route, price, airline, visual)\",\"detail\":\"The single biggest conversion lever for Meta traffic in 2025-26 is 'ad scent' — the page must repeat the exact promise the ad made within the first screen. If the ad says 'Lahore to Jeddah — Saudia — from PKR 185,000', the H1 and hero must show that same route, same far…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 2,
+      "label": "competitor-scan",
+      "phaseIndex": 1,
+      "phaseTitle": "Research",
+      "agentId": "afc77f25a95b6ddd5",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786500507472,
+      "queuedAt": 1786500507437,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Research (web search) how top airline-ticket and Umrah travel agencies structure their PROMO/CAMPAIGN pages in 2025-2026 — especially for Saudia (Saudi Airlines) fares from Pakistan. Look at real examples: what sections, what copy angles (price-from framing, baggage allowance, direct flights, group discounts), how they present fares, how they capture leads, WhatsApp-first vs form-first for the Pak…",
+      "lastProgressAt": 1786500662759,
+      "tokens": 53358,
+      "toolCalls": 11,
+      "durationMs": 155287,
+      "resultPreview": "{\"findings\":[{\"title\":\"Market pattern: WhatsApp-first beats form-first in Pakistan; best sites run both\",\"detail\":\"Every high-performing Pakistani travel/Umrah page researched leads with WhatsApp, not a form. Pak Tours (pak-tours.com/umrah-packages) has NO traditional form at all — 'WhatsApp 0300-920-6611 for Your Exact Umrah Quote Within 1 Hour' plus 3 office phone numbers. Trips.pk runs a dual p…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 3,
+      "label": "flutter-scroll-research",
+      "phaseIndex": 1,
+      "phaseTitle": "Research",
+      "agentId": "a228a112210ce5e79",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786500662787,
+      "queuedAt": 1786500507437,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "Research Flutter web (CanvasKit) SCROLL PERFORMANCE optimization, 2025-2026 state of the art. Use web search. Cover: what causes scroll jank in long single-page Flutter web scroll views (shadows, blurs, image decoding, shader compilation, layers), RepaintBoundary strategy, image cacheWidth/precache, ListView vs SingleChildScrollView+Column tradeoffs, whether wasm/skwasm helps, browser-level tricks…",
+      "lastProgressAt": 1786500828932,
+      "tokens": 55874,
+      "toolCalls": 12,
+      "durationMs": 166144,
+      "resultPreview": "{\"findings\":[{\"title\":\"Kill per-frame raster work: large-blur shadows, BackdropFilter, Opacity, ShaderMask during scroll\",\"priority\":\"P0\",\"detail\":\"In CanvasKit/Skwasm every scroll frame is rasterized via WebGL, and the most common jank source on long marketing pages is expensive paint ops re-executed each frame. Worst offenders, in order: (1) BackdropFilter — the most expensive widget Flutter shi…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 4,
+      "label": "audit:scroll-jank",
+      "phaseIndex": 2,
+      "phaseTitle": "Audit",
+      "agentId": "a67a7be812923029e",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786500828940,
+      "queuedAt": 1786500828935,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "In the repo at /home/user/Mavensflymainwebsitenew, audit SCROLL performance of the Flutter web home page. Read lib/main.dart (or wherever the home route's scroll view is composed), the section widgets it uses (search lib/features for the home sections), and lib/core/widgets/build_when_near.dart. Identify SPECIFIC jank sources while scrolling: BoxShadows on many cards, BackdropFilter/ImageFilter bl…",
+      "lastProgressAt": 1786501107965,
+      "tokens": 149729,
+      "toolCalls": 25,
+      "durationMs": 279025,
+      "resultPreview": "{\"findings\":[{\"title\":\"Whole page repaints every scroll frame: SingleChildScrollView + Column with no RepaintBoundary between the ~28 sections\",\"detail\":\"/home/user/Mavensflymainwebsitenew/lib/core/widgets/app_shell.dart:134-137 hosts the home route as `SingleChildScrollView(child: Column(children: [widget.child, AppFooter()]))`, and /home/user/Mavensflymainwebsitenew/lib/features/home/home_screen…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 5,
+      "label": "audit:saudia-page",
+      "phaseIndex": 2,
+      "phaseTitle": "Audit",
+      "agentId": "ae41aab83349b9f24",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786500828945,
+      "queuedAt": 1786500828935,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "In the repo at /home/user/Mavensflymainwebsitenew, read lib/features/flights/saudia_promo_screen.dart and saudia_promo_strip.dart and lib/features/flights/flight_inquiry_section.dart fully. Audit the /saudi-airline-promo-2026 page as a META ADS LANDING PAGE: what's missing for paid-traffic conversion (hero clarity, fare presentation, urgency, trust signals, WhatsApp CTA prominence, mobile layout, …",
+      "lastProgressAt": 1786500931740,
+      "tokens": 71877,
+      "toolCalls": 11,
+      "durationMs": 102795,
+      "resultPreview": "{\"findings\":[{\"title\":\"No Meta Pixel or conversion events anywhere\",\"priority\":\"P0\",\"detail\":\"Zero fbq/gtag/pixel code in web/index.html or lib/. Form submit in flight_inquiry_section.dart:_submit() writes to Firestore/CRM but fires no Lead/ViewContent event and captures no UTM/fbclid into the request notes. Meta cannot optimize the campaign, you cannot attribute leads to ads, and CAPI is absent. …"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 6,
+      "label": "audit:desk-quotes",
+      "phaseIndex": 2,
+      "phaseTitle": "Audit",
+      "agentId": "af093f0f2872174d7",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786500931744,
+      "queuedAt": 1786500828936,
+      "attempt": 1,
+      "lastToolName": "StructuredOutput",
+      "promptPreview": "In the repo at /home/user/Mavensflymainwebsitenew, read lib/features/admin/admin_hotel_desk.dart (it is ~3000 lines - focus on: the request card list, the _RequestDialog, and how quotes are displayed) and lib/features/procurement/quote_comparison.dart. The owner reports: after a quote was imported into hotelQuotes (doc id vendorId_requestRef, fields: requestNumber, vendorId, vendorName, available,…",
+      "lastProgressAt": 1786501291624,
+      "tokens": 133271,
+      "toolCalls": 37,
+      "durationMs": 359880,
+      "resultPreview": "{\"findings\":[{\"title\":\"One malformed hotelQuotes doc silently blanks ALL quotes in the admin (most likely cause of 'no way to see the quote')\",\"detail\":\"lib/features/admin/admin_hotel_desk.dart:95-104 — hotelQuotesProvider maps every doc through VendorQuote.fromMap (lib/data/models/hotel_procurement.dart:300-324) which uses hard casts: `m['available'] as bool?`, `(m['rate'] as num?)`, `m['currency…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 7,
+      "label": "spec:landing",
+      "phaseIndex": 3,
+      "phaseTitle": "Synthesize",
+      "agentId": "a3e182385688b4300",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786501291639,
+      "queuedAt": 1786501291635,
+      "attempt": 1,
+      "promptPreview": "You are a senior conversion/brand designer. Merge these research findings and page audit into ONE implementation spec for the Saudia Meta-campaign landing page (/saudi-airline-promo-2026) for MavensFly Travel (Pakistani agency, Lahore, Umrah-focused, WhatsApp +92 325 7359610, brand: navy/ink + restrained gold accents, NO yellow-heavy design). Mobile-first. The page already embeds the flight enquir…",
+      "lastProgressAt": 1786501349470,
+      "tokens": 51528,
+      "toolCalls": 0,
+      "durationMs": 57830,
+      "resultPreview": "# Implementation Spec — /saudi-airline-promo-2026 (Saudia Meta Campaign LP)\n\nMavensFly Travel, Lahore | Mobile-first | Brand: navy/ink base, restrained gold accents only (thin rules, small badges, icon strokes — never gold/yellow backgrounds or buttons). WhatsApp CTA buttons use standard WhatsApp green for instant recognition; all other CTAs navy.\n\n---\n\n## 1. Section order (top to bottom)\n\n1. **Sl…"
+    },
+    {
+      "type": "workflow_agent",
+      "index": 8,
+      "label": "spec:perf",
+      "phaseIndex": 3,
+      "phaseTitle": "Synthesize",
+      "agentId": "a575bd862c73b0594",
+      "model": "claude-fable-5",
+      "state": "done",
+      "startedAt": 1786501291644,
+      "queuedAt": 1786501291635,
+      "attempt": 1,
+      "lastToolName": "Read",
+      "lastToolSummary": "/home/user/Mavensflymainwebsitenew/lib/core/widgets/smart_i…",
+      "promptPreview": "You are a senior Flutter web performance engineer. Merge this research and audit into ONE ordered fix list for scroll smoothness on the MavensFly home page (Flutter 3.44 web CanvasKit, single scroll column of ~28 sections, StagedSection defers below-fold builds to post-first-frame). Only include fixes that are safe without visual redesign, each with file, exact change, and expected impact. Order b…",
+      "lastProgressAt": 1786501362400,
+      "tokens": 53738,
+      "toolCalls": 3,
+      "durationMs": 70756,
+      "resultPreview": "# MavensFly Home Page — Ordered Scroll-Smoothness Fix List\n(Flutter 3.44 web CanvasKit; all fixes are visually invisible — no redesign. Verified against source.)\n\n## Tier 1 — do first (minutes of work, largest wins)\n\n**1. Gate `Parallax` behind the motion kill-switch (P0, ~5 lines)**\nFile: `/home/user/Mavensflymainwebsitenew/lib/core/widgets/parallax.dart`\nChange: mirror the `KenBurns`/`ScrollDrif…"
+    }
+  ],
+  "totalTokens": 630157,
+  "totalToolCalls": 115
+}

@@ -45,7 +45,10 @@ function createApp(db, { log, auth = null }) {
   app.use((req, res, next) => {
     res.set("Access-Control-Allow-Origin", "*");
     res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.set("Access-Control-Allow-Headers", "Content-Type");
+    // Authorization included: the admin buttons send the staff ID token
+    // in that header, and a preflight that doesn't allow it makes every
+    // Gateway button die with "Failed to fetch" in the browser.
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     if (req.method === "OPTIONS") return res.status(204).end();
     next();
   });
