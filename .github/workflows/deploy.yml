@@ -65,12 +65,12 @@ jobs:
       # --no-web-resources-cdn bundles CanvasKit into the app instead of
       # fetching it from gstatic.com at runtime — on networks where that
       # CDN stalls, the site never painted at all.
-      # --wasm ships Skwasm for wasmGC browsers with the classic JS
-      # bundle auto-generated as fallback — must match the Dockerfile.
+      # NO --wasm — it broke form submit on Chrome in production; see
+      # the Dockerfile note. Must match the Dockerfile.
       - name: Build Flutter web
         run: |
           flutter pub get
-          flutter build web --release --wasm --no-web-resources-cdn
+          flutter build web --release --no-web-resources-cdn
 
       - uses: actions/setup-node@v4
         with:
