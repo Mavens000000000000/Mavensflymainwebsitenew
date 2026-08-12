@@ -12,6 +12,7 @@ import '../../core/utils/export/guidebook_pdf.dart';
 import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
+import '../../data/repositories.dart' show paymentSettingsProvider;
 import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart' show Department;
@@ -353,6 +354,112 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
   }
 
+  /// The desk's shared, already-configured codes as a read-only list
+  /// with one-tap copy. NOTHING here edits anything — the values come
+  /// straight from settings/integrations and settings/payment, and the
+  /// places that change them (Vendor pipeline dialog, Settings) are
+  /// unchanged. The token displays masked; Copy copies the full value.
+  void _showSheetCodes(BuildContext context) {
+    final integrations =
+        ref.read(integrationSettingsProvider).value ?? const {};
+    final payment = ref.read(paymentSettingsProvider).value ?? const {};
+    String s(Map<dynamic, dynamic> m, String k) =>
+        (m[k] as String? ?? '').trim();
+    final pull = (integrations['pullMinutes'] as num?)?.toInt();
+
+    // (label, full value for Copy, displayed value — masked when secret)
+    final codes = <(String, String, String)>[
+      (
+        'Sheet Gateway URL',
+        s(integrations, 'gatewayUrl'),
+        s(integrations, 'gatewayUrl'),
+      ),
+      (
+        'Sheet access token',
+        s(integrations, 'sheetToken'),
+        s(integrations, 'sheetToken').isEmpty
+            ? ''
+            : '${s(integrations, 'sheetToken').substring(0, s(integrations, 'sheetToken').length.clamp(0, 6))}••••••••',
+      ),
+      if (pull != null)
+        ('Quote pull cadence', '$pull', 'every $pull min'),
+      ('Bank name', s(payment, 'bankName'), s(payment, 'bankName')),
+      (
+        'Account title',
+        s(payment, 'accountTitle'),
+        s(payment, 'accountTitle'),
+      ),
+      ('IBAN / Account no.', s(payment, 'iban'), s(payment, 'iban')),
+    ];
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sheet codes'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'The codes shared by every vendor sheet, exactly as '
+                'configured today. Copy what you need — changing them '
+                'still happens in Vendor pipeline and Settings.',
+                style: AppType.bodySmall(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: AppSpace.md),
+              for (final (label, full, shown) in codes)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    SizedBox(
+                      width: 150,
+                      child: Text(label,
+                          style: AppType.bodySmall()
+                              .copyWith(fontWeight: FontWeight.w600)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        shown.isEmpty ? 'not configured' : shown,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: shown.isEmpty
+                            ? AppType.bodySmall(
+                                color: AppColors.textTertiary)
+                            : AppType.bodySmall(),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Copy $label',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.copy_outlined, size: 16),
+                      onPressed: full.isEmpty
+                          ? null
+                          : () {
+                              Clipboard.setData(ClipboardData(text: full));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text('$label copied'),
+                                      duration:
+                                          const Duration(seconds: 2)));
+                            },
+                    ),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// What MavensFly adds to a supplier's cost.
   ///
   /// Written to `settings/margins`, which the Firestore rules keep
@@ -519,6 +626,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   ref.read(integrationSettingsProvider).value),
               icon: const Icon(Icons.hub_outlined, size: 16),
               label: const Text('Vendor pipeline'),
+            ),
+            // Read-only reference card: the codes every vendor sheet
+            // shares, with one-tap copy — so nobody re-types the token
+            // or digs the Gateway URL out of the pipeline dialog.
+            OutlinedButton.icon(
+              onPressed: () => _showSheetCodes(context),
+              icon: const Icon(Icons.key_outlined, size: 16),
+              label: const Text('Sheet codes'),
             ),
             OutlinedButton.icon(
               onPressed: () => showServiceRegistryDialog(context, ref),
