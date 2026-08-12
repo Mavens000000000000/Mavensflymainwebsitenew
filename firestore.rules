@@ -231,7 +231,12 @@ service cloud.firestore {
     // make a request that reached no supplier look as though it had.
     match /requestFanout/{id} {
       allow read: if isStaff();
-      allow write: if false;
+      // Server-written ledger: no client may ever create or edit one (a
+      // client that could would manufacture "the supplier was sent this"
+      // records). DELETE is the one exception — the owner cleaning up a
+      // test request must be able to take its ledger entry with it.
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
     }
 
     // Revision requests queued for a supplier's WhatsApp (§15).

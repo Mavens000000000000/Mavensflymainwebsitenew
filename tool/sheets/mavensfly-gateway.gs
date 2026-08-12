@@ -75,6 +75,7 @@ var START_HERE = [
   ["4. Fill the yellow cells, then tick the Submitted box. That sends your quote — nothing else to do."],
   ["5. The row turns green when we have received it (Status shows RECEIVED). Amber means the reply-by time is near; red means it has passed."],
   ["6. Rates are compared on landed cost. Filling 'Valid until' honestly is what gets you more requests."],
+  ["7. To attach a fare screenshot: click the row's 'Attachment link' cell, then Insert > Image > Insert image in cell, and paste or upload it. (A plain Ctrl+V floats the image over the grid where our system cannot see it - it must be IN the cell.) A web link pasted as text works too."],
   [""],
   ["Questions? WhatsApp us: +92 325 7359610"],
 ];
@@ -366,6 +367,34 @@ function appendRequest_(p) {
  * Every quote ready for collection: rows on any service tab where
  * Submitted is ticked and Pulled at is still empty.
  */
+/** The Drive folder screenshots are filed into. */
+function attachmentsFolder_() {
+  var proc = DriveApp.getFolderById(vendorsFolder_().getId()).getParents();
+  var procFolder = proc.hasNext() ? proc.next() : DriveApp.getRootFolder();
+  var it = procFolder.getFoldersByName("Attachments");
+  return it.hasNext() ? it.next() : procFolder.createFolder("Attachments");
+}
+
+/**
+ * A vendor pasted a screenshot IN the Attachment cell (Insert > Image >
+ * in cell): getValues() sees "", but getValue() returns a CellImage.
+ * File a copy in MavensFLY Procurement/Attachments and return a durable
+ * Drive link, so the desk gets a URL instead of nothing.
+ */
+function extractCellImage_(sheet, row, col, requestId, tabName) {
+  try {
+    var v = sheet.getRange(row, col).getValue();
+    if (!v || typeof v.getContentUrl !== "function") return "";
+    var blob = UrlFetchApp.fetch(v.getContentUrl()).getBlob();
+    var file = attachmentsFolder_().createFile(blob)
+      .setName(requestId + " - " + tabName + " screenshot.png");
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return file.getUrl();
+  } catch (err) {
+    return ""; // an unreadable image must not sink the whole quote
+  }
+}
+
 function readQuotes_(p) {
   assertAllowedSheet_(p.sheetId);
   var ss = SpreadsheetApp.openById(p.sheetId);
@@ -388,6 +417,13 @@ function readQuotes_(p) {
       if (String(get("Pulled at")).trim() !== "") continue;
       var rowObj = { tab: tabName };
       names.forEach(function (n) { rowObj[n] = String(get(n)); });
+      // Screenshot pasted in-cell? Only checked on rows being collected
+      // (submitted + unpulled), so this stays a handful of reads.
+      if (map["Attachment link"] && rowObj["Attachment link"] === "") {
+        rowObj["Attachment link"] = extractCellImage_(
+          sheet, r + 2, map["Attachment link"],
+          rowObj["Request ID"], tabName);
+      }
       out.push(rowObj);
     }
   });
