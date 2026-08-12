@@ -16,7 +16,7 @@
 import http from 'node:http';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { SERVICE_TABS, headersFor, serviceForTab } =
+const { SERVICE_TABS, COMMON_REQUEST_COLUMNS, headersFor, serviceForTab } =
   require('../../functions/sheet-model.js');
 
 export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
@@ -60,22 +60,50 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
       if (!reqId) return { error: 'row needs a Request ID' };
       const existing = tab.rows.findIndex(
         (r) => String(r['Request ID'] || '').trim() === reqId);
+      // Same rule as the .gs: only REQUEST-block columns are reachable
+      // from a payload — the vendor's quote columns, the Submitted tick
+      // and the system block cannot be addressed, so a re-sync can never
+      // cost a supplier their typed quote (DEFECT 3).
+      const svcKey = serviceForTab(String(p.tab));
+      const requestCols = new Set([...COMMON_REQUEST_COLUMNS,
+        ...(SERVICE_TABS[svcKey]?.columns ?? [])]);
       const clean = {};
       for (const [k, v] of Object.entries(row)) {
-        if (tab.headers.includes(k)) clean[k] = String(v ?? '');
-      }
-      if (!clean['Status']) clean['Status'] = 'AWAITING VENDOR RESPONSE';
-      if (existing >= 0) {
-        // Same rule as the .gs: an update's empty value never clobbers
-        // a filled cell.
-        for (const [k, v] of Object.entries(clean)) {
-          if (v === '' && tab.rows[existing][k]) continue;
-          tab.rows[existing][k] = v;
+        if (tab.headers.includes(k) && requestCols.has(k)) {
+          clean[k] = String(v ?? '');
         }
-        return { ok: true, row: existing + 2, updated: true, tab: String(p.tab) };
       }
+      if (existing >= 0) {
+        // Refresh in place: overwrite the request block with the current
+        // payload — EXCEPT "Sent On", which keeps the original send time.
+        // The correction is visible through "Last updated" instead, and
+        // fieldsChanged reports exactly what moved.
+        const fieldsChanged = [];
+        for (const [k, v] of Object.entries(clean)) {
+          if (k === 'Sent On') continue;
+          if (String(tab.rows[existing][k] ?? '').trim() === v.trim()) continue;
+          tab.rows[existing][k] = v;
+          fieldsChanged.push(k);
+        }
+        if (fieldsChanged.length) {
+          tab.rows[existing]['Last updated'] = new Date().toISOString();
+        }
+        return { ok: true, row: existing + 2, updated: true,
+          tab: String(p.tab), fieldsChanged };
+      }
+      clean['Status'] = 'AWAITING VENDOR RESPONSE';
       tab.rows.push(clean);
-      return { ok: true, row: tab.rows.length + 1, updated: false, tab: String(p.tab) };
+      return { ok: true, row: tab.rows.length + 1, updated: false,
+        tab: String(p.tab), fieldsChanged: [] };
+    },
+    readRequest(p) {
+      assertAllowed(p.sheetId);
+      const tab = sheetOf(p.sheetId).tabs.get(String(p.tab));
+      if (!tab) return { error: 'unknown_tab' };
+      const idx = tab.rows.findIndex((r) =>
+        String(r['Request ID'] || '').trim() === String(p.requestId || '').trim());
+      if (idx < 0) return { ok: true, found: false };
+      return { ok: true, found: true, row: idx + 2, values: { ...tab.rows[idx] } };
     },
     readQuotes(p) {
       assertAllowed(p.sheetId);

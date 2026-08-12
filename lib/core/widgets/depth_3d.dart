@@ -422,6 +422,14 @@ class _CursorSpotlightState extends State<CursorSpotlight> {
   Widget build(BuildContext context) {
     final tracking = _pointerDriven(context);
 
+    // Tracking the cursor is this widget's whole point. When motion is
+    // off (touch device, reduced-motion, or the site-wide kill-switch)
+    // the fallback used to paint a STATIC radial-gradient overlay across
+    // the entire band anyway — a full-band texture to alpha-blend for a
+    // glow nobody can move. Skip it outright: the band's own grade and
+    // pattern carry the look.
+    if (!tracking) return widget.child;
+
     Widget light(Alignment at) => IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(

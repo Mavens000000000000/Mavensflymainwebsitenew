@@ -288,6 +288,33 @@ if (emailRec) {
     'emailCustomers=false: verdict recorded, nothing sent');
 }
 
+console.log('10. campaign analytics endpoint (/campaign/track)');
+{
+  const post = (body) => fetch(`${base}/campaign/track`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const r400 = await post({ slug: 'x', type: 'nonsense' });
+  ok(r400.status === 400, 'unknown counter type is a 400');
+  const rMiss = await (await post({ slug: 'no-such-campaign', type: 'view' })).json();
+  ok(rMiss.ok === true && rMiss.counted === false,
+    'no campaign doc yet: ok but counted:false — the page never breaks');
+  await db.collection('marketingPages').doc('saudi-promo-tickets').set({
+    slug: 'saudi-promo-tickets', internalName: 'Saudi Promo',
+    status: 'published', views: 0, waClicks: 0, leads: 0,
+  });
+  await post({ slug: 'saudi-promo-tickets', type: 'view' });
+  await post({ slug: 'saudi-promo-tickets', type: 'view' });
+  await post({ slug: 'saudi-promo-tickets', type: 'wa' });
+  await post({ slug: 'saudi-promo-tickets', type: 'lead' });
+  const mp = (await db.collection('marketingPages')
+    .doc('saudi-promo-tickets').get()).data();
+  ok(mp.views === 2 && mp.waClicks === 1 && mp.leads === 1,
+    `view/wa/lead each land on their own counter (${mp.views}/${mp.waClicks}/${mp.leads})`);
+  ok(mp.status === 'published' && mp.internalName === 'Saudi Promo',
+    'tracking touches only the counters, nothing else on the doc');
+}
+
 listeners.stop();
 srv.close();
 vendorSrv.close();

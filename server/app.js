@@ -180,6 +180,38 @@ function createApp(db, { log, auth = null }) {
     }
   });
 
+  /**
+   * Campaign analytics (Marketing Pages CMS). Public and unauthenticated
+   * on purpose — a page view IS anonymous — but it can only increment
+   * three known counters on an existing campaign document; it can never
+   * create documents or write anything else.
+   */
+  app.post("/campaign/track", async (req, res, next) => {
+    try {
+      const slug = String((req.body || {}).slug || "").slice(0, 80);
+      const type = String((req.body || {}).type || "");
+      const field = { view: "views", wa: "waClicks", lead: "leads" }[type];
+      if (!slug || !field) {
+        res.status(400).json({ error: "slug and type required" });
+        return;
+      }
+      const snap = await db.collection("marketingPages")
+        .where("slug", "==", slug).limit(1).get();
+      if (snap.empty) {
+        // No campaign doc yet (seeded-default period): count nothing,
+        // fail nothing — the page must never care.
+        res.json({ ok: true, counted: false });
+        return;
+      }
+      await snap.docs[0].ref.update({
+        [field]: (Number(snap.docs[0].data()[field]) || 0) + 1,
+      }).catch(() => {});
+      res.json({ ok: true, counted: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.use((req, res) => res.status(404).json({ error: "not found" }));
 
   // Global error handler: log the details server-side, tell the caller

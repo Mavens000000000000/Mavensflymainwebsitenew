@@ -33,7 +33,10 @@
  * truth; edit both together. Headers are matched BY NAME, never index.
  */
 
-var COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service"];
+// "Last updated" is stamped ONLY when an existing row is refreshed in
+// place — "Sent On" keeps the original send time (DEFECT 3).
+var COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service",
+  "Last updated"];
 
 var SERVICE_TABS = {
   "Hotels": ["City", "Area / Hotel name", "Check-in", "Check-out", "Nights",
@@ -186,6 +189,17 @@ function ensureTab_(ss, tabName) {
   var sheet = ss.getSheetByName(tabName);
   if (!sheet) sheet = ss.insertSheet(tabName);
   var map = headerMap_(sheet);
+  // Migration (2026-08-12): "Last updated" belongs in the request block,
+  // right after Service. Appending it far right (the general rule below)
+  // would land it BEHIND the hidden system block, where a vendor could
+  // never see that a request changed. A real column insert keeps the
+  // blocks contiguous; existing rows keep meaning because every write is
+  // matched by header name.
+  if (Object.keys(map).length > 0 && !map["Last updated"] && map["Service"]) {
+    sheet.insertColumnAfter(map["Service"]);
+    sheet.getRange(1, map["Service"] + 1).setValue("Last updated");
+    map = headerMap_(sheet);
+  }
   // Append any missing headers to the right — never reorder, never
   // remove: rows written under older headers must keep meaning.
   var nextCol = Math.max(sheet.getLastColumn(), 0) + 1;
@@ -350,21 +364,97 @@ function appendRequest_(p) {
     map = headerMap_(sheet);
   }
 
+  // Only the REQUEST block is reachable from a payload, ever: common
+  // columns + this tab's service columns. The vendor's yellow columns,
+  // the Submitted checkbox and the system block cannot be addressed by
+  // any payload key — a re-sync must never cost a supplier their typed
+  // quote (DEFECT 3).
+  var requestCols = {};
+  COMMON_REQUEST_COLUMNS.concat(SERVICE_TABS[sheet.getName()] || [])
+    .forEach(function (n) { requestCols[n] = true; });
+
+  // Dates land as real Date VALUES with a Karachi-readable format, not
+  // ISO strings (DEFECT 5): sorting stays chronological and the
+  // reply-by conditional formatting can actually compare against NOW()
+  // — text never could.
+  var isoDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+  var isoDateOnly = /^\d{4}-\d{2}-\d{2}$/;
+  var writeCell = function (col, v) {
+    var range = sheet.getRange(target, col);
+    if (isoDateTime.test(v)) {
+      range.setValue(new Date(v));
+      range.setNumberFormat('dd mmm yyyy", "hh:mm" PKT"');
+    } else if (isoDateOnly.test(v)) {
+      range.setValue(new Date(v + "T00:00:00"));
+      range.setNumberFormat("dd mmm yyyy");
+    } else {
+      range.setValue(v);
+    }
+  };
+  var sameAsCurrent = function (col, v) {
+    var before = sheet.getRange(target, col).getValue();
+    if (before instanceof Date && (isoDateTime.test(v) || isoDateOnly.test(v))) {
+      var after = new Date(isoDateOnly.test(v) ? v + "T00:00:00" : v);
+      return Math.abs(before.getTime() - after.getTime()) < 60000;
+    }
+    return String(before).trim() === v.trim();
+  };
+
+  var fieldsChanged = [];
   Object.keys(row).forEach(function (name) {
     var col = map[String(name)];
     if (!col) return; // by-name only; unknown keys are dropped, not shifted
+    if (!requestCols[String(name)]) return; // vendor/system cols unreachable
+    // A refresh corrects the request but never rewrites history: the
+    // original send time stands, and the vendor sees the change through
+    // "Last updated" instead (DEFECT 3).
+    if (updated && name === "Sent On") return;
     var v = row[name] === null || row[name] === undefined
       ? "" : String(row[name]).slice(0, 2000);
-    // On an UPDATE, an empty value never clobbers a filled cell: two
-    // writers can share a Request ID (a retry, a poorer source), and
-    // the richer row must survive whichever order they land in.
-    if (updated && v === "") return;
-    sheet.getRange(target, col).setValue(v);
+    if (updated) {
+      if (sameAsCurrent(col, v)) return;
+      fieldsChanged.push(String(name));
+    }
+    writeCell(col, v);
   });
-  if (map["Status"] && !row["Status"]) {
+  if (updated && fieldsChanged.length && map["Last updated"]) {
+    writeCell(map["Last updated"], new Date().toISOString());
+  }
+  if (!updated && map["Status"] && !row["Status"]) {
     sheet.getRange(target, map["Status"]).setValue("AWAITING VENDOR RESPONSE");
   }
-  return { ok: true, row: target, updated: updated, tab: sheet.getName() };
+  return { ok: true, row: target, updated: updated, tab: sheet.getName(),
+    fieldsChanged: fieldsChanged };
+}
+
+/**
+ * Read one request row back, verbatim, as the vendor sees it (display
+ * values). Read-only and token-gated like everything else — this is the
+ * desk's proof of what a supplier is actually looking at, and the
+ * acceptance check for every fix that touches a row.
+ */
+function readRequest_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var ss = SpreadsheetApp.openById(p.sheetId);
+  var sheet = ss.getSheetByName(String(p.tab));
+  if (!sheet) return { error: "unknown_tab" };
+  var map = headerMap_(sheet);
+  var idCol = map["Request ID"];
+  if (!idCol) return { error: "no Request ID column" };
+  var reqId = String(p.requestId || "").trim();
+  var maxRows = sheet.getMaxRows();
+  if (maxRows < 2) return { ok: true, found: false };
+  var ids = sheet.getRange(2, idCol, maxRows - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() !== reqId) continue;
+    var rowIdx = i + 2;
+    var values = {};
+    Object.keys(map).forEach(function (n) {
+      values[n] = String(sheet.getRange(rowIdx, map[n]).getDisplayValue());
+    });
+    return { ok: true, found: true, row: rowIdx, values: values };
+  }
+  return { ok: true, found: false };
 }
 
 /**
@@ -484,6 +574,9 @@ function createVendorSheet_(p) {
     DriveApp.getFileById(ss.getId()).moveTo(folder);
   }
 
+  // The sheet is Pakistan's shop window: every date a vendor reads
+  // renders in their own timezone (DEFECT 5).
+  ss.setSpreadsheetTimeZone("Asia/Karachi");
   ensureStartHere_(ss);
   // Only the ticked services get tabs — an empty tab reads as "nothing
   // to do" and trains the vendor to ignore the sheet. Built BEFORE the
@@ -514,6 +607,7 @@ function syncVendorTabs_(p) {
   assertAllowedSheet_(p.sheetId);
   var ss = SpreadsheetApp.openById(p.sheetId);
   var services = p.services || [];
+  ss.setSpreadsheetTimeZone("Asia/Karachi");
   ensureStartHere_(ss);
   services.forEach(function (tabName) { ensureTab_(ss, String(tabName)); });
   // Collect first, mutate second (the BUG 2 pattern), and judge
@@ -535,6 +629,22 @@ function syncVendorTabs_(p) {
       ss.deleteSheet(sheet);
     }
   });
+  // The pre-Gateway "Requests" tab (one tab for every service) is
+  // retired: nothing reads it any more, and a vendor who keeps quoting
+  // into a stale tab is answering into the void. Empty → deleted;
+  // carrying rows → renamed loudly and coloured red so nobody mistakes
+  // it for a live tab. Data is never deleted.
+  var legacy = ss.getSheetByName("Requests");
+  if (legacy) {
+    var lmap = headerMap_(legacy);
+    var lidCol = lmap["Request ID"] || lmap["Request No"] || 1;
+    if (lastRequestRow_(legacy, lidCol) > 1) {
+      legacy.setName("OLD Requests — do not use");
+      legacy.setTabColor("#cc0000");
+    } else if (ss.getSheets().length > 1) {
+      ss.deleteSheet(legacy);
+    }
+  }
   return { ok: true };
 }
 
@@ -600,6 +710,7 @@ function doPost(e) {
   try {
     switch (action) {
       case "appendRequest": return reply_(appendRequest_(payload));
+      case "readRequest": return reply_(readRequest_(payload));
       case "readQuotes": return reply_(readQuotes_(payload));
       case "markPulled": return reply_(markPulled_(payload));
       case "createVendorSheet": return reply_(createVendorSheet_(payload));
@@ -620,7 +731,11 @@ function doPost(e) {
 
 function doGet(e) {
   var params = (e && e.parameter) || {};
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 2 };
+  // Bump on every behavioural change: the health check's version is how
+  // anyone can tell WHICH code answers the live URL without opening the
+  // Apps Script editor. v3 = refresh-in-place + Last updated + PKT date
+  // values + readRequest + Requests-tab retirement (2026-08-12).
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 3 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

@@ -68,7 +68,12 @@ class StagedSection extends StatelessWidget {
     return ValueListenableBuilder<int>(
       valueListenable: _stage,
       builder: (context, released, _) {
-        if (released >= stage) return child;
+        // The boundary matters as much as the staging: the page is one
+        // Column under one viewport layer, so without it ANY repaint
+        // re-records every section's paint — including each card's
+        // multi-layer Gaussian shadows. With it, a section rasters once
+        // and is merely translated while scrolling.
+        if (released >= stage) return RepaintBoundary(child: child);
         _pump();
         return SizedBox(height: reservedHeight);
       },

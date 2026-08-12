@@ -27,8 +27,7 @@ import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/repositories.dart';
 import '../../data/sample_data.dart';
-import '../flights/flight_search.dart';
-import '../hotels/hotel_compare.dart';
+import '../flights/flight_inquiry_section.dart';
 import '../umrah/umrah_customizer_section.dart';
 import '../umrah/umrah_estimator.dart';
 import 'booking_hub.dart';
@@ -46,24 +45,31 @@ class HomeScreen extends ConsumerWidget {
     final featured = ref.watch(featuredPackagesProvider);
     final lang = ref.watch(langProvider);
     final gap = context.isMobile ? AppSpace.sectionMobile : AppSpace.section;
+    // Every section sits behind its own RepaintBoundary (staged
+    // sections get theirs inside StagedSection). The page is one Column
+    // under one viewport layer: without boundaries, any repaint
+    // anywhere re-records the paint of all ~25 sections — every
+    // multi-layer card shadow included. With them, each section
+    // rasters once and is merely translated while scrolling.
     return Column(
       children: [
-        const OffersStrip(),
-        const _Hero(),
-        const DestinationMarquee(),
+        const RepaintBoundary(child: OffersStrip()),
+        const RepaintBoundary(child: _Hero()),
+        const RepaintBoundary(child: DestinationMarquee()),
         // The "why an agency at all?" objection is formed in the first
         // three seconds — answer it before the visitor scrolls to an
         // OTA tab, not twelve sections later.
-        const BookDirectRail(),
-        const StatsBand(),
+        const RepaintBoundary(child: BookDirectRail()),
+        const RepaintBoundary(child: StatsBand()),
         SizedBox(height: gap),
         // Orientation before inventory: this site serves pilgrims,
         // holiday families, visa applicants, groups and trade agents
         // through one nav. Letting the visitor self-identify collapses
         // a long homepage into one relevant next click.
-        const Reveal(child: PlanByIntentGrid()),
+        const RepaintBoundary(child: Reveal(child: PlanByIntentGrid())),
         SizedBox(height: gap),
-        ContentContainer(
+        RepaintBoundary(
+            child: ContentContainer(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -102,33 +108,35 @@ class HomeScreen extends ConsumerWidget {
               ),
             ],
           ),
-        ),
+        )),
         SizedBox(height: gap),
         // Owner-ordered flow: Featured Journeys → MARKETPLACE →
         // flight ticket interface → the rest. Sections rise into place;
         // they no longer slide in from alternating sides. See the note
         // in reveal.dart for why that read as a plugin rather than as
         // choreography, and where the choreography lives instead.
-        const Reveal(child: MarketplaceSection()),
+        const RepaintBoundary(child: Reveal(child: MarketplaceSection())),
         SizedBox(height: gap),
         // The running campaign, above the general flight module — a
         // promotion nobody scrolls to is not a promotion.
-        const ContentContainer(child: Reveal(child: SaudiaPromoStrip())),
+        const RepaintBoundary(
+            child: ContentContainer(
+                child: Reveal(child: SaudiaPromoStrip()))),
         SizedBox(height: gap),
-        // One flight module: the live search panel (the old inquiry
-        // form duplicated it and remains on /flights for deep links).
-        const ContentContainer(
-            child: Reveal(child: FlightSearchPanel())),
+        // One flight module, and it is the REAL one: the inquiry form
+        // that lands in the CRM and fans out to the procurement desk's
+        // vendor network. Its predecessor here — the "search live
+        // fares" panel — quoted indicative numbers and handed the
+        // visitor to competitor metasearch sites; removed on the
+        // owner's directive against keeping fake functionality.
+        const RepaintBoundary(
+            child: ContentContainer(
+                child: Reveal(child: FlightInquirySection()))),
         SizedBox(height: gap),
         // ── Below the fold: staged builds (see build_when_near.dart) ──
         // Everything from here down builds one batch per frame AFTER
         // first paint instead of taxing it. Reserved heights hold the
         // layout, so nothing shifts and the scrollbar does not jump.
-        // Hotel comparison twin — MavensFly trade rate leads, retail
-        // partners follow with dates/guests pre-filled.
-        StagedSection(stage: 1, reservedHeight: 560, child: ContentContainer(
-            child: Reveal(child: HotelCompareStrip()))),
-        SizedBox(height: gap),
         // The signature lead-gen module from the owner's original
         // site: 5-step Umrah plan customizer on a Nabawi photo band.
         // Full-bleed bands settle with a soft scale where a plain rise
@@ -665,8 +673,13 @@ class _WhyUsBand extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: AppSpace.section - 16),
       child: Stack(
         children: [
-          const Positioned.fill(
-              child: GeometricPattern(opacity: 0.04, cell: 110)),
+          // Desktop only: at opacity 0.04 UNDER the grade the lattice is
+          // invisible on a phone screen, but it is still a full-band
+          // texture the GPU alpha-blends — pure fill-rate cost on the
+          // devices with the least of it.
+          if (!context.isMobile)
+            const Positioned.fill(
+                child: GeometricPattern(opacity: 0.04, cell: 110)),
           // Replaces a fixed Spotlight plus a GrainOverlay that has been
           // a no-op since July. One graded field with the split-tone and
           // real grain does what both were meant to.

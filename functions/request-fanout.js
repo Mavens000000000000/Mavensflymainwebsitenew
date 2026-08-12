@@ -71,8 +71,8 @@
 /** Requests are distributed from these collections. */
 const { inQuietHours, quietHoursEndMs } = require("./notify-policy.js");
 const { loadRegistry } = require("./service-registry.js");
-const { gatewayRow, missingRequiredFields, routeOf: gwRouteOf } =
-  require("./vendor-row.js");
+const { gatewayRow, missingRequiredFields, emptyRequirementPayload,
+  routeOf: gwRouteOf } = require("./vendor-row.js");
 
 const SOURCES = ["inquiries", "bookings", "hotelRequests"];
 
@@ -487,9 +487,10 @@ function selectVendors(vendors, key, cap) {
 
 /** Deliver one request row to one vendor — Gateway when the vendor has a
  *  sheetId and a Gateway is configured, legacy /exec otherwise. */
-async function deliverToVendor(settings, entry, key, req, legacyRow, v, at) {
+async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
+  skipGatewaySheet = false) {
   const token = settings.sheetToken || "";
-  if (v.sheetId && settings.gatewayUrl) {
+  if (v.sheetId && settings.gatewayUrl && !skipGatewaySheet) {
     const gr = gatewayRow(key, req, entry, at);
     if (gr) {
       const r = await postGateway(settings.gatewayUrl, {
@@ -508,6 +509,13 @@ async function deliverToVendor(settings, entry, key, req, legacyRow, v, at) {
       if (!unmigrated) return { mode: "gateway", r };
     }
   }
+  // DEPRECATED (2026-08-12): the per-vendor /exec path exists only for
+  // vendors not yet migrated to the Gateway (forbidden_sheet above).
+  // Once every vendor's sheetId is allowed and one delivery has been
+  // verified end-to-end on the Gateway, clear their sheetWebhookUrl and
+  // delete this branch — two live delivery paths is how a browser sync
+  // and a server sync ended up hitting different scripts for the same
+  // vendor. Do not let this note quietly become permanent.
   const url = v.sheetWebhookUrl || "";
   if (!url) return { mode: "none", r: null };
   const r = await appendToSheet(url, token, legacyRow);
@@ -576,6 +584,41 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     }
   }
 
+  // ── An all-empty requirement payload FAILS, loudly (DEFECT 1) ─────────
+  // If every service-specific column resolves to nothing, a supplier
+  // would receive a request id, two timestamps and a service name — a
+  // row with nothing to quote. Writing that and reporting success is how
+  // the hollow-row defect survived to production.
+  //
+  // Two kinds of caller, two consequences:
+  //  - procurement/booking documents carry structured fields BY DESIGN;
+  //    all-empty means a mapping bug, so the delivery FAILS with a named
+  //    error and the request is never marked SENT TO VENDORS.
+  //  - a bare CRM inquiry (free-text message, no structured fields) is a
+  //    legitimate lead: it still reaches suppliers by WhatsApp and the
+  //    legacy row (both carry the message text) — but the GATEWAY append
+  //    is skipped, because a hollow sheet row teaches vendors to ignore
+  //    the sheet.
+  let skipGatewaySheet = false;
+  {
+    const probe = gatewayRow(key, req, entry, at);
+    if (probe && emptyRequirementPayload(key, probe.row)) {
+      if (req.kind !== "inquiry") {
+        const record = { done: true, at: new Date(at).toISOString(),
+          serviceKey: key, vendors: [], delivered: 0, deliveryFailed: true,
+          error: "empty_requirement_payload" };
+        await db.collection(collection).doc(id)
+          .update({ fanout: record }).catch(() => {});
+        await db.collection("requestFanout").doc(`${collection}_${id}`).set({
+          ...record, collection, requestId: id, reference: req.number,
+          service: req.service, customer: req.customer,
+        }).catch(() => {});
+        return record;
+      }
+      skipGatewaySheet = true;
+    }
+  }
+
   // ── Vendors for this service ──────────────────────────────────────────
   // `vendors` is the collection; `hotelVendors` is what it used to be
   // called. The fallback is not tidiness — it falls back only when
@@ -631,7 +674,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   await Promise.all(
     vendors.map(async (v) => {
       const { mode, r } = await deliverToVendor(
-        settings, entry, key, req, row, v, at);
+        settings, entry, key, req, row, v, at, skipGatewaySheet);
       if (mode === "none") {
         deliveries.push({
           vendor: v.id, name: v.name || "", mode,

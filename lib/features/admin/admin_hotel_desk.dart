@@ -8,7 +8,11 @@ import 'package:intl/intl.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/guidebook_pdf.dart';
+import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
+import '../../data/finance_providers.dart' show docSettingsProvider;
+import '../../data/repositories.dart' show paymentSettingsProvider;
 import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart' show Department;
@@ -350,6 +354,112 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
   }
 
+  /// The desk's shared, already-configured codes as a read-only list
+  /// with one-tap copy. NOTHING here edits anything — the values come
+  /// straight from settings/integrations and settings/payment, and the
+  /// places that change them (Vendor pipeline dialog, Settings) are
+  /// unchanged. The token displays masked; Copy copies the full value.
+  void _showSheetCodes(BuildContext context) {
+    final integrations =
+        ref.read(integrationSettingsProvider).value ?? const {};
+    final payment = ref.read(paymentSettingsProvider).value ?? const {};
+    String s(Map<dynamic, dynamic> m, String k) =>
+        (m[k] as String? ?? '').trim();
+    final pull = (integrations['pullMinutes'] as num?)?.toInt();
+
+    // (label, full value for Copy, displayed value — masked when secret)
+    final codes = <(String, String, String)>[
+      (
+        'Sheet Gateway URL',
+        s(integrations, 'gatewayUrl'),
+        s(integrations, 'gatewayUrl'),
+      ),
+      (
+        'Sheet access token',
+        s(integrations, 'sheetToken'),
+        s(integrations, 'sheetToken').isEmpty
+            ? ''
+            : '${s(integrations, 'sheetToken').substring(0, s(integrations, 'sheetToken').length.clamp(0, 6))}••••••••',
+      ),
+      if (pull != null)
+        ('Quote pull cadence', '$pull', 'every $pull min'),
+      ('Bank name', s(payment, 'bankName'), s(payment, 'bankName')),
+      (
+        'Account title',
+        s(payment, 'accountTitle'),
+        s(payment, 'accountTitle'),
+      ),
+      ('IBAN / Account no.', s(payment, 'iban'), s(payment, 'iban')),
+    ];
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sheet codes'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'The codes shared by every vendor sheet, exactly as '
+                'configured today. Copy what you need — changing them '
+                'still happens in Vendor pipeline and Settings.',
+                style: AppType.bodySmall(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: AppSpace.md),
+              for (final (label, full, shown) in codes)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    SizedBox(
+                      width: 150,
+                      child: Text(label,
+                          style: AppType.bodySmall()
+                              .copyWith(fontWeight: FontWeight.w600)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        shown.isEmpty ? 'not configured' : shown,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: shown.isEmpty
+                            ? AppType.bodySmall(
+                                color: AppColors.textTertiary)
+                            : AppType.bodySmall(),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Copy $label',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.copy_outlined, size: 16),
+                      onPressed: full.isEmpty
+                          ? null
+                          : () {
+                              Clipboard.setData(ClipboardData(text: full));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text('$label copied'),
+                                      duration:
+                                          const Duration(seconds: 2)));
+                            },
+                    ),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// What MavensFly adds to a supplier's cost.
   ///
   /// Written to `settings/margins`, which the Firestore rules keep
@@ -517,10 +627,48 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               icon: const Icon(Icons.hub_outlined, size: 16),
               label: const Text('Vendor pipeline'),
             ),
+            // Read-only reference card: the codes every vendor sheet
+            // shares, with one-tap copy — so nobody re-types the token
+            // or digs the Gateway URL out of the pipeline dialog.
+            OutlinedButton.icon(
+              onPressed: () => _showSheetCodes(context),
+              icon: const Icon(Icons.key_outlined, size: 16),
+              label: const Text('Sheet codes'),
+            ),
             OutlinedButton.icon(
               onPressed: () => showServiceRegistryDialog(context, ref),
               icon: const Icon(Icons.category_outlined, size: 16),
               label: const Text('Services registry'),
+            ),
+            // The desk's two manuals, generated on demand so they can
+            // never drift from what the buttons actually do without the
+            // code diff showing it. The supplier guide contains nothing
+            // internal — it is written to be sent outside.
+            MenuAnchor(
+              menuChildren: [
+                MenuItemButton(
+                  leadingIcon:
+                      const Icon(Icons.admin_panel_settings_outlined,
+                          size: 16),
+                  onPressed: printAdminGuidebook,
+                  child: const Text('Staff guide (PDF)',
+                      style: TextStyle(fontSize: 13)),
+                ),
+                MenuItemButton(
+                  leadingIcon:
+                      const Icon(Icons.storefront_outlined, size: 16),
+                  onPressed: printVendorGuidebook,
+                  child: const Text('Supplier guide (PDF)',
+                      style: TextStyle(fontSize: 13)),
+                ),
+              ],
+              builder: (context, controller, _) => OutlinedButton.icon(
+                onPressed: () => controller.isOpen
+                    ? controller.close()
+                    : controller.open(),
+                icon: const Icon(Icons.menu_book_outlined, size: 16),
+                label: const Text('Guides'),
+              ),
             ),
             FilledButton.icon(
               onPressed: () => showDialog<void>(
@@ -793,31 +941,29 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                                 .copyWith(fontSize: 9.5)),
                                       ),
                                     ),
-                                    IconButton(
-                                      tooltip: 'Resend to vendors',
-                                      icon: const Icon(Icons.refresh,
-                                          size: 18),
-                                      onPressed: () async {
-                                        await FirebaseFirestore.instance
-                                            .collection('hotelRequests')
-                                            .doc(r.id)
-                                            .update(
-                                                {'fanoutRetry': true});
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(const SnackBar(
-                                                  content: Text(
-                                                      'Resend queued — the '
-                                                      'server retries the '
-                                                      'delivery now. Sheets '
-                                                      'already holding the '
-                                                      'row are skipped.')));
-                                        }
-                                      },
-                                    ),
                                     const SizedBox(width: 4),
                                   ],
                                   _statusPill(r.status),
+                                  // The per-request delivery control
+                                  // (DEFECT 4): on EVERY row, not only
+                                  // held/failed ones — the global sync
+                                  // is a pull, and repairing one row
+                                  // must not require hitting every
+                                  // vendor with everything.
+                                  IconButton(
+                                    tooltip: r.fanoutDone &&
+                                            r.fanoutDelivered > 0
+                                        ? 'Re-send to vendors'
+                                        : 'Send to vendors',
+                                    icon: Icon(
+                                        r.fanoutDone &&
+                                                r.fanoutDelivered > 0
+                                            ? Icons.outgoing_mail
+                                            : Icons.send_outlined,
+                                        size: 18),
+                                    onPressed: () =>
+                                        showResendDialog(context, ref, r),
+                                  ),
                                   IconButton(
                                     tooltip: 'Delete request',
                                     icon: const Icon(Icons.delete_outline,
@@ -949,6 +1095,178 @@ Widget _deskPill(String label, Color color) => Container(
       child: Text(label,
           style: AppType.eyebrow(color: color).copyWith(fontSize: 9.5)),
     );
+
+/// Per-request send / re-send (DEFECT 4): the one delivery control that
+/// was missing. Shows WHICH vendors will be hit, asks for confirmation
+/// when the request has already been sent, fires the same idempotent
+/// fanoutRetry path the server already supports, and then reports the
+/// PER-VENDOR result inline — delivered or failed with the reason — by
+/// streaming the fan-out ledger, not with a snackbar.
+Future<void> showResendDialog(
+    BuildContext context, WidgetRef ref, HotelRequest r) async {
+  final vendors = ref.read(vendorsProvider).value ?? const <Vendor>[];
+  final matched = vendors
+      .where((v) =>
+          v.enabled &&
+          v.includeInFanout &&
+          (v.services.contains(r.service) || v.service == r.service))
+      .toList();
+  final alreadySent = r.fanoutDone && r.fanoutDelivered > 0;
+  final pressedAt = DateTime.now();
+  var sent = false;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setState) => AlertDialog(
+        title: Text(alreadySent
+            ? 'Re-send ${r.number} to vendors?'
+            : 'Send ${r.number} to vendors'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (matched.isEmpty)
+                Text(
+                    'No enabled vendor covers "${r.service}". Add one '
+                    'under Vendor pipeline, or tick the service on an '
+                    'existing vendor, then send.',
+                    style: AppType.bodySmall(color: AppColors.error))
+              else ...[
+                Text(
+                    'This will deliver to '
+                    '${matched.length} vendor${matched.length == 1 ? '' : 's'}:',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: 6),
+                for (final v in matched)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Row(children: [
+                      const Icon(Icons.storefront_outlined, size: 14),
+                      const SizedBox(width: 6),
+                      Expanded(
+                          child: Text(v.name,
+                              style: AppType.bodySmall()
+                                  .copyWith(fontWeight: FontWeight.w600))),
+                    ]),
+                  ),
+                if (alreadySent) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                      'This request was already sent. Sheets holding the '
+                      'row are refreshed in place: the request columns '
+                      'update, "Sent On" keeps the original time, the '
+                      'change is stamped in "Last updated", and the '
+                      'vendor\'s quote is untouched.',
+                      style:
+                          AppType.bodySmall(color: AppColors.textSecondary)),
+                ],
+              ],
+              if (sent) ...[
+                const SizedBox(height: AppSpace.md),
+                Text('Delivery result',
+                    style: AppType.bodySmall()
+                        .copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: FirebaseFirestore.instance
+                      .doc('requestFanout/hotelRequests_${r.id}')
+                      .snapshots(),
+                  builder: (context, snap) {
+                    final data = snap.data?.data();
+                    final at =
+                        DateTime.tryParse(data?['at'] as String? ?? '');
+                    if (data == null ||
+                        at == null ||
+                        at.isBefore(pressedAt)) {
+                      return Row(children: [
+                        const SizedBox(
+                            width: 13,
+                            height: 13,
+                            child:
+                                CircularProgressIndicator(strokeWidth: 2)),
+                        const SizedBox(width: 8),
+                        Text('Delivering…', style: AppType.bodySmall()),
+                      ]);
+                    }
+                    final error = data['error'] as String? ?? '';
+                    final rows = [
+                      for (final v in (data['vendors'] as List? ?? const []))
+                        Map<String, dynamic>.from(v as Map),
+                    ];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (error.isNotEmpty)
+                          Text(
+                              error == 'empty_requirement_payload'
+                                  ? 'FAILED: the request has no '
+                                      'requirement details to send — fill '
+                                      'the request fields first.'
+                                  : 'FAILED: $error',
+                              style:
+                                  AppType.bodySmall(color: AppColors.error)),
+                        for (final v in rows)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Row(children: [
+                              Icon(
+                                  v['sheet'] == 'ok'
+                                      ? Icons.check_circle
+                                      : Icons.error_outline,
+                                  size: 14,
+                                  color: v['sheet'] == 'ok'
+                                      ? AppColors.success
+                                      : AppColors.error),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                    '${v['name']}: '
+                                    '${v['sheet'] == 'ok' ? 'delivered' : v['sheet']}',
+                                    style: AppType.bodySmall().copyWith(
+                                        fontSize: 11.5)),
+                              ),
+                            ]),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(sent ? 'Close' : 'Cancel'),
+          ),
+          if (!sent)
+            Tooltip(
+              message: matched.isEmpty
+                  ? 'No eligible vendor for ${r.service} — configure one '
+                      'in Vendor pipeline first'
+                  : '',
+              child: FilledButton.icon(
+                icon: const Icon(Icons.send, size: 16),
+                label: Text(alreadySent ? 'Re-send' : 'Send'),
+                onPressed: matched.isEmpty
+                    ? null
+                    : () async {
+                        await FirebaseFirestore.instance
+                            .collection('hotelRequests')
+                            .doc(r.id)
+                            .update({'fanoutRetry': true});
+                        setState(() => sent = true);
+                      },
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
 
 /// The desk's manual send: sets fanoutRetry, which the server treats as
 /// a MANUAL fan-out — it releases held requests (auto fan-out off,
@@ -1147,6 +1465,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       setState(() => _sort = v ?? 'price'),
                 ),
                 const Spacer(),
+                TextButton.icon(
+                  onPressed: () => showResendDialog(context, ref, r),
+                  icon: const Icon(Icons.send_outlined, size: 15),
+                  label: const Text('Send to vendors'),
+                ),
                 TextButton.icon(
                   onPressed: () {
                     final tsv =
@@ -1642,6 +1965,45 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ],
         ),
         const SizedBox(width: AppSpace.md),
+        // Quotation builder: the desk's number as a branded customer
+        // document, and the same figure straight into the customer's
+        // WhatsApp. Both carry the SELLING price only — the PDF module
+        // has no code path to the vendor's cost or name.
+        if ((insight?.quotation.sellingPkr ?? q.rate) > 0) ...[
+          IconButton(
+            tooltip: 'Quotation PDF (customer price only)',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            onPressed: () => printQuotationPdf(
+              request: r,
+              quote: q,
+              sellingPkr: insight?.quotation.sellingPkr ?? q.rate,
+              docSettings: ref.read(docSettingsProvider).value,
+            ),
+          ),
+          IconButton(
+            tooltip: 'WhatsApp this quote to the customer',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.chat_outlined, size: 18),
+            onPressed: r.phone.trim().isEmpty
+                ? null
+                : () {
+                    final digits =
+                        r.phone.replaceAll(RegExp(r'[^0-9]'), '');
+                    final intl = digits.startsWith('0')
+                        ? '92${digits.substring(1)}'
+                        : digits;
+                    final text = quotationWhatsAppMessage(
+                      request: r,
+                      quote: q,
+                      sellingPkr:
+                          insight?.quotation.sellingPkr ?? q.rate,
+                    );
+                    openExternal('https://wa.me/$intl?text='
+                        '${Uri.encodeComponent(text)}');
+                  },
+          ),
+        ],
         // §12/§15: a reviewer has three answers, not one. Rejecting a
         // quote and asking a supplier to re-quote are different acts with
         // different consequences, and a desk that can only approve ends
@@ -2517,6 +2879,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late final _sheetId =
       TextEditingController(text: widget.existing?.sheetId ?? '');
   bool _gwBusy = false;
+
+  /// Inline result of the last Gateway action taken from THIS dialog
+  /// (DEFECT 6): a bottom-anchored snackbar clips off short viewports,
+  /// so the operator clicked Sync tabs repeatedly, never seeing the 200.
+  String _gwResult = '';
+  bool _gwResultOk = true;
   late final String _vService = widget.existing?.service ?? 'hotel';
 
   /// Every service this vendor can quote for.
@@ -2565,48 +2933,13 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           .showSnackBar(SnackBar(content: Text(hardError)));
       return;
     }
-    if (hook.isNotEmpty) {
-      // One anonymous GET against the endpoint's health line. The real
-      // script answers JSON to a token-less GET; an HTML sign-in page
-      // means it is not deployed with "Anyone". A browser cannot always
-      // read a cross-origin Apps Script response, so an unreadable
-      // answer is a WARNING with an override, never a hard block — a
-      // temporarily-down sheet must still be saveable.
-      String? warning;
-      try {
-        final r = await http
-            .get(Uri.parse(hook))
-            .timeout(const Duration(seconds: 6));
-        final body = r.body.trimLeft();
-        if (body.startsWith('<')) {
-          warning = 'This endpoint answered with a sign-in PAGE, not '
-              'JSON — it is probably not deployed with "Who has access: '
-              'Anyone". Requests sent to it will vanish.';
-        }
-      } catch (_) {
-        warning = 'Could not reach the endpoint from this browser just '
-            'now (this can be a cross-origin limit rather than a real '
-            'fault — the server checks it properly on every sync).';
-      }
-      if (warning != null && mounted) {
-        final proceed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Endpoint not verified'),
-            content: Text('$warning\n\nSave anyway?'),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Go back')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Save anyway')),
-            ],
-          ),
-        );
-        if (proceed != true) return;
-      }
-    }
+    // No browser-side reachability probe (DEFECT 7). It could not tell a
+    // real fault from a CORS limit — its own dialog text admitted as
+    // much — and a warning that is wrong most of the time trains
+    // operators to click through warnings. Verification is server-side:
+    // the status line in this dialog shows the vendor's last VERIFIED
+    // state (every sync stamps lastSyncAt/lastError), and "Test now"
+    // asks the API to run the Gateway health check with the real token.
     if (!mounted) return;
     final vendor = Vendor(
       service: _vServices.isEmpty ? _vService : _vServices.first,
@@ -2659,18 +2992,67 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
 
   Future<void> _gwCall(String action, Map<String, dynamic> params,
       String successMessage) async {
-    setState(() => _gwBusy = true);
+    setState(() {
+      _gwBusy = true;
+      _gwResult = '';
+    });
     try {
       await adminGateway({'action': action, ...params});
+      // Inline, next to the button — never a snackbar: a 1536x639
+      // viewport clipped the snackbar entirely, so a succeeding Sync
+      // tabs looked like a dead button (DEFECT 6).
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(successMessage)));
+        setState(() {
+          _gwResult = successMessage;
+          _gwResultOk = true;
+        });
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-                '$action failed: ${e.toString().replaceFirst('Exception: ', '')}')));
+        setState(() {
+          _gwResult =
+              '$action failed: ${e.toString().replaceFirst('Exception: ', '')}';
+          _gwResultOk = false;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _gwBusy = false);
+    }
+  }
+
+  /// Server-side endpoint verification (DEFECT 7): the SERVER can always
+  /// reach Apps Script — the browser often cannot (CORS), which is why
+  /// the old save-time probe cried wolf on every save. This asks the API
+  /// to run the Gateway health check with the server-held token.
+  Future<void> _testNow() async {
+    setState(() {
+      _gwBusy = true;
+      _gwResult = '';
+    });
+    try {
+      final r = await adminGateway({'action': 'testGateway'});
+      final reachable = r['reachable'] == true;
+      final auth = '${r['auth'] ?? 'unknown'}';
+      if (mounted) {
+        setState(() {
+          _gwResultOk = reachable && auth == 'valid';
+          _gwResult = reachable
+              ? (auth == 'valid'
+                  ? 'Verified just now: Gateway reachable, token valid '
+                      '(version ${r['version'] ?? '?'}).'
+                  : 'Gateway reachable but the token is $auth — rotate '
+                      'or re-save the token in Vendor pipeline.')
+              : 'The server could not reach the Gateway: '
+                  '${r['error'] ?? 'no response'}';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _gwResultOk = false;
+          _gwResult =
+              'Test failed: ${e.toString().replaceFirst('Exception: ', '')}';
+        });
       }
     } finally {
       if (mounted) setState(() => _gwBusy = false);
@@ -3049,8 +3431,79 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                   label: const Text('Migrate to Gateway'),
                   onPressed: _gwBusy ? null : _migrateToGateway,
                 ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.network_check, size: 16),
+                label: const Text('Test now'),
+                onPressed: _gwBusy ? null : _testNow,
+              ),
             ],
           ]),
+          // The verified state, always visible: green when the last sync
+          // succeeded, amber with the reason when it did not — and the
+          // inline result of whatever button was just pressed (DEFECT 6:
+          // a snackbar clips off short viewports; this cannot).
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.sm),
+            child: Builder(builder: (context) {
+              final v = widget.existing;
+              final lines = <Widget>[];
+              if (v != null && v.lastSyncAt != null) {
+                final ok = v.lastError.isEmpty;
+                lines.add(Row(children: [
+                  Icon(ok ? Icons.check_circle : Icons.error_outline,
+                      size: 14,
+                      color: ok ? AppColors.success : AppColors.error),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      ok
+                          ? 'Last verified by the server: '
+                              '${DateFormat('d MMM, HH:mm').format(v.lastSyncAt!)}'
+                          : 'Last server sync failed '
+                              '(${DateFormat('d MMM, HH:mm').format(v.lastSyncAt!)}): '
+                              '${v.lastError}',
+                      style: AppType.bodySmall(
+                              color: ok
+                                  ? AppColors.success
+                                  : AppColors.error)
+                          .copyWith(fontSize: 11.5),
+                    ),
+                  ),
+                ]));
+              }
+              if (_gwResult.isNotEmpty) {
+                lines.add(Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(children: [
+                    Icon(
+                        _gwResultOk
+                            ? Icons.check_circle
+                            : Icons.error_outline,
+                        size: 14,
+                        color: _gwResultOk
+                            ? AppColors.success
+                            : AppColors.error),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(_gwResult,
+                          style: AppType.bodySmall(
+                                  color: _gwResultOk
+                                      ? AppColors.success
+                                      : AppColors.error)
+                              .copyWith(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600)),
+                    ),
+                  ]),
+                ));
+              }
+              return lines.isEmpty
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: lines);
+            }),
+          ),
         ]),
         ),
       ),

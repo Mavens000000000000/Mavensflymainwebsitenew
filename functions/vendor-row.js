@@ -43,10 +43,46 @@ function routeOf(d) {
   return pick(d, "route");
 }
 
-/** A date cell: keeps the calendar date, drops a midnight time suffix. */
+/**
+ * A date cell: the CALENDAR DATE IN PAKISTAN, never a UTC instant. The
+ * forms store "12 Aug, midnight PKT" as 2026-08-11T19:00:00.000Z —
+ * truncating that string names the previous day, which for a flight
+ * request is a booking error a vendor would act on. Live example:
+ * MF-REQ-20260812-0002's depart date rendered as the 11th.
+ */
 function dateCell(v) {
   const s = clip(v, 40);
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
+    const t = Date.parse(s);
+    if (Number.isFinite(t)) {
+      // en-CA = YYYY-MM-DD, which the Gateway types as a real date cell.
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" })
+        .format(new Date(t));
+    }
+  }
   return s.includes("T00:00:00") ? s.slice(0, 10) : s;
+}
+
+/**
+ * Fallback extraction from the free-text notes the public forms write
+ * ("FLIGHT INQUIRY — One Way\n…\nPreferred airline: Fly Jinnah"). The
+ * structured field wins whenever it exists; this only rescues values
+ * the form never stored as fields — verified against the live document
+ * shape, not guessed.
+ */
+function noteLine(d, label) {
+  const m = String(d.notes || "")
+    .match(new RegExp(label + "\\s*[:\\u2014-]?\\s*([^\\n]+)", "i"));
+  return m ? clip(m[1]) : "";
+}
+
+function tripTypeOf(d) {
+  const field = pick(d, "tripType");
+  if (field) return field;
+  const m = String(d.notes || "")
+    .match(/\b(one[ -]?way|round[ -]?trip|return|multi[ -]?city)\b/i);
+  return m ? clip(m[1]) : "";
 }
 
 function nightsBetween(a, b) {
@@ -77,7 +113,7 @@ const BUILDERS = {
   }),
   flight: (d) => ({
     "Route (From → To)": routeOf(d),
-    "Trip type": pick(d, "tripType"),
+    "Trip type": tripTypeOf(d),
     "Depart date": dateCell(pick(d, "departDate", "checkIn", "travelDate")),
     "Return date": (() => {
       const r = dateCell(pick(d, "returnDate", "checkOut"));
@@ -89,7 +125,8 @@ const BUILDERS = {
     "Children": num(d.children),
     "Infants": num(d.infants),
     "Cabin": pick(d, "cabin", "travelClass", "hotelName"),
-    "Preferred airline": pick(d, "preferredAirline", "airlinePref", "airline"),
+    "Preferred airline": pick(d, "preferredAirline", "airlinePref", "airline")
+      || noteLine(d, "Preferred airline"),
     "Baggage": pick(d, "baggageNeeds", "baggage"),
     "Refundable?": pick(d, "refundable"),
   }),
@@ -164,6 +201,52 @@ const BUILDERS = {
 };
 
 /**
+ * The vendor-facing service name — what D2's acceptance check reads in
+ * the Service cell. The registry's editable name is honoured UNLESS it
+ * is empty or collides with a column header of the vendor sheet: cell
+ * D2 was seen live containing the literal word "Service" because the
+ * registry name had been edited to exactly that, and a cell that quotes
+ * its own header carries no information. Never emit a header as a value.
+ */
+const SERVICE_LABELS = {
+  hotel: "Hotel", flight: "Air ticket", transport: "Transport",
+  umrah: "Umrah package", hajj: "Hajj package", visa: "Visa",
+  tour: "Tour", groupTicket: "Group ticket",
+};
+
+const HEADER_NAMES = new Set(
+  Object.values(SERVICE_TABS)
+    .flatMap((v) => v.columns)
+    .concat(["Request ID", "Sent On", "Reply By", "Service", "Last updated",
+      "Available", "Rate", "Currency", "Rate basis", "Valid until",
+      "Inclusions", "Exclusions", "Notes", "Attachment link", "Submitted",
+      "Status", "Pulled at", "Row hash"])
+    .map((h) => h.toLowerCase()));
+
+function serviceDisplayName(serviceKey, registryEntry) {
+  const fromRegistry = clip(registryEntry && registryEntry.name, 60);
+  if (fromRegistry && !HEADER_NAMES.has(fromRegistry.toLowerCase())) {
+    return fromRegistry;
+  }
+  return SERVICE_LABELS[serviceKey] || serviceKey;
+}
+
+/**
+ * True when the row carries NOT ONE service-specific value — a supplier
+ * would see a request id, timestamps and a service name, and nothing to
+ * quote. Such a payload must FAIL the delivery loudly
+ * (`empty_requirement_payload`), never land as a hollow row: a hollow
+ * row teaches vendors to ignore the sheet. Seen live on
+ * MF-REQ-20260812-0002.
+ */
+function emptyRequirementPayload(serviceKey, row) {
+  const svc = SERVICE_TABS[serviceKey];
+  if (!svc) return false;
+  return svc.columns.every(
+    (c) => String((row || {})[c] ?? "").trim() === "");
+}
+
+/**
  * The full Gateway row for a normalised request: common columns + the
  * service's Block-A columns, keyed by exact header name. Returns null
  * for services with no tab (the "general" bucket) — those go legacy.
@@ -183,7 +266,7 @@ function gatewayRow(serviceKey, req, registryEntry, nowMs = Date.now()) {
     "Request ID": clip(req.number, 60),
     "Sent On": new Date(nowMs).toISOString(),
     "Reply By": new Date(nowMs + slaHours * 3600000).toISOString(),
-    "Service": (registryEntry && registryEntry.name) || serviceKey,
+    "Service": serviceDisplayName(serviceKey, registryEntry),
     ...builder(d),
   };
   return { tab: svc.tab, row };
@@ -200,4 +283,5 @@ function missingRequiredFields(registryEntry, req) {
     .filter((k) => String(d[k] ?? "").trim() === "");
 }
 
-module.exports = { gatewayRow, missingRequiredFields, routeOf, BUILDERS };
+module.exports = { gatewayRow, missingRequiredFields, routeOf, BUILDERS,
+  emptyRequirementPayload, serviceDisplayName, SERVICE_LABELS };

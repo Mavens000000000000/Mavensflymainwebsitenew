@@ -443,6 +443,123 @@ console.log('\n── 15. Every outbound key is on the contract ──');
       && banned.some((b) => Object.keys(x.payload.row).includes(b))));
 }
 
+// ── 16. DEFECT 1: every mapped header is filled for a real request ────
+//
+// A representative request PER SERVICE must produce a Gateway row where
+// every service column carries a value. This is the unit test the brief
+// demands: the payload the supplier quotes from can never again be a
+// skeleton of timestamps.
+console.log('\n── 16. Per-service payload completeness (DEFECT 1) ──');
+{
+  const { gatewayRow, emptyRequirementPayload, serviceDisplayName } =
+    await import('../../functions/vendor-row.js').then((m) => m.default ?? m);
+  const { SERVICE_TABS, headersFor } =
+    await import('../../functions/sheet-model.js').then((m) => m.default ?? m);
+  const SAMPLES = {
+    hotel: { city: 'Makkah', hotelName: 'Swissotel', checkIn: '2026-09-01',
+      checkOut: '2026-09-05', rooms: 2, roomType: 'Quad', adults: 4,
+      children: 1, mealPlan: 'BB', stars: 5, maxDistance: '500m' },
+    flight: { from: 'Lahore, Pakistan', to: 'Jeddah, Saudi Arabia',
+      tripType: 'One Way', departDate: '2026-08-12', returnDate: '2026-08-20',
+      adults: 6, children: 1, infants: 1, cabin: 'Economy',
+      preferredAirline: 'Fly Jinnah', baggage: '30kg', refundable: 'Yes' },
+    transport: { city: 'Jeddah', route: 'Jeddah → Makkah',
+      vehicleType: 'GMC', pax: 7, travelDate: '2026-09-01',
+      pickupTime: '14:00', days: 3, ziyarat: 'Yes' },
+    umrah: { departureCity: 'Lahore', travelMonth: 'Ramadan 2027',
+      makkahNights: 7, madinahNights: 5, hotelCategory: '4-star',
+      adults: 2, children: 2, visaIncluded: 'Yes',
+      transportIncluded: 'Yes', mealPlan: 'HB' },
+    hajj: { year: '2027', packageTier: 'Executive', pax: 2,
+      makkahNights: 10, madinahNights: 8, minaCategory: 'A',
+      hotelCategory: '5-star', maktabPref: 'Near Jamarat' },
+    visa: { country: 'Saudi Arabia', visaType: 'Umrah',
+      nationality: 'Pakistani', pax: 4, entryType: 'Single',
+      duration: '30 days', urgency: 'Normal', documentsReady: 'Yes' },
+    tour: { destination: 'Istanbul', nights: 6, startDate: '2026-10-10',
+      adults: 2, children: 1, hotelCategory: '4-star', mealPlan: 'BB',
+      transfers: 'Yes', sightseeing: 'City tour', visaIncluded: 'Yes' },
+    groupTicket: { route: 'Lahore → Jeddah', airline: 'Saudia',
+      travelDate: '2026-09-15', returnDate: '2026-09-30', seatsNeeded: 40,
+      cabin: 'Economy', baggage: '30kg', depositTerms: '50%',
+      nameChangePolicy: 'Free to 7 days', namesDeadline: '2026-09-08' },
+  };
+  for (const [key, details] of Object.entries(SAMPLES)) {
+    const gr = gatewayRow(key, {
+      kind: 'procurement', number: `MF-UNIT-${key}`, details,
+    }, { name: '', slaHours: 24 });
+    const empties = SERVICE_TABS[key].columns
+      .filter((c) => String(gr.row[c] ?? '').trim() === '');
+    check(`${key}: every service column filled`, empties.length === 0,
+      empties.join(', '));
+    check(`${key}: not judged an empty payload`,
+      emptyRequirementPayload(key, gr.row) === false);
+    // DEFECT 2: no cell value may equal a header of its tab.
+    const headers = new Set(headersFor(key).map((h) => h.toLowerCase()));
+    const headerCells = Object.entries(gr.row)
+      .filter(([, v]) => headers.has(String(v).trim().toLowerCase()));
+    check(`${key}: no cell quotes a column header`, headerCells.length === 0,
+      headerCells.map(([k, v]) => `${k}=${v}`).join(', '));
+  }
+  // The Service cell: registry name honoured, header-collisions refused.
+  check('registry name used when sane',
+    serviceDisplayName('flight', { name: 'Qasim Air Desk' }) === 'Qasim Air Desk');
+  check('the literal header "Service" is refused as a service name',
+    serviceDisplayName('flight', { name: 'Service' }) === 'Air ticket');
+  check('an empty registry name falls back to the display label',
+    serviceDisplayName('flight', null) === 'Air ticket');
+  // An all-empty request IS judged empty — the fan-out gate's predicate.
+  check('a bare request is judged an empty payload',
+    emptyRequirementPayload('flight',
+      gatewayRow('flight', { kind: 'inquiry', number: 'MF-BARE', details: {
+        service: 'Air Ticketing' } }, null).row) === true);
+  // PII invariant at the BUILDER: poisoned identity fields must be
+  // unreachable from every service mapping.
+  const poison = { customerName: 'POISON-NAME', name: 'POISON-NAME',
+    phone: 'POISON-PHONE', whatsapp: 'POISON-PHONE',
+    email: 'POISON@EMAIL' };
+  for (const [key, details] of Object.entries(SAMPLES)) {
+    const gr = gatewayRow(key, {
+      kind: 'procurement', number: `MF-PII-${key}`,
+      details: { ...details, ...poison },
+      customer: { name: 'POISON-NAME', phone: 'POISON-PHONE',
+        email: 'POISON@EMAIL', city: 'POISON-CITY' },
+    }, null);
+    const text = JSON.stringify(gr.row);
+    check(`${key}: no identity field reachable from the mapping`,
+      !text.includes('POISON-NAME') && !text.includes('POISON-PHONE') &&
+      !text.includes('POISON@EMAIL'));
+  }
+}
+
+// ── 17. DEFECT 1's gate: an empty PROCUREMENT payload fails loudly ────
+//
+// A procurement document carries structured fields by design. When every
+// one resolves to nothing, delivering a hollow row and reporting success
+// is exactly how the live defect survived — the delivery must fail with
+// the NAMED error and the request must never be marked SENT TO VENDORS.
+console.log('\n── 17. Empty procurement payload: named failure, nothing sent ──');
+{
+  received.length = 0;
+  written.updates.length = 0;
+  const result = await fanOut(db, 'hotelRequests', 'req-empty', {
+    number: 'MF-REQ-EMPTY-1', service: 'flight', status: 'newRequest',
+    customerName: 'X', phone: '03000000000',
+    createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig);
+  check('the fan-out failed with the named error',
+    result.error === 'empty_requirement_payload' &&
+    result.deliveryFailed === true && result.delivered === 0);
+  check('no supplier endpoint was called at all', received.length === 0);
+  check('the request was NOT marked SENT TO VENDORS',
+    !written.updates.some((u) => u.name === 'hotelRequests' &&
+      u.id === 'req-empty' && u.d && u.d.status === 'SENT_TO_VENDORS'));
+  const ledger = (written.requestFanout || [])
+    .find((d) => d.id === 'hotelRequests_req-empty');
+  check('the ledger records the reason for the desk',
+    !!ledger && ledger.error === 'empty_requirement_payload');
+}
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

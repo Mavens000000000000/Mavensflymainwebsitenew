@@ -8,11 +8,11 @@ import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../../data/notifications.dart'
     show notificationSettingsProvider;
 import '../../data/repositories.dart' show paymentSettingsProvider;
-import '../../data/ticketing_providers.dart'
-    show ticketingSettingsRawProvider;
 import 'admin_providers.dart';
 
 /// Currency conversion rates (PKR per 1 unit) used for indicative display
@@ -381,7 +381,7 @@ class _AdminSettingsSectionState
           const SizedBox(height: AppSpace.lg),
           const _NotificationsCard(),
           const SizedBox(height: AppSpace.lg),
-          const _TicketingCard(),
+          const _MarketingTrackingCard(),
           const SizedBox(height: AppSpace.lg),
           Card(
             child: Padding(
@@ -516,67 +516,69 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
   }
 }
 
-/// Live Ticketing controls (settings/ticketing): partner connector
-/// toggles, affiliate/referral IDs, and the Travelpayouts credentials
-/// that switch on the LIVE price feed in the flight search panel.
-class _TicketingCard extends ConsumerStatefulWidget {
-  const _TicketingCard();
+
+/// Marketing & Tracking (settings/marketing): the Meta Pixel ID that
+/// arms conversion tracking for paid campaigns.
+///
+/// The pixel is loaded ONLY when an ID is saved here — the storefront
+/// ships no Meta script otherwise. GA4 needs no field: it runs through
+/// Firebase Analytics automatically. WhatsApp taps report as `Contact`,
+/// form submissions as `Lead`, and each in-app navigation as `PageView`.
+class _MarketingTrackingCard extends ConsumerStatefulWidget {
+  const _MarketingTrackingCard();
 
   @override
-  ConsumerState<_TicketingCard> createState() => _TicketingCardState();
+  ConsumerState<_MarketingTrackingCard> createState() =>
+      _MarketingTrackingCardState();
 }
 
-class _TicketingCardState extends ConsumerState<_TicketingCard> {
-  final _wegoRef = TextEditingController();
-  final _sastaRef = TextEditingController();
-  final _tpToken = TextEditingController();
-  final _tpMarker = TextEditingController();
-  final _bookingAff = TextEditingController();
-  final _agodaCid = TextEditingController();
-  bool _wego = true;
-  bool _sasta = true;
-  bool _meta = true;
+class _MarketingTrackingCardState
+    extends ConsumerState<_MarketingTrackingCard> {
+  final _pixelId = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    FirebaseFirestore.instance.doc('settings/marketing').get().then((d) {
+      if (!mounted || _loaded) return;
+      _pixelId.text = (d.data()?['metaPixelId'] as String?) ?? '';
+      setState(() => _loaded = true);
+    }).catchError((_) {});
+  }
+
+  @override
   void dispose() {
-    _wegoRef.dispose();
-    _sastaRef.dispose();
-    _tpToken.dispose();
-    _tpMarker.dispose();
-    _bookingAff.dispose();
-    _agodaCid.dispose();
+    _pixelId.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
+    final id = _pixelId.text.trim();
+    if (id.isNotEmpty && !RegExp(r'^[0-9]{5,20}$').hasMatch(id)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('A Meta Pixel ID is numbers only — copy it from '
+              'Meta Events Manager.')));
+      return;
+    }
     setState(() => _saving = true);
     try {
-      await ref.read(adminRepoProvider).saveSettings('ticketing', {
-        'wegoEnabled': _wego,
-        'sastaticketEnabled': _sasta,
-        'metaEnabled': _meta,
-        'wegoRef': _wegoRef.text.trim(),
-        'sastaticketRef': _sastaRef.text.trim(),
-        'tpToken': _tpToken.text.trim(),
-        'tpMarker': _tpMarker.text.trim(),
-        'bookingAff': _bookingAff.text.trim(),
-        'agodaCid': _agodaCid.text.trim(),
-      });
+      await ref
+          .read(adminRepoProvider)
+          .saveSettings('marketing', {'metaPixelId': id});
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content:
-                Text('Live ticketing settings saved — live on the site.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(id.isEmpty
+                ? 'Pixel removed — the site loads no Meta script.'
+                : 'Pixel saved — tracking arms on the next page load.')));
       }
     } catch (e) {
-      // Surface failures loudly — a silent permission error here makes
-      // the owner believe the token was saved when it wasn't.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             backgroundColor: AppColors.error,
-            content: Text('Save FAILED: $e — check you are signed in '
-                'with the super-admin email.')));
+            content: Text('Save FAILED: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -585,123 +587,36 @@ class _TicketingCardState extends ConsumerState<_TicketingCard> {
 
   @override
   Widget build(BuildContext context) {
-    final raw = ref.watch(ticketingSettingsRawProvider).value;
-    if (!_loaded && raw != null) {
-      _wego = raw['wegoEnabled'] as bool? ?? true;
-      _sasta = raw['sastaticketEnabled'] as bool? ?? true;
-      _meta = raw['metaEnabled'] as bool? ?? true;
-      _wegoRef.text = raw['wegoRef'] as String? ?? '';
-      _sastaRef.text = raw['sastaticketRef'] as String? ?? '';
-      _tpToken.text = raw['tpToken'] as String? ?? '';
-      _tpMarker.text = raw['tpMarker'] as String? ?? '';
-      _bookingAff.text = raw['bookingAff'] as String? ?? '';
-      _agodaCid.text = raw['agodaCid'] as String? ?? '';
-      _loaded = true;
-    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Live Ticketing',
+            Text('Marketing & Tracking',
                 style: AppType.h3().copyWith(fontSize: 18)),
             const SizedBox(height: AppSpace.sm),
             Text(
-                'Controls the flight search panel: which partner '
-                'connectors appear (Wego, Sastaticket, metasearch) and '
-                'the affiliate IDs appended to every handoff. Adding '
-                'your Travelpayouts token switches on the LIVE price '
-                'feed with bookable fares inside the panel.',
+                'Paste your Meta Pixel ID to track ad conversions: '
+                'WhatsApp taps count as Contact, form submissions as '
+                'Lead, page views as PageView. Leave empty to load no '
+                'Meta script at all. Google Analytics 4 is always on '
+                'through Firebase.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.md),
-            SwitchListTile(
-              value: _wego,
-              onChanged: (v) => setState(() => _wego = v),
-              title: const Text('Wego connector'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
+            TextField(
+              controller: _pixelId,
+              decoration: const InputDecoration(
+                  labelText: 'Meta Pixel ID',
+                  helperText:
+                      'Meta Events Manager -> Data sources -> your pixel '
+                      '(numbers only)'),
             ),
-            SwitchListTile(
-              value: _sasta,
-              onChanged: (v) => setState(() => _sasta = v),
-              title: const Text('Sastaticket connector'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-            ),
-            SwitchListTile(
-              value: _meta,
-              onChanged: (v) => setState(() => _meta = v),
-              title: const Text(
-                  'Metasearch rail (Google Flights, Skyscanner, Kayak, '
-                  'Momondo)'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _wegoRef,
-                  decoration: const InputDecoration(
-                      labelText: 'Wego affiliate ref (optional)'),
-                ),
-              ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: TextField(
-                  controller: _sastaRef,
-                  decoration: const InputDecoration(
-                      labelText: 'Sastaticket ref (optional)'),
-                ),
-              ),
-            ]),
             const SizedBox(height: AppSpace.md),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _tpToken,
-                  decoration: const InputDecoration(
-                      labelText: 'Travelpayouts API token',
-                      helperText:
-                          'From travelpayouts.com — enables LIVE fares'),
-                ),
-              ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: TextField(
-                  controller: _tpMarker,
-                  decoration: const InputDecoration(
-                      labelText: 'Travelpayouts marker',
-                      helperText: 'Your partner ID for commissions'),
-                ),
-              ),
-            ]),
-            const SizedBox(height: AppSpace.md),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _bookingAff,
-                  decoration: const InputDecoration(
-                      labelText: 'Booking.com affiliate aid (optional)',
-                      helperText: 'Hotel comparison links'),
-                ),
-              ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: TextField(
-                  controller: _agodaCid,
-                  decoration: const InputDecoration(
-                      labelText: 'Agoda cid (optional)',
-                      helperText: 'Hotel comparison links'),
-                ),
-              ),
-            ]),
-            const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
               onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.flight_takeoff),
-              label: Text(_saving ? 'Saving…' : 'Save ticketing settings'),
+              icon: const Icon(Icons.track_changes_outlined, size: 16),
+              label: Text(_saving ? 'Saving…' : 'Save tracking settings'),
             ),
           ],
         ),

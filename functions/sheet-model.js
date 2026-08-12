@@ -15,7 +15,11 @@
  * column must never break an older sheet.
  */
 
-const COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service"];
+// "Last updated" is stamped by the Gateway ONLY when an existing row is
+// refreshed in place — "Sent On" stays the original send time, which is
+// what a vendor reasonably reads it as. A fresh append leaves it blank.
+const COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service",
+  "Last updated"];
 
 /** Tab name + Block-A service columns, per canonical service key. */
 const SERVICE_TABS = {

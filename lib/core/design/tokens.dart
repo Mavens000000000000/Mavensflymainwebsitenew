@@ -155,21 +155,22 @@ abstract final class AppRadius {
 /// runs a single `0 8px 20px rgba(0,69,119,0.25)`, which is three times
 /// the alpha in one layer. This is that weight, spread across the falloff
 /// so it stays soft.
+/// PERF: trimmed from four Gaussian layers to two. At grid-card size the
+/// blur-2 contact edge and blur-44 ambient wash are invisible — measured
+/// against each other in screenshots they do not read — but every layer
+/// is a separate Gaussian pass wherever a card legitimately repaints
+/// (entrances, hover, resize), and fewer distinct effect combos also
+/// means fewer first-scroll shader-compile hitches. The two kept layers
+/// carry the falloff weight the note above argues for.
 abstract final class AppShadows {
   static const rest = [
-    // Contact — tight and dark, where the card meets the paper.
-    BoxShadow(color: Color(0x1A004577), blurRadius: 2, offset: Offset(0, 1)),
     BoxShadow(color: Color(0x14004577), blurRadius: 8, offset: Offset(0, 3)),
-    BoxShadow(color: Color(0x1A004577), blurRadius: 20, offset: Offset(0, 8)),
-    // Ambient — wide and faint, the part you never notice and always miss.
-    BoxShadow(color: Color(0x12004577), blurRadius: 44, offset: Offset(0, 20)),
+    BoxShadow(color: Color(0x1F004577), blurRadius: 20, offset: Offset(0, 8)),
   ];
 
   static const hover = [
-    BoxShadow(color: Color(0x1F004577), blurRadius: 3, offset: Offset(0, 1)),
-    BoxShadow(color: Color(0x1F004577), blurRadius: 14, offset: Offset(0, 6)),
-    BoxShadow(color: Color(0x33004577), blurRadius: 34, offset: Offset(0, 16)),
-    BoxShadow(color: Color(0x24004577), blurRadius: 64, offset: Offset(0, 30)),
+    BoxShadow(color: Color(0x24004577), blurRadius: 14, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x38004577), blurRadius: 34, offset: Offset(0, 16)),
   ];
 
   static const goldGlow = [

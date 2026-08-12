@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/content/city_data.dart';
-import '../../features/flights/saudia_promo_screen.dart';
+import '../pixel/meta_pixel.dart';
+import '../../features/marketing/campaign_screen.dart';
 import '../../features/cities/city_landing_screen.dart';
 import '../../features/about/about_screen.dart';
 // Deferred: the admin portal (the largest subtree in the app, plus the
@@ -62,7 +63,19 @@ CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
   );
 }
 
+/// Meta Pixel PageView per in-app navigation. The pixel's bootstrap
+/// fires the first PageView itself; this covers every virtual route
+/// change after it, which is how a single-page app reports pages. No-op
+/// until an admin configures a pixel ID.
+class _PixelPageViewObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) metaPixelTrack('PageView');
+  }
+}
+
 final appRouter = GoRouter(
+  observers: [_PixelPageViewObserver()],
   routes: [
     // Admin panel lives outside the storefront shell (own chrome, no nav).
     GoRoute(
@@ -89,6 +102,21 @@ final appRouter = GoRouter(
                           ),
                         ),
             ))),
+    // Marketing campaign pages — deliberately OUTSIDE the shell: a paid
+    // click gets a slim header and one job, not the whole site's nav.
+    GoRoute(
+      path: '/promo/:slug',
+      pageBuilder: (_, state) => _page(
+          state,
+          CampaignScreen(
+            slug: state.pathParameters['slug'] ?? '',
+            utm: {
+              for (final e in state.uri.queryParameters.entries)
+                if (e.key.startsWith('utm_') || e.key == 'fbclid')
+                  e.key: e.value,
+            },
+          )),
+    ),
     ShellRoute(
       builder: (context, state, child) => AppShell(child: child),
       routes: [
@@ -173,8 +201,10 @@ final appRouter = GoRouter(
             pageBuilder: (_, state) => _page(state, const FlightsScreen())),
         GoRoute(
             path: '/saudi-airline-promo-2026',
-            pageBuilder: (_, state) =>
-                _page(state, const SaudiaPromoScreen())),
+            redirect: (_, state) {
+              final q = state.uri.query;
+              return '/promo/saudi-promo-tickets${q.isEmpty ? '' : '?$q'}';
+            }),
         GoRoute(
             path: '/transport',
             pageBuilder: (_, state) =>

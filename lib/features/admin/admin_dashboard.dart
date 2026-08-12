@@ -18,6 +18,7 @@ import 'admin_finance_saas.dart';
 import 'admin_group_tickets.dart';
 import 'admin_invoices.dart';
 import 'admin_leads.dart';
+import 'admin_marketing.dart';
 import 'admin_packages.dart';
 import 'admin_providers.dart';
 import 'admin_services_cms.dart';
@@ -89,6 +90,9 @@ final _sections = <_Section>[
       group: 'OPERATIONS'),
   _Section(Icons.insights_outlined, 'CRM Insights',
       () => const AdminCrmInsights(), _perm('crm.insights'),
+      group: 'OPERATIONS'),
+  _Section(Icons.campaign_outlined, 'Marketing Pages',
+      () => const AdminMarketingSection(), _perm('marketing.manage'),
       group: 'OPERATIONS'),
   _Section(Icons.table_chart_outlined, 'Google Sheets',
       () => const AdminSheetsSection(), _superOnly,
