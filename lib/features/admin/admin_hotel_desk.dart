@@ -8,7 +8,10 @@ import 'package:intl/intl.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/guidebook_pdf.dart';
+import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
+import '../../data/finance_providers.dart' show docSettingsProvider;
 import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart' show Department;
@@ -521,6 +524,36 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               onPressed: () => showServiceRegistryDialog(context, ref),
               icon: const Icon(Icons.category_outlined, size: 16),
               label: const Text('Services registry'),
+            ),
+            // The desk's two manuals, generated on demand so they can
+            // never drift from what the buttons actually do without the
+            // code diff showing it. The supplier guide contains nothing
+            // internal — it is written to be sent outside.
+            MenuAnchor(
+              menuChildren: [
+                MenuItemButton(
+                  leadingIcon:
+                      const Icon(Icons.admin_panel_settings_outlined,
+                          size: 16),
+                  onPressed: printAdminGuidebook,
+                  child: const Text('Staff guide (PDF)',
+                      style: TextStyle(fontSize: 13)),
+                ),
+                MenuItemButton(
+                  leadingIcon:
+                      const Icon(Icons.storefront_outlined, size: 16),
+                  onPressed: printVendorGuidebook,
+                  child: const Text('Supplier guide (PDF)',
+                      style: TextStyle(fontSize: 13)),
+                ),
+              ],
+              builder: (context, controller, _) => OutlinedButton.icon(
+                onPressed: () => controller.isOpen
+                    ? controller.close()
+                    : controller.open(),
+                icon: const Icon(Icons.menu_book_outlined, size: 16),
+                label: const Text('Guides'),
+              ),
             ),
             FilledButton.icon(
               onPressed: () => showDialog<void>(
@@ -1642,6 +1675,45 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ],
         ),
         const SizedBox(width: AppSpace.md),
+        // Quotation builder: the desk's number as a branded customer
+        // document, and the same figure straight into the customer's
+        // WhatsApp. Both carry the SELLING price only — the PDF module
+        // has no code path to the vendor's cost or name.
+        if ((insight?.quotation.sellingPkr ?? q.rate) > 0) ...[
+          IconButton(
+            tooltip: 'Quotation PDF (customer price only)',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            onPressed: () => printQuotationPdf(
+              request: r,
+              quote: q,
+              sellingPkr: insight?.quotation.sellingPkr ?? q.rate,
+              docSettings: ref.read(docSettingsProvider).value,
+            ),
+          ),
+          IconButton(
+            tooltip: 'WhatsApp this quote to the customer',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.chat_outlined, size: 18),
+            onPressed: r.phone.trim().isEmpty
+                ? null
+                : () {
+                    final digits =
+                        r.phone.replaceAll(RegExp(r'[^0-9]'), '');
+                    final intl = digits.startsWith('0')
+                        ? '92${digits.substring(1)}'
+                        : digits;
+                    final text = quotationWhatsAppMessage(
+                      request: r,
+                      quote: q,
+                      sellingPkr:
+                          insight?.quotation.sellingPkr ?? q.rate,
+                    );
+                    openExternal('https://wa.me/$intl?text='
+                        '${Uri.encodeComponent(text)}');
+                  },
+          ),
+        ],
         // §12/§15: a reviewer has three answers, not one. Rejecting a
         // quote and asking a supplier to re-quote are different acts with
         // different consequences, and a desk that can only approve ends
