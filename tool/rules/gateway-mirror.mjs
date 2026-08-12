@@ -66,7 +66,12 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
       }
       if (!clean['Status']) clean['Status'] = 'AWAITING VENDOR RESPONSE';
       if (existing >= 0) {
-        Object.assign(tab.rows[existing], clean);
+        // Same rule as the .gs: an update's empty value never clobbers
+        // a filled cell.
+        for (const [k, v] of Object.entries(clean)) {
+          if (v === '' && tab.rows[existing][k]) continue;
+          tab.rows[existing][k] = v;
+        }
         return { ok: true, row: existing + 2, updated: true, tab: String(p.tab) };
       }
       tab.rows.push(clean);

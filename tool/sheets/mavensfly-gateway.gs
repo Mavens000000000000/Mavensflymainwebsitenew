@@ -353,9 +353,13 @@ function appendRequest_(p) {
   Object.keys(row).forEach(function (name) {
     var col = map[String(name)];
     if (!col) return; // by-name only; unknown keys are dropped, not shifted
-    var v = row[name];
-    sheet.getRange(target, col)
-      .setValue(v === null || v === undefined ? "" : String(v).slice(0, 2000));
+    var v = row[name] === null || row[name] === undefined
+      ? "" : String(row[name]).slice(0, 2000);
+    // On an UPDATE, an empty value never clobbers a filled cell: two
+    // writers can share a Request ID (a retry, a poorer source), and
+    // the richer row must survive whichever order they land in.
+    if (updated && v === "") return;
+    sheet.getRange(target, col).setValue(v);
   });
   if (map["Status"] && !row["Status"]) {
     sheet.getRange(target, map["Status"]).setValue("AWAITING VENDOR RESPONSE");
