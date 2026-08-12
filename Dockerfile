@@ -50,7 +50,12 @@ COPY . .
 #
 # The build image has no Node, so this runs in the SEO stage's node:20
 # container below, before the artifacts are compressed and served.
-RUN flutter build web --release --no-web-resources-cdn
+# --wasm builds BOTH bundles: Skwasm (main.dart.wasm) for wasmGC
+# browsers — measurably smoother scrolling, the perf spec's Tier 3 item
+# 11 — and the classic JS bundle as an automatic fallback for everything
+# else (Safari included). flutter_bootstrap.js feature-detects at load;
+# no browser gets a build it cannot run. Rollback is removing one flag.
+RUN flutter build web --release --wasm --no-web-resources-cdn
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — Prerender crawlable SEO HTML for every marketing route
