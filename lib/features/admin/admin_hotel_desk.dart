@@ -1995,6 +1995,63 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               docSettings: ref.read(docSettingsProvider).value,
             ),
           ),
+          if (approved || q.status == ReviewDecision.approved.id)
+            IconButton(
+              tooltip: r.email.trim().isEmpty
+                  ? 'No customer email on this request'
+                  : 'Email the quotation to ${r.email}',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.mail_outline, size: 18),
+              onPressed: r.email.trim().isEmpty
+                  ? null
+                  : () async {
+                      // Server-composed, server-addressed: the API reads
+                      // the request's own stored email and the approved
+                      // selling rate, builds the same email the
+                      // automatic approval notice uses, and sends it
+                      // through the Gateway's Google account.
+                      try {
+                        await adminGateway({
+                          'action': 'emailQuote',
+                          'requestId': r.id,
+                        });
+                        if (context.mounted) {
+                          showDialog<void>(
+                            context: context,
+                            builder: (dctx) => AlertDialog(
+                              title: const Text('Quotation emailed'),
+                              content: Text('Sent to ${r.email} from the '
+                                  'company Google account.'),
+                              actions: [
+                                TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(dctx).pop(),
+                                    child: const Text('Close')),
+                              ],
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          showDialog<void>(
+                            context: context,
+                            builder: (dctx) => AlertDialog(
+                              title: const Text('Email not sent'),
+                              content: Text(e
+                                  .toString()
+                                  .replaceFirst('Exception: ', '')),
+                              actions: [
+                                TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(dctx).pop(),
+                                    child: const Text('Close')),
+                              ],
+                            ),
+                          );
+                        }
+                      }
+                    },
+            ),
           IconButton(
             tooltip: 'WhatsApp this quote to the customer',
             visualDensity: VisualDensity.compact,

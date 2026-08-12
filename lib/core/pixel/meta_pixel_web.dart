@@ -44,6 +44,34 @@ fbq('track', 'PageView');
   }
 }
 
+bool _gtmInjected = false;
+
+/// Google Tag Manager, same contract as the pixel: admin-configured ID
+/// (settings/marketing.gtmId), validated shape, no ID = no script. GTM
+/// containers carry their own tags, so this one injection covers
+/// whatever the marketing team wires inside GTM without another deploy.
+void gtmInit(String containerId) {
+  final id = containerId.trim().toUpperCase();
+  if (id.isEmpty || _gtmInjected) return;
+  if (!RegExp(r'^GTM-[A-Z0-9]{4,10}$').hasMatch(id)) return;
+  _gtmInjected = true;
+  try {
+    final script = web.document.createElement('script')
+        as web.HTMLScriptElement;
+    // The official GTM snippet, verbatim apart from the validated id.
+    script.text = '''
+(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','$id');
+''';
+    web.document.head?.appendChild(script);
+  } catch (_) {
+    // Blocked script — the storefront must not care.
+  }
+}
+
 /// Forwards a standard or custom event (Lead, Contact, PageView…) to
 /// fbq when the pixel is armed and survived the ad-blockers.
 void metaPixelTrack(String event, [Map<String, Object?>? params]) {

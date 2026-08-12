@@ -106,14 +106,14 @@ check('a phone number in the email field is not an address',
   (await verdict({ email: '03211234567' })) === 'no email address');
 check('no rate means no quotation',
   (await verdict({ tentativeRatePkr: 0, confirmedRatePkr: 0 })) === 'no rate to quote');
-check('a missing master sheet is named',
+check('no endpoint at all is named (gateway AND master sheet absent)',
   (await (async () => {
     const keep = settings;
-    settings = { ...settings, masterSheetWebhook: '' };
+    settings = { ...settings, masterSheetWebhook: '', gatewayUrl: '' };
     const v = await verdict({});
     settings = keep;
     return v;
-  })()) === 'no master sheet endpoint');
+  })()) === 'no email endpoint (gateway or master sheet)');
 check('nothing was sent in any of those', sent.length === 0);
 check('the confirmed rate wins over the tentative one',
   (await verdict({ confirmedRatePkr: 210000 })) === 'sent'
@@ -195,6 +195,23 @@ check('the subject carries the reference', subject.includes('MF-REQ-260810-1111'
 check('it opens the way a customer here expects', composed.startsWith('Assalam o Alaikum'));
 check('it says what happens next', /What happens next/.test(composed));
 check('it is plain text, not HTML', !/<[a-z]/i.test(composed));
+
+// ── The Gateway path (v8+): preferred over the legacy master sheet ────
+console.log('\n── 6. The Gateway carries the email when configured ──');
+{
+  settings = { ...settings, gatewayUrl: `${base}/gateway` };
+  updates.length = 0;
+  sent.length = 0;
+  const v = await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: '' },
+    { ...REQUEST });
+  check('sent through the gateway', v === 'sent' && sent.length === 1);
+  check('with the Gateway action name, not the legacy one',
+    sent[0].action === 'sendEmail');
+  check('the message itself is unchanged',
+    sent[0].email.to === REQUEST.email &&
+    sent[0].email.subject.includes(REQUEST.requestRef));
+  settings = { ...settings, gatewayUrl: '' };
+}
 
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
