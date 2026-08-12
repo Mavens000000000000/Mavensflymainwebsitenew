@@ -1,6 +1,7 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
 
 import '../data/firebase/firebase_bootstrap.dart';
+import 'pixel/meta_pixel.dart';
 
 /// Thin, crash-proof wrapper over Firebase Analytics (Google Analytics 4).
 ///
@@ -21,15 +22,26 @@ abstract final class Analytics {
 
   /// A visitor tapped a WhatsApp CTA. [source] = where it was tapped
   /// (e.g. 'package', 'footer', 'contact').
-  static void whatsappClick([String? source]) =>
-      _log('whatsapp_click', {'source': ?source});
+  ///
+  /// Mirrored to the Meta Pixel as the standard `Contact` event when a
+  /// pixel is configured — the conversions Meta ads optimise toward.
+  static void whatsappClick([String? source]) {
+    _log('whatsapp_click', {'source': ?source});
+    metaPixelTrack('Contact', {'content_name': ?source});
+  }
 
   /// A visitor tapped a call button.
-  static void phoneCall() => _log('phone_call');
+  static void phoneCall() {
+    _log('phone_call');
+    metaPixelTrack('Contact', {'content_name': 'phone'});
+  }
 
   /// A visitor submitted an inquiry/lead form. [form] = which form.
-  static void inquirySubmit([String? form]) =>
-      _log('generate_lead', {'form': ?form});
+  /// Mirrored as Meta's standard `Lead` event.
+  static void inquirySubmit([String? form]) {
+    _log('generate_lead', {'form': ?form});
+    metaPixelTrack('Lead', {'content_name': ?form});
+  }
 
   /// A visitor completed a booking submission. [package] = booked package id.
   static void bookingSubmit([String? package]) =>

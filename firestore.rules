@@ -382,7 +382,9 @@ service cloud.firestore {
         'payment',   // which methods the booking screen offers
         'pricing',   // booking-screen tax and discount rules
         'bot',       // the travel assistant's configuration
-        'ticketing'  // partner toggles read by flight search and compare
+        'ticketing', // partner toggles (legacy; modules retired)
+        'marketing'  // tracking IDs (Meta Pixel) — public by nature,
+                     // they are injected into every visitor's page
       ];
     }
     match /settings/{id} {

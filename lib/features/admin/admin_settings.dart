@@ -8,6 +8,8 @@ import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../../data/notifications.dart'
     show notificationSettingsProvider;
 import '../../data/repositories.dart' show paymentSettingsProvider;
@@ -379,6 +381,8 @@ class _AdminSettingsSectionState
           const SizedBox(height: AppSpace.lg),
           const _NotificationsCard(),
           const SizedBox(height: AppSpace.lg),
+          const _MarketingTrackingCard(),
+          const SizedBox(height: AppSpace.lg),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpace.lg),
@@ -512,3 +516,111 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
   }
 }
 
+
+/// Marketing & Tracking (settings/marketing): the Meta Pixel ID that
+/// arms conversion tracking for paid campaigns.
+///
+/// The pixel is loaded ONLY when an ID is saved here — the storefront
+/// ships no Meta script otherwise. GA4 needs no field: it runs through
+/// Firebase Analytics automatically. WhatsApp taps report as `Contact`,
+/// form submissions as `Lead`, and each in-app navigation as `PageView`.
+class _MarketingTrackingCard extends ConsumerStatefulWidget {
+  const _MarketingTrackingCard();
+
+  @override
+  ConsumerState<_MarketingTrackingCard> createState() =>
+      _MarketingTrackingCardState();
+}
+
+class _MarketingTrackingCardState
+    extends ConsumerState<_MarketingTrackingCard> {
+  final _pixelId = TextEditingController();
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FirebaseFirestore.instance.doc('settings/marketing').get().then((d) {
+      if (!mounted || _loaded) return;
+      _pixelId.text = (d.data()?['metaPixelId'] as String?) ?? '';
+      setState(() => _loaded = true);
+    }).catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    _pixelId.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final id = _pixelId.text.trim();
+    if (id.isNotEmpty && !RegExp(r'^[0-9]{5,20}$').hasMatch(id)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('A Meta Pixel ID is numbers only — copy it from '
+              'Meta Events Manager.')));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(adminRepoProvider)
+          .saveSettings('marketing', {'metaPixelId': id});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(id.isEmpty
+                ? 'Pixel removed — the site loads no Meta script.'
+                : 'Pixel saved — tracking arms on the next page load.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text('Save FAILED: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Marketing & Tracking',
+                style: AppType.h3().copyWith(fontSize: 18)),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+                'Paste your Meta Pixel ID to track ad conversions: '
+                'WhatsApp taps count as Contact, form submissions as '
+                'Lead, page views as PageView. Leave empty to load no '
+                'Meta script at all. Google Analytics 4 is always on '
+                'through Firebase.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+              controller: _pixelId,
+              decoration: const InputDecoration(
+                  labelText: 'Meta Pixel ID',
+                  helperText:
+                      'Meta Events Manager -> Data sources -> your pixel '
+                      '(numbers only)'),
+            ),
+            const SizedBox(height: AppSpace.md),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: const Icon(Icons.track_changes_outlined, size: 16),
+              label: Text(_saving ? 'Saving…' : 'Save tracking settings'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

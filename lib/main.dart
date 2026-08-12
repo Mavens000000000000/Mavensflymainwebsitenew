@@ -1,9 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'core/constants/app_constants.dart';
+import 'core/pixel/meta_pixel.dart';
 import 'core/debug_flags.dart';
 import 'core/i18n/app_lang.dart';
 import 'core/routing/app_router.dart';
@@ -52,6 +54,16 @@ Future<void> main() async {
         .timeout(const Duration(seconds: 4));
   } catch (_) {
     // Offline / blocked backend — storefront still works on samples.
+  }
+  // Meta Pixel, admin-configured (settings/marketing.metaPixelId) and
+  // never hard-coded: no ID in the database means no Meta script on the
+  // page. Fire-and-forget AFTER runApp is queued — ad attribution must
+  // never delay first paint.
+  if (FirebaseBootstrap.initialized) {
+    FirebaseFirestore.instance.doc('settings/marketing').get().then((d) {
+      final id = (d.data()?['metaPixelId'] as String?)?.trim() ?? '';
+      if (id.isNotEmpty) metaPixelInit(id);
+    }).catchError((_) {});
   }
   runApp(const ProviderScope(child: MavensFlyApp()));
 }

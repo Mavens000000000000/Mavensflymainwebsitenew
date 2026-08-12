@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/content/city_data.dart';
+import '../pixel/meta_pixel.dart';
 import '../../features/marketing/campaign_screen.dart';
 import '../../features/cities/city_landing_screen.dart';
 import '../../features/about/about_screen.dart';
@@ -62,7 +63,19 @@ CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
   );
 }
 
+/// Meta Pixel PageView per in-app navigation. The pixel's bootstrap
+/// fires the first PageView itself; this covers every virtual route
+/// change after it, which is how a single-page app reports pages. No-op
+/// until an admin configures a pixel ID.
+class _PixelPageViewObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute != null) metaPixelTrack('PageView');
+  }
+}
+
 final appRouter = GoRouter(
+  observers: [_PixelPageViewObserver()],
   routes: [
     // Admin panel lives outside the storefront shell (own chrome, no nav).
     GoRoute(
