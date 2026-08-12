@@ -43,10 +43,46 @@ function routeOf(d) {
   return pick(d, "route");
 }
 
-/** A date cell: keeps the calendar date, drops a midnight time suffix. */
+/**
+ * A date cell: the CALENDAR DATE IN PAKISTAN, never a UTC instant. The
+ * forms store "12 Aug, midnight PKT" as 2026-08-11T19:00:00.000Z —
+ * truncating that string names the previous day, which for a flight
+ * request is a booking error a vendor would act on. Live example:
+ * MF-REQ-20260812-0002's depart date rendered as the 11th.
+ */
 function dateCell(v) {
   const s = clip(v, 40);
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
+    const t = Date.parse(s);
+    if (Number.isFinite(t)) {
+      // en-CA = YYYY-MM-DD, which the Gateway types as a real date cell.
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" })
+        .format(new Date(t));
+    }
+  }
   return s.includes("T00:00:00") ? s.slice(0, 10) : s;
+}
+
+/**
+ * Fallback extraction from the free-text notes the public forms write
+ * ("FLIGHT INQUIRY — One Way\n…\nPreferred airline: Fly Jinnah"). The
+ * structured field wins whenever it exists; this only rescues values
+ * the form never stored as fields — verified against the live document
+ * shape, not guessed.
+ */
+function noteLine(d, label) {
+  const m = String(d.notes || "")
+    .match(new RegExp(label + "\\s*[:\\u2014-]?\\s*([^\\n]+)", "i"));
+  return m ? clip(m[1]) : "";
+}
+
+function tripTypeOf(d) {
+  const field = pick(d, "tripType");
+  if (field) return field;
+  const m = String(d.notes || "")
+    .match(/\b(one[ -]?way|round[ -]?trip|return|multi[ -]?city)\b/i);
+  return m ? clip(m[1]) : "";
 }
 
 function nightsBetween(a, b) {
@@ -77,7 +113,7 @@ const BUILDERS = {
   }),
   flight: (d) => ({
     "Route (From → To)": routeOf(d),
-    "Trip type": pick(d, "tripType"),
+    "Trip type": tripTypeOf(d),
     "Depart date": dateCell(pick(d, "departDate", "checkIn", "travelDate")),
     "Return date": (() => {
       const r = dateCell(pick(d, "returnDate", "checkOut"));
@@ -89,7 +125,8 @@ const BUILDERS = {
     "Children": num(d.children),
     "Infants": num(d.infants),
     "Cabin": pick(d, "cabin", "travelClass", "hotelName"),
-    "Preferred airline": pick(d, "preferredAirline", "airlinePref", "airline"),
+    "Preferred airline": pick(d, "preferredAirline", "airlinePref", "airline")
+      || noteLine(d, "Preferred airline"),
     "Baggage": pick(d, "baggageNeeds", "baggage"),
     "Refundable?": pick(d, "refundable"),
   }),
