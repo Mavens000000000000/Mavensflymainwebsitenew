@@ -1,0 +1,347 @@
+/// System Logs — the ledgers the server has been writing all along,
+/// finally on screen.
+///
+/// Four ledgers, one question each:
+///  - EMAIL: did any email leave the building, and via which channel?
+///    (`emailLog` — every attempt, success or failure, masked recipient)
+///  - GATEWAY JOBS: who pressed which admin Gateway button, and what
+///    actually happened? (`gatewayJobs` — the durable async job records)
+///  - NOTIFICATIONS: did the staff WhatsApp / push for an event really
+///    deliver? (`notificationOutbox` — per-number Twilio results)
+///  - INTERNAL QUEUE: the deferred internal WhatsApp pings and their
+///    drain results (`internalMessages`).
+///
+/// Read-only by design: these collections are server-write-only in
+/// firestore.rules; this screen only ever observes.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/firebase/firebase_bootstrap.dart';
+import 'widgets/admin_ui.dart';
+
+String _when(String? iso) {
+  final d = DateTime.tryParse(iso ?? '')?.toLocal();
+  return d == null ? '—' : DateFormat('d MMM, HH:mm:ss').format(d);
+}
+
+Stream<List<Map<String, dynamic>>> _tail(String collection,
+    {String orderField = 'at'}) {
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(const []);
+  }
+  return FirebaseFirestore.instance
+      .collection(collection)
+      .limit(300)
+      .snapshots()
+      .map((s) {
+    final items = [
+      for (final d in s.docs) {'id': d.id, ...d.data()}
+    ]..sort((a, b) => ('${b[orderField] ?? ''}')
+        .compareTo('${a[orderField] ?? ''}'));
+    return items.take(120).toList();
+  });
+}
+
+final emailLogProvider =
+    StreamProvider<List<Map<String, dynamic>>>((ref) => _tail('emailLog'));
+final gatewayJobsProvider =
+    StreamProvider<List<Map<String, dynamic>>>((ref) => _tail('gatewayJobs'));
+final notificationOutboxProvider = StreamProvider<List<Map<String, dynamic>>>(
+    (ref) => _tail('notificationOutbox'));
+final internalQueueProvider = StreamProvider<List<Map<String, dynamic>>>(
+    (ref) => _tail('internalMessages'));
+
+class AdminSystemLogs extends ConsumerStatefulWidget {
+  const AdminSystemLogs({super.key});
+
+  @override
+  ConsumerState<AdminSystemLogs> createState() => _AdminSystemLogsState();
+}
+
+class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 4, vsync: this);
+  bool _failedOnly = false;
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionToolbar(
+            title: 'System Logs',
+            subtitle: 'Every email attempt, Gateway action, and staff '
+                'notification delivery — with the exact failure reason '
+                'when something did not go out.',
+            actions: [
+              FilterChip(
+                label: const Text('Failures only'),
+                selected: _failedOnly,
+                onSelected: (v) => setState(() => _failedOnly = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm),
+          TabBar(
+            controller: _tabs,
+            isScrollable: true,
+            labelColor: AppColors.ink800,
+            unselectedLabelColor: AppColors.textTertiary,
+            indicatorColor: AppColors.gold600,
+            tabs: const [
+              Tab(text: 'EMAIL'),
+              Tab(text: 'GATEWAY JOBS'),
+              Tab(text: 'NOTIFICATIONS'),
+              Tab(text: 'INTERNAL QUEUE'),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: TabBarView(
+              controller: _tabs,
+              children: [
+                _EmailLogList(failedOnly: _failedOnly),
+                _GatewayJobsList(failedOnly: _failedOnly),
+                _OutboxList(failedOnly: _failedOnly),
+                _InternalQueueList(failedOnly: _failedOnly),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _emptyNote(String message) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Text(message,
+          style: AppType.bodySmall(color: AppColors.textSecondary)),
+    );
+
+Widget _logTile({
+  required bool bad,
+  required String title,
+  required String meta,
+  String detail = '',
+}) =>
+    Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: bad ? const Color(0x0BB3442E) : Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: bad ? AppColors.error : AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(bad ? Icons.error_outline : Icons.check_circle_outline,
+                size: 16,
+                color: bad ? AppColors.error : AppColors.success),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(title,
+                  style: AppType.h3().copyWith(fontSize: 13)),
+            ),
+            Text(meta,
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 11)),
+          ]),
+          if (detail.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(detail,
+                style: AppType.bodySmall(
+                        color: bad
+                            ? AppColors.error
+                            : AppColors.textSecondary)
+                    .copyWith(fontSize: 11.5)),
+          ],
+        ],
+      ),
+    );
+
+class _EmailLogList extends ConsumerWidget {
+  const _EmailLogList({required this.failedOnly});
+  final bool failedOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(emailLogProvider).value ?? const [];
+    final shown =
+        failedOnly ? rows.where((r) => r['ok'] != true).toList() : rows;
+    if (shown.isEmpty) {
+      return _emptyNote(failedOnly
+          ? 'No failed emails on record. 🎉'
+          : 'No emails attempted yet. Quotation emails land here the '
+              'moment the desk approves a quote (Settings → integrations '
+              'must have "Email customers" on).');
+    }
+    return ListView(children: [
+      for (final r in shown)
+        _logTile(
+          bad: r['ok'] != true,
+          title: '${r['to'] ?? '—'} · ${r['subject'] ?? ''}',
+          meta: '${r['via'] ?? ''} · ${_when(r['at'] as String?)}',
+          detail: r['ok'] == true
+              ? ''
+              : '${r['error'] ?? 'send failed'}',
+        ),
+    ]);
+  }
+}
+
+class _GatewayJobsList extends ConsumerWidget {
+  const _GatewayJobsList({required this.failedOnly});
+  final bool failedOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(gatewayJobsProvider).value ?? const [];
+    final shown = failedOnly
+        ? rows.where((r) => r['status'] == 'failed').toList()
+        : rows;
+    if (shown.isEmpty) {
+      return _emptyNote(failedOnly
+          ? 'No failed Gateway jobs on record.'
+          : 'No Gateway actions run yet. Every admin button that talks '
+              'to Google Sheets (create sheet, sync tabs, rotate token, '
+              'test, email quotation) is recorded here with who ran it '
+              'and what happened.');
+    }
+    return ListView(children: [
+      for (final r in shown)
+        _logTile(
+          bad: r['status'] == 'failed',
+          title: '${r['action'] ?? '—'} · ${r['by'] ?? ''}',
+          meta: '${r['status'] ?? ''} · ${_when(r['at'] as String?)}',
+          detail: r['status'] == 'failed'
+              ? '${r['error'] ?? 'failed'}'
+              : (r['status'] == 'running'
+                  ? 'Still running — the result lands here when the '
+                      'Gateway answers.'
+                  : ''),
+        ),
+    ]);
+  }
+}
+
+class _OutboxList extends ConsumerWidget {
+  const _OutboxList({required this.failedOnly});
+  final bool failedOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(notificationOutboxProvider).value ?? const [];
+    bool anyFailed(Map<String, dynamic> r) {
+      final wa = r['whatsapp'] as List? ?? const [];
+      return wa.any((x) => x is Map && x['ok'] != true);
+    }
+
+    final shown = failedOnly ? rows.where(anyFailed).toList() : rows;
+    if (shown.isEmpty) {
+      return _emptyNote(failedOnly
+          ? 'No failed staff notification deliveries on record.'
+          : 'No staff notifications delivered yet. Each event\'s '
+              'WhatsApp and push delivery results land here — including '
+              'the exact Twilio error when a number did not receive '
+              'its message.');
+    }
+    return ListView(children: [
+      for (final r in shown)
+        Builder(builder: (context) {
+          final wa = [
+            for (final x in (r['whatsapp'] as List? ?? const []))
+              if (x is Map) Map<String, dynamic>.from(x)
+          ];
+          final push = [
+            for (final x in (r['push'] as List? ?? const []))
+              if (x is Map) Map<String, dynamic>.from(x)
+          ];
+          final failed = wa.where((x) => x['ok'] != true).toList();
+          final okCount = wa.length - failed.length;
+          final skipped = r['skipped'] as String? ?? '';
+          final detail = [
+            if (skipped.isNotEmpty) 'skipped: $skipped',
+            if (wa.isNotEmpty)
+              'WhatsApp: $okCount ok'
+                  '${failed.isEmpty ? '' : ' · ${failed.length} failed'}',
+            for (final f in failed)
+              '  ${_maskPhone('${f['to'] ?? ''}')}: '
+                  '${f['error'] ?? 'HTTP ${f['status'] ?? '?'}'}',
+            for (final p in push)
+              'Push: ${p['sent'] ?? 0} sent'
+                  '${(p['failed'] ?? 0) == 0 ? '' : ' · ${p['failed']} failed'}',
+            if (r['delivered'] != true) 'not processed yet',
+          ].join('\n');
+          return _logTile(
+            bad: failed.isNotEmpty,
+            title:
+                '${r['title'] ?? r['type'] ?? '—'}'
+                '${(r['dept'] ?? '') == '' ? '' : ' · ${r['dept']}'}',
+            meta: _when((r['deliveredAt'] ?? r['at']) as String?),
+            detail: detail,
+          );
+        }),
+    ]);
+  }
+}
+
+/// Numbers in this ledger are staff/CEO numbers; show enough to
+/// recognise, not enough to harvest.
+String _maskPhone(String p) =>
+    p.length < 6 ? p : '${p.substring(0, 4)}•••${p.substring(p.length - 3)}';
+
+class _InternalQueueList extends ConsumerWidget {
+  const _InternalQueueList({required this.failedOnly});
+  final bool failedOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(internalQueueProvider).value ?? const [];
+    final shown = failedOnly
+        ? rows
+            .where((r) =>
+                r['sent'] != true && '${r['error'] ?? ''}'.isNotEmpty)
+            .toList()
+        : rows;
+    if (shown.isEmpty) {
+      return _emptyNote(failedOnly
+          ? 'No failed internal messages on record.'
+          : 'The internal WhatsApp queue is empty. Quote-arrival pings '
+              'to the office number queue here (quiet hours hold them) '
+              'and drain hourly.');
+    }
+    return ListView(children: [
+      for (final r in shown)
+        _logTile(
+          bad: r['sent'] != true && '${r['error'] ?? ''}'.isNotEmpty,
+          title: '${r['body'] ?? '—'}',
+          meta:
+              '${r['sent'] == true ? 'sent' : 'queued'} · ${_when(r['at'] as String?)}',
+          detail: '${r['error'] ?? ''}',
+        ),
+    ]);
+  }
+}

@@ -33,6 +33,9 @@ const ADMIN_GATEWAY_ACTIONS = [
   "createVendorSheet", "syncVendorTabs", "reshareVendorSheet",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
+  // Not a Gateway forward: exercises the server's own email chain
+  // (SMTP vault -> Gateway -> legacy) end to end.
+  "testEmail",
 ];
 
 function createApp(db, { log, auth = null }) {
@@ -56,17 +59,31 @@ function createApp(db, { log, auth = null }) {
   });
 
   const started = Date.now();
-  app.get("/healthz", (req, res) => {
-    // Channel visibility, not secrets: which email path is armed and
-    // whether AI extraction has a key — the admin's "is it configured"
-    // question answered without opening Coolify.
-    // eslint-disable-next-line global-require
-    const { smtpConfigured } = require("../functions/email-channel");
+  // Channel visibility, not secrets: which email path is armed and
+  // whether AI extraction has a key — the admin's "is it configured"
+  // question answered without opening Coolify. Vault-aware (secrets/smtp,
+  // secrets/anthropic win over env) and cached 30s so the admin panel's
+  // health card can poll without a Firestore read per request.
+  let healthCache = { at: 0, email: "gateway", aiExtraction: "off" };
+  app.get("/healthz", async (req, res) => {
+    if (Date.now() - healthCache.at > 30000) {
+      // eslint-disable-next-line global-require
+      const { smtpCreds } = require("../functions/email-channel");
+      let email = "gateway";
+      let ai = process.env.ANTHROPIC_API_KEY ? "configured" : "off";
+      try {
+        const c = await smtpCreds(db);
+        if (c.host && c.user && c.pass) email = "smtp";
+        const a = (await db.doc("secrets/anthropic").get()).data() || {};
+        if (a.apiKey) ai = "configured";
+      } catch { /* env-only answer is still truthful */ }
+      healthCache = { at: Date.now(), email, aiExtraction: ai };
+    }
     res.json({
       ok: true,
       uptimeSec: Math.round((Date.now() - started) / 1000),
-      email: smtpConfigured() ? "smtp" : "gateway",
-      aiExtraction: process.env.ANTHROPIC_API_KEY ? "configured" : "off",
+      email: healthCache.email,
+      aiExtraction: healthCache.aiExtraction,
     });
   });
 
@@ -143,7 +160,7 @@ function createApp(db, { log, auth = null }) {
       }
       const settings =
         (await db.doc("settings/integrations").get()).data() || {};
-      if (!settings.gatewayUrl) {
+      if (!settings.gatewayUrl && action !== "testEmail") {
         res.status(409).json({
           error: "no Gateway configured — set the Gateway URL in " +
             "Admin -> Integrations first",
@@ -171,6 +188,27 @@ function createApp(db, { log, auth = null }) {
       }, { merge: true }).catch(() => {});
 
       try {
+        if (action === "testEmail") {
+          // Exercises the real email chain (SMTP vault -> Gateway ->
+          // legacy) with a server-authoritative recipient: the signed-in
+          // admin's OWN mailbox. Never client-supplied — this route must
+          // not be an email relay.
+          // eslint-disable-next-line global-require
+          const { sendEmail } = require("../functions/email-channel");
+          const er = await sendEmail(db, settings, {
+            to: email,
+            subject: "MavensFly email channel test",
+            text: "This is a test email from the MavensFly admin panel." +
+              "\n\nIf you are reading it, the email channel is armed and" +
+              " customer quotations will deliver.",
+          });
+          log.info("testEmail", { email, ok: er.ok, via: er.via });
+          await finish(er.ok
+            ? { status: "done", result: { sent: true, via: er.via } }
+            : { status: "failed",
+                error: `${er.via}: ${er.error || "send failed"}` });
+          return;
+        }
         if (action === "testGateway") {
           // The Gateway's health GET with the server-held token: its
           // `auth` field (valid/invalid) is the diagnostic that was

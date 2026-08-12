@@ -383,6 +383,81 @@ console.log('9c. a quote with a screenshot gets an AI ticket, exactly once');
   ok(reran, 'clearing extractStatus re-runs the extraction (desk retry)');
 }
 
+console.log('9d. testEmail action + the SMTP credential vault');
+{
+  // The vault beats env, env is the fallback, and a fake db without the
+  // document simply yields env — smtpCreds must never throw.
+  const { smtpCreds } = await import('../../functions/email-channel.js')
+    .then((m) => m.default || m);
+  await db.doc('secrets/smtp').set({
+    host: 'smtp.vault.test', user: 'vault@mavensflytravel.com',
+    pass: 'vault-pass', fromName: 'Vault Sender',
+  });
+  const fromVault = await smtpCreds(db, {});
+  ok(fromVault.host === 'smtp.vault.test' &&
+     fromVault.user === 'vault@mavensflytravel.com' &&
+     fromVault.fromName === 'Vault Sender',
+    'secrets/smtp vault feeds the SMTP credentials');
+  await db.doc('secrets/smtp').delete();
+  const fromEnv = await smtpCreds(db,
+    { SMTP_HOST: 'h.env', SMTP_USER: 'u@env', SMTP_PASS: 'p' });
+  ok(fromEnv.host === 'h.env' && fromEnv.user === 'u@env',
+    'vault empty: environment variables stand');
+
+  // The admin testEmail action: recipient is the SIGNED-IN admin (the
+  // route must not be a relay), and with no SMTP the chain falls to the
+  // Gateway sendEmail action.
+  const gwHits = [];
+  const emailGw = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      gwHits.push(JSON.parse(raw));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, sent: true }));
+    });
+  });
+  await new Promise((r) => emailGw.listen(0, '127.0.0.1', r));
+  await db.doc('settings/integrations').set({
+    gatewayUrl: `http://127.0.0.1:${emailGw.address().port}/exec`,
+    sheetToken: 'TEST-TOKEN',
+  }, { merge: true });
+  const authedApp2 = createApp(db, { log, auth: {
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+  } });
+  const aSrv2 = await new Promise((r) => {
+    const s = authedApp2.listen(0, '127.0.0.1', () => r(s));
+  });
+  const resp = await fetch(
+    `http://127.0.0.1:${aSrv2.address().port}/admin/gateway`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json',
+        Authorization: 'Bearer x' },
+      body: JSON.stringify({ action: 'testEmail',
+        to: 'attacker@evil.example' }),
+    });
+  const body = await resp.json();
+  ok(resp.status === 202 && !!body.jobId, 'testEmail answers 202 {jobId}');
+  let job = null;
+  for (let i = 0; i < 40 && (!job || job.status === 'running'); i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    job = (await db.doc(`gatewayJobs/${body.jobId}`).get()).data();
+  }
+  ok(job && job.status === 'done' && job.result &&
+     job.result.via === 'gateway',
+    'the test email went out via the Gateway fallback');
+  ok(gwHits.length === 1 && gwHits[0].action === 'sendEmail' &&
+     gwHits[0].email.to === 'm.mukhtar.ali445@gmail.com',
+    'recipient is the SIGNED-IN admin — a client-supplied "to" is ignored');
+  const logged = (await db.collection('emailLog').get()).docs
+    .map((d) => d.data());
+  ok(logged.some((l) => l.via === 'gateway' && l.ok === true &&
+     `${l.to}`.includes('***')),
+    'the attempt landed in emailLog with a masked recipient');
+  aSrv2.close();
+  emailGw.close();
+}
+
 console.log('10. campaign analytics endpoint (/campaign/track)');
 {
   const post = (body) => fetch(`${base}/campaign/track`, {

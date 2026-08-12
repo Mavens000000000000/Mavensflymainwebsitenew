@@ -73,5 +73,6 @@ Future<void> openPhone({String? source, String? service}) {
     message: 'Called the office line',
     channel: 'phone',
   );
-  return launchUrl(Uri.parse('tel:+${AppConstants.whatsappNumber}'));
+  return launchUrl(
+      Uri.parse('tel:+${AppConstants.runtimeWhatsappNumber}'));
 }

@@ -8,6 +8,7 @@ import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../data/models/notification_templates.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../data/notifications.dart'
@@ -422,6 +423,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
   final _ceoWhatsApp = TextEditingController();
   bool _whatsappEnabled = true;
   bool _pushEnabled = true;
+  Set<String> _mutedTypes = {};
   bool _loaded = false;
   bool _saving = false;
 
@@ -439,6 +441,10 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
       _ceoWhatsApp.text = settings['ceoWhatsApp'] as String? ?? '';
       _whatsappEnabled = settings['whatsappEnabled'] as bool? ?? true;
       _pushEnabled = settings['pushEnabled'] as bool? ?? true;
+      _mutedTypes = {
+        for (final t in (settings['mutedTypes'] as List? ?? const []))
+          t.toString()
+      };
     }
     return Card(
       child: Padding(
@@ -482,6 +488,38 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                   hintText: '+92 300 1234567'),
             ),
             const SizedBox(height: AppSpace.md),
+            // The server-side mute list: a muted event type is dropped
+            // ENTIRELY (WhatsApp, push and outbox) — stronger than the
+            // per-template WhatsApp switch, which only silences that
+            // one channel.
+            Text('Muted event types', style: AppType.body()),
+            const SizedBox(height: 4),
+            Text(
+                'Muted events are not delivered on ANY channel. '
+                'Selected = muted.',
+                style:
+                    AppType.bodySmall(color: AppColors.textTertiary)),
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final ev in kNotificationEvents)
+                  FilterChip(
+                    label: Text(ev.label,
+                        style: const TextStyle(fontSize: 12)),
+                    selected: _mutedTypes.contains(ev.id),
+                    onSelected: (v) => setState(() {
+                      if (v) {
+                        _mutedTypes.add(ev.id);
+                      } else {
+                        _mutedTypes.remove(ev.id);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
             FilledButton.icon(
               onPressed: _saving
                   ? null
@@ -494,6 +532,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                           'whatsappEnabled': _whatsappEnabled,
                           'pushEnabled': _pushEnabled,
                           'ceoWhatsApp': _ceoWhatsApp.text.trim(),
+                          'mutedTypes': _mutedTypes.toList()..sort(),
                         });
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(

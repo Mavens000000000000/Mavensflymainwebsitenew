@@ -3,9 +3,10 @@
  *
  * Channel chain, first configured wins:
  *  1. SMTP — the company's own mailbox (ticketing@mavensflytravel.com
- *     on Hostinger). Credentials are ENVIRONMENT ONLY (Coolify secrets):
- *     SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, optional
- *     MAIL_FROM_NAME. Nothing client-side ever sees them.
+ *     on Hostinger). Credentials come from the write-only Firestore
+ *     vault `secrets/smtp` (Admin -> Email & AI Setup), with env vars
+ *     (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM_NAME) as
+ *     the fallback. Nothing client-side can ever read them back.
  *  2. Gateway sendEmail (Apps Script MailApp v8+) — the Google-account
  *     fallback that needs no key at all.
  *  3. The legacy master-sheet webhook, for a not-yet-migrated setup.
@@ -29,6 +30,27 @@ function smtpConfigured(env = process.env) {
   return !!(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
 }
 
+/**
+ * SMTP credentials, same contract as twilioConfig: the write-only
+ * Firestore vault (`secrets/smtp`, filled from Admin -> Email & AI
+ * Setup) wins, environment variables are the fallback. The vault read
+ * is guarded — a db without the document (or a rig's fake db) simply
+ * yields the env values.
+ */
+async function smtpCreds(db, env = process.env) {
+  let d = {};
+  try {
+    d = (await db.doc("secrets/smtp").get()).data() || {};
+  } catch { /* fall back to env */ }
+  return {
+    host: d.host || env.SMTP_HOST || "",
+    port: Number(d.port || env.SMTP_PORT || 465),
+    user: d.user || env.SMTP_USER || "",
+    pass: d.pass || env.SMTP_PASS || "",
+    fromName: d.fromName || env.MAIL_FROM_NAME || "MavensFly Travel & Tours",
+  };
+}
+
 function maskEmail(e) {
   const [u, d] = String(e).split("@");
   if (!d) return "invalid";
@@ -45,16 +67,17 @@ async function sendEmail(db, settings, message, {
   const { to, subject, text, html } = message;
   let result = { ok: false, via: "none", error: "no email channel configured" };
 
-  if (transport || smtpConfigured(env)) {
+  const creds = await smtpCreds(db, env);
+  if (transport || (creds.host && creds.user && creds.pass)) {
     try {
       const t = transport || nodemailerLoad().createTransport({
-        host: env.SMTP_HOST,
-        port: Number(env.SMTP_PORT || 465),
-        secure: Number(env.SMTP_PORT || 465) === 465,
-        auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
+        host: creds.host,
+        port: creds.port,
+        secure: creds.port === 465,
+        auth: { user: creds.user, pass: creds.pass },
       });
-      const from = `"${env.MAIL_FROM_NAME || "MavensFly Travel & Tours"}" ` +
-        `<${env.SMTP_USER || "ticketing@mavensflytravel.com"}>`;
+      const from = `"${creds.fromName}" ` +
+        `<${creds.user || "ticketing@mavensflytravel.com"}>`;
       await t.sendMail({ from, to, subject, text, ...(html ? { html } : {}) });
       result = { ok: true, via: "smtp" };
     } catch (e) {
@@ -126,4 +149,4 @@ async function sendEmail(db, settings, message, {
   return result;
 }
 
-module.exports = { sendEmail, smtpConfigured, maskEmail };
+module.exports = { sendEmail, smtpConfigured, smtpCreds, maskEmail };

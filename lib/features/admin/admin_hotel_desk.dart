@@ -461,15 +461,24 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     );
   }
 
-  /// What MavensFly adds to a supplier's cost.
+  /// What MavensFly adds to a supplier's cost — ALL three tiers.
   ///
   /// Written to `settings/margins`, which the Firestore rules keep
-  /// staff-only — it is the agency's markup structure. A house default
-  /// and a per-service override; per-vendor deals live in the same
-  /// document under `byVendor` and are set when a supplier deal is
-  /// negotiated, which is rarer than this screen needs to handle.
+  /// staff-only — it is the agency's markup structure. Resolution is
+  /// most-specific-wins: a per-supplier deal beats the service rate
+  /// card, which beats the house default (MarginPolicy.resolve).
+  /// "Remove" writes the entry back with value 0, which resolve()
+  /// treats as absent — deliberate, because saveSettings merges and a
+  /// deleted key would otherwise survive the write.
+  ///
+  /// The same dialog owns the currency table (`settings/currencyRates`)
+  /// the pull converts foreign quotes with: a currency it does not know
+  /// converts at 0, which is loud on the desk but still a stopped
+  /// pipeline — so the fix lives where the symptom shows.
   void _editMargins(BuildContext context) {
-    final current = ref.read(marginPolicyProvider).value ?? const MarginPolicy();
+    final current =
+        ref.read(marginPolicyProvider).value ?? const MarginPolicy();
+    final vendors = ref.read(vendorsProvider).value ?? const <Vendor>[];
     var kind = current.fallback.kind;
     final value = TextEditingController(
         text: current.fallback.value == 0
@@ -479,81 +488,370 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         text: current.fallback.roundTo == 0
             ? ''
             : '${current.fallback.roundTo}');
+    // Per-service and per-vendor rows: {key: (kind, valueCtl, roundCtl)}.
+    // Pre-populated from the saved policy; services always all shown,
+    // vendors only when they have a rule (or are added below).
+    final svcRows = <String, (MarginKind, TextEditingController,
+        TextEditingController)>{
+      for (final k in kServiceTabNames.keys)
+        k: (
+          (current.byService[k]?.kind) ?? MarginKind.percent,
+          TextEditingController(
+              text: (current.byService[k]?.value ?? 0) == 0
+                  ? ''
+                  : '${current.byService[k]!.value}'),
+          TextEditingController(
+              text: (current.byService[k]?.roundTo ?? 0) == 0
+                  ? ''
+                  : '${current.byService[k]!.roundTo}'),
+        ),
+    };
+    final vendorRows = <String, (MarginKind, TextEditingController,
+        TextEditingController)>{
+      for (final e in current.byVendor.entries)
+        if (!e.value.isZero)
+          e.key: (
+            e.value.kind,
+            TextEditingController(text: '${e.value.value}'),
+            TextEditingController(
+                text: e.value.roundTo == 0 ? '' : '${e.value.roundTo}'),
+          ),
+    };
+    final removedVendors = <String>{};
+    // Currency table (uppercase codes). PKR is the base and not
+    // editable. Prefilled with the engine's own defaults so what the
+    // admin sees is what an unedited pull actually uses.
+    final fxRows = <String, TextEditingController>{
+      'SAR': TextEditingController(),
+      'USD': TextEditingController(),
+      'AED': TextEditingController(),
+    };
+    final fxLoaded = <String>{};
+    final newCurrency = TextEditingController();
+    String vendorName(String id) {
+      for (final v in vendors) {
+        if (v.id == id) return v.name.isEmpty ? id : v.name;
+      }
+      return id;
+    }
+
+    Widget ruleRow(
+        String label,
+        (MarginKind, TextEditingController, TextEditingController) row,
+        void Function(MarginKind) onKind,
+        {VoidCallback? onRemove}) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.sm),
+        child: Row(children: [
+          SizedBox(
+            width: 118,
+            child: Text(label,
+                style: AppType.bodySmall(), overflow: TextOverflow.ellipsis),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          SizedBox(
+            width: 88,
+            child: DropdownButtonFormField<MarginKind>(
+              initialValue: row.$1,
+              isDense: true,
+              items: [
+                for (final k in MarginKind.values)
+                  DropdownMenuItem(
+                      value: k,
+                      child: Text(k == MarginKind.percent ? '%' : 'PKR',
+                          style: const TextStyle(fontSize: 12))),
+              ],
+              onChanged: (v) => onKind(v ?? MarginKind.percent),
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: TextField(
+              controller: row.$2,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Margin', isDense: true),
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: TextField(
+              controller: row.$3,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Round up', isDense: true),
+            ),
+          ),
+          if (onRemove != null)
+            IconButton(
+              tooltip: 'Remove this deal',
+              icon: const Icon(Icons.close, size: 16),
+              onPressed: onRemove,
+            ),
+        ]),
+      );
+    }
+
+    Map<String, Object?> ruleMap(
+            (MarginKind, TextEditingController, TextEditingController)
+                row) =>
+        {
+          'kind': row.$1.id,
+          'value': double.tryParse(row.$2.text.trim()) ?? 0,
+          'roundTo': int.tryParse(row.$3.text.trim()) ?? 0,
+        };
+
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: const Text('Your margin'),
-          content: SizedBox(
-            width: 460,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                    'Added to whatever a supplier quotes, to produce the '
-                    'price the customer is shown. The supplier never sees '
-                    'it and neither does the customer.',
-                    style: AppType.bodySmall()),
-                const SizedBox(height: AppSpace.md),
-                Row(children: [
-                  for (final k in MarginKind.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpace.sm),
-                      child: ChoiceChip(
-                        label: Text(k.label),
-                        selected: kind == k,
-                        onSelected: (_) => setLocal(() => kind = k),
+        builder: (context, setLocal) {
+          // One-time async fill of the saved FX values; sentinel keeps
+          // rebuilds from clobbering edits.
+          if (!fxLoaded.contains('_')) {
+            fxLoaded.add('_');
+            FirebaseFirestore.instance
+                .doc('settings/currencyRates')
+                .get()
+                .then((snap) {
+              final data = snap.data() ?? const {};
+              setLocal(() {
+                for (final e in data.entries) {
+                  final code = e.key.toUpperCase();
+                  if (code == 'PKR') continue;
+                  fxRows.putIfAbsent(code, TextEditingController.new);
+                  final n = num.tryParse('${e.value}');
+                  if (n != null && n > 0) fxRows[code]!.text = '$n';
+                }
+                // Engine defaults for anything still blank, so the form
+                // shows the number a pull would actually use.
+                fxRows['SAR']!.text =
+                    fxRows['SAR']!.text.isEmpty ? '74' : fxRows['SAR']!.text;
+                fxRows['USD']!.text = fxRows['USD']!.text.isEmpty
+                    ? '278'
+                    : fxRows['USD']!.text;
+                fxRows['AED']!.text =
+                    fxRows['AED']!.text.isEmpty ? '76' : fxRows['AED']!.text;
+              });
+            }).catchError((_) {});
+          }
+          return AlertDialog(
+            title: const Text('Margins & currency'),
+            content: SizedBox(
+              width: 560,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        'Added to whatever a supplier quotes, to produce '
+                        'the price the customer is shown. The supplier '
+                        'never sees it and neither does the customer. '
+                        'Most specific wins: supplier deal → service '
+                        'rate → house default.',
+                        style: AppType.bodySmall()),
+                    const SizedBox(height: AppSpace.md),
+                    Text('HOUSE DEFAULT',
+                        style: AppType.eyebrow(color: AppColors.gold600)),
+                    const SizedBox(height: AppSpace.sm),
+                    Row(children: [
+                      for (final k in MarginKind.values)
+                        Padding(
+                          padding:
+                              const EdgeInsets.only(right: AppSpace.sm),
+                          child: ChoiceChip(
+                            label: Text(k.label),
+                            selected: kind == k,
+                            onSelected: (_) => setLocal(() => kind = k),
+                          ),
+                        ),
+                    ]),
+                    const SizedBox(height: AppSpace.md),
+                    TextField(
+                      controller: value,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: kind == MarginKind.percent
+                            ? 'Percent added to the supplier cost'
+                            : 'Rupees added to the supplier cost',
+                        helperText: kind == MarginKind.percent
+                            ? 'e.g. 12 — a PKR 100,000 cost is quoted at '
+                                '112,000'
+                            : 'e.g. 20000 — a PKR 100,000 cost is quoted '
+                                'at 120,000',
                       ),
                     ),
-                ]),
-                const SizedBox(height: AppSpace.md),
-                TextField(
-                  controller: value,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: kind == MarginKind.percent
-                        ? 'Percent added to the supplier cost'
-                        : 'Rupees added to the supplier cost',
-                    helperText: kind == MarginKind.percent
-                        ? 'e.g. 12 — a PKR 100,000 cost is quoted at 112,000'
-                        : 'e.g. 20000 — a PKR 100,000 cost is quoted at '
-                            '120,000',
-                  ),
+                    const SizedBox(height: AppSpace.md),
+                    TextField(
+                      controller: roundTo,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Round up to the nearest (optional)',
+                        helperText:
+                            'e.g. 500. Always rounds UP — rounding a '
+                            'selling price down comes out of your margin.',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.lg),
+                    Text('PER SERVICE (overrides the default)',
+                        style: AppType.eyebrow(color: AppColors.gold600)),
+                    const SizedBox(height: 2),
+                    Text('Leave the margin blank to use the house default.',
+                        style: AppType.bodySmall(
+                            color: AppColors.textTertiary)),
+                    const SizedBox(height: AppSpace.sm),
+                    for (final k in svcRows.keys)
+                      ruleRow(
+                          kServiceTabNames[k] ?? k,
+                          svcRows[k]!,
+                          (v) => setLocal(() =>
+                              svcRows[k] = (v, svcRows[k]!.$2, svcRows[k]!.$3))),
+                    const SizedBox(height: AppSpace.md),
+                    Text('PER SUPPLIER (negotiated deals — beat everything)',
+                        style: AppType.eyebrow(color: AppColors.gold600)),
+                    const SizedBox(height: AppSpace.sm),
+                    for (final id in vendorRows.keys.toList())
+                      ruleRow(
+                          vendorName(id),
+                          vendorRows[id]!,
+                          (v) => setLocal(() => vendorRows[id] =
+                              (v, vendorRows[id]!.$2, vendorRows[id]!.$3)),
+                          onRemove: () => setLocal(() {
+                                vendorRows.remove(id);
+                                removedVendors.add(id);
+                              })),
+                    if (vendors.any((v) => !vendorRows.containsKey(v.id)))
+                      DropdownButtonFormField<String>(
+                        isDense: true,
+                        decoration: const InputDecoration(
+                            labelText: 'Add a supplier deal…',
+                            isDense: true),
+                        items: [
+                          for (final v in vendors)
+                            if (!vendorRows.containsKey(v.id))
+                              DropdownMenuItem(
+                                  value: v.id,
+                                  child: Text(
+                                      v.name.isEmpty ? v.id : v.name,
+                                      style:
+                                          const TextStyle(fontSize: 13))),
+                        ],
+                        onChanged: (id) {
+                          if (id == null) return;
+                          setLocal(() {
+                            removedVendors.remove(id);
+                            vendorRows[id] = (
+                              MarginKind.percent,
+                              TextEditingController(),
+                              TextEditingController(),
+                            );
+                          });
+                        },
+                      ),
+                    const SizedBox(height: AppSpace.lg),
+                    Text('CURRENCY → PKR (foreign supplier quotes)',
+                        style: AppType.eyebrow(color: AppColors.gold600)),
+                    const SizedBox(height: 2),
+                    Text(
+                        'A supplier quoting in one of these converts at '
+                        'the rate below. A currency not listed converts '
+                        'at 0 — visibly wrong on the desk on purpose.',
+                        style: AppType.bodySmall(
+                            color: AppColors.textTertiary)),
+                    const SizedBox(height: AppSpace.sm),
+                    for (final code in fxRows.keys.toList())
+                      Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSpace.sm),
+                        child: Row(children: [
+                          SizedBox(
+                              width: 60,
+                              child: Text('1 $code',
+                                  style: AppType.bodySmall())),
+                          const SizedBox(width: AppSpace.sm),
+                          Expanded(
+                            child: TextField(
+                              controller: fxRows[code],
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                  labelText: 'PKR', isDense: true),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    Row(children: [
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          controller: newCurrency,
+                          maxLength: 3,
+                          decoration: const InputDecoration(
+                              labelText: 'Add currency',
+                              counterText: '',
+                              hintText: 'e.g. GBP',
+                              isDense: true),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      TextButton.icon(
+                        onPressed: () {
+                          final code =
+                              newCurrency.text.trim().toUpperCase();
+                          if (code.length == 3 &&
+                              code != 'PKR' &&
+                              !fxRows.containsKey(code)) {
+                            setLocal(() {
+                              fxRows[code] = TextEditingController();
+                              newCurrency.clear();
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add'),
+                      ),
+                    ]),
+                  ],
                 ),
-                const SizedBox(height: AppSpace.md),
-                TextField(
-                  controller: roundTo,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Round up to the nearest (optional)',
-                    helperText: 'e.g. 500. Always rounds UP — rounding a '
-                        'selling price down comes out of your margin.',
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                final v = double.tryParse(value.text.trim()) ?? 0;
-                await ref.read(adminRepoProvider).saveSettings('margins', {
-                  'default': {
-                    'kind': kind.id,
-                    'value': v,
-                    'roundTo': int.tryParse(roundTo.text.trim()) ?? 0,
-                  },
-                });
-                if (context.mounted) Navigator.pop(context);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () async {
+                  final v = double.tryParse(value.text.trim()) ?? 0;
+                  final repo = ref.read(adminRepoProvider);
+                  await repo.saveSettings('margins', {
+                    'default': {
+                      'kind': kind.id,
+                      'value': v,
+                      'roundTo': int.tryParse(roundTo.text.trim()) ?? 0,
+                    },
+                    'byService': {
+                      for (final e in svcRows.entries) e.key: ruleMap(e.value),
+                    },
+                    'byVendor': {
+                      for (final e in vendorRows.entries)
+                        e.key: ruleMap(e.value),
+                      // Zeroed, not deleted: saveSettings merges, and a
+                      // zero rule is what resolve() treats as absent.
+                      for (final id in removedVendors)
+                        id: {'kind': 'percent', 'value': 0, 'roundTo': 0},
+                    },
+                  });
+                  await repo.saveSettings('currencyRates', {
+                    for (final e in fxRows.entries)
+                      if ((num.tryParse(e.value.text.trim()) ?? 0) > 0)
+                        e.key: num.parse(e.value.text.trim()),
+                  });
+                  if (context.mounted) Navigator.pop(context);
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

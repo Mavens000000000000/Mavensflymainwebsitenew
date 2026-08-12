@@ -248,6 +248,32 @@ console.log('\n── 5. requestFanout is server-write-only ──');
       { vendors: [] })));
 }
 
+console.log('\n── 5b. System Logs collections: server-write-only ledgers ──');
+{
+  const staff = as('legacy@mavensfly.dev');
+  const owner = as('m.mukhtar.ali445@gmail.com');
+  await check('staff can read the email ledger', () =>
+    assertSucceeds(getDoc(doc(staff, 'emailLog/e1'))));
+  await check('no client can forge an email-log entry', () =>
+    assertFails(setDoc(doc(owner, 'emailLog/e2'), { ok: true })));
+  // The internal WhatsApp queue names staff numbers — owner-only.
+  await check('the owner can read the internal WhatsApp queue', () =>
+    assertSucceeds(getDoc(doc(owner, 'internalMessages/m1'))));
+  await check('ordinary staff cannot read the internal queue', () =>
+    assertFails(getDoc(doc(staff, 'internalMessages/m1'))));
+  await check('no client can inject an internal message', () =>
+    assertFails(setDoc(doc(owner, 'internalMessages/m2'),
+      { to: '+92xxx', body: 'forged' })));
+  // The credential vault: writable by the owner, readable by NOBODY.
+  await check('the owner can write SMTP credentials to the vault', () =>
+    assertSucceeds(setDoc(doc(owner, 'secrets/smtp'),
+      { host: 'smtp.hostinger.com', user: 'u', pass: 'p' })));
+  await check('not even the owner can read the vault back', () =>
+    assertFails(getDoc(doc(owner, 'secrets/smtp'))));
+  await check('staff cannot write the vault', () =>
+    assertFails(setDoc(doc(staff, 'secrets/anthropic'), { apiKey: 'x' })));
+}
+
 console.log('\n── 6. Marketing Pages: public gets one, staff manage all ──');
 {
   const anon = env.unauthenticatedContext().firestore();
