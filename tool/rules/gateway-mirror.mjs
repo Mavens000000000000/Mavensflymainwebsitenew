@@ -113,6 +113,14 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
       return { ok: true, row: tab.rows.length + 1, updated: false,
         tab: String(p.tab), fieldsChanged: [] };
     },
+    sendEmail(p) {
+      const e = p.email || {};
+      const to = String(e.to || '').trim();
+      if (!to || to.indexOf('@') < 1) return { error: "valid 'to' required" };
+      if (!e.subject || !e.body) return { error: 'subject and body required' };
+      (state.emails ??= []).push({ to, subject: e.subject, body: e.body });
+      return { ok: true, sent: true, remainingQuota: 100 };
+    },
     readRequest(p) {
       assertAllowed(p.sheetId);
       const tab = sheetOf(p.sheetId).tabs.get(String(p.tab));

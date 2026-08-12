@@ -18,6 +18,7 @@
 const express = require("express");
 const { trackByPhone } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
+const { composeEmail, validEmail } = require("../functions/customer-email");
 
 /** Matches isSuperAdmin() in firestore.rules. */
 const SUPER_ADMINS = [
@@ -31,6 +32,7 @@ const SUPER_ADMINS = [
 const ADMIN_GATEWAY_ACTIONS = [
   "createVendorSheet", "syncVendorTabs", "reshareVendorSheet",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
+  "emailQuote",
 ];
 
 function createApp(db, { log, auth = null }) {
@@ -191,6 +193,51 @@ function createApp(db, { log, auth = null }) {
               version: (parsed && parsed.version) ?? null,
             },
           });
+          return;
+        }
+        if (action === "emailQuote") {
+          // The desk's "Email quotation" button. Everything that matters
+          // is SERVER-authoritative: the recipient is the request's own
+          // stored customer email (never client-supplied — this route
+          // must not be an email relay), the price is the selling chain
+          // the approval stamped, and the body is the same composer the
+          // automatic approval email uses, so the two channels can never
+          // quote different terms.
+          const reqSnap = await db.collection("hotelRequests")
+            .doc(String(params.requestId || "")).get();
+          const reqData = reqSnap.data();
+          if (!reqData) {
+            await finish({ status: "failed", error: "request not found" });
+            return;
+          }
+          const to = validEmail(reqData.email);
+          if (!to) {
+            await finish({ status: "failed",
+              error: "this request has no customer email address" });
+            return;
+          }
+          const rate = Number(reqData.sellingPkr || 0) ||
+            Number(reqData.confirmedRatePkr || 0) ||
+            Number(reqData.tentativeRatePkr || 0);
+          if (!rate) {
+            await finish({ status: "failed",
+              error: "no selling rate on the request yet — approve a " +
+                "quotation first" });
+            return;
+          }
+          const { subject, body } = composeEmail(reqData, rate);
+          const er = await postGateway(settings.gatewayUrl, {
+            token: settings.sheetToken || "",
+            action: "sendEmail",
+            email: { to, subject, body },
+          });
+          log.info("emailQuote", { email, requestId: params.requestId,
+            ok: er.ok });
+          await finish(er.ok && er.parsed && er.parsed.ok
+            ? { status: "done", result: { sent: true, subject } }
+            : { status: "failed",
+                error: (er.parsed && er.parsed.error) || er.body ||
+                  "gateway unreachable (is the Gateway on version 8+?)" });
           return;
         }
         const r = await postGateway(settings.gatewayUrl, {

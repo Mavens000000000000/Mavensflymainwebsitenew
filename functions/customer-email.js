@@ -113,8 +113,13 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
 
   const settings = (await db.doc("settings/integrations").get()).data() || {};
   if (settings.emailCustomers !== true) return "disabled";
-  const endpoint = settings.masterSheetWebhook || "";
-  if (!endpoint) return "no master sheet endpoint";
+  // The central Gateway carries a sendEmail action (v8+); the legacy
+  // master-sheet script is the fallback for a not-yet-redeployed
+  // Gateway. Preferring the Gateway is what makes this feature WORK on
+  // a system whose master webhook was never configured — which is the
+  // live system.
+  const endpoint = settings.gatewayUrl || settings.masterSheetWebhook || "";
+  if (!endpoint) return "no email endpoint (gateway or master sheet)";
 
   const to = validEmail(after.email);
   // Most requests arrive from a WhatsApp-first audience and carry a phone
@@ -136,12 +141,16 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   if (!rate) return "no rate to quote";
 
   const { subject, body } = composeEmail(after, rate);
+  // Gateway v8 answers "sendEmail"; the legacy master-sheet script
+  // answered "email". Send the action the endpoint understands.
+  const viaGateway = endpoint === settings.gatewayUrl;
   const r = await fetchImpl(endpoint, {
     method: "POST",
+    redirect: "follow",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       token: settings.sheetToken || "",
-      action: "email",
+      action: viaGateway ? "sendEmail" : "email",
       email: { to, subject, body },
     }),
   });

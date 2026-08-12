@@ -713,6 +713,30 @@ function syncVendorTabs_(p) {
   return { ok: true };
 }
 
+/**
+ * Send an email from the MavensFLY Google account (MailApp — no API
+ * key, no third-party sender). Token-gated like every action; the
+ * SERVER composes every message and validates the recipient against
+ * the request's own customer record before calling this, so the
+ * Gateway cannot be used as an open relay. Quota is Google's own
+ * (~100/day for consumer accounts) — quote emails, not campaigns.
+ */
+function sendEmail_(p) {
+  var e = p.email || {};
+  var to = String(e.to || "").trim();
+  var subject = String(e.subject || "").slice(0, 200);
+  var body = String(e.body || "").slice(0, 10000);
+  if (!to || to.indexOf("@") < 1) return { error: "valid 'to' required" };
+  if (!subject || !body) return { error: "subject and body required" };
+  MailApp.sendEmail({
+    to: to,
+    subject: subject,
+    body: body,
+    name: "MavensFly Travel & Tours",
+  });
+  return { ok: true, sent: true, remainingQuota: MailApp.getRemainingDailyQuota() };
+}
+
 function reshareVendorSheet_(p) {
   assertAllowedSheet_(p.sheetId);
   var email = String(p.email || "").trim();
@@ -776,6 +800,7 @@ function doPost(e) {
     switch (action) {
       case "appendRequest": return reply_(appendRequest_(payload));
       case "readRequest": return reply_(readRequest_(payload));
+      case "sendEmail": return reply_(sendEmail_(payload));
       case "readQuotes": return reply_(readQuotes_(payload));
       case "markPulled": return reply_(markPulled_(payload));
       case "createVendorSheet": return reply_(createVendorSheet_(payload));
@@ -798,10 +823,10 @@ function doGet(e) {
   var params = (e && e.parameter) || {};
   // Bump on every behavioural change: the health check's version is how
   // anyone can tell WHICH code answers the live URL without opening the
-  // Apps Script editor. v7 = the PII guard no longer misreads a request
-  // reference (MF-REQ-YYYYMMDD-NNNN) as a phone number — v6 refused
-  // every real delivery because of it (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 7 };
+  // Apps Script editor. v8 = sendEmail action (customer quote emails go
+  // through the Gateway's own Google account instead of the retired
+  // legacy master-sheet script) (2026-08-12).
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 8 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

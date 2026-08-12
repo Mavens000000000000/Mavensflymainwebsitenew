@@ -63,6 +63,8 @@ Future<void> main() async {
     FirebaseFirestore.instance.doc('settings/marketing').get().then((d) {
       final id = (d.data()?['metaPixelId'] as String?)?.trim() ?? '';
       if (id.isNotEmpty) metaPixelInit(id);
+      final gtm = (d.data()?['gtmId'] as String?)?.trim() ?? '';
+      if (gtm.isNotEmpty) gtmInit(gtm);
     }).catchError((_) {});
   }
   runApp(const ProviderScope(child: MavensFlyApp()));

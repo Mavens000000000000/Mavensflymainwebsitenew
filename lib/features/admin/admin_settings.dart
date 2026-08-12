@@ -535,6 +535,7 @@ class _MarketingTrackingCard extends ConsumerStatefulWidget {
 class _MarketingTrackingCardState
     extends ConsumerState<_MarketingTrackingCard> {
   final _pixelId = TextEditingController();
+  final _gtmId = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
 
@@ -544,6 +545,7 @@ class _MarketingTrackingCardState
     FirebaseFirestore.instance.doc('settings/marketing').get().then((d) {
       if (!mounted || _loaded) return;
       _pixelId.text = (d.data()?['metaPixelId'] as String?) ?? '';
+      _gtmId.text = (d.data()?['gtmId'] as String?) ?? '';
       setState(() => _loaded = true);
     }).catchError((_) {});
   }
@@ -551,11 +553,20 @@ class _MarketingTrackingCardState
   @override
   void dispose() {
     _pixelId.dispose();
+    _gtmId.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final id = _pixelId.text.trim();
+    final gtm = _gtmId.text.trim().toUpperCase();
+    if (gtm.isNotEmpty && !RegExp(r'^GTM-[A-Z0-9]{4,10}\$').hasMatch(gtm)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('A GTM container ID looks like GTM-XXXXXXX — copy '
+              'it from Tag Manager.')));
+      return;
+    }
     if (id.isNotEmpty && !RegExp(r'^[0-9]{5,20}$').hasMatch(id)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           backgroundColor: AppColors.error,
@@ -567,7 +578,7 @@ class _MarketingTrackingCardState
     try {
       await ref
           .read(adminRepoProvider)
-          .saveSettings('marketing', {'metaPixelId': id});
+          .saveSettings('marketing', {'metaPixelId': id, 'gtmId': gtm});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(id.isEmpty
@@ -611,6 +622,15 @@ class _MarketingTrackingCardState
                   helperText:
                       'Meta Events Manager -> Data sources -> your pixel '
                       '(numbers only)'),
+            ),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+              controller: _gtmId,
+              decoration: const InputDecoration(
+                  labelText: 'Google Tag Manager container ID',
+                  helperText: 'Looks like GTM-XXXXXXX. Tags added inside '
+                      'GTM go live without another app deploy. Empty = '
+                      'no GTM script loads.'),
             ),
             const SizedBox(height: AppSpace.md),
             FilledButton.icon(
