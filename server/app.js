@@ -138,43 +138,67 @@ function createApp(db, { log, auth = null }) {
         });
         return;
       }
-      if (action === "testGateway") {
-        // The Gateway's health GET with the server-held token: its
-        // `auth` field (valid/invalid) is the diagnostic that was
-        // missing the night the admin token was blank and the health
-        // check stayed green while every write bounced.
-        try {
+
+      // ── Async job (DEFECT C) ──────────────────────────────────────────
+      // Apps Script legitimately takes 14-18s (syncVendorTabs repaints a
+      // whole sheet); the proxy in front of this route gave up first and
+      // answered 502 for work that SUCCEEDED — the exact system-lies-to-
+      // the-operator failure this pipeline exists to remove. So the route
+      // answers 202 {jobId} immediately, runs the Gateway call unhurried,
+      // and writes the truthful result to gatewayJobs/{jobId}; the admin
+      // watches that document. No long-hanging HTTP request anywhere.
+      const jobRef = db.collection("gatewayJobs").doc();
+      await jobRef.set({
+        action: String(action), by: email, status: "running",
+        at: new Date().toISOString(),
+      });
+      res.status(202).json({ ok: true, jobId: jobRef.id });
+
+      const finish = (result) => jobRef.set({
+        ...result, finishedAt: new Date().toISOString(),
+      }, { merge: true }).catch(() => {});
+
+      try {
+        if (action === "testGateway") {
+          // The Gateway's health GET with the server-held token: its
+          // `auth` field (valid/invalid) is the diagnostic that was
+          // missing the night the admin token was blank and the health
+          // check stayed green while every write bounced.
           const hr = await fetch(
             `${settings.gatewayUrl}?token=` +
               encodeURIComponent(settings.sheetToken || ""),
             { redirect: "follow" });
           const parsed = await hr.json().catch(() => ({}));
-          res.status(200).json({
-            ok: true,
-            reachable: hr.ok && parsed.ok === true,
-            auth: parsed.auth || "unknown",
-            version: parsed.version ?? null,
+          await finish({
+            status: "done",
+            result: {
+              reachable: hr.ok && parsed.ok === true,
+              auth: parsed.auth || "unknown",
+              version: parsed.version ?? null,
+            },
           });
-        } catch (e) {
-          res.status(200).json({
-            ok: true, reachable: false, auth: "unknown",
-            error: String(e).slice(0, 200),
-          });
+          return;
         }
-        return;
+        const r = await postGateway(settings.gatewayUrl, {
+          token: settings.sheetToken || "",
+          action,
+          ...params,
+        });
+        if (action === "rotateToken" && r.ok) {
+          await db.doc("settings/integrations")
+            .set({ sheetToken: String(params.newToken || "") },
+              { merge: true });
+        }
+        log.info("admin gateway", { email, action, ok: r.ok,
+          status: r.status });
+        await finish(r.ok
+          ? { status: "done", result: r.parsed || {} }
+          : { status: "failed",
+              error: (r.parsed && r.parsed.error) || r.body ||
+                "gateway unreachable" });
+      } catch (e) {
+        await finish({ status: "failed", error: String(e).slice(0, 300) });
       }
-      const r = await postGateway(settings.gatewayUrl, {
-        token: settings.sheetToken || "",
-        action,
-        ...params,
-      });
-      if (action === "rotateToken" && r.ok) {
-        await db.doc("settings/integrations")
-          .set({ sheetToken: String(params.newToken || "") }, { merge: true });
-      }
-      log.info("admin gateway", { email, action, ok: r.ok, status: r.status });
-      res.status(r.ok ? 200 : 502)
-        .json(r.parsed || { error: r.body || "gateway unreachable" });
     } catch (e) {
       next(e);
     }

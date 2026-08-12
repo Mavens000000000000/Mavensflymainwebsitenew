@@ -611,6 +611,31 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
     check('readRequest returns the live row for verification',
       rr.parsed.found === true &&
       rr.parsed.values['Route (From → To)'] === 'Lahore → Madinah');
+    // DEFECT D belt: contact details in a payload refuse the WHOLE
+    // write with a named error — a date-heavy value must not trip it.
+    const pii = await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      row: { 'Request ID': 'MF-PII-GUARD-1',
+        'Route (From → To)': 'call me on 0317 439 8143' } });
+    check('a phone number in any value is refused as pii_in_payload',
+      pii.parsed.error === 'pii_in_payload');
+    const pii2 = await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      row: { 'Request ID': 'MF-PII-GUARD-2',
+        'Preferred airline': 'ali445@gmail.com' } });
+    check('an email address in any value is refused as pii_in_payload',
+      pii2.parsed.error === 'pii_in_payload');
+    const notPii = await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: cs.sheetId, tab: 'Air Tickets',
+      row: { 'Request ID': 'MF-PII-GUARD-3',
+        'Depart date': '2026-09-20', 'Return date': '2026-09-30',
+        'Route (From → To)': 'Lahore → Jeddah 12-08-2026 to 27-08-2026' } });
+    check('date-heavy values do NOT trip the guard',
+      notPii.parsed.ok === true);
+    const guardRows = gw.state.drive.get(cs.sheetId).tabs.get('Air Tickets')
+      .rows.filter((r) => r['Request ID'].startsWith('MF-PII-GUARD'));
+    check('the refused rows never landed', guardRows.length === 1 &&
+      guardRows[0]['Request ID'] === 'MF-PII-GUARD-3');
   }
 
   console.log('\n== an inquiry mirroring a procurement request does not fan out ==');

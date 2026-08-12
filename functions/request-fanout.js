@@ -602,6 +602,35 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   let skipGatewaySheet = false;
   {
     const probe = gatewayRow(key, req, entry, at);
+    // PII gate with the ACTUAL customer values (DEFECT D): the builder
+    // is tested to never reach an identity field, and the Gateway
+    // pattern-refuses contact-shaped values — this is the layer in
+    // between that knows the real name/phone/email and can check for
+    // THEM, catching any future mapping edit the moment it runs.
+    if (probe) {
+      const rowText = JSON.stringify(probe.row).toLowerCase();
+      const phoneDigits = String(req.customer.phone || "")
+        .replace(/[^0-9]/g, "").slice(-9);
+      const email = String(req.customer.email || "").toLowerCase();
+      const name = String(req.customer.name || "").toLowerCase();
+      const leaked =
+        (phoneDigits.length >= 9 &&
+          rowText.replace(/[^0-9]/g, "").includes(phoneDigits)) ||
+        (email.length > 5 && rowText.includes(email)) ||
+        (name.length > 3 && rowText.includes(name));
+      if (leaked) {
+        const record = { done: true, at: new Date(at).toISOString(),
+          serviceKey: key, vendors: [], delivered: 0, deliveryFailed: true,
+          error: "pii_in_payload" };
+        await db.collection(collection).doc(id)
+          .update({ fanout: record }).catch(() => {});
+        await db.collection("requestFanout").doc(`${collection}_${id}`).set({
+          ...record, collection, requestId: id, reference: req.number,
+          service: req.service, customer: req.customer,
+        }).catch(() => {});
+        return record;
+      }
+    }
     if (probe && emptyRequirementPayload(key, probe.row)) {
       if (req.kind !== "inquiry") {
         const record = { done: true, at: new Date(at).toISOString(),

@@ -73,6 +73,21 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
           clean[k] = String(v ?? '');
         }
       }
+      // PII belt (same rule as the .gs): an email or a phone-length
+      // digit run (after stripping date/time tokens) refuses the write.
+      for (const [k, v] of Object.entries(clean)) {
+        const s = String(v);
+        const stripped = s
+          .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?/g, '')
+          .replace(/\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/g, '')
+          .replace(/\d{1,2}:\d{2}/g, '');
+        const emailish = /@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(s);
+        const phoneish = (stripped.match(/\+?\d[\d\s().-]*\d/g) || [])
+          .some((r) => r.replace(/[^0-9]/g, '').length >= 10);
+        if (emailish || phoneish) {
+          return { error: 'pii_in_payload', column: k };
+        }
+      }
       if (existing >= 0) {
         // Refresh in place: overwrite the request block with the current
         // payload — EXCEPT "Sent On", which keeps the original send time.
