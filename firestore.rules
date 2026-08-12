@@ -314,6 +314,12 @@ service cloud.firestore {
       allow create: if isStaff();
       allow read, update, delete: if isSuperAdmin();
     }
+    // Internal WhatsApp queue (vendor-pull pings, drained hourly by the
+    // server). Server-write-only; visible in Admin -> System Logs.
+    match /internalMessages/{id} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
     // Integration credential vault (Twilio…): WRITE-ONLY from the
     // portal. No client — not even the super admin — can read it back;
     // only the Cloud Function (Admin SDK, bypasses rules) consumes it.

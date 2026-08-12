@@ -293,8 +293,17 @@ Site live on your server with HTTPS · 125 pages Google can read (incl. Lahore/K
 
 The code for all three is deployed and tested; each channel stays
 cleanly OFF (with named status, never a fake success) until its
-credential exists. All go in **Coolify → mavensfly-api → Environment
-Variables**, then Redeploy:
+credential exists.
+
+> **UPDATE (same day):** SMTP and the Anthropic key can now be entered
+> directly in **Admin → Email & AI Setup** (write-only vault, like
+> Twilio) — no Coolify, no redeploy; the server picks vault changes up
+> within 30 seconds and the screen shows the live /healthz answer.
+> The Coolify environment variables below still work and remain the
+> fallback when the vault is empty.
+
+The environment-variable route: **Coolify → mavensfly-api →
+Environment Variables**, then Redeploy:
 
 1. **Official email identity** (ticketing@mavensflytravel.com via
    Hostinger SMTP):

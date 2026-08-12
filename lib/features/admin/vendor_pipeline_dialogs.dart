@@ -84,6 +84,10 @@ Future<void> showServiceRegistryDialog(
         },
         'blurb': TextEditingController(
             text: (saved[key] as Map?)?['blurb'] as String? ?? ''),
+        // Admin-overridable display name (functions/service-registry.js
+        // honours it); blank = the built-in label.
+        'name': TextEditingController(
+            text: (saved[key] as Map?)?['name'] as String? ?? ''),
       },
   };
 
@@ -202,6 +206,17 @@ Future<void> showServiceRegistryDialog(
                         labelText: 'Vendor-facing note for this tab',
                         isDense: true),
                   ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: state[e.key]!['name']
+                        as TextEditingController,
+                    decoration: InputDecoration(
+                        labelText: 'Display name (optional)',
+                        hintText: e.value,
+                        helperText: 'Shown to staff and vendors instead '
+                            'of the built-in name',
+                        isDense: true),
+                  ),
                   const SizedBox(height: AppSpace.sm),
                 ],
               ),
@@ -227,6 +242,10 @@ Future<void> showServiceRegistryDialog(
                             .toList()
                           ..sort(),
                     'blurb': (state[key]!['blurb']
+                            as TextEditingController)
+                        .text
+                        .trim(),
+                    'name': (state[key]!['name']
                             as TextEditingController)
                         .text
                         .trim(),

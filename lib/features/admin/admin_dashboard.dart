@@ -25,6 +25,8 @@ import 'admin_services_cms.dart';
 import 'admin_settings.dart';
 import 'admin_sheets.dart';
 import 'admin_staff.dart';
+import 'admin_email_ai.dart';
+import 'admin_logs.dart';
 import 'admin_twilio.dart';
 import 'admin_whatsapp_templates.dart';
 import 'admin_hotel_desk.dart';
@@ -189,6 +191,12 @@ final _sections = <_Section>[
       group: 'MANAGE'),
   _Section(Icons.forum_outlined, 'Twilio / WhatsApp Setup',
       () => const AdminTwilioSetup(), _superOnly,
+      group: 'MANAGE'),
+  _Section(Icons.mark_email_read_outlined, 'Email & AI Setup',
+      () => const AdminEmailAiSetup(), _superOnly,
+      group: 'MANAGE'),
+  _Section(Icons.receipt_long_outlined, 'System Logs',
+      () => const AdminSystemLogs(), _superOnly,
       group: 'MANAGE'),
   _Section(Icons.settings_outlined, 'Settings',
       () => const AdminSettingsSection(), _superOnly, group: 'MANAGE'),

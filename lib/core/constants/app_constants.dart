@@ -21,7 +21,18 @@ abstract final class AppConstants {
   /// $whatsappDisplay" — and an isolate travels with the string wherever
   /// it is embedded. Both characters are zero-width and invisible in LTR.
   static const whatsappDisplay = '\u2066+92 325 7359610\u2069';
-  static const whatsappUrl = 'https://wa.me/$whatsappNumber';
+
+  /// Admin override for the company WhatsApp number.
+  ///
+  /// The Website Content editor has always had a "WhatsApp number"
+  /// field (settings/site.whatsapp) \u2014 and nothing read it, so saving a
+  /// new number showed "live now" while every button kept the old one.
+  /// siteSettingsProvider arms this the moment the site doc loads (the
+  /// footer on every storefront page watches it); until then, and
+  /// whenever the field is blank or malformed, the constant stands.
+  static String runtimeWhatsappNumber = whatsappNumber;
+
+  static String get whatsappUrl => 'https://wa.me/$runtimeWhatsappNumber';
 
   /// Registered office — and the canonical NAP (name, address, phone)
   /// for local search.

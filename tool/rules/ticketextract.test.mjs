@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { extractTicket, summariseTicket, sanitise, TICKET_FIELDS, PROMPT } =
   require('../../functions/ticket-extract.js');
-const { sendEmail, smtpConfigured } =
+const { sendEmail, smtpConfigured, smtpCreds } =
   require('../../functions/email-channel.js');
 const { quotationEmail, quotationWhatsApp } =
   require('../../functions/email-template.js');
@@ -119,6 +119,32 @@ console.log('\n── 4. Email channel: SMTP first, Gateway catches a mailbox ou
   check('smtpConfigured reads only the env',
     smtpConfigured({}) === false &&
     smtpConfigured({ SMTP_HOST: 'h', SMTP_USER: 'u', SMTP_PASS: 'p' }) === true);
+
+  // The secrets/smtp vault (Admin -> Email & AI Setup) wins over env,
+  // shapes the sender identity, and a db without .doc never crashes the
+  // send — it just falls back to env.
+  const vaultDb = {
+    doc: () => ({ get: async () => ({ data: () => ({
+      host: 'smtp.vault', user: 'vault@mavensflytravel.com', pass: 'p',
+      fromName: 'MavensFly Ticketing' }) }) }),
+    collection: () => ({ add: async () => {} }),
+  };
+  const creds = await smtpCreds(vaultDb,
+    { SMTP_HOST: 'env.h', SMTP_USER: 'env@u', SMTP_PASS: 'env' });
+  check('the vault beats the environment', creds.host === 'smtp.vault' &&
+    creds.user === 'vault@mavensflytravel.com' &&
+    creds.fromName === 'MavensFly Ticketing');
+  const envOnly = await smtpCreds({ collection: () => ({}) },
+    { SMTP_HOST: 'env.h', SMTP_USER: 'env@u', SMTP_PASS: 'env' });
+  check('a db without the vault yields env, never a crash',
+    envOnly.host === 'env.h' && envOnly.user === 'env@u');
+  const vaultSent = [];
+  const r3 = await sendEmail(vaultDb, {},
+    { to: 'c@x.com', subject: 'S', text: 'T' },
+    { transport: { sendMail: async (m) => vaultSent.push(m) }, env: {} });
+  check('vault credentials shape the sender identity',
+    r3.ok && vaultSent[0].from.includes('MavensFly Ticketing') &&
+    vaultSent[0].from.includes('vault@mavensflytravel.com'));
 }
 
 console.log('\n── 5. The quotation carries no vendor, cost, or margin — ever ──');

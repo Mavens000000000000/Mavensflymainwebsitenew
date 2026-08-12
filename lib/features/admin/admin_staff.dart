@@ -469,6 +469,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
       TextEditingController(text: generateTempPassword());
   late Department _dept = e?.department ?? Department.sales;
   late String _role = e?.role ?? StaffRole.staff.id;
+  late bool _phoneVerified = e?.phoneVerified ?? false;
   late bool _enabled = e?.enabled ?? true;
   late final Map<String, bool> _perms = {...e?.perms ?? const {}};
   String? _profile;
@@ -528,6 +529,23 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                           labelText: 'Job title')),
                 ),
               ]),
+              const SizedBox(height: AppSpace.sm),
+              // WhatsApp routing gate: the delivery server only ever
+              // messages VERIFIED numbers. Without this switch every
+              // departmental WhatsApp fell back to the CEO number alone.
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: _phoneVerified,
+                onChanged: (v) => setState(() => _phoneVerified = v),
+                title: Text('Verified mobile — receives WhatsApp '
+                    'notifications for their department'),
+                subtitle: Text(
+                    'Turn on only after confirming the number above is '
+                    'this person\'s own WhatsApp.',
+                    style: AppType.bodySmall(
+                        color: AppColors.textTertiary)),
+              ),
               const SizedBox(height: AppSpace.md),
               Row(children: [
                 Expanded(
@@ -751,7 +769,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             permsConfigured: true,
             mustChangePassword:
                 e == null ? true : e!.mustChangePassword,
-            phoneVerified: e?.phoneVerified ?? false,
+            phoneVerified: _phoneVerified,
             photoData: e?.photoData,
             createdBy: e?.createdBy.isNotEmpty == true
                 ? e!.createdBy

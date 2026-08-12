@@ -80,6 +80,45 @@ final fanoutRecordsProvider = StreamProvider<List<FanoutRecord>>((ref) {
   });
 });
 
+/// One scheduled pull: which suppliers answered, how many rows came
+/// back, and the exact reason any sheet could not be read.
+class PullRecord {
+  const PullRecord({required this.at, required this.vendors});
+
+  final DateTime? at;
+
+  /// `{vendor, name, result, rows?, written?}` — `result` is `ok`,
+  /// `not configured`, or `failed: <reason>`.
+  final List<Map<String, dynamic>> vendors;
+
+  int get failed =>
+      vendors.where((v) => '${v['result']}'.startsWith('failed')).length;
+  int get written =>
+      vendors.fold(0, (total, v) => total + (v['written'] as int? ?? 0));
+
+  factory PullRecord.fromMap(Map<String, dynamic> m) => PullRecord(
+        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+        vendors: [
+          for (final v in (m['vendors'] as List? ?? const []))
+            if (v is Map) Map<String, dynamic>.from(v),
+        ],
+      );
+}
+
+final vendorPullsProvider = StreamProvider<List<PullRecord>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('vendorPulls')
+      .limit(300)
+      .snapshots()
+      .map((s) {
+    final items = [for (final d in s.docs) PullRecord.fromMap(d.data())]
+      ..sort((a, b) =>
+          (b.at ?? DateTime(2000)).compareTo(a.at ?? DateTime(2000)));
+    return items.take(40).toList();
+  });
+});
+
 /// A tolerant date format: these come from the server as ISO strings.
 String _when(DateTime? d) =>
     d == null ? '—' : DateFormat('d MMM, HH:mm').format(d);
@@ -93,6 +132,8 @@ class AdminDeliveryTab extends ConsumerWidget {
     final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];
     final fanouts = ref.watch(fanoutRecordsProvider).value ??
         const <FanoutRecord>[];
+    final pulls =
+        ref.watch(vendorPullsProvider).value ?? const <PullRecord>[];
 
     return ListView(
       children: [
@@ -126,6 +167,21 @@ class AdminDeliveryTab extends ConsumerWidget {
               'Functions are deployed and a request comes in.')
         else
           for (final f in fanouts.take(50)) _fanoutTile(f),
+        const SizedBox(height: AppSpace.xl),
+        Text('Recent pulls', style: AppType.h3().copyWith(fontSize: 15)),
+        const SizedBox(height: 4),
+        Text(
+            'Every scheduled read of the supplier sheets. A quiet '
+            'supplier and a broken sheet look identical on the desk — '
+            'this is where they differ.',
+            style: AppType.bodySmall(color: AppColors.textSecondary)
+                .copyWith(fontSize: 12)),
+        const SizedBox(height: AppSpace.md),
+        if (pulls.isEmpty)
+          _empty('No pulls recorded yet. The server pulls on the '
+              'schedule set in Vendor pipeline → Pull every.')
+        else
+          for (final p in pulls) _pullTile(p),
       ],
     );
   }
@@ -210,6 +266,44 @@ class AdminDeliveryTab extends ConsumerWidget {
           ),
         ),
       ]),
+    );
+  }
+
+  Widget _pullTile(PullRecord p) {
+    final bad = p.failed > 0;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: bad ? const Color(0x0BB3442E) : Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: bad ? AppColors.error : AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                  '${p.vendors.length} supplier'
+                  '${p.vendors.length == 1 ? '' : 's'} checked · '
+                  '${p.written} new quote${p.written == 1 ? '' : 's'}',
+                  style: AppType.h3().copyWith(fontSize: 13)),
+            ),
+            Text(_when(p.at),
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 11)),
+          ]),
+          // Same rule as distributions: only the failures expand.
+          for (final v in p.vendors)
+            if ('${v['result']}'.startsWith('failed')) ...[
+              const SizedBox(height: 3),
+              Text('  ${v['name'] ?? v['vendor']}: ${v['result']}',
+                  style: AppType.bodySmall(color: AppColors.error)
+                      .copyWith(fontSize: 11)),
+            ],
+        ],
+      ),
     );
   }
 

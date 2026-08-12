@@ -84,8 +84,9 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   // (Hostinger, env-configured) first, Gateway MailApp second, legacy
   // master-sheet webhook last. Named verdict when NOTHING is armed.
   // eslint-disable-next-line global-require
-  const { sendEmail, smtpConfigured } = require("./email-channel");
-  if (!smtpConfigured() && !settings.gatewayUrl &&
+  const { sendEmail, smtpCreds } = require("./email-channel");
+  const creds = await smtpCreds(db);
+  if (!(creds.host && creds.user && creds.pass) && !settings.gatewayUrl &&
       !settings.masterSheetWebhook) {
     return "no email endpoint (gateway or master sheet)";
   }

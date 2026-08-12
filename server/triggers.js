@@ -274,7 +274,17 @@ function startListeners(db, { messaging = null, FieldValue, log,
         attempted.add(key);
         withGuard(key, async () => {
           try {
-            const r = await extractFn({ imageUrl, fetchImpl });
+            // Anthropic key/model: write-only vault (Admin -> Email & AI
+            // Setup) wins, env stays the fallback inside extractTicket.
+            let ai = {};
+            try {
+              ai = (await db.doc("secrets/anthropic").get()).data() || {};
+            } catch { /* env fallback */ }
+            const r = await extractFn({
+              imageUrl, fetchImpl,
+              ...(ai.apiKey ? { apiKey: ai.apiKey } : {}),
+              ...(ai.model ? { model: ai.model } : {}),
+            });
             await doc.ref.update({
               ticket: r.fields,
               extractStatus: r.status,

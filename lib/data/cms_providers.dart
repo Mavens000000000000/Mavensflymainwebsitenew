@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants/app_constants.dart';
 import 'content/content_models.dart';
 import 'content/visa_countries_data.dart';
 import 'firebase/firebase_bootstrap.dart';
@@ -63,7 +64,18 @@ final siteSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
   return FirebaseFirestore.instance
       .doc('settings/site')
       .snapshots()
-      .map((d) => d.data());
+      .map((d) {
+    final data = d.data();
+    // Arm the admin's WhatsApp-number override for every button in the
+    // app. This provider is watched by the footer on every storefront
+    // page, so the override is live before any button can be tapped;
+    // a blank or too-short value leaves the built-in number standing.
+    final wa = (data?['whatsapp'] as String? ?? '')
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    AppConstants.runtimeWhatsappNumber =
+        wa.length >= 11 ? wa : AppConstants.whatsappNumber;
+    return data;
+  });
 });
 
 /// settings/hero — homepage hero text overrides.
