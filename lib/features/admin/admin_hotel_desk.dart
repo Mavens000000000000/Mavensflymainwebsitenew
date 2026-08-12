@@ -476,23 +476,29 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              child: Text('Procurement Desk',
-                  style: AppType.h2().copyWith(fontSize: 24)),
-            ),
+          // Title on its own line, toolbar in a Wrap. The old layout was
+          // one Row with the title Expanded next to four chips and five
+          // buttons: on any screen narrower than their combined width
+          // the title collapsed to a one-letter-wide column of text and
+          // the right-most buttons clipped off screen.
+          Text('Procurement Desk',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.h2().copyWith(fontSize: 24)),
+          const SizedBox(height: AppSpace.sm),
+          Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
             for (final (key, label, icon) in _services)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  avatar: Icon(icon, size: 15),
-                  label: Text(label,
-                      style: const TextStyle(fontSize: 12)),
-                  selected: _service == key,
-                  onSelected: (_) => setState(() => _service = key),
-                ),
+              ChoiceChip(
+                avatar: Icon(icon, size: 15),
+                label: Text(label,
+                    style: const TextStyle(fontSize: 12)),
+                selected: _service == key,
+                onSelected: (_) => setState(() => _service = key),
               ),
-            const SizedBox(width: AppSpace.sm),
             // Margins are a finance decision, not a procurement one — but
             // they are read on every comparison in this screen, so this
             // is where somebody notices they are wrong.
@@ -501,7 +507,6 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               icon: const Icon(Icons.percent, size: 16),
               label: const Text('Margins'),
             ),
-            const SizedBox(width: AppSpace.sm),
             // The desk's own controls, ON the desk. These used to live
             // under Google Sheets (a CRM lead-import screen) because
             // settings/integrations historically did — the pipeline
@@ -512,13 +517,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               icon: const Icon(Icons.hub_outlined, size: 16),
               label: const Text('Vendor pipeline'),
             ),
-            const SizedBox(width: AppSpace.sm),
             OutlinedButton.icon(
               onPressed: () => showServiceRegistryDialog(context, ref),
               icon: const Icon(Icons.category_outlined, size: 16),
               label: const Text('Services registry'),
             ),
-            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: () => showDialog<void>(
                   context: context,
@@ -528,7 +531,6 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               icon: const Icon(Icons.add, size: 17),
               label: const Text('New request'),
             ),
-            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: _syncing ? null : _syncAll,
               style: FilledButton.styleFrom(
@@ -704,6 +706,32 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                   // the card reads "0 quotes" — silence —
                                   // when the truth is "nothing was ever
                                   // delivered", which is actionable.
+                                  // The quotes were always one tap away
+                                  // (the card opens the comparison), and
+                                  // nobody could tell. Say it, loudly,
+                                  // the moment there is one to see.
+                                  if (rQuotes > 0)
+                                    Padding(
+                                      padding:
+                                          const EdgeInsets.only(right: 6),
+                                      child: ActionChip(
+                                        avatar: const Icon(
+                                            Icons.request_quote_outlined,
+                                            size: 15,
+                                            color: AppColors.success),
+                                        label: Text(
+                                            rQuotes == 1
+                                                ? 'View quote'
+                                                : 'View $rQuotes quotes',
+                                            style: const TextStyle(
+                                                fontSize: 11.5)),
+                                        onPressed: () => showDialog<void>(
+                                          context: context,
+                                          builder: (_) => _RequestDialog(
+                                              requestId: r.id),
+                                        ),
+                                      ),
+                                    ),
                                   // A hole in the pipeline must never
                                   // look like "waiting": each of these
                                   // is a distinct, named state with the
@@ -790,6 +818,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                     const SizedBox(width: 4),
                                   ],
                                   _statusPill(r.status),
+                                  IconButton(
+                                    tooltip: 'Delete request',
+                                    icon: const Icon(Icons.delete_outline,
+                                        size: 18,
+                                        color: AppColors.textTertiary),
+                                    onPressed: () =>
+                                        _confirmDeleteRequest(context, r),
+                                  ),
                                 ],
                               ),
                             );
@@ -935,6 +971,60 @@ Widget _sendToVendorsButton(String requestId) => Builder(
         },
       ),
     );
+
+/// Deletes a request and everything that hangs off it — the tracking
+/// mirror, its quotes, and the fan-out ledger entry. Vendor sheets keep
+/// their rows (a supplier's sheet is their record; the Gateway updates
+/// in place and never needs the row gone). Super-admin only by rules.
+Future<void> _confirmDeleteRequest(
+    BuildContext context, HotelRequest r) async {
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Delete ${r.number}?'),
+      content: const Text(
+          'Removes the request, its public tracking entry, its quotes '
+          'and its delivery record. Rows already on vendor sheets stay '
+          'there. This cannot be undone.'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  try {
+    final db = FirebaseFirestore.instance;
+    final quotes = await db
+        .collection('hotelQuotes')
+        .where('requestNumber', isEqualTo: r.number)
+        .get();
+    final batch = db.batch();
+    batch.delete(db.collection('hotelRequests').doc(r.id));
+    batch.delete(db.collection('hotelRequestStatus').doc(r.number));
+    batch.delete(db.collection('requestFanout').doc('hotelRequests_${r.id}'));
+    for (final d in quotes.docs) {
+      batch.delete(d.reference);
+    }
+    await batch.commit();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${r.number} deleted '
+              '(${quotes.docs.length} quote(s) with it).')));
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Delete failed: $e')));
+    }
+  }
+}
 
 Widget _statusPill(RequestStatus s) {
   final (bg, fg) = switch (s) {
