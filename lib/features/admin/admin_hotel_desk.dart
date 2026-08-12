@@ -23,6 +23,7 @@ import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
 import '../../data/vendor_urls.dart';
 import '../procurement/desk_metrics.dart';
+import '../procurement/vendor_copy.dart';
 import '../procurement/new_request_dialog.dart';
 import '../procurement/quote_comparison.dart';
 import 'admin_delivery.dart';
@@ -1472,12 +1473,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ),
                 TextButton.icon(
                   onPressed: () {
-                    final tsv =
-                        '${r.number}\t${r.hotelName.isEmpty ? r.city : r.hotelName}'
-                        '\t${DateFormat('yyyy-MM-dd').format(r.checkIn)}'
-                        '\t${DateFormat('yyyy-MM-dd').format(r.checkOut)}'
-                        '\t${r.rooms}\t${r.adults + r.children}'
-                        '\t${r.mealPlan}\t${r.notes}';
+                    // Built by the PII-tested function — see
+                    // vendor_copy.dart for why this must not be inline.
+                    final tsv = vendorCopyText(r);
                     Clipboard.setData(ClipboardData(text: tsv));
                     ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(

@@ -379,11 +379,16 @@ function appendRequest_(p) {
   // — text never could.
   var isoDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
   var isoDateOnly = /^\d{4}-\d{2}-\d{2}$/;
+  // ONE formatter for every timestamp cell (Sent On, Reply By, Last
+  // updated) so they can never diverge again — DEFECT B was exactly
+  // that divergence: Reply By got the PKT treatment, Sent On stayed a
+  // raw ISO string.
+  var DATETIME_FORMAT = 'dd mmm yyyy", "hh:mm" PKT"';
   var writeCell = function (col, v) {
     var range = sheet.getRange(target, col);
     if (isoDateTime.test(v)) {
       range.setValue(new Date(v));
-      range.setNumberFormat('dd mmm yyyy", "hh:mm" PKT"');
+      range.setNumberFormat(DATETIME_FORMAT);
     } else if (isoDateOnly.test(v)) {
       range.setValue(new Date(v + "T00:00:00"));
       range.setNumberFormat("dd mmm yyyy");
@@ -391,6 +396,37 @@ function appendRequest_(p) {
       range.setValue(v);
     }
   };
+  // PII belt-and-braces (DEFECT D): no request payload has any business
+  // carrying an email address or a phone-length digit run — customer
+  // identity must never reach a supplier, and the server strips it
+  // before it gets here. If a value looks like contact details anyway,
+  // refuse the WHOLE write with a named error rather than land it.
+  var looksLikePii = function (v) {
+    var s = String(v);
+    if (/@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(s)) return true;
+    // Dates and times are digit-heavy but are not phone numbers: strip
+    // every date/time-shaped token first, then look for a phone-length
+    // digit run in what remains.
+    var stripped = s
+      .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?/g, "")
+      .replace(/\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/g, "")
+      .replace(/\d{1,2}:\d{2}/g, "");
+    var run = stripped.match(/\+?\d[\d\s().-]*\d/g) || [];
+    for (var i = 0; i < run.length; i++) {
+      if (run[i].replace(/[^0-9]/g, "").length >= 10) return true;
+    }
+    return false;
+  };
+  var piiHit = "";
+  Object.keys(row).forEach(function (name) {
+    if (!requestCols[String(name)]) return;
+    var v = row[name] === null || row[name] === undefined
+      ? "" : String(row[name]);
+    if (looksLikePii(v)) piiHit = String(name);
+  });
+  if (piiHit) {
+    return { error: "pii_in_payload", column: piiHit };
+  }
   var sameAsCurrent = function (col, v) {
     var before = sheet.getRange(target, col).getValue();
     if (before instanceof Date && (isoDateTime.test(v) || isoDateOnly.test(v))) {
@@ -419,6 +455,19 @@ function appendRequest_(p) {
   });
   if (updated && fieldsChanged.length && map["Last updated"]) {
     writeCell(map["Last updated"], new Date().toISOString());
+  }
+  // DEFECT B: rows written before the date-typing shipped hold "Sent On"
+  // as an ISO STRING, and the refresh preserves that cell verbatim — so
+  // old rows never converted. Preserve the MOMENT, normalise the
+  // PRESENTATION: an ISO-string Sent On is re-written as a real Date in
+  // the shared PKT format. A cell that is already a Date is left alone.
+  if (updated && map["Sent On"]) {
+    var sentRange = sheet.getRange(target, map["Sent On"]);
+    var sentVal = sentRange.getValue();
+    if (typeof sentVal === "string" && isoDateTime.test(sentVal.trim())) {
+      sentRange.setValue(new Date(sentVal.trim()));
+      sentRange.setNumberFormat(DATETIME_FORMAT);
+    }
   }
   if (!updated && map["Status"] && !row["Status"]) {
     sheet.getRange(target, map["Status"]).setValue("AWAITING VENDOR RESPONSE");
@@ -733,9 +782,12 @@ function doGet(e) {
   var params = (e && e.parameter) || {};
   // Bump on every behavioural change: the health check's version is how
   // anyone can tell WHICH code answers the live URL without opening the
-  // Apps Script editor. v3 = refresh-in-place + Last updated + PKT date
-  // values + readRequest + Requests-tab retirement (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 3 };
+  // Apps Script editor. v6 = Sent On presentation normalised on refresh
+  // (moment preserved) + pii_in_payload runtime guard (2026-08-12).
+  // (The editor's own deployment counter ran ahead of this constant —
+  // the live v5 deployment answers version:3; only THIS number is the
+  // code-identity signal.)
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 6 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

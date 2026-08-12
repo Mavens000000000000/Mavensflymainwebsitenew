@@ -560,6 +560,30 @@ console.log('\n── 17. Empty procurement payload: named failure, nothing sent
     !!ledger && ledger.error === 'empty_requirement_payload');
 }
 
+// ── 18. DEFECT D: the runtime PII gate knows the REAL customer ────────
+//
+// The builder tests prove no mapping reaches an identity field today;
+// this proves that if a future edit DOES leak one (here: the customer's
+// phone smuggled through an operational field), the fan-out refuses the
+// delivery outright with the named error — vendors receive nothing.
+console.log('\n── 18. A leaked customer value fails the fan-out, loudly ──');
+{
+  received.length = 0;
+  const result = await fanOut(db, 'hotelRequests', 'req-pii', {
+    number: 'MF-REQ-PII-1', service: 'flight', status: 'newRequest',
+    customerName: 'Bilal Ahmed', phone: '03211234567', email: 'b@x.com',
+    city: 'Lahore → Jeddah', checkIn: '2026-09-20T00:00:00.000Z',
+    adults: 2,
+    // The hypothetical bad mapping edit: an operational field now
+    // carries the customer's phone.
+    preferredAirline: '03211234567',
+    createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig);
+  check('the delivery failed with pii_in_payload',
+    result.error === 'pii_in_payload' && result.deliveryFailed === true);
+  check('no supplier endpoint was called', received.length === 0);
+}
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

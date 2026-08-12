@@ -247,6 +247,15 @@ service cloud.firestore {
     // Cloud Function (Admin SDK, which bypasses these rules) writes here.
     // A client that could write this could forge a delivery record and
     // make a request that reached no supplier look as though it had.
+    // Async Gateway job results: the API answers 202 immediately and
+    // writes the truthful outcome here (Apps Script can take 15s+ and
+    // the proxy in front of the API times out first). Staff watch the
+    // document; only the server (Admin SDK) ever writes one.
+    match /gatewayJobs/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     match /requestFanout/{id} {
       allow read: if isStaff();
       // Server-written ledger: no client may ever create or edit one (a

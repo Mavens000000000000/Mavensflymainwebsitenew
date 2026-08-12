@@ -7,15 +7,26 @@
 /// server/app.js (/admin/gateway) for the whitelist.
 library;
 
+import 'dart:async' show TimeoutException;
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
 
-/// Calls one whitelisted Gateway action through the API. Throws with a
-/// readable message on any failure — callers surface it in a snackbar.
+/// Calls one whitelisted Gateway action through the API and waits for
+/// the truthful result. Throws with a readable message on failure —
+/// callers surface it inline.
+///
+/// The route is ASYNC (DEFECT C): Apps Script legitimately takes 15s+
+/// and the proxy in front of the API timed out first, answering 502 for
+/// work that succeeded — so operators saw red and re-clicked. Now the
+/// API answers 202 {jobId} instantly, does the work unhurried, and
+/// writes the outcome to gatewayJobs/{jobId}; this function watches
+/// that document. If the result has not landed inside 90s the error
+/// says "still running" — it NEVER reports failure for unfinished work.
 Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) {
@@ -31,18 +42,40 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
         },
         body: json.encode(body),
       )
-      .timeout(const Duration(seconds: 45));
+      .timeout(const Duration(seconds: 30));
   dynamic decoded;
   try {
     decoded = json.decode(r.body);
   } catch (_) {
     throw Exception('API answered ${r.statusCode} with no JSON.');
   }
-  if (r.statusCode != 200 || decoded is! Map || decoded['ok'] != true) {
+  if (decoded is! Map || decoded['ok'] != true) {
     final why = decoded is Map ? decoded['error'] : null;
     throw Exception(why?.toString() ?? 'API error ${r.statusCode}');
   }
-  return Map<String, dynamic>.from(decoded);
+  final jobId = decoded['jobId'] as String?;
+  if (jobId == null) {
+    // An API still answering the old synchronous contract.
+    return Map<String, dynamic>.from(decoded);
+  }
+  try {
+    final done = await FirebaseFirestore.instance
+        .doc('gatewayJobs/$jobId')
+        .snapshots()
+        .map((d) => d.data())
+        .firstWhere((d) => d != null && d['status'] != 'running')
+        .timeout(const Duration(seconds: 90));
+    if (done!['status'] == 'failed') {
+      throw Exception(done['error']?.toString() ?? 'Gateway action failed');
+    }
+    return {
+      'ok': true,
+      ...Map<String, dynamic>.from(done['result'] as Map? ?? const {}),
+    };
+  } on TimeoutException {
+    throw Exception('Still running — the Gateway is taking longer than '
+        'usual. It has NOT failed: check again shortly, do not re-click.');
+  }
 }
 
 /// Service key → the tab name on the vendor sheet, matching

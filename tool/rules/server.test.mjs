@@ -288,6 +288,55 @@ if (emailRec) {
     'emailCustomers=false: verdict recorded, nothing sent');
 }
 
+console.log('9b. /admin/gateway answers 202 + a truthful job (DEFECT C)');
+{
+  // A SLOW fake gateway (3s — long enough that a proxy-timeout regime
+  // would have called it dead) mounted on the vendor server's port via
+  // a fresh app wired with a fake auth. The route must answer 202
+  // immediately and the JOB must carry the truthful result.
+  const slowGw = http.createServer((req, res) => {
+    setTimeout(() => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, auth: 'valid', version: 6 }));
+    }, 3000);
+  });
+  await new Promise((r) => slowGw.listen(0, '127.0.0.1', r));
+  await db.doc('settings/integrations').set({
+    gatewayUrl: `http://127.0.0.1:${slowGw.address().port}/exec`,
+    sheetToken: 'TEST-TOKEN',
+  }, { merge: true });
+  const authedApp = createApp(db, { log, auth: {
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+  } });
+  const aSrv = await new Promise((r) => {
+    const s = authedApp.listen(0, '127.0.0.1', () => r(s));
+  });
+  const aBase = `http://127.0.0.1:${aSrv.address().port}`;
+  const t0 = Date.now();
+  const resp = await fetch(`${aBase}/admin/gateway`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer x' },
+    body: JSON.stringify({ action: 'testGateway' }),
+  });
+  const answeredIn = Date.now() - t0;
+  const body = await resp.json();
+  ok(resp.status === 202 && body.ok === true && !!body.jobId,
+    '202 {jobId} comes back immediately');
+  ok(answeredIn < 1500,
+    `the route did not wait for the slow gateway (${answeredIn}ms)`);
+  let job = null;
+  for (let i = 0; i < 40 && (!job || job.status === 'running'); i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    job = (await db.doc(`gatewayJobs/${body.jobId}`).get()).data();
+  }
+  ok(job && job.status === 'done' && job.result &&
+     job.result.reachable === true && job.result.auth === 'valid',
+    'the job records the TRUTHFUL result of the 3s call');
+  aSrv.close();
+  slowGw.close();
+}
+
 console.log('10. campaign analytics endpoint (/campaign/track)');
 {
   const post = (body) => fetch(`${base}/campaign/track`, {
