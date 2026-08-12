@@ -66,7 +66,7 @@ any of this.
 While the customer portal was being built, eleven test accounts were created so
 the login, booking and tracking screens could be checked end to end. They all
 end in **@mavensfly.dev** and they **all share one password**, which is written
-down in this repository in `docs/TESTING_CREDENTIALS.md`.
+down in this repository (file since deleted).
 
 The portal is live. Those logins work right now, on the real site.
 
@@ -81,7 +81,8 @@ future, has eleven working logins to your customer portal.
 3. For each account: the ⋮ menu on the right → **Delete account**.
    (If you would rather keep them for future testing, choose **Disable account**
    instead — but then change the password on each one first.)
-4. Tell me when they are gone and I will delete `docs/TESTING_CREDENTIALS.md`
+4. DONE (2026-08-12): all eleven accounts deleted, staff documents disabled,
+   and `docs/TESTING_CREDENTIALS.md` removed from the repository.
    from the repository.
 
 I cannot do this one for you: it needs your Firebase login, which I do not have

@@ -287,7 +287,8 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
   }
 
   /// DEVELOPMENT ONLY — creates one clearly-marked test login per
-  /// department plus a System Admin (see docs/TESTING_CREDENTIALS.md).
+  /// department plus a System Admin. (The original dev accounts were
+  /// deleted on 2026-08-12; this button mints fresh ones if ever needed.)
   /// Writes each department's default permission map onto every staff
   /// document that has none.
   ///

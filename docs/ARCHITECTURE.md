@@ -70,7 +70,7 @@ Public read for content; writes require authenticated admin.
   a hyphen on purpose — that is the URL the old site published.
 - **Test accounts are live on the deployed portal.** Eleven
   `*.test@mavensfly.dev` accounts share one password, and it is written in
-  `docs/TESTING_CREDENTIALS.md` in this repository. The repo is private,
+  a credentials file since removed (the accounts were deleted 2026-08-12). The repo is private,
   which is not the same as the accounts being safe. Suspend or delete them.
 - **No photography.** `Article.image` is absent on 26 guides and
   `Product.image` on 12 packages. `check_schema.mjs` reports this and does
