@@ -95,48 +95,71 @@ function quantityLines(request, ticket) {
 }
 
 /**
- * Renders the proforma quotation. Returns a Promise<Buffer>.
- * Signature unchanged — customer-email, the /quote-pdf route and the
- * rigs all call it exactly like this.
+ * Renders the proforma quotation from the SERVICE-AWARE document model
+ * (quote-doc-model.js) — the request's own structured submission, the
+ * desk-reviewed ticket, and the selected quote's commercial facts, per
+ * service. Returns a Promise<Buffer>.
+ *
+ * Signature is backward compatible: existing callers pass (request,
+ * rate, ticket); richer callers add opts {quote, serviceKey,
+ * registryEntry, payment}.
  */
-async function buildQuotationPdf(request, ratePkr, ticket = null) {
+async function buildQuotationPdf(request, ratePkr, ticket = null,
+  opts = {}) {
+  // eslint-disable-next-line global-require
+  const { buildDocModel } = require("./quote-doc-model.js");
+  const model = buildDocModel(request, ratePkr, {
+    ticket, quote: opts.quote || null,
+    serviceKey: opts.serviceKey || "",
+    registryEntry: opts.registryEntry || null,
+  });
+
   const ctx = openDocument({
-    docType: "Proforma Quotation",
-    number: safeStr(request.number || ""),
-    status: safeStr(request.docStatus ||
-      (String(request.status || "").includes("CONFIRMED")
-        ? "CONFIRMED" : "QUOTED")),
+    docType: "Quotation",
+    number: model.number,
+    status: model.status,
   });
 
   section(ctx, "Prepared for");
   kvRows(ctx, [
-    ["Customer", safeStr(request.customerName || request.name ||
-      "Valued customer")],
-    ["Date", dateLine()],
-    ["Service", safeStr(request.service || "Travel service")],
-    ["Request ID", safeStr(request.number || "")],
-    ...(safeStr(request.city) ? [["Destination", safeStr(request.city)]]
-      : []),
-  ].filter(([, v]) => v));
+    [model.preparedForLabel, model.preparedFor],
+    ["Issue date", dateLine()],
+    ["Service", model.serviceName],
+    ["Request ID", model.number],
+    ...(model.destination ? [["Destination", model.destination]] : []),
+    ...(model.validity ? [["Valid until", model.validity]] : []),
+  ].filter(([, v]) => safeStr(v)));
 
-  const segments = ticketSegments(ticket);
-  if (segments.length) {
-    section(ctx, "Flight itinerary");
-    flightTimeline(ctx, segments);
-    const extra = detailRows(request, ticket).filter(([label]) =>
-      ["Baggage", "Cabin"].includes(label));
-    if (extra.length) kvRows(ctx, extra);
-  } else {
-    section(ctx, "Service details");
-    kvRows(ctx, detailRows(request, ticket));
+  for (const s of model.sections) {
+    section(ctx, s.title);
+    if (s.kind === "itinerary") {
+      flightTimeline(ctx, s.segments);
+    } else if (s.kind === "list") {
+      kvRows(ctx, s.items.map((i) => ["-", i]), { labelWidth: 16 });
+    } else {
+      kvRows(ctx, s.rows);
+    }
   }
 
   section(ctx, "Price");
-  pricePanel(ctx, quantityLines(request, ticket), ratePkr, {
+  const paxLines = model.paxSummary
+    ? [{ label: model.paxSummary, amount: "", muted: true }] : [];
+  pricePanel(ctx, paxLines, model.totalPkr, {
     totalLabel: "TOTAL PRICE",
-    note: "All-inclusive as itemised above. To confirm, reply on " +
+    note: (model.validity
+      ? `Valid until ${model.validity}. ` : "") +
+      "All-inclusive as itemised above. To confirm, reply on " +
       "WhatsApp or email.",
   });
+
+  if (opts.payment && (opts.payment.bankName || opts.payment.iban)) {
+    section(ctx, "Payment");
+    kvRows(ctx, [
+      ["Bank", safeStr(opts.payment.bankName)],
+      ["Account title", safeStr(opts.payment.accountTitle)],
+      ["IBAN / Account", safeStr(opts.payment.iban)],
+    ].filter(([, v]) => v));
+  }
 
   return finish(ctx, {
     terms: "Fares and availability are subject to change until " +

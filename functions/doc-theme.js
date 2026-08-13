@@ -73,12 +73,29 @@ function openDocument({ docType, number = "", status = "",
     doc.save();
     doc.rect(0, 0, width, HEADER_H).fill(NAVY);
     doc.rect(0, HEADER_H, width, 3).fill(BLUE);
-    doc.font("Helvetica-Bold").fontSize(21).fill("#ffffff")
-      .text("MAVENS", MARGIN, 28, { continued: true })
-      .fill("#9fc3e8").text(" FLY");
-    doc.font("Helvetica").fontSize(8.5).fill("#b8c4d6")
-      .text("TRAVEL & TOURS  -  WHERE DEVOTION MEETS DESTINATION",
-        MARGIN, 56, { characterSpacing: 0.8 });
+    // The REAL logo (embedded base64 — the API ships no asset files),
+    // with the typographic wordmark as the fallback if decoding ever
+    // fails. The audit was explicit: never plain text where the brand
+    // mark exists.
+    let logoDrawn = false;
+    try {
+      // eslint-disable-next-line global-require
+      const { LOGO_PNG_BASE64 } = require("./brand-logo.js");
+      doc.image(Buffer.from(LOGO_PNG_BASE64, "base64"),
+        MARGIN, 16, { height: 46 });
+      logoDrawn = true;
+      doc.font("Helvetica").fontSize(8).fill("#b8c4d6")
+        .text("WHERE DEVOTION MEETS DESTINATION", MARGIN, 68,
+          { characterSpacing: 0.8 });
+    } catch { /* wordmark fallback below */ }
+    if (!logoDrawn) {
+      doc.font("Helvetica-Bold").fontSize(21).fill("#ffffff")
+        .text("MAVENS", MARGIN, 28, { continued: true })
+        .fill("#9fc3e8").text(" FLY");
+      doc.font("Helvetica").fontSize(8.5).fill("#b8c4d6")
+        .text("TRAVEL & TOURS  -  WHERE DEVOTION MEETS DESTINATION",
+          MARGIN, 56, { characterSpacing: 0.8 });
+    }
     doc.font("Helvetica-Bold").fontSize(13).fill("#ffffff")
       .text(safe(docType).toUpperCase(), MARGIN, 30,
         { width: W, align: "right" });
