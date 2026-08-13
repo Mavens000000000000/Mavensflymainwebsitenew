@@ -96,7 +96,7 @@ void main() {
       expect(find.text('Booking opens 18th — after 12:00 PM'),
           findsWidgets);
       expect(find.text('Submit Your Passport in Advance'), findsOneWidget);
-      expect(find.text('Group & B2B volume incentives'), findsOneWidget);
+      expect(find.text('Group Booking Rewards'), findsOneWidget);
       expect(find.text('1 Umrah visa free'), findsOneWidget);
       expect(find.text('Advance payment policy'), findsOneWidget);
       expect(find.text('How it works'), findsOneWidget);
@@ -111,7 +111,7 @@ void main() {
           content: const {});
       expect(errors, isEmpty, reason: errors.join('\n---\n'));
       // Sections with no admin content hide rather than render blanks.
-      expect(find.text('Group & B2B volume incentives'), findsNothing);
+      expect(find.text('Group Booking Rewards'), findsNothing);
       expect(find.text('Advance payment policy'), findsNothing);
       // The structural sections always stand.
       expect(find.text('Submit Your Passport in Advance'), findsOneWidget);
@@ -178,6 +178,42 @@ void main() {
     expect(find.text('Saudi Airlines Promo 2026'), findsNothing);
   });
 
+  testWidgets('admin copy overrides replace every built-in line',
+      (tester) async {
+    const custom = CampaignConfig(
+      heroTitle: 'SAUDIA 2026 PROMO',
+      passportTitle: 'Passport First, Fly First',
+      passportCta: 'Send My Passport Now',
+      b2bTiers: [CampaignTier(tickets: 10, benefit: '1 visa free')],
+      b2bTitle: 'Family Group Rewards',
+      b2bIntro: 'Bring the whole family.',
+      b2bFootnote: 'Confirmed on your quotation.',
+      howTitle: 'Your journey in 2 steps',
+      howSteps: [
+        'Send request || We receive it instantly',
+        'Get fare || Written confirmation follows',
+      ],
+      faqTitle: 'Common questions',
+      footerContactLine: 'MavensFly - Lahore - 0325 7359610',
+      faq: [CampaignFaqItem(q: 'Q1?', a: 'A1.')],
+    );
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900), campaign: custom);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('Passport First, Fly First'), findsOneWidget);
+    expect(find.text('Send My Passport Now'), findsOneWidget);
+    expect(find.text('Family Group Rewards'), findsOneWidget);
+    expect(find.text('Bring the whole family.'), findsOneWidget);
+    expect(find.text('Your journey in 2 steps'), findsOneWidget);
+    expect(find.text('We receive it instantly'), findsOneWidget);
+    expect(find.text('Common questions'), findsOneWidget);
+    expect(
+        find.text('MavensFly - Lahore - 0325 7359610'), findsOneWidget);
+    // Defaults are fully replaced, not duplicated.
+    expect(find.text('Group Booking Rewards'), findsNothing);
+    expect(find.text('How it works'), findsNothing);
+  });
+
   test('campaign block round-trips through toMap/fromMap', () {
     final page = MarketingPage(
         slug: 's',
@@ -199,6 +235,25 @@ void main() {
     expect(back.campaign!.showPassport, isTrue);
     expect(back.campaign!.showWhatsApp, isTrue);
     expect(back.campaign!.countdownAtIso, '');
+    expect(back.campaign!.howSteps, isEmpty);
+    expect(back.campaign!.passportBullets, isEmpty);
+
+    // Copy overrides round-trip verbatim.
+    const copied = CampaignConfig(
+        b2bTitle: 'Family Group Rewards',
+        howSteps: ['Send request || We prepare it'],
+        passportBullets: ['Private on WhatsApp'],
+        countdownLabel: 'SEATS OPEN IN',
+        footerContactLine: 'MavensFly - Lahore');
+    final copyBack = MarketingPage.fromMap(
+        's',
+        MarketingPage(slug: 's', internalName: 'n', campaign: copied)
+            .toMap());
+    expect(copyBack.campaign!.b2bTitle, 'Family Group Rewards');
+    expect(copyBack.campaign!.howSteps, ['Send request || We prepare it']);
+    expect(copyBack.campaign!.passportBullets, ['Private on WhatsApp']);
+    expect(copyBack.campaign!.countdownLabel, 'SEATS OPEN IN');
+    expect(copyBack.campaign!.footerContactLine, 'MavensFly - Lahore');
     expect(back.liveNow, isFalse, reason: 'paused pages are never live');
 
     // A doc without a campaign block stays null so merge-writes from

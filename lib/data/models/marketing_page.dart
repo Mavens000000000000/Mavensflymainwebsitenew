@@ -171,6 +171,23 @@ class CampaignConfig {
     this.showTicketForm = true,
     this.showPassport = true,
     this.showWhatsApp = true,
+    this.passportTitle = '',
+    this.passportBullets = const [],
+    this.passportCta = '',
+    this.b2bTitle = '',
+    this.b2bIntro = '',
+    this.b2bFootnote = '',
+    this.fareTitle = '',
+    this.advanceTitle = '',
+    this.howTitle = '',
+    this.howSteps = const [],
+    this.faqTitle = '',
+    this.formSubtitle = '',
+    this.countdownLabel = '',
+    this.countdownOpenLabel = '',
+    this.footerContactLine = '',
+    this.endedTitle = '',
+    this.endedBody = '',
   });
 
   final String heroTitle;
@@ -209,6 +226,29 @@ class CampaignConfig {
   final bool showPassport;
   final bool showWhatsApp;
 
+  /// Per-section copy overrides — EVERY line of the public page is
+  /// admin text. Empty keeps the built-in default, so a half-edited
+  /// campaign never renders a blank heading.
+  final String passportTitle;
+  final List<String> passportBullets;
+  final String passportCta;
+  final String b2bTitle;
+  final String b2bIntro;
+  final String b2bFootnote;
+  final String fareTitle;
+  final String advanceTitle;
+  final String howTitle;
+
+  /// One step per entry, 'Title || Description'.
+  final List<String> howSteps;
+  final String faqTitle;
+  final String formSubtitle;
+  final String countdownLabel;
+  final String countdownOpenLabel;
+  final String footerContactLine;
+  final String endedTitle;
+  final String endedBody;
+
   Map<String, dynamic> toMap() => {
         'heroTitle': heroTitle,
         'heroSubtitle': heroSubtitle,
@@ -227,6 +267,23 @@ class CampaignConfig {
         'showTicketForm': showTicketForm,
         'showPassport': showPassport,
         'showWhatsApp': showWhatsApp,
+        'passportTitle': passportTitle,
+        'passportBullets': passportBullets,
+        'passportCta': passportCta,
+        'b2bTitle': b2bTitle,
+        'b2bIntro': b2bIntro,
+        'b2bFootnote': b2bFootnote,
+        'fareTitle': fareTitle,
+        'advanceTitle': advanceTitle,
+        'howTitle': howTitle,
+        'howSteps': howSteps,
+        'faqTitle': faqTitle,
+        'formSubtitle': formSubtitle,
+        'countdownLabel': countdownLabel,
+        'countdownOpenLabel': countdownOpenLabel,
+        'footerContactLine': footerContactLine,
+        'endedTitle': endedTitle,
+        'endedBody': endedBody,
       };
 
   factory CampaignConfig.fromMap(Map<String, dynamic> m) => CampaignConfig(
@@ -255,6 +312,27 @@ class CampaignConfig {
         showTicketForm: m['showTicketForm'] != false,
         showPassport: m['showPassport'] != false,
         showWhatsApp: m['showWhatsApp'] != false,
+        passportTitle: m['passportTitle'] as String? ?? '',
+        passportBullets: [
+          for (final l in m['passportBullets'] as List? ?? const []) '$l',
+        ],
+        passportCta: m['passportCta'] as String? ?? '',
+        b2bTitle: m['b2bTitle'] as String? ?? '',
+        b2bIntro: m['b2bIntro'] as String? ?? '',
+        b2bFootnote: m['b2bFootnote'] as String? ?? '',
+        fareTitle: m['fareTitle'] as String? ?? '',
+        advanceTitle: m['advanceTitle'] as String? ?? '',
+        howTitle: m['howTitle'] as String? ?? '',
+        howSteps: [
+          for (final l in m['howSteps'] as List? ?? const []) '$l',
+        ],
+        faqTitle: m['faqTitle'] as String? ?? '',
+        formSubtitle: m['formSubtitle'] as String? ?? '',
+        countdownLabel: m['countdownLabel'] as String? ?? '',
+        countdownOpenLabel: m['countdownOpenLabel'] as String? ?? '',
+        footerContactLine: m['footerContactLine'] as String? ?? '',
+        endedTitle: m['endedTitle'] as String? ?? '',
+        endedBody: m['endedBody'] as String? ?? '',
       );
 }
 
