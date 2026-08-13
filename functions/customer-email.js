@@ -125,6 +125,13 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   try {
     payment = (await db.doc("settings/payment").get()).data() || null;
   } catch { /* the PDF renders without the payment block */ }
+  // Admin-controlled document wording (settings/docs): quotation
+  // terms, validity fallback, footer lines. Missing doc = built-in
+  // defaults, never a blocked email.
+  let branding = null;
+  try {
+    branding = (await db.doc("settings/docs").get()).data() || null;
+  } catch { /* defaults */ }
 
   // The same document model the PDF renders — the email can never say
   // less than (or differ from) the attached document.
@@ -146,7 +153,7 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
     // eslint-disable-next-line global-require
     const { buildQuotationPdf } = require("./quote-pdf");
     const pdf = await buildQuotationPdf(after, rate, ticket,
-      { quote: selectedQuote, payment });
+      { quote: selectedQuote, payment, branding });
     attachments = [{
       filename: `MavensFly-quotation-${after.number || requestId}.pdf`,
       content: pdf,

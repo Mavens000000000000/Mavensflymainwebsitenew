@@ -114,10 +114,18 @@ async function buildQuotationPdf(request, ratePkr, ticket = null,
     registryEntry: opts.registryEntry || null,
   });
 
+  // Admin-controlled wording (settings/docs, loaded by the caller):
+  // terms, validity fallback and footer lines — §21 of the engine
+  // brief, "without developer intervention". Absent keys fall back to
+  // the built-in defaults, so an empty settings doc changes nothing.
+  const branding = opts.branding || {};
+  const brandingStr = (v) => safeStr(v ?? "");
+
   const ctx = openDocument({
     docType: "Quotation",
     number: model.number,
     status: model.status,
+    branding,
   });
 
   section(ctx, "Prepared for");
@@ -147,7 +155,9 @@ async function buildQuotationPdf(request, ratePkr, ticket = null,
   pricePanel(ctx, paxLines, model.totalPkr, {
     totalLabel: "TOTAL PRICE",
     note: (model.validity
-      ? `Valid until ${model.validity}. ` : "") +
+      ? `Valid until ${model.validity}. `
+      : brandingStr(branding.quotationValidity)
+        ? `Valid for ${brandingStr(branding.quotationValidity)}. ` : "") +
       "All-inclusive as itemised above. To confirm, reply on " +
       "WhatsApp or email.",
   });
@@ -162,7 +172,8 @@ async function buildQuotationPdf(request, ratePkr, ticket = null,
   }
 
   return finish(ctx, {
-    terms: "Fares and availability are subject to change until " +
+    terms: brandingStr(branding.quotationTerms) ||
+      "Fares and availability are subject to change until " +
       "ticketed. This quotation is valid for 24 hours or until " +
       "seats/rooms are sold, whichever comes first. To confirm, reply " +
       "on WhatsApp (wa.me/923257359610) or email " +

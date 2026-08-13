@@ -251,7 +251,7 @@ Future<void> printQuotationPdf({
             ),
           ),
           pw.SizedBox(height: 8),
-          mfDocFooter(note: footerLine),
+          mfDocFooter(note: footerLine, docSettings: docSettings),
         ],
       ),
     ),

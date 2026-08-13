@@ -845,6 +845,15 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
   final _invoiceFooter = TextEditingController();
   final _receiptFooter = TextEditingController();
   final _signature = TextEditingController();
+  // Quotation engine (§21): the customer proforma's wording — terms,
+  // validity fallback and the footer contact block — shared by the
+  // desk's Flutter PDF and the server-rendered document (email
+  // attachment + WhatsApp media), all off the same settings/docs keys.
+  final _quoteTerms = TextEditingController();
+  final _quoteFooter = TextEditingController();
+  final _quoteValidity = TextEditingController();
+  final _footerAddress = TextEditingController();
+  final _footerContact = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
 
@@ -854,6 +863,11 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
     _invoiceFooter.dispose();
     _receiptFooter.dispose();
     _signature.dispose();
+    _quoteTerms.dispose();
+    _quoteFooter.dispose();
+    _quoteValidity.dispose();
+    _footerAddress.dispose();
+    _footerContact.dispose();
     super.dispose();
   }
 
@@ -867,6 +881,14 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
       _invoiceFooter.text = settings['invoiceFooter'] as String? ?? '';
       _receiptFooter.text = settings['receiptFooter'] as String? ?? '';
       _signature.text = settings['signatureLabel'] as String? ?? '';
+      _quoteTerms.text = settings['quotationTerms'] as String? ?? '';
+      _quoteFooter.text = settings['quotationFooter'] as String? ?? '';
+      _quoteValidity.text =
+          settings['quotationValidity'] as String? ?? '';
+      _footerAddress.text =
+          settings['footerAddressLine'] as String? ?? '';
+      _footerContact.text =
+          settings['footerContactLine'] as String? ?? '';
       _loaded = true;
     }
     return SingleChildScrollView(
@@ -879,10 +901,11 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
             Text('Document Branding', style: AppType.h3()),
             const SizedBox(height: 4),
             Text(
-                'Applied to every invoice, receipt, statement and '
-                'report PDF. The company logo is taken from Settings → '
-                'Branding. Leave a field empty to use the built-in '
-                'default.',
+                'Applied to every invoice, receipt, statement, report '
+                'and customer quotation PDF — including the quotation '
+                'the server emails and WhatsApps automatically. The '
+                'company logo is taken from Settings → Branding. Leave '
+                'a field empty to use the built-in default.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.lg),
             TextField(
@@ -909,6 +932,58 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                         'Signature label (default "Authorized '
                         'Signature")')),
             const SizedBox(height: AppSpace.lg),
+            Text('Customer quotations',
+                style: AppType.h3().copyWith(fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(
+                'The proforma quotation customers receive by email and '
+                'WhatsApp. Changes apply to every quotation generated '
+                'after saving — desk downloads and automatic sends '
+                'alike.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _quoteTerms,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                    labelText: 'Quotation terms & conditions',
+                    helperText: 'Printed under "Terms" on the '
+                        'quotation PDF. Empty = built-in wording.')),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _quoteValidity,
+                decoration: const InputDecoration(
+                    labelText: 'Default validity',
+                    helperText: 'Used when a quote has no validity of '
+                        'its own, e.g. "7 days from the date above".')),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _quoteFooter,
+                decoration: const InputDecoration(
+                    labelText: 'Quotation footer line',
+                    helperText: 'Closing line on the desk-printed '
+                        'quotation.')),
+            const SizedBox(height: AppSpace.lg),
+            Text('Document footer (all PDFs)',
+                style: AppType.h3().copyWith(fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(
+                'The two contact lines at the bottom of every page. '
+                'Update these when the address, email or WhatsApp '
+                'number changes.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _footerAddress,
+                decoration: const InputDecoration(
+                    labelText: 'Footer line 1 — company & address')),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _footerContact,
+                decoration: const InputDecoration(
+                    labelText:
+                        'Footer line 2 — email · WhatsApp · website')),
+            const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
               onPressed: _saving
                   ? null
@@ -922,6 +997,14 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                           'invoiceFooter': _invoiceFooter.text.trim(),
                           'receiptFooter': _receiptFooter.text.trim(),
                           'signatureLabel': _signature.text.trim(),
+                          'quotationTerms': _quoteTerms.text.trim(),
+                          'quotationFooter': _quoteFooter.text.trim(),
+                          'quotationValidity':
+                              _quoteValidity.text.trim(),
+                          'footerAddressLine':
+                              _footerAddress.text.trim(),
+                          'footerContactLine':
+                              _footerContact.text.trim(),
                         });
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
