@@ -185,7 +185,8 @@ Future<void> printInternalCostingPdf({
 
   final doc = pw.Document(
       title: 'Internal costing — ${r.number}',
-      author: 'MavensFly Travel And Tours Pvt Ltd');
+      author: 'MavensFly Travel And Tours Pvt Ltd',
+      theme: await mfDocTheme());
 
   doc.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,

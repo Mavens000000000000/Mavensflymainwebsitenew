@@ -41,6 +41,43 @@ Future<pw.MemoryImage?> mfLogoImage() async {
   return _logoBytes == null ? null : pw.MemoryImage(_logoBytes!);
 }
 
+/// Document-wide type theme on the bundled brand fonts.
+///
+/// The pdf package's built-in Helvetica has no glyph for the em dash
+/// or the route arrow, so "Lahore → Jeddah" and "INTERNAL — …" drew
+/// tofu boxes wherever operator-typed or model text carried them.
+/// Nunito (already bundled for the website) covers both — and puts
+/// the site's own text face on the paper. Null (default Helvetica)
+/// only if the asset cannot load, so a broken bundle degrades to the
+/// old rendering instead of no document.
+pw.ThemeData? _docTheme;
+bool _docThemeTried = false;
+
+Future<pw.ThemeData?> mfDocTheme() async {
+  if (!_docThemeTried) {
+    _docThemeTried = true;
+    try {
+      final regular = pw.Font.ttf(
+          await rootBundle.load('assets/google_fonts/Nunito-Regular.ttf'));
+      final bold = pw.Font.ttf(
+          await rootBundle.load('assets/google_fonts/Nunito-Bold.ttf'));
+      // Nunito has no U+2192 (the route arrow); Montserrat does, so it
+      // rides along as the per-glyph fallback.
+      final fallback = pw.Font.ttf(await rootBundle
+          .load('assets/google_fonts/Montserrat-Regular.ttf'));
+      _docTheme = pw.ThemeData.withFont(
+          base: regular,
+          bold: bold,
+          italic: regular,
+          boldItalic: bold,
+          fontFallback: [fallback]);
+    } catch (_) {
+      _docTheme = null;
+    }
+  }
+  return _docTheme;
+}
+
 /// Shared premium document header: a full-width navy band with the
 /// company identity at left and the document type + reference at right.
 ///

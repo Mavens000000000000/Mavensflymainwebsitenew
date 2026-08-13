@@ -24,7 +24,7 @@ Future<void> exportCsv(
 Future<void> exportPdf(
     String title, List<String> headers, List<List<String>> rows,
     {String? note, bool signature = false}) async {
-  final doc = pw.Document();
+  final doc = pw.Document(theme: await mfDocTheme());
   final logo = await mfLogoImage();
   final now = DateTime.now();
   final refNo = 'MF-RPT-${now.year % 100}'
