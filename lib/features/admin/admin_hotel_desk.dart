@@ -1683,6 +1683,10 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                 .collection('vendorMessages')
                 .where('requestRef', isEqualTo: r.number)
                 .get(),
+            db
+                .collection('hotelQuotes')
+                .where('requestNumber', isEqualTo: r.number)
+                .get(),
           ]),
           builder: (context, snap) {
             if (!snap.hasData) {
@@ -1698,6 +1702,12 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                 {'id': d.id, ...d.data() as Map<String, dynamic>}
             ]..sort((a, b) =>
                 '${a['at'] ?? ''}'.compareTo('${b['at'] ?? ''}'));
+            final quoteRows = [
+              for (final d
+                  in (snap.data![2] as QuerySnapshot).docs)
+                {'id': d.id, ...d.data() as Map<String, dynamic>}
+            ]..sort((a, b) => '${a['respondedAt'] ?? ''}'
+                .compareTo('${b['respondedAt'] ?? ''}'));
             Widget line(bool ok, String text, [String detail = '']) =>
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -1783,6 +1793,24 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                     '${m['vendorId'] ?? ''}'
                     '${m['sent'] == true ? ' — delivered' : m['sendAfter'] != null && m['deliveredAt'] == null ? ' — queued' : ' — failed'}',
                     m['error']?.toString() ?? ''),
+              heading('QUOTATIONS RECEIVED'),
+              if (quoteRows.isEmpty)
+                line(true, 'No quotation yet',
+                    'Vendors quote in their sheets; the pull imports '
+                    'them here automatically.'),
+              for (final q in quoteRows)
+                line(
+                    true,
+                    '${q['vendorName'] ?? q['vendorId'] ?? 'vendor'} — '
+                    '${q['available'] == false ? 'not available' : '${q['currency'] ?? 'PKR'} ${q['rate'] ?? '?'}'}',
+                    [
+                      if ('${q['validity'] ?? ''}'.isNotEmpty)
+                        'valid until ${q['validity']}',
+                      if ('${q['attachmentUrl'] ?? ''}'.isNotEmpty)
+                        'attachment filed',
+                      if ('${q['status'] ?? ''}'.isNotEmpty)
+                        '${q['status']}',
+                    ].join(' · ')),
               heading('CUSTOMER DELIVERY'),
               if (r.emailStatus.isEmpty && r.waStatus.isEmpty)
                 line(true, 'Not yet delivered to the customer',
