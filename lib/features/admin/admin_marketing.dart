@@ -341,6 +341,37 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       TextEditingController(text: _cfg.ctaSecondary);
   late final _campTermsLines =
       TextEditingController(text: _cfg.termsLines.join('\n'));
+  // Per-section copy overrides — empty keeps the built-in default.
+  late final _campPassportTitle =
+      TextEditingController(text: _cfg.passportTitle);
+  late final _campPassportBullets =
+      TextEditingController(text: _cfg.passportBullets.join('\n'));
+  late final _campPassportCta =
+      TextEditingController(text: _cfg.passportCta);
+  late final _campB2bTitle = TextEditingController(text: _cfg.b2bTitle);
+  late final _campB2bIntro = TextEditingController(text: _cfg.b2bIntro);
+  late final _campB2bFootnote =
+      TextEditingController(text: _cfg.b2bFootnote);
+  late final _campFareTitle =
+      TextEditingController(text: _cfg.fareTitle);
+  late final _campAdvanceTitle =
+      TextEditingController(text: _cfg.advanceTitle);
+  late final _campHowTitle = TextEditingController(text: _cfg.howTitle);
+  late final _campHowSteps =
+      TextEditingController(text: _cfg.howSteps.join('\n'));
+  late final _campFaqTitle = TextEditingController(text: _cfg.faqTitle);
+  late final _campFormSubtitle =
+      TextEditingController(text: _cfg.formSubtitle);
+  late final _campCountdownLabel =
+      TextEditingController(text: _cfg.countdownLabel);
+  late final _campCountdownOpenLabel =
+      TextEditingController(text: _cfg.countdownOpenLabel);
+  late final _campFooterContact =
+      TextEditingController(text: _cfg.footerContactLine);
+  late final _campEndedTitle =
+      TextEditingController(text: _cfg.endedTitle);
+  late final _campEndedBody =
+      TextEditingController(text: _cfg.endedBody);
   late final List<(TextEditingController, TextEditingController)>
       _tierRows = [
     for (final t in _cfg.b2bTiers)
@@ -374,6 +405,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       _campFareDisclaimer,
       _campAdvanceTerms, _campPassportNote, _campCtaPrimary,
       _campCtaSecondary, _campTermsLines,
+      _campPassportTitle, _campPassportBullets, _campPassportCta,
+      _campB2bTitle, _campB2bIntro, _campB2bFootnote, _campFareTitle,
+      _campAdvanceTitle, _campHowTitle, _campHowSteps, _campFaqTitle,
+      _campFormSubtitle, _campCountdownLabel, _campCountdownOpenLabel,
+      _campFooterContact, _campEndedTitle, _campEndedBody,
     ]) {
       c.dispose();
     }
@@ -415,6 +451,29 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         showTicketForm: _campShowForm,
         showPassport: _campShowPassport,
         showWhatsApp: _campShowWhatsApp,
+        passportTitle: _campPassportTitle.text.trim(),
+        passportBullets: [
+          for (final l in _campPassportBullets.text.split('\n'))
+            if (l.trim().isNotEmpty) l.trim()
+        ],
+        passportCta: _campPassportCta.text.trim(),
+        b2bTitle: _campB2bTitle.text.trim(),
+        b2bIntro: _campB2bIntro.text.trim(),
+        b2bFootnote: _campB2bFootnote.text.trim(),
+        fareTitle: _campFareTitle.text.trim(),
+        advanceTitle: _campAdvanceTitle.text.trim(),
+        howTitle: _campHowTitle.text.trim(),
+        howSteps: [
+          for (final l in _campHowSteps.text.split('\n'))
+            if (l.trim().isNotEmpty) l.trim()
+        ],
+        faqTitle: _campFaqTitle.text.trim(),
+        formSubtitle: _campFormSubtitle.text.trim(),
+        countdownLabel: _campCountdownLabel.text.trim(),
+        countdownOpenLabel: _campCountdownOpenLabel.text.trim(),
+        footerContactLine: _campFooterContact.text.trim(),
+        endedTitle: _campEndedTitle.text.trim(),
+        endedBody: _campEndedBody.text.trim(),
       );
 
   Future<void> _save() async {
@@ -615,6 +674,71 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               3,
               null
             ),
+            (
+              _campPassportTitle,
+              'Passport section title (empty = default)',
+              1,
+              null
+            ),
+            (
+              _campPassportBullets,
+              'Passport section bullet lines (one per line; empty = '
+                  'built-in privacy lines)',
+              3,
+              null
+            ),
+            (_campPassportCta, 'Passport CTA button label', 1, null),
+            (
+              _campB2bTitle,
+              'Group rewards section title (empty = "Group Booking '
+                  'Rewards")',
+              1,
+              null
+            ),
+            (_campB2bIntro, 'Group rewards intro line', 2, null),
+            (_campB2bFootnote, 'Group rewards footnote', 1, null),
+            (_campFareTitle, 'Fare section title', 1, null),
+            (_campAdvanceTitle, 'Advance-payment section title', 1, null),
+            (_campHowTitle, 'How-it-works section title', 1, null),
+            (
+              _campHowSteps,
+              'How-it-works steps (one per line: Title || Description; '
+                  'empty = built-in 4 steps)',
+              4,
+              null
+            ),
+            (_campFaqTitle, 'FAQ section title', 1, null),
+            (
+              _campFormSubtitle,
+              'Ticket form subtitle line',
+              1,
+              null
+            ),
+            (
+              _campCountdownLabel,
+              'Countdown label (default "BOOKING OPENS IN")',
+              1,
+              null
+            ),
+            (
+              _campCountdownOpenLabel,
+              'Countdown finished label (default "BOOKING IS OPEN")',
+              1,
+              null
+            ),
+            (
+              _campFooterContact,
+              'Footer contact line',
+              1,
+              null
+            ),
+            (
+              _campEndedTitle,
+              'Campaign-ended title (shown when the page is off)',
+              1,
+              null
+            ),
+            (_campEndedBody, 'Campaign-ended message', 2, null),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -653,7 +777,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           const SizedBox(height: 6),
           Row(children: [
             Expanded(
-                child: Text('B2B volume incentive tiers',
+                child: Text('Group booking reward tiers',
                     style: AppType.bodySmall()
                         .copyWith(fontWeight: FontWeight.w700))),
             TextButton.icon(

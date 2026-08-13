@@ -46,6 +46,9 @@ const _campaignGreenDeep = Color(0xFF0B3A2E);
 const _campaignGreen = Color(0xFF14543F);
 const _campaignGreenSoft = Color(0xFF7FB8A4);
 
+/// Admin copy wins; empty falls back to the built-in default.
+String _or(String v, String d) => v.trim().isEmpty ? d : v.trim();
+
 class CampaignScreen extends StatelessWidget {
   const CampaignScreen({super.key, required this.slug, this.utm = const {}});
   final String slug;
@@ -231,7 +234,16 @@ class _CampaignPageViewState extends State<CampaignPageView> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.live) return const _CampaignClosed();
+    if (!widget.live) {
+      return _CampaignClosed(
+        title: _or(widget.campaign.endedTitle,
+            'This promotion has ended.'),
+        body: _or(
+            widget.campaign.endedBody,
+            'New promotional fares are announced regularly — '
+            'see what is running now.'),
+      );
+    }
     final narrow = MediaQuery.sizeOf(context).width < 700;
     final cfg = widget.campaign;
     final badge = cfg.badgeLine.isNotEmpty ? cfg.badgeLine : s('badge');
@@ -319,6 +331,8 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 : s('subheading'),
             bookingWindowText: cfg.bookingWindowText,
             countdownAtIso: cfg.countdownAtIso,
+            countdownLabel: cfg.countdownLabel,
+            countdownOpenLabel: cfg.countdownOpenLabel,
             ctaPrimary: ctaPrimary,
             ctaSecondary: ctaSecondary,
             // With the form hidden by the admin, the primary CTA falls
@@ -341,25 +355,48 @@ class _CampaignPageViewState extends State<CampaignPageView> {
           if (cfg.showPassport)
             _PassportSection(
               narrow: narrow,
+              title: _or(cfg.passportTitle,
+                  'Submit Your Passport in Advance'),
               note: cfg.passportNote,
+              bullets: cfg.passportBullets,
+              cta: _or(cfg.passportCta,
+                  'Send Passport Details on WhatsApp'),
               onWhatsApp: _openPassportWhatsApp,
             ),
           // ── (d) B2B volume incentives ───────────────────────────────
           if (cfg.b2bTiers.isNotEmpty)
-            _B2bSection(narrow: narrow, tiers: cfg.b2bTiers),
+            _B2bSection(
+              narrow: narrow,
+              tiers: cfg.b2bTiers,
+              title: _or(cfg.b2bTitle, 'Group Booking Rewards'),
+              intro: _or(
+                  cfg.b2bIntro,
+                  'Booking for your family or travel group? The more '
+                  'seats you confirm on this campaign, the more your '
+                  'group saves.'),
+              footnote: _or(
+                  cfg.b2bFootnote,
+                  'Rewards are confirmed on your written quotation.'),
+            ),
           // ── (e) Indicative fare panel ───────────────────────────────
           if (fareNote.isNotEmpty)
             _FarePanel(
               narrow: narrow,
+              title: _or(cfg.fareTitle, 'Indicative promotional fares'),
               fareNote: fareNote,
               disclaimer: cfg.fareDisclaimer,
             ),
           // ── (f) Advance-payment policy (verbatim, admin-only) ───────
           if (cfg.advancePaymentTerms.trim().isNotEmpty)
             _AdvancePaymentSection(
-                narrow: narrow, terms: cfg.advancePaymentTerms),
+                narrow: narrow,
+                title: _or(cfg.advanceTitle, 'Advance payment policy'),
+                terms: cfg.advancePaymentTerms),
           // ── (g) How it works ────────────────────────────────────────
-          _HowItWorks(narrow: narrow),
+          _HowItWorks(
+              narrow: narrow,
+              title: _or(cfg.howTitle, 'How it works'),
+              steps: cfg.howSteps),
           // ── Trust strip (legacy content, admin-editable) ────────────
           if (l('trust').isNotEmpty)
             Container(
@@ -392,7 +429,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
           if (faq.isNotEmpty)
             _CampaignSection(
               narrow: narrow,
-              title: 'Questions travelers ask us',
+              title: _or(cfg.faqTitle, 'Questions travelers ask us'),
               child: Column(children: [
                 for (final f in faq)
                   ExpansionTile(
@@ -430,8 +467,10 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   title: s('formTitle').isEmpty
                       ? 'Request your promotional fare'
                       : s('formTitle'),
-                  subtitle: 'No payment now — we confirm the fare in '
-                      'writing first.',
+                  subtitle: _or(
+                      cfg.formSubtitle,
+                      'No payment now — we confirm the fare in '
+                      'writing first.'),
                 ),
               ),
             ),
@@ -442,8 +481,10 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             padding: const EdgeInsets.all(AppSpace.lg),
             child: Column(children: [
               Text(
-                  'MavensFly Travel & Tours - Lahore, Pakistan - '
-                  '+92 325 7359610',
+                  _or(
+                      cfg.footerContactLine,
+                      'MavensFly Travel & Tours - Lahore, Pakistan - '
+                      '+92 325 7359610'),
                   textAlign: TextAlign.center,
                   style: AppType.bodySmall()
                       .copyWith(color: Colors.white70, fontSize: 12)),
@@ -464,7 +505,9 @@ class _CampaignPageViewState extends State<CampaignPageView> {
 }
 
 class _CampaignClosed extends StatelessWidget {
-  const _CampaignClosed();
+  const _CampaignClosed({required this.title, required this.body});
+  final String title;
+  final String body;
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: AppColors.paper,
@@ -475,11 +518,10 @@ class _CampaignClosed extends StatelessWidget {
               const Icon(Icons.flight_land,
                   size: 44, color: AppColors.ink300),
               const SizedBox(height: AppSpace.md),
-              Text('This promotion has ended.',
+              Text(title,
                   textAlign: TextAlign.center, style: AppType.h2()),
               const SizedBox(height: AppSpace.sm),
-              Text('New promotional fares are announced regularly — '
-                  'see what is running now.',
+              Text(body,
                   textAlign: TextAlign.center, style: AppType.bodySmall()),
               const SizedBox(height: AppSpace.md),
               FilledButton(
@@ -508,6 +550,8 @@ class _CampaignHero extends StatefulWidget {
     required this.subtitle,
     required this.bookingWindowText,
     this.countdownAtIso = '',
+    this.countdownLabel = '',
+    this.countdownOpenLabel = '',
     required this.ctaPrimary,
     required this.ctaSecondary,
     required this.onPrimary,
@@ -520,6 +564,8 @@ class _CampaignHero extends StatefulWidget {
   final String subtitle;
   final String bookingWindowText;
   final String countdownAtIso;
+  final String countdownLabel;
+  final String countdownOpenLabel;
   final String ctaPrimary;
   final String ctaSecondary;
   final VoidCallback onPrimary;
@@ -707,6 +753,8 @@ class _CampaignHeroState extends State<_CampaignHero>
                           .35,
                           _CountdownChip(
                               targetIso: widget.countdownAtIso,
+                              label: widget.countdownLabel,
+                              openLabel: widget.countdownOpenLabel,
                               narrow: narrow)),
                     ],
                     SizedBox(height: narrow ? 26 : 34),
@@ -756,8 +804,14 @@ class _CampaignHeroState extends State<_CampaignHero>
 /// "BOOKING IS OPEN" chip — launch needs no deploy and no admin edit.
 /// An unparseable date renders nothing (never a broken clock).
 class _CountdownChip extends StatefulWidget {
-  const _CountdownChip({required this.targetIso, required this.narrow});
+  const _CountdownChip(
+      {required this.targetIso,
+      this.label = '',
+      this.openLabel = '',
+      required this.narrow});
   final String targetIso;
+  final String label;
+  final String openLabel;
   final bool narrow;
 
   @override
@@ -835,7 +889,7 @@ class _CountdownChipState extends State<_CountdownChip> {
           const Icon(Icons.flight_takeoff,
               size: 16, color: Colors.white),
           const SizedBox(width: 8),
-          Text('BOOKING IS OPEN',
+          Text(_or(widget.openLabel, 'BOOKING IS OPEN'),
               style: AppType.eyebrow(color: Colors.white)
                   .copyWith(fontSize: 11, fontWeight: FontWeight.w800)),
         ]),
@@ -845,7 +899,7 @@ class _CountdownChipState extends State<_CountdownChip> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('BOOKING OPENS IN',
+        Text(_or(widget.label, 'BOOKING OPENS IN'),
             style: AppType.eyebrow(color: _campaignGreenSoft)
                 .copyWith(fontSize: 9.5, letterSpacing: 2)),
         const SizedBox(height: 6),
@@ -1040,19 +1094,25 @@ class _AnnouncementStrip extends StatelessWidget {
 class _PassportSection extends StatelessWidget {
   const _PassportSection({
     required this.narrow,
+    required this.title,
     required this.note,
+    this.bullets = const [],
+    required this.cta,
     required this.onWhatsApp,
   });
 
   final bool narrow;
+  final String title;
   final String note;
+  final List<String> bullets;
+  final String cta;
   final VoidCallback onWhatsApp;
 
   @override
   Widget build(BuildContext context) {
     return _CampaignSection(
       narrow: narrow,
-      title: 'Submit Your Passport in Advance',
+      title: title,
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.all(narrow ? AppSpace.md + 4 : AppSpace.lg),
@@ -1070,15 +1130,17 @@ class _PassportSection extends StatelessWidget {
                   style: AppType.body().copyWith(fontSize: 15.5)),
               const SizedBox(height: AppSpace.md),
             ],
-            for (final line in const [
-              'Documents are collected privately on WhatsApp or at our '
-                  'Lahore office — never through public form fields on '
-                  'this page.',
-              'Quote your request number so your documents attach to '
-                  'the right booking file.',
-              'Your details stay with our ticketing desk and are used '
-                  'only to prepare this booking.',
-            ])
+            for (final line in bullets.isNotEmpty
+                ? bullets
+                : const [
+                    'Documents are collected privately on WhatsApp or '
+                        'at our Lahore office — never through public '
+                        'form fields on this page.',
+                    'Quote your request number so your documents '
+                        'attach to the right booking file.',
+                    'Your details stay with our ticketing desk and '
+                        'are used only to prepare this booking.',
+                  ])
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
@@ -1105,7 +1167,7 @@ class _PassportSection extends StatelessWidget {
                       horizontal: 22, vertical: 16)),
               onPressed: onWhatsApp,
               icon: const Icon(Icons.chat, size: 18),
-              label: const Text('Send Passport Details on WhatsApp'),
+              label: Text(cta),
             ),
           ],
         ),
@@ -1117,10 +1179,19 @@ class _PassportSection extends StatelessWidget {
 // ── (d) B2B volume incentives ─────────────────────────────────────────
 
 class _B2bSection extends StatelessWidget {
-  const _B2bSection({required this.narrow, required this.tiers});
+  const _B2bSection({
+    required this.narrow,
+    required this.tiers,
+    required this.title,
+    required this.intro,
+    required this.footnote,
+  });
 
   final bool narrow;
   final List<CampaignTier> tiers;
+  final String title;
+  final String intro;
+  final String footnote;
 
   @override
   Widget build(BuildContext context) {
@@ -1137,15 +1208,12 @@ class _B2bSection extends StatelessWidget {
             children: [
               Semantics(
                 headingLevel: 2,
-                child: Text('Group & B2B volume incentives',
+                child: Text(title,
                     style: AppType.h2(color: Colors.white)
                         .copyWith(fontSize: narrow ? 22 : 28)),
               ),
               const SizedBox(height: AppSpace.sm),
-              Text(
-                  'For agents and group organizers booking on this '
-                  'campaign — the more seats you confirm, the more the '
-                  'group earns.',
+              Text(intro,
                   style: AppType.bodySmall(
                       color: AppColors.textOnDarkMuted)),
               const SizedBox(height: AppSpace.lg),
@@ -1158,9 +1226,7 @@ class _B2bSection extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpace.md),
-              Text(
-                  'Incentives are confirmed on your written group '
-                  'quotation.',
+              Text(footnote,
                   style: AppType.bodySmall(
                           color: AppColors.textOnDarkFaint)
                       .copyWith(fontSize: 12)),
@@ -1259,11 +1325,13 @@ class _TierCardState extends State<_TierCard> {
 class _FarePanel extends StatelessWidget {
   const _FarePanel({
     required this.narrow,
+    required this.title,
     required this.fareNote,
     required this.disclaimer,
   });
 
   final bool narrow;
+  final String title;
   final String fareNote;
   final String disclaimer;
 
@@ -1271,7 +1339,7 @@ class _FarePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return _CampaignSection(
       narrow: narrow,
-      title: 'Indicative promotional fares',
+      title: title,
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.all(narrow ? AppSpace.md + 4 : AppSpace.lg),
@@ -1386,16 +1454,17 @@ class _FareMeaning extends StatelessWidget {
 
 class _AdvancePaymentSection extends StatelessWidget {
   const _AdvancePaymentSection(
-      {required this.narrow, required this.terms});
+      {required this.narrow, required this.title, required this.terms});
 
   final bool narrow;
+  final String title;
   final String terms;
 
   @override
   Widget build(BuildContext context) {
     return _CampaignSection(
       narrow: narrow,
-      title: 'Advance payment policy',
+      title: title,
       child: Container(
         width: double.infinity,
         padding: EdgeInsets.all(narrow ? AppSpace.md + 4 : AppSpace.lg),
@@ -1427,10 +1496,29 @@ class _AdvancePaymentSection extends StatelessWidget {
 // ── (g) How it works ──────────────────────────────────────────────────
 
 class _HowItWorks extends StatelessWidget {
-  const _HowItWorks({required this.narrow});
+  const _HowItWorks(
+      {required this.narrow, required this.title, this.steps = const []});
   final bool narrow;
+  final String title;
 
-  static const _steps = <(String, String)>[
+  /// Admin entries, 'Title || Description' — empty list keeps the
+  /// built-in four steps.
+  final List<String> steps;
+
+  List<(String, String)> get _effectiveSteps => steps.isEmpty
+      ? _defaultSteps
+      : [
+          for (final raw in steps)
+            () {
+              final parts = raw.split('||');
+              return (
+                parts.first.trim(),
+                parts.length > 1 ? parts.sublist(1).join('||').trim() : ''
+              );
+            }(),
+        ];
+
+  static const _defaultSteps = <(String, String)>[
     (
       'Submit your request',
       'Fill the form below — it takes under a minute and you receive '
@@ -1457,12 +1545,12 @@ class _HowItWorks extends StatelessWidget {
   Widget build(BuildContext context) {
     return _CampaignSection(
       narrow: narrow,
-      title: 'How it works',
+      title: title,
       child: Flex(
         direction: narrow ? Axis.vertical : Axis.horizontal,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final (i, step) in _steps.indexed) ...[
+          for (final (i, step) in _effectiveSteps.indexed) ...[
             if (i > 0)
               SizedBox(
                   width: narrow ? 0 : AppSpace.md,
