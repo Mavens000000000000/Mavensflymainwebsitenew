@@ -1,0 +1,253 @@
+/**
+ * The service-aware quotation DOCUMENT MODEL — where the data loss ends.
+ *
+ * The old builder read ONLY the vendor-side AI ticket; a request with no
+ * reviewed screenshot rendered a skeleton ("customer, service, total"),
+ * throwing away everything the CUSTOMER's own structured submission
+ * carried. This module assembles the full model from every source the
+ * pipeline holds, most-specific wins:
+ *
+ *   1. the desk-reviewed vendor ticket (flight facts a human checked);
+ *   2. the request's structured fields, through the SAME per-service
+ *      builders the vendor sheets are filled from (vendor-row.js) — so
+ *      the quotation can never know less than the vendor's sheet row;
+ *   3. the selected quote's commercial facts (validity, baggage,
+ *      inclusions, exclusions, notes).
+ *
+ * Output is a renderer-agnostic model: header, sections (kv | itinerary
+ * | list), passenger mix, price context — one shape for PDF, email and
+ * WhatsApp, per-service by construction and extensible by adding a
+ * composer to SERVICE_COMPOSERS.
+ *
+ * Confidentiality is structural, unchanged: vendor identity, vendor
+ * cost and margin have NO field in this model. `sanitiseQuote` clips
+ * the quote to its customer-safe facts before anything else sees it.
+ */
+
+const { requirementPairs, serviceDisplayName } = require("./vendor-row.js");
+
+const clip = (v, n = 200) =>
+  v === null || v === undefined ? "" : String(v).slice(0, n).trim();
+
+/** The quote's CUSTOMER-SAFE facts — nothing else may enter the model. */
+function sanitiseQuote(quote) {
+  const q = quote || {};
+  return {
+    validity: clip(q.validity, 60),
+    inclusions: clip(q.inclusions, 400),
+    exclusions: clip(q.exclusions, 400),
+    notes: clip(q.notes, 400),
+    rateBasis: clip(q.rateBasis, 60),
+  };
+}
+
+/** "Lahore → Jeddah" split into endpoints, tolerant of '-' and '→'. */
+function splitRoute(s) {
+  const m = String(s || "").split(/→|->/);
+  if (m.length < 2) return null;
+  return { from: clip(m[0], 40), to: clip(m[m.length - 1], 40) };
+}
+
+function pax(request) {
+  const d = { ...(request.details || {}), ...request };
+  const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0
+    ? Number(v) : 0);
+  return { adults: n(d.adults), children: n(d.children),
+    infants: n(d.infants) };
+}
+
+function paxLine(p) {
+  return [
+    p.adults ? `${p.adults} Adult${p.adults > 1 ? "s" : ""}` : "",
+    p.children ? `${p.children} Child${p.children > 1 ? "ren" : ""}` : "",
+    p.infants ? `${p.infants} Infant${p.infants > 1 ? "s" : ""}` : "",
+  ].filter(Boolean).join("  ·  ");
+}
+
+/** Drop empty values; a premium document never shows a blank field. */
+const kv = (pairs) => pairs.filter(([, v]) => clip(v) !== "");
+
+/** The ticket reshaped into drawable segments (multi-city `segments`
+ *  array wins; else outbound + return from the flat fields). */
+function ticketSegments(ticket) {
+  const t = ticket || {};
+  if (Array.isArray(t.segments) && t.segments.length) {
+    return t.segments.map((s) => ({ ...s }));
+  }
+  const segs = [];
+  if (t.fromAirport || t.toAirport || t.airline) {
+    segs.push({ from: t.fromAirport, to: t.toAirport,
+      departDate: t.departDate, departTime: t.departTime,
+      arriveDate: t.arriveDate, arriveTime: t.arriveTime,
+      duration: t.duration, stops: t.stops, airline: t.airline,
+      flightNumber: t.flightNumber, cabin: t.cabin, baggage: t.baggage });
+  }
+  if (t.returnDepartDate || t.returnAirline || t.returnFlightNumber) {
+    segs.push({ from: t.toAirport, to: t.fromAirport,
+      departDate: t.returnDepartDate, departTime: t.returnDepartTime,
+      arriveDate: t.returnArriveDate, arriveTime: t.returnArriveTime,
+      airline: t.returnAirline || t.airline,
+      flightNumber: t.returnFlightNumber, cabin: t.cabin });
+  }
+  return segs;
+}
+
+// ── Per-service composers ────────────────────────────────────────────────
+// Each returns [{title, kind, ...}]. `req` is the request document,
+// `pairs` its sheet-vocabulary fields, `t` the reviewed ticket, `q` the
+// sanitised quote. Add a composer here and a new service's quotation
+// exists — the renderer needs nothing.
+
+function composeFlight(req, pairs, t, q) {
+  const sections = [];
+  const p = pax(req);
+  const route = splitRoute(pairs["Route (From → To)"] || req.city);
+  sections.push({ title: "Trip summary", kind: "kv", rows: kv([
+    ["Route", pairs["Route (From → To)"] || req.city],
+    ["Trip type", pairs["Trip type"]],
+    ["Departure", t && t.departDate ? "" : pairs["Depart date"]],
+    ["Return", t && t.returnDepartDate ? "" : pairs["Return date"]],
+    ["Passengers", paxLine(p)],
+    ["Cabin", (t && t.cabin) || pairs["Cabin"]],
+    ["Preferred airline", t && t.airline ? "" : pairs["Preferred airline"]],
+  ]) });
+  // The itinerary: reviewed ticket wins; with none, an honest single
+  // segment from the customer's own submission — route + date, no
+  // invented times or flight numbers.
+  const segs = ticketSegments(t);
+  if (!segs.length && route) {
+    segs.push({ from: route.from, to: route.to,
+      departDate: pairs["Depart date"] });
+    if (pairs["Return date"]) {
+      segs.push({ from: route.to, to: route.from,
+        departDate: pairs["Return date"] });
+    }
+  }
+  if (segs.length) {
+    sections.push({ title: "Flight itinerary", kind: "itinerary",
+      segments: segs });
+  }
+  const conditions = kv([
+    ["Baggage", (t && t.baggage) || pairs["Baggage"]],
+    ["Refundable", pairs["Refundable?"]],
+    ["Fare seen valid until", q.validity],
+    ["Fare basis", q.rateBasis],
+  ]);
+  if (conditions.length) {
+    sections.push({ title: "Baggage & fare conditions", kind: "kv",
+      rows: conditions });
+  }
+  return sections;
+}
+
+function composeHotel(req, pairs, t, q) {
+  const d = { ...(req.details || {}), ...req };
+  const nights = pairs["Nights"] ||
+    (d.checkIn && d.checkOut
+      ? String(Math.max(1, Math.round(
+          (Date.parse(d.checkOut) - Date.parse(d.checkIn)) / 86400000)))
+      : "");
+  return [
+    { title: "Stay summary", kind: "kv", rows: kv([
+      ["City", pairs["City"]],
+      ["Hotel / area", pairs["Area / Hotel name"]],
+      ["Star category", pairs["Star rating"]],
+      ["Check-in", pairs["Check-in"]],
+      ["Check-out", pairs["Check-out"]],
+      ["Nights", nights],
+      ["Rooms", pairs["Rooms"]],
+      ["Room type", pairs["Room type"]],
+      ["Guests", paxLine(pax(req))],
+      ["Meal plan", pairs["Meal plan"]],
+      ["Distance", pairs["Distance from Haram"]],
+      ["Rate basis", q.rateBasis],
+      ["Valid until", q.validity],
+    ]) },
+  ];
+}
+
+/** Every other service: its full sheet vocabulary + quote facts. */
+function composeGeneric(req, pairs, t, q) {
+  return [
+    { title: "Service details", kind: "kv", rows: kv([
+      ...Object.entries(pairs),
+      ["Travellers", paxLine(pax(req))],
+      ["Rate basis", q.rateBasis],
+      ["Valid until", q.validity],
+    ]) },
+  ];
+}
+
+const SERVICE_COMPOSERS = {
+  flight: composeFlight,
+  groupTicket: composeFlight,
+  hotel: composeHotel,
+};
+
+/**
+ * The full model. `serviceKey` is the registry key; `registryEntry`
+ * names the service for display. All params but request+rate optional.
+ */
+function buildDocModel(request, ratePkr,
+  { serviceKey = "", ticket = null, quote = null,
+    registryEntry = null } = {}) {
+  const svc = String(request.service || "").toLowerCase();
+  const key = serviceKey ||
+    (svc.includes("flight") || svc.includes("ticket") ? "flight"
+      : svc.includes("transport") ? "transport"
+      : svc.includes("umrah") ? "umrah"
+      : svc.includes("hajj") ? "hajj"
+      : svc.includes("visa") ? "visa"
+      : svc.includes("tour") ? "tour"
+      : "hotel");
+  // The sheet builders read a NORMALISED request (fan-out flattens the
+  // doc before calling them); this model receives the raw document,
+  // where public forms write fields at top level and the desk intake
+  // nests them under `details`. Merge both into the view the builders
+  // expect — the builders pick operational keys only, so customer
+  // name/phone/email can never ride along.
+  const pairs = requirementPairs(key, {
+    details: { ...request, ...(request.details || {}) },
+    kind: request.kind,
+  }) || {};
+  const q = sanitiseQuote(quote);
+  const compose = SERVICE_COMPOSERS[key] || composeGeneric;
+  const sections = compose(request, pairs, ticket, q)
+    .filter((s) => (s.rows && s.rows.length) ||
+      (s.segments && s.segments.length));
+
+  for (const listKind of [["Included services", q.inclusions],
+    ["Not included", q.exclusions]]) {
+    if (listKind[1]) {
+      sections.push({ title: listKind[0], kind: "list",
+        items: listKind[1].split(/[\n;]+/).map((x) => clip(x, 120))
+          .filter(Boolean) });
+    }
+  }
+  if (q.notes) {
+    sections.push({ title: "Notes from our team", kind: "kv",
+      rows: [["", q.notes]] });
+  }
+
+  const p = pax(request);
+  return {
+    serviceKey: key,
+    serviceName: serviceDisplayName(key, registryEntry),
+    number: clip(request.number, 60),
+    preparedFor: clip(request.agencyName || request.customerName ||
+      request.name || "Valued customer", 80),
+    preparedForLabel: request.agencyName ? "Travel agent" : "Customer",
+    destination: clip(request.city, 80),
+    status: clip(request.docStatus ||
+      (String(request.status || "").includes("CONFIRMED")
+        ? "CONFIRMED" : "QUOTED"), 20),
+    validity: q.validity,
+    passengers: p,
+    paxSummary: paxLine(p),
+    sections,
+    totalPkr: Number(ratePkr) || 0,
+  };
+}
+
+module.exports = { buildDocModel, sanitiseQuote, ticketSegments,
+  splitRoute, SERVICE_COMPOSERS };

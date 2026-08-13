@@ -114,11 +114,17 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   // AI extraction after any corrections. Absent for non-flight
   // services; the template simply renders without the flight table.
   let ticket = null;
+  let selectedQuote = null;
   try {
     const q = await db.collection("hotelQuotes")
       .doc(String(after.selectedQuoteId)).get();
-    ticket = (q.data() || {}).ticket || null;
+    selectedQuote = q.data() || null;
+    ticket = (selectedQuote || {}).ticket || null;
   } catch { /* a missing quote never blocks the email */ }
+  let payment = null;
+  try {
+    payment = (await db.doc("settings/payment").get()).data() || null;
+  } catch { /* the PDF renders without the payment block */ }
 
   const { subject, body, html } = composeEmail(after, rate, ticket);
   // The proforma PDF rides along on the SMTP channel — the same
@@ -129,7 +135,8 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   try {
     // eslint-disable-next-line global-require
     const { buildQuotationPdf } = require("./quote-pdf");
-    const pdf = await buildQuotationPdf(after, rate, ticket);
+    const pdf = await buildQuotationPdf(after, rate, ticket,
+      { quote: selectedQuote, payment });
     attachments = [{
       filename: `MavensFly-quotation-${after.number || requestId}.pdf`,
       content: pdf,

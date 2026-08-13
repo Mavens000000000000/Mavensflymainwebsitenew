@@ -210,6 +210,99 @@ console.log('\n── 6. The proforma PDF: a real document, same secrecy ──'
     bare.subarray(0, 5).toString() === '%PDF-');
 }
 
+console.log('\n── 6b. The document MODEL: the data loss is over ──');
+{
+  const { buildDocModel } = require('../../functions/quote-doc-model.js');
+  // The CEO's live test case: a B2C flight request with NO vendor
+  // ticket — only the customer's own structured submission. The old
+  // builder rendered a skeleton from this; the model must carry
+  // everything the vendor's sheet row would.
+  const req = {
+    number: 'MF-REQ-20260813-0031', service: 'flight',
+    customerName: 'Mukhtar Ali', city: 'Lahore → Jeddah',
+    hotelName: 'Economy', adults: 2, children: 1, infants: 1,
+    checkIn: '2026-08-18T00:00:00.000Z',
+    checkOut: '2026-08-25T00:00:00.000Z',
+    details: { tripType: 'Round Trip', preferredAirline: 'Saudia',
+      baggageNeeds: '30kg' },
+    // Poison that must never enter a customer model:
+    costPkr: 111111, marginPkr: 22222, vendorName: 'POISON VENDOR',
+  };
+  const m = buildDocModel(req, 145000, {});
+  const flat = JSON.stringify(m);
+  check('request-only flight still yields a full trip summary',
+    flat.includes('Lahore') && flat.includes('Jeddah') &&
+    flat.includes('Round Trip') && flat.includes('Saudia') &&
+    flat.includes('30kg'));
+  check('the passenger mix is spelled out',
+    m.paxSummary === '2 Adults  ·  1 Child  ·  1 Infant');
+  check('an HONEST itinerary is synthesised — route and dates only, ' +
+      'no invented flight numbers or times',
+    (() => {
+      const it = m.sections.find((s) => s.kind === 'itinerary');
+      return it && it.segments.length === 2 &&
+        it.segments[0].from.includes('Lahore') &&
+        it.segments[0].departDate && !it.segments[0].flightNumber &&
+        !it.segments[0].departTime;
+    })());
+  check('vendor identity, cost and margin have no field in the model',
+    !flat.includes('POISON') && !flat.includes('111111') &&
+    !flat.includes('22222'));
+  check('B2C label is Customer', m.preparedForLabel === 'Customer' &&
+    m.preparedFor === 'Mukhtar Ali');
+  const b2b = buildDocModel({ ...req, agencyName: 'Falcon Travels' },
+    145000, {});
+  check('B2B label is Travel agent, never "Customer"',
+    b2b.preparedForLabel === 'Travel agent' &&
+    b2b.preparedFor === 'Falcon Travels');
+
+  // A reviewed ticket + quote enrich, never replace, the request data.
+  const rich = buildDocModel(req, 145000, {
+    ticket: sanitise({ airline: 'Saudia', flightNumber: 'SV-737',
+      fromAirport: 'LHE', toAirport: 'JED', departDate: '2026-08-18',
+      departTime: '22:30', arriveTime: '01:30', baggage: '30kg',
+      stops: 0, cabin: 'Economy' }),
+    quote: { validity: '2026-08-16', inclusions: 'Meals; 30kg baggage',
+      exclusions: 'Travel insurance', notes: 'Fare holds till Friday',
+      rateBasis: 'per person', costPkr: 999999 },
+  });
+  const richFlat = JSON.stringify(rich);
+  check('the reviewed ticket takes over the itinerary',
+    (() => {
+      const it = rich.sections.find((s) => s.kind === 'itinerary');
+      return it && it.segments[0].flightNumber === 'SV-737' &&
+        it.segments[0].departTime === '22:30';
+    })());
+  check('quote facts land: validity, inclusions, exclusions, notes',
+    rich.validity === '2026-08-16' &&
+    richFlat.includes('Meals') && richFlat.includes('insurance') &&
+    richFlat.includes('holds till Friday'));
+  check('quote sanitiser strips everything not customer-safe',
+    !richFlat.includes('999999'));
+
+  // Hotel: its own composer, nights auto-derived.
+  const hotel = buildDocModel({
+    number: 'MF-REQ-H1', service: 'hotel', customerName: 'Ali',
+    city: 'Makkah', hotelName: 'Swissotel', rooms: 2, adults: 4,
+    stars: 5, mealPlan: 'Breakfast',
+    checkIn: '2026-09-20T00:00:00.000Z',
+    checkOut: '2026-09-25T00:00:00.000Z',
+  }, 250000, {});
+  const hFlat = JSON.stringify(hotel);
+  check('hotel composer: stay summary with derived nights',
+    hFlat.includes('Swissotel') && hFlat.includes('Breakfast') &&
+    (hotel.sections[0].rows || []).some(([l, v]) =>
+      l === 'Nights' && v === '5'));
+
+  // The rendered PDF built from the same model still renders.
+  const { buildQuotationPdf } = require('../../functions/quote-pdf.js');
+  const pdf = await buildQuotationPdf(req, 145000, null,
+    { quote: { validity: '2026-08-16' },
+      payment: { bankName: 'Meezan Bank', iban: 'PK00MEZN0000' } });
+  check('the model-driven PDF renders (with logo + payment block)',
+    pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 50000);
+}
+
 console.log('\n── 7. The Twilio wire payload, snapshotted ──');
 {
   const { sendWhatsApp } = require('../../functions/twilio.js');
