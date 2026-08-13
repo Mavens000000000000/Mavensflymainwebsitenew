@@ -99,7 +99,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // ── A fake Firestore, only the surface pullQuotes touches ──────────────
 const archived = [];
-const written = { hotelQuotes: {}, updates: [], mirror: {} };
+const written = { hotelQuotes: {}, updates: [], mirror: {}, requests: {} };
+// Admin pipeline switches under test (settings/serviceRegistry).
+const registryOverrides = {};
 const vendorList = [
   { id: 'v-hotel', name: 'Makkah Rooms', enabled: true,
     sheetWebhookUrl: `${base}/hotel` },
@@ -128,7 +130,7 @@ const db = {
     get: async () => ({
       data: () => (path === 'settings/integrations'
         ? { sheetToken: TOKEN, masterSheetWebhook: `${base}/master` }
-        : {}),
+        : path === 'settings/serviceRegistry' ? registryOverrides : {}),
     }),
   }),
   collection: (name) => ({
@@ -158,6 +160,9 @@ const db = {
       set: async (d) => {
         if (name === 'hotelQuotes') written.hotelQuotes[id] = d;
         if (name === 'hotelRequestStatus') written.mirror[id] = d;
+        if (name === 'hotelRequests') {
+          written.requests[id] = { ...(written.requests[id] || {}), ...d };
+        }
       },
       update: async (d) => { written.updates.push({ name, id, d }); },
     }),
@@ -401,6 +406,53 @@ for (const locked of ['RATE_SELECTED', 'CONFIRMED', 'CANCELLED']) {
   check(`a ${locked} request is not dragged backwards`,
     (await advanceRequest(d8, REF8, { id: 'r8', status: locked })) === null
       && Object.keys(d8.wrote).length === 0);
+}
+
+console.log('\n── 9. Auto-send: armed per service, margin-guarded, once ──');
+{
+  // Armed with a real margin: the FIRST usable quote is approved and
+  // selected — which is what triggers the customer delivery listener.
+  registryOverrides.hotel = { autoSendQuote: true, marginPct: 15 };
+  await pullQuotes(db, fetch);
+  const r1 = written.requests.r1 || {};
+  check('the first usable quote was selected',
+    r1.selectedQuoteId === 'v-hotel_MF-REQ-260810-1111');
+  check('status advanced to RATE_SELECTED', r1.status === 'RATE_SELECTED');
+  check('selling = cost + service margin, never cost',
+    r1.costPkr === 185000 && r1.sellingPkr === 212750 &&
+    r1.marginPkr === 27750);
+  check('the auto-send is stamped once, durably',
+    typeof r1.autoQuoteSentAt === 'string');
+  check('the public mirror got the SELLING price only',
+    (written.mirror['MF-REQ-260810-1111'] || {}).tentativeRatePkr ===
+      212750);
+  check('the second vendor quote did NOT overwrite the selection',
+    r1.selectedQuoteId === 'v-hotel_MF-REQ-260810-1111');
+
+  // Once, ever: a request carrying the stamp is never touched again.
+  requestDocs[0].autoQuoteSentAt = r1.autoQuoteSentAt;
+  delete written.requests.r1;
+  await pullQuotes(db, fetch);
+  check('a re-pull never re-sends', written.requests.r1 === undefined);
+  delete requestDocs[0].autoQuoteSentAt;
+
+  // The margin guard: no margin = NO send, a visible hold instead.
+  registryOverrides.hotel = { autoSendQuote: true, marginPct: 0 };
+  delete written.requests.r1;
+  await pullQuotes(db, fetch);
+  const held = written.requests.r1 || {};
+  check('no margin -> nothing sent to the customer',
+    held.selectedQuoteId === undefined && held.sellingPkr === undefined);
+  check('the hold is stamped where the desk can see it',
+    String(held.autoQuoteSkipped || '').includes('no margin'));
+
+  // Off (the default): nothing at all.
+  registryOverrides.hotel = {};
+  requestDocs[0].autoQuoteSkipped = undefined;
+  delete written.requests.r1;
+  await pullQuotes(db, fetch);
+  check('switch off -> the desk reviews, as always',
+    written.requests.r1 === undefined);
 }
 
 server.close();

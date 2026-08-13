@@ -46,6 +46,10 @@ function seedEntry(key) {
     notifyQuote: true,
     reminderEnabled: false,
     reminderMinutes: 5,
+    // §11 of the pipeline brief: quotations NEVER reach the customer
+    // automatically unless the admin explicitly arms this. Off is the
+    // seed and the default forever.
+    autoSendQuote: false,
   };
 }
 
@@ -90,6 +94,8 @@ async function loadRegistry(db) {
         ? { notifyQuote: s.notifyQuote } : {}),
       ...(typeof s.reminderEnabled === "boolean"
         ? { reminderEnabled: s.reminderEnabled } : {}),
+      ...(typeof s.autoSendQuote === "boolean"
+        ? { autoSendQuote: s.autoSendQuote } : {}),
       ...(Number.isFinite(Number(s.reminderMinutes)) &&
         Number(s.reminderMinutes) >= 1
         ? { reminderMinutes: Number(s.reminderMinutes) } : {}),

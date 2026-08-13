@@ -794,6 +794,7 @@ Future<void> showNotificationPipelinesDialog(
         'notifyNewRequest': flag(key, 'notifyNewRequest', true),
         'notifyQuote': flag(key, 'notifyQuote', true),
         'reminderEnabled': flag(key, 'reminderEnabled', false),
+        'autoSendQuote': flag(key, 'autoSendQuote', false),
         'reminderMinutes':
             ((saved[key] as Map?)?['reminderMinutes'] as num?)?.toInt() ??
                 5,
@@ -879,6 +880,14 @@ Future<void> showNotificationPipelinesDialog(
                     ('reminderEnabled', 'Fast reminder',
                         'One follow-up if no quote within the minutes '
                             'below; never repeats for the same request'),
+                    ('autoSendQuote', 'AUTO-SEND first quotation to '
+                            'client',
+                        'The first usable vendor quote is approved and '
+                            'delivered automatically (branded email + '
+                            'WhatsApp PDF, service margin applied). '
+                            'Held visibly if no margin is configured. '
+                            'Off = every quote waits for your review — '
+                            'the default.'),
                   ])
                     SwitchListTile(
                       dense: true,
@@ -1016,6 +1025,7 @@ Future<void> showNotificationPipelinesDialog(
                     'notifyNewRequest': state[key]!['notifyNewRequest'],
                     'notifyQuote': state[key]!['notifyQuote'],
                     'reminderEnabled': state[key]!['reminderEnabled'],
+                    'autoSendQuote': state[key]!['autoSendQuote'],
                     'reminderMinutes': state[key]!['reminderMinutes'],
                     'pipelineUpdatedAt': stamp,
                   },
