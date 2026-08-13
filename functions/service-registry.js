@@ -36,6 +36,16 @@ function seedEntry(key) {
     marginPct: 0,
     slaHours: DEFAULTS[key].slaHours,
     blurb: "",
+    // Notification pipeline switches (Admin -> Procurement Desk ->
+    // Notification pipelines). The seed IS today's behaviour: sheet and
+    // WhatsApp both on, quote pings on, fast reminder off — so the
+    // pipelines panel changes nothing until the admin flips something.
+    sheetEnabled: true,
+    waEnabled: true,
+    notifyNewRequest: true,
+    notifyQuote: true,
+    reminderEnabled: false,
+    reminderMinutes: 5,
   };
 }
 
@@ -70,6 +80,21 @@ async function loadRegistry(db) {
       ...(Number.isFinite(Number(s.slaHours)) && Number(s.slaHours) > 0
         ? { slaHours: Number(s.slaHours) } : {}),
       ...(typeof s.blurb === "string" ? { blurb: s.blurb } : {}),
+      ...(typeof s.sheetEnabled === "boolean"
+        ? { sheetEnabled: s.sheetEnabled } : {}),
+      ...(typeof s.waEnabled === "boolean"
+        ? { waEnabled: s.waEnabled } : {}),
+      ...(typeof s.notifyNewRequest === "boolean"
+        ? { notifyNewRequest: s.notifyNewRequest } : {}),
+      ...(typeof s.notifyQuote === "boolean"
+        ? { notifyQuote: s.notifyQuote } : {}),
+      ...(typeof s.reminderEnabled === "boolean"
+        ? { reminderEnabled: s.reminderEnabled } : {}),
+      ...(Number.isFinite(Number(s.reminderMinutes)) &&
+        Number(s.reminderMinutes) >= 1
+        ? { reminderMinutes: Number(s.reminderMinutes) } : {}),
+      ...(typeof s.pipelineUpdatedAt === "string"
+        ? { pipelineUpdatedAt: s.pipelineUpdatedAt } : {}),
     };
   }
   return out;

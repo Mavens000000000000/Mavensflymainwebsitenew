@@ -71,10 +71,15 @@ class _AdminVendorWaTemplatesState
   Future<void> _test(String id) async {
     setState(() => _testingId = id);
     try {
-      await adminGateway({'action': 'testWaTemplate', 'templateId': id});
-      _snack('Test sent to the CEO WhatsApp — if it arrives, the '
-          'template is approved and live.');
+      final r =
+          await adminGateway({'action': 'testWaTemplate', 'templateId': id});
+      // The SID is the proof: Twilio accepted the template send and
+      // created a message resource the console can trace.
+      _snack('Sent — Twilio accepted it (SID ${r['sid'] ?? '?'}, HTTP '
+          '${r['twilioStatus'] ?? '?'}). Check the CEO WhatsApp.');
     } catch (e) {
+      // The server now relays Twilio's exact code + message + more_info
+      // — report it verbatim, it is the only diagnosis that exists.
       _snack('Test failed: '
           '${e.toString().replaceFirst('Exception: ', '')}');
     } finally {

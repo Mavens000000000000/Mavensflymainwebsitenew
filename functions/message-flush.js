@@ -13,7 +13,7 @@
  * and the Coolify server share one implementation.
  */
 
-const { normalizePhone } = require("./twilio");
+const { normalizePhone, twilioErrorLine } = require("./twilio");
 
 /**
  * @param db    Firestore
@@ -55,7 +55,7 @@ async function flushDeferredMessages(db, deps) {
     await doc.ref.update({
       sent: !!r.ok,
       deliveredAt: new Date().toISOString(),
-      ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+      ...(r.ok ? { error: "" } : { error: twilioErrorLine(r) }),
     });
   }
 
@@ -76,7 +76,7 @@ async function flushDeferredMessages(db, deps) {
     await doc.ref.update({
       sent: !!r.ok,
       deliveredAt: new Date().toISOString(),
-      ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+      ...(r.ok ? { error: "" } : { error: twilioErrorLine(r) }),
     });
   }
 

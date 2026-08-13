@@ -217,7 +217,9 @@ async function notifyCustomerWhatsApp(db, requestId, data,
     mediaUrl ? { mediaUrl } : {});
   await db.collection("hotelRequests").doc(requestId).update({
     waStatus: { ok: r.ok, status: r.status || 0,
-      error: r.ok ? "" : `twilio ${r.status}`,
+      error: r.ok ? "" : `twilio ${r.status}` +
+        (r.code ? ` code ${r.code}` : "") +
+        (r.error ? `: ${String(r.error).slice(0, 200)}` : ""),
       at: new Date().toISOString() },
     ...(r.ok ? { [WA_NOTIFIED_FIELD]: new Date().toISOString() } : {}),
   }).catch(() => {});

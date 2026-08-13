@@ -939,6 +939,15 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               icon: const Icon(Icons.category_outlined, size: 16),
               label: const Text('Services registry'),
             ),
+            // Per-service notification pipeline switches: which channel
+            // fires for which service, the quote ping, and the fast
+            // fallback reminder — the CEO's on/off board.
+            OutlinedButton.icon(
+              onPressed: () =>
+                  showNotificationPipelinesDialog(context, ref),
+              icon: const Icon(Icons.alt_route, size: 16),
+              label: const Text('Pipelines'),
+            ),
             // The desk's two manuals, generated on demand so they can
             // never drift from what the buttons actually do without the
             // code diff showing it. The supplier guide contains nothing

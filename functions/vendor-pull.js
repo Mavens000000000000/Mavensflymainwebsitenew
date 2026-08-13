@@ -508,19 +508,25 @@ async function pullQuotes(db, fetchImpl) {
         await quoteRef.set(quote, { merge: true });
         written++;
 
-        if (!alreadyNotified && shouldNotifyOnQuote(v, settings)) {
+        // The service's "Quotation received" pipeline switch (admin-
+        // configured): off = the sheet import above still happened,
+        // only the ping is withheld.
+        const quotePingOn = !entry || entry.notifyQuote !== false;
+        if (!alreadyNotified && quotePingOn &&
+            shouldNotifyOnQuote(v, settings)) {
           // Staff ping, both channels the desk already watches. NO
           // customer PII — the vendor row never had any, and this body
-          // is built only from it.
-          const line =
-            `${v.name || v.id} quoted ${ref}: ` +
-            (quote.available
-              ? `${quote.currency} ${quote.rate}`
-              : "not available") +
-            (quote.validity ? ` (valid until ${quote.validity})` : "");
+          // is built only from it. Detailed by requirement (§5 of the
+          // pipeline brief): whatever the sheet row said, the WhatsApp
+          // says — the reader must not need to open the site to know
+          // what was quoted.
+          // eslint-disable-next-line global-require
+          const { quotationNotifyMessage } = require("./wa-templates.js");
+          const detail = quotationNotifyMessage(
+            (entry && entry.name) || request.service || "", ref, quote);
           await db.collection("notificationOutbox").add({
             title: `Quote received — ${ref}`,
-            body: line,
+            body: detail,
             type: "quote",
             dept: "sales",
             toEmail: "",
@@ -534,7 +540,7 @@ async function pullQuotes(db, fetchImpl) {
               .doc(`quote_${v.id}_${ref}_${quote.rate}`)
               .set({
                 to: String(settings.internalWhatsApp),
-                body: `\u{1F4E5} MavensFly — ${line}`,
+                body: detail,
                 sent: false,
                 at: new Date().toISOString(),
               })
