@@ -104,6 +104,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   Map<String, dynamic>? docSettings,
 }) async {
   final logo = await mfLogoImage();
+  docSettings ??= await mfDocSettings();
   final doc = pw.Document(
       title: 'Account Statement — ${party.name}',
       author: 'MavensFly Travel And Tours Pvt Ltd',

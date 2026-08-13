@@ -129,13 +129,65 @@ function composeFlight(req, pairs, t, q) {
   }
   const conditions = kv([
     ["Baggage", (t && t.baggage) || pairs["Baggage"]],
+    // The transit city the extraction saw ("via Dubai") — the stop
+    // COUNT was drawn on the timeline while the airport a passenger
+    // actually waits in was dropped on the floor.
+    ["Transit", t && t.stopCities ? `via ${clip(t.stopCities, 80)}` : ""],
     ["Refundable", pairs["Refundable?"]],
     ["Fare seen valid until", q.validity],
     ["Fare basis", q.rateBasis],
+    // Desk-reviewed, explicitly customer-visible ticket remarks.
+    ["Ticket notes", t ? clip(t.notes, 200) : ""],
   ]);
   if (conditions.length) {
     sections.push({ title: "Baggage & fare conditions", kind: "kv",
       rows: conditions });
+  }
+  return sections;
+}
+
+/**
+ * Group tickets are their own trade: a seat BLOCK with deposit and
+ * name-list terms, not an individual fare. Until now this fell through
+ * to the flight composer, which reads none of the group builder's
+ * headers — seats, deposit terms, name-change policy and the names
+ * deadline all existed in the data and never reached the document.
+ */
+function composeGroupTicket(req, pairs, t, q) {
+  const sections = [];
+  const route = splitRoute(pairs["Route"] || req.city);
+  sections.push({ title: "Group fare summary", kind: "kv", rows: kv([
+    ["Route", pairs["Route"] || req.city],
+    ["Airline", (t && t.airline) || pairs["Airline"]],
+    ["Departure", t && t.departDate ? "" : pairs["Depart date"]],
+    ["Return", t && t.returnDepartDate ? "" : pairs["Return date"]],
+    ["Seats", pairs["Seats"]],
+    ["Cabin", (t && t.cabin) || pairs["Cabin"]],
+  ]) });
+  const segs = ticketSegments(t);
+  if (!segs.length && route) {
+    segs.push({ from: route.from, to: route.to,
+      departDate: pairs["Depart date"] });
+    if (pairs["Return date"]) {
+      segs.push({ from: route.to, to: route.from,
+        departDate: pairs["Return date"] });
+    }
+  }
+  if (segs.length) {
+    sections.push({ title: "Flight itinerary", kind: "itinerary",
+      segments: segs });
+  }
+  const terms = kv([
+    ["Baggage", (t && t.baggage) || pairs["Baggage"]],
+    ["Deposit terms", pairs["Deposit terms"]],
+    ["Name-change policy", pairs["Name-change policy"]],
+    ["Names deadline", pairs["Names deadline"]],
+    ["Fare valid until", q.validity],
+    ["Fare basis", q.rateBasis],
+  ]);
+  if (terms.length) {
+    sections.push({ title: "Group fare conditions", kind: "kv",
+      rows: terms });
   }
   return sections;
 }
@@ -270,7 +322,7 @@ function composeTour(req, pairs, t, q) {
 
 const SERVICE_COMPOSERS = {
   flight: composeFlight,
-  groupTicket: composeFlight,
+  groupTicket: composeGroupTicket,
   hotel: composeHotel,
   transport: composeTransport,
   visa: composeVisa,
@@ -285,10 +337,14 @@ const SERVICE_COMPOSERS = {
  */
 function buildDocModel(request, ratePkr,
   { serviceKey = "", ticket = null, quote = null,
-    registryEntry = null } = {}) {
+    registryEntry = null, registry = null } = {}) {
   const svc = String(request.service || "").toLowerCase();
+  // "group" is checked BEFORE "ticket": "Group Ticket" contains both,
+  // and the audit found every group request rendering as an individual
+  // air fare because of exactly this ordering.
   const key = serviceKey ||
-    (svc.includes("flight") || svc.includes("ticket") ? "flight"
+    (svc.includes("group") ? "groupTicket"
+      : svc.includes("flight") || svc.includes("ticket") ? "flight"
       : svc.includes("transport") ? "transport"
       : svc.includes("umrah") ? "umrah"
       : svc.includes("hajj") ? "hajj"
@@ -324,10 +380,17 @@ function buildDocModel(request, ratePkr,
       rows: [["", q.notes]] });
   }
 
+  // The admin's own service name (settings/serviceRegistry) — callers
+  // that hold the registry pass the whole map and the entry for the
+  // DERIVED key is used, so a renamed service reaches the customer
+  // document without every caller re-deriving the key.
+  const entry = registryEntry ||
+    (registry && registry[key]) || null;
+
   const p = pax(request);
   return {
     serviceKey: key,
-    serviceName: serviceDisplayName(key, registryEntry),
+    serviceName: serviceDisplayName(key, entry),
     number: clip(request.number, 60),
     preparedFor: clip(request.agencyName || request.customerName ||
       request.name || "Valued customer", 80),

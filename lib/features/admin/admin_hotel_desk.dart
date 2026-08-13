@@ -14,7 +14,8 @@ import '../../core/utils/export/guidebook_pdf.dart';
 import '../../core/utils/export/internal_costing_pdf.dart';
 import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
-import '../../data/finance_providers.dart' show docSettingsProvider;
+import '../../data/finance_providers.dart'
+    show docSettingsProvider, cosAccountFor;
 import '../../data/admin_api.dart';
 import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
@@ -2913,12 +2914,22 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             tooltip: 'Quotation PDF (customer price only)',
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-            onPressed: () => printQuotationPdf(
-              request: r,
-              quote: q,
-              sellingPkr: insight?.quotation.sellingPkr ?? q.rate,
-              docSettings: ref.read(docSettingsProvider).value,
-            ),
+            onPressed: () async {
+              Map<String, dynamic>? bank;
+              try {
+                bank = (await FirebaseFirestore.instance
+                        .doc('settings/payment')
+                        .get())
+                    .data();
+              } catch (_) {/* renders without the bank block */}
+              await printQuotationPdf(
+                request: r,
+                quote: q,
+                sellingPkr: insight?.quotation.sellingPkr ?? q.rate,
+                docSettings: ref.read(docSettingsProvider).value,
+                bankDetails: bank,
+              );
+            },
           ),
           if (approved || q.status == ReviewDecision.approved.id)
             IconButton(
@@ -3100,27 +3111,30 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       'marginSource': priced.rule.source,
                     }).catchError((_) {});
                     // Procurement → Finance: the approved quote IS the
-                    // vendor bill. Auto-post cost of sales against the
-                    // vendor's payable, idempotent per request.
-                    final serviceLabel = switch (r.service) {
-                      'transport' => 'Transport',
-                      'flight' => 'Air Tickets',
-                      _ => 'Hotels',
+                    // vendor bill. Cost of sales goes to the SEEDED
+                    // per-department cos_* account (what the P&L
+                    // groups on); the credit stays on a per-vendor
+                    // payable so each supplier has their own ledger.
+                    final dept = switch (r.service) {
+                      'transport' => 'transport',
+                      'flight' || 'groupTicket' => 'ticketing',
+                      'umrah' || 'hajj' => 'umrah',
+                      'visa' => 'visas',
+                      'tour' => 'tours',
+                      _ => 'hotels',
                     };
                     await ref.read(adminRepoProvider).autoPost(
                           voucher: VoucherType.bill,
                           refNo: q.requestNumber,
                           amountPkr: q.rate,
-                          debitAccount:
-                              'Cost of Sales – $serviceLabel',
-                          debitType: AccountType.expense,
-                          debitGroup: 'Cost of Sales',
+                          debitAccountId: cosAccountFor(dept),
                           creditAccount: 'Payable – ${q.vendorName}',
                           creditType: AccountType.liability,
                           creditGroup: 'Payables',
                           description:
                               '${q.vendorName} — ${q.requestNumber} '
                               '(${r.city})',
+                          dept: dept,
                         );
                   }
                 : null,

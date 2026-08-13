@@ -351,7 +351,7 @@ async function appendToSheet(url, token, row) {
 }
 
 /** The WhatsApp a vendor receives. Short — they read it on a phone. */
-function vendorMessage(req, vendorName, summary = "") {
+function vendorMessage(req, vendorName, summary = "", replyMode = "") {
   // NO customer block. This used to send `req.customer.city` as
   // "From: …", and for an inquiry that field is the CUSTOMER'S OWN city,
   // not the destination — so the WhatsApp leaked exactly the thing the
@@ -373,6 +373,13 @@ function vendorMessage(req, vendorName, summary = "") {
     "",
     "Please update the quotation against this Request Number in your " +
       `assigned Google Sheet. — ${vendorName}`,
+    // Reply-mode line (settings/integrations.vendorReplyMode): the
+    // sheet is ALWAYS the official channel; this only tells the vendor
+    // whether a chat reply is read at all.
+    replyMode === "chat_allowed"
+      ? "You may also reply here with questions — the Google Sheet " +
+        "remains the official quotation record."
+      : "Chat replies are not monitored — only the Google Sheet is.",
   ]
     .filter((l) => l !== "")
     .join("\n");
@@ -805,7 +812,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   const tpl = pickTemplate(waTemplates, key, "newRequest");
   const tplVars = tpl && !tpl.blocked
     ? templateVariables(key, req, entry) : null;
-  const reqSummary = requirementSummary(key, req);
+  const reqSummary = requirementSummary(key, req, 650, entry);
+  const replyMode = String(settings.vendorReplyMode || "sheet_only");
   if (backfill) {
     waResults.push({ ok: false, skipped: "backfill — not a new request" });
   } else if (waOff) {
@@ -838,7 +846,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
           vendorId: v.id,
           requestRef: req.number,
           kind: "newRequest",
-          body: vendorMessage(req, v.name || "MavensFly", reqSummary),
+          body: vendorMessage(req, v.name || "MavensFly", reqSummary,
+            replyMode),
           ...(tplVars
             ? { contentSid: tpl.sid, contentVariables: tplVars }
             : {}),
@@ -863,7 +872,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         try {
           waResults.push(
             await sendWhatsApp(sid, tok, from, to,
-              vendorMessage(req, v.name || "MavensFly", reqSummary),
+              vendorMessage(req, v.name || "MavensFly", reqSummary,
+                replyMode),
               tplVars
                 ? { contentSid: tpl.sid, contentVariables: tplVars }
                 : {})

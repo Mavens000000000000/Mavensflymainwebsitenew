@@ -135,12 +135,21 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
 
   // The same document model the PDF renders — the email can never say
   // less than (or differ from) the attached document.
+  // The admin's service registry names the service on the document and
+  // routes group tickets to their own composer (the audit found every
+  // caller omitting it, leaving dead composers and hardcoded labels).
+  let registry = null;
+  try {
+    // eslint-disable-next-line global-require
+    const { loadRegistry } = require("./service-registry.js");
+    registry = await loadRegistry(db);
+  } catch { /* hardcoded labels still work */ }
   let docModel = null;
   try {
     // eslint-disable-next-line global-require
     const { buildDocModel } = require("./quote-doc-model.js");
     docModel = buildDocModel(after, rate,
-      { ticket, quote: selectedQuote });
+      { ticket, quote: selectedQuote, registry });
   } catch { /* bare-ticket email still goes */ }
   const { subject, body, html } = composeEmail(after, rate, ticket,
     docModel);
@@ -153,7 +162,7 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
     // eslint-disable-next-line global-require
     const { buildQuotationPdf } = require("./quote-pdf");
     const pdf = await buildQuotationPdf(after, rate, ticket,
-      { quote: selectedQuote, payment, branding });
+      { quote: selectedQuote, payment, branding, registry });
     attachments = [{
       filename: `MavensFly-quotation-${after.number || requestId}.pdf`,
       content: pdf,

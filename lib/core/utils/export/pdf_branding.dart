@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+
+import '../../../data/firebase/firebase_bootstrap.dart';
 
 /// Shared premium document palette — mirrors the server's
 /// functions/doc-theme.js design language: navy header band, blue
@@ -78,48 +81,74 @@ Future<pw.ThemeData?> mfDocTheme() async {
   return _docTheme;
 }
 
+/// Colors for the document-status chip in the header band. Keyed by
+/// upper-cased status; anything unknown renders neutral grey.
+const Map<String, PdfColor> _statusColors = {
+  'DRAFT': PdfColor.fromInt(0xFF7A8290),
+  'PENDING': PdfColor.fromInt(0xFFB07D2B),
+  'QUOTED': PdfColor.fromInt(0xFF1E78C8),
+  'TENTATIVE': PdfColor.fromInt(0xFFB07D2B),
+  'CONFIRMED': PdfColor.fromInt(0xFF1F7A4D),
+  'PAID': PdfColor.fromInt(0xFF1F7A4D),
+  'PARTIAL': PdfColor.fromInt(0xFFB07D2B),
+  'UNPAID': PdfColor.fromInt(0xFFB3261E),
+  'EXPIRED': PdfColor.fromInt(0xFFB3261E),
+  'CANCELLED': PdfColor.fromInt(0xFFB3261E),
+};
+
 /// Shared premium document header: a full-width navy band with the
 /// company identity at left and the document type + reference at right.
 ///
+/// BRANDING IS NEVER DUPLICATED: the logo artwork already reads
+/// "Mavens Fly — Travel and Tours", so when it is present it stands
+/// alone; the typographic wordmark only appears as the fallback when
+/// the logo asset failed to load. (The owner flagged the double
+/// name — logo plus a giant heading — as amateur, and it was.)
+///
 /// [tag] is an optional extra marker line (e.g. "B2B — TRAVEL TRADE" or
 /// a statement scope) rendered small beneath the number/date.
+/// [status] renders a small rounded status chip (QUOTED, PAID,
+/// CONFIRMED…) under the document title.
 pw.Widget mfDocHeader({
   required String docType,
   String number = '',
   String date = '',
   String tag = '',
+  String status = '',
   pw.ImageProvider? logo,
 }) {
   final meta =
       [number, date].where((s) => s.isNotEmpty).join('  ·  ');
+  final statusLabel = status.trim().toUpperCase();
   return pw.Container(
     width: double.infinity,
-    padding: const pw.EdgeInsets.all(16),
+    padding:
+        const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 14),
     color: mfNavy,
     child: pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
       children: [
-        if (logo != null) ...[
-          pw.Image(logo, height: 34),
-          pw.SizedBox(width: 10),
-        ],
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text('MAVENS FLY',
-                style: pw.TextStyle(
-                    color: PdfColors.white,
-                    fontSize: 14,
-                    fontWeight: pw.FontWeight.bold,
-                    letterSpacing: 2)),
-            pw.SizedBox(height: 1),
-            pw.Text('TRAVEL & TOURS',
-                style: const pw.TextStyle(
-                    color: _headerMeta,
-                    fontSize: 6.5,
-                    letterSpacing: 3)),
-          ],
-        ),
+        if (logo != null)
+          // The logo IS the identity — nothing repeated beside it.
+          pw.Image(logo, height: 40)
+        else
+          pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text('MAVENS FLY',
+                  style: pw.TextStyle(
+                      color: PdfColors.white,
+                      fontSize: 14,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 2)),
+              pw.SizedBox(height: 1),
+              pw.Text('TRAVEL & TOURS',
+                  style: const pw.TextStyle(
+                      color: _headerMeta,
+                      fontSize: 6.5,
+                      letterSpacing: 3)),
+            ],
+          ),
         pw.Spacer(),
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -135,6 +164,23 @@ pw.Widget mfDocHeader({
               pw.Text(meta,
                   style: const pw.TextStyle(
                       color: _headerMeta, fontSize: 8.5)),
+            ],
+            if (statusLabel.isNotEmpty) ...[
+              pw.SizedBox(height: 4),
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 2.5),
+                decoration: pw.BoxDecoration(
+                    color: PdfColors.white,
+                    borderRadius: pw.BorderRadius.circular(8)),
+                child: pw.Text(statusLabel,
+                    style: pw.TextStyle(
+                        color: _statusColors[statusLabel] ??
+                            const PdfColor.fromInt(0xFF7A8290),
+                        fontSize: 7,
+                        fontWeight: pw.FontWeight.bold,
+                        letterSpacing: 1.2)),
+              ),
             ],
             if (tag.isNotEmpty) ...[
               pw.SizedBox(height: 2),
@@ -197,6 +243,32 @@ pw.Widget mfDocFooter({String? note, Map<String, dynamic>? docSettings}) {
       ],
     ),
   );
+}
+
+/// The admin's Document Branding (settings/docs), fetched here so EVERY
+/// generator honors it — the audit found the branding editor promising
+/// "applies to all new PDFs" while most generators had no path to the
+/// settings at all. Cached for a minute (an admin edit then re-export
+/// should not need a reload); any failure (offline, rules, tests
+/// without Firebase) degrades to the built-in wording.
+Map<String, dynamic>? _docSettingsCache;
+DateTime? _docSettingsAt;
+
+Future<Map<String, dynamic>?> mfDocSettings() async {
+  final at = _docSettingsAt;
+  if (at != null &&
+      DateTime.now().difference(at) < const Duration(seconds: 60)) {
+    return _docSettingsCache;
+  }
+  _docSettingsAt = DateTime.now();
+  try {
+    if (FirebaseBootstrap.initialized) {
+      _docSettingsCache =
+          (await FirebaseFirestore.instance.doc('settings/docs').get())
+              .data();
+    }
+  } catch (_) {/* keep the previous cache (or null → defaults) */}
+  return _docSettingsCache;
 }
 
 /// Default terms shown on customer documents until the admin sets their

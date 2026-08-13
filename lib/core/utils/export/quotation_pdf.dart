@@ -16,12 +16,70 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../../data/models/hotel_procurement.dart';
+import '../../../data/models/procurement.dart';
 import 'pdf_branding.dart';
 
 final _money = NumberFormat('#,##0', 'en_PK');
 final _date = DateFormat('d MMMM y');
 
 const _band = PdfColor.fromInt(0xFFE8F2FC);
+
+/// One drawable flight segment off the reviewed ticket map.
+class _Seg {
+  const _Seg({
+    this.from = '',
+    this.to = '',
+    this.departDate = '',
+    this.departTime = '',
+    this.arriveDate = '',
+    this.arriveTime = '',
+    this.duration = '',
+    this.stops = -1,
+    this.airline = '',
+    this.flightNumber = '',
+  });
+  final String from, to, departDate, departTime, arriveDate, arriveTime;
+  final String duration, airline, flightNumber;
+  final int stops;
+}
+
+/// The quote's reviewed ticket reshaped into outbound + return segments
+/// — same derivation as the server's quote-doc-model, so both documents
+/// draw the same journey. Empty when the quote carries no ticket.
+List<_Seg> _ticketSegments(Map<String, dynamic> ticket) {
+  String s(String k) => (ticket[k] as String?)?.trim() ?? '';
+  final segs = <_Seg>[];
+  if (s('fromAirport').isNotEmpty ||
+      s('toAirport').isNotEmpty ||
+      s('airline').isNotEmpty) {
+    segs.add(_Seg(
+      from: s('fromAirport'),
+      to: s('toAirport'),
+      departDate: s('departDate'),
+      departTime: s('departTime'),
+      arriveDate: s('arriveDate'),
+      arriveTime: s('arriveTime'),
+      duration: s('duration'),
+      stops: (ticket['stops'] as num?)?.toInt() ?? -1,
+      airline: s('airline'),
+      flightNumber: s('flightNumber'),
+    ));
+  }
+  if (s('returnDepartDate').isNotEmpty ||
+      s('returnFlightNumber').isNotEmpty) {
+    segs.add(_Seg(
+      from: s('toAirport'),
+      to: s('fromAirport'),
+      departDate: s('returnDepartDate'),
+      departTime: s('returnDepartTime'),
+      arriveDate: s('returnArriveDate'),
+      arriveTime: s('returnArriveTime'),
+      airline: s('airline'),
+      flightNumber: s('returnFlightNumber'),
+    ));
+  }
+  return segs;
+}
 
 /// The WhatsApp message that accompanies the PDF when the desk sends
 /// the quotation to the customer's own number. One source of truth so
@@ -54,8 +112,10 @@ Future<void> printQuotationPdf({
   required VendorQuote quote,
   required int sellingPkr,
   Map<String, dynamic>? docSettings,
+  Map<String, dynamic>? bankDetails,
 }) async {
   final logo = await mfLogoImage();
+  docSettings ??= await mfDocSettings();
   String setting(String key, String fallback) {
     final v = (docSettings?[key] as String?)?.trim();
     return (v == null || v.isEmpty) ? fallback : v;
@@ -130,6 +190,18 @@ Future<void> printQuotationPdf({
           mfDocHeader(
               docType: 'QUOTATION',
               number: request.number,
+              // Customer-facing status vocabulary, mapped from the
+              // request lifecycle: a quotation in hand is QUOTED, a
+              // confirmed/completed booking prints CONFIRMED, a
+              // cancelled request says so.
+              status: switch (request.status) {
+                RequestStatus.confirmed ||
+                RequestStatus.completed =>
+                  'CONFIRMED',
+                RequestStatus.paymentPending => 'PENDING',
+                RequestStatus.cancelled => 'CANCELLED',
+                _ => 'QUOTED',
+              },
               logo: logo),
           pw.SizedBox(height: 18),
           pw.Row(
@@ -171,6 +243,107 @@ Future<void> printQuotationPdf({
             ],
           ),
           pw.SizedBox(height: 16),
+          // The reviewed ticket's itinerary, airline-style: one card
+          // per segment (outbound + return), big city codes, times and
+          // the airline/flight identity — the same facts the server
+          // proforma draws, so the desk-printed and auto-sent
+          // quotations for one request finally match.
+          for (final seg in _ticketSegments(quote.ticket)) ...[
+            pw.Container(
+              width: double.infinity,
+              margin: const pw.EdgeInsets.only(bottom: 8),
+              padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 14, vertical: 10),
+              decoration: pw.BoxDecoration(
+                color: mfPaper,
+                borderRadius: pw.BorderRadius.circular(6),
+                border: pw.Border.all(color: mfAccentSoft, width: 0.6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Row(
+                      mainAxisAlignment:
+                          pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text('FLIGHT ITINERARY',
+                            style: pw.TextStyle(
+                                fontSize: 7,
+                                color: mfAccent,
+                                letterSpacing: 1.5,
+                                fontWeight: pw.FontWeight.bold)),
+                        pw.Text(
+                            [seg.airline, seg.flightNumber]
+                                .where((s) => s.isNotEmpty)
+                                .join('  '),
+                            style: pw.TextStyle(
+                                fontSize: 9,
+                                color: mfNavy,
+                                fontWeight: pw.FontWeight.bold)),
+                      ]),
+                  pw.SizedBox(height: 6),
+                  pw.Row(
+                      mainAxisAlignment:
+                          pw.MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Column(
+                            crossAxisAlignment:
+                                pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text(seg.from.isEmpty ? '—' : seg.from,
+                                  style: pw.TextStyle(
+                                      fontSize: 15,
+                                      color: mfNavy,
+                                      fontWeight: pw.FontWeight.bold)),
+                              pw.Text(
+                                  [seg.departDate, seg.departTime]
+                                      .where((s) => s.isNotEmpty)
+                                      .join('  '),
+                                  style: const pw.TextStyle(
+                                      fontSize: 8, color: mfMuted)),
+                            ]),
+                        pw.Column(children: [
+                          pw.Text(
+                              seg.stops == 0
+                                  ? 'Direct'
+                                  : seg.stops > 0
+                                      ? '${seg.stops} stop'
+                                          '${seg.stops > 1 ? 's' : ''}'
+                                      : '',
+                              style: const pw.TextStyle(
+                                  fontSize: 8, color: mfMuted)),
+                          pw.Container(
+                              width: 120,
+                              height: 1,
+                              margin: const pw.EdgeInsets.symmetric(
+                                  vertical: 3),
+                              color: mfAccent),
+                          pw.Text(seg.duration,
+                              style: const pw.TextStyle(
+                                  fontSize: 8, color: mfMuted)),
+                        ]),
+                        pw.Column(
+                            crossAxisAlignment:
+                                pw.CrossAxisAlignment.end,
+                            children: [
+                              pw.Text(seg.to.isEmpty ? '—' : seg.to,
+                                  style: pw.TextStyle(
+                                      fontSize: 15,
+                                      color: mfNavy,
+                                      fontWeight: pw.FontWeight.bold)),
+                              pw.Text(
+                                  [seg.arriveDate, seg.arriveTime]
+                                      .where((s) => s.isNotEmpty)
+                                      .join('  '),
+                                  style: const pw.TextStyle(
+                                      fontSize: 8, color: mfMuted)),
+                            ]),
+                      ]),
+                ],
+              ),
+            ),
+          ],
           pw.TableHelper.fromTextArray(
             headers: ['Detail', 'Description'],
             data: [
@@ -226,6 +399,54 @@ Future<void> printQuotationPdf({
             pw.SizedBox(height: 8),
             pw.Text('Notes: ${quote.notes}',
                 style: const pw.TextStyle(fontSize: 8.5)),
+          ],
+          // Payment block — the same settings/payment facts the server
+          // proforma prints, so a customer holding both documents sees
+          // one set of bank details.
+          if (bankDetails != null &&
+              ((bankDetails['bankName'] as String?)?.isNotEmpty ==
+                      true ||
+                  (bankDetails['iban'] as String?)?.isNotEmpty ==
+                      true)) ...[
+            pw.SizedBox(height: 10),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 8),
+              decoration: pw.BoxDecoration(
+                color: mfPaper,
+                borderRadius: pw.BorderRadius.circular(6),
+                border: pw.Border.all(color: mfLine, width: 0.6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text('PAYMENT — BANK TRANSFER',
+                      style: pw.TextStyle(
+                          color: mfNavy,
+                          fontSize: 7.5,
+                          fontWeight: pw.FontWeight.bold,
+                          letterSpacing: 1.2)),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                      [
+                        if ((bankDetails['bankName'] as String?)
+                                ?.isNotEmpty ==
+                            true)
+                          'Bank: ${bankDetails['bankName']}',
+                        if ((bankDetails['accountTitle'] as String?)
+                                ?.isNotEmpty ==
+                            true)
+                          'Title: ${bankDetails['accountTitle']}',
+                        if ((bankDetails['iban'] as String?)
+                                ?.isNotEmpty ==
+                            true)
+                          'IBAN: ${bankDetails['iban']}',
+                      ].join('   ·   '),
+                      style: const pw.TextStyle(fontSize: 8.5)),
+                ],
+              ),
+            ),
           ],
           pw.Spacer(),
           pw.Container(

@@ -291,6 +291,8 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
   final master = TextEditingController(
       text: settings?['masterSheetWebhook'] as String? ?? '');
   var notifyVendors = settings?['notifyVendors'] != false;
+  var chatReplies =
+      (settings?['vendorReplyMode'] as String?) == 'chat_allowed';
   // Exactly true, matching the server. Anything else is not consent to
   // email a stranger.
   var emailCustomers = settings?['emailCustomers'] == true;
@@ -578,6 +580,19 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                       'Off means their sheet fills silently.',
                       style: AppType.bodySmall().copyWith(fontSize: 11.5)),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: chatReplies,
+                  onChanged: (v) => setLocal(() => chatReplies = v),
+                  title:
+                      const Text('Allow vendors to reply in WhatsApp'),
+                  subtitle: Text(
+                      'The Google Sheet is ALWAYS the official '
+                      'quotation channel. Off (recommended): the '
+                      'message says chat replies are not monitored. '
+                      'On: vendors may ask questions in chat.',
+                      style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                ),
                 Row(children: [
                   Expanded(
                     child: TextField(
@@ -731,6 +746,8 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 'quoteExpiryHours':
                     int.tryParse(quoteExpiry.text.trim()) ?? 0,
                 'notifyVendors': notifyVendors,
+                'vendorReplyMode':
+                    chatReplies ? 'chat_allowed' : 'sheet_only',
                 'emailCustomers': emailCustomers,
                 'notifyOnQuote': notifyOnQuote,
                 'internalWhatsApp': internalWhatsApp.text.trim(),

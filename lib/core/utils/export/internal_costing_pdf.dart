@@ -53,6 +53,7 @@ Future<void> printInternalCostingPdf({
   Map<String, dynamic>? docSettings,
 }) async {
   final logo = await mfLogoImage();
+  docSettings ??= await mfDocSettings();
   final r = request;
 
   int rawInt(String key) => (raw[key] as num?)?.toInt() ?? 0;
@@ -197,6 +198,7 @@ Future<void> printInternalCostingPdf({
           number: r.number,
           date: _date.format(DateTime.now()),
           tag: 'INTERNAL — CONFIDENTIAL',
+          status: r.status.id.replaceAll('_', ' '),
           logo: logo),
       pw.SizedBox(height: 10),
     ]),

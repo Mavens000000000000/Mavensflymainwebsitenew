@@ -608,21 +608,77 @@ class AdminRepo {
     return doc.id;
   }
 
+  /// Ensures a SEEDED chart account (fixed id like 'ar', 'sales_umrah')
+  /// exists, creating it from the default chart when missing. Fixed ids
+  /// are what the statement/aging engine matches on — an auto-posted
+  /// voucher against a name-matched duplicate account is invisible to
+  /// every party report (the audit found exactly that in production).
+  Future<String> _ensureSeededAccount(String id) async {
+    final ref = _db.collection('finAccounts').doc(id);
+    final snap = await ref.get();
+    if (!snap.exists) {
+      final seed = kDefaultAccounts[id];
+      if (seed != null) {
+        await ref.set(seed.toMap());
+      }
+    }
+    return id;
+  }
+
+  /// The party this document belongs to, resolved by phone first (the
+  /// stable key in Pakistan) then by exact name, created when new — so
+  /// every auto-posted voucher lands on a statement.
+  Future<String?> partyIdFor(
+      {required String name,
+      String phone = '',
+      String email = '',
+      String type = 'customer'}) async {
+    final n = name.trim();
+    if (n.isEmpty) return null;
+    try {
+      final col = _db.collection('parties');
+      if (phone.trim().isNotEmpty) {
+        final byPhone = await col
+            .where('phone', isEqualTo: phone.trim())
+            .limit(1)
+            .get();
+        if (byPhone.docs.isNotEmpty) return byPhone.docs.first.id;
+      }
+      final byName =
+          await col.where('name', isEqualTo: n).limit(1).get();
+      if (byName.docs.isNotEmpty) return byName.docs.first.id;
+      final doc = await col.add(Party(
+              name: n, type: type, phone: phone.trim(), email: email.trim())
+          .toMap());
+      return doc.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Posts one auto voucher unless the same (voucher, refNo) already
   /// exists — safe to call on every save of the same document.
+  ///
+  /// Accounts are given EITHER as seeded chart ids ([debitAccountId] /
+  /// [creditAccountId] — preferred, they are what reports match on) or
+  /// by display name (legacy callers). [partyId] links the voucher to
+  /// the customer/agent so statements, balances and aging see it.
   Future<void> autoPost({
     required VoucherType voucher,
     required String refNo,
     required int amountPkr,
-    required String debitAccount,
-    required AccountType debitType,
-    required String creditAccount,
-    required AccountType creditType,
+    String? debitAccountId,
+    String? creditAccountId,
+    String debitAccount = '',
+    AccountType debitType = AccountType.asset,
+    String creditAccount = '',
+    AccountType creditType = AccountType.income,
     String debitGroup = '',
     String creditGroup = '',
     bool debitIsCash = false,
     String description = '',
     String? dept,
+    String? partyId,
   }) async {
     if (amountPkr <= 0 || refNo.isEmpty) return;
     final dup = await _db
@@ -632,16 +688,21 @@ class AdminRepo {
         .limit(1)
         .get();
     if (dup.docs.isNotEmpty) return;
-    final debitId = await _ensureAccount(debitAccount, debitType,
-        group: debitGroup, isCash: debitIsCash);
-    final creditId = await _ensureAccount(creditAccount, creditType,
-        group: creditGroup);
+    final debitId = debitAccountId != null
+        ? await _ensureSeededAccount(debitAccountId)
+        : await _ensureAccount(debitAccount, debitType,
+            group: debitGroup, isCash: debitIsCash);
+    final creditId = creditAccountId != null
+        ? await _ensureSeededAccount(creditAccountId)
+        : await _ensureAccount(creditAccount, creditType,
+            group: creditGroup);
     await _db.collection('finTxns').add(FinTxn(
           voucher: voucher,
           date: DateTime.now(),
           debitAccountId: debitId,
           creditAccountId: creditId,
           amountPkr: amountPkr,
+          partyId: partyId,
           dept: dept,
           description: 'AUTO · $description',
           refNo: refNo,
@@ -669,26 +730,45 @@ class AdminRepo {
     } else {
       await col.add(doc.toMap());
     }
-    // Auto-post the sale: receivable up, service revenue up. The revenue
-    // line is per service category, so P&L splits tickets/visas/Umrah
-    // automatically.
+    // Auto-post the sale: receivable up, service revenue up — against
+    // the SEEDED chart ids ('ar', 'sales_<dept>') and the resolved
+    // party, so the statement, balance and aging engines (which match
+    // on those ids + partyId) actually see the invoice. The old
+    // name-matched 'Accounts Receivable' / free-text 'Sales – <cat>'
+    // accounts polluted the chart and were invisible to every report.
     if (doc.kind == 'invoice' && doc.status != 'cancelled') {
-      final service = doc.serviceCategory.isNotEmpty
-          ? doc.serviceCategory
-          : (doc.dept.isNotEmpty ? doc.dept : 'General');
+      final partyId = await partyIdFor(
+          name: doc.customerName,
+          phone: doc.phone,
+          email: doc.email,
+          type: doc.isB2b ? 'agent' : 'customer');
       await autoPost(
         voucher: VoucherType.sale,
         refNo: doc.number,
         amountPkr: doc.totalPkr,
-        debitAccount: 'Accounts Receivable',
-        debitType: AccountType.asset,
-        debitGroup: 'Receivables',
-        creditAccount: 'Sales – $service',
-        creditType: AccountType.income,
-        creditGroup: 'Sales',
+        debitAccountId: kAccountsReceivableId,
+        creditAccountId: salesAccountFor(doc.dept),
         description: 'Invoice ${doc.number} — ${doc.customerName}',
         dept: doc.dept,
+        partyId: partyId,
       );
+      // An advance taken at invoicing is REAL CASH: post its receipt
+      // voucher too, or cash stays understated and the receivable
+      // overstated by every advance ever collected (audit finding A2).
+      if (doc.paidPkr > 0) {
+        final (cashName, _) = _cashAccountFor(doc.paymentMethod ?? '');
+        await autoPost(
+          voucher: VoucherType.receipt,
+          refNo: '${doc.number}-ADV',
+          amountPkr: doc.paidPkr,
+          debitAccountId: cashName == 'Bank Account' ? kBankId : kCashId,
+          creditAccountId: kAccountsReceivableId,
+          description:
+              'Advance on ${doc.number} — ${doc.customerName}',
+          dept: doc.dept,
+          partyId: partyId,
+        );
+      }
     }
     await _log('invoice',
         '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
@@ -737,22 +817,27 @@ class AdminRepo {
       relatedNumber: invoice.number,
     );
     await _db.collection('invoices').add(receipt.toMap());
-    // Auto-post the receipt: money in, receivable settled.
-    final (cashName, cashGroup) = _cashAccountFor(method);
+    // Auto-post the receipt against the seeded cash/bank + AR ids with
+    // the party attached (same reasons as the sale voucher above). Only
+    // the REMAINING balance posts here — an advance collected at
+    // invoicing already posted as '<number>-ADV'.
+    final (cashName, _) = _cashAccountFor(method);
+    final remaining = invoice.totalPkr - invoice.paidPkr;
+    final partyId = await partyIdFor(
+        name: invoice.customerName,
+        phone: invoice.phone,
+        email: invoice.email,
+        type: invoice.isB2b ? 'agent' : 'customer');
     await autoPost(
       voucher: VoucherType.receipt,
       refNo: receipt.number,
-      amountPkr: invoice.totalPkr,
-      debitAccount: cashName,
-      debitType: AccountType.asset,
-      debitGroup: cashGroup,
-      debitIsCash: true,
-      creditAccount: 'Accounts Receivable',
-      creditType: AccountType.asset,
-      creditGroup: 'Receivables',
+      amountPkr: remaining > 0 ? remaining : invoice.totalPkr,
+      debitAccountId: cashName == 'Bank Account' ? kBankId : kCashId,
+      creditAccountId: kAccountsReceivableId,
       description:
           'Payment ${invoice.number} — ${invoice.customerName} via $method',
       dept: invoice.dept,
+      partyId: partyId,
     );
     await _log('payment',
         '${invoice.number} PAID (PKR ${invoice.totalPkr}, $method)');

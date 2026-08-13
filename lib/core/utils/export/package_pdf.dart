@@ -9,8 +9,9 @@ import 'pdf_branding.dart';
 final _money = NumberFormat('#,##0', 'en_PK');
 
 /// Shared footer with the print date preserved as the note line.
-pw.Widget _footer() =>
-    mfDocFooter(note: DateFormat('d MMMM y').format(DateTime.now()));
+pw.Widget _footer([Map<String, dynamic>? docSettings]) => mfDocFooter(
+    note: DateFormat('d MMMM y').format(DateTime.now()),
+    docSettings: docSettings);
 
 pw.Widget _fact(String label, String value) => pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 4),
@@ -57,13 +58,14 @@ pw.Widget _bullet(String text, {PdfColor color = mfAccent}) => pw.Padding(
 /// site; the admin downloads it per item from Packages & Services.
 Future<void> printPackagePdf(TravelPackage p) async {
   final logo = await mfLogoImage();
+  final ds = await mfDocSettings();
   final doc = pw.Document(theme: await mfDocTheme());
   final isUmrah = p.category == PackageCategory.umrah;
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(32),
-      footer: (_) => _footer(),
+      footer: (_) => _footer(ds),
       build: (context) => [
         mfDocHeader(docType: p.typeLabel, logo: logo),
         pw.SizedBox(height: 16),
@@ -203,6 +205,7 @@ Future<void> printBookingPdf({
   required String paymentMethod,
 }) async {
   final logo = await mfLogoImage();
+  final ds = await mfDocSettings();
   final doc = pw.Document(theme: await mfDocTheme());
   final d = DateFormat('d MMMM y');
   doc.addPage(
@@ -259,7 +262,7 @@ Future<void> printBookingPdf({
               style: const pw.TextStyle(
                   fontSize: 9.5, color: PdfColors.grey800)),
           pw.Spacer(),
-          _footer(),
+          _footer(ds),
         ],
       ),
     ),
