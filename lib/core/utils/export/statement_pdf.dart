@@ -32,14 +32,9 @@ class StatementLine {
   final int balance; // running balance after this line
 }
 
-// Light premium palette — brand-locked ice blue, never dark fills.
-const _navy = PdfColor.fromInt(0xFF102748);
-const _blue = PdfColor.fromInt(0xFF004577);
-const _accent = PdfColor.fromInt(0xFF1E78C8);
-const _accentSoft = PdfColor.fromInt(0xFF8FC1F0);
+// Statement-only extras on top of the shared mf* palette.
 const _band = PdfColor.fromInt(0xFFE8F2FC);
-const _zebra = PdfColor.fromInt(0xFFF7FAFD);
-const _paper = PdfColor.fromInt(0xFFF2F6FC);
+const _panel = PdfColor.fromInt(0xFFF2F6FC);
 const _grey = PdfColor.fromInt(0xFF69809D);
 
 final _n = NumberFormat('#,##0', 'en_PK');
@@ -128,7 +123,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   }
 
   pw.Widget money(String s,
-          {bool bold = false, PdfColor color = _navy}) =>
+          {bool bold = false, PdfColor color = mfNavy}) =>
       pw.Text(s,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
@@ -145,10 +140,10 @@ Future<Uint8List> buildPartyStatementPdfBytes({
         padding:
             const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: pw.BoxDecoration(
-          color: highlight ? _band : _paper,
+          color: highlight ? _band : _panel,
           borderRadius: pw.BorderRadius.circular(6),
           border: pw.Border.all(
-              color: highlight ? _accent : _accentSoft,
+              color: highlight ? mfAccent : mfAccentSoft,
               width: highlight ? 1 : 0.5),
         ),
         child: pw.Column(
@@ -164,7 +159,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             pw.Text(value,
                 style: pw.TextStyle(
                     fontSize: highlight ? 12 : 10.5,
-                    color: highlight ? _blue : _navy,
+                    color: highlight ? mfBlue : mfNavy,
                     fontWeight: pw.FontWeight.bold)),
           ],
         ),
@@ -178,80 +173,25 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     header: (ctx) => pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            if (logo != null)
-              pw.Image(logo, height: 40)
-            else
-              pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text('MAVENS FLY',
-                        style: pw.TextStyle(
-                            fontSize: 18,
-                            color: _navy,
-                            fontWeight: pw.FontWeight.bold,
-                            letterSpacing: 2)),
-                    pw.Text('TRAVEL AND TOURS PVT LTD',
-                        style: pw.TextStyle(
-                            fontSize: 7,
-                            color: _blue,
-                            letterSpacing: 3)),
-                  ]),
-            pw.Spacer(),
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                pw.Text(
-                    isAgent
-                        ? 'AGENT ACCOUNT STATEMENT'
-                        : 'CUSTOMER ACCOUNT STATEMENT',
-                    style: pw.TextStyle(
-                        fontSize: 13,
-                        color: _navy,
-                        fontWeight: pw.FontWeight.bold)),
-                pw.SizedBox(height: 2),
-                pw.Text(scopeLabel.toUpperCase(),
-                    style: pw.TextStyle(
-                        fontSize: 8,
-                        color: _accent,
-                        letterSpacing: 1.6,
-                        fontWeight: pw.FontWeight.bold)),
-                pw.SizedBox(height: 2),
-                pw.Text('$stmtNo  ·  printed ${_d(DateTime.now())}',
-                    style:
-                        pw.TextStyle(fontSize: 7.5, color: _grey)),
-              ],
-            ),
-          ],
-        ),
-        pw.SizedBox(height: 8),
-        pw.Container(
-          height: 2,
-          decoration: const pw.BoxDecoration(
-            gradient: pw.LinearGradient(
-                colors: [_accent, _accentSoft]),
-          ),
-        ),
+        mfDocHeader(
+            docType: isAgent
+                ? 'AGENT ACCOUNT STATEMENT'
+                : 'CUSTOMER ACCOUNT STATEMENT',
+            number: stmtNo,
+            date: 'printed ${_d(DateTime.now())}',
+            tag: scopeLabel.toUpperCase(),
+            logo: logo),
         pw.SizedBox(height: 10),
       ],
     ),
     footer: (ctx) => pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Divider(color: _accentSoft, thickness: 0.5),
-        pw.Row(
-          children: [
-            pw.Expanded(
-              child: pw.Text(
-                  'MavensFly Travel And Tours Pvt Ltd · WhatsApp '
-                  '+92 325 7359610 · mavensflytravel.com',
-                  style: pw.TextStyle(fontSize: 7, color: _grey)),
-            ),
-            pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
-                style: pw.TextStyle(fontSize: 7, color: _grey)),
-          ],
+        mfDocFooter(),
+        pw.SizedBox(height: 2),
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+              style: const pw.TextStyle(fontSize: 7, color: mfMuted)),
         ),
       ],
     ),
@@ -268,14 +208,14 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 pw.Text('STATEMENT FOR',
                     style: pw.TextStyle(
                         fontSize: 7,
-                        color: _accent,
+                        color: mfAccent,
                         letterSpacing: 1.5,
                         fontWeight: pw.FontWeight.bold)),
                 pw.SizedBox(height: 3),
                 pw.Text(party.name,
                     style: pw.TextStyle(
                         fontSize: 13,
-                        color: _navy,
+                        color: mfNavy,
                         fontWeight: pw.FontWeight.bold)),
                 pw.Text(
                     '${Party.labelFor(party.type)}'
@@ -293,14 +233,14 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 pw.Text('PERIOD',
                     style: pw.TextStyle(
                         fontSize: 7,
-                        color: _accent,
+                        color: mfAccent,
                         letterSpacing: 1.5,
                         fontWeight: pw.FontWeight.bold)),
                 pw.SizedBox(height: 3),
                 pw.Text('${_d(from)}  —  ${_d(to)}',
                     style: pw.TextStyle(
                         fontSize: 10,
-                        color: _navy,
+                        color: mfNavy,
                         fontWeight: pw.FontWeight.bold)),
               ],
             ),
@@ -356,16 +296,16 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ],
         ],
         headerStyle: pw.TextStyle(
-            color: _navy,
+            color: mfNavy,
             fontSize: 8,
             fontWeight: pw.FontWeight.bold),
         headerDecoration: const pw.BoxDecoration(
           color: _band,
           border: pw.Border(
-              bottom: pw.BorderSide(color: _accent, width: 0.8)),
+              bottom: pw.BorderSide(color: mfAccent, width: 0.8)),
         ),
-        cellStyle: pw.TextStyle(fontSize: 8, color: _navy),
-        oddRowDecoration: const pw.BoxDecoration(color: _zebra),
+        cellStyle: pw.TextStyle(fontSize: 8, color: mfNavy),
+        oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
         border: null,
         cellPadding:
             const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
@@ -391,7 +331,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 6),
         decoration: const pw.BoxDecoration(
           border: pw.Border(
-              top: pw.BorderSide(color: _accent, width: 0.8)),
+              top: pw.BorderSide(color: mfAccent, width: 0.8)),
         ),
         child: pw.Row(children: [
           pw.Expanded(
@@ -399,7 +339,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   'Totals for period (${lines.length} vouchers)',
                   style: pw.TextStyle(
                       fontSize: 8.5,
-                      color: _navy,
+                      color: mfNavy,
                       fontWeight: pw.FontWeight.bold))),
           pw.SizedBox(
               width: 52,
@@ -410,7 +350,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           pw.SizedBox(
               width: 58,
               child:
-                  money(_rs(closing), bold: true, color: _blue)),
+                  money(_rs(closing), bold: true, color: mfBlue)),
         ]),
       ),
       pw.SizedBox(height: 14),
@@ -418,7 +358,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
       pw.Text('OUTSTANDING BY AGE',
           style: pw.TextStyle(
               fontSize: 7,
-              color: _accent,
+              color: mfAccent,
               letterSpacing: 1.5,
               fontWeight: pw.FontWeight.bold)),
       pw.SizedBox(height: 5),
@@ -435,9 +375,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               padding: const pw.EdgeInsets.symmetric(
                   horizontal: 8, vertical: 6),
               decoration: pw.BoxDecoration(
-                color: _paper,
+                color: _panel,
                 borderRadius: pw.BorderRadius.circular(5),
-                border: pw.Border.all(color: _accentSoft, width: 0.5),
+                border: pw.Border.all(color: mfAccentSoft, width: 0.5),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -449,7 +389,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   pw.Text('Rs ${_rs(v)}',
                       style: pw.TextStyle(
                           fontSize: 9.5,
-                          color: _navy,
+                          color: mfNavy,
                           fontWeight: pw.FontWeight.bold)),
                 ],
               ),
@@ -468,7 +408,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 pw.Text('TERMS',
                     style: pw.TextStyle(
                         fontSize: 7,
-                        color: _accent,
+                        color: mfAccent,
                         letterSpacing: 1.5,
                         fontWeight: pw.FontWeight.bold)),
                 pw.SizedBox(height: 3),
@@ -482,7 +422,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Container(width: 130, height: 0.8, color: _navy),
+              pw.Container(width: 130, height: 0.8, color: mfNavy),
               pw.SizedBox(height: 3),
               pw.Text(
                   setting('signatureLabel', 'Authorized Signature'),

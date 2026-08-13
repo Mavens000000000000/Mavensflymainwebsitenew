@@ -25,8 +25,6 @@ Future<void> exportPdf(
     String title, List<String> headers, List<List<String>> rows,
     {String? note, bool signature = false}) async {
   final doc = pw.Document();
-  const navy = PdfColor.fromInt(0xFF102748);
-  const gold = PdfColor.fromInt(0xFF1E78C8); // brand accent (ice blue)
   final logo = await mfLogoImage();
   final now = DateTime.now();
   final refNo = 'MF-RPT-${now.year % 100}'
@@ -40,46 +38,12 @@ Future<void> exportPdf(
       header: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          // Logo left, clean document heading right — the logo already
-          // carries the company name, so it is never repeated in text.
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.center,
-            children: [
-              if (logo != null)
-                pw.Image(logo, height: 32)
-              else
-                pw.Text('MavensFly Travel And Tours',
-                    style: pw.TextStyle(
-                        color: navy,
-                        fontSize: 13,
-                        fontWeight: pw.FontWeight.bold)),
-              pw.Spacer(),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(title.toUpperCase(),
-                      style: pw.TextStyle(
-                          color: navy,
-                          fontSize: 13,
-                          fontWeight: pw.FontWeight.bold,
-                          letterSpacing: 1.6)),
-                  pw.Text(
-                      '$refNo  ·  ${now.toString().substring(0, 16)}',
-                      style: const pw.TextStyle(
-                          fontSize: 8, color: PdfColors.grey700)),
-                ],
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 6),
-          pw.Container(
-              height: 1.8,
-              decoration: const pw.BoxDecoration(
-                  gradient: pw.LinearGradient(colors: [
-                gold,
-                PdfColor.fromInt(0xFF8FC1F0)
-              ]))),
-          pw.SizedBox(height: 6),
+          mfDocHeader(
+              docType: title,
+              number: refNo,
+              date: now.toString().substring(0, 16),
+              logo: logo),
+          pw.SizedBox(height: 8),
         ],
       ),
       build: (context) => [
@@ -87,7 +51,7 @@ Future<void> exportPdf(
           pw.Text(note,
               style: pw.TextStyle(
                   fontSize: 9.5,
-                  color: navy,
+                  color: mfNavy,
                   fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 6),
         ],
@@ -97,15 +61,14 @@ Future<void> exportPdf(
           headers: headers,
           data: rows,
           headerStyle: pw.TextStyle(
-              color: navy, fontSize: 9, fontWeight: pw.FontWeight.bold),
+              color: mfNavy, fontSize: 9, fontWeight: pw.FontWeight.bold),
           headerDecoration: const pw.BoxDecoration(
             color: PdfColor.fromInt(0xFFE8F2FC),
             border: pw.Border(
-                bottom: pw.BorderSide(color: gold, width: 0.8)),
+                bottom: pw.BorderSide(color: mfAccent, width: 0.8)),
           ),
           cellStyle: const pw.TextStyle(fontSize: 8.5),
-          oddRowDecoration:
-              const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF7FAFD)),
+          oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
           border: null,
           cellPadding:
               const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -130,12 +93,17 @@ Future<void> exportPdf(
           ),
         ],
       ],
-      footer: (context) => pw.Align(
-        alignment: pw.Alignment.centerRight,
-        child: pw.Text(
-            'Page ${context.pageNumber} of ${context.pagesCount} · '
-            'wa.me/923257359610',
-            style: const pw.TextStyle(fontSize: 8)),
+      footer: (context) => pw.Column(
+        children: [
+          mfDocFooter(),
+          pw.SizedBox(height: 2),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+                'Page ${context.pageNumber} of ${context.pagesCount}',
+                style: const pw.TextStyle(fontSize: 7, color: mfMuted)),
+          ),
+        ],
       ),
     ),
   );

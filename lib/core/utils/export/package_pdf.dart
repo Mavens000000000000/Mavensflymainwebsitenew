@@ -6,66 +6,11 @@ import 'package:printing/printing.dart';
 import '../../../data/models/travel_package.dart';
 import 'pdf_branding.dart';
 
-const _navy = PdfColor.fromInt(0xFF102748);
-const _blue = PdfColor.fromInt(0xFF004577);
-const _accent = PdfColor.fromInt(0xFF1E78C8);
-const _accentSoft = PdfColor.fromInt(0xFF8FC1F0);
-const _paper = PdfColor.fromInt(0xFFF7FAFD);
-
 final _money = NumberFormat('#,##0', 'en_PK');
 
-/// Light premium header: color logo left, clean document heading right
-/// (never repeating the company name beside the logo), one accent rule.
-pw.Widget _header(pw.MemoryImage? logo, String heading) => pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            if (logo != null)
-              pw.Image(logo, height: 44)
-            else
-              pw.Text('MAVENS FLY',
-                  style: pw.TextStyle(
-                      color: _navy,
-                      fontSize: 20,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 2)),
-            pw.Text(heading,
-                style: pw.TextStyle(
-                    color: _navy,
-                    fontSize: 16,
-                    fontWeight: pw.FontWeight.bold,
-                    letterSpacing: 2.2)),
-          ],
-        ),
-        pw.SizedBox(height: 10),
-        pw.Container(
-            height: 2,
-            decoration: const pw.BoxDecoration(
-                gradient:
-                    pw.LinearGradient(colors: [_accent, _accentSoft]))),
-      ],
-    );
-
-pw.Widget _footer() => pw.Container(
-      padding: const pw.EdgeInsets.only(top: 8),
-      decoration: const pw.BoxDecoration(
-          border:
-              pw.Border(top: pw.BorderSide(color: _accent, width: .6))),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text('WhatsApp +92 325 7359610 · mavensflytravel.com',
-              style: const pw.TextStyle(
-                  fontSize: 8, color: PdfColors.grey700)),
-          pw.Text(DateFormat('d MMMM y').format(DateTime.now()),
-              style: const pw.TextStyle(
-                  fontSize: 8, color: PdfColors.grey700)),
-        ],
-      ),
-    );
+/// Shared footer with the print date preserved as the note line.
+pw.Widget _footer() =>
+    mfDocFooter(note: DateFormat('d MMMM y').format(DateTime.now()));
 
 pw.Widget _fact(String label, String value) => pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 4),
@@ -75,7 +20,7 @@ pw.Widget _fact(String label, String value) => pw.Padding(
             child: pw.Text(label,
                 style: pw.TextStyle(
                     fontSize: 9,
-                    color: _blue,
+                    color: mfBlue,
                     fontWeight: pw.FontWeight.bold))),
         pw.Expanded(
             child:
@@ -88,12 +33,12 @@ pw.Widget _sectionTitle(String text) => pw.Padding(
       child: pw.Text(text,
           style: pw.TextStyle(
               fontSize: 10,
-              color: _accent,
+              color: mfAccent,
               fontWeight: pw.FontWeight.bold,
               letterSpacing: 1)),
     );
 
-pw.Widget _bullet(String text, {PdfColor color = _accent}) => pw.Padding(
+pw.Widget _bullet(String text, {PdfColor color = mfAccent}) => pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 3),
       child: pw.Row(children: [
         pw.Container(
@@ -120,12 +65,12 @@ Future<void> printPackagePdf(TravelPackage p) async {
       margin: const pw.EdgeInsets.all(32),
       footer: (_) => _footer(),
       build: (context) => [
-        _header(logo, p.typeLabel.toUpperCase()),
+        mfDocHeader(docType: p.typeLabel, logo: logo),
         pw.SizedBox(height: 16),
         pw.Text(p.title,
             style: pw.TextStyle(
                 fontSize: 20,
-                color: _navy,
+                color: mfNavy,
                 fontWeight: pw.FontWeight.bold)),
         if (p.subtitle.isNotEmpty) ...[
           pw.SizedBox(height: 4),
@@ -143,9 +88,9 @@ Future<void> printPackagePdf(TravelPackage p) async {
         pw.Container(
           padding: const pw.EdgeInsets.all(12),
           decoration: pw.BoxDecoration(
-            color: _paper,
+            color: mfPaper,
             borderRadius: pw.BorderRadius.circular(8),
-            border: pw.Border.all(color: _accentSoft, width: .8),
+            border: pw.Border.all(color: mfAccentSoft, width: .8),
           ),
           child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -185,7 +130,7 @@ Future<void> printPackagePdf(TravelPackage p) async {
                     height: 16,
                     margin: const pw.EdgeInsets.only(right: 8),
                     decoration: const pw.BoxDecoration(
-                        color: _navy, shape: pw.BoxShape.circle),
+                        color: mfNavy, shape: pw.BoxShape.circle),
                     child: pw.Center(
                         child: pw.Text('${i + 1}',
                             style: const pw.TextStyle(
@@ -200,7 +145,7 @@ Future<void> printPackagePdf(TravelPackage p) async {
         ],
         if (p.requiredDocs.isNotEmpty) ...[
           _sectionTitle('REQUIRED DOCUMENTS'),
-          for (final d in p.requiredDocs) _bullet(d, color: _blue),
+          for (final d in p.requiredDocs) _bullet(d, color: mfBlue),
         ],
         if (p.faqs.isNotEmpty) ...[
           _sectionTitle('FREQUENTLY ASKED QUESTIONS'),
@@ -213,7 +158,7 @@ Future<void> printPackagePdf(TravelPackage p) async {
                   pw.Text(f.question,
                       style: pw.TextStyle(
                           fontSize: 9.5,
-                          color: _navy,
+                          color: mfNavy,
                           fontWeight: pw.FontWeight.bold)),
                   pw.SizedBox(height: 1),
                   pw.Text(f.answer,
@@ -267,7 +212,7 @@ Future<void> printBookingPdf({
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          _header(logo, 'BOOKING SUMMARY'),
+          mfDocHeader(docType: 'BOOKING SUMMARY', logo: logo),
           pw.SizedBox(height: 20),
           pw.Center(
             child: pw.Column(children: [
@@ -278,7 +223,7 @@ Future<void> printBookingPdf({
               pw.Text(reference,
                   style: pw.TextStyle(
                       fontSize: 22,
-                      color: _navy,
+                      color: mfNavy,
                       fontWeight: pw.FontWeight.bold,
                       letterSpacing: 2)),
             ]),
@@ -287,9 +232,9 @@ Future<void> printBookingPdf({
           pw.Container(
             padding: const pw.EdgeInsets.all(14),
             decoration: pw.BoxDecoration(
-              color: _paper,
+              color: mfPaper,
               borderRadius: pw.BorderRadius.circular(8),
-              border: pw.Border.all(color: _accentSoft, width: .8),
+              border: pw.Border.all(color: mfAccentSoft, width: .8),
             ),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,

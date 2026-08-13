@@ -19,12 +19,6 @@ import 'package:printing/printing.dart';
 
 import 'pdf_branding.dart';
 
-const _navy = PdfColor.fromInt(0xFF102748);
-const _blue = PdfColor.fromInt(0xFF004577);
-const _accent = PdfColor.fromInt(0xFF1E78C8);
-const _accentSoft = PdfColor.fromInt(0xFF8FC1F0);
-const _paper = PdfColor.fromInt(0xFFF7FAFD);
-
 class _Section {
   const _Section(this.title, this.paragraphs, {this.steps = const []});
   final String title;
@@ -149,60 +143,22 @@ Future<void> _printGuide(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(40),
       footer: (context) => pw.Column(children: [
-        pw.Divider(color: _accent, thickness: 0.6),
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text('mavensflytravel.com  ·  WhatsApp +92 325 7359610',
-                style: const pw.TextStyle(fontSize: 8)),
-            pw.Text('Page ${context.pageNumber} of ${context.pagesCount}',
-                style: const pw.TextStyle(
-                    fontSize: 8, color: PdfColors.grey700)),
-          ],
+        mfDocFooter(),
+        pw.SizedBox(height: 2),
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+              'Page ${context.pageNumber} of ${context.pagesCount}',
+              style: const pw.TextStyle(fontSize: 7, color: mfMuted)),
         ),
       ]),
       build: (context) => [
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            if (logo != null)
-              pw.Image(logo, height: 44)
-            else
-              pw.Text('MAVENS FLY',
-                  style: pw.TextStyle(
-                      color: _navy,
-                      fontSize: 20,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 2)),
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                pw.Text(title.toUpperCase(),
-                    style: pw.TextStyle(
-                        color: _navy,
-                        fontSize: 16,
-                        fontWeight: pw.FontWeight.bold,
-                        letterSpacing: 2)),
-                pw.SizedBox(height: 2),
-                pw.Text(subtitle,
-                    style:
-                        const pw.TextStyle(color: _blue, fontSize: 9)),
-              ],
-            ),
-          ],
-        ),
-        pw.SizedBox(height: 10),
-        pw.Container(
-            height: 2.2,
-            decoration: const pw.BoxDecoration(
-                gradient:
-                    pw.LinearGradient(colors: [_accent, _accentSoft]))),
+        mfDocHeader(docType: title, number: subtitle, logo: logo),
         pw.SizedBox(height: 14),
         for (final s in sections) ...[
           pw.Text(s.title,
               style: pw.TextStyle(
-                  color: _navy,
+                  color: mfNavy,
                   fontSize: 12.5,
                   fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 4),
@@ -219,9 +175,9 @@ Future<void> _printGuide(
               padding: const pw.EdgeInsets.symmetric(
                   horizontal: 12, vertical: 8),
               decoration: pw.BoxDecoration(
-                color: _paper,
+                color: mfPaper,
                 borderRadius: pw.BorderRadius.circular(6),
-                border: pw.Border.all(color: _accentSoft, width: 0.6),
+                border: pw.Border.all(color: mfAccentSoft, width: 0.6),
               ),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -239,7 +195,7 @@ Future<void> _printGuide(
                             margin: const pw.EdgeInsets.only(
                                 right: 6, top: 1),
                             decoration: pw.BoxDecoration(
-                              color: _accent,
+                              color: mfAccent,
                               borderRadius: pw.BorderRadius.circular(7),
                             ),
                             child: pw.Text('${i + 1}',
