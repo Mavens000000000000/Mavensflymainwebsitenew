@@ -92,7 +92,8 @@ void main() {
       final errors =
           await pumpCampaign(tester, size: size, campaign: fullCampaign);
       expect(errors, isEmpty, reason: errors.join('\n---\n'));
-      expect(find.text('Saudi Airlines Promo 2026'), findsOneWidget);
+      // Hero + final-CTA band both carry the campaign title now.
+      expect(find.text('Saudi Airlines Promo 2026'), findsWidgets);
       expect(find.text('Booking opens 18th — after 12:00 PM'),
           findsWidgets);
       expect(find.text('Submit Your Passport in Advance'), findsOneWidget);
@@ -128,8 +129,9 @@ void main() {
     var errors = await pumpCampaign(tester,
         size: const Size(1280, 900), campaign: withCountdown);
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
-    expect(find.text('BOOKING OPENS IN'), findsOneWidget);
-    expect(find.text('DAYS'), findsOneWidget);
+    // Hero teaser + dedicated countdown section both tick.
+    expect(find.text('BOOKING OPENS IN'), findsWidgets);
+    expect(find.text('DAYS'), findsWidgets);
 
     final past = DateTime.now().subtract(const Duration(minutes: 5));
     errors = await pumpCampaign(tester,
@@ -138,7 +140,7 @@ void main() {
             heroTitle: 'Saudi Airlines Promo 2026',
             countdownAtIso: past.toIso8601String()));
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
-    expect(find.text('BOOKING IS OPEN'), findsOneWidget);
+    expect(find.text('BOOKING IS OPEN'), findsWidgets);
     expect(find.text('BOOKING OPENS IN'), findsNothing);
 
     // Garbage in the field renders nothing, never a broken clock.
@@ -165,6 +167,72 @@ void main() {
     expect(find.text('Submit Your Passport in Advance'), findsNothing);
     expect(find.text('Request your promotional fare'), findsNothing);
     expect(find.text('WhatsApp — fast reply'), findsNothing);
+  });
+
+  test('campaign phase machine walks pre -> live -> endingSoon -> closed',
+      () {
+    final now = DateTime(2026, 8, 15, 12);
+    String iso(DateTime d) => d.toIso8601String();
+    final start = DateTime(2026, 8, 18, 12);
+    final end = DateTime(2026, 8, 31, 23, 59);
+    expect(campaignPhase(iso(start), iso(end), now).$1,
+        CampaignPhase.pre);
+    expect(
+        campaignPhase(iso(start), iso(end), DateTime(2026, 8, 20)).$1,
+        CampaignPhase.live);
+    expect(
+        campaignPhase(iso(start), iso(end), DateTime(2026, 8, 31, 12))
+            .$1,
+        CampaignPhase.endingSoon);
+    expect(
+        campaignPhase(iso(start), iso(end), DateTime(2026, 9, 1)).$1,
+        CampaignPhase.closed);
+    // Start only: opens and never auto-closes.
+    expect(campaignPhase(iso(start), '', DateTime(2026, 9, 20)).$1,
+        CampaignPhase.live);
+    // Nothing configured: no clock at all.
+    expect(campaignPhase('', '', now).$1, CampaignPhase.none);
+  });
+
+  testWidgets('fare showcase renders the structured range and the '
+      'ending-soon state emphasises the close', (tester) async {
+    final end =
+        DateTime.now().add(const Duration(hours: 3)).toIso8601String();
+    final start = DateTime.now()
+        .subtract(const Duration(days: 2))
+        .toIso8601String();
+    final campaign = CampaignConfig(
+      heroTitle: 'SAUDIA 2026 PROMO',
+      fareFrom: '115,000',
+      fareTo: '140,000',
+      fareCurrency: 'PKR',
+      countdownAtIso: start,
+      bookingEndsAtIso: end,
+    );
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900), campaign: campaign);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('PROMOTIONAL FARES'), findsOneWidget);
+    expect(find.textContaining('115,000', findRichText: true),
+        findsOneWidget);
+    expect(find.textContaining('140,000', findRichText: true),
+        findsOneWidget);
+    expect(find.text('FROM'), findsWidgets);
+    // Inside the last 24h: the clock counts down to CLOSE.
+    expect(find.text('CAMPAIGN ENDING SOON'), findsWidgets);
+
+    // After the close: CLOSED, automatically.
+    final closed = CampaignConfig(
+        heroTitle: 'X',
+        countdownAtIso: start,
+        bookingEndsAtIso: DateTime.now()
+            .subtract(const Duration(hours: 1))
+            .toIso8601String());
+    final errs2 = await pumpCampaign(tester,
+        size: const Size(1280, 900), campaign: closed);
+    expect(errs2, isEmpty, reason: errs2.join('\n---\n'));
+    expect(find.text('CAMPAIGN CLOSED'), findsWidgets);
+    expect(find.text('BOOKING IS OPEN'), findsNothing);
   });
 
   testWidgets('paused campaign shows the friendly ended state',
