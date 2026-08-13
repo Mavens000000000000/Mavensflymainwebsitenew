@@ -688,6 +688,12 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
     addItem(title: prefillItem);
   }
 
+  // Double-submit guard: "Save invoice" awaits a network write, and a
+  // second (or third) tap while it runs minted a NEW invoice number
+  // each time — three real invoices and three CEO WhatsApp pings from
+  // one impatient finger, observed live on 13 Aug. One flag, set
+  // before the first await, ends the class.
+  var saving = false;
   return showDialog(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -932,7 +938,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () async {
+            onPressed: saving ? null : () async {
               final parsedItems = [
                 for (final row in items)
                   if (row.$1.text.trim().isNotEmpty)
@@ -945,6 +951,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               if (name.text.trim().isEmpty || parsedItems.isEmpty) {
                 return;
               }
+              setLocal(() => saving = true);
               final paidAmount = int.tryParse(paid.text) ?? 0;
               final draft = InvoiceDoc(
                 number: existing?.number ??
@@ -981,12 +988,17 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       existing?.id ?? '',
                       {...draft.toMap(), 'status': 'paid'})
                   : draft;
-              await ref
-                  .read(adminRepoProvider)
-                  .saveInvoice(doc, existingId: existing?.id);
-              if (context.mounted) Navigator.pop(context);
+              try {
+                await ref
+                    .read(adminRepoProvider)
+                    .saveInvoice(doc, existingId: existing?.id);
+                if (context.mounted) Navigator.pop(context);
+              } catch (_) {
+                // Save failed — re-arm the button so it can be retried.
+                setLocal(() => saving = false);
+              }
             },
-            child: const Text('Save invoice'),
+            child: Text(saving ? 'Saving…' : 'Save invoice'),
           ),
         ],
       ),

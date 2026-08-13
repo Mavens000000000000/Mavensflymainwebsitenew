@@ -551,6 +551,54 @@ async function pullQuotes(db, fetchImpl) {
             .catch(() => {});
         }
 
+        // ── Auto-send (admin-armed per service, §11's explicit
+        // auto-approval workflow) ─────────────────────────────────────
+        // The FIRST usable quote is approved and delivered without a
+        // desk click: selecting it here triggers the SAME
+        // selection listener the manual approve uses — branded email +
+        // WhatsApp with the proforma PDF, selling price only.
+        //
+        // Guards, in order of importance:
+        //  - a request that already has a selection (or was auto-sent
+        //    once) is never touched again — one auto-send, ever;
+        //  - a quote with no margin applied is NEVER sent: quoting a
+        //    customer at vendor cost is a pricing error, so the skip is
+        //    stamped on the request where the desk can see and fix it.
+        if (entry && entry.autoSendQuote === true &&
+            quote.available && Number(quote.rate) > 0 &&
+            !request.selectedQuoteId && !request.autoQuoteSentAt &&
+            !request.autoQuoteSkipped) {
+          const selling = Number(quote.customerRatePkr) || 0;
+          const cost = Number(quote.ratePkr) || 0;
+          if (selling <= cost) {
+            await db.collection("hotelRequests").doc(request.id).set({
+              autoQuoteSkipped: "auto-send held — no margin configured " +
+                "for this service. Set Margin % in the Services " +
+                "registry, then approve manually or clear this note.",
+            }, { merge: true }).catch(() => {});
+          } else {
+            const quoteId = `${v.id}_${ref}`;
+            await quoteRef.set({ status: "approved" }, { merge: true })
+              .catch(() => {});
+            await db.collection("hotelRequests").doc(request.id).set({
+              selectedQuoteId: quoteId,
+              status: "RATE_SELECTED",
+              costPkr: cost,
+              marginPkr: selling - cost,
+              sellingPkr: selling,
+              marginSource: "auto-send (service margin %)",
+              autoQuoteSentAt: new Date().toISOString(),
+            }, { merge: true }).catch(() => {});
+            await db.collection("hotelRequestStatus").doc(ref).set({
+              status: "RATE_SELECTED",
+              tentativeRatePkr: selling,
+              updatedAt: new Date().toISOString(),
+            }, { merge: true }).catch(() => {});
+            request.selectedQuoteId = quoteId;
+            request.status = "RATE_SELECTED";
+          }
+        }
+
         // Which waiting status this request lands on is decided after the
         // whole run, not here — see advanceRequest. Vendor B's rows are
         // read later in this same loop, so a decision taken while looping
