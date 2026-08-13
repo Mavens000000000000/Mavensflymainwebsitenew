@@ -228,6 +228,7 @@ class _AdminMarketingSectionState
           internalName: '${p.internalName} (copy)',
           status: 'draft',
           draft: p.draft.isEmpty ? p.published : p.draft,
+          campaign: p.campaign,
           seo: p.seo,
         ).toMap());
     if (mounted) {
@@ -247,6 +248,7 @@ class _AdminMarketingSectionState
           status: 'published',
           draft: saudiPromoSeed,
           published: saudiPromoSeed,
+          campaign: saudiCampaignSeed,
         ).toMap());
   }
 
@@ -305,6 +307,52 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         : d;
   }
 
+  /// Campaign block the editor opens on: the saved one, else the Saudi
+  /// seed for new pages / the Saudi slug (mirrors [_draft]'s contract).
+  CampaignConfig get _campaignInitial =>
+      widget.existing?.campaign ??
+      (widget.existing == null ||
+              widget.existing!.slug == 'saudi-promo-tickets'
+          ? saudiCampaignSeed
+          : const CampaignConfig());
+
+  // ── Campaign content controllers ────────────────────────────────────
+  late final _cfg = _campaignInitial;
+  late final _campHeroTitle = TextEditingController(text: _cfg.heroTitle);
+  late final _campHeroSubtitle =
+      TextEditingController(text: _cfg.heroSubtitle);
+  late final _campBadgeLine = TextEditingController(text: _cfg.badgeLine);
+  late final _campBookingWindow =
+      TextEditingController(text: _cfg.bookingWindowText);
+  late final _campFareNote = TextEditingController(text: _cfg.fareNote);
+  late final _campFareDisclaimer =
+      TextEditingController(text: _cfg.fareDisclaimer);
+  late final _campAdvanceTerms =
+      TextEditingController(text: _cfg.advancePaymentTerms);
+  late final _campPassportNote =
+      TextEditingController(text: _cfg.passportNote);
+  late final _campCtaPrimary = TextEditingController(text: _cfg.ctaPrimary);
+  late final _campCtaSecondary =
+      TextEditingController(text: _cfg.ctaSecondary);
+  late final _campTermsLines =
+      TextEditingController(text: _cfg.termsLines.join('\n'));
+  late final List<(TextEditingController, TextEditingController)>
+      _tierRows = [
+    for (final t in _cfg.b2bTiers)
+      (
+        TextEditingController(text: '${t.tickets}'),
+        TextEditingController(text: t.benefit)
+      ),
+  ];
+  late final List<(TextEditingController, TextEditingController)>
+      _faqRows = [
+    for (final f in _cfg.faq)
+      (
+        TextEditingController(text: f.q),
+        TextEditingController(text: f.a)
+      ),
+  ];
+
   TextEditingController _ctl(String key) => _c.putIfAbsent(
       key,
       () =>
@@ -315,8 +363,49 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     for (final c in _c.values) {
       c.dispose();
     }
+    for (final c in [
+      _campHeroTitle, _campHeroSubtitle, _campBadgeLine,
+      _campBookingWindow, _campFareNote, _campFareDisclaimer,
+      _campAdvanceTerms, _campPassportNote, _campCtaPrimary,
+      _campCtaSecondary, _campTermsLines,
+    ]) {
+      c.dispose();
+    }
+    for (final (a, b) in [..._tierRows, ..._faqRows]) {
+      a.dispose();
+      b.dispose();
+    }
     super.dispose();
   }
+
+  CampaignConfig _collectCampaign() => CampaignConfig(
+        heroTitle: _campHeroTitle.text.trim(),
+        heroSubtitle: _campHeroSubtitle.text.trim(),
+        badgeLine: _campBadgeLine.text.trim(),
+        bookingWindowText: _campBookingWindow.text.trim(),
+        fareNote: _campFareNote.text.trim(),
+        fareDisclaimer: _campFareDisclaimer.text.trim(),
+        b2bTiers: [
+          for (final (t, b) in _tierRows)
+            if (b.text.trim().isNotEmpty)
+              CampaignTier(
+                  tickets: int.tryParse(t.text.trim()) ?? 0,
+                  benefit: b.text.trim()),
+        ],
+        advancePaymentTerms: _campAdvanceTerms.text.trimRight(),
+        passportNote: _campPassportNote.text.trim(),
+        faq: [
+          for (final (q, a) in _faqRows)
+            if (q.text.trim().isNotEmpty)
+              CampaignFaqItem(q: q.text.trim(), a: a.text.trim()),
+        ],
+        ctaPrimary: _campCtaPrimary.text.trim(),
+        ctaSecondary: _campCtaSecondary.text.trim(),
+        termsLines: [
+          for (final l in _campTermsLines.text.split('\n'))
+            if (l.trim().isNotEmpty) l.trim()
+        ],
+      );
 
   Future<void> _save() async {
     final slug = _slug.text.trim().toLowerCase().replaceAll(
@@ -354,6 +443,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       endAt: DateTime.tryParse(_end.text.trim()),
       draft: draft,
       published: widget.existing?.published ?? const {},
+      campaign: _collectCampaign(),
       seo: {
         'title': _seoTitle.text.trim(),
         'description': _seoDesc.text.trim(),
@@ -454,6 +544,164 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               decoration: const InputDecoration(
                   labelText: 'FAQs (one per line: Question || Answer)',
                   isDense: true)),
+          const Divider(height: 24),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Campaign content',
+                  style: AppType.eyebrow(color: AppColors.ink500))),
+          const SizedBox(height: 2),
+          Text(
+              'Drives the premium sections of /promo/${_slug.text.isEmpty ? '<slug>' : _slug.text}: '
+              'hero, booking window, passport-in-advance, B2B tiers, '
+              'indicative fares, payment policy and campaign FAQ. Empty '
+              'fields hide their section.',
+              style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+          const SizedBox(height: 6),
+          for (final (ctl, label, lines, helper) in [
+            (_campHeroTitle, 'Hero title (huge headline)', 1, null),
+            (_campHeroSubtitle, 'Hero subtitle', 3, null),
+            (_campBadgeLine, 'Campaign badge line', 1, null),
+            (
+              _campBookingWindow,
+              'Booking window text',
+              1,
+              'Plain text, e.g. "Booking opens 18th — after 12:00 PM". '
+                  'The page never invents dates.'
+            ),
+            (
+              _campFareNote,
+              'Indicative fare note',
+              1,
+              'e.g. "Promotional fares from PKR 135,000–145,000*" — '
+                  'always shown as indicative.'
+            ),
+            (_campFareDisclaimer, 'Fare disclaimer (small print)', 3, null),
+            (_campPassportNote, 'Passport-in-advance note', 3, null),
+            (
+              _campAdvanceTerms,
+              'Advance payment terms (shown VERBATIM; empty hides '
+                  'the section)',
+              4,
+              null
+            ),
+            (_campCtaPrimary, 'Primary CTA (scrolls to the form)', 1, null),
+            (
+              _campCtaSecondary,
+              'Secondary CTA (scrolls to details)',
+              1,
+              null
+            ),
+            (
+              _campTermsLines,
+              'Campaign terms & conditions (one per line)',
+              3,
+              null
+            ),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: TextField(
+                controller: ctl,
+                maxLines: lines,
+                decoration: InputDecoration(
+                    labelText: label, helperText: helper, isDense: true),
+              ),
+            ),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(
+                child: Text('B2B volume incentive tiers',
+                    style: AppType.bodySmall()
+                        .copyWith(fontWeight: FontWeight.w700))),
+            TextButton.icon(
+              icon: const Icon(Icons.add, size: 15),
+              label: const Text('Add tier'),
+              onPressed: () => setState(() => _tierRows.add((
+                    TextEditingController(),
+                    TextEditingController(),
+                  ))),
+            ),
+          ]),
+          for (final (i, row) in _tierRows.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(children: [
+                SizedBox(
+                  width: 90,
+                  child: TextField(
+                    controller: row.$1,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Tickets', isDense: true),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: TextField(
+                    controller: row.$2,
+                    decoration: const InputDecoration(
+                        labelText: 'Benefit (e.g. 1 Umrah visa free)',
+                        isDense: true),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove tier',
+                  icon: const Icon(Icons.close, size: 16),
+                  onPressed: () => setState(() {
+                    final (a, b) = _tierRows.removeAt(i);
+                    a.dispose();
+                    b.dispose();
+                  }),
+                ),
+              ]),
+            ),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(
+                child: Text('Campaign FAQ',
+                    style: AppType.bodySmall()
+                        .copyWith(fontWeight: FontWeight.w700))),
+            TextButton.icon(
+              icon: const Icon(Icons.add, size: 15),
+              label: const Text('Add FAQ'),
+              onPressed: () => setState(() => _faqRows.add((
+                    TextEditingController(),
+                    TextEditingController(),
+                  ))),
+            ),
+          ]),
+          for (final (i, row) in _faqRows.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(children: [
+                        TextField(
+                          controller: row.$1,
+                          decoration: const InputDecoration(
+                              labelText: 'Question', isDense: true),
+                        ),
+                        const SizedBox(height: 2),
+                        TextField(
+                          controller: row.$2,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                              labelText: 'Answer', isDense: true),
+                        ),
+                      ]),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove FAQ',
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () => setState(() {
+                        final (a, b) = _faqRows.removeAt(i);
+                        a.dispose();
+                        b.dispose();
+                      }),
+                    ),
+                  ]),
+            ),
           const Divider(height: 24),
           Align(
               alignment: Alignment.centerLeft,
