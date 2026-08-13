@@ -14,7 +14,7 @@
  * functions shell and the Coolify server share one implementation.
  */
 
-const { normalizePhone } = require("./twilio");
+const { normalizePhone, twilioErrorLine } = require("./twilio");
 
 /**
  * @param db    Firestore
@@ -64,9 +64,9 @@ async function deliverVendorMessage(db, m, ref, deps) {
     await ref.update({
       sent: !!r.ok,
       deliveredAt: new Date().toISOString(),
-      ...(r.ok ? { error: "" } : { error: `Twilio ${r.status}` }),
+      ...(r.ok ? { error: "" } : { error: twilioErrorLine(r) }),
     });
-    return r.ok ? "sent" : `failed: Twilio ${r.status}`;
+    return r.ok ? "sent" : `failed: ${twilioErrorLine(r)}`;
   } catch (e) {
     return fail(e);
   }

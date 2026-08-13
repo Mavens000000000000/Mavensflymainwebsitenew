@@ -20,6 +20,7 @@ const { queueReminders } = require("../functions/reminders");
 const { flushDeferredMessages } = require("../functions/message-flush");
 const { escalateToBackups } = require("../functions/request-fanout");
 const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
+const { runFastReminders } = require("../functions/fast-reminder");
 
 const PULL_CHOICES = [2, 5, 15, 30, 60];
 
@@ -73,11 +74,22 @@ function startCrons(db, { log }) {
     cron.schedule("* * * * *", async () => {
       try {
         const interval = (await pullMinutes(db)) * 60000;
-        if (Date.now() - lastPull < interval) return;
-        lastPull = Date.now();
-        await runPullOnce(db, { log });
+        if (Date.now() - lastPull >= interval) {
+          lastPull = Date.now();
+          await runPullOnce(db, { log });
+        }
       } catch (e) {
         log.error("vendor pull failed", { error: String(e).slice(0, 400) });
+      }
+      // Fast fallback reminders (per-service, admin-armed): minute-level
+      // because the configurable delay starts at 5 minutes. One registry
+      // read and out when no service has the switch on.
+      try {
+        const fr = await runFastReminders(db, { sendWhatsApp, twilioConfig });
+        if (fr.sent || fr.error) log.info("fast reminders", fr);
+      } catch (e) {
+        log.error("fast reminders failed",
+          { error: String(e).slice(0, 400) });
       }
     }),
     // Minute 3, not 0: keeps the hourly job off the pull ticks so the

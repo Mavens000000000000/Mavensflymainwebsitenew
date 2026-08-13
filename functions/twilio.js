@@ -47,7 +47,11 @@ function normalizePhone(raw) {
 async function sendWhatsApp(sid, token, from, to, body, opts = {}) {
   const url = `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`;
   const auth = Buffer.from(`${sid}:${token}`).toString("base64");
-  const params = { From: from, To: `whatsapp:${to}` };
+  // Both addresses MUST carry the whatsapp: prefix exactly once — a
+  // bare E.164 (a hand-edited vault value) is a synchronous 400.
+  const withPrefix = (n) => String(n).startsWith("whatsapp:")
+    ? String(n) : `whatsapp:${n}`;
+  const params = { From: withPrefix(from), To: withPrefix(to) };
   if (opts.contentSid) {
     params.ContentSid = String(opts.contentSid);
     if (opts.contentVariables) {
@@ -69,8 +73,27 @@ async function sendWhatsApp(sid, token, from, to, body, opts = {}) {
     body: new URLSearchParams(params),
   });
   const json = await res.json().catch(() => ({}));
+  // On failure, the REST response body carries the ONLY diagnosis (a
+  // synchronous 400 never creates a message resource, so Twilio's
+  // Monitor logs show nothing). Discarding it once cost a live
+  // debugging cycle — carry code, message and more_info out to every
+  // caller.
   return { to, ok: res.ok, status: res.status, sid: json.sid || null,
+    ...(res.ok ? {} : {
+      code: json.code ?? null,
+      error: json.message || null,
+      moreInfo: json.more_info || null,
+    }),
     ...(opts.contentSid ? { template: String(opts.contentSid) } : {}) };
 }
 
-module.exports = { twilioConfig, normalizePhone, sendWhatsApp };
+/** One line of truth for a failed send: status + Twilio code + message. */
+function twilioErrorLine(r) {
+  return `Twilio ${r.status}` +
+    (r.code ? ` code ${r.code}` : "") +
+    (r.error ? `: ${r.error}` : "") +
+    (r.moreInfo ? ` (${r.moreInfo})` : "");
+}
+
+module.exports = { twilioConfig, normalizePhone, sendWhatsApp,
+  twilioErrorLine };

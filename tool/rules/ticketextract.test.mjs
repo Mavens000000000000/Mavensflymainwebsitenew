@@ -210,5 +210,63 @@ console.log('\n── 6. The proforma PDF: a real document, same secrecy ──'
     bare.subarray(0, 5).toString() === '%PDF-');
 }
 
+console.log('\n── 7. The Twilio wire payload, snapshotted ──');
+{
+  const { sendWhatsApp } = require('../../functions/twilio.js');
+  const captured = [];
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    captured.push({ url: String(url), body: String(opts.body) });
+    return { ok: true, status: 201,
+      json: async () => ({ sid: 'SM_TEST_123' }) };
+  };
+  try {
+    // Template send — the exact params Twilio receives.
+    const r1 = await sendWhatsApp('AC1', 'tok', 'whatsapp:+13257359610',
+      '+923257359610', 'ignored when a template rides', {
+        contentSid: 'HX2d4c32d7e9bdae5738489b8b562ca27e',
+        contentVariables: { 1: 'MF-REQ-20260813-0001', 2: 'Air ticket',
+          3: 'Route: LHE - JED' },
+      });
+    const p1 = new URLSearchParams(captured[0].body);
+    check('From carries whatsapp: exactly once',
+      p1.get('From') === 'whatsapp:+13257359610');
+    check('To carries whatsapp: exactly once',
+      p1.get('To') === 'whatsapp:+923257359610');
+    check('no Body key rides alongside ContentSid',
+      p1.get('Body') === null && p1.get('ContentSid') ===
+        'HX2d4c32d7e9bdae5738489b8b562ca27e');
+    const vars = JSON.parse(p1.get('ContentVariables'));
+    check('ContentVariables is a JSON STRING with string keys 1/2/3',
+      typeof p1.get('ContentVariables') === 'string' &&
+      Object.keys(vars).join(',') === '1,2,3' &&
+      vars['1'] === 'MF-REQ-20260813-0001');
+    check('the success result carries the message SID',
+      r1.ok && r1.sid === 'SM_TEST_123');
+
+    // A bare-E.164 From (hand-edited vault) is repaired, not a 400.
+    await sendWhatsApp('AC1', 'tok', '+13257359610', '+92300', 'x', {});
+    const p2 = new URLSearchParams(captured[1].body);
+    check('a bare From is prefixed defensively',
+      p2.get('From') === 'whatsapp:+13257359610');
+    check('free-form send carries Body and no ContentSid',
+      p2.get('Body') === 'x' && p2.get('ContentSid') === null);
+
+    // The failure body is the diagnosis — it must come back verbatim.
+    global.fetch = async () => ({ ok: false, status: 400,
+      json: async () => ({ code: 21656,
+        message: 'Invalid ContentVariables parameter',
+        more_info: 'https://www.twilio.com/docs/errors/21656' }) });
+    const r3 = await sendWhatsApp('AC1', 'tok', 'whatsapp:+1', '+92', 'x',
+      { contentSid: 'HXdead', contentVariables: { 1: 'x' } });
+    check('a 400 surfaces code, message and more_info',
+      r3.ok === false && r3.code === 21656 &&
+      r3.error === 'Invalid ContentVariables parameter' &&
+      String(r3.moreInfo).includes('21656'));
+  } finally {
+    global.fetch = origFetch;
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -733,3 +733,299 @@ void showVendorPipelineDialog(BuildContext context, WidgetRef ref,
     ),
   );
 }
+
+/// Vendor Notification Pipelines — the CEO's on/off board.
+///
+/// One row per service; every switch is a field on that service's
+/// `settings/serviceRegistry` entry, read by the server at send time:
+///  - Google Sheet   -> fan-out row delivery (`sheetEnabled`)
+///  - WhatsApp       -> the service's vendor WhatsApp master
+///                      (`waEnabled`)
+///  - New request    -> the initial notification event
+///                      (`notifyNewRequest`)
+///  - Quote ping     -> the internal quotation-received notification
+///                      (`notifyQuote`)
+///  - Fast reminder  -> the follow-up when no quote lands within the
+///                      configured minutes (`reminderEnabled` +
+///                      `reminderMinutes`)
+///
+/// The two channels are INDEPENDENT: sheet off + WhatsApp on still
+/// notifies every vendor, and vice versa. Template coverage per service
+/// is shown from the registered Twilio templates so "on but falling
+/// back to free-form" is visible where the switch lives.
+Future<void> showNotificationPipelinesDialog(
+    BuildContext context, WidgetRef ref) async {
+  const services = <String, String>{
+    'hotel': 'Hotels',
+    'flight': 'Air tickets',
+    'transport': 'Transport & Ziyarat',
+    'umrah': 'Umrah packages',
+    'hajj': 'Hajj packages',
+    'visa': 'Visas',
+    'tour': 'Tours & holidays',
+    'groupTicket': 'Group tickets',
+  };
+  const delayChoices = <int>[5, 10, 15, 30, 60];
+  final saved = FirebaseBootstrap.initialized
+      ? (await FirebaseFirestore.instance
+              .doc('settings/serviceRegistry')
+              .get())
+          .data() ??
+          {}
+      : <String, dynamic>{};
+  final tplSnap = FirebaseBootstrap.initialized
+      ? await FirebaseFirestore.instance
+          .collection('vendorWaTemplates')
+          .get()
+      : null;
+  final templates = [
+    for (final d in tplSnap?.docs ?? const [])
+      {'id': d.id, ...d.data() as Map<String, dynamic>}
+  ];
+  if (!context.mounted) return;
+
+  bool flag(String key, String field, bool dflt) =>
+      ((saved[key] as Map?)?[field] as bool?) ?? dflt;
+  final state = <String, Map<String, dynamic>>{
+    for (final key in services.keys)
+      key: {
+        'sheetEnabled': flag(key, 'sheetEnabled', true),
+        'waEnabled': flag(key, 'waEnabled', true),
+        'notifyNewRequest': flag(key, 'notifyNewRequest', true),
+        'notifyQuote': flag(key, 'notifyQuote', true),
+        'reminderEnabled': flag(key, 'reminderEnabled', false),
+        'reminderMinutes':
+            ((saved[key] as Map?)?['reminderMinutes'] as num?)?.toInt() ??
+                5,
+        'updatedAt':
+            (saved[key] as Map?)?['pipelineUpdatedAt'] as String? ?? '',
+      },
+  };
+
+  Map<String, dynamic>? liveTemplate(String svc, String event) {
+    for (final t in templates) {
+      if (t['enabled'] != false &&
+          t['event'] == event &&
+          (t['service'] == svc || (t['service'] ?? '') == '')) {
+        return t;
+      }
+    }
+    return null;
+  }
+
+  String coverage(String svc) {
+    final n = liveTemplate(svc, 'newRequest');
+    final r = liveTemplate(svc, 'reminder');
+    if (n != null && r != null) return 'templates: new + reminder';
+    if (n != null) return 'template: new request only';
+    if (r != null) return 'template: reminder only';
+    return 'no template — free-form fallback';
+  }
+
+  await showDialog<void>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setLocal) => AlertDialog(
+        title: const Text('Vendor notification pipelines'),
+        content: SizedBox(
+          width: 720,
+          height: 540,
+          child: ListView(children: [
+            Text(
+                'Per-service switches, applied by the server on the '
+                'very next request — no deploy. Sheet and WhatsApp are '
+                'independent: either can run without the other. The '
+                'fast reminder follows up once when no quote has '
+                'arrived within the set minutes.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.sm),
+            for (final e in services.entries)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Row(children: [
+                  Expanded(child: Text(e.value)),
+                  if (!(state[e.key]!['sheetEnabled'] as bool) ||
+                      !(state[e.key]!['waEnabled'] as bool))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(
+                          [
+                            if (!(state[e.key]!['sheetEnabled'] as bool))
+                              'sheet OFF',
+                            if (!(state[e.key]!['waEnabled'] as bool))
+                              'WhatsApp OFF',
+                          ].join(' · '),
+                          style: AppType.bodySmall(
+                                  color: AppColors.gold700)
+                              .copyWith(fontSize: 11)),
+                    ),
+                ]),
+                subtitle: Text(
+                    '${coverage(e.key)}'
+                    '${(state[e.key]!['updatedAt'] as String).isEmpty ? '' : ' · updated ${(state[e.key]!['updatedAt'] as String).substring(0, 10)}'}',
+                    style: AppType.bodySmall().copyWith(fontSize: 11)),
+                children: [
+                  for (final (field, label, help) in const [
+                    ('sheetEnabled', 'Google Sheet delivery',
+                        'Off = no row is pushed to vendor sheets for '
+                            'this service; WhatsApp continues if on'),
+                    ('waEnabled', 'Vendor WhatsApp (master)',
+                        'Off = no vendor WhatsApp of any kind for this '
+                            'service; sheets continue if on'),
+                    ('notifyNewRequest', 'New-request notification',
+                        'The initial WhatsApp when a request arrives'),
+                    ('notifyQuote', 'Quotation-received ping',
+                        'Internal WhatsApp + bell when a vendor quotes'),
+                    ('reminderEnabled', 'Fast reminder',
+                        'One follow-up if no quote within the minutes '
+                            'below; never repeats for the same request'),
+                  ])
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: state[e.key]![field] as bool,
+                      onChanged: (v) =>
+                          setLocal(() => state[e.key]![field] = v),
+                      title: Text(label,
+                          style: const TextStyle(fontSize: 13)),
+                      subtitle: Text(help,
+                          style: AppType.bodySmall(
+                                  color: AppColors.textTertiary)
+                              .copyWith(fontSize: 11)),
+                    ),
+                  Row(children: [
+                    SizedBox(
+                      width: 190,
+                      child: DropdownButtonFormField<int>(
+                        initialValue: delayChoices.contains(
+                                state[e.key]!['reminderMinutes'] as int)
+                            ? state[e.key]!['reminderMinutes'] as int
+                            : null,
+                        decoration: const InputDecoration(
+                            labelText: 'Reminder delay', isDense: true),
+                        items: [
+                          for (final m in delayChoices)
+                            DropdownMenuItem(
+                                value: m,
+                                child: Text(m >= 60
+                                    ? '${m ~/ 60} hour'
+                                    : '$m minutes')),
+                        ],
+                        onChanged: (v) => setLocal(() =>
+                            state[e.key]!['reminderMinutes'] = v ?? 5),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    SizedBox(
+                      width: 150,
+                      child: TextFormField(
+                        initialValue:
+                            '${state[e.key]!['reminderMinutes']}',
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Custom (minutes)',
+                            isDense: true),
+                        onChanged: (v) {
+                          final n = int.tryParse(v.trim());
+                          if (n != null && n >= 1) {
+                            state[e.key]!['reminderMinutes'] = n;
+                          }
+                        },
+                      ),
+                    ),
+                    const Spacer(),
+                    if (liveTemplate(e.key, 'newRequest') != null)
+                      TextButton.icon(
+                        icon: const Icon(Icons.send_outlined, size: 14),
+                        label: const Text('Test',
+                            style: TextStyle(fontSize: 12)),
+                        onPressed: () async {
+                          final t = liveTemplate(e.key, 'newRequest')!;
+                          try {
+                            await adminGateway({
+                              'action': 'testWaTemplate',
+                              'templateId': t['id'],
+                            });
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Test sent to the '
+                                          'CEO WhatsApp.')));
+                            }
+                          } catch (err) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text('Test failed: '
+                                          '$err')));
+                            }
+                          }
+                        },
+                      ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.visibility_outlined,
+                          size: 14),
+                      label: const Text('Preview',
+                          style: TextStyle(fontSize: 12)),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: Text('${e.value} — sample message'),
+                          content: SizedBox(
+                            width: 380,
+                            child: Text(
+                              '🧾 New request — MavensFly\n'
+                              'Ref: MF-REQ-20260813-0001\n'
+                              'Service: ${e.value}\n'
+                              '(requirement lines from the request — '
+                              'the same values the sheet row carries)\n\n'
+                              'Please update the quotation against '
+                              'this Request Number in your assigned '
+                              'Google Sheet. — Vendor name',
+                              style: AppType.bodySmall(),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(context),
+                                child: const Text('Close')),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: AppSpace.sm),
+                ],
+              ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              final stamp = DateTime.now().toUtc().toIso8601String();
+              await ref
+                  .read(adminRepoProvider)
+                  .saveSettings('serviceRegistry', {
+                for (final key in services.keys)
+                  key: {
+                    'sheetEnabled': state[key]!['sheetEnabled'],
+                    'waEnabled': state[key]!['waEnabled'],
+                    'notifyNewRequest': state[key]!['notifyNewRequest'],
+                    'notifyQuote': state[key]!['notifyQuote'],
+                    'reminderEnabled': state[key]!['reminderEnabled'],
+                    'reminderMinutes': state[key]!['reminderMinutes'],
+                    'pipelineUpdatedAt': stamp,
+                  },
+              });
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    ),
+  );
+}

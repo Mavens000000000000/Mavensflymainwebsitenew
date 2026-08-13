@@ -86,5 +86,37 @@ const VENDOR_WA_EVENTS = [
   "requestUpdated", "requestCancelled",
 ];
 
+/**
+ * The INTERNAL quotation-received notification (§4/§5 of the pipeline
+ * brief): everything the sheet row said, mobile-readable. This goes to
+ * STAFF (outbox + internal WhatsApp) — the vendor's raw rate is
+ * internal information and belongs here; it still never reaches a
+ * customer, whose only document is the approval-time proforma.
+ */
+function quotationNotifyMessage(serviceName, ref, quote) {
+  const q = quote || {};
+  const line = (label, v) => {
+    const s = String(v ?? "").trim();
+    return s ? `${label}: ${s}` : "";
+  };
+  return [
+    "\u{1F4E5} *Quote received — MavensFly*",
+    line("Ref", ref),
+    line("Service", serviceName),
+    line("Vendor", q.vendorName || q.vendorId),
+    line("Available", q.available === false ? "NO" : "yes"),
+    q.rate ? line("Rate", `${q.currency || "PKR"} ${q.rate}`) : "",
+    q.ratePkr ? line("PKR (converted)", q.ratePkr) : "",
+    line("Rate basis", q.rateBasis),
+    line("Valid until", q.validity),
+    line("Inclusions", q.inclusions),
+    line("Exclusions", q.exclusions),
+    line("Notes", q.notes),
+    q.attachmentUrl ? "Attachment: yes (filed on the desk)" : "",
+    "",
+    "Review on the Procurement Desk to approve and quote the customer.",
+  ].filter((l) => l !== "").join("\n").slice(0, 1500);
+}
+
 module.exports = { loadVendorTemplates, pickTemplate, requirementSummary,
-  templateVariables, VENDOR_WA_EVENTS };
+  templateVariables, quotationNotifyMessage, VENDOR_WA_EVENTS };

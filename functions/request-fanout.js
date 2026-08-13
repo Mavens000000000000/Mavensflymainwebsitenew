@@ -725,9 +725,23 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
 
   const deliveries = [];
 
+  // ── Per-service pipeline switches (admin-configured, never code) ──────
+  // The two integrations are INDEPENDENT by requirement: sheet off +
+  // WhatsApp on must still notify every vendor, and vice versa. "Off" is
+  // recorded per vendor as 'pipeline off' — a named admin decision,
+  // visibly distinct from a failed delivery.
+  const sheetOff = !!(entry && entry.sheetEnabled === false);
+  const waOff = !!(entry && (entry.waEnabled === false ||
+    entry.notifyNewRequest === false));
+
   // ── Vendor sheets ─────────────────────────────────────────────────────
   await Promise.all(
     vendors.map(async (v) => {
+      if (sheetOff) {
+        deliveries.push({ vendor: v.id, name: v.name || "", mode: "off",
+          sheet: "pipeline off" });
+        return;
+      }
       const { mode, r } = await deliverToVendor(
         settings, entry, key, req, row, v, at, skipGatewaySheet);
       if (mode === "none") {
@@ -794,6 +808,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   const reqSummary = requirementSummary(key, req);
   if (backfill) {
     waResults.push({ ok: false, skipped: "backfill — not a new request" });
+  } else if (waOff) {
+    // Admin turned this service's WhatsApp pipeline (or its initial
+    // notification) off. The sheet path above is untouched.
+    waResults.push({ ok: false, skipped: "pipeline off (admin setting)" });
   } else if (tpl && tpl.blocked) {
     // The named guard state the audit brief demands: a registered
     // template that is pending Meta approval (kept disabled) blocks the
@@ -900,8 +918,9 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     delivered,
     // True when suppliers were matched and NONE of their sheets took the
     // row. "0 quotes" and "nothing was ever delivered" must be
-    // distinguishable, on the record and in the UI.
-    deliveryFailed: vendors.length > 0 && delivered === 0,
+    // distinguishable, on the record and in the UI. A sheet pipeline the
+    // admin turned OFF is neither: nothing failed, nothing pretends.
+    deliveryFailed: !sheetOff && vendors.length > 0 && delivered === 0,
     master,
     whatsapp: waResults,
   };
@@ -914,7 +933,13 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   // that status. A request whose every delivery failed keeps its NEW
   // status and carries `fanout.deliveryFailed` instead — the desk shows
   // "delivery failed", never a badge for something that did not happen.
-  if (req.kind === "procurement" && delivered > 0) {
+  // With the sheet pipeline OFF, the WhatsApp delivery IS the send —
+  // status may advance on it, or the desk would show NEW forever for a
+  // mode the admin chose on purpose.
+  const waDelivered = waResults
+    .filter((w) => w.ok === true || w.queued === true).length;
+  if (req.kind === "procurement" &&
+      (delivered > 0 || (sheetOff && waDelivered > 0))) {
     const current = String(data.status || "");
     if (["", "NEW", "received", "newRequest", "NO_VENDOR_MATCHED"]
       .includes(current)) {

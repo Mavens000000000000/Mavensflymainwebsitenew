@@ -73,10 +73,14 @@ const settings = {
 // would make that fallback untestable and always green.
 const collections = { vendors, hotelVendors: [], vendorWaTemplates: [] };
 
+// Admin pipeline switches under test land here (settings/serviceRegistry).
+const registryOverrides = {};
+
 const db = {
   doc: (path) => ({
     get: async () => ({
-      data: () => (path === 'settings/integrations' ? settings : {}),
+      data: () => (path === 'settings/integrations' ? settings
+        : path === 'settings/serviceRegistry' ? registryOverrides : {}),
     }),
   }),
   collection: (name) => ({
@@ -689,6 +693,57 @@ console.log('\n── 20. A disabled template BLOCKS, a missing one falls back �
   check('the free-form body carries no customer identity',
     !sentWhatsApp[0].body.includes('Bilal') &&
     !sentWhatsApp[0].body.includes('03211234567'));
+}
+
+console.log('\n── 21. Pipeline switches: sheet and WhatsApp independent ──');
+{
+  // WhatsApp OFF for flights: the sheet still fills, the phone stays
+  // silent, and the record names the admin decision.
+  collections.vendorWaTemplates = [];
+  registryOverrides.flight = { waEnabled: false };
+  received.length = 0;
+  sentWhatsApp.length = 0;
+  const waOffRun = await fanOut(db, 'hotelRequests', 'req-waoff', {
+    number: 'MF-REQ-PIPE-1', service: 'flight', status: 'newRequest',
+    customerName: 'Bilal Ahmed', phone: '03211234567',
+    city: 'Lahore → Jeddah', checkIn: '2026-09-21T00:00:00.000Z',
+    adults: 1, createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig);
+  check('WhatsApp OFF: nothing sent', sentWhatsApp.length === 0);
+  check('WhatsApp OFF: the record says pipeline off, not failed',
+    (waOffRun.whatsapp || []).some((w) =>
+      String(w.skipped || '').includes('pipeline off')));
+  check('WhatsApp OFF: the sheet delivery still went through',
+    (waOffRun.vendors || []).some((v) => v.sheet === 'ok'));
+
+  // Sheet OFF + WhatsApp ON: the requirement the brief underlines —
+  // the notification must not depend on the sheet.
+  registryOverrides.flight = { sheetEnabled: false };
+  received.length = 0;
+  sentWhatsApp.length = 0;
+  written.updates.length = 0;
+  const sheetOffRun = await fanOut(db, 'hotelRequests', 'req-shoff', {
+    number: 'MF-REQ-PIPE-2', service: 'flight', status: 'newRequest',
+    customerName: 'Bilal Ahmed', phone: '03211234567',
+    city: 'Lahore → Jeddah', checkIn: '2026-09-21T00:00:00.000Z',
+    adults: 1, createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig);
+  // The owner's MASTER sheet is their own record and stays on — only
+  // the vendor-facing endpoints must stay untouched.
+  check('sheet OFF: no vendor endpoint was touched',
+    received.every((r) => r.path === '/master'));
+  check('sheet OFF: every vendor row says pipeline off',
+    (sheetOffRun.vendors || []).length > 0 &&
+    (sheetOffRun.vendors || []).every((v) => v.sheet === 'pipeline off'));
+  check('sheet OFF: WhatsApp STILL went to the vendor',
+    sentWhatsApp.length >= 1 &&
+    sentWhatsApp[0].body.includes('MF-REQ-PIPE-2'));
+  check('sheet OFF is not a failure', sheetOffRun.deliveryFailed === false);
+  check('sheet OFF: status still advanced on the WhatsApp send',
+    written.updates.some((u) => u.id === 'req-shoff' &&
+      u.d && u.d.status === 'SENT_TO_VENDORS'));
+
+  delete registryOverrides.flight;
 }
 
 server.close();
