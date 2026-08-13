@@ -11,6 +11,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/guidebook_pdf.dart';
+import '../../core/utils/export/internal_costing_pdf.dart';
 import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
@@ -1576,6 +1577,17 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                         showResendDialog(context, ref, r),
                                   ),
                                   IconButton(
+                                    tooltip: 'Internal costing sheet '
+                                        '(PDF) — supplier costs & '
+                                        'margins. Never send to a '
+                                        'customer',
+                                    icon: const Icon(
+                                        Icons.calculate_outlined,
+                                        size: 18),
+                                    onPressed: () =>
+                                        _internalCostingPdf(r),
+                                  ),
+                                  IconButton(
                                     tooltip: 'Communications log — every '
                                         'sheet, WhatsApp and email touch '
                                         'for this request',
@@ -1610,6 +1622,46 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         ],
       ),
     );
+  }
+
+  /// The §16 internal document: supplier names, costs and margins on
+  /// paper, for the desk's own records. The comparison comes from the
+  /// SAME compareQuotes call the review dialog uses, and the approved
+  /// figures are read from the RAW request document — costPkr /
+  /// marginPkr / marginSource are stamped there at approval and are
+  /// deliberately absent from the shared [HotelRequest] model.
+  Future<void> _internalCostingPdf(HotelRequest r) async {
+    final quotes = (ref.read(hotelQuotesProvider).value ?? const [])
+        .where((q) => q.requestNumber == r.number)
+        .toList(growable: false);
+    final vendors = ref.read(vendorsProvider).value ?? const [];
+    final insights = compareQuotes(
+      quotes,
+      {for (final v in vendors) v.id: v},
+      policy:
+          ref.read(marginPolicyProvider).value ?? const MarginPolicy(),
+      serviceKey: r.category.id,
+    );
+    var raw = const <String, dynamic>{};
+    try {
+      raw = (await FirebaseFirestore.instance
+                  .collection('hotelRequests')
+                  .doc(r.id)
+                  .get())
+              .data() ??
+          const {};
+    } catch (_) {/* the sheet renders without the approved block */}
+    Map<String, dynamic>? docSettings;
+    try {
+      docSettings =
+          (await FirebaseFirestore.instance.doc('settings/docs').get())
+              .data();
+    } catch (_) {/* built-in footer lines */}
+    await printInternalCostingPdf(
+        request: r,
+        insights: insights,
+        raw: raw,
+        docSettings: docSettings);
   }
 
   /// One line a desk operator scans, in the vocabulary of the SERVICE.

@@ -186,7 +186,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     ),
     footer: (ctx) => pw.Column(
       children: [
-        mfDocFooter(),
+        mfDocFooter(docSettings: docSettings),
         pw.SizedBox(height: 2),
         pw.Align(
           alignment: pw.Alignment.centerRight,

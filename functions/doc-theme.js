@@ -52,7 +52,7 @@ const FOOTER_H = 54;
  * footer and the page number are drawn on EVERY page automatically.
  */
 function openDocument({ docType, number = "", status = "",
-  meta = [] } = {}) {
+  meta = [], branding = {} } = {}) {
   // eslint-disable-next-line global-require
   const PDFDocument = require("pdfkit");
   const doc = new PDFDocument({ size: "A4", margin: MARGIN, bufferPages: true,
@@ -60,6 +60,15 @@ function openDocument({ docType, number = "", status = "",
       Author: "MavensFly Travel & Tours" } });
   const W = doc.page.width - MARGIN * 2;
   const ctx = { doc, W, y: HEADER_H + 26, docType, number, status, meta };
+  // Admin-controlled footer lines (settings/docs) — the office moves or
+  // the phone number changes without a developer touching this file.
+  // Empty/absent falls back to the built-in default.
+  const footerAddress = safe((branding || {}).footerAddressLine) ||
+    "MavensFly Travel & Tours (Pvt) Ltd  -  3rd Floor, City Star " +
+    "Centre, 51-B Main Maulana Shaukat Ali Road, Township, Lahore";
+  const footerContact = safe((branding || {}).footerContactLine) ||
+    "ticketing@mavensflytravel.com  -  wa.me/923257359610  -  " +
+    "mavensflytravel.com";
 
   const drawChrome = () => {
     const { width, height } = doc.page;
@@ -117,12 +126,9 @@ function openDocument({ docType, number = "", status = "",
       .lineTo(width - MARGIN, height - FOOTER_H)
       .lineWidth(0.75).stroke(LINE);
     doc.font("Helvetica").fontSize(7.5).fill(FAINT)
-      .text("MavensFly Travel & Tours (Pvt) Ltd  -  3rd Floor, City " +
-        "Star Centre, 51-B Main Maulana Shaukat Ali Road, Township, " +
-        "Lahore", MARGIN, height - FOOTER_H + 10,
+      .text(footerAddress, MARGIN, height - FOOTER_H + 10,
         { width: W, align: "center" })
-      .text("ticketing@mavensflytravel.com  -  wa.me/923257359610  -  " +
-        "mavensflytravel.com", MARGIN, height - FOOTER_H + 22,
+      .text(footerContact, MARGIN, height - FOOTER_H + 22,
         { width: W, align: "center" });
     doc.restore();
     doc.page.margins.bottom = savedBottom;

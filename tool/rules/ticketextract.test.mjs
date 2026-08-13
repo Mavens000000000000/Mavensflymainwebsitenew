@@ -304,6 +304,72 @@ console.log('\n── 6b. The document MODEL: the data loss is over ──');
     pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 50000);
 }
 
+console.log('\n── 6c. Admin branding (settings/docs) reaches the PDF ──');
+{
+  // §21 of the engine brief: terms, validity fallback and footer
+  // contact lines are admin data, not code. The assertion inflates the
+  // PDF's content streams (pdfkit compresses them) and looks for the
+  // custom wording in the drawn text.
+  const zlib = await import('node:zlib');
+  const { buildQuotationPdf } = require('../../functions/quote-pdf.js');
+  // pdfkit deflates the page content and writes each text run as a
+  // kerned TJ array of HEX chunks — so the drawn words are recovered by
+  // inflating every stream and decoding each TJ array's hex pieces back
+  // into characters (WinAnsi ≈ latin1 for this ASCII wording).
+  const inflate = (pdf) => {
+    let streams = '';
+    let at = 0;
+    for (;;) {
+      const s = pdf.indexOf('stream', at);
+      if (s < 0) break;
+      const from = pdf.indexOf('\n', s) + 1;
+      const to = pdf.indexOf('endstream', from);
+      if (from <= 0 || to < 0) break;
+      try {
+        streams +=
+          zlib.inflateSync(pdf.subarray(from, to)).toString('latin1');
+      } catch { /* image/font streams — not text */ }
+      at = to + 9;
+    }
+    let text = '';
+    for (const arr of
+      streams.matchAll(/\[((?:<[0-9a-fA-F]+>|[^\]])*)\]\s*TJ/g)) {
+      for (const m of arr[1].matchAll(/<([0-9a-fA-F]+)>/g)) {
+        text += Buffer.from(m[1], 'hex').toString('latin1');
+      }
+      text += '\n';
+    }
+    return text;
+  };
+  const req = { number: 'MF-REQ-BRAND-1', customerName: 'Ali',
+    service: 'flight', city: 'Lahore - Jeddah' };
+  // Single-token search strings on purpose: pdfkit wraps drawn text at
+  // word boundaries, so a multi-word phrase can straddle two Tj
+  // operators and a byte search would miss it.
+  const branding = {
+    quotationTerms: 'Custom terms QX9TOKEN apply to every booking.',
+    quotationValidity: 'QV9DAYS',
+    footerAddressLine: 'QX9PLAZA, Gulberg III, Lahore',
+    footerContactLine: 'custom-footer@qx9.test - 0300-0000000',
+  };
+  const branded = await buildQuotationPdf(req, 100000, null, { branding });
+  check('branded PDF renders',
+    branded.subarray(0, 5).toString() === '%PDF-');
+  const text = inflate(branded);
+  check('admin terms replace the built-in terms',
+    text.includes('QX9TOKEN') && !text.includes('ticketed'));
+  check('admin footer lines replace the built-in contact block',
+    text.includes('QX9PLAZA') && text.includes('custom-footer@qx9.test') &&
+    !text.includes('ticketing@mavensflytravel.com'));
+  check('validity fallback is printed when the quote has none',
+    text.includes('QV9DAYS'));
+  const plain = inflate(await buildQuotationPdf(req, 100000, null, {}));
+  check('no branding doc = the built-in wording, unchanged',
+    plain.includes('ticketed') &&
+    plain.includes('ticketing@mavensflytravel.com') &&
+    !plain.includes('QX9TOKEN'));
+}
+
 console.log('\n── 7. The Twilio wire payload, snapshotted ──');
 {
   const { sendWhatsApp } = require('../../functions/twilio.js');

@@ -111,7 +111,17 @@ pw.Widget mfDocHeader({
 
 /// Shared document footer: thin rule, centered muted contact block,
 /// plus an optional per-document [note] line.
-pw.Widget mfDocFooter({String? note}) {
+///
+/// [docSettings] (settings/docs) may carry admin-set overrides for the
+/// two contact lines — footerAddressLine / footerContactLine — so an
+/// office move or number change never needs a developer. Empty or
+/// absent keys keep the built-in lines.
+pw.Widget mfDocFooter({String? note, Map<String, dynamic>? docSettings}) {
+  String line(String key, String fallback) {
+    final v = (docSettings?[key] as String?)?.trim();
+    return (v == null || v.isEmpty) ? fallback : v;
+  }
+
   return pw.Container(
     width: double.infinity,
     padding: const pw.EdgeInsets.only(top: 6),
@@ -121,14 +131,19 @@ pw.Widget mfDocFooter({String? note}) {
     child: pw.Column(
       children: [
         pw.Text(
-            'MavensFly Travel & Tours (Pvt) Ltd · 3rd Floor, City Star '
-            'Centre, 51-B Main Maulana Shaukat Ali Road, Township, Lahore',
+            line(
+                'footerAddressLine',
+                'MavensFly Travel & Tours (Pvt) Ltd · 3rd Floor, City '
+                    'Star Centre, 51-B Main Maulana Shaukat Ali Road, '
+                    'Township, Lahore'),
             textAlign: pw.TextAlign.center,
             style: const pw.TextStyle(fontSize: 7.5, color: mfMuted)),
         pw.SizedBox(height: 1.5),
         pw.Text(
-            'ticketing@mavensflytravel.com · wa.me/923257359610 · '
-            'mavensflytravel.com',
+            line(
+                'footerContactLine',
+                'ticketing@mavensflytravel.com · wa.me/923257359610 · '
+                    'mavensflytravel.com'),
             textAlign: pw.TextAlign.center,
             style: const pw.TextStyle(fontSize: 7.5, color: mfMuted)),
         if (note != null && note.isNotEmpty) ...[
