@@ -67,6 +67,7 @@ class AdminVendorWaTemplates extends ConsumerStatefulWidget {
 class _AdminVendorWaTemplatesState
     extends ConsumerState<AdminVendorWaTemplates> {
   String? _testingId;
+  String? _validatingId;
 
   Future<void> _test(String id) async {
     setState(() => _testingId = id);
@@ -87,6 +88,101 @@ class _AdminVendorWaTemplatesState
     }
   }
 
+  /// Asks Twilio's Content API whether the SID exists on our account
+  /// and whether Meta approved it — configured vs will-deliver are
+  /// different facts, and the row chip shows which one is true.
+  Future<void> _validate(String id) async {
+    setState(() => _validatingId = id);
+    try {
+      final r = await adminGateway(
+          {'action': 'validateWaTemplate', 'templateId': id});
+      final status = '${r['status'] ?? '?'}';
+      final approval = '${r['approval'] ?? ''}';
+      _snack(status == 'valid'
+          ? 'Template is live: SID found and Meta-approved'
+              '${r['language'] != null ? ' (${r['language']})' : ''}.'
+          : status == 'unapproved'
+              ? 'SID exists but WhatsApp approval is '
+                  '"${approval.isEmpty ? 'unknown' : approval}" — Meta '
+                  'will refuse business-initiated sends until approved.'
+              : 'Validation: $status'
+                  '${r['error'] != null ? ' — ${r['error']}' : ''}');
+    } catch (e) {
+      _snack('Validation failed: '
+          '${e.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      if (mounted) setState(() => _validatingId = null);
+    }
+  }
+
+  /// What the vendor's phone will show: the fixed variable contract
+  /// resolved with realistic sample values for this template's service.
+  void _preview(Map<String, dynamic> t) {
+    final service = (t['service'] as String?) ?? '';
+    final sample = switch (service) {
+      'flight' => 'Route (From → To): Lahore → Jeddah\n'
+          'Trip type: Return\nDepart date: 27 Aug 2026\n'
+          'Return date: 10 Sep 2026\nAdults: 2\nChildren: 1\n'
+          'Cabin: Economy\nQuote needed within: 30 minutes',
+      'hotel' => 'City: Makkah\nCheck-in: 27 Aug 2026\n'
+          'Check-out: 3 Sep 2026\nNights: 7\nRooms: 2\n'
+          'Adults: 4\nMeal plan: BB\n'
+          'Quote needed within: 30 minutes',
+      'transport' => 'Route: Jeddah Airport → Makkah\n'
+          'Vehicle type: GMC\nPax: 6\nPickup date: 27 Aug 2026\n'
+          'Quote needed within: 30 minutes',
+      _ => 'Route: Lahore → Jeddah\nTravel dates: 27 Aug 2026\n'
+          'Adults: 2\nQuote needed within: 30 minutes',
+    };
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Template preview'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  'The message BODY lives in the approved Twilio '
+                  'template (SID ${_maskSid('${t['sid'] ?? ''}')}). At '
+                  'send time the system fills its variables with:',
+                  style: AppType.bodySmall()),
+              const SizedBox(height: AppSpace.md),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpace.md),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF2F6FA),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Text(
+                    '{{1}} = MF-REQ-20260813-0042\n'
+                    '{{2}} = ${service.isEmpty ? 'Service name' : service}\n'
+                    '{{3}} =\n$sample',
+                    style: AppType.bodySmall()
+                        .copyWith(fontFamily: 'monospace', fontSize: 12)),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                  'No customer name, phone or email can appear — the '
+                  'variables are built from operational fields only.',
+                  style: AppType.bodySmall(
+                      color: AppColors.textSecondary)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
   void _snack(String msg) {
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -99,6 +195,8 @@ class _AdminVendorWaTemplatesState
         text: existing?['name'] as String? ?? '');
     final sid = TextEditingController(
         text: existing?['sid'] as String? ?? '');
+    final language = TextEditingController(
+        text: existing?['language'] as String? ?? 'en');
     var service = existing?['service'] as String? ?? '';
     var event = existing?['event'] as String? ?? 'newRequest';
     var enabled = existing?['enabled'] != false;
@@ -133,6 +231,12 @@ class _AdminVendorWaTemplatesState
                   controller: sid,
                   decoration: const InputDecoration(
                       labelText: 'Twilio Content SID (HX…)'),
+                ),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  controller: language,
+                  decoration: const InputDecoration(
+                      labelText: 'Language (as approved, e.g. en, ur)'),
                 ),
                 const SizedBox(height: AppSpace.md),
                 Row(children: [
@@ -200,6 +304,7 @@ class _AdminVendorWaTemplatesState
                       ? '${vendorWaEventLabel(event)} template'
                       : name.text.trim(),
                   'sid': s,
+                  'language': language.text.trim(),
                   'service': service,
                   'event': event,
                   'enabled': enabled,
@@ -356,6 +461,34 @@ class _AdminVendorWaTemplatesState
                                 t['enabled'] != false
                                     ? AppColors.success
                                     : AppColors.gold700),
+                            const SizedBox(width: AppSpace.sm),
+                            // Live verdict from the last Validate run:
+                            // configured and will-deliver are
+                            // different facts.
+                            () {
+                              final check =
+                                  t['check'] as Map<String, dynamic>?;
+                              final s =
+                                  check?['status'] as String? ?? '';
+                              return StatusPill(
+                                switch (s) {
+                                  'valid' => 'META-APPROVED',
+                                  'unapproved' =>
+                                    'NOT APPROVED (${check?['approval'] ?? '?'})',
+                                  'invalid' => 'SID INVALID',
+                                  'error' => 'CHECK FAILED',
+                                  _ => 'NOT VALIDATED',
+                                },
+                                switch (s) {
+                                  'valid' => AppColors.success,
+                                  'unapproved' => AppColors.gold700,
+                                  'invalid' ||
+                                  'error' =>
+                                    AppColors.error,
+                                  _ => AppColors.textTertiary,
+                                },
+                              );
+                            }(),
                           ]),
                           const SizedBox(height: 2),
                           Text(
@@ -367,6 +500,27 @@ class _AdminVendorWaTemplatesState
                                   .copyWith(fontSize: 11.5)),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Preview — what the variables resolve to',
+                      icon:
+                          const Icon(Icons.visibility_outlined, size: 16),
+                      onPressed: () => _preview(t),
+                    ),
+                    IconButton(
+                      tooltip: 'Validate against Twilio — does the SID '
+                          'exist and is it Meta-approved?',
+                      icon: _validatingId == t['id']
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2))
+                          : const Icon(Icons.fact_check_outlined,
+                              size: 16),
+                      onPressed: _validatingId == null
+                          ? () => _validate(t['id'] as String)
+                          : null,
                     ),
                     IconButton(
                       tooltip: 'Copy Content SID',

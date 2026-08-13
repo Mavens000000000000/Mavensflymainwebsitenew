@@ -23,7 +23,10 @@ Future<void> exportCsv(
 /// [signature] appends an authorized-signature area (for statements).
 Future<void> exportPdf(
     String title, List<String> headers, List<List<String>> rows,
-    {String? note, bool signature = false}) async {
+    {String? note,
+    bool signature = false,
+    Map<String, dynamic>? docSettings}) async {
+  docSettings ??= await mfDocSettings();
   final doc = pw.Document(theme: await mfDocTheme());
   final logo = await mfLogoImage();
   final now = DateTime.now();
@@ -95,7 +98,7 @@ Future<void> exportPdf(
       ],
       footer: (context) => pw.Column(
         children: [
-          mfDocFooter(),
+          mfDocFooter(docSettings: docSettings),
           pw.SizedBox(height: 2),
           pw.Align(
             alignment: pw.Alignment.centerRight,

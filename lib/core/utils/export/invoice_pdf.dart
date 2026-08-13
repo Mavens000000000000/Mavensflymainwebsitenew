@@ -23,6 +23,7 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
   final isReceipt = doc.kind == 'receipt';
   final isB2b = doc.isB2b;
   final logo = await mfLogoImage();
+  docSettings ??= await mfDocSettings();
   String setting(String key, String fallback) {
     final v = (docSettings?[key] as String?)?.trim();
     return (v == null || v.isEmpty) ? fallback : v;
@@ -78,6 +79,9 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
               docType: heading,
               number: doc.number,
               tag: isB2b ? 'B2B — TRAVEL TRADE' : '',
+              // Receipts are proof of payment — PAID by nature; the
+              // invoice carries its live payment status.
+              status: isReceipt ? 'PAID' : doc.status,
               logo: logo),
           pw.SizedBox(height: 18),
           // Party + meta row

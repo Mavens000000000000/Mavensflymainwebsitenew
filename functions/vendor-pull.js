@@ -457,9 +457,16 @@ async function pullQuotes(db, fetchImpl) {
             String(request.service).toLowerCase().includes(k.toLowerCase())) ||
           "hotel";
         const entry = registry[svcKey] || null;
-        quote.rateBasis = clip(row.__rateBasis || "");
-        quote.inclusions = clip(row.__inclusions || "");
-        quote.exclusions = clip(row.__exclusions || "");
+        // Only overwrite these when the sync actually carried a value:
+        // the legacy (non-Gateway) path has no columns for them, and a
+        // merge-write of "" was silently blanking what a Gateway pull
+        // had stored (audit defect: alternating sync paths lost data).
+        const rb = clip(row.__rateBasis || "");
+        const inc = clip(row.__inclusions || "");
+        const exc = clip(row.__exclusions || "");
+        if (rb) quote.rateBasis = rb;
+        if (inc) quote.inclusions = inc;
+        if (exc) quote.exclusions = exc;
         quote.ratePkr = toPkr(quote.rate, quote.currency, rates);
         quote.customerRatePkr = Math.round(
           quote.ratePkr * (1 + ((entry && Number(entry.marginPct)) || 0) / 100));

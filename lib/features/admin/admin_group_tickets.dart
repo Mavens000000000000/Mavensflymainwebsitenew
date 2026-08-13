@@ -345,9 +345,12 @@ class _AdminGroupTicketsSectionState
 
   Future<void> _exportPdf(List<GroupTicket> tickets,
       {required bool seesCost}) {
+    // Cost column mirrors the CSV export exactly: visible only to
+    // cost-permitted users. The audit caught the PDF ignoring
+    // `seesCost` while the CSV honored it — same data, two answers.
     final headers = [
       'Type', 'Airline', 'Route', 'Departs', 'Returns', 'Class',
-      'Baggage', 'Seats', 'Price', 'Status'
+      'Baggage', 'Seats', if (seesCost) 'Cost', 'Price', 'Status'
     ];
     return exportPdf('Group Tickets Inventory', headers, [
       for (final t in tickets)
@@ -360,6 +363,7 @@ class _AdminGroupTicketsSectionState
           t.cabinClass,
           t.baggage,
           '${t.seatsAvailable}/${t.seatsTotal}',
+          if (seesCost) '${t.currency} ${_money.format(t.costPrice)}',
           '${t.currency} ${_money.format(t.sellingPrice)}',
           GroupTicket.statusLabel(t.status),
         ]

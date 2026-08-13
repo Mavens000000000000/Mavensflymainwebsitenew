@@ -61,11 +61,23 @@ function pickTemplate(templates, serviceKey, event) {
  * sheet row uses — so the message and the sheet can never disagree, and
  * the PII rule (no customer field ever) holds on both by construction.
  */
-function requirementSummary(serviceKey, req, maxLen = 650) {
+function requirementSummary(serviceKey, req, maxLen = 650,
+  registryEntry = null) {
   const pairs = requirementPairs(serviceKey, req);
   const lines = Object.entries(pairs)
     .filter(([, v]) => String(v || "").trim() !== "")
     .map(([k, v]) => `${k}: ${v}`);
+  // The submission deadline, when the admin configured one (the same
+  // per-service reminderMinutes the fast-reminder engine works from) —
+  // the vendor should know how long they have BEFORE the reminder
+  // lands, not find out from the reminder.
+  const e = registryEntry || {};
+  const mins = Number(e.reminderMinutes || 0);
+  if (e.reminderEnabled !== false && mins > 0) {
+    lines.push(`Quote needed within: ${mins >= 60
+      ? `${Math.round(mins / 60)} hour${mins >= 120 ? "s" : ""}`
+      : `${mins} minutes`}`);
+  }
   const text = lines.join("\n");
   return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
 }
@@ -75,7 +87,7 @@ function templateVariables(serviceKey, req, registryEntry) {
   return {
     1: String(req.number || ""),
     2: serviceDisplayName(serviceKey, registryEntry),
-    3: requirementSummary(serviceKey, req) ||
+    3: requirementSummary(serviceKey, req, 650, registryEntry) ||
       String(req.title || "").slice(0, 300),
   };
 }

@@ -112,6 +112,7 @@ async function buildQuotationPdf(request, ratePkr, ticket = null,
     ticket, quote: opts.quote || null,
     serviceKey: opts.serviceKey || "",
     registryEntry: opts.registryEntry || null,
+    registry: opts.registry || null,
   });
 
   // Admin-controlled wording (settings/docs, loaded by the caller):

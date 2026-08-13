@@ -137,13 +137,14 @@ const _vendorGuide = [
 Future<void> _printGuide(
     String title, String subtitle, List<_Section> sections) async {
   final logo = await mfLogoImage();
+  final ds = await mfDocSettings();
   final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(40),
       footer: (context) => pw.Column(children: [
-        mfDocFooter(),
+        mfDocFooter(docSettings: ds),
         pw.SizedBox(height: 2),
         pw.Align(
           alignment: pw.Alignment.centerRight,

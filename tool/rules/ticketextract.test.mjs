@@ -304,6 +304,67 @@ console.log('\n── 6b. The document MODEL: the data loss is over ──');
     pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 50000);
 }
 
+console.log('\n── 6d. Audit fixes: group tickets, transit, registry ──');
+{
+  const { buildDocModel } = require('../../functions/quote-doc-model.js');
+  // Group tickets stop masquerading as individual air fares: the
+  // dedicated composer reads the group builder's own headers.
+  const gt = buildDocModel({
+    number: 'MF-REQ-GT-1', customerName: 'Agent Al-Madina',
+    service: 'Group Ticket', kind: 'procurement',
+    details: { route: 'Lahore → Jeddah', airline: 'Saudia',
+      travelDate: '2026-08-27', returnDate: '2026-09-10',
+      seatsNeeded: 40, cabin: 'Economy',
+      depositTerms: '50% at booking', nameChangePolicy: 'Free till 20 Aug',
+      namesDeadline: '2026-08-20' },
+  }, 8200000, {});
+  check('group service key is derived (not flight)',
+    gt.serviceKey === 'groupTicket');
+  const gtRows = gt.sections.filter((s) => s.kind === 'kv')
+    .flatMap((s) => s.rows);
+  check('seats / deposit / name-change / names-deadline all render',
+    gtRows.some(([l, v]) => l === 'Seats' && String(v) === '40') &&
+    gtRows.some(([l]) => l === 'Deposit terms') &&
+    gtRows.some(([l]) => l === 'Name-change policy') &&
+    gtRows.some(([l]) => l === 'Names deadline'));
+
+  // Transit city + customer-visible ticket notes reach the flight doc.
+  const fl = buildDocModel({
+    number: 'MF-REQ-TR-1', service: 'flight', kind: 'procurement',
+    details: { origin: 'Lahore', destination: 'Jeddah',
+      departDate: '2026-08-27', adults: 2 },
+  }, 175000, { ticket: { airline: 'Emirates', flightNumber: 'EK-623',
+    fromAirport: 'LHE', toAirport: 'JED', departDate: '2026-08-27',
+    stops: 1, stopCities: 'Dubai', notes: 'Meal included' } });
+  const flRows = fl.sections.filter((s) => s.kind === 'kv')
+    .flatMap((s) => s.rows);
+  check('transit city renders ("via Dubai")',
+    flRows.some(([l, v]) => l === 'Transit' && v === 'via Dubai'));
+  check('customer-visible ticket notes render',
+    flRows.some(([l, v]) => l === 'Ticket notes' && v === 'Meal included'));
+
+  // The admin's registry name reaches the document via the map.
+  const named = buildDocModel({ number: 'MF-REQ-N-1', service: 'flight',
+    kind: 'procurement', details: {} }, 100000,
+    { registry: { flight: { name: 'Premium Air Desk' } } });
+  check('registry service name is used on the document',
+    named.serviceName === 'Premium Air Desk');
+
+  // The vendor WhatsApp {{3}} carries the admin-configured deadline.
+  const { requirementSummary } = require('../../functions/wa-templates.js');
+  const withDeadline = requirementSummary('flight',
+    { kind: 'procurement', details: { origin: 'Lahore',
+      destination: 'Jeddah', departDate: '2026-08-27' } }, 650,
+    { reminderEnabled: true, reminderMinutes: 30 });
+  check('deadline line rides in the requirement block',
+    withDeadline.includes('Quote needed within: 30 minutes'));
+  const noDeadline = requirementSummary('flight',
+    { kind: 'procurement', details: { origin: 'Lahore',
+      destination: 'Jeddah' } }, 650, { reminderMinutes: 0 });
+  check('no configured reminder = no invented deadline',
+    !noDeadline.includes('Quote needed within'));
+}
+
 console.log('\n── 6c. Admin branding (settings/docs) reaches the PDF ──');
 {
   // §21 of the engine brief: terms, validity fallback and footer

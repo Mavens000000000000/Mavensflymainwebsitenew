@@ -134,8 +134,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           balance: bal,
         ));
       }
+      // As of the statement's own period end — a Jan–Mar statement
+      // must not print today's buckets under a Jan–Mar heading.
       aging = partyAging(party, txns.where(_inScope).toList(),
-          DateTime.now());
+          range.end);
     }
     final closing = lines.isEmpty ? opening : lines.last.balance;
     final totalDebit = lines.fold<int>(0, (a, l) => a + l.debit);
@@ -171,6 +173,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     'Debit', 'Credit', 'Balance'
                   ],
                   [
+                    // The CSV says what the PDF says: opening row,
+                    // lines, totals, closing and the aging buckets.
+                    [
+                      _d.format(range.start), 'Opening', '',
+                      'Balance brought forward', '', '', '$opening',
+                    ],
                     for (final l in lines)
                       [
                         _d.format(l.date),
@@ -181,6 +189,16 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         '${l.credit}',
                         '${l.balance}',
                       ],
+                    [
+                      '', 'Totals', '', '${lines.length} vouchers',
+                      '$totalDebit', '$totalCredit', '$closing',
+                    ],
+                    [
+                      '', 'Aging', '',
+                      '0-30 / 31-60 / 61-90 / 90+',
+                      '', '',
+                      aging.join(' / '),
+                    ],
                   ],
                 ),
               ),
