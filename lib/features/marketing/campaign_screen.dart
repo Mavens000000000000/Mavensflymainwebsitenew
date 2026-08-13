@@ -299,32 +299,24 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             padding: EdgeInsets.symmetric(
                 horizontal: narrow ? 16 : 48, vertical: 14),
             child: Row(children: [
-              Text('MavensFly',
-                  style: AppType.h3()
-                      .copyWith(color: Colors.white, fontSize: 18)),
+              // The real brand mark (white variant for the dark band) —
+              // a campaign page fronting the company must carry its
+              // logo, not a typed name.
+              Image.asset('assets/images/logo_white.png',
+                  height: 34,
+                  errorBuilder: (_, _, _) => Text('MavensFly',
+                      style: AppType.h3()
+                          .copyWith(color: Colors.white, fontSize: 18))),
               const Spacer(),
-              if (badge.isNotEmpty && !narrow)
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 5),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.gold500),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text(badge,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.eyebrow(color: AppColors.gold300)
-                            .copyWith(fontSize: 10.5)),
-                  ),
-                ),
             ]),
           ),
           // ── (a) HERO ────────────────────────────────────────────────
           _CampaignHero(
             narrow: narrow,
             badge: badge,
+            airlineName:
+                s('airlineName').isEmpty ? 'SAUDIA' : s('airlineName'),
+            heroImageUrl: s('heroImageUrl'),
             title: _heroTitle(),
             subtitle: cfg.heroSubtitle.isNotEmpty
                 ? cfg.heroSubtitle
@@ -546,6 +538,8 @@ class _CampaignHero extends StatefulWidget {
   const _CampaignHero({
     required this.narrow,
     required this.badge,
+    this.airlineName = '',
+    this.heroImageUrl = '',
     required this.title,
     required this.subtitle,
     required this.bookingWindowText,
@@ -560,6 +554,8 @@ class _CampaignHero extends StatefulWidget {
 
   final bool narrow;
   final String badge;
+  final String airlineName;
+  final String heroImageUrl;
   final String title;
   final String subtitle;
   final String bookingWindowText;
@@ -639,16 +635,19 @@ class _CampaignHeroState extends State<_CampaignHero>
         // MavensFly navy falling into the campaign's deep SAUDIA-style
         // emerald — the two identities meet inside one gradient
         // instead of fighting over sections.
+        // The airline's own visual world: a deep-emerald sky, sand-
+        // gold accents, white type — the palette of SAUDIA's official
+        // presentation, drawn as our own gradient (no copied assets).
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              AppColors.ink950,
-              Color(0xFF0E2438),
-              _campaignGreenDeep,
+              Color(0xFF0F4A38),
+              Color(0xFF0A3A2C),
+              Color(0xFF041F17),
             ],
-            stops: [0, .45, 1],
+            stops: [0, .5, 1],
           ),
         ),
         child: Stack(children: [
@@ -657,6 +656,26 @@ class _CampaignHeroState extends State<_CampaignHero>
               child: CustomPaint(painter: _HeroSkyPainter()),
             ),
           ),
+          // Admin-set airline artwork/logo (content key heroImageUrl):
+          // right-aligned on desktop, hidden on load failure, never on
+          // the mobile critical path.
+          if (!narrow && widget.heroImageUrl.trim().isNotEmpty)
+            Positioned(
+              right: 48,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: Opacity(
+                    opacity: .92,
+                    child: Image.network(widget.heroImageUrl.trim(),
+                        height: 150,
+                        errorBuilder: (_, _, _) =>
+                            const SizedBox.shrink()),
+                  ),
+                ),
+              ),
+            ),
           Padding(
             padding: EdgeInsets.symmetric(
                 horizontal: narrow ? 20 : 48,
@@ -667,6 +686,25 @@ class _CampaignHeroState extends State<_CampaignHero>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (widget.airlineName.trim().isNotEmpty) ...[
+                      _reveal(
+                        0,
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Container(
+                              width: 3,
+                              height: narrow ? 26 : 34,
+                              color: AppColors.gold400),
+                          const SizedBox(width: 12),
+                          Text(widget.airlineName.trim().toUpperCase(),
+                              style: AppType.h1(color: Colors.white)
+                                  .copyWith(
+                                      fontSize: narrow ? 24 : 32,
+                                      letterSpacing: narrow ? 6 : 10,
+                                      fontWeight: FontWeight.w800)),
+                        ]),
+                      ),
+                      SizedBox(height: narrow ? 14 : 18),
+                    ],
                     if (badge.isNotEmpty)
                       _reveal(
                         0,
@@ -1051,19 +1089,25 @@ class _AnnouncementStrip extends StatelessWidget {
                       border: Border.all(color: AppColors.line),
                       boxShadow: AppShadows.rest,
                     ),
+                    foregroundDecoration: BoxDecoration(
+                      border: const Border(
+                          top: BorderSide(
+                              color: _campaignGreen, width: 3)),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(children: [
                           Icon(c.$1,
-                              size: 16, color: AppColors.gold700),
+                              size: 16, color: _campaignGreen),
                           const SizedBox(width: 7),
                           Expanded(
                             child: Text(c.$2,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppType.eyebrow(
-                                        color: AppColors.textTertiary)
+                                        color: _campaignGreen)
                                     .copyWith(
                                         fontSize: 10,
                                         letterSpacing: 1.8)),
@@ -1197,7 +1241,7 @@ class _B2bSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: AppColors.ink900,
+      color: _campaignGreenDeep,
       padding: EdgeInsets.symmetric(
           horizontal: narrow ? 20 : 48, vertical: AppSpace.xl),
       child: Center(
