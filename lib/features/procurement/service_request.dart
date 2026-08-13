@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -11,10 +10,10 @@ import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/responsive.dart';
 import '../../core/widgets/section_header.dart';
-import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/procurement.dart';
 import '../../data/request_number.dart';
+import '../../data/submit_request.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Generalized procurement request form: the same vendor-network engine
@@ -59,6 +58,9 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
   @override
   void initState() {
     super.initState();
+    // Warm the counter so the submit's number transaction is nearly
+    // free — part of the sub-second submission contract.
+    prewarmRequestCounter();
     _option = _options.first;
     if (_isFlight) {
       _from.text = 'Lahore';
@@ -101,38 +103,34 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
     // One reference format for every service. A per-service prefix meant
     // the tracker had to teach customers which letters their enquiry got.
     //
-    // Allocated by the backend in a transaction (§2), so two people
-    // submitting in the same second cannot be given the same number. It
-    // falls back to an offline reference rather than failing — a visitor
-    // on a dropped connection still leaves with something to quote back.
-    final number = FirebaseBootstrap.initialized
-        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
-        : offlineRequestNumber(now: now);
+    // The FAST path (shared helper): number + the one procurement write
+    // awaited, the tracking mirror deferred — confirmation in about a
+    // second, per the performance brief.
     final route = '${_from.text.trim()} → ${_to.text.trim()}';
-    final request = HotelRequest(
-      service: widget.service,
-      number: number,
-      customerName: _name.text.trim(),
-      phone: _phone.text.trim(),
-      email: _email.text.trim(),
-      country: _isFlight ? 'Flights' : 'Saudi Arabia',
-      city: route,
-      hotelName: _option,
-      checkIn: _date,
-      checkOut: _date,
-      adults: _pax,
-      notes: _notes.text.trim(),
-      timeline: [
-        StatusEvent(status: RequestStatus.newRequest.id, at: now),
-      ],
-      createdAt: now,
-    );
+    final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
+    String number;
     try {
-      if (FirebaseBootstrap.initialized) {
-        final db = FirebaseFirestore.instance;
-        await db.collection('hotelRequests').add(request.toMap());
-        final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
-        await db.collection('hotelRequestStatus').doc(number).set({
+      final outcome = await submitProcurementRequest(
+        now: now,
+        requestDoc: (n) => HotelRequest(
+          service: widget.service,
+          number: n,
+          customerName: _name.text.trim(),
+          phone: _phone.text.trim(),
+          email: _email.text.trim(),
+          country: _isFlight ? 'Flights' : 'Saudi Arabia',
+          city: route,
+          hotelName: _option,
+          checkIn: _date,
+          checkOut: _date,
+          adults: _pax,
+          notes: _notes.text.trim(),
+          timeline: [
+            StatusEvent(status: RequestStatus.newRequest.id, at: now),
+          ],
+          createdAt: now,
+        ).toMap(),
+        statusMirror: (n) => {
           'status': RequestStatus.newRequest.id,
           'hotel': '$_option · $route',
           'city': route,
@@ -140,10 +138,12 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
               ? digits.substring(digits.length - 9)
               : digits,
           'updatedAt': now.toUtc().toIso8601String(),
-        });
-      }
+        },
+      );
+      number = outcome.number;
     } catch (_) {
       // Offline backend — the WhatsApp brief still files the request.
+      number = offlineRequestNumber(now: now);
     }
     if (!mounted) return;
     setState(() {

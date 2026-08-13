@@ -234,26 +234,30 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       final id = await actions.createBooking(booking);
       Analytics.bookingSubmit(package.id); // GA4 booking conversion
 
-      for (final req in requirements) {
-        final doc = _docs[req.id];
-        if (doc == null) continue;
-        await actions.addBookingDocument(id, {
-          'title': req.title,
-          'fileName': doc.fileName,
-          'data': 'data:${doc.mime};base64,${base64Encode(doc.bytes)}',
-          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
-        });
-      }
-      if (_docsViaWhatsApp &&
-          requirements.any((r) => !_docs.containsKey(r.id))) {
-        // Staff-visible marker so the file shows why uploads are missing.
-        await actions.addBookingDocument(id, {
-          'title': 'Documents via WhatsApp',
-          'fileName':
-              'Customer will send remaining documents on WhatsApp.',
-          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
-        });
-      }
+      // Documents upload IN PARALLEL — four serial large writes was
+      // most of this screen's wait. Each is its own Firestore document,
+      // so nothing orders them.
+      await Future.wait([
+        for (final req in requirements)
+          if (_docs[req.id] != null)
+            actions.addBookingDocument(id, {
+              'title': req.title,
+              'fileName': _docs[req.id]!.fileName,
+              'data': 'data:${_docs[req.id]!.mime};base64,'
+                  '${base64Encode(_docs[req.id]!.bytes)}',
+              'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+            }),
+        if (_docsViaWhatsApp &&
+            requirements.any((r) => !_docs.containsKey(r.id)))
+          // Staff-visible marker so the file shows why uploads are
+          // missing.
+          actions.addBookingDocument(id, {
+            'title': 'Documents via WhatsApp',
+            'fileName':
+                'Customer will send remaining documents on WhatsApp.',
+            'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+          }),
+      ]);
       if (mounted) {
         setState(() {
           _confirmedId = id;

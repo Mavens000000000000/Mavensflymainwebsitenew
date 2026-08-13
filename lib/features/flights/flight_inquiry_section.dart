@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,12 +9,11 @@ import '../../core/widgets/autocomplete_options.dart';
 import '../../core/widgets/focus_ring.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/content/flight_data.dart';
-import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/inquiry.dart';
 import '../../data/models/procurement.dart';
 import '../../data/repositories.dart';
-import '../../data/request_number.dart';
+import '../../data/submit_request.dart';
 
 enum _TripType { oneWay, roundTrip, multiCity }
 
@@ -92,6 +90,9 @@ class _FlightInquirySectionState
   void initState() {
     super.initState();
     _airline = widget.lockedAirline;
+    // Warm the counter so the submit's number transaction is nearly
+    // free — part of the sub-second submission contract.
+    prewarmRequestCounter();
   }
 
   @override
@@ -167,75 +168,77 @@ class _FlightInquirySectionState
     }
     setState(() => _submitting = true);
 
-    // The request number comes first, and from the backend (§2). This
-    // form used to file a CRM lead and stop there: no request number the
-    // customer could quote, nothing on the Procurement Desk, and no
-    // supplier ever told. A ticketing enquiry IS a procurement request,
-    // so it enters the same pipeline every other service uses.
+    // The FAST path (shared helper): number + the one procurement
+    // write are awaited; the tracking mirror and the CRM lead land
+    // right after the confirmation renders. A ticketing enquiry IS a
+    // procurement request — it enters the same pipeline every other
+    // service uses; this only changes WHEN the customer hears back.
     final now = DateTime.now();
-    final number = FirebaseBootstrap.initialized
-        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
-        : offlineRequestNumber(now: now);
-    if (mounted) setState(() => _requestNumber = number);
-
     final first = _segments.first;
     final route = _segments
         .map((s) => '${s.from.text.trim()} → ${s.to.text.trim()}')
         .join(' · ');
-    final request = HotelRequest(
-      service: 'flight',
-      number: number,
-      customerName: _name.text.trim(),
-      phone: _phone.text.trim(),
-      email: _email.text.trim(),
-      country: 'Flights',
-      city: route,
-      hotelName: _travelClass,
-      checkIn: first.date ?? now,
-      checkOut: _returnDate ?? first.date ?? now,
-      adults: _adults,
-      children: _children,
-      notes: _composeMessage()
-          + (widget.campaign == null ? '' : '\nCampaign: ${widget.campaign}'),
-      timeline: [StatusEvent(status: RequestStatus.newRequest.id, at: now)],
-      createdAt: now,
-    );
-
-    final inquiry = Inquiry(
-      requestRef: number,
-      name: _name.text.trim(),
-      phone: _phone.text.trim(),
-      email: _email.text.trim(),
-      city: _segments.first.from.text.trim(),
-      service: 'Air Ticketing',
-      dept: 'ticketing',
-      message: _composeMessage(),
-    );
+    final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
     try {
-      if (FirebaseBootstrap.initialized) {
-        final db = FirebaseFirestore.instance;
-        // The procurement request, which is what the fan-out watches.
-        await db.collection('hotelRequests').add(request.toMap());
-        // The public tracking mirror — status only, never personal data.
-        final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
-        await db.collection('hotelRequestStatus').doc(number).set({
+      final outcome = await submitProcurementRequest(
+        now: now,
+        requestDoc: (number) => HotelRequest(
+          service: 'flight',
+          number: number,
+          customerName: _name.text.trim(),
+          phone: _phone.text.trim(),
+          email: _email.text.trim(),
+          country: 'Flights',
+          city: route,
+          hotelName: _travelClass,
+          checkIn: first.date ?? now,
+          checkOut: _returnDate ?? first.date ?? now,
+          adults: _adults,
+          children: _children,
+          notes: _composeMessage() +
+              (widget.campaign == null
+                  ? ''
+                  : '\nCampaign: ${widget.campaign}'),
+          timeline: [
+            StatusEvent(status: RequestStatus.newRequest.id, at: now)
+          ],
+          createdAt: now,
+        ).toMap(),
+        statusMirror: (number) => {
           'status': RequestStatus.newRequest.id,
           'hotel': '$_travelClass · ${widget.campaign ?? 'Air ticket'}',
           'city': route,
-          'phoneKey':
-              digits.length > 9 ? digits.substring(digits.length - 9) : digits,
+          'phoneKey': digits.length > 9
+              ? digits.substring(digits.length - 9)
+              : digits,
           'updatedAt': now.toUtc().toIso8601String(),
+        },
+        // The CRM lead as well, so the ticketing desk's own list is
+        // unchanged — this adds procurement, it replaces nothing.
+        deferred: (number) =>
+            ref.read(customerActionsProvider).submitInquiry(Inquiry(
+                  requestRef: number,
+                  name: _name.text.trim(),
+                  phone: _phone.text.trim(),
+                  email: _email.text.trim(),
+                  city: _segments.first.from.text.trim(),
+                  service: 'Air Ticketing',
+                  dept: 'ticketing',
+                  message: _composeMessage(),
+                )),
+      );
+      if (mounted) {
+        setState(() {
+          _requestNumber = outcome.number;
+          _submitted = true;
         });
       }
-      // The CRM lead as well, so the ticketing desk's own list is
-      // unchanged — this adds procurement, it does not replace anything.
-      await ref.read(customerActionsProvider).submitInquiry(inquiry);
-      if (mounted) setState(() => _submitted = true);
-    } on BackendOfflineException {
-      if (mounted) setState(() => _submitted = true);
-      await openWhatsApp(service: 'flight',
-          message: '${_composeMessage()}\nName: ${_name.text.trim()} '
-              '/ ${_phone.text.trim()} / ${_email.text.trim()}');
+      if (outcome.offline) {
+        await openWhatsApp(
+            service: 'flight',
+            message: '${_composeMessage()}\nName: ${_name.text.trim()} '
+                '/ ${_phone.text.trim()} / ${_email.text.trim()}');
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
