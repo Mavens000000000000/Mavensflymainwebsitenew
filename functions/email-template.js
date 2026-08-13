@@ -60,12 +60,29 @@ function ticketRows(t) {
  * extraction (may be null for non-flight services); `ratePkr` is the
  * SELLING price.
  */
-function quotationEmail(request, ratePkr, ticket = null) {
+function quotationEmail(request, ratePkr, ticket = null, model = null) {
   const ref = clip(request.requestRef || request.number, 40);
   const name = clip(request.customerName, 80) || "Assalam o Alaikum";
   const service = clip(request.service, 40) || "travel";
   const where = clip(request.city, 120);
-  const rows = ticketRows(ticket);
+  // The SERVICE-AWARE document model wins when the caller assembled it
+  // (customer-email does): the email then mirrors the PDF's sections
+  // exactly — one source of truth across every channel. The bare
+  // ticket path stays for older callers.
+  const rows = model
+    ? model.sections.flatMap((s) => s.kind === "kv"
+      ? s.rows
+      : s.kind === "itinerary"
+        ? s.segments.map((g, i) => [
+            model.sections.length > 1 && s.segments.length > 1
+              ? `Segment ${i + 1}` : "Flight",
+            [[g.from, g.to].filter(Boolean).join(" → "),
+              [g.airline, g.flightNumber].filter(Boolean).join(" "),
+              [g.departDate, g.departTime].filter(Boolean).join(" ")]
+              .filter((x) => x).join(" · ")])
+        : s.items.map((i) => ["Included", i]))
+      .filter(([, v]) => String(v || "").trim())
+    : ticketRows(ticket);
 
   const subject = `Your MavensFly quotation — ${ref}`;
 

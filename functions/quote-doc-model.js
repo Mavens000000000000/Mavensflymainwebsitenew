@@ -150,7 +150,11 @@ function composeHotel(req, pairs, t, q) {
   return [
     { title: "Stay summary", kind: "kv", rows: kv([
       ["City", pairs["City"]],
-      ["Hotel / area", pairs["Area / Hotel name"]],
+      // Deliberately NO hotel/property name: before payment it is the
+      // supplier-identifying fact — a customer who learns which hotel
+      // was chosen books with the hotel. Star category, city and dates
+      // describe the stay without naming the property. (The rig pins
+      // this: "no supplier is named".)
       ["Star category", pairs["Star rating"]],
       ["Check-in", pairs["Check-in"]],
       ["Check-out", pairs["Check-out"]],
@@ -178,10 +182,101 @@ function composeGeneric(req, pairs, t, q) {
   ];
 }
 
+function composeTransport(req, pairs, t, q) {
+  return [
+    { title: "Transfer details", kind: "kv", rows: kv([
+      ["Route", pairs["Route"]],
+      ["City / sector", pairs["City / Sector"]],
+      ["Vehicle", pairs["Vehicle type"]],
+      ["Pickup date", pairs["Pickup date"]],
+      ["Pickup time", pairs["Pickup time"]],
+      ["Days / transfers", pairs["Days"]],
+      ["Ziyarat included", pairs["Ziyarat included?"]],
+    ]) },
+    { title: "Passengers", kind: "kv", rows: kv([
+      ["Travellers", paxLine(pax(req)) || pairs["Pax"]],
+      ["Rate basis", q.rateBasis],
+      ["Valid until", q.validity],
+    ]) },
+  ];
+}
+
+function composeVisa(req, pairs, t, q) {
+  return [
+    { title: "Visa summary", kind: "kv", rows: kv([
+      ["Country", pairs["Country"]],
+      ["Visa type", pairs["Visa type"]],
+      ["Entry type", pairs["Entry type"]],
+      ["Stay duration", pairs["Stay duration"]],
+      ["Processing", pairs["Processing speed"]],
+    ]) },
+    { title: "Applicants", kind: "kv", rows: kv([
+      ["Applicants", pairs["Pax"] || paxLine(pax(req))],
+      ["Nationality", pairs["Applicant nationality"]],
+      ["Documents ready", pairs["Documents ready?"]],
+      ["Rate basis", q.rateBasis],
+      ["Valid until", q.validity],
+    ]) },
+  ];
+}
+
+function composeUmrah(req, pairs, t, q) {
+  const mk = Number(pairs["Nights Makkah"]) || 0;
+  const md = Number(pairs["Nights Madinah"]) || 0;
+  return [
+    { title: "Package overview", kind: "kv", rows: kv([
+      ["Departure city", pairs["Departure city"]],
+      ["Travel dates", pairs["Travel dates"] || pairs["Season / Year"]],
+      ["Package tier", pairs["Package tier"] || pairs["Hotel category"]],
+      ["Travellers", paxLine(pax(req)) || pairs["Pax"]],
+    ]) },
+    { title: "Makkah & Madinah stay", kind: "kv", rows: kv([
+      ["Nights in Makkah", pairs["Nights Makkah"]],
+      ["Nights in Madinah", pairs["Nights Madinah"]],
+      ["Total nights", mk + md > 0 ? String(mk + md) : ""],
+      ["Hotel category", pairs["Hotel category"]],
+      ["Meal plan", pairs["Meal plan"]],
+      ["Mina/Arafat category", pairs["Mina/Arafat category"]],
+      ["Maktab", pairs["Maktab preference"]],
+    ]) },
+    { title: "Package includes", kind: "kv", rows: kv([
+      ["Visa", pairs["Visa needed?"]],
+      ["Transport", pairs["Transport needed?"]],
+      ["Rate basis", q.rateBasis],
+      ["Valid until", q.validity],
+    ]) },
+  ];
+}
+
+function composeTour(req, pairs, t, q) {
+  return [
+    { title: "Tour overview", kind: "kv", rows: kv([
+      ["Destination", pairs["Destination(s)"]],
+      ["Travel dates", pairs["Travel dates"]],
+      ["Nights", pairs["Nights"]],
+      ["Travellers", paxLine(pax(req))],
+      ["Hotel category", pairs["Hotel category"]],
+    ]) },
+    { title: "Experience", kind: "kv", rows: kv([
+      ["Meals", pairs["Meals"]],
+      ["Transfers", pairs["Transfers"]],
+      ["Sightseeing", pairs["Sightseeing"]],
+      ["Visa included", pairs["Visa included?"]],
+      ["Rate basis", q.rateBasis],
+      ["Valid until", q.validity],
+    ]) },
+  ];
+}
+
 const SERVICE_COMPOSERS = {
   flight: composeFlight,
   groupTicket: composeFlight,
   hotel: composeHotel,
+  transport: composeTransport,
+  visa: composeVisa,
+  umrah: composeUmrah,
+  hajj: composeUmrah,
+  tour: composeTour,
 };
 
 /**
