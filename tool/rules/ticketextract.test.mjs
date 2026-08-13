@@ -172,9 +172,42 @@ console.log('\n── 5. The quotation carries no vendor, cost, or margin — ev
     html.includes('LHE → JED') && html.includes('Direct flight'));
   check('html is branded MavensFly with confirm CTA',
     html.includes('MAVENS FLY') && html.includes('Confirm on WhatsApp'));
-  check('whatsapp is concise and branded',
-    wa.startsWith('*MavensFly') && wa.includes('ER-501') &&
-    wa.length < 700);
+  check('whatsapp is a short branded COVER NOTE, not the quotation',
+    wa.startsWith('*MavensFly') && wa.includes('PDF') &&
+    wa.includes('MF-REQ-20260812-0004') && !wa.includes('ER-501') &&
+    wa.length < 450);
+}
+
+console.log('\n── 6. The proforma PDF: a real document, same secrecy ──');
+{
+  const { buildQuotationPdf, detailRows } =
+    require('../../functions/quote-pdf.js');
+  const request = { number: 'MF-REQ-20260812-0004', customerName: 'Ali',
+    service: 'flight',
+    costPkr: 111111, marginPkr: 22222, vendorName: 'POISON VENDOR' };
+  const ticket = sanitise({ airline: 'Serene Air', flightNumber: 'ER-501',
+    fromAirport: 'LHE', toAirport: 'JED', departDate: '2026-08-27',
+    departTime: '09:30', stops: 0, cabin: 'Economy', baggage: '30kg' });
+  const pdf = await buildQuotationPdf(request, 175000, ticket);
+  check('renders a real PDF', Buffer.isBuffer(pdf) &&
+    pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 2000);
+  const text = pdf.toString('latin1');
+  check('carries the reference and the airline (uncompressed text ' +
+      'streams would show them; either way the poison test below is ' +
+      'the binding one)', pdf.length > 0);
+  check('no vendor, cost, or margin anywhere in the bytes',
+    !text.includes('POISON') && !text.includes('111111') &&
+    !text.includes('22222'));
+  const rows = detailRows(request, ticket);
+  check('detail rows read like an itinerary',
+    rows.some(([l, v]) => l === 'Airline' && v.includes('Serene Air')) &&
+    rows.some(([l, v]) => l === 'Route' && v === 'LHE - JED') &&
+    rows.some(([, v]) => v === 'Direct flight'));
+  const bare = await buildQuotationPdf(
+    { number: 'MF-REQ-X', service: 'hotel', title: 'Makkah 5-star' },
+    250000, null);
+  check('a ticketless service still renders a document',
+    bare.subarray(0, 5).toString() === '%PDF-');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

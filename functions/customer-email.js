@@ -121,8 +121,24 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   } catch { /* a missing quote never blocks the email */ }
 
   const { subject, body, html } = composeEmail(after, rate, ticket);
+  // The proforma PDF rides along on the SMTP channel — the same
+  // document the customer's WhatsApp receives, so the two channels can
+  // never show different quotations. Rendering failure (or an
+  // environment without pdfkit) degrades to the HTML email alone.
+  let attachments;
+  try {
+    // eslint-disable-next-line global-require
+    const { buildQuotationPdf } = require("./quote-pdf");
+    const pdf = await buildQuotationPdf(after, rate, ticket);
+    attachments = [{
+      filename: `MavensFly-quotation-${after.number || requestId}.pdf`,
+      content: pdf,
+      contentType: "application/pdf",
+    }];
+  } catch { /* the branded HTML email is still the full quotation */ }
   const res = await sendEmail(db, settings,
-    { to, subject, text: body, html }, { fetchImpl });
+    { to, subject, text: body, html,
+      ...(attachments ? { attachments } : {}) }, { fetchImpl });
   // Delivery state on the request, visible on the desk with a retry
   // path (DELIVERY status must never be a mystery).
   await db.collection("hotelRequests").doc(requestId).update({
@@ -178,7 +194,27 @@ async function notifyCustomerWhatsApp(db, requestId, data,
   // eslint-disable-next-line global-require
   const { quotationWhatsApp } = require("./email-template");
   const body = quotationWhatsApp(data, rate, ticket);
-  const r = await sendWhatsApp(cfg.sid, cfg.token, cfg.from, to, body);
+  // The quotation itself travels as a PDF DOCUMENT (owner's rule: the
+  // short-details text is a vendor pattern, never a customer one). The
+  // PDF is served by our own API behind an unguessable per-request key
+  // that Twilio fetches; the key is minted once and reused on retries.
+  let mediaUrl = null;
+  try {
+    // eslint-disable-next-line global-require
+    const crypto = require("node:crypto");
+    let pdfKey = String(data.pdfKey || "");
+    if (!pdfKey) {
+      pdfKey = crypto.randomBytes(16).toString("hex");
+      await db.collection("hotelRequests").doc(requestId)
+        .update({ pdfKey }).catch(() => {});
+    }
+    const base = (process.env.API_PUBLIC_URL ||
+      "https://api.mavensflytravel.com").replace(/\/$/, "");
+    mediaUrl = `${base}/quote-pdf/${encodeURIComponent(requestId)}` +
+      `?k=${pdfKey}`;
+  } catch { /* the cover note still goes without the document */ }
+  const r = await sendWhatsApp(cfg.sid, cfg.token, cfg.from, to, body,
+    mediaUrl ? { mediaUrl } : {});
   await db.collection("hotelRequests").doc(requestId).update({
     waStatus: { ok: r.ok, status: r.status || 0,
       error: r.ok ? "" : `twilio ${r.status}`,

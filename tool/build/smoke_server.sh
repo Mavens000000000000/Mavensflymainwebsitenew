@@ -35,6 +35,7 @@ node -e '
   require("./server/triggers.js");
   require("./server/crons.js");
   require("nodemailer");            // email-channel lazy-requires this
+  require("pdfkit");                // quote-pdf lazy-requires this
   const path = require("path");
   // index.js is the Cloud Functions shell — deployed separately with
   // its own package.json (firebase-functions), never required by the

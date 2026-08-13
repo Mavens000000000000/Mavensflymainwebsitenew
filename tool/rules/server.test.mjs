@@ -540,6 +540,31 @@ console.log('9e. vendor OTP verification + template test, through Twilio');
   await db.doc('secrets/twilio').delete();
 }
 
+console.log('9f. the customer quotation PDF endpoint');
+{
+  await db.collection('hotelRequests').doc('req-pdf').set({
+    number: 'MF-REQ-PDF-1', customerName: 'Ali', service: 'flight',
+    sellingPkr: 175000,
+    // Poisoned internals that must never reach the document:
+    costPkr: 111111, marginPkr: 22222, vendorName: 'POISON VENDOR',
+    pdfKey: 'k'.repeat(32),
+  });
+  const bad = await fetch(`${base}/quote-pdf/req-pdf?k=wrong`);
+  ok(bad.status === 404, 'a wrong key is a 404 — same as a wrong id');
+  const good = await fetch(`${base}/quote-pdf/req-pdf?k=${'k'.repeat(32)}`);
+  const buf = Buffer.from(await good.arrayBuffer());
+  ok(good.status === 200 &&
+     String(good.headers.get('content-type')).includes('pdf') &&
+     buf.subarray(0, 5).toString() === '%PDF-',
+    'the right key serves a real proforma PDF');
+  ok(!buf.toString('latin1').includes('POISON') &&
+     !buf.toString('latin1').includes('111111'),
+    'vendor identity and cost never reach the document bytes');
+  const noKey = await fetch(`${base}/quote-pdf/req-1?k=`);
+  ok(noKey.status === 404,
+    'a request that never minted a key serves nothing');
+}
+
 console.log('10. campaign analytics endpoint (/campaign/track)');
 {
   const post = (body) => fetch(`${base}/campaign/track`, {

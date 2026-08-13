@@ -183,22 +183,26 @@ function quotationEmail(request, ratePkr, ticket = null) {
   };
 }
 
-/** The concise WhatsApp twin of the same quotation. */
+/**
+ * The WhatsApp that ACCOMPANIES the quotation — it is not the
+ * quotation. Owner's rule: abbreviated itinerary texts are for VENDORS
+ * ("quote in your sheet"); the customer receives the proper branded
+ * proforma as a PDF document (functions/quote-pdf.js) attached to this
+ * message. So this stays a short courteous cover note: reference,
+ * total, how to confirm — no itinerary rows.
+ */
 function quotationWhatsApp(request, ratePkr, ticket = null) {
   const ref = clip(request.requestRef || request.number, 40);
-  const rows = ticketRows(ticket);
-  const lines = [
+  return [
     "*MavensFly Travel & Tours*",
-    `Quotation ${ref}`,
-    "",
-    ...rows.slice(0, 8).map(([l, v]) => `${l}: ${v}`),
+    `Your quotation ${ref} is attached as a PDF document with the ` +
+      "full itinerary and terms.",
     "",
     `*Total: ${money(ratePkr)}*`,
     "",
     "Reply here to confirm — we hold the booking and send payment " +
       "details. Track: https://mavensflytravel.com/track",
-  ];
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n");
+  ].join("\n");
 }
 
 module.exports = { quotationEmail, quotationWhatsApp, ticketRows };

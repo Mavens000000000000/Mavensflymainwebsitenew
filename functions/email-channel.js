@@ -64,7 +64,7 @@ function maskEmail(e) {
 async function sendEmail(db, settings, message, {
   fetchImpl = fetch, transport = null, env = process.env,
 } = {}) {
-  const { to, subject, text, html } = message;
+  const { to, subject, text, html, attachments } = message;
   let result = { ok: false, via: "none", error: "no email channel configured" };
 
   const creds = await smtpCreds(db, env);
@@ -78,7 +78,11 @@ async function sendEmail(db, settings, message, {
       });
       const from = `"${creds.fromName}" ` +
         `<${creds.user || "ticketing@mavensflytravel.com"}>`;
-      await t.sendMail({ from, to, subject, text, ...(html ? { html } : {}) });
+      await t.sendMail({ from, to, subject, text,
+        ...(html ? { html } : {}),
+        // Documents (the quotation PDF) ride the SMTP channel only —
+        // the Gateway/legacy fallbacks are text-body contracts.
+        ...(attachments && attachments.length ? { attachments } : {}) });
       result = { ok: true, via: "smtp" };
     } catch (e) {
       result = { ok: false, via: "smtp", error: String(e).slice(0, 300) };

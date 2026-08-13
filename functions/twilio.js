@@ -56,6 +56,10 @@ async function sendWhatsApp(sid, token, from, to, body, opts = {}) {
   } else {
     params.Body = body;
   }
+  // A document ride-along (customer quotation PDF). Twilio fetches the
+  // URL itself, so it must be publicly reachable — ours carries an
+  // unguessable per-request key.
+  if (opts.mediaUrl) params.MediaUrl = String(opts.mediaUrl);
   const res = await fetch(url, {
     method: "POST",
     headers: {
