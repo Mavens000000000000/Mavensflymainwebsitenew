@@ -52,14 +52,14 @@ const money = (n) =>
  * likely to be in Gmail's basic view as anywhere, and because an HTML
  * mail from a new sender is more likely to be filed as spam.
  */
-function composeEmail(request, ratePkr, ticket = null) {
+function composeEmail(request, ratePkr, ticket = null, model = null) {
   // Delegated to the shared premium template (email-template.js): one
   // composer for the automatic approval email, the desk's manual send,
   // and the WhatsApp twin, so no two channels can quote different
   // terms. Returns {subject, body (plain text), html}.
   // eslint-disable-next-line global-require
   const { quotationEmail } = require("./email-template");
-  return quotationEmail(request, ratePkr, ticket);
+  return quotationEmail(request, ratePkr, ticket, model);
 }
 
 /**
@@ -126,7 +126,17 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
     payment = (await db.doc("settings/payment").get()).data() || null;
   } catch { /* the PDF renders without the payment block */ }
 
-  const { subject, body, html } = composeEmail(after, rate, ticket);
+  // The same document model the PDF renders — the email can never say
+  // less than (or differ from) the attached document.
+  let docModel = null;
+  try {
+    // eslint-disable-next-line global-require
+    const { buildDocModel } = require("./quote-doc-model.js");
+    docModel = buildDocModel(after, rate,
+      { ticket, quote: selectedQuote });
+  } catch { /* bare-ticket email still goes */ }
+  const { subject, body, html } = composeEmail(after, rate, ticket,
+    docModel);
   // The proforma PDF rides along on the SMTP channel — the same
   // document the customer's WhatsApp receives, so the two channels can
   // never show different quotations. Rendering failure (or an

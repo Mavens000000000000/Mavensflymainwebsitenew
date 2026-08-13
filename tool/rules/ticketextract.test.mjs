@@ -289,8 +289,9 @@ console.log('\n── 6b. The document MODEL: the data loss is over ──');
     checkOut: '2026-09-25T00:00:00.000Z',
   }, 250000, {});
   const hFlat = JSON.stringify(hotel);
-  check('hotel composer: stay summary with derived nights',
-    hFlat.includes('Swissotel') && hFlat.includes('Breakfast') &&
+  check('hotel composer: derived nights, NO property name (a customer '
+      + 'who learns the hotel books direct)',
+    !hFlat.includes('Swissotel') && hFlat.includes('Breakfast') &&
     (hotel.sections[0].rows || []).some(([l, v]) =>
       l === 'Nights' && v === '5'));
 
