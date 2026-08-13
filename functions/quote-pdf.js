@@ -1,40 +1,28 @@
 /**
- * The customer quotation as a PROPER DOCUMENT — a branded MavensFly
- * proforma PDF, not a text message.
+ * The customer quotation as a PROPER DOCUMENT — the MavensFly proforma,
+ * rendered on the shared document theme (doc-theme.js): branded chrome
+ * on every page, a drawn flight itinerary with big airport codes and a
+ * route line, service details as clean label/value rows, and the total
+ * price as the loudest number on the page.
  *
- * The owner's rule: short abbreviated quotes on WhatsApp are for
- * VENDORS ("quote in your sheet"); a CUSTOMER receives a real
- * quotation. This module renders it: letterhead, quotation number
- * (the request reference), date, the flight/service details table,
- * the total price panel, terms, and the company footer.
- *
- * Confidentiality by construction, same contract as email-template:
- * the function takes the request, the SELLING price, and the sanitised
- * ticket — there is no parameter through which a vendor name, vendor
- * cost, or margin could enter the document.
- *
- * pdfkit is lazy-required (same discipline as nodemailer) so rigs and
- * runtimes that never render a PDF do not need the dependency loaded.
+ * Confidentiality by construction, unchanged: the builder takes the
+ * request, the SELLING price, and the sanitised ticket — there is no
+ * parameter through which a vendor name, vendor cost, or margin could
+ * enter the document, and the rig asserts the rendered bytes.
  */
 
-const NAVY = "#102748";
-const GOLD = "#B08D42";
-const INK = "#1c2733";
-const LINE = "#d8dee6";
+const { openDocument, section, kvRows, pricePanel, flightTimeline,
+  finish, dateLine } = require("./doc-theme.js");
 
-/** Helvetica (WinAnsi) has no arrow glyph — normalise before drawing. */
-const safe = (v) => String(v ?? "").replace(/→/g, "-")
-  .replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+const safeStr = (v) => String(v ?? "").replace(/→/g, "-").trim();
 
-const money = (n) => `PKR ${Number(n || 0).toLocaleString("en-PK")}`;
-
-/** Ticket map -> [label, value] rows, skipping blanks. Mirrors the
- *  email template's table so the two documents can never disagree. */
+/** Ticket map -> [label, value] rows, skipping blanks. The kv fallback
+ *  for non-flight services, and the contract the rig pins. */
 function detailRows(request, ticket) {
   const t = ticket || {};
   const rows = [];
   const add = (label, v) => {
-    const s = safe(v).trim();
+    const s = safeStr(v);
     if (s) rows.push([label, s]);
   };
   add("Airline", [t.airline, t.flightNumber].filter(Boolean).join(" "));
@@ -62,111 +50,102 @@ function detailRows(request, ticket) {
   return rows;
 }
 
+/** The ticket reshaped into drawable segments (outbound + return; a
+ *  ticket carrying an explicit `segments` array wins for multi-city). */
+function ticketSegments(ticket) {
+  const t = ticket || {};
+  if (Array.isArray(t.segments) && t.segments.length) {
+    return t.segments.map((s) => ({ ...s }));
+  }
+  const segs = [];
+  if (t.fromAirport || t.toAirport || t.airline) {
+    segs.push({ from: t.fromAirport, to: t.toAirport,
+      departDate: t.departDate, departTime: t.departTime,
+      arriveDate: t.arriveDate, arriveTime: t.arriveTime,
+      duration: t.duration, stops: t.stops, airline: t.airline,
+      flightNumber: t.flightNumber, cabin: t.cabin, baggage: t.baggage });
+  }
+  if (t.returnDepartDate || t.returnAirline || t.returnFlightNumber) {
+    segs.push({ from: t.toAirport, to: t.fromAirport,
+      departDate: t.returnDepartDate, departTime: t.returnDepartTime,
+      arriveDate: t.returnArriveDate, arriveTime: t.returnArriveTime,
+      airline: t.returnAirline || t.airline,
+      flightNumber: t.returnFlightNumber, cabin: t.cabin });
+  }
+  return segs;
+}
+
+/** Quantity context for the price block — honest lines only, no
+ *  invented unit math (the selling total is the one number we hold). */
+function quantityLines(request, ticket) {
+  const d = { ...(request.details || {}), ...request };
+  const lines = [];
+  const add = (label) => lines.push({ label, amount: "", muted: true });
+  const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0
+    ? Number(v) : null);
+  if (n(d.adults)) add(`${n(d.adults)} adult${n(d.adults) > 1 ? "s" : ""}` +
+    (n(d.children) ? ` - ${n(d.children)} child` +
+      (n(d.children) > 1 ? "ren" : "") : ""));
+  if (n(d.nights)) add(`${n(d.nights)} night${n(d.nights) > 1 ? "s" : ""}` +
+    (n(d.rooms) ? ` - ${n(d.rooms)} room${n(d.rooms) > 1 ? "s" : ""}` : ""));
+  if (!lines.length && ticket && ticket.cabin) {
+    add(`${ticket.cabin} class`);
+  }
+  return lines;
+}
+
 /**
  * Renders the proforma quotation. Returns a Promise<Buffer>.
+ * Signature unchanged — customer-email, the /quote-pdf route and the
+ * rigs all call it exactly like this.
  */
-function buildQuotationPdf(request, ratePkr, ticket = null) {
-  // eslint-disable-next-line global-require
-  const PDFDocument = require("pdfkit");
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: 48,
-      info: { Title: `MavensFly quotation ${request.number || ""}`,
-        Author: "MavensFly Travel & Tours" } });
-    const chunks = [];
-    doc.on("data", (c) => chunks.push(c));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
+async function buildQuotationPdf(request, ratePkr, ticket = null) {
+  const ctx = openDocument({
+    docType: "Proforma Quotation",
+    number: safeStr(request.number || ""),
+    status: safeStr(request.docStatus ||
+      (String(request.status || "").includes("CONFIRMED")
+        ? "CONFIRMED" : "QUOTED")),
+  });
 
-    const W = doc.page.width - 96; // inner width at 48pt margins
+  section(ctx, "Prepared for");
+  kvRows(ctx, [
+    ["Customer", safeStr(request.customerName || request.name ||
+      "Valued customer")],
+    ["Date", dateLine()],
+    ["Service", safeStr(request.service || "Travel service")],
+    ["Request ID", safeStr(request.number || "")],
+    ...(safeStr(request.city) ? [["Destination", safeStr(request.city)]]
+      : []),
+  ].filter(([, v]) => v));
 
-    // ── Letterhead ────────────────────────────────────────────────────
-    doc.rect(0, 0, doc.page.width, 92).fill(NAVY);
-    doc.fill("#ffffff").font("Helvetica-Bold").fontSize(22)
-      .text("MAVENS FLY", 48, 26);
-    doc.font("Helvetica").fontSize(9.5).fill("#cfd8e6")
-      .text("Travel & Tours  ·  Where Devotion Meets Destination",
-        48, 54);
-    doc.font("Helvetica-Bold").fontSize(13).fill(GOLD)
-      .text("PROFORMA QUOTATION", 48, 30,
-        { width: W, align: "right" });
-    doc.font("Helvetica").fontSize(9.5).fill("#cfd8e6")
-      .text(safe(request.number || ""), 48, 50,
-        { width: W, align: "right" });
+  const segments = ticketSegments(ticket);
+  if (segments.length) {
+    section(ctx, "Flight itinerary");
+    flightTimeline(ctx, segments);
+    const extra = detailRows(request, ticket).filter(([label]) =>
+      ["Baggage", "Cabin"].includes(label));
+    if (extra.length) kvRows(ctx, extra);
+  } else {
+    section(ctx, "Service details");
+    kvRows(ctx, detailRows(request, ticket));
+  }
 
-    // ── Reference block ───────────────────────────────────────────────
-    let y = 116;
-    doc.fill(INK).font("Helvetica").fontSize(10);
-    const ref = [
-      ["Quotation no.", safe(request.number || "")],
-      ["Date", new Intl.DateTimeFormat("en-GB",
-        { timeZone: "Asia/Karachi", day: "2-digit", month: "short",
-          year: "numeric" }).format(new Date())],
-      ["Prepared for", safe(request.customerName || request.name ||
-        "Valued customer")],
-      ["Service", safe(request.service || "Travel service")],
-    ];
-    for (const [k, v] of ref) {
-      doc.font("Helvetica-Bold").text(`${k}:`, 48, y,
-        { width: 110, continued: false });
-      doc.font("Helvetica").text(v || "-", 160, y, { width: W - 112 });
-      y += 16;
-    }
+  section(ctx, "Price");
+  pricePanel(ctx, quantityLines(request, ticket), ratePkr, {
+    totalLabel: "TOTAL PRICE",
+    note: "All-inclusive as itemised above. To confirm, reply on " +
+      "WhatsApp or email.",
+  });
 
-    // ── Details table ─────────────────────────────────────────────────
-    y += 12;
-    doc.font("Helvetica-Bold").fontSize(10.5).fill(NAVY)
-      .text("ITINERARY / SERVICE DETAILS", 48, y);
-    y += 18;
-    const rows = detailRows(request, ticket);
-    for (const [label, value] of rows) {
-      doc.moveTo(48, y - 4).lineTo(48 + W, y - 4)
-        .lineWidth(0.5).stroke(LINE);
-      doc.font("Helvetica-Bold").fontSize(10).fill(INK)
-        .text(label, 48, y, { width: 150 });
-      doc.font("Helvetica").fontSize(10)
-        .text(value, 205, y, { width: W - 157 });
-      y += 18;
-      if (y > doc.page.height - 220) { doc.addPage(); y = 60; }
-    }
-    doc.moveTo(48, y - 4).lineTo(48 + W, y - 4)
-      .lineWidth(0.5).stroke(LINE);
-
-    // ── Price panel — the SELLING price, the only number that exists
-    // in this document ────────────────────────────────────────────────
-    y += 16;
-    doc.rect(48, y, W, 46).fill("#f4f0e6");
-    doc.font("Helvetica-Bold").fontSize(11).fill(NAVY)
-      .text("TOTAL PRICE", 64, y + 9);
-    doc.font("Helvetica").fontSize(8.5).fill("#6a6f76")
-      .text("All-inclusive as itemised above", 64, y + 26);
-    doc.font("Helvetica-Bold").fontSize(17).fill(NAVY)
-      .text(money(ratePkr), 48, y + 13,
-        { width: W - 16, align: "right" });
-
-    // ── Terms + footer ────────────────────────────────────────────────
-    y += 66;
-    doc.font("Helvetica-Bold").fontSize(9.5).fill(NAVY)
-      .text("TERMS", 48, y);
-    y += 14;
-    doc.font("Helvetica").fontSize(8.5).fill("#4a5158").text(
-      "Fares and availability are subject to change until ticketed. " +
-      "This quotation is valid for 24 hours or until seats/rooms are " +
-      "sold, whichever comes first. To confirm, reply on WhatsApp or " +
-      "email and our team will guide you through payment and ticketing.",
-      48, y, { width: W });
-    y += 44;
-    doc.moveTo(48, y).lineTo(48 + W, y).lineWidth(1).stroke(GOLD);
-    y += 10;
-    doc.font("Helvetica").fontSize(8.5).fill("#6a6f76").text(
-      "MavensFly Travel & Tours (Pvt) Ltd  ·  " +
-      "3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali " +
-      "Road, Township, Lahore\n" +
-      "ticketing@mavensflytravel.com  ·  wa.me/923257359610  ·  " +
-      "mavensflytravel.com",
-      48, y, { width: W, align: "center" });
-
-    doc.end();
+  return finish(ctx, {
+    terms: "Fares and availability are subject to change until " +
+      "ticketed. This quotation is valid for 24 hours or until " +
+      "seats/rooms are sold, whichever comes first. To confirm, reply " +
+      "on WhatsApp (wa.me/923257359610) or email " +
+      "ticketing@mavensflytravel.com and our team will guide you " +
+      "through payment and ticketing.",
   });
 }
 
-module.exports = { buildQuotationPdf, detailRows };
+module.exports = { buildQuotationPdf, detailRows, ticketSegments };

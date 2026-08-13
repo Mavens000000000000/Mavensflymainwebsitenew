@@ -21,6 +21,7 @@ import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/procurement.dart';
 import '../../data/request_number.dart';
+import '../../data/submit_request.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Customer side of the hotel procurement workflow:
@@ -84,6 +85,9 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
   void initState() {
     super.initState();
     hotelPrefill.addListener(_applyPrefill);
+    // Warm the counter so the submit's number transaction is nearly
+    // free — part of the sub-second submission contract.
+    prewarmRequestCounter();
   }
 
   /// Directory cards push their hotel here; the form adopts it.
@@ -131,44 +135,39 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
     }
     setState(() => _submitting = true);
     final now = DateTime.now();
-    // Allocated by the backend in a transaction (§2) so it is sequential
-    // and unique, falling back to an offline reference when the backend
-    // is unreachable — which is exactly when a visitor most needs
-    // something to quote back to us.
-    final number = FirebaseBootstrap.initialized
-        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
-        : offlineRequestNumber(now: now);
-    final request = HotelRequest(
-      number: number,
-      customerName: _name.text.trim(),
-      phone: _phone.text.trim(),
-      email: _email.text.trim(),
-      country: _country,
-      city: _city.text.trim().isEmpty ? _country : _city.text.trim(),
-      hotelName: _hotel.text.trim(),
-      checkIn: _checkIn,
-      checkOut: _checkOut,
-      rooms: _rooms,
-      adults: _adults,
-      children: _children,
-      stars: _stars,
-      mealPlan: _mealPlan,
-      notes: _notes.text.trim(),
-      timeline: [
-        StatusEvent(status: RequestStatus.newRequest.id, at: now),
-      ],
-      createdAt: now,
-    );
+    // The FAST path (shared helper): number + the one procurement
+    // write awaited, the tracking mirror deferred — confirmation in
+    // about a second, per the performance brief.
+    final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
+    String number;
     try {
-      if (FirebaseBootstrap.initialized) {
-        final db = FirebaseFirestore.instance;
-        await db.collection('hotelRequests').add(request.toMap());
+      final outcome = await submitProcurementRequest(
+        now: now,
+        requestDoc: (n) => HotelRequest(
+          number: n,
+          customerName: _name.text.trim(),
+          phone: _phone.text.trim(),
+          email: _email.text.trim(),
+          country: _country,
+          city: _city.text.trim().isEmpty ? _country : _city.text.trim(),
+          hotelName: _hotel.text.trim(),
+          checkIn: _checkIn,
+          checkOut: _checkOut,
+          rooms: _rooms,
+          adults: _adults,
+          children: _children,
+          stars: _stars,
+          mealPlan: _mealPlan,
+          notes: _notes.text.trim(),
+          timeline: [
+            StatusEvent(status: RequestStatus.newRequest.id, at: now),
+          ],
+          createdAt: now,
+        ).toMap(),
         // Public tracking mirror: status only, no personal data. The
         // phoneKey (trailing digits only) lets the owner of the phone
         // find their own request without exposing the number itself.
-        final digits =
-            _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
-        await db.collection('hotelRequestStatus').doc(number).set({
+        statusMirror: (n) => {
           'status': RequestStatus.newRequest.id,
           'hotel': _hotel.text.trim().isEmpty
               ? _city.text.trim()
@@ -177,10 +176,12 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
           'phoneKey':
               digits.length > 9 ? digits.substring(digits.length - 9) : digits,
           'updatedAt': now.toUtc().toIso8601String(),
-        });
-      }
+        },
+      );
+      number = outcome.number;
     } catch (_) {
       // Backend unreachable — the WhatsApp brief still files the request.
+      number = offlineRequestNumber(now: now);
     }
     if (!mounted) return;
     setState(() {

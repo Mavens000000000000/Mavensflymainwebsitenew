@@ -163,24 +163,27 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
     try {
       final actions = ref.read(customerActionsProvider);
       final id = await actions.createBooking(booking);
-      for (final entry in _docs.entries) {
-        await actions.addBookingDocument(id, {
-          'title': entry.key,
-          'fileName': entry.value.fileName,
-          'data': 'data:${entry.value.mime};base64,'
-              '${base64Encode(entry.value.bytes)}',
-          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
-        });
-      }
-      if (_docsViaWhatsApp &&
-          v.requirements.any((r) => !_docs.containsKey(r))) {
-        await actions.addBookingDocument(id, {
-          'title': 'Documents via WhatsApp',
-          'fileName':
-              'Customer will send remaining documents on WhatsApp.',
-          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
-        });
-      }
+      // Documents upload IN PARALLEL (they used to go one round-trip
+      // at a time — four documents was four serial large writes). Each
+      // is its own Firestore document, so nothing orders them.
+      await Future.wait([
+        for (final entry in _docs.entries)
+          actions.addBookingDocument(id, {
+            'title': entry.key,
+            'fileName': entry.value.fileName,
+            'data': 'data:${entry.value.mime};base64,'
+                '${base64Encode(entry.value.bytes)}',
+            'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+          }),
+        if (_docsViaWhatsApp &&
+            v.requirements.any((r) => !_docs.containsKey(r)))
+          actions.addBookingDocument(id, {
+            'title': 'Documents via WhatsApp',
+            'fileName':
+                'Customer will send remaining documents on WhatsApp.',
+            'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+          }),
+      ]);
       if (mounted) setState(() => _confirmedId = id);
     } on BackendOfflineException {
       await openWhatsApp(service: 'visa',

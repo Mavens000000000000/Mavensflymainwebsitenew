@@ -65,7 +65,7 @@ String offlineRequestNumber({DateTime? now, math.Random? random}) {
 Future<String> nextRequestNumber(
   FirebaseFirestore db, {
   DateTime? now,
-  Duration timeout = const Duration(seconds: 8),
+  Duration timeout = const Duration(milliseconds: 2500),
 }) async {
   final day = dayKey(now ?? DateTime.now());
   final ref = db.collection(kCountersCollection).doc('requests-$day');
