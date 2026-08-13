@@ -137,7 +137,7 @@ const _vendorGuide = [
 Future<void> _printGuide(
     String title, String subtitle, List<_Section> sections) async {
   final logo = await mfLogoImage();
-  final pdf = pw.Document();
+  final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,

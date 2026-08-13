@@ -64,7 +64,7 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
     );
   }
 
-  final pdf = pw.Document();
+  final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
     pw.Page(
       pageFormat: PdfPageFormat.a4,

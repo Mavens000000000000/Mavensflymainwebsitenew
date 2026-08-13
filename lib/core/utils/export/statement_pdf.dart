@@ -106,7 +106,8 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   final logo = await mfLogoImage();
   final doc = pw.Document(
       title: 'Account Statement — ${party.name}',
-      author: 'MavensFly Travel And Tours Pvt Ltd');
+      author: 'MavensFly Travel And Tours Pvt Ltd',
+      theme: await mfDocTheme());
 
   final totalDebit =
       lines.fold<int>(0, (acc, l) => acc + l.debit);

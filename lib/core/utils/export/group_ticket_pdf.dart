@@ -11,7 +11,7 @@ final _money = NumberFormat('#,##0', 'en_PK');
 /// Branded fare sheet for one group ticket — clean, light, print-ready.
 Future<void> printGroupTicketPdf(GroupTicket t) async {
   final logo = await mfLogoImage();
-  final pdf = pw.Document();
+  final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
     pw.Page(
       pageFormat: PdfPageFormat.a4,

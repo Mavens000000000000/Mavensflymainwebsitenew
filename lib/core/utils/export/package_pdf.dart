@@ -57,7 +57,7 @@ pw.Widget _bullet(String text, {PdfColor color = mfAccent}) => pw.Padding(
 /// site; the admin downloads it per item from Packages & Services.
 Future<void> printPackagePdf(TravelPackage p) async {
   final logo = await mfLogoImage();
-  final doc = pw.Document();
+  final doc = pw.Document(theme: await mfDocTheme());
   final isUmrah = p.category == PackageCategory.umrah;
   doc.addPage(
     pw.MultiPage(
@@ -203,7 +203,7 @@ Future<void> printBookingPdf({
   required String paymentMethod,
 }) async {
   final logo = await mfLogoImage();
-  final doc = pw.Document();
+  final doc = pw.Document(theme: await mfDocTheme());
   final d = DateFormat('d MMMM y');
   doc.addPage(
     pw.Page(

@@ -119,7 +119,7 @@ Future<void> printQuotationPdf({
     ],
   ];
 
-  final pdf = pw.Document();
+  final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
     pw.Page(
       pageFormat: PdfPageFormat.a4,
