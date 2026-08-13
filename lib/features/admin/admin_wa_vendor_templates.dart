@@ -288,6 +288,34 @@ class _AdminVendorWaTemplatesState
               ]),
             ),
             const SizedBox(height: AppSpace.md),
+            AdminPanel(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('TEMPLATE VARIABLES — the fixed contract',
+                      style: AppType.eyebrow(color: AppColors.gold600)),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      'Build every template body in Twilio\'s Content '
+                      'Template Builder on exactly these three '
+                      'placeholders — the system fills them from the '
+                      'request at send time:\n\n'
+                      '{{1}}  Request Number (e.g. '
+                      'MF-REQ-20260813-0001)\n'
+                      '{{2}}  Service name (e.g. Air tickets)\n'
+                      '{{3}}  Requirement lines — the same values the '
+                      'vendor\'s sheet row carries (route, dates, pax, '
+                      'rooms…); for reminders, the awaiting-quotation '
+                      'line\n\n'
+                      'No customer name, phone or email is ever '
+                      'available to a template — the variables are '
+                      'built from operational fields only.',
+                      style: AppType.bodySmall()),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
             if (templates.isEmpty)
               AdminPanel(
                 padding: const EdgeInsets.all(AppSpace.lg),
