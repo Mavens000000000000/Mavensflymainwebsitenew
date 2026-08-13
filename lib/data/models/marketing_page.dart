@@ -396,9 +396,8 @@ const CampaignConfig saudiCampaignSeed = CampaignConfig(
       'confirm in writing through the quotation process — nothing is '
       'payable before that written confirmation.',
   b2bTiers: [
-    CampaignTier(tickets: 10, benefit: '1 Umrah visa free'),
-    CampaignTier(tickets: 20, benefit: '1 infant ticket free'),
-    CampaignTier(tickets: 30, benefit: 'Infant + child ticket free'),
+    CampaignTier(tickets: 20, benefit: '1 Umrah visa free'),
+    CampaignTier(tickets: 30, benefit: '2 Umrah visas free'),
   ],
   passportNote:
       'Send your passport details before the booking window opens and '
