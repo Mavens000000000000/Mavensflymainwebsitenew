@@ -795,9 +795,14 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   if (backfill) {
     waResults.push({ ok: false, skipped: "backfill — not a new request" });
   } else if (tpl && tpl.blocked) {
+    // The named guard state the audit brief demands: a registered
+    // template that is pending Meta approval (kept disabled) blocks the
+    // send VISIBLY — never a silent skip, never a freeform fallback for
+    // a business-initiated message.
     waResults.push({ ok: false,
-      error: `WhatsApp template "${tpl.name}" is disabled — enable it (or ` +
-        "register an active one) in Admin → Vendor WhatsApp Templates" });
+      error: `template_not_usable: WhatsApp template "${tpl.name}" is ` +
+        "disabled (pending approval?) — enable it, or register an " +
+        "active one, in Admin → Vendor WA Templates" });
   } else if (inQuietHours(settings, at)) {
     // Quiet hours (owner-configured, Pakistan time): the sheet row went
     // through above — the sheet does not beep — but the phone waits.
