@@ -26,6 +26,7 @@ class Vendor {
     this.sheetUrl = '',
     this.sheetWebhookUrl = '',
     this.notifyWhatsApp = true,
+    this.whatsappVerified = false,
     this.sheetId = '',
     this.gid = '',
     this.enabled = true,
@@ -121,6 +122,13 @@ class Vendor {
   /// suppliers want the sheet only.
   final bool notifyWhatsApp;
 
+  /// The supplier's WhatsApp number has been confirmed reachable —
+  /// either through the OTP flow or an admin's manual attestation.
+  /// Display/vetting only: delivery still sends to every enabled
+  /// vendor with a number, because a missed verification step must not
+  /// silently cut a supplier out of the fan-out.
+  final bool whatsappVerified;
+
   final String sheetId;
   final String gid;
   final bool enabled;
@@ -153,6 +161,7 @@ class Vendor {
         'sheetUrl': sheetUrl,
         'sheetWebhookUrl': sheetWebhookUrl,
         'notifyWhatsApp': notifyWhatsApp,
+        'whatsappVerified': whatsappVerified,
         'sheetId': sheetId,
         'gid': gid,
         'enabled': enabled,
@@ -184,6 +193,7 @@ class Vendor {
         sheetUrl: m['sheetUrl'] as String? ?? '',
         sheetWebhookUrl: m['sheetWebhookUrl'] as String? ?? '',
         notifyWhatsApp: m['notifyWhatsApp'] as bool? ?? true,
+        whatsappVerified: m['whatsappVerified'] as bool? ?? false,
         sheetId: m['sheetId'] as String? ?? '',
         gid: m['gid'] as String? ?? '',
         enabled: m['enabled'] as bool? ?? true,

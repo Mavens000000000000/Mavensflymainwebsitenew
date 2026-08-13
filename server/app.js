@@ -33,9 +33,17 @@ const ADMIN_GATEWAY_ACTIONS = [
   "createVendorSheet", "syncVendorTabs", "reshareVendorSheet",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
-  // Not a Gateway forward: exercises the server's own email chain
-  // (SMTP vault -> Gateway -> legacy) end to end.
-  "testEmail",
+  // Not Gateway forwards: server-side actions behind the same staff
+  // authentication. testEmail exercises the email chain; the vendor OTP
+  // pair verifies a supplier's WhatsApp number; testWaTemplate sends a
+  // registered template to the CEO number so the admin can see exactly
+  // what a vendor would receive.
+  "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
+];
+
+/** Server-side actions that work without a Sheet Gateway configured. */
+const NON_GATEWAY_ACTIONS = [
+  "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
 ];
 
 function createApp(db, { log, auth = null }) {
@@ -160,7 +168,8 @@ function createApp(db, { log, auth = null }) {
       }
       const settings =
         (await db.doc("settings/integrations").get()).data() || {};
-      if (!settings.gatewayUrl && action !== "testEmail") {
+      if (!settings.gatewayUrl &&
+          !NON_GATEWAY_ACTIONS.includes(String(action))) {
         res.status(409).json({
           error: "no Gateway configured — set the Gateway URL in " +
             "Admin -> Integrations first",
@@ -188,6 +197,109 @@ function createApp(db, { log, auth = null }) {
       }, { merge: true }).catch(() => {});
 
       try {
+        if (action === "vendorOtpSend" || action === "vendorOtpCheck" ||
+            action === "testWaTemplate") {
+          // eslint-disable-next-line global-require
+          const { twilioConfig, normalizePhone, sendWhatsApp } =
+            require("../functions/twilio");
+          const cfg = await twilioConfig(db);
+          if (!cfg.sid || !cfg.token || !cfg.from) {
+            await finish({ status: "failed",
+              error: "Twilio not configured — Admin → Twilio / WhatsApp " +
+                "Setup" });
+            return;
+          }
+          if (action === "testWaTemplate") {
+            // What would a vendor receive? Send the registered template
+            // to the CEO number with sample variables — the one honest
+            // way to check a Content SID is approved and live.
+            const tSnap = await db.collection("vendorWaTemplates")
+              .doc(String(params.templateId || "")).get();
+            const t = tSnap.data();
+            if (!t || !t.sid) {
+              await finish({ status: "failed",
+                error: "template not found" });
+              return;
+            }
+            const ceo = normalizePhone(((await db
+              .doc("settings/notifications").get()).data() || {})
+              .ceoWhatsApp);
+            if (!ceo) {
+              await finish({ status: "failed",
+                error: "no CEO WhatsApp number set (Settings → " +
+                  "notifications)" });
+              return;
+            }
+            const r = await sendWhatsApp(cfg.sid, cfg.token, cfg.from,
+              ceo, "", { contentSid: String(t.sid), contentVariables: {
+                1: "MF-REQ-TEST-0000", 2: String(t.service || "any"),
+                3: "Sample requirement lines\nRoute: LHE → JED",
+              } });
+            await finish(r.ok
+              ? { status: "done", result: { sent: true, to: "CEO" } }
+              : { status: "failed",
+                  error: `Twilio ${r.status} — is the template approved ` +
+                    "by Meta and the SID correct?" });
+            return;
+          }
+          // OTP pair. The code lives on the vendor doc server-side and
+          // expires in 10 minutes; three fields, cleared on success.
+          // Same vendors -> hotelVendors fallback the delivery paths use.
+          let vRef = db.collection("vendors")
+            .doc(String(params.vendorId || ""));
+          let vSnap = await vRef.get();
+          if (!vSnap.exists) {
+            vRef = db.collection("hotelVendors")
+              .doc(String(params.vendorId || ""));
+            vSnap = await vRef.get();
+          }
+          const v = vSnap.data();
+          if (!v) {
+            await finish({ status: "failed", error: "vendor not found" });
+            return;
+          }
+          if (action === "vendorOtpSend") {
+            const to = normalizePhone(v.phone);
+            if (!to) {
+              await finish({ status: "failed",
+                error: "vendor has no usable WhatsApp number" });
+              return;
+            }
+            const code = String(Math.floor(100000 + Math.random() * 900000));
+            await vRef.set({ waOtp: code,
+              waOtpAt: new Date().toISOString() }, { merge: true });
+            const r = await sendWhatsApp(cfg.sid, cfg.token, cfg.from, to,
+              `MavensFly Travel & Tours — your WhatsApp verification ` +
+              `code is ${code}. Share it with the MavensFly team to ` +
+              "activate request notifications.");
+            await finish(r.ok
+              ? { status: "done", result: { sent: true } }
+              : { status: "failed",
+                  error: `Twilio ${r.status} — the number may not be ` +
+                    "reachable on WhatsApp" });
+            return;
+          }
+          // vendorOtpCheck
+          const fresh = v.waOtpAt &&
+            Date.now() - Date.parse(v.waOtpAt) < 10 * 60 * 1000;
+          if (!v.waOtp || !fresh) {
+            await finish({ status: "failed",
+              error: "no active code — send a new one" });
+            return;
+          }
+          if (String(params.code || "").trim() !== String(v.waOtp)) {
+            await finish({ status: "failed", error: "wrong code" });
+            return;
+          }
+          await vRef.set({
+            whatsappVerified: true,
+            whatsappVerifiedAt: new Date().toISOString(),
+            whatsappVerifiedBy: email,
+            waOtp: null, waOtpAt: null,
+          }, { merge: true });
+          await finish({ status: "done", result: { verified: true } });
+          return;
+        }
         if (action === "testEmail") {
           // Exercises the real email chain (SMTP vault -> Gateway ->
           // legacy) with a server-authoritative recipient: the signed-in

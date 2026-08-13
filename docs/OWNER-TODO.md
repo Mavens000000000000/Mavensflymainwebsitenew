@@ -331,3 +331,25 @@ Environment Variables**, then Redeploy:
    the Twilio console (Messaging → Senders → WhatsApp). Until then
    every attempt is recorded on the request (WHATSAPP FAILED pill,
    Retry button) rather than silently dropped.
+
+## Vendor WhatsApp templates — registering the approved SIDs (2026-08-13)
+
+Business-initiated WhatsApps (a NEW request pushed to a supplier who has
+not messaged us in 24h) only deliver as Meta-APPROVED templates. The
+plumbing is live and database-driven; what remains is pasting the SIDs:
+
+1. Twilio Console → **Content Template Builder** → create one template
+   per service/event you want (at minimum a "new request" template).
+   Build the body on the standard variables:
+   `{{1}}` request number · `{{2}}` service · `{{3}}` requirement lines.
+   Submit for WhatsApp approval (Meta usually answers in minutes-hours).
+2. Once approved, copy the template's **Content SID** (starts `HX`).
+3. Admin → **Vendor WA Templates** → Register template → paste the SID,
+   pick the service + event, save. The "coverage" banner on that screen
+   shows which services still fall back to free-form text.
+4. Press the **send-test** icon on the row — the template arrives on the
+   CEO WhatsApp exactly as a vendor would see it.
+
+Until a service has a registered template it keeps the old free-form
+send (delivers only inside a 24h session). A DISABLED template blocks
+sends for its service with a visible error — re-enable or delete it.

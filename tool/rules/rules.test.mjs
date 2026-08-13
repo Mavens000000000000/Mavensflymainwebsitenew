@@ -272,6 +272,18 @@ console.log('\n── 5b. System Logs collections: server-write-only ledgers ─
     assertFails(getDoc(doc(owner, 'secrets/smtp'))));
   await check('staff cannot write the vault', () =>
     assertFails(setDoc(doc(staff, 'secrets/anthropic'), { apiKey: 'x' })));
+  // The vendor WhatsApp template registry: any staff can see which
+  // templates exist; only procurement managers register or edit them.
+  const finance = as('asif@mavensfly.dev');
+  await check('staff can read the template registry', () =>
+    assertSucceeds(getDoc(doc(finance, 'vendorWaTemplates/t1'))));
+  await check('finance (no procurement.manage) cannot register one', () =>
+    assertFails(setDoc(doc(finance, 'vendorWaTemplates/t1'),
+      { sid: 'HX1', event: 'newRequest' })));
+  await check('the owner registers templates', () =>
+    assertSucceeds(setDoc(doc(owner, 'vendorWaTemplates/t1'),
+      { name: 'Flight new', sid: 'HX1', service: 'flight',
+        event: 'newRequest', enabled: true })));
 }
 
 console.log('\n── 6. Marketing Pages: public gets one, staff manage all ──');

@@ -1,0 +1,90 @@
+/**
+ * Database-driven Twilio WhatsApp templates for VENDOR messaging.
+ *
+ * Meta only delivers business-initiated WhatsApps sent as APPROVED
+ * templates (Twilio Content SIDs, HX…). The admin registers those SIDs
+ * in the `vendorWaTemplates` collection — one document per template:
+ *
+ *   { name, sid, service ('' = every service), event, enabled }
+ *
+ * Nothing here is hard-coded: no SID appears in source, and the send
+ * paths ask `pickTemplate` at send time, so an admin edit takes effect
+ * on the very next message.
+ *
+ * Resolution contract (§15 of the brief, "never silently fail"):
+ *  - an ENABLED template matching (service, event) — exact service
+ *    beats the all-services fallback — is used;
+ *  - a matching template that is DISABLED blocks the send with a named
+ *    error (a disabled/unapproved template must never go out);
+ *  - NO matching template returns null, and the caller falls back to
+ *    the free-form body (the pre-template behaviour, which still works
+ *    inside a 24h WhatsApp session) while recording that fallback.
+ *
+ * Template variables are a fixed, documented contract so an approved
+ * Meta template can rely on them:
+ *   {{1}} request number   {{2}} service name   {{3}} requirements
+ */
+
+const { requirementPairs, serviceDisplayName } = require("./vendor-row");
+
+/** Reads every registered template once per fan-out. */
+async function loadVendorTemplates(db) {
+  try {
+    const snap = await db.collection("vendorWaTemplates").get();
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The template to use for (service, event) — or a refusal.
+ * Returns:
+ *   { sid, name }            an enabled template
+ *   { blocked: true, name }  the only match is disabled — DO NOT SEND
+ *   null                     nothing registered — free-form fallback
+ */
+function pickTemplate(templates, serviceKey, event) {
+  const forEvent = (templates || []).filter(
+    (t) => String(t.event || "") === String(event) && String(t.sid || ""));
+  const exact = forEvent.filter((t) => String(t.service || "") === serviceKey);
+  const any = forEvent.filter((t) => !t.service);
+  const pool = exact.length ? exact : any;
+  if (!pool.length) return null;
+  const live = pool.find((t) => t.enabled !== false);
+  if (live) return { sid: String(live.sid), name: String(live.name || live.id) };
+  return { blocked: true, name: String(pool[0].name || pool[0].id) };
+}
+
+/**
+ * One line per filled requirement, from the SAME builder the vendor
+ * sheet row uses — so the message and the sheet can never disagree, and
+ * the PII rule (no customer field ever) holds on both by construction.
+ */
+function requirementSummary(serviceKey, req, maxLen = 650) {
+  const pairs = requirementPairs(serviceKey, req);
+  const lines = Object.entries(pairs)
+    .filter(([, v]) => String(v || "").trim() !== "")
+    .map(([k, v]) => `${k}: ${v}`);
+  const text = lines.join("\n");
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+}
+
+/** The fixed {{n}} contract every approved vendor template is built on. */
+function templateVariables(serviceKey, req, registryEntry) {
+  return {
+    1: String(req.number || ""),
+    2: serviceDisplayName(serviceKey, registryEntry),
+    3: requirementSummary(serviceKey, req) ||
+      String(req.title || "").slice(0, 300),
+  };
+}
+
+/** Vendor WhatsApp events the admin can register templates for. */
+const VENDOR_WA_EVENTS = [
+  "newRequest", "reminder", "quoteReceived", "quoteApproved",
+  "requestUpdated", "requestCancelled",
+];
+
+module.exports = { loadVendorTemplates, pickTemplate, requirementSummary,
+  templateVariables, VENDOR_WA_EVENTS };

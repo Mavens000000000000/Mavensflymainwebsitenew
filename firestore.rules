@@ -320,6 +320,14 @@ service cloud.firestore {
       allow read: if isSuperAdmin();
       allow write: if false;
     }
+    // Twilio WhatsApp template registry for VENDOR messaging: the
+    // Content SIDs (HX…) live in the database, never in source. A SID
+    // identifies a pre-approved message — it is configuration, not a
+    // secret — but only procurement managers may register or edit one.
+    match /vendorWaTemplates/{id} {
+      allow read: if isStaff();
+      allow write: if hasPerm('procurement.manage');
+    }
     // Integration credential vault (Twilio…): WRITE-ONLY from the
     // portal. No client — not even the super admin — can read it back;
     // only the Cloud Function (Admin SDK, bypasses rules) consumes it.
