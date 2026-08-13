@@ -158,6 +158,7 @@ class CampaignConfig {
     this.heroSubtitle = '',
     this.badgeLine = '',
     this.bookingWindowText = '',
+    this.countdownAtIso = '',
     this.fareNote = '',
     this.fareDisclaimer = '',
     this.b2bTiers = const [],
@@ -167,6 +168,9 @@ class CampaignConfig {
     this.ctaPrimary = '',
     this.ctaSecondary = '',
     this.termsLines = const [],
+    this.showTicketForm = true,
+    this.showPassport = true,
+    this.showWhatsApp = true,
   });
 
   final String heroTitle;
@@ -178,6 +182,11 @@ class CampaignConfig {
   /// Free TEXT set by the admin (e.g. "Booking opens 18th - after
   /// 12:00 PM"). Never computed and never invented by code.
   final String bookingWindowText;
+
+  /// ISO datetime the hero countdown ticks toward. Empty = no
+  /// countdown. Once the moment passes, the countdown flips to a
+  /// "booking is open" chip on its own — no code change on launch day.
+  final String countdownAtIso;
 
   /// Indicative fare text, admin-set, always presented as indicative.
   final String fareNote;
@@ -194,11 +203,18 @@ class CampaignConfig {
   final String ctaSecondary;
   final List<String> termsLines;
 
+  /// Section visibility switches — the admin turns a whole block off
+  /// without losing its content (§ form/passport/WhatsApp toggles).
+  final bool showTicketForm;
+  final bool showPassport;
+  final bool showWhatsApp;
+
   Map<String, dynamic> toMap() => {
         'heroTitle': heroTitle,
         'heroSubtitle': heroSubtitle,
         'badgeLine': badgeLine,
         'bookingWindowText': bookingWindowText,
+        'countdownAtIso': countdownAtIso,
         'fareNote': fareNote,
         'fareDisclaimer': fareDisclaimer,
         'b2bTiers': [for (final t in b2bTiers) t.toMap()],
@@ -208,6 +224,9 @@ class CampaignConfig {
         'ctaPrimary': ctaPrimary,
         'ctaSecondary': ctaSecondary,
         'termsLines': termsLines,
+        'showTicketForm': showTicketForm,
+        'showPassport': showPassport,
+        'showWhatsApp': showWhatsApp,
       };
 
   factory CampaignConfig.fromMap(Map<String, dynamic> m) => CampaignConfig(
@@ -215,6 +234,7 @@ class CampaignConfig {
         heroSubtitle: m['heroSubtitle'] as String? ?? '',
         badgeLine: m['badgeLine'] as String? ?? '',
         bookingWindowText: m['bookingWindowText'] as String? ?? '',
+        countdownAtIso: m['countdownAtIso'] as String? ?? '',
         fareNote: m['fareNote'] as String? ?? '',
         fareDisclaimer: m['fareDisclaimer'] as String? ?? '',
         b2bTiers: [
@@ -232,6 +252,9 @@ class CampaignConfig {
         termsLines: [
           for (final l in m['termsLines'] as List? ?? const []) '$l',
         ],
+        showTicketForm: m['showTicketForm'] != false,
+        showPassport: m['showPassport'] != false,
+        showWhatsApp: m['showWhatsApp'] != false,
       );
 }
 

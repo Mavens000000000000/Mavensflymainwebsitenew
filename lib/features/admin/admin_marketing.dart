@@ -324,6 +324,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   late final _campBadgeLine = TextEditingController(text: _cfg.badgeLine);
   late final _campBookingWindow =
       TextEditingController(text: _cfg.bookingWindowText);
+  late final _campCountdownAt =
+      TextEditingController(text: _cfg.countdownAtIso);
+  late bool _campShowForm = _cfg.showTicketForm;
+  late bool _campShowPassport = _cfg.showPassport;
+  late bool _campShowWhatsApp = _cfg.showWhatsApp;
   late final _campFareNote = TextEditingController(text: _cfg.fareNote);
   late final _campFareDisclaimer =
       TextEditingController(text: _cfg.fareDisclaimer);
@@ -365,7 +370,8 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     }
     for (final c in [
       _campHeroTitle, _campHeroSubtitle, _campBadgeLine,
-      _campBookingWindow, _campFareNote, _campFareDisclaimer,
+      _campBookingWindow, _campCountdownAt, _campFareNote,
+      _campFareDisclaimer,
       _campAdvanceTerms, _campPassportNote, _campCtaPrimary,
       _campCtaSecondary, _campTermsLines,
     ]) {
@@ -383,6 +389,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         heroSubtitle: _campHeroSubtitle.text.trim(),
         badgeLine: _campBadgeLine.text.trim(),
         bookingWindowText: _campBookingWindow.text.trim(),
+        countdownAtIso: _campCountdownAt.text.trim(),
         fareNote: _campFareNote.text.trim(),
         fareDisclaimer: _campFareDisclaimer.text.trim(),
         b2bTiers: [
@@ -405,6 +412,9 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           for (final l in _campTermsLines.text.split('\n'))
             if (l.trim().isNotEmpty) l.trim()
         ],
+        showTicketForm: _campShowForm,
+        showPassport: _campShowPassport,
+        showWhatsApp: _campShowWhatsApp,
       );
 
   Future<void> _save() async {
@@ -569,6 +579,14 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                   'The page never invents dates.'
             ),
             (
+              _campCountdownAt,
+              'Countdown target (ISO date-time)',
+              1,
+              'e.g. 2026-08-18T12:00:00+05:00 — the hero shows a live '
+                  'countdown to this moment and flips to "BOOKING IS '
+                  'OPEN" when it passes. Empty = no countdown.'
+            ),
+            (
               _campFareNote,
               'Indicative fare note',
               1,
@@ -607,6 +625,31 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                     labelText: label, helperText: helper, isDense: true),
               ),
             ),
+          // Section visibility — turn a block off without losing its
+          // content (the page hides it; the text stays saved here).
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _campShowForm,
+            onChanged: (v) => setState(() => _campShowForm = v),
+            title: const Text('Show the ticket requirement form'),
+            subtitle: const Text('Off: the hero CTA opens WhatsApp '
+                'instead of scrolling to a form that is not there.'),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _campShowPassport,
+            onChanged: (v) => setState(() => _campShowPassport = v),
+            title: const Text('Show the passport-in-advance section'),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _campShowWhatsApp,
+            onChanged: (v) => setState(() => _campShowWhatsApp = v),
+            title: const Text('Show the sticky WhatsApp bar (mobile)'),
+          ),
           const SizedBox(height: 6),
           Row(children: [
             Expanded(
