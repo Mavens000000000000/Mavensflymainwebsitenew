@@ -251,23 +251,35 @@ function emptyRequirementPayload(serviceKey, row) {
  * service's Block-A columns, keyed by exact header name. Returns null
  * for services with no tab (the "general" bucket) — those go legacy.
  */
-function gatewayRow(serviceKey, req, registryEntry, nowMs = Date.now()) {
-  const svc = SERVICE_TABS[serviceKey];
+/**
+ * The service-specific requirement values for a request, keyed by the
+ * vendor-sheet header names — the SAME builder the sheet row uses, so
+ * the WhatsApp a supplier reads and the row they quote into can never
+ * disagree, and the PII guarantees (no customer field, inquiry `city`
+ * dropped) hold on both channels by construction.
+ */
+function requirementPairs(serviceKey, req) {
   const builder = BUILDERS[serviceKey];
-  if (!svc || !builder) return null;
+  if (!builder) return {};
   const d = { ...(req.details || {}), ...((req.details || {}).details || {}) };
   // On an INQUIRY document, `city` is where the CUSTOMER lives (the
   // contact forms call it that) — not a destination, and not a vendor's
   // business. Procurement documents use `city` for the destination and
   // keep it. This deletion is what the PII test leans on for inquiries.
   if (req.kind === "inquiry") delete d.city;
+  return builder(d);
+}
+
+function gatewayRow(serviceKey, req, registryEntry, nowMs = Date.now()) {
+  const svc = SERVICE_TABS[serviceKey];
+  if (!svc || !BUILDERS[serviceKey]) return null;
   const slaHours = (registryEntry && registryEntry.slaHours) || 24;
   const row = {
     "Request ID": clip(req.number, 60),
     "Sent On": new Date(nowMs).toISOString(),
     "Reply By": new Date(nowMs + slaHours * 3600000).toISOString(),
     "Service": serviceDisplayName(serviceKey, registryEntry),
-    ...builder(d),
+    ...requirementPairs(serviceKey, req),
   };
   return { tab: svc.tab, row };
 }
@@ -284,4 +296,5 @@ function missingRequiredFields(registryEntry, req) {
 }
 
 module.exports = { gatewayRow, missingRequiredFields, routeOf, BUILDERS,
-  emptyRequirementPayload, serviceDisplayName, SERVICE_LABELS };
+  requirementPairs, emptyRequirementPayload, serviceDisplayName,
+  SERVICE_LABELS };

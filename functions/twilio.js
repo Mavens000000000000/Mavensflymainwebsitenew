@@ -35,23 +35,38 @@ function normalizePhone(raw) {
   return p.length >= 11 ? p : null;
 }
 
-async function sendWhatsApp(sid, token, from, to, body) {
+/**
+ * One WhatsApp send. Free-form `body` by default; pass
+ * `opts.contentSid` (a Twilio Content SID, HX…) to send an APPROVED
+ * template instead — required for business-initiated messages outside
+ * the 24-hour session window. `opts.contentVariables` fills the
+ * template's {{n}} placeholders. The body still rides along as a
+ * fallback description in our own records, never sent when a template
+ * is used.
+ */
+async function sendWhatsApp(sid, token, from, to, body, opts = {}) {
   const url = `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`;
   const auth = Buffer.from(`${sid}:${token}`).toString("base64");
+  const params = { From: from, To: `whatsapp:${to}` };
+  if (opts.contentSid) {
+    params.ContentSid = String(opts.contentSid);
+    if (opts.contentVariables) {
+      params.ContentVariables = JSON.stringify(opts.contentVariables);
+    }
+  } else {
+    params.Body = body;
+  }
   const res = await fetch(url, {
     method: "POST",
     headers: {
       Authorization: `Basic ${auth}`,
       "Content-Type": "application/x-www-form-urlencoded",
     },
-    body: new URLSearchParams({
-      From: from,
-      To: `whatsapp:${to}`,
-      Body: body,
-    }),
+    body: new URLSearchParams(params),
   });
   const json = await res.json().catch(() => ({}));
-  return { to, ok: res.ok, status: res.status, sid: json.sid || null };
+  return { to, ok: res.ok, status: res.status, sid: json.sid || null,
+    ...(opts.contentSid ? { template: String(opts.contentSid) } : {}) };
 }
 
 module.exports = { twilioConfig, normalizePhone, sendWhatsApp };

@@ -11,6 +11,19 @@ library;
 /// The collection is `vendors`. `hotelVendors` is left in place and is
 /// migrated by Admin → Procurement → "Migrate vendors" — see
 /// [AdminRepo.migrateVendors]. Nothing deletes the old collection.
+/// True when a stamped vendor error describes a transport-level abort
+/// (status 0, AbortError, reset/timeout) rather than a confirmed sheet
+/// failure. Such an error is OUR side of the wire flaking — Apps Script
+/// answers roughly 1 in 6 calls that way on a bad minute — and the
+/// desk must render it as "unknown — retrying", never as the vendor's
+/// fault. Covers values stamped before the server learned to file
+/// these under lastTransient.
+bool isTransientVendorError(String e) =>
+    RegExp(r'\b0: AbortError|readQuotes 0:|AbortError|fetch failed|'
+            r'network|ECONNRESET|ETIMEDOUT|operation was aborted',
+        caseSensitive: false)
+        .hasMatch(e);
+
 class Vendor {
   const Vendor({
     this.id = '',
@@ -26,6 +39,7 @@ class Vendor {
     this.sheetUrl = '',
     this.sheetWebhookUrl = '',
     this.notifyWhatsApp = true,
+    this.whatsappVerified = false,
     this.sheetId = '',
     this.gid = '',
     this.enabled = true,
@@ -121,6 +135,13 @@ class Vendor {
   /// suppliers want the sheet only.
   final bool notifyWhatsApp;
 
+  /// The supplier's WhatsApp number has been confirmed reachable —
+  /// either through the OTP flow or an admin's manual attestation.
+  /// Display/vetting only: delivery still sends to every enabled
+  /// vendor with a number, because a missed verification step must not
+  /// silently cut a supplier out of the fan-out.
+  final bool whatsappVerified;
+
   final String sheetId;
   final String gid;
   final bool enabled;
@@ -153,6 +174,7 @@ class Vendor {
         'sheetUrl': sheetUrl,
         'sheetWebhookUrl': sheetWebhookUrl,
         'notifyWhatsApp': notifyWhatsApp,
+        'whatsappVerified': whatsappVerified,
         'sheetId': sheetId,
         'gid': gid,
         'enabled': enabled,
@@ -184,6 +206,7 @@ class Vendor {
         sheetUrl: m['sheetUrl'] as String? ?? '',
         sheetWebhookUrl: m['sheetWebhookUrl'] as String? ?? '',
         notifyWhatsApp: m['notifyWhatsApp'] as bool? ?? true,
+        whatsappVerified: m['whatsappVerified'] as bool? ?? false,
         sheetId: m['sheetId'] as String? ?? '',
         gid: m['gid'] as String? ?? '',
         enabled: m['enabled'] as bool? ?? true,

@@ -71,7 +71,7 @@ const settings = {
 // NAME because fanOut now prefers `vendors` and falls back to the
 // pre-rename `hotelVendors` — a fake that returns the same list for both
 // would make that fallback untestable and always green.
-const collections = { vendors, hotelVendors: [] };
+const collections = { vendors, hotelVendors: [], vendorWaTemplates: [] };
 
 const db = {
   doc: (path) => ({
@@ -80,6 +80,11 @@ const db = {
     }),
   }),
   collection: (name) => ({
+    // Whole-collection read (the template registry loads this way).
+    get: async () => ({
+      docs: (collections[name] || [])
+        .map((v) => ({ id: v.id, data: () => v })),
+    }),
     where: () => ({
       get: async () => {
         // fanOut filters enabled==true in the query; the fake honours it.
@@ -97,9 +102,10 @@ const db = {
 };
 
 const sentWhatsApp = [];
-const sendWhatsApp = async (sid, tok, from, to, body) => {
-  sentWhatsApp.push({ to, body });
-  return { to, ok: true };
+const sendWhatsApp = async (sid, tok, from, to, body, opts = {}) => {
+  sentWhatsApp.push({ to, body, opts });
+  return { to, ok: true,
+    ...(opts.contentSid ? { template: opts.contentSid } : {}) };
 };
 const twilioConfig = async () => ({ sid: 's', token: 't', from: 'whatsapp:+1' });
 
@@ -582,6 +588,104 @@ console.log('\n── 18. A leaked customer value fails the fan-out, loudly ─�
   check('the delivery failed with pii_in_payload',
     result.error === 'pii_in_payload' && result.deliveryFailed === true);
   check('no supplier endpoint was called', received.length === 0);
+}
+
+// ── 19. Database-driven WhatsApp templates (vendor brief §1, §15) ─────
+console.log('\n── 19. A registered template rides every vendor WhatsApp ──');
+{
+  const { pickTemplate, requirementSummary } =
+    await import('../../functions/wa-templates.js').then(
+      (m) => m.default || m);
+  // Resolution unit contract first.
+  const reg = [
+    { id: 't1', name: 'Flight new', sid: 'HXAAAA', service: 'flight',
+      event: 'newRequest', enabled: true },
+    { id: 't2', name: 'Generic new', sid: 'HXBBBB', service: '',
+      event: 'newRequest', enabled: true },
+    { id: 't3', name: 'Hotel new (off)', sid: 'HXCCCC', service: 'hotel',
+      event: 'newRequest', enabled: false },
+  ];
+  check('exact service beats the all-services fallback',
+    pickTemplate(reg, 'flight', 'newRequest').sid === 'HXAAAA');
+  check('no exact match falls to the all-services template',
+    pickTemplate(reg, 'umrah', 'newRequest').sid === 'HXBBBB');
+  check('a DISABLED exact match blocks (never falls through)',
+    pickTemplate(reg, 'hotel', 'newRequest').blocked === true);
+  check('an unknown event has no template at all',
+    pickTemplate(reg, 'flight', 'reminder') === null);
+
+  // The live fan-out path: an enabled flight template.
+  collections.vendorWaTemplates = [
+    { id: 't1', name: 'Flight new', sid: 'HX0123456789', service: 'flight',
+      event: 'newRequest', enabled: true },
+  ];
+  sentWhatsApp.length = 0;
+  await fanOut(db, 'hotelRequests', 'req-tpl', {
+    number: 'MF-REQ-TPL-1', service: 'flight', status: 'newRequest',
+    customerName: 'Bilal Ahmed', phone: '03211234567', email: 'b@x.com',
+    city: 'Lahore → Jeddah', checkIn: '2026-09-20T00:00:00.000Z',
+    adults: 2, createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig);
+  const tplSends = sentWhatsApp.filter((s) => s.opts.contentSid);
+  check('every vendor WhatsApp carried the ContentSid',
+    tplSends.length > 0 &&
+    tplSends.every((s) => s.opts.contentSid === 'HX0123456789'));
+  const vars = tplSends[0] && tplSends[0].opts.contentVariables;
+  check('{{1}} is the request number',
+    !!vars && vars[1] === 'MF-REQ-TPL-1');
+  check('{{3}} carries the requirement lines',
+    !!vars && String(vars[3]).includes('Lahore → Jeddah'));
+  check('no customer identity in any template variable',
+    !!vars && !JSON.stringify(vars).includes('Bilal') &&
+    !JSON.stringify(vars).includes('03211234567') &&
+    !JSON.stringify(vars).includes('b@x.com'));
+  check('requirementSummary and the sheet row agree on the route',
+    requirementSummary('flight',
+      { number: 'x', details: { city: 'Lahore → Jeddah' } })
+      .includes('Lahore → Jeddah'));
+}
+
+console.log('\n── 20. A disabled template BLOCKS, a missing one falls back ──');
+{
+  // Disabled: the send must not happen, and the record must say why.
+  collections.vendorWaTemplates = [
+    { id: 't1', name: 'Flight new', sid: 'HX0123456789', service: 'flight',
+      event: 'newRequest', enabled: false },
+  ];
+  sentWhatsApp.length = 0;
+  const blocked = await fanOut(db, 'hotelRequests', 'req-tpl-off', {
+    number: 'MF-REQ-TPL-2', service: 'flight', status: 'newRequest',
+    customerName: 'Bilal Ahmed', phone: '03211234567',
+    city: 'Lahore → Jeddah', checkIn: '2026-09-21T00:00:00.000Z',
+    adults: 1, createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig);
+  check('nothing was sent while the template is disabled',
+    sentWhatsApp.length === 0);
+  check('the fan-out record names the disabled template and the fix',
+    (blocked.whatsapp || []).some((w) =>
+      String(w.error || '').includes('disabled') &&
+      String(w.error || '').includes('Vendor WhatsApp Templates')));
+  check('the SHEET delivery still went through — only the phone is blocked',
+    (blocked.vendors || []).some((v) => v.sheet === 'ok'));
+
+  // Missing: the pre-template free-form behaviour, unchanged.
+  collections.vendorWaTemplates = [];
+  sentWhatsApp.length = 0;
+  await fanOut(db, 'hotelRequests', 'req-tpl-none', {
+    number: 'MF-REQ-TPL-3', service: 'flight', status: 'newRequest',
+    customerName: 'Bilal Ahmed', phone: '03211234567',
+    city: 'Lahore → Jeddah', checkIn: '2026-09-22T00:00:00.000Z',
+    adults: 1, createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig);
+  check('no template: free-form text went out',
+    sentWhatsApp.length > 0 &&
+    sentWhatsApp.every((s) => !s.opts.contentSid));
+  check('the free-form body carries the requirement lines and the ask',
+    sentWhatsApp[0].body.includes('Lahore → Jeddah') &&
+    sentWhatsApp[0].body.includes('Google Sheet'));
+  check('the free-form body carries no customer identity',
+    !sentWhatsApp[0].body.includes('Bilal') &&
+    !sentWhatsApp[0].body.includes('03211234567'));
 }
 
 server.close();

@@ -44,7 +44,13 @@ async function flushDeferredMessages(db, deps) {
       await doc.ref.update({ sent: false, error: "no number" });
       continue;
     }
-    const r = await sendWhatsApp(sid, token, from, to, msg.body || "");
+    // A queued message that was resolved to an approved template at
+    // queue time keeps that decision — the template rides on the doc.
+    const r = await sendWhatsApp(sid, token, from, to, msg.body || "",
+      msg.contentSid
+        ? { contentSid: msg.contentSid,
+            contentVariables: msg.contentVariables || undefined }
+        : {});
     released++;
     await doc.ref.update({
       sent: !!r.ok,

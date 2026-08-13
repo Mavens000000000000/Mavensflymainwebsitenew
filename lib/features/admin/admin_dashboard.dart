@@ -27,6 +27,7 @@ import 'admin_sheets.dart';
 import 'admin_staff.dart';
 import 'admin_email_ai.dart';
 import 'admin_logs.dart';
+import 'admin_wa_vendor_templates.dart';
 import 'admin_twilio.dart';
 import 'admin_whatsapp_templates.dart';
 import 'admin_hotel_desk.dart';
@@ -188,6 +189,9 @@ final _sections = <_Section>[
       () => const AdminStaffSection(), _userAdmins, group: 'MANAGE'),
   _Section(Icons.chat_outlined, 'WhatsApp Templates',
       () => const AdminWhatsAppTemplates(), _superOnly,
+      group: 'MANAGE'),
+  _Section(Icons.sms_outlined, 'Vendor WA Templates',
+      () => const AdminVendorWaTemplates(), _perm('procurement.manage'),
       group: 'MANAGE'),
   _Section(Icons.forum_outlined, 'Twilio / WhatsApp Setup',
       () => const AdminTwilioSetup(), _superOnly,

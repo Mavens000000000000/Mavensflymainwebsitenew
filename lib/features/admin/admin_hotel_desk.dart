@@ -1325,6 +1325,15 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                         showResendDialog(context, ref, r),
                                   ),
                                   IconButton(
+                                    tooltip: 'Communications log — every '
+                                        'sheet, WhatsApp and email touch '
+                                        'for this request',
+                                    icon: const Icon(Icons.history,
+                                        size: 18),
+                                    onPressed: () =>
+                                        showCommsLogDialog(context, r),
+                                  ),
+                                  IconButton(
                                     tooltip: 'Delete request',
                                     icon: const Icon(Icons.delete_outline,
                                         size: 18,
@@ -1640,6 +1649,158 @@ Future<void> showResendDialog(
             ),
         ],
       ),
+    ),
+  );
+}
+
+/// The communications log for ONE request (§14 of the vendor brief):
+/// every sheet delivery, vendor WhatsApp, staff ping, customer email
+/// and customer WhatsApp that touched this Request Number, with the
+/// exact failure reason where one failed. Assembled read-only from the
+/// ledgers the server already writes — this dialog invents nothing.
+Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
+  final db = FirebaseFirestore.instance;
+  return showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Communications — ${r.number}'),
+      content: SizedBox(
+        width: 560,
+        height: 480,
+        child: FutureBuilder<List<dynamic>>(
+          future: Future.wait([
+            db.doc('requestFanout/hotelRequests_${r.id}').get(),
+            db
+                .collection('vendorMessages')
+                .where('requestRef', isEqualTo: r.number)
+                .get(),
+          ]),
+          builder: (context, snap) {
+            if (!snap.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final fanout =
+                (snap.data![0] as DocumentSnapshot).data()
+                        as Map<String, dynamic>? ??
+                    const {};
+            final messages = [
+              for (final d
+                  in (snap.data![1] as QuerySnapshot).docs)
+                {'id': d.id, ...d.data() as Map<String, dynamic>}
+            ]..sort((a, b) =>
+                '${a['at'] ?? ''}'.compareTo('${b['at'] ?? ''}'));
+            Widget line(bool ok, String text, [String detail = '']) =>
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                          ok
+                              ? Icons.check_circle_outline
+                              : Icons.error_outline,
+                          size: 15,
+                          color:
+                              ok ? AppColors.success : AppColors.error),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(text,
+                                style: AppType.bodySmall()
+                                    .copyWith(fontSize: 12)),
+                            if (detail.isNotEmpty)
+                              Text(detail,
+                                  style: AppType.bodySmall(
+                                          color: ok
+                                              ? AppColors.textTertiary
+                                              : AppColors.error)
+                                      .copyWith(fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+            Widget heading(String t) => Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 6),
+                  child: Text(t,
+                      style: AppType.eyebrow(color: AppColors.gold600)),
+                );
+            final sheetRows = [
+              for (final v in (fanout['vendors'] as List? ?? const []))
+                if (v is Map) Map<String, dynamic>.from(v),
+            ];
+            final waRows = [
+              for (final v in (fanout['whatsapp'] as List? ?? const []))
+                if (v is Map) Map<String, dynamic>.from(v),
+            ];
+            return ListView(children: [
+              heading('GOOGLE SHEET DELIVERY'),
+              if (fanout.isEmpty)
+                line(false, 'No fan-out record yet',
+                    'The request has not been sent to vendors.'),
+              if (fanout['held'] != null)
+                line(false, 'Held: ${fanout['held']}',
+                    (fanout['missing'] as List? ?? const [])
+                        .join(', ')),
+              for (final v in sheetRows)
+                line(v['sheet'] == 'ok',
+                    '${v['name'] ?? v['vendor']}',
+                    v['sheet'] == 'ok'
+                        ? 'row delivered'
+                        : '${v['sheet']}'),
+              heading('VENDOR WHATSAPP'),
+              if (waRows.isEmpty && messages.isEmpty)
+                line(false, 'No vendor WhatsApp recorded',
+                    'Quiet hours queueing or notifications off.'),
+              for (final w in waRows)
+                line(
+                    w['ok'] == true || w['queued'] == true,
+                    w['queued'] == true
+                        ? 'Queued (quiet hours) until ${w['until']}'
+                        : w['ok'] == true
+                            ? 'Sent'
+                                '${w['template'] != null ? ' (approved template)' : ''}'
+                            : w['skipped'] != null
+                                ? 'Skipped: ${w['skipped']}'
+                                : 'Failed',
+                    w['error']?.toString() ?? ''),
+              for (final m in messages)
+                line(
+                    m['sent'] == true,
+                    '${m['kind'] ?? 'message'} → vendor '
+                    '${m['vendorId'] ?? ''}'
+                    '${m['sent'] == true ? ' — delivered' : m['sendAfter'] != null && m['deliveredAt'] == null ? ' — queued' : ' — failed'}',
+                    m['error']?.toString() ?? ''),
+              heading('CUSTOMER DELIVERY'),
+              if (r.emailStatus.isEmpty && r.waStatus.isEmpty)
+                line(true, 'Not yet delivered to the customer',
+                    'Happens on quote approval, after your review.'),
+              if (r.emailStatus.isNotEmpty)
+                line(
+                    r.emailStatus['ok'] == true,
+                    r.emailStatus['ok'] == true
+                        ? 'Quotation emailed via ${r.emailStatus['via']}'
+                        : 'Email failed',
+                    r.emailStatus['error']?.toString() ?? ''),
+              if (r.waStatus.isNotEmpty)
+                line(
+                    r.waStatus['ok'] == true,
+                    r.waStatus['ok'] == true
+                        ? 'Quotation sent on WhatsApp'
+                        : 'Customer WhatsApp failed',
+                    r.waStatus['error']?.toString() ?? ''),
+            ]);
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+      ],
     ),
   );
 }
@@ -2303,6 +2464,51 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         style: AppType.bodySmall(color: AppColors.textTertiary)
                             .copyWith(fontSize: 10.5)),
                   ],
+                  const Spacer(),
+                  // Review-stage control (§11): a wrong or vendor-branded
+                  // screenshot is removed HERE, before approval can ever
+                  // mirror anything from it to the customer.
+                  IconButton(
+                    tooltip: 'Remove this media from the quote',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.hide_image_outlined, size: 15),
+                    onPressed: () async {
+                      final yes = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('Remove media?'),
+                          content: const Text(
+                              'Detaches the supplier\'s file and any '
+                              'AI-extracted details from this quote. '
+                              'The supplier\'s sheet keeps its own '
+                              'copy. This cannot be undone here.'),
+                          actions: [
+                            TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(context, false),
+                                child: const Text('Keep')),
+                            FilledButton(
+                                onPressed: () =>
+                                    Navigator.pop(context, true),
+                                child: const Text('Remove')),
+                          ],
+                        ),
+                      );
+                      if (yes == true) {
+                        await FirebaseFirestore.instance
+                            .collection('hotelQuotes')
+                            .doc(q.id)
+                            .update({
+                          'attachmentUrl': '',
+                          'archivedUrl': '',
+                          'ticket': FieldValue.delete(),
+                          'extractStatus': 'removed',
+                          'extractNote':
+                              'media removed by admin at review',
+                        });
+                      }
+                    },
+                  ),
                 ]),
               // AI-read flight details from the screenshot, with the
               // desk in charge: the badge says how the extraction went,
@@ -2626,6 +2832,7 @@ Widget _extractBadge(VendorQuote q) {
     'needs_review' => ('NEEDS REVIEW', AppColors.gold700),
     'failed' => ('EXTRACT FAILED', AppColors.error),
     'unconfigured' => ('AI OFF', AppColors.textTertiary),
+    'removed' => ('MEDIA REMOVED', AppColors.textTertiary),
     _ => ('PROCESSING', AppColors.textTertiary),
   };
   return Container(
@@ -2968,7 +3175,10 @@ class _VendorsTab extends ConsumerWidget {
                       '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
                       'accepted · last sync ${_dt(v.lastSyncAt)}'
                       '${v.tokenOk ? '' : ' · token not updated in sheet'}'
-                      '${v.lastError.isEmpty ? '' : ' · error: ${v.lastError}'}',
+                      // A transport abort is OUR wire flaking, not the
+                      // supplier's sheet: neutral wording, never
+                      // rendered as the vendor's error.
+                      '${v.lastError.isEmpty ? '' : isTransientVendorError(v.lastError) ? ' · unknown — retrying on the next pull' : ' · error: ${v.lastError}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
@@ -3502,6 +3712,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late bool? _notifyOnQuote = widget.existing?.notifyOnQuote;
   late bool _enabled = widget.existing?.enabled ?? true;
   late bool _notify = widget.existing?.notifyWhatsApp ?? true;
+  late bool _waVerified = widget.existing?.whatsappVerified ?? false;
+  bool _otpBusy = false;
   late String _tier = widget.existing?.tier ?? 'standard';
   late bool _includeInFanout = widget.existing?.includeInFanout ?? true;
   late final _sheetId =
@@ -3582,6 +3794,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       sheetUrl: url,
       sheetWebhookUrl: hook,
       notifyWhatsApp: _notify,
+      whatsappVerified: _waVerified,
       notifyOnQuote: _notifyOnQuote,
       tier: _tier,
       includeInFanout: _includeInFanout,
@@ -3617,6 +3830,74 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             : _vServices))
           if (kServiceTabNames.containsKey(k)) kServiceTabNames[k]!,
       ];
+
+  void _otpSnack(String msg) {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
+  Future<void> _sendOtp() async {
+    setState(() => _otpBusy = true);
+    try {
+      await adminGateway({
+        'action': 'vendorOtpSend',
+        'vendorId': widget.existing!.id,
+      });
+      _otpSnack('Code sent to the vendor\'s WhatsApp. Ask them for the '
+          '6 digits, then press "Enter code". It expires in 10 minutes.');
+    } catch (e) {
+      _otpSnack('Could not send the code: '
+          '${e.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      if (mounted) setState(() => _otpBusy = false);
+    }
+  }
+
+  Future<void> _checkOtp() async {
+    final ctl = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Vendor\'s code'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+              labelText: '6-digit code the vendor received'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, ctl.text.trim()),
+              child: const Text('Verify')),
+        ],
+      ),
+    );
+    if (code == null || code.isEmpty) return;
+    setState(() => _otpBusy = true);
+    try {
+      await adminGateway({
+        'action': 'vendorOtpCheck',
+        'vendorId': widget.existing!.id,
+        'code': code,
+      });
+      // The server already stamped whatsappVerified on the vendor doc;
+      // mirroring it locally keeps this dialog's Save from undoing it.
+      setState(() => _waVerified = true);
+      _otpSnack('Verified — this vendor\'s WhatsApp is confirmed '
+          'reachable.');
+    } catch (e) {
+      _otpSnack('Not verified: '
+          '${e.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      if (mounted) setState(() => _otpBusy = false);
+    }
+  }
 
   Future<void> _gwCall(String action, Map<String, dynamic> params,
       String successMessage) async {
@@ -3937,6 +4218,49 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 'Off = their sheet fills silently, no message'),
             contentPadding: EdgeInsets.zero,
           ),
+          // WhatsApp verification: OTP through the real channel, or an
+          // admin's manual attestation for a supplier they already talk
+          // to daily. Saved vendors only — the OTP actions look the
+          // vendor up server-side by id.
+          Row(children: [
+            Icon(
+                _waVerified
+                    ? Icons.verified_outlined
+                    : Icons.shield_outlined,
+                size: 16,
+                color: _waVerified
+                    ? AppColors.success
+                    : AppColors.textTertiary),
+            const SizedBox(width: 6),
+            Text(
+                _waVerified
+                    ? 'WhatsApp number verified'
+                    : 'WhatsApp number not verified',
+                style: AppType.bodySmall(
+                    color: _waVerified
+                        ? AppColors.success
+                        : AppColors.textTertiary)),
+            const Spacer(),
+            if (widget.existing != null && !_waVerified) ...[
+              TextButton(
+                onPressed: _otpBusy ? null : _sendOtp,
+                child: Text(_otpBusy ? 'Working…' : 'Send code'),
+              ),
+              TextButton(
+                onPressed: _otpBusy ? null : _checkOtp,
+                child: const Text('Enter code'),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _waVerified = true),
+                child: const Text('Mark verified'),
+              ),
+            ],
+            if (_waVerified)
+              TextButton(
+                onPressed: () => setState(() => _waVerified = false),
+                child: const Text('Clear'),
+              ),
+          ]),
           DropdownButtonFormField<String>(
             initialValue: _notifyOnQuote == null
                 ? 'default'
@@ -4076,7 +4400,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               final v = widget.existing;
               final lines = <Widget>[];
               if (v != null && v.lastSyncAt != null) {
-                final ok = v.lastError.isEmpty;
+                // A transport abort is not a confirmed failure — the
+                // status line stays green rather than blaming the
+                // supplier for our connection blip.
+                final ok = v.lastError.isEmpty ||
+                    isTransientVendorError(v.lastError);
                 lines.add(Row(children: [
                   Icon(ok ? Icons.check_circle : Icons.error_outline,
                       size: 14,

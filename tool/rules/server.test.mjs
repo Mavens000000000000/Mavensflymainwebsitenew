@@ -458,6 +458,88 @@ console.log('9d. testEmail action + the SMTP credential vault');
   emailGw.close();
 }
 
+console.log('9e. vendor OTP verification + template test, through Twilio');
+{
+  await db.doc('secrets/twilio').set({
+    accountSid: 'AC-test', authToken: 'tok', whatsappFrom: 'whatsapp:+1',
+  });
+  await db.collection('vendors').doc('vOtp').set({
+    name: 'OTP Vendor', phone: '03001234567', enabled: true,
+  });
+  await db.doc('settings/notifications').set(
+    { ceoWhatsApp: '+923001112222' }, { merge: true });
+  await db.collection('vendorWaTemplates').doc('tpl1').set({
+    name: 'Flight new', sid: 'HX0123456789012345678901234567890123',
+    service: 'flight', event: 'newRequest', enabled: true,
+  });
+  const twilioHits = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    if (String(url).includes('api.twilio.com')) {
+      twilioHits.push(
+        Object.fromEntries(new URLSearchParams(String(opts.body))));
+      return { ok: true, status: 201, json: async () => ({ sid: 'SM1' }) };
+    }
+    return realFetch(url, opts);
+  };
+  try {
+    const authedApp3 = createApp(db, { log, auth: {
+      verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+    } });
+    const aSrv3 = await new Promise((r) => {
+      const s = authedApp3.listen(0, '127.0.0.1', () => r(s));
+    });
+    const aBase3 = `http://127.0.0.1:${aSrv3.address().port}`;
+    const act = async (body) => {
+      const resp = await fetch(`${aBase3}/admin/gateway`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json',
+          Authorization: 'Bearer x' },
+        body: JSON.stringify(body),
+      });
+      const { jobId } = await resp.json();
+      let job = null;
+      for (let i = 0; i < 40 && (!job || job.status === 'running'); i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        job = (await db.doc(`gatewayJobs/${jobId}`).get()).data();
+      }
+      return job;
+    };
+
+    const sendJob = await act({ action: 'vendorOtpSend', vendorId: 'vOtp' });
+    ok(sendJob && sendJob.status === 'done',
+      'the OTP went out through Twilio');
+    const stored = (await db.collection('vendors').doc('vOtp').get())
+      .data();
+    ok(/^\d{6}$/.test(String(stored.waOtp || '')) &&
+       twilioHits.some((h) => String(h.Body || '').includes(stored.waOtp)),
+      'a 6-digit code was stored AND is the one the vendor received');
+
+    const wrong = await act({ action: 'vendorOtpCheck', vendorId: 'vOtp',
+      code: '000000' });
+    ok(wrong && wrong.status === 'failed' && wrong.error === 'wrong code',
+      'a wrong code is refused by name');
+    const right = await act({ action: 'vendorOtpCheck', vendorId: 'vOtp',
+      code: stored.waOtp });
+    const verified = (await db.collection('vendors').doc('vOtp').get())
+      .data();
+    ok(right && right.status === 'done' &&
+       verified.whatsappVerified === true && !verified.waOtp,
+      'the right code verifies the vendor and burns the OTP');
+
+    const tplJob = await act({ action: 'testWaTemplate',
+      templateId: 'tpl1' });
+    ok(tplJob && tplJob.status === 'done' &&
+       twilioHits.some((h) =>
+         h.ContentSid === 'HX0123456789012345678901234567890123'),
+      'the template test sent the real ContentSid to the CEO number');
+    aSrv3.close();
+  } finally {
+    global.fetch = realFetch;
+  }
+  await db.doc('secrets/twilio').delete();
+}
+
 console.log('10. campaign analytics endpoint (/campaign/track)');
 {
   const post = (body) => fetch(`${base}/campaign/track`, {

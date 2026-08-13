@@ -71,6 +71,8 @@
 /** Requests are distributed from these collections. */
 const { inQuietHours, quietHoursEndMs } = require("./notify-policy.js");
 const { loadRegistry } = require("./service-registry.js");
+const { loadVendorTemplates, pickTemplate, templateVariables,
+  requirementSummary } = require("./wa-templates.js");
 const { gatewayRow, missingRequiredFields, emptyRequirementPayload,
   routeOf: gwRouteOf } = require("./vendor-row.js");
 
@@ -349,7 +351,7 @@ async function appendToSheet(url, token, row) {
 }
 
 /** The WhatsApp a vendor receives. Short — they read it on a phone. */
-function vendorMessage(req, vendorName) {
+function vendorMessage(req, vendorName, summary = "") {
   // NO customer block. This used to send `req.customer.city` as
   // "From: …", and for an inquiry that field is the CUSTOMER'S OWN city,
   // not the destination — so the WhatsApp leaked exactly the thing the
@@ -357,14 +359,20 @@ function vendorMessage(req, vendorName) {
   // the same request and must withhold the same things; a supplier who
   // cannot see a customer in the sheet but can in the message has still
   // seen the customer.
+  //
+  // `summary` is the per-service requirement block (wa-templates
+  // requirementSummary) — the same builder the sheet row uses, so the
+  // message and the row can never disagree.
   return [
     "🧾 *New request — MavensFly*",
     `Ref: ${req.number}`,
     `Service: ${req.service}`,
-    req.title ? `Details: ${req.title}` : "",
-    destinationOf(req) ? `Destination: ${destinationOf(req)}` : "",
+    summary,
+    !summary && req.title ? `Details: ${req.title}` : "",
+    !summary && destinationOf(req) ? `Destination: ${destinationOf(req)}` : "",
     "",
-    `Please quote in your sheet. — ${vendorName}`,
+    "Please update the quotation against this Request Number in your " +
+      `assigned Google Sheet. — ${vendorName}`,
   ]
     .filter((l) => l !== "")
     .join("\n");
@@ -774,8 +782,22 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   // three hundred times is a relationship.
   const backfill = isBackfill(data, at);
   const waResults = [];
+  // Template resolution (database-driven, §1 of the vendor brief): an
+  // ENABLED registered template sends as an approved Meta template
+  // (ContentSid); a DISABLED match blocks the send with a named error
+  // rather than sending an unapproved template; NO match keeps the
+  // free-form body — the pre-template behaviour, unchanged.
+  const waTemplates = await loadVendorTemplates(db);
+  const tpl = pickTemplate(waTemplates, key, "newRequest");
+  const tplVars = tpl && !tpl.blocked
+    ? templateVariables(key, req, entry) : null;
+  const reqSummary = requirementSummary(key, req);
   if (backfill) {
     waResults.push({ ok: false, skipped: "backfill — not a new request" });
+  } else if (tpl && tpl.blocked) {
+    waResults.push({ ok: false,
+      error: `WhatsApp template "${tpl.name}" is disabled — enable it (or ` +
+        "register an active one) in Admin → Vendor WhatsApp Templates" });
   } else if (inQuietHours(settings, at)) {
     // Quiet hours (owner-configured, Pakistan time): the sheet row went
     // through above — the sheet does not beep — but the phone waits.
@@ -793,7 +815,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
           vendorId: v.id,
           requestRef: req.number,
           kind: "newRequest",
-          body: vendorMessage(req, v.name || "MavensFly"),
+          body: vendorMessage(req, v.name || "MavensFly", reqSummary),
+          ...(tplVars
+            ? { contentSid: tpl.sid, contentVariables: tplVars }
+            : {}),
           sent: false,
           sendAfter: new Date(releaseAt).toISOString(),
           at: new Date(at).toISOString(),
@@ -814,7 +839,11 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         if (!to) continue;
         try {
           waResults.push(
-            await sendWhatsApp(sid, tok, from, to, vendorMessage(req, v.name || "MavensFly"))
+            await sendWhatsApp(sid, tok, from, to,
+              vendorMessage(req, v.name || "MavensFly", reqSummary),
+              tplVars
+                ? { contentSid: tpl.sid, contentVariables: tplVars }
+                : {})
           );
         } catch (e) {
           waResults.push({ to, ok: false, error: String(e) });
