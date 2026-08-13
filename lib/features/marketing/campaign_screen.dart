@@ -20,6 +20,8 @@
 /// Meta campaign's leads are traceable end to end.
 library;
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -33,6 +35,16 @@ import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/marketing_page.dart';
 import '../flights/flight_inquiry_section.dart';
+import 'seo_head_stub.dart'
+    if (dart.library.js_interop) 'seo_head_web.dart';
+
+/// SAUDIA-inspired campaign greens: the deep emerald of the airline's
+/// current identity, used as ACCENTS against MavensFly's navy — a
+/// visual relationship, not a green re-skin, and no carrier logo or
+/// partnership wording anywhere.
+const _campaignGreenDeep = Color(0xFF0B3A2E);
+const _campaignGreen = Color(0xFF14543F);
+const _campaignGreenSoft = Color(0xFF7FB8A4);
 
 class CampaignScreen extends StatelessWidget {
   const CampaignScreen({super.key, required this.slug, this.utm = const {}});
@@ -85,6 +97,7 @@ class CampaignScreen extends StatelessWidget {
                     ? saudiCampaignSeed
                     : const CampaignConfig()),
             live: page.liveNow,
+            seo: page.seo,
             utm: utm);
       },
     );
@@ -102,6 +115,7 @@ class CampaignPageView extends StatefulWidget {
     required this.content,
     this.campaign = const CampaignConfig(),
     this.live = true,
+    this.seo = const {},
     this.utm = const {},
   });
 
@@ -109,6 +123,7 @@ class CampaignPageView extends StatefulWidget {
   final Map<String, dynamic> content;
   final CampaignConfig campaign;
   final bool live;
+  final Map<String, dynamic> seo;
   final Map<String, String> utm;
 
   @override
@@ -142,6 +157,26 @@ class _CampaignPageViewState extends State<CampaignPageView> {
       _viewCounted = true;
       _track('view');
     }
+    // The admin's SEO fields, actually written to the document head —
+    // shared links and search results carry the campaign's own title,
+    // description and OG image instead of the app shell's generics.
+    // Disabled/out-of-window pages declare noindex so a dead promo
+    // never lingers in the index.
+    final seoTitle = (widget.seo['title'] as String?)?.trim() ?? '';
+    applyCampaignSeo(
+      title: seoTitle.isNotEmpty
+          ? seoTitle
+          : '${_heroTitle()} — MavensFly Travel & Tours',
+      description: (widget.seo['description'] as String?)?.trim() ?? '',
+      canonical: widget.slug.isEmpty
+          ? ''
+          : 'https://mavensflytravel.com/promo/${widget.slug}',
+      ogTitle: (widget.seo['ogTitle'] as String?)?.trim() ?? '',
+      ogDescription:
+          (widget.seo['ogDescription'] as String?)?.trim() ?? '',
+      ogImage: (widget.seo['ogImage'] as String?)?.trim() ?? '',
+      noindex: !widget.live || widget.seo['noindex'] == true,
+    );
   }
 
   void _openCampaignWhatsApp() {
@@ -220,7 +255,8 @@ class _CampaignPageViewState extends State<CampaignPageView> {
       backgroundColor: AppColors.paper,
       // Sticky WhatsApp bar — paid mobile traffic converts on WhatsApp
       // or not at all; the number is never more than a thumb away.
-      bottomNavigationBar: narrow
+      // (Admin toggle: showWhatsApp.)
+      bottomNavigationBar: narrow && cfg.showWhatsApp
           ? SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
@@ -282,9 +318,15 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 ? cfg.heroSubtitle
                 : s('subheading'),
             bookingWindowText: cfg.bookingWindowText,
+            countdownAtIso: cfg.countdownAtIso,
             ctaPrimary: ctaPrimary,
             ctaSecondary: ctaSecondary,
-            onPrimary: () => _scrollTo(_formKey),
+            // With the form hidden by the admin, the primary CTA falls
+            // back to WhatsApp — a hero button must never scroll to a
+            // section that does not exist.
+            onPrimary: cfg.showTicketForm
+                ? () => _scrollTo(_formKey)
+                : _openCampaignWhatsApp,
             onSecondary: () => _scrollTo(_detailsKey),
           ),
           // ── (b) Announcement + booking timeline strip ───────────────
@@ -295,12 +337,13 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             bookingWindowText: cfg.bookingWindowText,
             fareNote: fareNote,
           ),
-          // ── (c) Submit your passport in advance ─────────────────────
-          _PassportSection(
-            narrow: narrow,
-            note: cfg.passportNote,
-            onWhatsApp: _openPassportWhatsApp,
-          ),
+          // ── (c) Submit your passport in advance (admin toggle) ──────
+          if (cfg.showPassport)
+            _PassportSection(
+              narrow: narrow,
+              note: cfg.passportNote,
+              onWhatsApp: _openPassportWhatsApp,
+            ),
           // ── (d) B2B volume incentives ───────────────────────────────
           if (cfg.b2bTiers.isNotEmpty)
             _B2bSection(narrow: narrow, tiers: cfg.b2bTiers),
@@ -370,26 +413,28 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   ),
               ]),
             ),
-          // ── (i) Final CTA + the existing procurement-wired form ─────
-          Container(
-            key: _formKey,
-            width: double.infinity,
-            color: AppColors.ink50,
-            padding: EdgeInsets.symmetric(
-                horizontal: narrow ? 12 : 48, vertical: AppSpace.xl),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: FlightInquirySection(
-                campaign: _campaignTag(),
-                lockedAirline: 'Saudia',
-                title: s('formTitle').isEmpty
-                    ? 'Request your promotional fare'
-                    : s('formTitle'),
-                subtitle: 'No payment now — we confirm the fare in '
-                    'writing first.',
+          // ── (i) Final CTA + the existing procurement-wired form
+          //        (admin toggle: showTicketForm) ─────────────────────
+          if (cfg.showTicketForm)
+            Container(
+              key: _formKey,
+              width: double.infinity,
+              color: AppColors.ink50,
+              padding: EdgeInsets.symmetric(
+                  horizontal: narrow ? 12 : 48, vertical: AppSpace.xl),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: FlightInquirySection(
+                  campaign: _campaignTag(),
+                  lockedAirline: 'Saudia',
+                  title: s('formTitle').isEmpty
+                      ? 'Request your promotional fare'
+                      : s('formTitle'),
+                  subtitle: 'No payment now — we confirm the fare in '
+                      'writing first.',
+                ),
               ),
             ),
-          ),
           // ── Micro-footer + terms ────────────────────────────────────
           Container(
             width: double.infinity,
@@ -455,13 +500,14 @@ class _CampaignClosed extends StatelessWidget {
 /// title and the booking-window chip. Reads as a MavensFly campaign for
 /// Saudi Airlines promotional fares — no carrier logos, no partnership
 /// wording.
-class _CampaignHero extends StatelessWidget {
+class _CampaignHero extends StatefulWidget {
   const _CampaignHero({
     required this.narrow,
     required this.badge,
     required this.title,
     required this.subtitle,
     required this.bookingWindowText,
+    this.countdownAtIso = '',
     required this.ctaPrimary,
     required this.ctaSecondary,
     required this.onPrimary,
@@ -473,10 +519,69 @@ class _CampaignHero extends StatelessWidget {
   final String title;
   final String subtitle;
   final String bookingWindowText;
+  final String countdownAtIso;
   final String ctaPrimary;
   final String ctaSecondary;
   final VoidCallback onPrimary;
   final VoidCallback onSecondary;
+
+  @override
+  State<_CampaignHero> createState() => _CampaignHeroState();
+}
+
+class _CampaignHeroState extends State<_CampaignHero>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entrance = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 900));
+
+  bool get narrow => widget.narrow;
+  String get badge => widget.badge;
+  String get title => widget.title;
+  String get subtitle => widget.subtitle;
+  String get bookingWindowText => widget.bookingWindowText;
+  String get ctaPrimary => widget.ctaPrimary;
+  String get ctaSecondary => widget.ctaSecondary;
+  VoidCallback get onPrimary => widget.onPrimary;
+  VoidCallback get onSecondary => widget.onSecondary;
+
+  @override
+  void initState() {
+    super.initState();
+    // One entrance pass, once, on load. Reduced-motion users get the
+    // finished frame immediately.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (MediaQuery.maybeDisableAnimationsOf(context) == true) {
+        _entrance.value = 1;
+      } else {
+        _entrance.forward();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    super.dispose();
+  }
+
+  /// Fade + 14px rise, staggered per element — the premium-airline
+  /// reveal: content settles into place, nothing bounces.
+  Widget _reveal(double from, Widget child) {
+    final curved = CurvedAnimation(
+        parent: _entrance,
+        curve: Interval(from, (from + .55).clamp(0, 1),
+            curve: Curves.easeOutCubic));
+    return AnimatedBuilder(
+      animation: curved,
+      builder: (context, c) => Opacity(
+        opacity: curved.value,
+        child: Transform.translate(
+            offset: Offset(0, 14 * (1 - curved.value)), child: c),
+      ),
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -485,8 +590,21 @@ class _CampaignHero extends StatelessWidget {
     return RepaintBoundary(
       child: Container(
         width: double.infinity,
-        decoration:
-            const BoxDecoration(gradient: AppColors.inkGradient),
+        // MavensFly navy falling into the campaign's deep SAUDIA-style
+        // emerald — the two identities meet inside one gradient
+        // instead of fighting over sections.
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.ink950,
+              Color(0xFF0E2438),
+              _campaignGreenDeep,
+            ],
+            stops: [0, .45, 1],
+          ),
+        ),
         child: Stack(children: [
           const Positioned.fill(
             child: IgnorePointer(
@@ -504,99 +622,123 @@ class _CampaignHero extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (badge.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .06),
-                          border: Border.all(
-                              color: AppColors.gold400
-                                  .withValues(alpha: .65)),
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.pill),
+                      _reveal(
+                        0,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .06),
+                            border: Border.all(
+                                color: AppColors.gold400
+                                    .withValues(alpha: .65)),
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Text(badge.toUpperCase(),
+                              style: AppType.eyebrow(
+                                      color: AppColors.gold300)
+                                  .copyWith(fontSize: 10.5)),
                         ),
-                        child: Text(badge.toUpperCase(),
-                            style:
-                                AppType.eyebrow(color: AppColors.gold300)
-                                    .copyWith(fontSize: 10.5)),
                       ),
                     SizedBox(height: narrow ? 18 : 26),
-                    Semantics(
-                      headingLevel: 1,
-                      child: Text(title,
-                          style: narrow
-                              ? AppType.displayMobile(
-                                  color: Colors.white)
-                              : AppType.display(color: Colors.white)),
+                    _reveal(
+                      .1,
+                      Semantics(
+                        headingLevel: 1,
+                        child: Text(title,
+                            style: narrow
+                                ? AppType.displayMobile(
+                                    color: Colors.white)
+                                : AppType.display(color: Colors.white)),
+                      ),
                     ),
                     if (subtitle.isNotEmpty) ...[
                       const SizedBox(height: AppSpace.md),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 620),
-                        child: Text(subtitle,
-                            style: AppType.body(
-                                    color: AppColors.textOnDarkMuted)
-                                .copyWith(
-                                    fontSize: narrow ? 15 : 17,
-                                    height: 1.6)),
+                      _reveal(
+                        .2,
+                        ConstrainedBox(
+                          constraints:
+                              const BoxConstraints(maxWidth: 620),
+                          child: Text(subtitle,
+                              style: AppType.body(
+                                      color: AppColors.textOnDarkMuted)
+                                  .copyWith(
+                                      fontSize: narrow ? 15 : 17,
+                                      height: 1.6)),
+                        ),
                       ),
                     ],
                     if (bookingWindowText.isNotEmpty) ...[
                       const SizedBox(height: AppSpace.lg),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .10),
-                          border:
-                              Border.all(color: AppColors.lineOnDark),
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.pill),
+                      _reveal(
+                        .3,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .10),
+                            border:
+                                Border.all(color: AppColors.lineOnDark),
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.schedule,
+                                    size: 16, color: AppColors.gold300),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(bookingWindowText,
+                                      style: AppType.bodySmall(
+                                              color: Colors.white)
+                                          .copyWith(
+                                              fontWeight:
+                                                  FontWeight.w700)),
+                                ),
+                              ]),
                         ),
-                        child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.schedule,
-                                  size: 16, color: AppColors.gold300),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(bookingWindowText,
-                                    style: AppType.bodySmall(
-                                            color: Colors.white)
-                                        .copyWith(
-                                            fontWeight:
-                                                FontWeight.w700)),
-                              ),
-                            ]),
                       ),
                     ],
+                    if (widget.countdownAtIso.trim().isNotEmpty) ...[
+                      const SizedBox(height: AppSpace.md),
+                      _reveal(
+                          .35,
+                          _CountdownChip(
+                              targetIso: widget.countdownAtIso,
+                              narrow: narrow)),
+                    ],
                     SizedBox(height: narrow ? 26 : 34),
-                    Wrap(
-                        spacing: AppSpace.md,
-                        runSpacing: AppSpace.sm + 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          GoldButton(
-                              label: ctaPrimary,
-                              icon: Icons.airplane_ticket_outlined,
-                              onPressed: onPrimary),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(
-                                  color: Colors.white54),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 24, vertical: 18),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                      AppRadius.sm)),
+                    _reveal(
+                      .45,
+                      Wrap(
+                          spacing: AppSpace.md,
+                          runSpacing: AppSpace.sm + 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            GoldButton(
+                                label: ctaPrimary,
+                                icon: Icons.airplane_ticket_outlined,
+                                onPressed: onPrimary),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(
+                                    color: Colors.white54),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 24, vertical: 18),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                        AppRadius.sm)),
+                              ),
+                              onPressed: onSecondary,
+                              child: Text(ctaSecondary,
+                                  style: AppType.button()
+                                      .copyWith(color: Colors.white)),
                             ),
-                            onPressed: onSecondary,
-                            child: Text(ctaSecondary,
-                                style: AppType.button()
-                                    .copyWith(color: Colors.white)),
-                          ),
-                        ]),
+                          ]),
+                    ),
                   ],
                 ),
               ),
@@ -604,6 +746,116 @@ class _CampaignHero extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// Live countdown to the admin-configured booking moment
+/// (campaign.countdownAtIso). Days / hours / minutes / seconds in
+/// premium tiles; the instant the moment passes it flips itself to a
+/// "BOOKING IS OPEN" chip — launch needs no deploy and no admin edit.
+/// An unparseable date renders nothing (never a broken clock).
+class _CountdownChip extends StatefulWidget {
+  const _CountdownChip({required this.targetIso, required this.narrow});
+  final String targetIso;
+  final bool narrow;
+
+  @override
+  State<_CountdownChip> createState() => _CountdownChipState();
+}
+
+class _CountdownChipState extends State<_CountdownChip> {
+  Timer? _timer;
+  DateTime? _target;
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CountdownChip old) {
+    super.didUpdateWidget(old);
+    // The admin can change the target while the page is open — the
+    // state must follow the widget, not its first build.
+    if (old.targetIso != widget.targetIso) _arm();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    _timer = null;
+    _target = DateTime.tryParse(widget.targetIso.trim())?.toLocal();
+    if (_target != null) {
+      _timer = Timer.periodic(
+          const Duration(seconds: 1), (_) => setState(() {}));
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Widget _cell(String value, String unit) => Container(
+        width: widget.narrow ? 56 : 66,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: _campaignGreen.withValues(alpha: .55),
+          border: Border.all(
+              color: _campaignGreenSoft.withValues(alpha: .35)),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Column(children: [
+          Text(value,
+              style: AppType.h2()
+                  .copyWith(color: Colors.white, fontSize: 22)),
+          Text(unit,
+              style: AppType.eyebrow(color: _campaignGreenSoft)
+                  .copyWith(fontSize: 8.5)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _target;
+    if (t == null) return const SizedBox.shrink();
+    final left = t.difference(DateTime.now());
+    if (left.isNegative) {
+      _timer?.cancel();
+      return Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: _campaignGreen,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.flight_takeoff,
+              size: 16, color: Colors.white),
+          const SizedBox(width: 8),
+          Text('BOOKING IS OPEN',
+              style: AppType.eyebrow(color: Colors.white)
+                  .copyWith(fontSize: 11, fontWeight: FontWeight.w800)),
+        ]),
+      );
+    }
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('BOOKING OPENS IN',
+            style: AppType.eyebrow(color: _campaignGreenSoft)
+                .copyWith(fontSize: 9.5, letterSpacing: 2)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _cell('${left.inDays}', 'DAYS'),
+          _cell(two(left.inHours % 24), 'HOURS'),
+          _cell(two(left.inMinutes % 60), 'MIN'),
+          _cell(two(left.inSeconds % 60), 'SEC'),
+        ]),
+      ],
     );
   }
 }
@@ -902,63 +1154,7 @@ class _B2bSection extends StatelessWidget {
                 runSpacing: AppSpace.md,
                 children: [
                   for (final t in tiers)
-                    Container(
-                      width: narrow ? double.infinity : 296,
-                      padding: const EdgeInsets.all(AppSpace.lg),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .05),
-                        border:
-                            Border.all(color: AppColors.lineOnDark),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.lg),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.end,
-                              children: [
-                                Text('${t.tickets}',
-                                    style: AppType.price(
-                                            color: Colors.white)
-                                        .copyWith(fontSize: 40)),
-                                const SizedBox(width: 6),
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.only(bottom: 7),
-                                  child: Text('TICKETS',
-                                      style: AppType.eyebrow(
-                                              color:
-                                                  AppColors.gold300)
-                                          .copyWith(fontSize: 10)),
-                                ),
-                              ]),
-                          const SizedBox(height: 10),
-                          Row(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
-                              children: [
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 3),
-                                  child: Icon(
-                                      Icons.card_giftcard_outlined,
-                                      size: 16,
-                                      color: AppColors.gold400),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(t.benefit,
-                                      style: AppType.body(
-                                              color: Colors.white)
-                                          .copyWith(
-                                              fontSize: 15,
-                                              height: 1.4)),
-                                ),
-                              ]),
-                        ],
-                      ),
-                    ),
+                    _TierCard(narrow: narrow, tier: t),
                 ],
               ),
               const SizedBox(height: AppSpace.md),
@@ -970,6 +1166,88 @@ class _B2bSection extends StatelessWidget {
                       .copyWith(fontSize: 12)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One volume-incentive tier card: the ticket count COUNTS UP as the
+/// card appears (a one-shot 700ms tween — no continuous animation), a
+/// green-tinted panel with a soft hover lift on pointer devices.
+/// Reduced-motion users get the final number immediately.
+class _TierCard extends StatefulWidget {
+  const _TierCard({required this.narrow, required this.tier});
+  final bool narrow;
+  final CampaignTier tier;
+
+  @override
+  State<_TierCard> createState() => _TierCardState();
+}
+
+class _TierCardState extends State<_TierCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced =
+        MediaQuery.maybeDisableAnimationsOf(context) == true;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        width: widget.narrow ? double.infinity : 296,
+        padding: const EdgeInsets.all(AppSpace.lg),
+        transform: Matrix4.translationValues(0, _hover ? -4 : 0, 0),
+        decoration: BoxDecoration(
+          color: _hover
+              ? _campaignGreen.withValues(alpha: .30)
+              : Colors.white.withValues(alpha: .05),
+          border: Border.all(
+              color: _hover
+                  ? _campaignGreenSoft.withValues(alpha: .6)
+                  : AppColors.lineOnDark),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(
+                    begin: reduced ? widget.tier.tickets.toDouble() : 0,
+                    end: widget.tier.tickets.toDouble()),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.easeOutCubic,
+                builder: (context, v, _) => Text('${v.round()}',
+                    style: AppType.price(color: Colors.white)
+                        .copyWith(fontSize: 40)),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: Text('TICKETS',
+                    style: AppType.eyebrow(color: AppColors.gold300)
+                        .copyWith(fontSize: 10)),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 3),
+                child: Icon(Icons.card_giftcard_outlined,
+                    size: 16, color: AppColors.gold400),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(widget.tier.benefit,
+                    style: AppType.body(color: Colors.white)
+                        .copyWith(fontSize: 15, height: 1.4)),
+              ),
+            ]),
+          ],
         ),
       ),
     );

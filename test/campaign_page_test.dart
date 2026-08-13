@@ -119,6 +119,54 @@ void main() {
     });
   }
 
+  testWidgets('countdown renders live tiles before the target and the '
+      'OPEN chip after it', (tester) async {
+    final future = DateTime.now().add(const Duration(days: 3));
+    final withCountdown = CampaignConfig(
+        heroTitle: 'Saudi Airlines Promo 2026',
+        countdownAtIso: future.toIso8601String());
+    var errors = await pumpCampaign(tester,
+        size: const Size(1280, 900), campaign: withCountdown);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('BOOKING OPENS IN'), findsOneWidget);
+    expect(find.text('DAYS'), findsOneWidget);
+
+    final past = DateTime.now().subtract(const Duration(minutes: 5));
+    errors = await pumpCampaign(tester,
+        size: const Size(1280, 900),
+        campaign: CampaignConfig(
+            heroTitle: 'Saudi Airlines Promo 2026',
+            countdownAtIso: past.toIso8601String()));
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('BOOKING IS OPEN'), findsOneWidget);
+    expect(find.text('BOOKING OPENS IN'), findsNothing);
+
+    // Garbage in the field renders nothing, never a broken clock.
+    errors = await pumpCampaign(tester,
+        size: const Size(1280, 900),
+        campaign: const CampaignConfig(
+            heroTitle: 'X', countdownAtIso: 'not-a-date'));
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('BOOKING OPENS IN'), findsNothing);
+    expect(find.text('BOOKING IS OPEN'), findsNothing);
+  });
+
+  testWidgets('admin section toggles hide the form, passport section '
+      'and sticky WhatsApp bar', (tester) async {
+    const toggledOff = CampaignConfig(
+      heroTitle: 'Saudi Airlines Promo 2026',
+      showTicketForm: false,
+      showPassport: false,
+      showWhatsApp: false,
+    );
+    final errors = await pumpCampaign(tester,
+        size: const Size(390, 844), campaign: toggledOff);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('Submit Your Passport in Advance'), findsNothing);
+    expect(find.text('Request your promotional fare'), findsNothing);
+    expect(find.text('WhatsApp — fast reply'), findsNothing);
+  });
+
   testWidgets('paused campaign shows the friendly ended state',
       (tester) async {
     final errors = await pumpCampaign(tester,
@@ -146,6 +194,11 @@ void main() {
     expect(back.campaign!.b2bTiers[1].benefit, '1 infant ticket free');
     expect(back.campaign!.faq.length, 2);
     expect(back.campaign!.termsLines, fullCampaign.termsLines);
+    // New fields survive the round-trip with safe defaults.
+    expect(back.campaign!.showTicketForm, isTrue);
+    expect(back.campaign!.showPassport, isTrue);
+    expect(back.campaign!.showWhatsApp, isTrue);
+    expect(back.campaign!.countdownAtIso, '');
     expect(back.liveNow, isFalse, reason: 'paused pages are never live');
 
     // A doc without a campaign block stays null so merge-writes from
