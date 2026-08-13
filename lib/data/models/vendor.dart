@@ -11,6 +11,19 @@ library;
 /// The collection is `vendors`. `hotelVendors` is left in place and is
 /// migrated by Admin → Procurement → "Migrate vendors" — see
 /// [AdminRepo.migrateVendors]. Nothing deletes the old collection.
+/// True when a stamped vendor error describes a transport-level abort
+/// (status 0, AbortError, reset/timeout) rather than a confirmed sheet
+/// failure. Such an error is OUR side of the wire flaking — Apps Script
+/// answers roughly 1 in 6 calls that way on a bad minute — and the
+/// desk must render it as "unknown — retrying", never as the vendor's
+/// fault. Covers values stamped before the server learned to file
+/// these under lastTransient.
+bool isTransientVendorError(String e) =>
+    RegExp(r'\b0: AbortError|readQuotes 0:|AbortError|fetch failed|'
+            r'network|ECONNRESET|ETIMEDOUT|operation was aborted',
+        caseSensitive: false)
+        .hasMatch(e);
+
 class Vendor {
   const Vendor({
     this.id = '',

@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/admin_api.dart';
 import '../../data/notifications.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
@@ -29,11 +30,16 @@ class AdminTwilioSetup extends ConsumerStatefulWidget {
 class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
   final _sid = TextEditingController();
   final _token = TextEditingController();
-  final _from = TextEditingController(text: 'whatsapp:+14155238886');
+  // Deliberately EMPTY: this field once shipped pre-filled with the
+  // Twilio sandbox number, so an admin re-saving the form without
+  // touching it would silently downgrade the stored business sender to
+  // the sandbox. A live credential form never pre-fills a literal.
+  final _from = TextEditingController();
   final _ceo = TextEditingController();
   bool _ceoLoaded = false;
   bool _saving = false;
   bool _testing = false;
+  String? _testResult;
 
   @override
   void dispose() {
@@ -58,30 +64,65 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
           'Twilio Console (click the eye icon to reveal).');
       return;
     }
-    if (!from.startsWith('whatsapp:')) {
+    final settings =
+        ref.read(notificationSettingsProvider).value ?? const {};
+    final storedFrom = settings['twilioFromDisplay'] as String? ?? '';
+    if (from.isNotEmpty && !from.startsWith('whatsapp:')) {
       from = 'whatsapp:${from.replaceAll(' ', '')}';
+    }
+    if (from.isEmpty && storedFrom.isEmpty) {
+      _snack('Enter the WhatsApp sender (e.g. whatsapp:+9230… for your '
+          'approved business number).');
+      return;
+    }
+    // Changing the live sender is an explicit decision, confirmed with
+    // old → new in front of the operator — never a side effect of
+    // re-saving the form.
+    if (from.isNotEmpty && storedFrom.isNotEmpty && from != storedFrom) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Change the WhatsApp sender?'),
+          content: Text('Currently sending as:\n$storedFrom\n\n'
+              'You are about to switch to:\n$from\n\n'
+              'Every vendor and customer WhatsApp will come from the '
+              'new number.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Keep current')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Change sender')),
+          ],
+        ),
+      );
+      if (yes != true) return;
     }
     setState(() => _saving = true);
     try {
       final repo = ref.read(adminRepoProvider);
-      // Into the write-only vault (rules block ALL client reads).
+      // Into the write-only vault (rules block ALL client reads). An
+      // empty sender field means "keep the stored sender" — the merge
+      // write simply omits the key.
       await repo.saveSecret('twilio', {
         'accountSid': sid,
         'authToken': token,
-        'whatsappFrom': from,
+        if (from.isNotEmpty) 'whatsappFrom': from,
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       });
       // Non-secret status markers for this screen.
       await repo.saveSettings('notifications', {
         'twilioConfigured': true,
         'twilioSidTail': sid.substring(sid.length - 4),
-        'twilioFromDisplay': from,
+        if (from.isNotEmpty) 'twilioFromDisplay': from,
         if (_ceo.text.trim().isNotEmpty)
           'ceoWhatsApp': _ceo.text.trim(),
         'whatsappEnabled': true,
       });
       _sid.clear();
       _token.clear();
+      _from.clear();
       _snack('Twilio saved to the secure vault — WhatsApp is armed. '
           'Use "Send test message" to verify.');
     } catch (e) {
@@ -92,20 +133,27 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
   }
 
   Future<void> _sendTest() async {
-    setState(() => _testing = true);
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
     try {
-      await pushNotification(
-        title: 'Twilio test — MavensFly portal',
-        body: 'If you are reading this on WhatsApp, delivery is fully '
-            'working. 🎉',
-        type: 'general',
-        dept: 'super',
-      );
-      _snack('Test queued. It should arrive on the CEO WhatsApp within '
-          '~10 seconds (make sure the number has joined the sandbox if '
-          'you are using the test sender).');
+      // A REAL send through the server, with the result rendered right
+      // here: the SID and Twilio's answer on success, the exact error
+      // on failure. A bell-count with no inline outcome taught nobody
+      // anything.
+      final r = await adminGateway({'action': 'testWhatsApp'});
+      if (mounted) {
+        setState(() => _testResult =
+            'Sent — Twilio accepted it (SID ${r['sid'] ?? 'n/a'}, '
+            'HTTP ${r['twilioStatus'] ?? '?'}). Check the CEO '
+            'WhatsApp.');
+      }
     } catch (e) {
-      _snack('Could not queue the test: $e');
+      if (mounted) {
+        setState(() => _testResult =
+            'Failed: ${e.toString().replaceFirst('Exception: ', '')}');
+      }
     } finally {
       if (mounted) setState(() => _testing = false);
     }
@@ -153,26 +201,44 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
             if (configured)
               AdminPanel(
                 padding: const EdgeInsets.all(AppSpace.md),
-                child: Row(children: [
-                  const Icon(Icons.verified_outlined,
-                      color: AppColors.success),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                    child: Text(
-                        'WhatsApp is armed via $fromDisplay. Saving new '
-                        'values below replaces the stored credentials. '
-                        'For security, saved credentials are never '
-                        'shown again — the vault is write-only.',
-                        style: AppType.bodySmall()),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _testing ? null : _sendTest,
-                    icon: const Icon(Icons.send_outlined, size: 16),
-                    label: Text(_testing
-                        ? 'Sending…'
-                        : 'Send test message'),
-                  ),
-                ]),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      const Icon(Icons.verified_outlined,
+                          color: AppColors.success),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        child: Text(
+                            'WhatsApp is armed via $fromDisplay. Saving '
+                            'new values below replaces the stored '
+                            'credentials. For security, saved '
+                            'credentials are never shown again — the '
+                            'vault is write-only.',
+                            style: AppType.bodySmall()),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _testing ? null : _sendTest,
+                        icon: const Icon(Icons.send_outlined, size: 16),
+                        label: Text(_testing
+                            ? 'Sending…'
+                            : 'Send test message'),
+                      ),
+                    ]),
+                    // The verdict lives HERE, inside the card — a
+                    // clipped snackbar or a bell count is invisible at
+                    // laptop heights and the operator cannot tell
+                    // success from failure without their phone.
+                    if (_testResult != null) ...[
+                      const SizedBox(height: AppSpace.sm),
+                      Text(_testResult!,
+                          style: AppType.bodySmall(
+                              color: _testResult!.startsWith('Failed')
+                                  ? AppColors.error
+                                  : AppColors.success)),
+                    ],
+                  ],
+                ),
               ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
@@ -205,12 +271,18 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                   const SizedBox(height: AppSpace.md),
                   TextField(
                     controller: _from,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'WhatsApp sender',
-                      helperText:
-                          'Testing: whatsapp:+14155238886 (Twilio '
-                          'sandbox). Production: your approved '
-                          'business number, e.g. whatsapp:+9230…',
+                      hintText: 'whatsapp:+92…',
+                      helperText: configured
+                          ? 'Currently $fromDisplay — leave blank to '
+                              'KEEP it. Typing a different sender asks '
+                              'for confirmation before switching.'
+                          : 'Production: your Meta-approved business '
+                              'number (whatsapp:+9230…). Sandbox '
+                              'testing: the Twilio sandbox number from '
+                              'Console → Try WhatsApp.',
+                      helperMaxLines: 3,
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),

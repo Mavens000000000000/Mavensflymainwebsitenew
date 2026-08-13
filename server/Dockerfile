@@ -18,7 +18,14 @@ FROM node:20-alpine
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
-COPY --from=deps /app/server/node_modules server/node_modules
+# node_modules land at /app, NOT /app/server: the shared functions/
+# modules require packages too (email-channel -> nodemailer), and Node
+# resolves from the REQUIRING file's directory upward — /app/functions
+# never looks inside /app/server/node_modules. That exact miss shipped
+# on 2026-08-12 as "Cannot find module 'nodemailer'" in production
+# while healthz claimed email was armed. tool/build/smoke_server.sh is
+# the regression gate; keep it green before touching this layout.
+COPY --from=deps /app/server/node_modules node_modules
 COPY server/*.js server/package.json server/
 # The shared, dependency-injected logic modules. Only the sources — the
 # functions/ package.json pulls firebase-functions, which this service

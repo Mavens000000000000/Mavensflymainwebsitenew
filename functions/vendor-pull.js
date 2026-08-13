@@ -593,14 +593,27 @@ async function pullQuotes(db, fetchImpl) {
       });
     } catch (e) {
       const message = String(e.message || e).slice(0, 300);
-      // Stamped on the vendor row, because "last sync —" with no error is
-      // indistinguishable from a vendor nobody has tried yet.
+      // A transport-level miss (status 0: abort, timeout, connection
+      // reset) is OUR side of the wire flaking, not the supplier's
+      // sheet breaking — Apps Script answers ~1 in 6 calls that way on
+      // a bad minute, and stamping it as the vendor's lastError put
+      // "AbortError" on a healthy supplier's row while Delivery health
+      // said "Configured" for the same vendor. Only a CONFIRMED
+      // failure (a real HTTP status, an error body) may claim the
+      // vendor is broken; a transient is recorded as such and the next
+      // scheduled pull retries it anyway.
+      const transient = /\b0: AbortError|readQuotes 0:|fetch failed|network|ECONNRESET|ETIMEDOUT/i
+        .test(message);
       await db
         .collection(collection)
         .doc(v.id)
-        .update({ lastSyncAt: new Date().toISOString(), lastError: message })
+        .update(transient
+          ? { lastTransient: message,
+              lastTransientAt: new Date().toISOString() }
+          : { lastSyncAt: new Date().toISOString(), lastError: message })
         .catch(() => {});
-      report.push({ vendor: v.id, name: v.name || "", result: `failed: ${message}` });
+      report.push({ vendor: v.id, name: v.name || "",
+        result: transient ? `transient: ${message}` : `failed: ${message}` });
     }
   }
 

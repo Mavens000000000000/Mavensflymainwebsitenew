@@ -214,6 +214,18 @@ class AdminDeliveryTab extends ConsumerWidget {
           'No sheet endpoint set — requests reach them by WhatsApp only, '
               'and no quote can come back',
         ),
+      // A client/transport abort ("status 0", AbortError) is a
+      // connection blip on OUR side — the supplier's sheet may be
+      // perfectly healthy, and the scheduled pull retries it anyway.
+      // Neutral, never red: only a server-CONFIRMED failure (real HTTP
+      // status or error body) may claim the vendor is broken.
+      _ when isTransientVendorError(v.lastError) => (
+          Icons.sync_problem,
+          AppColors.textTertiary,
+          'Unknown — the last read was cut off mid-flight (connection '
+              'blip, not the supplier). Retries automatically on the '
+              'next pull.',
+        ),
       _ when v.lastError.isNotEmpty => (
           Icons.error_outline,
           AppColors.error,

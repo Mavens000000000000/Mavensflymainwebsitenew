@@ -76,6 +76,15 @@ jobs:
         with:
           node-version: 20
 
+      # The production-image require graph, against a dev-pruned
+      # install in the exact layout server/Dockerfile ships. A runtime
+      # dependency missing from `dependencies` — or installed where
+      # functions/ modules cannot resolve it — fails HERE, not in
+      # production. (nodemailer shipped unresolvable on 2026-08-12 and
+      # email died while healthz claimed it was armed.)
+      - name: API smoke test (production-pruned require graph)
+        run: sh tool/build/smoke_server.sh
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 

@@ -3175,7 +3175,10 @@ class _VendorsTab extends ConsumerWidget {
                       '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
                       'accepted · last sync ${_dt(v.lastSyncAt)}'
                       '${v.tokenOk ? '' : ' · token not updated in sheet'}'
-                      '${v.lastError.isEmpty ? '' : ' · error: ${v.lastError}'}',
+                      // A transport abort is OUR wire flaking, not the
+                      // supplier's sheet: neutral wording, never
+                      // rendered as the vendor's error.
+                      '${v.lastError.isEmpty ? '' : isTransientVendorError(v.lastError) ? ' · unknown — retrying on the next pull' : ' · error: ${v.lastError}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
@@ -4397,7 +4400,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               final v = widget.existing;
               final lines = <Widget>[];
               if (v != null && v.lastSyncAt != null) {
-                final ok = v.lastError.isEmpty;
+                // A transport abort is not a confirmed failure — the
+                // status line stays green rather than blaming the
+                // supplier for our connection blip.
+                final ok = v.lastError.isEmpty ||
+                    isTransientVendorError(v.lastError);
                 lines.add(Row(children: [
                   Icon(ok ? Icons.check_circle : Icons.error_outline,
                       size: 14,
