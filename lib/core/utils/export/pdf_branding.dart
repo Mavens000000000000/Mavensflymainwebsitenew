@@ -20,6 +20,11 @@ const mfLine = PdfColor.fromInt(0xFFD9DEE5);
 const _headerMeta = PdfColor.fromInt(0xFF9FC3E8);
 
 /// Company logo for PDF headers, loaded once from the bundled asset.
+///
+/// The WHITE silhouette on purpose: every mfDocHeader draws the logo
+/// on the navy band, where the site's navy logo was invisible. The
+/// navy original stays at assets/images/logo.png for white
+/// backgrounds (the website header).
 Uint8List? _logoBytes;
 bool _logoTried = false;
 
@@ -27,7 +32,7 @@ Future<pw.MemoryImage?> mfLogoImage() async {
   if (!_logoTried) {
     _logoTried = true;
     try {
-      final data = await rootBundle.load('assets/images/logo.png');
+      final data = await rootBundle.load('assets/images/logo_white.png');
       _logoBytes = data.buffer.asUint8List();
     } catch (_) {
       _logoBytes = null;
