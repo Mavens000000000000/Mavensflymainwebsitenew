@@ -261,8 +261,29 @@ Future<void> showServiceRegistryDialog(
   );
 }
 
-void showVendorPipelineDialog(BuildContext context, WidgetRef ref,
-  Map<String, dynamic>? settings) {
+Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
+  Map<String, dynamic>? settings) async {
+  // AUDIT FIX (13 Aug): the caller used to hand in a PROVIDER SNAPSHOT
+  // (`ref.read(...).value`) — null whenever nothing on screen was
+  // watching that stream, which is the desk's normal state. The dialog
+  // then opened with every field EMPTY ("not configured"), and a Save
+  // from that state wiped the real Gateway URL and token. The dialog
+  // now loads the document itself, awaited, every time it opens; the
+  // passed snapshot is only a fallback for offline rigs.
+  if (FirebaseBootstrap.initialized) {
+    try {
+      final fresh = (await FirebaseFirestore.instance
+              .doc('settings/integrations')
+              .get())
+          .data();
+      final proc = (await FirebaseFirestore.instance
+              .doc('settings/procurement')
+              .get())
+          .data();
+      settings = {...?settings, ...?proc, ...?fresh};
+    } catch (_) {/* offline: the snapshot (or empty) stands */}
+  }
+  if (!context.mounted) return;
   final token =
       TextEditingController(text: settings?['sheetToken'] as String? ?? '');
   var revealToken = false;
@@ -689,10 +710,19 @@ void showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 }
                 return;
               }
+              // Credential wipe-guard: an empty field NEVER overwrites a
+              // stored URL/token — clearing credentials is done
+              // deliberately via rotate, not by saving a blank form.
+              final storedToken =
+                  (settings?['sheetToken'] as String? ?? '').trim();
+              final storedGw =
+                  (settings?['gatewayUrl'] as String? ?? '').trim();
               await ref.read(adminRepoProvider).saveSettings('integrations', {
-                'sheetToken': token.text.trim(),
+                'sheetToken': token.text.trim().isEmpty
+                    ? storedToken
+                    : token.text.trim(),
                 'masterSheetWebhook': master.text.trim(),
-                'gatewayUrl': gwUrl,
+                'gatewayUrl': gwUrl.isEmpty ? storedGw : gwUrl,
                 'pipelineEnabled': pipelineEnabled,
                 'autoFanout': autoFanout,
                 'pullMinutes': pullMinutes,

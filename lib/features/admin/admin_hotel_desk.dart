@@ -1,3 +1,5 @@
+import 'dart:convert' show json;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,8 +14,8 @@ import '../../core/utils/export/guidebook_pdf.dart';
 import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
-import '../../data/repositories.dart' show paymentSettingsProvider;
 import '../../data/admin_api.dart';
+import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/finance_models.dart';
@@ -355,15 +357,248 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
   }
 
+  /// The audit brief's §13: a REAL health check, not static text. Every
+  /// row is the live answer of the integration it names — the server's
+  /// /healthz, the Gateway's own health endpoint (through the authed
+  /// proxy), the settings documents, the template registry, and the
+  /// vendor mapping — loaded fresh each time the dialog opens.
+  Future<void> _showDiagnostics(BuildContext context) async {
+    // (status, label, detail): status true=green, false=red, null=busy.
+    final rows = <String, (bool?, String)>{
+      'API server': (null, 'checking…'),
+      'Email channel': (null, 'checking…'),
+      'AI extraction': (null, 'checking…'),
+      'Sheet Gateway': (null, 'asking the Gateway itself…'),
+      'Gateway config': (null, 'reading settings…'),
+      'WhatsApp (Twilio)': (null, 'reading settings…'),
+      'Vendor templates': (null, 'reading registry…'),
+      'Vendor mapping': (null, 'counting vendors…'),
+    };
+    void Function(void Function())? refresh;
+    void put(String key, bool ok, String detail) {
+      rows[key] = (ok, detail);
+      final r = refresh;
+      if (r != null) r(() {});
+    }
+
+    // Fire every probe concurrently; each lands in its own row.
+    () async {
+      try {
+        final resp = await http
+            .get(Uri.parse('$kApiBase/healthz'))
+            .timeout(const Duration(seconds: 12));
+        final h = json.decode(resp.body) as Map<String, dynamic>;
+        put('API server', h['ok'] == true,
+            h['ok'] == true ? 'CONNECTED — up ${h['uptimeSec']}s' : 'ERROR');
+        put(
+            'Email channel',
+            h['email'] == 'smtp' || h['email'] == 'gateway',
+            h['email'] == 'smtp'
+                ? 'CONNECTED — company mailbox (SMTP), verified '
+                    '${(h['emailVerifiedAt'] ?? '').toString().split('T').first}'
+                : h['email'] == 'gateway'
+                    ? 'Google Gateway fallback (no SMTP vault yet)'
+                    : 'ERROR — ${h['emailError'] ?? h['email']}');
+        put('AI extraction', h['aiExtraction'] == 'configured',
+            h['aiExtraction'] == 'configured'
+                ? 'CONFIGURED'
+                : 'OFF — add the key in Email & AI Setup');
+      } catch (e) {
+        put('API server', false, 'UNREACHABLE — $e');
+        put('Email channel', false, 'unknown (API unreachable)');
+        put('AI extraction', false, 'unknown (API unreachable)');
+      }
+    }();
+    () async {
+      try {
+        final r = await adminGateway({'action': 'testGateway'});
+        final ok = r['reachable'] == true && r['auth'] == 'valid';
+        put(
+            'Sheet Gateway',
+            ok,
+            ok
+                ? 'CONNECTED — version ${r['version']}, token valid'
+                : 'ERROR — reachable: ${r['reachable']}, '
+                    'auth: ${r['auth']}');
+      } catch (e) {
+        put('Sheet Gateway', false,
+            'ERROR — ${e.toString().replaceFirst('Exception: ', '')}');
+      }
+    }();
+    () async {
+      try {
+        final s = (await FirebaseFirestore.instance
+                    .doc('settings/integrations')
+                    .get())
+                .data() ??
+            const {};
+        final gw = (s['gatewayUrl'] as String? ?? '').isNotEmpty;
+        final tok = (s['sheetToken'] as String? ?? '').isNotEmpty;
+        put(
+            'Gateway config',
+            gw && tok,
+            gw && tok
+                ? 'CONFIGURED — URL + token stored, pull every '
+                    '${s['pullMinutes'] ?? 5} min'
+                : 'MISSING — ${gw ? '' : 'Gateway URL '}'
+                    '${tok ? '' : 'sheet token '}not stored: open '
+                    'Vendor pipeline and paste it');
+        final n = (await FirebaseFirestore.instance
+                    .doc('settings/notifications')
+                    .get())
+                .data() ??
+            const {};
+        put(
+            'WhatsApp (Twilio)',
+            n['twilioConfigured'] == true,
+            n['twilioConfigured'] == true
+                ? 'CONFIGURED — sender ${n['twilioFromDisplay'] ?? ''}'
+                : 'MISSING — Twilio / WhatsApp Setup');
+      } catch (e) {
+        put('Gateway config', false, 'read failed — $e');
+        put('WhatsApp (Twilio)', false, 'read failed');
+      }
+    }();
+    () async {
+      try {
+        final t = await FirebaseFirestore.instance
+            .collection('vendorWaTemplates')
+            .get();
+        final live = t.docs.where((d) => d.data()['enabled'] != false);
+        final newReq =
+            live.where((d) => d.data()['event'] == 'newRequest').length;
+        put(
+            'Vendor templates',
+            newReq > 0,
+            newReq > 0
+                ? 'CONFIGURED — ${t.size} registered, '
+                    '$newReq live for new requests'
+                : t.size > 0
+                    ? 'REGISTERED BUT DISABLED — enable in Vendor WA '
+                        'Templates'
+                    : 'MISSING — free-form fallback only (24h window)');
+      } catch (e) {
+        put('Vendor templates', false, 'read failed — $e');
+      }
+    }();
+    () async {
+      try {
+        final v = await FirebaseFirestore.instance
+            .collection('vendors')
+            .where('enabled', isEqualTo: true)
+            .get();
+        final withSheet = v.docs
+            .where((d) =>
+                ((d.data()['sheetId'] as String?) ?? '').isNotEmpty ||
+                ((d.data()['sheetWebhookUrl'] as String?) ?? '')
+                    .isNotEmpty)
+            .length;
+        put(
+            'Vendor mapping',
+            v.size > 0 && withSheet > 0,
+            v.size == 0
+                ? 'MISSING — no enabled vendors'
+                : '${v.size} enabled vendor${v.size == 1 ? '' : 's'}, '
+                    '$withSheet with a sheet'
+                    '${withSheet < v.size ? ' — ${v.size - withSheet} WhatsApp-only' : ''}');
+      } catch (e) {
+        put('Vendor mapping', false, 'read failed — $e');
+      }
+    }();
+
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) {
+          refresh = setLocal;
+          return AlertDialog(
+            title: const Text('Diagnostics'),
+            content: SizedBox(
+              width: 520,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'Live answers from each integration — nothing here '
+                      'is static text.',
+                      style: AppType.bodySmall()),
+                  const SizedBox(height: AppSpace.md),
+                  for (final e in rows.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          e.value.$1 == null
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2))
+                              : Icon(
+                                  e.value.$1 == true
+                                      ? Icons.check_circle
+                                      : Icons.error,
+                                  size: 16,
+                                  color: e.value.$1 == true
+                                      ? AppColors.success
+                                      : AppColors.error),
+                          const SizedBox(width: AppSpace.sm),
+                          SizedBox(
+                              width: 130,
+                              child: Text(e.key,
+                                  style: AppType.h3()
+                                      .copyWith(fontSize: 12.5))),
+                          Expanded(
+                            child: Text(e.value.$2,
+                                style: AppType.bodySmall()
+                                    .copyWith(fontSize: 11.5)),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close')),
+            ],
+          );
+        },
+      ),
+    );
+    refresh = null;
+  }
+
   /// The desk's shared, already-configured codes as a read-only list
   /// with one-tap copy. NOTHING here edits anything — the values come
   /// straight from settings/integrations and settings/payment, and the
   /// places that change them (Vendor pipeline dialog, Settings) are
   /// unchanged. The token displays masked; Copy copies the full value.
-  void _showSheetCodes(BuildContext context) {
-    final integrations =
-        ref.read(integrationSettingsProvider).value ?? const {};
-    final payment = ref.read(paymentSettingsProvider).value ?? const {};
+  Future<void> _showSheetCodes(BuildContext context) async {
+    // AUDIT FIX (13 Aug): reading the PROVIDER SNAPSHOT here showed
+    // "not configured" for every value whenever the stream had no
+    // active listener — the desk's normal state. Load the documents
+    // directly, awaited, so the dialog always shows the truth.
+    Map<String, dynamic> integrations = const {};
+    Map<String, dynamic> payment = const {};
+    try {
+      integrations = (await FirebaseFirestore.instance
+                  .doc('settings/integrations')
+                  .get())
+              .data() ??
+          const {};
+      payment = (await FirebaseFirestore.instance
+                  .doc('settings/payment')
+                  .get())
+              .data() ??
+          const {};
+    } catch (_) {/* offline: empty rows say so */}
+    if (!context.mounted) return;
     String s(Map<dynamic, dynamic> m, String k) =>
         (m[k] as String? ?? '').trim();
     final pull = (integrations['pullMinutes'] as num?)?.toInt();
@@ -947,6 +1182,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   showNotificationPipelinesDialog(context, ref),
               icon: const Icon(Icons.alt_route, size: 16),
               label: const Text('Pipelines'),
+            ),
+            // The audit's answer to "is any of this actually working":
+            // every integration asked live, in one place.
+            OutlinedButton.icon(
+              onPressed: () => _showDiagnostics(context),
+              icon: const Icon(Icons.monitor_heart_outlined, size: 16),
+              label: const Text('Diagnostics'),
             ),
             // The desk's two manuals, generated on demand so they can
             // never drift from what the buttons actually do without the

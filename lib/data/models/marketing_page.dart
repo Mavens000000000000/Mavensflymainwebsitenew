@@ -22,6 +22,7 @@ class MarketingPage {
     this.endAt,
     this.draft = const {},
     this.published = const {},
+    this.campaign,
     this.seo = const {},
     this.views = 0,
     this.waClicks = 0,
@@ -46,6 +47,12 @@ class MarketingPage {
 
   /// The content the public page renders. Only Publish writes this.
   final Map<String, dynamic> published;
+
+  /// Structured campaign sections (hero, booking window, B2B tiers,
+  /// passport-in-advance, payment terms, FAQ). Null = the document has
+  /// no campaign block yet; the renderer falls back to the built-in
+  /// seed for the Saudi promo slug and to safe empties elsewhere.
+  final CampaignConfig? campaign;
 
   /// title, description, canonical, ogTitle, ogDescription, ogImage,
   /// noindex (bool), keywords.
@@ -79,6 +86,9 @@ class MarketingPage {
         'endAt': endAt?.toUtc().toIso8601String(),
         'draft': draft,
         'published': published,
+        // Omitted when null so a merge-write from an older editor can
+        // never blank an existing campaign block.
+        if (campaign != null) 'campaign': campaign!.toMap(),
         'seo': seo,
         'views': views,
         'waClicks': waClicks,
@@ -98,6 +108,10 @@ class MarketingPage {
         draft: Map<String, dynamic>.from(m['draft'] as Map? ?? const {}),
         published:
             Map<String, dynamic>.from(m['published'] as Map? ?? const {}),
+        campaign: m['campaign'] is Map
+            ? CampaignConfig.fromMap(
+                Map<String, dynamic>.from(m['campaign'] as Map))
+            : null,
         seo: Map<String, dynamic>.from(m['seo'] as Map? ?? const {}),
         views: (m['views'] as num?)?.toInt() ?? 0,
         waClicks: (m['waClicks'] as num?)?.toInt() ?? 0,
@@ -106,6 +120,155 @@ class MarketingPage {
         updatedAt: DateTime.tryParse(m['updatedAt'] as String? ?? ''),
       );
 }
+
+/// One B2B volume-incentive tier: "book [tickets]+ and get [benefit]".
+class CampaignTier {
+  const CampaignTier({this.tickets = 0, this.benefit = ''});
+  final int tickets;
+  final String benefit;
+
+  Map<String, dynamic> toMap() => {'tickets': tickets, 'benefit': benefit};
+
+  factory CampaignTier.fromMap(Map<dynamic, dynamic> m) => CampaignTier(
+        tickets: (m['tickets'] as num?)?.toInt() ?? 0,
+        benefit: m['benefit'] as String? ?? '',
+      );
+}
+
+/// One campaign FAQ entry.
+class CampaignFaqItem {
+  const CampaignFaqItem({this.q = '', this.a = ''});
+  final String q;
+  final String a;
+
+  Map<String, dynamic> toMap() => {'q': q, 'a': a};
+
+  factory CampaignFaqItem.fromMap(Map<dynamic, dynamic> m) => CampaignFaqItem(
+        q: m['q'] as String? ?? '',
+        a: m['a'] as String? ?? '',
+      );
+}
+
+/// Structured content for the premium campaign sections. Every field is
+/// optional with a safe default: an empty field simply hides its
+/// section, so a half-filled campaign never breaks the public page.
+class CampaignConfig {
+  const CampaignConfig({
+    this.heroTitle = '',
+    this.heroSubtitle = '',
+    this.badgeLine = '',
+    this.bookingWindowText = '',
+    this.fareNote = '',
+    this.fareDisclaimer = '',
+    this.b2bTiers = const [],
+    this.advancePaymentTerms = '',
+    this.passportNote = '',
+    this.faq = const [],
+    this.ctaPrimary = '',
+    this.ctaSecondary = '',
+    this.termsLines = const [],
+  });
+
+  final String heroTitle;
+  final String heroSubtitle;
+
+  /// Small campaign badge above the hero title.
+  final String badgeLine;
+
+  /// Free TEXT set by the admin (e.g. "Booking opens 18th - after
+  /// 12:00 PM"). Never computed and never invented by code.
+  final String bookingWindowText;
+
+  /// Indicative fare text, admin-set, always presented as indicative.
+  final String fareNote;
+  final String fareDisclaimer;
+
+  final List<CampaignTier> b2bTiers;
+
+  /// Rendered verbatim; empty hides the section entirely so the site
+  /// never states financial terms the admin did not write.
+  final String advancePaymentTerms;
+  final String passportNote;
+  final List<CampaignFaqItem> faq;
+  final String ctaPrimary;
+  final String ctaSecondary;
+  final List<String> termsLines;
+
+  Map<String, dynamic> toMap() => {
+        'heroTitle': heroTitle,
+        'heroSubtitle': heroSubtitle,
+        'badgeLine': badgeLine,
+        'bookingWindowText': bookingWindowText,
+        'fareNote': fareNote,
+        'fareDisclaimer': fareDisclaimer,
+        'b2bTiers': [for (final t in b2bTiers) t.toMap()],
+        'advancePaymentTerms': advancePaymentTerms,
+        'passportNote': passportNote,
+        'faq': [for (final f in faq) f.toMap()],
+        'ctaPrimary': ctaPrimary,
+        'ctaSecondary': ctaSecondary,
+        'termsLines': termsLines,
+      };
+
+  factory CampaignConfig.fromMap(Map<String, dynamic> m) => CampaignConfig(
+        heroTitle: m['heroTitle'] as String? ?? '',
+        heroSubtitle: m['heroSubtitle'] as String? ?? '',
+        badgeLine: m['badgeLine'] as String? ?? '',
+        bookingWindowText: m['bookingWindowText'] as String? ?? '',
+        fareNote: m['fareNote'] as String? ?? '',
+        fareDisclaimer: m['fareDisclaimer'] as String? ?? '',
+        b2bTiers: [
+          for (final t in m['b2bTiers'] as List? ?? const [])
+            if (t is Map) CampaignTier.fromMap(t),
+        ],
+        advancePaymentTerms: m['advancePaymentTerms'] as String? ?? '',
+        passportNote: m['passportNote'] as String? ?? '',
+        faq: [
+          for (final f in m['faq'] as List? ?? const [])
+            if (f is Map) CampaignFaqItem.fromMap(f),
+        ],
+        ctaPrimary: m['ctaPrimary'] as String? ?? '',
+        ctaSecondary: m['ctaSecondary'] as String? ?? '',
+        termsLines: [
+          for (final l in m['termsLines'] as List? ?? const []) '$l',
+        ],
+      );
+}
+
+/// Default campaign block for the Saudi Airlines Promo 2026 page — the
+/// renderer's fallback until the admin saves its own campaign content.
+/// Same contract as [saudiPromoSeed]: the moment a document carries a
+/// `campaign` map, that map wins and this constant is never consulted.
+///
+/// Deliberately unset here: bookingWindowText (dates are announced by
+/// the airline — the admin types the real text) and advancePaymentTerms
+/// (financial terms are only ever stated by the admin, verbatim).
+const CampaignConfig saudiCampaignSeed = CampaignConfig(
+  heroTitle: 'Saudi Airlines Promo 2026',
+  heroSubtitle:
+      'A MavensFly campaign for Saudi Airlines promotional fares — '
+      'Lahore to Jeddah and Madinah for Umrah season. Submit your '
+      'request now so your booking is prepared before the window opens.',
+  badgeLine: 'MavensFly Campaign · Saudi Airlines Promotional Fares',
+  fareNote: 'Promotional fares from PKR 135,000–145,000*',
+  fareDisclaimer:
+      '*Indicative range only, released by the airline and subject to '
+      'availability, date and fare class. Your final fare is the one we '
+      'confirm in writing through the quotation process — nothing is '
+      'payable before that written confirmation.',
+  b2bTiers: [
+    CampaignTier(tickets: 10, benefit: '1 Umrah visa free'),
+    CampaignTier(tickets: 20, benefit: '1 infant ticket free'),
+    CampaignTier(tickets: 30, benefit: 'Infant + child ticket free'),
+  ],
+  passportNote:
+      'Send your passport details before the booking window opens and '
+      'our team prepares your file in advance — names, documents and '
+      'segments ready, so your request is first in line the moment '
+      'booking starts.',
+  ctaPrimary: 'Reserve My Seats',
+  ctaSecondary: 'See Campaign Details',
+);
 
 /// The content vocabulary a campaign page understands. Everything is a
 /// string unless noted; every one is editable in the admin editor.
