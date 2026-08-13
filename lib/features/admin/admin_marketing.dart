@@ -326,6 +326,18 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       TextEditingController(text: _cfg.bookingWindowText);
   late final _campCountdownAt =
       TextEditingController(text: _cfg.countdownAtIso);
+  late final _campBookingEndsAt =
+      TextEditingController(text: _cfg.bookingEndsAtIso);
+  late final _campFareFrom = TextEditingController(text: _cfg.fareFrom);
+  late final _campFareTo = TextEditingController(text: _cfg.fareTo);
+  late final _campFareCurrency =
+      TextEditingController(text: _cfg.fareCurrency);
+  late final _campFareLabel =
+      TextEditingController(text: _cfg.fareLabel);
+  late final _campCountdownTitle =
+      TextEditingController(text: _cfg.countdownTitle);
+  late final _campCountdownBody =
+      TextEditingController(text: _cfg.countdownBody);
   late bool _campShowForm = _cfg.showTicketForm;
   late bool _campShowPassport = _cfg.showPassport;
   late bool _campShowWhatsApp = _cfg.showWhatsApp;
@@ -410,6 +422,9 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       _campAdvanceTitle, _campHowTitle, _campHowSteps, _campFaqTitle,
       _campFormSubtitle, _campCountdownLabel, _campCountdownOpenLabel,
       _campFooterContact, _campEndedTitle, _campEndedBody,
+      _campBookingEndsAt, _campFareFrom, _campFareTo,
+      _campFareCurrency, _campFareLabel, _campCountdownTitle,
+      _campCountdownBody,
     ]) {
       c.dispose();
     }
@@ -426,6 +441,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         badgeLine: _campBadgeLine.text.trim(),
         bookingWindowText: _campBookingWindow.text.trim(),
         countdownAtIso: _campCountdownAt.text.trim(),
+        bookingEndsAtIso: _campBookingEndsAt.text.trim(),
+        fareFrom: _campFareFrom.text.trim(),
+        fareTo: _campFareTo.text.trim(),
+        fareCurrency: _campFareCurrency.text.trim(),
+        fareLabel: _campFareLabel.text.trim(),
         fareNote: _campFareNote.text.trim(),
         fareDisclaimer: _campFareDisclaimer.text.trim(),
         b2bTiers: [
@@ -471,6 +491,8 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         formSubtitle: _campFormSubtitle.text.trim(),
         countdownLabel: _campCountdownLabel.text.trim(),
         countdownOpenLabel: _campCountdownOpenLabel.text.trim(),
+        countdownTitle: _campCountdownTitle.text.trim(),
+        countdownBody: _campCountdownBody.text.trim(),
         footerContactLine: _campFooterContact.text.trim(),
         endedTitle: _campEndedTitle.text.trim(),
         endedBody: _campEndedBody.text.trim(),
@@ -639,12 +661,48 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
             ),
             (
               _campCountdownAt,
-              'Countdown target (ISO date-time)',
+              'Booking OPENS at (ISO date-time)',
               1,
-              'e.g. 2026-08-18T12:00:00+05:00 — the hero shows a live '
-                  'countdown to this moment and flips to "BOOKING IS '
-                  'OPEN" when it passes. Empty = no countdown.'
+              'e.g. 2026-08-18T12:00:00+05:00 — countdown ticks to '
+                  'this moment, then flips to BOOKING IS OPEN on its '
+                  'own. Empty = no countdown.'
             ),
+            (
+              _campBookingEndsAt,
+              'Booking CLOSES at (ISO date-time)',
+              1,
+              'e.g. 2026-08-31T23:59:00+05:00 — drives the automatic '
+                  'states: live, ENDING SOON (last 24h counts down to '
+                  'close), CLOSED. Empty = never auto-closes.'
+            ),
+            (
+              _campFareFrom,
+              'Promotional fare FROM (number as text, e.g. 115,000)',
+              1,
+              'Shown huge in the fare showcase. Empty hides the '
+                  'showcase section.'
+            ),
+            (_campFareTo, 'Promotional fare TO (e.g. 140,000)', 1, null),
+            (
+              _campFareCurrency,
+              'Fare currency (default PKR)',
+              1,
+              null
+            ),
+            (
+              _campFareLabel,
+              'Fare showcase label (default "Promotional fares")',
+              1,
+              null
+            ),
+            (
+              _campCountdownTitle,
+              'Countdown section title (default "The Countdown Is '
+                  'On")',
+              1,
+              null
+            ),
+            (_campCountdownBody, 'Countdown section text', 2, null),
             (
               _campFareNote,
               'Indicative fare note',

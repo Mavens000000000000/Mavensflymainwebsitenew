@@ -49,6 +49,30 @@ const _campaignGreenSoft = Color(0xFF7FB8A4);
 /// Admin copy wins; empty falls back to the built-in default.
 String _or(String v, String d) => v.trim().isEmpty ? d : v.trim();
 
+/// The campaign's automatic lifecycle, derived from the two configured
+/// moments (booking opens / booking closes) — never set by hand:
+/// pre -> live -> endingSoon (<24h left) -> closed. `none` when no
+/// date is configured at all.
+enum CampaignPhase { none, pre, live, endingSoon, closed }
+
+(CampaignPhase, DateTime?) campaignPhase(
+    String startIso, String endIso, DateTime now) {
+  final start = DateTime.tryParse(startIso.trim())?.toLocal();
+  final end = DateTime.tryParse(endIso.trim())?.toLocal();
+  if (start == null && end == null) return (CampaignPhase.none, null);
+  if (start != null && now.isBefore(start)) {
+    return (CampaignPhase.pre, start);
+  }
+  if (end != null) {
+    if (now.isAfter(end)) return (CampaignPhase.closed, null);
+    if (end.difference(now) < const Duration(hours: 24)) {
+      return (CampaignPhase.endingSoon, end);
+    }
+    return (CampaignPhase.live, end);
+  }
+  return (CampaignPhase.live, null);
+}
+
 class CampaignScreen extends StatelessWidget {
   const CampaignScreen({super.key, required this.slug, this.utm = const {}});
   final String slug;
@@ -323,6 +347,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 : s('subheading'),
             bookingWindowText: cfg.bookingWindowText,
             countdownAtIso: cfg.countdownAtIso,
+            bookingEndsAtIso: cfg.bookingEndsAtIso,
             countdownLabel: cfg.countdownLabel,
             countdownOpenLabel: cfg.countdownOpenLabel,
             ctaPrimary: ctaPrimary,
@@ -335,7 +360,37 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 : _openCampaignWhatsApp,
             onSecondary: () => _scrollTo(_detailsKey),
           ),
-          // ── (b) Announcement + booking timeline strip ───────────────
+          // ── 02 · The promotional fare, loud and premium ─────────────
+          if (cfg.fareFrom.trim().isNotEmpty)
+            _FareShowcase(
+              narrow: narrow,
+              label: _or(cfg.fareLabel, 'Promotional fares'),
+              from: cfg.fareFrom.trim(),
+              to: cfg.fareTo.trim(),
+              currency: cfg.fareCurrency.trim(),
+              disclaimer: cfg.fareDisclaimer,
+            ),
+          // ── 03 · The countdown experience (state-driven) ────────────
+          if (cfg.countdownAtIso.trim().isNotEmpty ||
+              cfg.bookingEndsAtIso.trim().isNotEmpty)
+            _CountdownSection(
+              narrow: narrow,
+              title: _or(cfg.countdownTitle, 'The Countdown Is On'),
+              body: _or(
+                  cfg.countdownBody,
+                  'Your opportunity to secure the promotional fare is '
+                  'getting closer. Submit your requirement now so your '
+                  'booking is prepared before the window opens.'),
+              startIso: cfg.countdownAtIso,
+              endIso: cfg.bookingEndsAtIso,
+              label: cfg.countdownLabel,
+              openLabel: cfg.countdownOpenLabel,
+              ctaLabel: ctaPrimary,
+              onCta: cfg.showTicketForm
+                  ? () => _scrollTo(_formKey)
+                  : _openCampaignWhatsApp,
+            ),
+          // ── Booking window / campaign facts strip ───────────────────
           _AnnouncementStrip(
             key: _detailsKey,
             narrow: narrow,
@@ -343,7 +398,33 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             bookingWindowText: cfg.bookingWindowText,
             fareNote: fareNote,
           ),
-          // ── (c) Submit your passport in advance (admin toggle) ──────
+          // ── 04 · PLAN YOUR TRIP — the requirement form, front and
+          //        center (the audit moved it from the page's tail) ────
+          if (cfg.showTicketForm)
+            Container(
+              key: _formKey,
+              width: double.infinity,
+              color: AppColors.ink50,
+              padding: EdgeInsets.symmetric(
+                  horizontal: narrow ? 12 : 48, vertical: AppSpace.xl),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: FlightInquirySection(
+                  campaign: _campaignTag(),
+                  lockedAirline: 'Saudia',
+                  title: s('formTitle').isEmpty
+                      ? 'Plan Your Trip — We Handle the Fare'
+                      : s('formTitle'),
+                  subtitle: _or(
+                      cfg.formSubtitle,
+                      'Tell us your route, dates and travellers. Our '
+                      'team reviews your requirement and comes back '
+                      'with the available fare — no payment before '
+                      'written confirmation.'),
+                ),
+              ),
+            ),
+          // ── 05 · Get ready before booking opens (passport) ──────────
           if (cfg.showPassport)
             _PassportSection(
               narrow: narrow,
@@ -442,30 +523,28 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   ),
               ]),
             ),
-          // ── (i) Final CTA + the existing procurement-wired form
-          //        (admin toggle: showTicketForm) ─────────────────────
-          if (cfg.showTicketForm)
-            Container(
-              key: _formKey,
-              width: double.infinity,
-              color: AppColors.ink50,
-              padding: EdgeInsets.symmetric(
-                  horizontal: narrow ? 12 : 48, vertical: AppSpace.xl),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 900),
-                child: FlightInquirySection(
-                  campaign: _campaignTag(),
-                  lockedAirline: 'Saudia',
-                  title: s('formTitle').isEmpty
-                      ? 'Request your promotional fare'
-                      : s('formTitle'),
-                  subtitle: _or(
-                      cfg.formSubtitle,
-                      'No payment now — we confirm the fare in '
-                      'writing first.'),
-                ),
-              ),
+          // ── 09 · Final CTA — one last push back to the form ─────────
+          Container(
+            width: double.infinity,
+            color: _campaignGreenDeep,
+            padding: EdgeInsets.symmetric(
+                horizontal: narrow ? 20 : 48, vertical: AppSpace.xl),
+            child: Center(
+              child: Column(children: [
+                Text(_heroTitle(),
+                    textAlign: TextAlign.center,
+                    style: AppType.h2(color: Colors.white)
+                        .copyWith(fontSize: narrow ? 20 : 26)),
+                const SizedBox(height: AppSpace.md),
+                GoldButton(
+                    label: ctaPrimary,
+                    icon: Icons.airplane_ticket_outlined,
+                    onPressed: cfg.showTicketForm
+                        ? () => _scrollTo(_formKey)
+                        : _openCampaignWhatsApp),
+              ]),
             ),
+          ),
           // ── Micro-footer + terms ────────────────────────────────────
           Container(
             width: double.infinity,
@@ -544,6 +623,7 @@ class _CampaignHero extends StatefulWidget {
     required this.subtitle,
     required this.bookingWindowText,
     this.countdownAtIso = '',
+    this.bookingEndsAtIso = '',
     this.countdownLabel = '',
     this.countdownOpenLabel = '',
     required this.ctaPrimary,
@@ -560,6 +640,7 @@ class _CampaignHero extends StatefulWidget {
   final String subtitle;
   final String bookingWindowText;
   final String countdownAtIso;
+  final String bookingEndsAtIso;
   final String countdownLabel;
   final String countdownOpenLabel;
   final String ctaPrimary;
@@ -785,12 +866,15 @@ class _CampaignHeroState extends State<_CampaignHero>
                         ),
                       ),
                     ],
-                    if (widget.countdownAtIso.trim().isNotEmpty) ...[
+                    if (widget.countdownAtIso.trim().isNotEmpty ||
+                        widget.bookingEndsAtIso.trim()
+                            .isNotEmpty) ...[
                       const SizedBox(height: AppSpace.md),
                       _reveal(
                           .35,
                           _CountdownChip(
                               targetIso: widget.countdownAtIso,
+                              endIso: widget.bookingEndsAtIso,
                               label: widget.countdownLabel,
                               openLabel: widget.countdownOpenLabel,
                               narrow: narrow)),
@@ -844,12 +928,26 @@ class _CampaignHeroState extends State<_CampaignHero>
 class _CountdownChip extends StatefulWidget {
   const _CountdownChip(
       {required this.targetIso,
+      this.endIso = '',
       this.label = '',
       this.openLabel = '',
+      this.big = false,
+      this.onLiveCta,
+      this.liveCtaLabel = '',
       required this.narrow});
   final String targetIso;
+  final String endIso;
   final String label;
   final String openLabel;
+
+  /// Section-scale tiles (the dedicated countdown band) vs the compact
+  /// hero teaser.
+  final bool big;
+
+  /// Shown beside the OPEN state — the "submit your requirement" CTA
+  /// the brief wants the moment the window goes live.
+  final VoidCallback? onLiveCta;
+  final String liveCtaLabel;
   final bool narrow;
 
   @override
@@ -858,7 +956,6 @@ class _CountdownChip extends StatefulWidget {
 
 class _CountdownChipState extends State<_CountdownChip> {
   Timer? _timer;
-  DateTime? _target;
 
   @override
   void initState() {
@@ -871,14 +968,20 @@ class _CountdownChipState extends State<_CountdownChip> {
     super.didUpdateWidget(old);
     // The admin can change the target while the page is open — the
     // state must follow the widget, not its first build.
-    if (old.targetIso != widget.targetIso) _arm();
+    if (old.targetIso != widget.targetIso ||
+        old.endIso != widget.endIso) {
+      _arm();
+    }
   }
 
   void _arm() {
     _timer?.cancel();
     _timer = null;
-    _target = DateTime.tryParse(widget.targetIso.trim())?.toLocal();
-    if (_target != null) {
+    final (phase, _) =
+        campaignPhase(widget.targetIso, widget.endIso, DateTime.now());
+    if (phase == CampaignPhase.pre ||
+        phase == CampaignPhase.live ||
+        phase == CampaignPhase.endingSoon) {
       _timer = Timer.periodic(
           const Duration(seconds: 1), (_) => setState(() {}));
     }
@@ -890,64 +993,300 @@ class _CountdownChipState extends State<_CountdownChip> {
     super.dispose();
   }
 
-  Widget _cell(String value, String unit) => Container(
-        width: widget.narrow ? 56 : 66,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: _campaignGreen.withValues(alpha: .55),
-          border: Border.all(
-              color: _campaignGreenSoft.withValues(alpha: .35)),
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+  Widget _cell(String value, String unit) {
+    final w = widget.big
+        ? (widget.narrow ? 68.0 : 92.0)
+        : (widget.narrow ? 56.0 : 66.0);
+    return Container(
+      width: w,
+      padding: EdgeInsets.symmetric(vertical: widget.big ? 14 : 8),
+      decoration: BoxDecoration(
+        color: _campaignGreen.withValues(alpha: .55),
+        border: Border.all(
+            color: _campaignGreenSoft.withValues(alpha: .35)),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Column(children: [
+        // The digits GLIDE between values — a premium campaign clock,
+        // not a flickering counter. One lightweight switcher per cell.
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+                position: Tween(
+                        begin: const Offset(0, .35), end: Offset.zero)
+                    .animate(anim),
+                child: child),
+          ),
+          child: Text(value,
+              key: ValueKey(value),
+              style: AppType.h2().copyWith(
+                  color: Colors.white,
+                  fontSize: widget.big ? 34 : 22)),
         ),
-        child: Column(children: [
-          Text(value,
-              style: AppType.h2()
-                  .copyWith(color: Colors.white, fontSize: 22)),
-          Text(unit,
-              style: AppType.eyebrow(color: _campaignGreenSoft)
-                  .copyWith(fontSize: 8.5)),
-        ]),
-      );
+        Text(unit,
+            style: AppType.eyebrow(color: _campaignGreenSoft)
+                .copyWith(fontSize: widget.big ? 9.5 : 8.5)),
+      ]),
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final t = _target;
-    if (t == null) return const SizedBox.shrink();
-    final left = t.difference(DateTime.now());
-    if (left.isNegative) {
-      _timer?.cancel();
-      return Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: _campaignGreen,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.flight_takeoff,
-              size: 16, color: Colors.white),
-          const SizedBox(width: 8),
-          Text(_or(widget.openLabel, 'BOOKING IS OPEN'),
-              style: AppType.eyebrow(color: Colors.white)
-                  .copyWith(fontSize: 11, fontWeight: FontWeight.w800)),
-        ]),
-      );
-    }
+  Widget _pill(String text, {Color color = _campaignGreen,
+      IconData icon = Icons.flight_takeoff}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 16, color: Colors.white),
+        const SizedBox(width: 8),
+        Text(text,
+            style: AppType.eyebrow(color: Colors.white)
+                .copyWith(fontSize: 11, fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+
+  Widget _tiles(DateTime to, String heading, {Color? headingColor}) {
+    final left = to.difference(DateTime.now());
     String two(int n) => n.toString().padLeft(2, '0');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_or(widget.label, 'BOOKING OPENS IN'),
-            style: AppType.eyebrow(color: _campaignGreenSoft)
-                .copyWith(fontSize: 9.5, letterSpacing: 2)),
+        Text(heading,
+            style: AppType.eyebrow(
+                    color: headingColor ?? _campaignGreenSoft)
+                .copyWith(fontSize: widget.big ? 11 : 9.5,
+                    letterSpacing: 2)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [
           _cell('${left.inDays}', 'DAYS'),
           _cell(two(left.inHours % 24), 'HOURS'),
-          _cell(two(left.inMinutes % 60), 'MIN'),
-          _cell(two(left.inSeconds % 60), 'SEC'),
+          _cell(two(left.inMinutes % 60), 'MINUTES'),
+          _cell(two(left.inSeconds % 60), 'SECONDS'),
         ]),
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (phase, target) =
+        campaignPhase(widget.targetIso, widget.endIso, DateTime.now());
+    switch (phase) {
+      case CampaignPhase.none:
+        return const SizedBox.shrink();
+      case CampaignPhase.pre:
+        return _tiles(target!,
+            _or(widget.label, 'BOOKING OPENS IN'));
+      case CampaignPhase.live:
+        return Wrap(
+            spacing: AppSpace.md,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _pill(_or(widget.openLabel, 'BOOKING IS OPEN')),
+              if (widget.onLiveCta != null)
+                GoldButton(
+                    label: _or(widget.liveCtaLabel,
+                        'Submit Your Requirement'),
+                    icon: Icons.airplane_ticket_outlined,
+                    onPressed: widget.onLiveCta!),
+            ]);
+      case CampaignPhase.endingSoon:
+        // The urgency state the brief demands: same clock, hotter
+        // emphasis, counting down to CLOSE.
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _tiles(target!, 'CAMPAIGN ENDING SOON',
+                  headingColor: AppColors.gold300),
+              if (widget.onLiveCta != null) ...[
+                const SizedBox(height: AppSpace.sm + 4),
+                GoldButton(
+                    label: _or(widget.liveCtaLabel,
+                        'Submit Your Requirement'),
+                    icon: Icons.airplane_ticket_outlined,
+                    onPressed: widget.onLiveCta!),
+              ],
+            ]);
+      case CampaignPhase.closed:
+        return _pill('CAMPAIGN CLOSED',
+            color: const Color(0xFF5B6B63),
+            icon: Icons.flight_land);
+    }
+  }
+}
+
+/// Section 02 — the promotional fare, loud and premium: the campaign's
+/// one number the visitor came for. Structured admin fields (fareFrom /
+/// fareTo / fareCurrency), hidden entirely until the admin sets them.
+class _FareShowcase extends StatelessWidget {
+  const _FareShowcase({
+    required this.narrow,
+    required this.label,
+    required this.from,
+    required this.to,
+    required this.currency,
+    required this.disclaimer,
+  });
+  final bool narrow;
+  final String label;
+  final String from;
+  final String to;
+  final String currency;
+  final String disclaimer;
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = currency.isEmpty ? 'PKR' : currency;
+    Widget fare(String prefix, String amount) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(prefix,
+                style: AppType.eyebrow(color: _campaignGreenSoft)
+                    .copyWith(fontSize: 11, letterSpacing: 2.5)),
+            const SizedBox(height: 4),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: '$cur ',
+                    style: AppType.h2(color: Colors.white)
+                        .copyWith(fontSize: narrow ? 18 : 24)),
+                TextSpan(
+                    text: amount,
+                    style: AppType.price(color: Colors.white).copyWith(
+                        fontSize: narrow ? 40 : 58,
+                        fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ],
+        );
+    return Container(
+      width: double.infinity,
+      color: _campaignGreenDeep,
+      padding: EdgeInsets.symmetric(
+          horizontal: narrow ? 20 : 48,
+          vertical: narrow ? AppSpace.xl : AppSpace.xl + 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Container(
+                    width: 3, height: 22, color: AppColors.gold400),
+                const SizedBox(width: 10),
+                Text(label.toUpperCase(),
+                    style: AppType.eyebrow(color: AppColors.gold300)
+                        .copyWith(fontSize: 12, letterSpacing: 3)),
+              ]),
+              SizedBox(height: narrow ? 18 : 26),
+              Wrap(
+                spacing: narrow ? 32 : 72,
+                runSpacing: AppSpace.md,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  fare('FROM', from),
+                  if (to.isNotEmpty) fare('TO', to),
+                ],
+              ),
+              if (disclaimer.isNotEmpty) ...[
+                SizedBox(height: narrow ? 14 : 20),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Text(disclaimer,
+                      style: AppType.bodySmall(
+                              color: _campaignGreenSoft)
+                          .copyWith(fontSize: 11.5, height: 1.5)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Section 03 — the dedicated countdown experience: heading, one
+/// supporting line, and the state-driven clock at section scale.
+class _CountdownSection extends StatelessWidget {
+  const _CountdownSection({
+    required this.narrow,
+    required this.title,
+    required this.body,
+    required this.startIso,
+    required this.endIso,
+    required this.label,
+    required this.openLabel,
+    required this.ctaLabel,
+    required this.onCta,
+  });
+  final bool narrow;
+  final String title;
+  final String body;
+  final String startIso;
+  final String endIso;
+  final String label;
+  final String openLabel;
+  final String ctaLabel;
+  final VoidCallback onCta;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0A3A2C), Color(0xFF041F17)],
+        ),
+      ),
+      padding: EdgeInsets.symmetric(
+          horizontal: narrow ? 20 : 48, vertical: AppSpace.xl),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                headingLevel: 2,
+                child: Text(title,
+                    style: AppType.h2(color: Colors.white)
+                        .copyWith(fontSize: narrow ? 22 : 30)),
+              ),
+              if (body.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.sm),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Text(body,
+                      style: AppType.body(
+                              color: AppColors.textOnDarkMuted)
+                          .copyWith(fontSize: 15, height: 1.6)),
+                ),
+              ],
+              const SizedBox(height: AppSpace.lg),
+              _CountdownChip(
+                targetIso: startIso,
+                endIso: endIso,
+                label: label,
+                openLabel: openLabel,
+                big: true,
+                narrow: narrow,
+                onLiveCta: onCta,
+                liveCtaLabel: ctaLabel,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

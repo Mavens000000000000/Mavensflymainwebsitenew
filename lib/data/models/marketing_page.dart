@@ -159,6 +159,11 @@ class CampaignConfig {
     this.badgeLine = '',
     this.bookingWindowText = '',
     this.countdownAtIso = '',
+    this.bookingEndsAtIso = '',
+    this.fareFrom = '',
+    this.fareTo = '',
+    this.fareCurrency = '',
+    this.fareLabel = '',
     this.fareNote = '',
     this.fareDisclaimer = '',
     this.b2bTiers = const [],
@@ -185,6 +190,8 @@ class CampaignConfig {
     this.formSubtitle = '',
     this.countdownLabel = '',
     this.countdownOpenLabel = '',
+    this.countdownTitle = '',
+    this.countdownBody = '',
     this.footerContactLine = '',
     this.endedTitle = '',
     this.endedBody = '',
@@ -204,6 +211,19 @@ class CampaignConfig {
   /// countdown. Once the moment passes, the countdown flips to a
   /// "booking is open" chip on its own — no code change on launch day.
   final String countdownAtIso;
+
+  /// ISO datetime the booking window CLOSES. Drives the automatic
+  /// campaign states: live -> ending soon (<24h left, counts down to
+  /// close) -> closed. Empty = the window never auto-closes.
+  final String bookingEndsAtIso;
+
+  /// Structured promotional fare range for the fare showcase —
+  /// admin-set numbers as TEXT ("115,000"), never computed. Empty
+  /// hides the showcase (the free-text fareNote strip still works).
+  final String fareFrom;
+  final String fareTo;
+  final String fareCurrency;
+  final String fareLabel;
 
   /// Indicative fare text, admin-set, always presented as indicative.
   final String fareNote;
@@ -245,6 +265,10 @@ class CampaignConfig {
   final String formSubtitle;
   final String countdownLabel;
   final String countdownOpenLabel;
+
+  /// The dedicated countdown section's heading + supporting line.
+  final String countdownTitle;
+  final String countdownBody;
   final String footerContactLine;
   final String endedTitle;
   final String endedBody;
@@ -255,6 +279,11 @@ class CampaignConfig {
         'badgeLine': badgeLine,
         'bookingWindowText': bookingWindowText,
         'countdownAtIso': countdownAtIso,
+        'bookingEndsAtIso': bookingEndsAtIso,
+        'fareFrom': fareFrom,
+        'fareTo': fareTo,
+        'fareCurrency': fareCurrency,
+        'fareLabel': fareLabel,
         'fareNote': fareNote,
         'fareDisclaimer': fareDisclaimer,
         'b2bTiers': [for (final t in b2bTiers) t.toMap()],
@@ -281,6 +310,8 @@ class CampaignConfig {
         'formSubtitle': formSubtitle,
         'countdownLabel': countdownLabel,
         'countdownOpenLabel': countdownOpenLabel,
+        'countdownTitle': countdownTitle,
+        'countdownBody': countdownBody,
         'footerContactLine': footerContactLine,
         'endedTitle': endedTitle,
         'endedBody': endedBody,
@@ -292,6 +323,11 @@ class CampaignConfig {
         badgeLine: m['badgeLine'] as String? ?? '',
         bookingWindowText: m['bookingWindowText'] as String? ?? '',
         countdownAtIso: m['countdownAtIso'] as String? ?? '',
+        bookingEndsAtIso: m['bookingEndsAtIso'] as String? ?? '',
+        fareFrom: m['fareFrom'] as String? ?? '',
+        fareTo: m['fareTo'] as String? ?? '',
+        fareCurrency: m['fareCurrency'] as String? ?? '',
+        fareLabel: m['fareLabel'] as String? ?? '',
         fareNote: m['fareNote'] as String? ?? '',
         fareDisclaimer: m['fareDisclaimer'] as String? ?? '',
         b2bTiers: [
@@ -330,6 +366,8 @@ class CampaignConfig {
         formSubtitle: m['formSubtitle'] as String? ?? '',
         countdownLabel: m['countdownLabel'] as String? ?? '',
         countdownOpenLabel: m['countdownOpenLabel'] as String? ?? '',
+        countdownTitle: m['countdownTitle'] as String? ?? '',
+        countdownBody: m['countdownBody'] as String? ?? '',
         footerContactLine: m['footerContactLine'] as String? ?? '',
         endedTitle: m['endedTitle'] as String? ?? '',
         endedBody: m['endedBody'] as String? ?? '',
