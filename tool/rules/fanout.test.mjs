@@ -661,10 +661,13 @@ console.log('\n── 20. A disabled template BLOCKS, a missing one falls back �
   }, sendWhatsApp, twilioConfig);
   check('nothing was sent while the template is disabled',
     sentWhatsApp.length === 0);
+  check('the block carries the named template_not_usable guard state',
+    (blocked.whatsapp || []).some((w) =>
+      String(w.error || '').startsWith('template_not_usable')));
   check('the fan-out record names the disabled template and the fix',
     (blocked.whatsapp || []).some((w) =>
       String(w.error || '').includes('disabled') &&
-      String(w.error || '').includes('Vendor WhatsApp Templates')));
+      String(w.error || '').includes('Vendor WA Templates')));
   check('the SHEET delivery still went through — only the phone is blocked',
     (blocked.vendors || []).some((v) => v.sheet === 'ok'));
 
