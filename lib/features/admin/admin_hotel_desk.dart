@@ -311,6 +311,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     ('hotel', 'Hotels', Icons.hotel_outlined),
     ('transport', 'Transport', Icons.airport_shuttle_outlined),
     ('flight', 'Air Tickets', Icons.flight_takeoff),
+    // Campaign demand, separated from service demand. A promo request
+    // routed to two hand-picked suppliers must not be read with the
+    // same "why is nobody quoting?" instincts as a normal request sent
+    // to the whole panel — and the desk had no way to tell them apart.
+    ('campaign', 'Campaigns', Icons.campaign_outlined),
   ];
 
   static const _filters = [
@@ -1108,7 +1113,10 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     final visible = [
       for (final r in requests)
         if (_inFilter(r) &&
-            (_service == 'all' || r.service == _service) &&
+            (_service == 'all' ||
+                (_service == 'campaign'
+                    ? r.campaignId.isNotEmpty
+                    : r.service == _service)) &&
             (_search.isEmpty ||
                 r.number.toLowerCase().contains(_search) ||
                 r.customerName.toLowerCase().contains(_search) ||
@@ -1226,8 +1234,12 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               onPressed: () => showDialog<void>(
                   context: context,
                   builder: (_) => NewRequestDialog(
+                      // 'campaign' is a VIEW, not a service — a new
+                      // request typed here is an ordinary one.
                       initialService:
-                          _service == 'all' ? 'flight' : _service)),
+                          (_service == 'all' || _service == 'campaign')
+                              ? 'flight'
+                              : _service)),
               icon: const Icon(Icons.add, size: 17),
               label: const Text('New request'),
             ),
@@ -3431,7 +3443,11 @@ class _VendorsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(vendorsProvider).value ?? const [];
-    final vendors = desk == 'all'
+    // 'campaign' is a view over requests, not a service tag — campaign
+    // routing picks suppliers explicitly, so narrowing this list by it
+    // would show only untagged vendors and hide the very suppliers an
+    // operator is about to assign.
+    final vendors = (desk == 'all' || desk == 'campaign')
         ? all
         : [
             for (final v in all)
