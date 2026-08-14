@@ -113,6 +113,8 @@ function createApp(db, { log, auth = null }) {
     let email = "gateway";
     let ai = process.env.ANTHROPIC_API_KEY ? "configured" : "off";
     let reason = "";
+    let configRead = false;
+    let configReadError = "";
     try {
       const c = await within(4000, smtpCreds(db));
       const a = (await within(4000, db.doc("secrets/anthropic").get()))
@@ -143,10 +145,19 @@ function createApp(db, { log, auth = null }) {
         email = emailProof.ok ? "smtp" : "error";
         reason = emailProof.reason;
       }
-    } catch { /* env-only answer is still truthful */ }
+      configRead = true;
+    } catch (e) {
+      // Could not READ the configuration — which is a different claim
+      // from "no SMTP is configured", and during the 14 Aug quota
+      // outage the difference mattered: Diagnostics said the email
+      // channel was Gateway-only while SMTP was in fact set up and
+      // merely unreadable. Say which one it is.
+      configReadError = String(e && e.message ? e.message : e).slice(0, 120);
+    }
     healthCache = { at: Date.now(), body: {
-      email,
-      aiExtraction: ai,
+      email: configRead ? email : "unknown",
+      aiExtraction: configRead ? ai : "unknown",
+      ...(configRead ? {} : { configUnavailable: configReadError }),
       ...(emailProof.verifiedAt && email === "smtp"
         ? { emailVerifiedAt: emailProof.verifiedAt } : {}),
       ...(reason ? { emailError: reason } : {}),
