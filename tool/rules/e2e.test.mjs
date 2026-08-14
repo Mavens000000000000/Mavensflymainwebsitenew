@@ -101,6 +101,9 @@ const store = {
   hotelRequestStatus: { [REF]: { status: 'NEW', phoneKey: '211234567',
                                  hotel: 'Makkah', updatedAt: '2026-08-10T09:00:00Z' } },
   requestFanout: {},
+  // A campaign's procurement identity — its own collection, never a
+  // field on the publicly readable campaign page.
+  campaignRouting: {},
   vendorMessages: {},
   notificationOutbox: {},
 };
@@ -337,6 +340,95 @@ check('and none of them was told who is flying',
 // The hotel request must not have been disturbed by any of this.
 check('the hotel request is untouched', store.hotelRequests.r1.status
   === 'PARTIAL_RESPONSE' && sheets['/a'].length === 1);
+
+console.log('\n── 9. The Saudi promo: a campaign reaches ONLY its own '
+  + 'suppliers ──');
+{
+  // Ten air-ticket suppliers are now in the book (§8). The promotional
+  // fare is an arrangement with exactly one of them. The whole point of
+  // campaign routing is that categorising the campaign as "air ticket"
+  // must NOT hand the promo to the other nine.
+  store.campaignRouting['saudi-promo-tickets'] = {
+    name: 'Saudi Airlines Promo 2026',
+    serviceKey: 'flight',
+    mode: 'manualVendors',
+    vendorIds: ['v-f3'],
+  };
+  const CREF = 'MF-REQ-260810-9100';
+  store.hotelRequests.r3 = {
+    requestRef: CREF, number: CREF, service: 'Air Ticket',
+    campaignId: 'saudi-promo-tickets',
+    route: 'LHE → JED', customerName: 'Hamza Tariq', phone: '03005559911',
+    email: 'hamza@example.com', status: 'NEW',
+    createdAt: new Date(SENT).toISOString(),
+  };
+  const before9 = posted.length, wa9 = sentWhatsApp.length;
+  await fanOut(db, 'hotelRequests', 'r3', store.hotelRequests.r3,
+    sendWhatsApp, twilioConfig, SENT);
+  const rows = posted.slice(before9).filter((x) => x.path !== '/master');
+
+  check('exactly one supplier received the promotional request',
+    rows.length === 1 && rows[0].path === '/f3',
+    `${rows.length}: ${rows.map((r) => r.path).join(' ')}`);
+  check('the other nine air-ticket suppliers never saw it',
+    !rows.some((r) => ['/air', '/f1', '/f2', '/f4', '/f5'].includes(r.path)));
+  check('only that one supplier was WhatsApped',
+    sentWhatsApp.length - wa9 === 1);
+  check('the request went out, not into a hole',
+    store.hotelRequests.r3.status === 'SENT_TO_VENDORS' &&
+    store.hotelRequests.r3.fanout.done === true);
+  check('the fan-out record names the campaign, so the desk can '
+    + 'separate promo demand',
+    store.requestFanout['hotelRequests_r3'].campaignId ===
+      'saudi-promo-tickets');
+  const promoOut = JSON.stringify(posted.slice(before9))
+    + JSON.stringify(sentWhatsApp.slice(wa9));
+  check('and the supplier still learns nothing about the traveller',
+    !promoOut.includes('Hamza') && !promoOut.includes('03005559911') &&
+    !promoOut.includes('hamza@example.com'));
+
+  // ── The return path: the promo fare has to come BACK. ──────────────
+  const row = sheets['/f3'].find((r) => r.requestId === CREF);
+  check('the chosen supplier can see the request in their own sheet',
+    !!row);
+  Object.assign(row, {
+    availability: 'yes', rate: '118000', currency: 'PKR',
+    vendorResponseDate: new Date(SENT + 1800000).toISOString(),
+    vendorNotes: 'Promo fare, 20kg',
+  });
+  await pullQuotes(db, fetch);
+  const quote = Object.values(store.hotelQuotes)
+    .find((q) => q.requestNumber === CREF);
+  check('their promotional fare is pulled back against the campaign '
+    + 'request', !!quote && Number(quote.rate) === 118000,
+    JSON.stringify(quote && quote.rate));
+
+  // ── And an UNCONFIGURED campaign reaches nobody, visibly. ──────────
+  store.campaignRouting['unwired-promo'] = {
+    name: 'Unwired Promo', serviceKey: 'flight', mode: 'none',
+    vendorIds: [],
+  };
+  const UREF = 'MF-REQ-260810-9200';
+  store.hotelRequests.r4 = {
+    requestRef: UREF, number: UREF, service: 'Air Ticket',
+    campaignId: 'unwired-promo', route: 'LHE → MED',
+    customerName: 'Test Only', phone: '03005550000', status: 'NEW',
+    createdAt: new Date(SENT).toISOString(),
+  };
+  const before10 = posted.length;
+  await fanOut(db, 'hotelRequests', 'r4', store.hotelRequests.r4,
+    sendWhatsApp, twilioConfig, SENT);
+  check('an unconfigured campaign sends to NOBODY',
+    posted.slice(before10).filter((x) => x.path !== '/master').length === 0);
+  check('and says so out loud instead of looking like "waiting"',
+    store.hotelRequests.r4.status === 'NO_VENDOR_MATCHED' &&
+    String(store.hotelRequests.r4.fanout.campaignRouting || '')
+      .includes('not configured'));
+
+  // Everything that came before is untouched by any of this.
+  check('the ten-supplier request from §8 is unaffected',
+    sheets['/f1'].filter((r) => r.requestId === FREF).length === 1);
+}
 
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
