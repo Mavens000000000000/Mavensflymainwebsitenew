@@ -320,6 +320,12 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
   final quoteExpiry = TextEditingController(
       text: ((settings?['quoteExpiryHours'] as num?)?.toInt() ?? 0)
           .toString());
+  // §11 — the unread-quotation chase. Default ON: the whole point is
+  // that a quotation sitting unopened in spam gets a second chance.
+  var quoteFallback = settings?['quoteFallbackEnabled'] != false;
+  final fallbackMinutes = TextEditingController(
+      text: ((settings?['quoteFallbackMinutes'] as num?)?.toInt() ?? 15)
+          .toString());
   showDialog<void>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -651,6 +657,30 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
+                  value: quoteFallback,
+                  onChanged: (v) => setLocal(() => quoteFallback = v),
+                  title: const Text('WhatsApp the customer if the '
+                      'quotation email goes unread'),
+                  subtitle: Text(
+                      'On: the email goes first, and the WhatsApp only '
+                      'follows if nobody opened it. Off: both go at '
+                      'once, as before. A customer with no email '
+                      'address always gets the WhatsApp immediately.',
+                      style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                ),
+                if (quoteFallback)
+                  TextField(
+                    controller: fallbackMinutes,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Wait before the WhatsApp (minutes)',
+                      helperText: 'Default 15. Opening the email — or '
+                          'the PDF link in it — cancels the WhatsApp.',
+                      helperMaxLines: 2,
+                    ),
+                  ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   value: remindVendors,
                   onChanged: (v) => setLocal(() => remindVendors = v),
                   title: const Text('Chase suppliers who do not reply'),
@@ -749,6 +779,9 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 'vendorReplyMode':
                     chatReplies ? 'chat_allowed' : 'sheet_only',
                 'emailCustomers': emailCustomers,
+                'quoteFallbackEnabled': quoteFallback,
+                'quoteFallbackMinutes':
+                    int.tryParse(fallbackMinutes.text.trim()) ?? 15,
                 'notifyOnQuote': notifyOnQuote,
                 'internalWhatsApp': internalWhatsApp.text.trim(),
                 if (int.tryParse(quietFrom.text.trim()) != null)

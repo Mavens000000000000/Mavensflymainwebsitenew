@@ -270,6 +270,36 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // §6/§7 — the documents a supplier filed against a request, and
+    // what the AI read off them. Staff-readable; server-written only. A
+    // client that could write one could file a booking reference for a
+    // reservation nobody made, which is exactly the fact the desk uses
+    // to decide whether to take a customer's money.
+    match /bookingDocuments/{id} {
+      allow read: if hasPerm('procurement.view');
+      allow write: if false;
+    }
+
+    // §11 — quotation read-markers, keyed by an unguessable token.
+    //
+    // NOT world-readable even though the token is unguessable: the
+    // document says when a named request's customer opened their
+    // quotation, and the pixel that writes it is served by our own API
+    // with the Admin SDK. Nothing client-side needs to read or write it.
+    match /quoteViews/{token} {
+      allow read: if hasPerm('procurement.view');
+      allow write: if false;
+    }
+
+    // §11 — pending unread-quotation chases. Server-owned timers: a
+    // client that could delete one could silence the only follow-up a
+    // customer gets, and one that could create one could make the
+    // system WhatsApp an arbitrary request's customer.
+    match /quoteFallback/{id} {
+      allow read: if hasPerm('procurement.view');
+      allow write: if false;
+    }
+
     // Email delivery ledger (recipient MASKED server-side before write).
     // Staff see whether a quotation actually left the building; no
     // client ever writes one.

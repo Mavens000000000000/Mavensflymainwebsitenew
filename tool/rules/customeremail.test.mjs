@@ -42,10 +42,27 @@ let settings = {
   sheetToken: 'TEST-TOKEN',
 };
 const updates = [];
+// Enough of a store for the §11 read-markers and the fallback timer,
+// which the email path writes on its way out.
+const store = new Map();
 const db = {
+  store,
   doc: () => ({ get: async () => ({ data: () => settings }) }),
-  collection: () => ({
-    doc: (id) => ({ update: async (d) => { updates.push({ id, d }); } }),
+  collection: (name) => ({
+    doc: (id) => ({
+      update: async (d) => {
+        updates.push({ id, d });
+        store.set(`${name}/${id}`, { ...(store.get(`${name}/${id}`) || {}), ...d });
+      },
+      set: async (d, opts) => {
+        const cur = (opts && opts.merge && store.get(`${name}/${id}`)) || {};
+        store.set(`${name}/${id}`, { ...cur, ...d });
+      },
+      get: async () => {
+        const d = store.get(`${name}/${id}`);
+        return { exists: !!d, data: () => (d ? { ...d } : undefined) };
+      },
+    }),
   }),
 };
 
@@ -211,6 +228,40 @@ console.log('\n── 6. The Gateway carries the email when configured ──');
     sent[0].email.to === REQUEST.email &&
     sent[0].email.subject.includes(REQUEST.requestRef));
   settings = { ...settings, gatewayUrl: '' };
+}
+
+// ── §11 The read-markers ride out with the email ──────────────────────
+console.log('\n── 7. The email carries its own read-markers ──');
+{
+  store.clear();
+  updates.length = 0;
+  sent.length = 0;
+  const v = await notifyCustomer(db, fetch, 'r7', { selectedQuoteId: '' },
+    { ...REQUEST });
+  check('it sends', v === 'sent');
+  const token = [...store.keys()]
+    .find((k) => k.startsWith('quoteViews/'))?.split('/')[1];
+  const view = store.get(`quoteViews/${token}`);
+  check('the token is filed against the request, with the send time',
+    !!view && view.requestId === 'r7' && !!view.sentAt);
+  check('the token is NOT the request number — that is printed on '
+    + 'everything the customer forwards',
+    !!token && !token.includes('MF') &&
+    !String(REQUEST.requestRef).includes(token));
+
+  const timer = store.get('quoteFallback/r7');
+  check('and the chase is armed for 15 minutes after the send',
+    !!timer && timer.token === token &&
+    Date.parse(timer.dueAt) - Date.parse(timer.armedAt) === 15 * 60000);
+
+  // The switch. Off = no timer, and the WhatsApp goes at once as before.
+  store.clear();
+  settings = { ...settings, quoteFallbackEnabled: false };
+  await notifyCustomer(db, fetch, 'r8', { selectedQuoteId: '' },
+    { ...REQUEST });
+  check('switched off, nothing is armed',
+    !store.has('quoteFallback/r8'));
+  settings = { ...settings, quoteFallbackEnabled: true };
 }
 
 server.close();

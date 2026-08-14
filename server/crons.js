@@ -21,6 +21,8 @@ const { flushDeferredMessages } = require("../functions/message-flush");
 const { escalateToBackups } = require("../functions/request-fanout");
 const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
 const { runFastReminders } = require("../functions/fast-reminder");
+const { runQuoteFallback } = require("../functions/quote-fallback");
+const { notifyCustomerWhatsApp } = require("../functions/customer-email");
 
 const PULL_CHOICES = [2, 5, 15, 30, 60];
 
@@ -124,6 +126,25 @@ function startCrons(db, { log }) {
       } catch (e) {
         if (isQuotaExhausted(e)) return quotaHold("fast reminders", e);
         log.error("fast reminders failed",
+          { error: String(e).slice(0, 400) });
+      }
+      // §11 — the unread-quotation chase. Minute-level because the wait
+      // is 15 minutes and rounding it up to the next 5-minute tick would
+      // make the admin's number a lie.
+      //
+      // Cheap by construction: one indexed range query over a
+      // collection that is EMPTY whenever no quotation is waiting, and
+      // each timer document is deleted the moment it resolves. Nothing
+      // here scans a collection that only grows — which is precisely
+      // what exhausted the read quota in August.
+      try {
+        const fb = await runQuoteFallback(db, {
+          sendWhatsApp, twilioConfig, notifyCustomerWhatsApp, log,
+        });
+        if (fb.length) log.info("quote fallback", { checked: fb.length });
+      } catch (e) {
+        if (isQuotaExhausted(e)) return quotaHold("quote fallback", e);
+        log.error("quote fallback failed",
           { error: String(e).slice(0, 400) });
       }
     }),

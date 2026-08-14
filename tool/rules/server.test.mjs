@@ -659,6 +659,51 @@ console.log('10. campaign analytics endpoint (/campaign/track)');
     'tracking touches only the counters, nothing else on the doc');
 }
 
+console.log('11. §11 quotation read-markers (/q/o, /q/v)');
+{
+  const token = 'e'.repeat(32);
+  await db.collection('quoteViews').doc(token).set({
+    requestId: 'req-pdf', reference: 'MF-REQ-PDF',
+    sentAt: new Date(Date.now() - 10 * 60000).toISOString(),
+    pdfKey: 'k'.repeat(32),
+  });
+
+  // The pixel. Served to a mail client, so it answers the same way
+  // whatever the database thinks.
+  const pix = await fetch(`${base}/q/o/${token}.gif`);
+  const bytes = Buffer.from(await pix.arrayBuffer());
+  ok(pix.status === 200 &&
+     String(pix.headers.get('content-type')).includes('gif') &&
+     bytes.subarray(0, 3).toString() === 'GIF',
+    'the open pixel is a real GIF');
+  ok(String(pix.headers.get('cache-control')).includes('no-store'),
+    'and is never cached — a cached pixel hides every later open');
+  const unknown = await fetch(`${base}/q/o/${'0'.repeat(32)}.gif`);
+  ok(unknown.status === 200,
+    'an unknown token still gets a pixel — never a broken image in '
+    + "somebody's inbox");
+  const opened = (await db.collection('quoteViews').doc(token).get()).data();
+  ok(!!opened.openedAt || !!opened.prefetchedAt,
+    'the open is recorded');
+
+  // The view link: strong evidence, and the customer's route to the PDF.
+  const view = await fetch(`${base}/q/v/${token}`, { redirect: 'manual' });
+  ok(view.status === 302 &&
+     String(view.headers.get('location')).startsWith('/quote-pdf/req-pdf?k='),
+    'the view link redirects to the signed PDF the customer already had');
+  const viewed = (await db.collection('quoteViews').doc(token).get()).data();
+  ok(!!viewed.viewedAt, 'and the view is recorded as the stronger signal');
+
+  const dead = await fetch(`${base}/q/v/${'1'.repeat(32)}`,
+    { redirect: 'manual' });
+  const deadBody = await dead.text();
+  ok(dead.status === 404 && /expired/i.test(deadBody) &&
+     /923257359610/.test(deadBody),
+    'an expired link explains itself and gives a number to call');
+  ok(!/Error|stack|at Object/.test(deadBody),
+    'and never leaks a stack trace to a customer');
+}
+
 listeners.stop();
 srv.close();
 vendorSrv.close();

@@ -349,6 +349,50 @@ function createApp(db, { log, auth = null }) {
    * ticket off the selected quote. Wrong id and wrong key are the same
    * 404 — no oracle.
    */
+  // ── §11 The two read-markers ─────────────────────────────────────────
+  //
+  // Both are served to a customer's mail client, so both answer the same
+  // way whatever the database says: a broken image or a dead link in
+  // somebody's inbox is a worse outcome than an unrecorded open.
+  app.get("/q/o/:token", async (req, res) => {
+    // eslint-disable-next-line global-require
+    const { recordQuoteView, PIXEL_GIF } = require("../functions/quote-view");
+    await recordQuoteView(db, String(req.params.token || ""), {
+      kind: "open", userAgent: req.get("user-agent") || "",
+    }).catch(() => {});
+    res.set("Content-Type", "image/gif");
+    // Never cached: a proxy that served this once would hide every
+    // later open, and Apple/Gmail already cache aggressively.
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.set("Pragma", "no-cache");
+    res.status(200).end(PIXEL_GIF);
+  });
+
+  app.get("/q/v/:token", async (req, res) => {
+    // eslint-disable-next-line global-require
+    const { recordQuoteView } = require("../functions/quote-view");
+    const r = await recordQuoteView(db, String(req.params.token || ""), {
+      kind: "view", userAgent: req.get("user-agent") || "",
+    }).catch(() => ({ ok: false }));
+    if (r && r.ok && r.requestId && r.pdfKey) {
+      res.redirect(302, `/quote-pdf/${encodeURIComponent(r.requestId)}` +
+        `?k=${encodeURIComponent(r.pdfKey)}`);
+      return;
+    }
+    // An unknown or expired token: say so like a person would, and give
+    // them the number to call. Never a stack trace, never a 404 page
+    // that looks like the company has vanished.
+    res.status(404).type("html").send(
+      "<!doctype html><meta charset=utf-8><meta name=viewport " +
+      "content='width=device-width,initial-scale=1'><title>MavensFly" +
+      "</title><body style=\"font-family:system-ui,sans-serif;max-width:" +
+      "34rem;margin:12vh auto;padding:0 1.5rem;color:#0B1B33\">" +
+      "<h1 style=\"font-size:1.25rem\">This quotation link has expired" +
+      "</h1><p>Please reply to the email we sent you, or WhatsApp us on " +
+      "<a href=\"https://wa.me/923257359610\">+92 325 7359610</a> and we " +
+      "will resend it straight away.</p></body>");
+  });
+
   app.get("/quote-pdf/:id", async (req, res, next) => {
     try {
       const snap = await db.collection("hotelRequests")

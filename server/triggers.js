@@ -248,8 +248,29 @@ function startListeners(db, { messaging = null, FieldValue, log,
               const justSelected = !!data.selectedQuoteId &&
                 data.selectedQuoteId !== before.selectedQuoteId;
               if (justSelected) {
-                const wv = await notifyCustomerWhatsApp(db, doc.id, data,
-                  { sendWhatsApp, twilioConfig }).catch((e) => String(e));
+                // §11 — the WhatsApp waits for the email to go unread.
+                //
+                // Both channels used to fire at once. That is one
+                // message too many for the customer already reading the
+                // email, and it spends the WhatsApp at the moment it is
+                // least useful. It is deferred ONLY when there is
+                // something to wait for: a request with no email
+                // address, or a quotation whose email did not go, gets
+                // the WhatsApp immediately as before — waiting on an
+                // email that will never arrive is how a customer ends up
+                // hearing nothing at all.
+                let armed = false;
+                try {
+                  const t = await db.collection("quoteFallback")
+                    .doc(doc.id).get();
+                  armed = t.exists;
+                } catch { /* treat as not armed: send now */ }
+                if (armed) {
+                  log.info("customer whatsapp deferred", { id: doc.id });
+                }
+                const wv = armed ? "deferred (email tracking armed)"
+                  : await notifyCustomerWhatsApp(db, doc.id, data,
+                    { sendWhatsApp, twilioConfig }).catch((e) => String(e));
                 if (wv !== "already notified" && wv !== "no selection") {
                   log.info("customer whatsapp", { id: doc.id, verdict: wv });
                 }
