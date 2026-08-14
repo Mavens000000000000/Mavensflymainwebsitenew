@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
+import 'firestore_health.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
@@ -293,6 +294,9 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           Expanded(
             child: Column(
               children: [
+                // Loud, persistent warning when THIS TAB's writes are
+                // silently dying (wedged Firestore persistence).
+                const FirestoreHealthBanner(),
                 _TopBar(
                     title: visible[index].label,
                     me: me,

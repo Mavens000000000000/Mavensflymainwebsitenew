@@ -54,6 +54,19 @@ void gtmInit(String containerId) {
   final id = containerId.trim().toUpperCase();
   if (id.isEmpty || _gtmInjected) return;
   if (!RegExp(r'^GTM-[A-Z0-9]{4,10}$').hasMatch(id)) return;
+  // The container may already be installed statically in index.html
+  // (Google's own snippet, added 14 Aug). Loading a GTM container twice
+  // fires every tag inside it twice — double PageViews, double
+  // conversions — so any existing gtm.js wins and this injection
+  // stands down.
+  try {
+    if (web.document
+            .querySelector('script[src*="googletagmanager.com/gtm.js"]') !=
+        null) {
+      _gtmInjected = true;
+      return;
+    }
+  } catch (_) {/* fall through to inject */}
   _gtmInjected = true;
   try {
     final script = web.document.createElement('script')

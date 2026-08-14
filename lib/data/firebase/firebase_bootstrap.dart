@@ -97,13 +97,28 @@ abstract final class FirebaseBootstrap {
       // Local persistent cache: pages and the admin console render
       // instantly from the on-device copy while fresh data streams in —
       // and keep working through short network drops.
+      //
+      // MULTI-TAB on purpose (live-verified incident, 14 Aug 2026):
+      // `persistenceEnabled: true` alone takes an EXCLUSIVE IndexedDB
+      // lock. With the admin open in two tabs — the CEO's normal
+      // browsing — the lockless tab entered the SDK's b815 broken state:
+      // reads kept streaming (the page looked healthy) while every write
+      // was queued into the dead persistence layer and silently
+      // discarded. "Save tracking settings" lost four saves in a row
+      // with no error. synchronizeTabs shares the cache across tabs, so
+      // no tab can ever hold a wedged write queue. If persistence
+      // cannot initialise at all, run memory-only: an online tool that
+      // WRITES reliably beats a cached one that lies.
       try {
-        FirebaseFirestore.instance.settings = const Settings(
+        FirebaseFirestore.instance.settings = Settings(
           persistenceEnabled: true,
           cacheSizeBytes: 40 * 1024 * 1024,
+          // persistentLocalCache({tabManager:
+          // persistentMultipleTabManager()}) in the JS SDK's terms.
+          webPersistentTabManager: WebPersistentMultipleTabManager(),
         );
       } catch (e) {
-        debugPrint('Firestore persistence unavailable: $e');
+        debugPrint('Firestore persistence unavailable (memory-only): $e');
       }
     } catch (e) {
       // Never let a backend hiccup take the storefront down.
