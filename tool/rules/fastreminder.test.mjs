@@ -22,6 +22,9 @@ let quotes = [];        // [{requestNumber, ...}]
 let vendors = { v1: { phone: '03001111111' } };
 let templates = [];
 let queued = [];        // vendorMessages writes
+// Firestore read budget — the 14 Aug 2026 outage was this function
+// reading 300 docs a minute (432k/day against a 50k/day allowance).
+let reads = { fanoutScans: 0, fanoutDocs: 0 };
 
 const db = {
   doc: (path) => ({
@@ -45,9 +48,27 @@ const db = {
         })),
       }),
     }),
-    where: (field, _op, value) => ({
+    where: (field, op, value) => ({
       limit: () => ({
         get: async () => {
+          // The fan-out scan is WINDOWED (`at >= cutoff`) so it cannot
+          // read the whole collection every minute — the read
+          // amplification that exhausted the daily quota on 14 Aug
+          // 2026. The fake mirrors that shape, and counts reads so the
+          // rig can assert the budget.
+          if (name === 'requestFanout') {
+            const docs = Object.entries(fanouts)
+              .filter(([, d]) => op === '>=' ? String(d[field] ?? '') >= value
+                : String(d[field] ?? '') === value)
+              .map(([id, data]) => ({
+                id,
+                data: () => data,
+                ref: { set: async (d) => { Object.assign(fanouts[id], d); } },
+              }));
+            reads.fanoutDocs += docs.length;
+            reads.fanoutScans += 1;
+            return { docs };
+          }
           const hits = quotes.filter((q) => q[field] === value);
           return { empty: hits.length === 0, docs: hits };
         },
@@ -174,6 +195,50 @@ console.log('\n── 8. Quiet hours defer through the existing queue ──');
   check('still one-shot: the marker landed',
     typeof fanouts.f1.fastRemindedAt === 'string');
   integrations = {};
+}
+
+console.log('\n── 9. Read budget: the outage of 14 Aug 2026 ──');
+{
+  // The regression that took production down: an unfiltered 300-doc
+  // scan every minute = 432,000 reads/day against a 50,000/day free
+  // allowance. Two properties keep it bounded, and neither may cost a
+  // reminder its punctuality.
+  integrations = {};
+  registry = { flight: { name: 'Air tickets', reminderEnabled: true,
+    reminderMinutes: 5, waEnabled: true } };
+
+  // (a) the scan only reaches back over the horizon it can act on.
+  const ancient = { ...freshFanout(60 * 48), reference: 'MF-OLD' };
+  fanouts = { old: ancient, fresh: freshFanout(20) };
+  reads = { fanoutScans: 0, fanoutDocs: 0 };
+  sent.length = 0;
+  await runFastReminders(db, deps);
+  check('a request older than the 24h horizon is never even read',
+    reads.fanoutDocs === 1, `read ${reads.fanoutDocs} docs`);
+
+  // (b) after a pass, the gate refuses another scan until something
+  //     could actually be due — the reads simply do not happen.
+  const first = await runFastReminders(db, { ...deps, scanGateUntil: 0 });
+  const before = reads.fanoutScans;
+  const held = await runFastReminders(db,
+    { ...deps, now: NOW + 30000, scanGateUntil: first.nextScanAt });
+  check('a gated pass costs ZERO Firestore reads',
+    held.held === true && reads.fanoutScans === before);
+
+  // (c) the gate can never out-wait a request already ticking. One
+  //     created 4 minutes ago with a 5-minute delay is due in 60s.
+  fanouts = { waiting: freshFanout(4) };
+  const r = await runFastReminders(db, deps);
+  check('the next scan is set to the moment the waiting request is due',
+    r.nextScanAt <= NOW + 60000 + 1,
+    `gap ${Math.round((r.nextScanAt - NOW) / 1000)}s`);
+
+  // (d) nothing armed: one registry read, a long hold, no scan at all.
+  registry = { flight: { name: 'Air tickets', reminderEnabled: false } };
+  reads = { fanoutScans: 0, fanoutDocs: 0 };
+  const idle = await runFastReminders(db, deps);
+  check('an unarmed system never touches the fan-out collection',
+    reads.fanoutScans === 0 && idle.nextScanAt === NOW + 5 * 60000);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

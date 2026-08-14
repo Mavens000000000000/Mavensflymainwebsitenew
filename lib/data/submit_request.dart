@@ -82,7 +82,17 @@ Future<SubmitOutcome> submitProcurementRequest({
       now: at, timeout: const Duration(milliseconds: 2500));
 
   // The one write "submitted" stands on.
-  final docRef = await db.collection('hotelRequests').add(requestDoc(number));
+  //
+  // BOUNDED, deliberately. Local write-acknowledgement is off (the
+  // Firestore cache is memory-only so admin saves can never wedge), so
+  // this future completes on the SERVER ack — and an unbounded wait on
+  // a flaky mobile connection left "Submitting…" spinning forever with
+  // no way out. Twelve seconds is far beyond a healthy round trip; past
+  // it the caller is told plainly rather than left hanging.
+  final docRef = await db
+      .collection('hotelRequests')
+      .add(requestDoc(number))
+      .timeout(const Duration(seconds: 12));
   final elapsed = DateTime.now().difference(t0).inMilliseconds;
 
   // ── After the confirmation, not before it ──────────────────────────

@@ -73,6 +73,7 @@ function isQuotaExhausted(e) {
 
 function startCrons(db, { log }) {
   let lastPull = 0;
+  let fastReminderGate = 0;
   // Quota circuit breaker (live outage, 14 Aug 2026): when the Spark
   // plan's daily read quota is spent, EVERY tick fails with
   // RESOURCE_EXHAUSTED — and kept ticking anyway, burning whatever
@@ -108,8 +109,17 @@ function startCrons(db, { log }) {
       // Fast fallback reminders (per-service, admin-armed): minute-level
       // because the configurable delay starts at 5 minutes. One registry
       // read and out when no service has the switch on.
+      //
+      // The scan gate lives HERE, next to lastPull, because the module
+      // that computes it must stay free of hidden state (see
+      // functions/fast-reminder.js). Feeding the previous pass's
+      // nextScanAt back in is what stops a minute tick from reading the
+      // fan-out collection sixty times an hour — the read amplification
+      // that exhausted the daily Firestore quota on 14 Aug 2026.
       try {
-        const fr = await runFastReminders(db, { sendWhatsApp, twilioConfig });
+        const fr = await runFastReminders(db,
+          { sendWhatsApp, twilioConfig, scanGateUntil: fastReminderGate });
+        if (fr.nextScanAt) fastReminderGate = fr.nextScanAt;
         if (fr.sent || fr.error) log.info("fast reminders", fr);
       } catch (e) {
         if (isQuotaExhausted(e)) return quotaHold("fast reminders", e);

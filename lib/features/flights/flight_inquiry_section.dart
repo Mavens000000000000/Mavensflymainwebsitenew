@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/a11y/spoken_label.dart';
 import '../../core/design/tokens.dart';
@@ -44,6 +45,8 @@ class FlightInquirySection extends ConsumerStatefulWidget {
   const FlightInquirySection({
     super.key,
     this.campaign,
+    this.campaignId,
+    this.onSubmitted,
     this.lockedAirline,
     this.title = 'Find Your Perfect Flights',
     this.subtitle =
@@ -51,8 +54,20 @@ class FlightInquirySection extends ConsumerStatefulWidget {
   });
 
   /// Tags the request so a promotion's enquiries can be told apart on the
-  /// Procurement Desk and routed to the supplier who owns that fare.
+  /// Procurement Desk. Human-readable; carries the UTM trail.
   final String? campaign;
+
+  /// The campaign SLUG (marketingPages doc id). This is the field the
+  /// backend routes on: its presence diverts the request to the
+  /// campaign's own vendor selection and sheet instead of the service
+  /// panel, so a promotional fare never goes out to every ticketing
+  /// supplier by default. See CampaignRouting.
+  final String? campaignId;
+
+  /// Fired once, after a request is confirmed. The campaign page uses
+  /// it to count the lead — without it a campaign's conversion rate is
+  /// permanently zero however well the page performs.
+  final void Function(String requestNumber)? onSubmitted;
 
   /// Fixes the airline and hides the picker. A promotion for one carrier
   /// that still shows a full airline list is an invitation to enquire
@@ -203,7 +218,12 @@ class _FlightInquirySectionState
             StatusEvent(status: RequestStatus.newRequest.id, at: now)
           ],
           createdAt: now,
-        ).toMap(),
+        ).toMap()
+          // The routing key the backend forks on — absent for the
+          // ordinary site form, present for a campaign landing page.
+          ..addAll((widget.campaignId ?? '').isEmpty
+              ? const <String, dynamic>{}
+              : <String, dynamic>{'campaignId': widget.campaignId}),
         statusMirror: (number) => {
           'status': RequestStatus.newRequest.id,
           'hotel': '$_travelClass · ${widget.campaign ?? 'Air ticket'}',
@@ -232,6 +252,7 @@ class _FlightInquirySectionState
           _requestNumber = outcome.number;
           _submitted = true;
         });
+        widget.onSubmitted?.call(outcome.number);
       }
       if (outcome.offline) {
         await openWhatsApp(
@@ -242,8 +263,11 @@ class _FlightInquirySectionState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content:
-                Text('Could not submit — please try WhatsApp. ($e)')));
+            duration: const Duration(seconds: 8),
+            content: Text(
+                'We could not reach the server, so nothing was sent. '
+                'Your details are still in the form — try again, or '
+                'send them on WhatsApp. ($e)')));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -352,7 +376,7 @@ class _FlightInquirySectionState
               label: const Text('Copy Request Number'),
             ),
             OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).pushNamed('/track'),
+              onPressed: () => context.go('/track'),
               icon: const Icon(Icons.travel_explore_outlined, size: 16),
               label: const Text('Track Request'),
             ),
