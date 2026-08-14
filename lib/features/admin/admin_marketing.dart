@@ -112,6 +112,38 @@ class _AdminMarketingSectionState
     );
   }
 
+  /// Whether this campaign can actually reach a supplier. A live promo
+  /// routed to nobody looks identical to a healthy one on every other
+  /// column, so it gets its own badge rather than a line of small text.
+  Widget _routingPill(MarketingPage p) {
+    final r = p.routing;
+    final ok = r != null && r.isConfigured;
+    final color = ok ? AppColors.success : AppColors.error;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        // ignore: deprecated_member_use
+        color: color.withOpacity(.10),
+        border: Border.all(color: color),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(ok ? 'ROUTED' : 'NO ROUTING',
+          style: AppType.bodySmall(color: color)
+              .copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
+    );
+  }
+
+  String _routingSummary(MarketingPage p) {
+    final r = p.routing;
+    if (r == null) return ' · routing not set up';
+    final bits = <String>[
+      r.mode.label.toLowerCase(),
+      if (r.mode.usesExplicitVendors) '${r.vendorIds.length} vendor(s)',
+      if (r.sheetId.isNotEmpty) 'campaign sheet',
+    ];
+    return ' · ${bits.join(', ')}';
+  }
+
   Widget _statusPill(MarketingPage p) {
     final (label, color) = p.liveNow
         ? ('LIVE', AppColors.success)
@@ -147,12 +179,15 @@ class _AdminMarketingSectionState
                   style: AppType.h3().copyWith(fontSize: 15))),
           const SizedBox(width: 8),
           _statusPill(p),
+          const SizedBox(width: 6),
+          _routingPill(p),
         ]),
         subtitle: Text(
             '/promo/${p.slug} · ${p.views} views · ${p.waClicks} WhatsApp '
             '· ${p.leads} leads · $conv% conv'
             '${p.startAt != null ? ' · from ${p.startAt!.toLocal().toString().substring(0, 10)}' : ''}'
-            '${p.endAt != null ? ' · until ${p.endAt!.toLocal().toString().substring(0, 10)}' : ''}',
+            '${p.endAt != null ? ' · until ${p.endAt!.toLocal().toString().substring(0, 10)}' : ''}'
+            '${_routingSummary(p)}',
             style: AppType.bodySmall().copyWith(fontSize: 11.5)),
         trailing: Wrap(spacing: 0, children: [
           IconButton(

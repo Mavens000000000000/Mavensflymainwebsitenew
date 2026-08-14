@@ -344,22 +344,52 @@ class _CampaignPageViewState extends State<CampaignPageView> {
           : null,
       body: SingleChildScrollView(
         child: Column(children: [
-          // ── Slim header: logo + badge, nothing to leak clicks into ──
+          // ── Header: light band, real logo, one way home ────────────
+          // Light rather than the old navy: against the deep emerald
+          // hero it reads as a proper masthead instead of a second dark
+          // stripe, and the company mark gets full contrast. The logo is
+          // a link home — a paid visitor who wants to check the company
+          // is real should not have to type the domain.
           Container(
             width: double.infinity,
-            color: AppColors.ink950,
+            color: Colors.white,
             padding: EdgeInsets.symmetric(
-                horizontal: narrow ? 16 : 48, vertical: 14),
+                horizontal: narrow ? 16 : 48, vertical: 12),
             child: Row(children: [
-              // The real brand mark (white variant for the dark band) —
-              // a campaign page fronting the company must carry its
-              // logo, not a typed name.
-              Image.asset('assets/images/logo_white.png',
-                  height: 34,
-                  errorBuilder: (_, _, _) => Text('MavensFly',
-                      style: AppType.h3()
-                          .copyWith(color: Colors.white, fontSize: 18))),
+              Semantics(
+                link: true,
+                label: 'MavensFly Travel & Tours — home',
+                child: InkWell(
+                  onTap: () => context.go('/'),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Image.asset('assets/images/logo.png',
+                        height: 36,
+                        errorBuilder: (_, _, _) => Text('MavensFly',
+                            style: AppType.h3().copyWith(
+                                color: AppColors.ink900, fontSize: 18))),
+                  ),
+                ),
+              ),
               const Spacer(),
+              // A real phone number in the masthead: campaign traffic
+              // that wants to talk to a human converts on the call, not
+              // on a form.
+              if (!narrow)
+                TextButton.icon(
+                  onPressed: _openCampaignWhatsApp,
+                  icon: const Icon(Icons.chat_outlined, size: 18),
+                  style: TextButton.styleFrom(
+                      foregroundColor: AppColors.ink800),
+                  // A short action label, NOT the footer's contact
+                  // line: a masthead button is a verb, and repeating
+                  // the same phone-number string twice on one page
+                  // reads as a mistake.
+                  label: Text('WhatsApp us',
+                      style: AppType.bodySmall(color: AppColors.ink800)
+                          .copyWith(fontWeight: FontWeight.w600)),
+                ),
             ]),
           ),
           // ── (a) HERO ────────────────────────────────────────────────
@@ -689,9 +719,18 @@ class _CampaignHero extends StatefulWidget {
 }
 
 class _CampaignHeroState extends State<_CampaignHero>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _entrance = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 900));
+
+  /// The aircraft's slow cruise. Deliberately a SEPARATE controller from
+  /// the entrance, and deliberately driving only the small plane layer:
+  /// the full-width sky canvas stays static, so a continuously moving
+  /// hero costs one tiny repaint per frame instead of repainting the
+  /// whole band. 22 seconds end to end reads as drift, not animation.
+  late final AnimationController _cruise = AnimationController(
+      vsync: this, duration: const Duration(seconds: 22));
+  bool _motion = true;
 
   bool get narrow => widget.narrow;
   String get badge => widget.badge;
@@ -710,10 +749,14 @@ class _CampaignHeroState extends State<_CampaignHero>
     // finished frame immediately.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (MediaQuery.maybeDisableAnimationsOf(context) == true) {
+      _motion = MediaQuery.maybeDisableAnimationsOf(context) != true;
+      if (!_motion) {
         _entrance.value = 1;
+        _cruise.value = .35;
+        setState(() {});
       } else {
         _entrance.forward();
+        _cruise.repeat(reverse: true);
       }
     });
   }
@@ -721,6 +764,7 @@ class _CampaignHeroState extends State<_CampaignHero>
   @override
   void dispose() {
     _entrance.dispose();
+    _cruise.dispose();
     super.dispose();
   }
 
@@ -768,9 +812,37 @@ class _CampaignHeroState extends State<_CampaignHero>
           ),
         ),
         child: Stack(children: [
-          const Positioned.fill(
+          Positioned.fill(
             child: IgnorePointer(
-              child: CustomPaint(painter: _HeroSkyPainter()),
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _entrance,
+                  builder: (_, _) => CustomPaint(
+                    // The route draws itself in once, with the
+                    // entrance. After that this canvas never repaints.
+                    painter: _HeroSkyPainter(
+                        routeProgress: Curves.easeOutCubic
+                            .transform(_entrance.value.clamp(0, 1))),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // The aircraft, in its own repaint layer so its cruise cannot
+          // drag the rest of the hero into a per-frame repaint.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_cruise, _entrance]),
+                  builder: (_, _) => CustomPaint(
+                    painter: _HeroPlanePainter(
+                      cruise: Curves.easeInOut.transform(_cruise.value),
+                      opacity: _entrance.value,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           // Admin-set airline artwork/logo (content key heroImageUrl):
@@ -1332,40 +1404,84 @@ class _CountdownSection extends StatelessWidget {
 /// headline stays the loudest thing on the band. Pure static paint —
 /// painted once behind a RepaintBoundary, never animated.
 class _HeroSkyPainter extends CustomPainter {
-  const _HeroSkyPainter();
+  const _HeroSkyPainter({this.routeProgress = 1});
+
+  /// 0 → 1: how much of the route has been drawn. Runs once with the
+  /// hero's entrance; at 1 this canvas is finished and static.
+  final double routeProgress;
+
+  /// The great-circle the route line and the aircraft SHARE, so the
+  /// plane always flies its own drawn path rather than crossing it.
+  static Path routePath(double w, double h) => Path()
+    ..moveTo(-w * .05, h * .92)
+    ..quadraticBezierTo(w * .45, h * .05, w * 1.02, h * .38);
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
 
-    // Dashed flight arc from lower-left to upper-right.
-    final arc = Path()
-      ..moveTo(-w * .05, h * .92)
-      ..quadraticBezierTo(w * .45, h * .05, w * 1.02, h * .38);
+    // Dashed flight arc from lower-left to upper-right, revealed.
+    final arc = routePath(w, h);
     final dashPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
       ..color = Colors.white.withValues(alpha: .16);
     for (final metric in arc.computeMetrics()) {
+      final drawn = metric.length * routeProgress.clamp(0.0, 1.0);
       const dash = 10.0, gap = 9.0;
       var d = 0.0;
-      while (d < metric.length) {
+      while (d < drawn) {
         canvas.drawPath(
-            metric.extractPath(d, (d + dash).clamp(0, metric.length)),
-            dashPaint);
+            metric.extractPath(d, (d + dash).clamp(0, drawn)), dashPaint);
         d += dash + gap;
       }
-      // Waypoint dots along the arc.
+      // Waypoint dots, each appearing as the line reaches it.
       final dot = Paint()
         ..color = AppColors.gold300.withValues(alpha: .55);
       for (final f in const [0.16, 0.52, 0.88]) {
+        if (routeProgress < f) continue;
         final t = metric.getTangentForOffset(metric.length * f);
         if (t != null) canvas.drawCircle(t.position, 3, dot);
       }
     }
 
-    // Stylized airliner silhouette (top view), upper right, nose toward
-    // the top-right corner — following the arc's direction of travel.
+  }
+
+  @override
+  bool shouldRepaint(_HeroSkyPainter old) =>
+      old.routeProgress != routeProgress;
+}
+
+/// The aircraft alone, on its own repaint layer.
+///
+/// Split out from [_HeroSkyPainter] deliberately: a continuously moving
+/// element inside the full-width sky canvas would repaint the entire
+/// hero band every frame. Here the moving part is its own tiny layer,
+/// so the cruise costs almost nothing and the sky is painted once.
+class _HeroPlanePainter extends CustomPainter {
+  const _HeroPlanePainter({required this.cruise, required this.opacity});
+
+  /// 0 → 1 → 0, ~22s: position along the shared route.
+  final double cruise;
+
+  /// Fades in with the hero entrance so nothing pops.
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    if (opacity <= 0.01) return;
+
+    // Fly the same arc the route line draws, between 24% and 86% of it,
+    // so the aircraft never clips the band's edges.
+    final metrics =
+        _HeroSkyPainter.routePath(w, h).computeMetrics().toList();
+    if (metrics.isEmpty) return;
+    final m = metrics.first;
+    final t = m.getTangentForOffset(
+        m.length * (0.24 + 0.62 * cruise.clamp(0.0, 1.0)));
+    if (t == null) return;
+
     final plane = Path()
       ..moveTo(0, -62) // nose
       ..quadraticBezierTo(7, -54, 7, -26) // fuselage to wing root
@@ -1388,16 +1504,21 @@ class _HeroSkyPainter extends CustomPainter {
       ..close();
     canvas
       ..save()
-      ..translate(w * .78, h * .30)
-      ..rotate(.62)
+      ..translate(t.position.dx, t.position.dy)
+      // The silhouette is drawn nose-up, so turn it to face along the
+      // path's own direction of travel rather than a fixed angle.
+      ..rotate(t.angle * -1 + 1.5708)
       ..scale((w / 900).clamp(.8, 1.6))
       ..drawPath(
-          plane, Paint()..color = Colors.white.withValues(alpha: .08))
+          plane,
+          Paint()
+            ..color = Colors.white.withValues(alpha: .08 * opacity))
       ..restore();
   }
 
   @override
-  bool shouldRepaint(_HeroSkyPainter oldDelegate) => false;
+  bool shouldRepaint(_HeroPlanePainter old) =>
+      old.cruise != cruise || old.opacity != opacity;
 }
 
 // ── (b) Announcement + booking timeline strip ─────────────────────────
