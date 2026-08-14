@@ -1007,10 +1007,19 @@ function doGet(e) {
   var params = (e && e.parameter) || {};
   // Bump on every behavioural change: the health check's version is how
   // anyone can tell WHICH code answers the live URL without opening the
-  // Apps Script editor. v8 = sendEmail action (customer quote emails go
-  // through the Gateway's own Google account instead of the retired
-  // legacy master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 8 };
+  // Apps Script editor. It is also the only way an owner can confirm
+  // that a re-deploy actually took — Apps Script will happily keep
+  // serving the previous version if the deployment step is missed.
+  //
+  // v9 = the BOOKING block (2026-08-14): Booking ref / Booking document
+  //      / Booking notes / Booking submitted inserted before the hidden
+  //      system block, plus readBookings, markBookingPulled, and the
+  //      clearBooking flag on setRequestStatus. §6/§9/§10 do not work
+  //      against anything older.
+  // v8 = sendEmail action (customer quote emails go through the
+  //      Gateway's own Google account instead of the retired legacy
+  //      master-sheet script) (2026-08-12).
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 9 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
