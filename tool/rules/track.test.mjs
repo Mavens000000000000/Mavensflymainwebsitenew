@@ -7,7 +7,7 @@
  * stays public — is in rules.test.mjs, against the emulator. This covers
  * what the function hands back.
  */
-import { trackByPhone, phoneKeyOf, publicView } from '../../functions/track.js';
+import { trackByPhone, phoneKeyOf, publicView, customerStatus } from '../../functions/track.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -105,6 +105,36 @@ console.log('\n── 5. A request with no rate yet does not invent one ──')
 const older = await trackByPhone(db, '03211234567');
 check('rate fields are absent rather than zero when unquoted',
   !('confirmedRatePkr' in older));
+
+// ── Customer-facing status: no procurement vocabulary, ever ───────────
+{
+  const internalWords =
+    /vendor|quotation received|sent to|awaiting response|no vendor|supplier/i;
+  const everyInternalStatus = [
+    '', 'NEW', 'newRequest', 'SENT_TO_VENDORS', 'WAITING_FOR_RESPONSE',
+    'PARTIAL_RESPONSE', 'QUOTATIONS_RECEIVED', 'UNDER_REVIEW',
+    'NO_VENDOR_MATCHED', 'RATE_SELECTED', 'AWAITING_CUSTOMER_CONFIRMATION',
+    'PAYMENT_PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED',
+    'SOMETHING_ADDED_LATER',
+  ];
+  const leaks = everyInternalStatus
+    .map((s) => customerStatus(s)[0])
+    .filter((label) => internalWords.test(label));
+  check('no customer-facing status mentions vendors or procurement',
+    leaks.length === 0, leaks.join(' | '));
+
+  check('a hole in OUR pipeline reads as "processing", not "no vendor"',
+    customerStatus('NO_VENDOR_MATCHED')[0] === 'Processing Your Request');
+
+  check('an unknown future status never falls through to the raw string',
+    customerStatus('WHATEVER_COMES_NEXT')[0] === 'Processing Your Request');
+
+  check('the stages advance in order',
+    customerStatus('NEW')[1] === 1 &&
+    customerStatus('SENT_TO_VENDORS')[1] === 2 &&
+    customerStatus('RATE_SELECTED')[1] === 3 &&
+    customerStatus('CONFIRMED')[1] === 6);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
