@@ -95,8 +95,42 @@ function templateVariables(serviceKey, req, registryEntry) {
 /** Vendor WhatsApp events the admin can register templates for. */
 const VENDOR_WA_EVENTS = [
   "newRequest", "reminder", "quoteReceived", "quoteApproved",
-  "requestUpdated", "requestCancelled",
+  "requestUpdated", "requestCancelled", "needBooking",
 ];
+
+/**
+ * The NEED BOOKING message (§5): make the reservation, send the
+ * reference.
+ *
+ * Same PII contract as `vendorMessage` in the fan-out — no customer
+ * name, phone, email or city, ever. It restates the requirement lines
+ * from the SAME builder the sheet row uses, because a supplier asked to
+ * book four days after they quoted should not have to scroll back
+ * through a chat to find out what they are booking.
+ *
+ * The instruction is deliberately explicit about what comes back: a
+ * booking reference written into their sheet row. "Please book" without
+ * that produced a voice note saying "done", which is not a PNR.
+ */
+function needBookingMessage(ref, serviceName, summary, vendorName,
+  extra = "") {
+  return [
+    "\u{1F4CB} *Booking required — MavensFly*",
+    `Ref: ${ref}`,
+    `Service: ${serviceName}`,
+    "",
+    "Your quotation has been selected and the client wants the " +
+      "reservation held before payment.",
+    summary,
+    String(extra || "").trim(),
+    "",
+    "Please create the reservation and reply with the booking " +
+      "reference (PNR / voucher no.) in your Google Sheet row against " +
+      "this Request Number. Do NOT issue or charge anything yet — we " +
+      "will confirm payment separately.",
+    `— ${vendorName}`,
+  ].filter((l) => l !== "").join("\n").slice(0, 1500);
+}
 
 /**
  * The INTERNAL quotation-received notification (§4/§5 of the pipeline
@@ -131,4 +165,5 @@ function quotationNotifyMessage(serviceName, ref, quote) {
 }
 
 module.exports = { loadVendorTemplates, pickTemplate, requirementSummary,
-  templateVariables, quotationNotifyMessage, VENDOR_WA_EVENTS };
+  templateVariables, quotationNotifyMessage, needBookingMessage,
+  VENDOR_WA_EVENTS };

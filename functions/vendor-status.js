@@ -147,7 +147,33 @@ async function announceWon(deps, { vendor, tab, requestId }) {
   });
 }
 
+/**
+ * The customer confirmed a price but wants a RESERVATION before paying.
+ *
+ * Distinct from Won on purpose. Won says "the sale is agreed, proceed as
+ * agreed"; Need Booking says "hold a real seat/room under a PNR and give
+ * me the reference" — the supplier has to do something specific and has
+ * to write something back. Collapsing it into Won would leave a vendor
+ * guessing whether we wanted a booking or an issue, which on a ticket is
+ * the difference between a held fare and a charged one.
+ *
+ * Only the selected supplier is told. The others had their answer at
+ * selection time.
+ */
+async function announceNeedBooking(deps, { vendor, tab, requestId, note }) {
+  if (!vendor || !vendor.sheetId) {
+    return { ok: false, error: "selected vendor has no sheet" };
+  }
+  return pushVendorStatus(deps, {
+    sheetId: vendor.sheetId,
+    tab,
+    requestId,
+    status: VENDOR_STATUS.needBooking,
+    note: note || STATUS_NOTE[VENDOR_STATUS.needBooking],
+  });
+}
+
 module.exports = {
   VENDOR_STATUS, STATUS_NOTE, pushVendorStatus, announceSelection,
-  announceWon,
+  announceWon, announceNeedBooking,
 };
