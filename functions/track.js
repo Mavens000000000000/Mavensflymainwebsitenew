@@ -111,8 +111,15 @@ function publicView(d) {
   }
   const [label, stage] = customerStatus(d.status);
   return {
-    status: d.status || "",
+    // NO raw status. "SENT_TO_VENDORS" is procurement vocabulary, and
+    // §1 of the desk brief is explicit that a customer must never see
+    // it — a tracker that says the request was sent to vendors has told
+    // them there are vendors. The label and the stage are the whole
+    // customer-facing contract; `cancelled` is the one extra fact the
+    // page needs, because a stopped request must never render as
+    // progress.
     customerStatus: label,
+    ...(stage === 0 ? { cancelled: true } : {}),
     customerStage: stage,
     hotel: d.hotel || "",
     city: d.city || "",

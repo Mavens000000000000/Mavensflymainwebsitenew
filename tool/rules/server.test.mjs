@@ -254,8 +254,12 @@ await db.collection('hotelRequestStatus').doc(REF).set({
   const r400 = await fetch(`${base}/trackRequest`);
   ok(r400.status === 400, 'trackRequest without phone is a 400');
   const rHit = await (await fetch(`${base}/trackRequest?phone=${PII.phone}`)).json();
-  ok(rHit.found === true && rHit.status === 'SENT_TO_VENDORS',
-    'tracker finds the request by phone, same contract as the function');
+  // The customer-facing label, never the procurement one: "sent to
+  // vendors" tells a customer there are vendors, which §1 forbids.
+  ok(rHit.found === true &&
+     rHit.customerStatus === 'Processing Your Request' &&
+     !('status' in rHit),
+    'tracker answers with the customer label, and no internal status');
   ok(!JSON.stringify(rHit).includes(PII.phone.slice(-9)) &&
      rHit.phoneKey === undefined && rHit.phone === undefined,
     'tracker response carries no identifying field');

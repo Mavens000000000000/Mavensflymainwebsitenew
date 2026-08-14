@@ -774,9 +774,11 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
 
   @override
   Widget build(BuildContext context) {
-    final status = _result == null
-        ? null
-        : RequestStatus.byId(_result!['status'] as String?);
+    // The tracker no longer receives an internal status — "sent to
+    // vendors" is procurement vocabulary and the customer must never
+    // see it. All it needs to know is whether the request stopped,
+    // which the server states plainly.
+    final cancelled = _result?['cancelled'] == true;
     return ContentContainer(
       maxWidth: 760,
       child: Container(
@@ -848,7 +850,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                   style:
                       AppType.bodySmall(color: AppColors.error)),
             ],
-            if (_result != null && status != null) ...[
+            if (_result != null) ...[
               const SizedBox(height: AppSpace.lg),
               Text(
                   '${_result!['hotel'] ?? ''} · '
@@ -858,7 +860,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
               // else. It has no rate to accept and no progress to draw —
               // see the timeline note below for what that used to look
               // like.
-              if (status.isAbandoned) ...[
+              if (cancelled) ...[
                 const SizedBox(height: AppSpace.md),
                 Container(
                   width: double.infinity,
@@ -906,7 +908,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
               // has no field for vendor identity, cost, or margin.
               // Standalone (not part of the cancelled/rate chain): the
               // flight card and the price card complement each other.
-              if (!status.isAbandoned &&
+              if (!cancelled &&
                   _result!['ticket'] is Map &&
                   (_result!['ticket'] as Map).values
                       .any((v) => v != null && '$v'.isNotEmpty)) ...[
@@ -975,7 +977,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
               ],
               // Two-stage rates: tentative while vendors compete, then
               // the confirmed rate that unlocks booking.
-              if (!status.isAbandoned &&
+              if (!cancelled &&
                   (_result!['confirmedRatePkr'] as num?) != null &&
                   (_result!['confirmedRatePkr'] as num) > 0) ...[
                 const SizedBox(height: AppSpace.md),
@@ -1073,7 +1075,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
               // business; theirs is whether their trip is moving. The
               // server decides the stage (functions/track.js) so the two
               // sides can never disagree.
-              if (!status.isAbandoned)
+              if (!cancelled)
                 for (final (step, label) in _customerStages)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 7),
