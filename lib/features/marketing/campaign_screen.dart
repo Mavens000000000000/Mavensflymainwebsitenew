@@ -324,27 +324,69 @@ class _CampaignPageViewState extends State<CampaignPageView> {
 
     return Scaffold(
       backgroundColor: AppColors.paper,
-      // Sticky WhatsApp bar — paid mobile traffic converts on WhatsApp
-      // or not at all; the number is never more than a thumb away.
-      // (Admin toggle: showWhatsApp.)
-      bottomNavigationBar: narrow && cfg.showWhatsApp
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                child: SizedBox(
-                  height: 48,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.whatsapp,
-                        foregroundColor: Colors.white),
-                    onPressed: _openCampaignWhatsApp,
-                    icon: const Icon(Icons.chat, size: 20),
-                    label: Text(
-                        s('primaryCtaLabel').isEmpty
-                            ? 'WhatsApp — fast reply'
-                            : s('primaryCtaLabel'),
-                        overflow: TextOverflow.ellipsis),
-                  ),
+      // ── Sticky mobile action bar ────────────────────────────────────
+      //
+      // Paid mobile traffic converts on the thumb bar or not at all, and
+      // it wants two different things: some people fill the form, some
+      // people want to talk to a human first. One button forced everyone
+      // down one of those roads — and the label it carried ("Get This
+      // Week's Fare on WhatsApp") was long enough to be truncated on a
+      // real phone, which is how a call-to-action ends up reading as
+      // "Get This Week's Fare on What".
+      //
+      // So: two, side by side, each with a short label that fits.
+      // Submit is the primary (solid gold — it is the campaign's own
+      // colour and the action the page exists for); WhatsApp is the
+      // green everyone recognises. Equal width, because neither is a
+      // second-class choice.
+      //
+      // The form button only appears when there IS a form (admin toggle
+      // showTicketForm); with the form off, WhatsApp takes the full
+      // width rather than leaving a dead half-bar.
+      bottomNavigationBar: narrow && (cfg.showWhatsApp || cfg.showTicketForm)
+          ? Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: Color(0x1F000000),
+                    blurRadius: 16, offset: Offset(0, -2))],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Row(children: [
+                    if (cfg.showTicketForm)
+                      Expanded(
+                        child: _BarButton(
+                          // Short enough to survive a 360px phone with
+                          // the icon beside it. The full sentence lives
+                          // on the semantics label, and on the form
+                          // heading this scrolls to.
+                          label: 'Send query',
+                          semantics: 'Submit your Saudi promotional '
+                              'ticket query',
+                          icon: Icons.flight_takeoff,
+                          background: _campaignGold,
+                          foreground: const Color(0xFF06281F),
+                          weight: FontWeight.w800,
+                          onPressed: () => _scrollTo(_formKey),
+                        ),
+                      ),
+                    if (cfg.showTicketForm && cfg.showWhatsApp)
+                      const SizedBox(width: 10),
+                    if (cfg.showWhatsApp)
+                      Expanded(
+                        child: _BarButton(
+                          label: 'WhatsApp',
+                          semantics: 'Chat with MavensFly on WhatsApp',
+                          icon: Icons.chat,
+                          background: AppColors.whatsapp,
+                          foreground: Colors.white,
+                          weight: FontWeight.w700,
+                          onPressed: _openCampaignWhatsApp,
+                        ),
+                      ),
+                  ]),
                 ),
               ),
             )
@@ -1037,45 +1079,75 @@ class _CampaignHeroState extends State<_CampaignHero>
                               narrow: narrow)),
                     ],
                     SizedBox(height: narrow ? 26 : 34),
+                    // ── Hero CTAs ────────────────────────────────────
+                    //
+                    // On a phone these are a COLUMN of full-width
+                    // buttons, not a wrapped row. A Wrap sizes each
+                    // button to its own label, so the two stacked at
+                    // different widths — a gold bar ending at 65% above
+                    // an outlined one ending at 60%, both hugging the
+                    // left. That ragged edge is the thing that made the
+                    // hero look unfinished on a real phone; on a wide
+                    // screen, where they sit side by side, intrinsic
+                    // widths are correct and the Wrap stays.
                     _reveal(
                       .45,
-                      Wrap(
-                          spacing: AppSpace.md,
-                          runSpacing: AppSpace.sm + 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: _campaignGold,
-                                  foregroundColor: _campaignGreenDeep,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 26, vertical: 20),
-                                  textStyle: AppType.button(),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(
-                                          AppRadius.sm)),
-                                ),
-                                icon: const Icon(
-                                    Icons.airplane_ticket_outlined, size: 18),
-                                label: Text(ctaPrimary),
-                                onPressed: onPrimary),
-                            OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: const BorderSide(
-                                    color: Colors.white54),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 24, vertical: 18),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                        AppRadius.sm)),
-                              ),
-                              onPressed: onSecondary,
-                              child: Text(ctaSecondary,
-                                  style: AppType.button()
-                                      .copyWith(color: Colors.white)),
+                      () {
+                        final primary = FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _campaignGold,
+                              foregroundColor: _campaignGreenDeep,
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: narrow ? 16 : 26,
+                                  vertical: narrow ? 0 : 20),
+                              textStyle: AppType.button(),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.sm)),
                             ),
-                          ]),
+                            icon: const Icon(
+                                Icons.airplane_ticket_outlined, size: 18),
+                            label: Text(ctaPrimary,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis),
+                            onPressed: onPrimary);
+                        final secondary = OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white54),
+                            padding: EdgeInsets.symmetric(
+                                horizontal: narrow ? 16 : 24,
+                                vertical: narrow ? 0 : 18),
+                            shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.sm)),
+                          ),
+                          onPressed: onSecondary,
+                          child: Text(ctaSecondary,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.button()
+                                  .copyWith(color: Colors.white)),
+                        );
+                        if (!narrow) {
+                          return Wrap(
+                              spacing: AppSpace.md,
+                              runSpacing: AppSpace.sm + 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [primary, secondary]);
+                        }
+                        return Column(children: [
+                          SizedBox(
+                              width: double.infinity,
+                              height: 56,
+                              child: primary),
+                          const SizedBox(height: AppSpace.sm + 2),
+                          SizedBox(
+                              width: double.infinity,
+                              height: 56,
+                              child: secondary),
+                        ]);
+                      }(),
                     ),
                   ],
                 ),
@@ -1303,6 +1375,58 @@ class _CountdownChipState extends State<_CountdownChip> {
             color: const Color(0xFF5B6B63),
             icon: Icons.flight_land);
     }
+  }
+}
+
+/// One half of the sticky mobile action bar.
+///
+/// Extracted because the two halves must stay identical in everything
+/// except colour and words — equal height, equal radius, equal type.
+/// Two inline copies drift, and a thumb bar whose halves are a pixel
+/// apart is exactly the "disbalance" this bar was rebuilt to fix.
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    required this.label,
+    required this.semantics,
+    required this.icon,
+    required this.background,
+    required this.foreground,
+    required this.weight,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String semantics;
+  final IconData icon;
+  final Color background;
+  final Color foreground;
+  final FontWeight weight;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semantics,
+      child: SizedBox(
+        height: 50,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: background,
+            foregroundColor: foreground,
+            padding: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+          onPressed: onPressed,
+          icon: Icon(icon, size: 19),
+          label: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14.5, fontWeight: weight)),
+        ),
+      ),
+    );
   }
 }
 

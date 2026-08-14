@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/marketing_page.dart';
@@ -168,7 +169,86 @@ void main() {
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
     expect(find.text('Submit Your Passport in Advance'), findsNothing);
     expect(find.text('Request your promotional fare'), findsNothing);
-    expect(find.text('WhatsApp — fast reply'), findsNothing);
+    expect(find.text('WhatsApp'), findsNothing);
+    expect(find.text('Send query'), findsNothing);
+  });
+
+  // The thumb bar is where paid mobile traffic converts, and it wants
+  // two different things: fill the form, or talk to a human first. One
+  // button forced everyone down one road — and its label was long
+  // enough to truncate on a real phone, so the call to action read
+  // "Get This Week's Fare on What".
+  testWidgets('the mobile bar offers BOTH actions, and neither label '
+      'truncates', (tester) async {
+    final errors = await pumpCampaign(tester,
+        size: const Size(390, 844), campaign: fullCampaign);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('Send query'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+
+    // Equal halves: neither action is a second-class choice, and equal
+    // widths are what stops the bar looking lopsided.
+    final a = tester.getSize(find.ancestor(
+        of: find.text('Send query'), matching: find.byType(SizedBox)).first);
+    final b = tester.getSize(find.ancestor(
+        of: find.text('WhatsApp'), matching: find.byType(SizedBox)).first);
+    expect(a.width, b.width);
+    expect(a.height, 50);
+
+    // The labels must FIT. A RenderParagraph that had to ellipsize is
+    // exactly the failure being fixed here.
+    for (final label in ['Send query', 'WhatsApp']) {
+      final p = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(p.didExceedMaxLines, isFalse,
+          reason: '"$label" truncates at 390px — shorten it');
+    }
+  });
+
+  // A Wrap sizes each button to its own label, so on a phone the two
+  // hero CTAs stacked at DIFFERENT widths — a gold bar ending at 65%
+  // above an outlined one ending at 60%, both hugging the left. That
+  // ragged edge is what made the hero look unfinished on a real phone.
+  testWidgets('the hero CTAs are equal full-width bars on a phone',
+      (tester) async {
+    final errors = await pumpCampaign(tester,
+        size: const Size(390, 844), campaign: fullCampaign);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    final primary = tester.getSize(find.ancestor(
+        of: find.text('Reserve My Seats'),
+        matching: find.byType(SizedBox)).first);
+    final secondary = tester.getSize(find.ancestor(
+        of: find.text('See Campaign Details'),
+        matching: find.byType(SizedBox)).first);
+    expect(primary.width, secondary.width);
+    expect(primary.height, secondary.height);
+    // Full width inside the hero's own padding, not an intrinsic width
+    // that happens to look wide with this particular label.
+    expect(primary.width, greaterThan(300));
+  });
+
+  testWidgets('on desktop they stay side by side at their own widths',
+      (tester) async {
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900), campaign: fullCampaign);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    // .first: the hero pair. The closing band repeats the primary CTA.
+    final a = tester.getRect(find.text('Reserve My Seats').first);
+    final b = tester.getRect(find.text('See Campaign Details').first);
+    expect(a.top, closeTo(b.top, 4),
+        reason: 'a wide screen puts them on one line');
+  });
+
+  testWidgets('with the form off, WhatsApp takes the whole bar rather '
+      'than leaving a dead half', (tester) async {
+    final errors = await pumpCampaign(tester,
+        size: const Size(390, 844),
+        campaign: const CampaignConfig(
+            heroTitle: 'Saudi Airlines Promo 2026', showTicketForm: false));
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('Send query'), findsNothing);
+    final w = tester.getSize(find.ancestor(
+        of: find.text('WhatsApp'), matching: find.byType(SizedBox)).first);
+    expect(w.width, 390 - 24, reason: 'full width minus the 12px padding');
   });
 
   test('campaign phase machine walks pre -> live -> endingSoon -> closed',
