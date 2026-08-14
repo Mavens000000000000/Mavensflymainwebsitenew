@@ -749,8 +749,17 @@ class _CampaignHeroState extends State<_CampaignHero>
     // finished frame immediately.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _motion = MediaQuery.maybeDisableAnimationsOf(context) != true;
+      // AppMotion.reduced, NOT a raw MediaQuery read: it also honours
+      // the site-wide `ambient` switch, the single constant that turns
+      // every looping animation on the site off at once. Reading
+      // MediaQuery directly quietly opted this hero out of that switch
+      // — the aircraft would have kept cruising with all motion
+      // disabled. tool/build/check_motion.mjs exists to catch exactly
+      // that, and it did.
+      _motion = !AppMotion.reduced(context);
       if (!_motion) {
+        // Settled frame, mid-arc: the composition still reads as a
+        // route with an aircraft on it, it simply does not move.
         _entrance.value = 1;
         _cruise.value = .35;
         setState(() {});
