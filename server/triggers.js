@@ -44,6 +44,7 @@
  */
 
 const { SOURCES, fanOut } = require("../functions/request-fanout");
+const { announceQuoteSelection } = require("../functions/quote-outcome");
 const { notifyCustomer, notifyCustomerWhatsApp } =
   require("../functions/customer-email");
 const { extractTicket } = require("../functions/ticket-extract");
@@ -201,7 +202,24 @@ function startListeners(db, { messaging = null, FieldValue, log,
               continue;
             }
             const before = { selectedQuoteId: prevSelected.get(doc.id) };
+            const justSelected = !!data.selectedQuoteId &&
+              data.selectedQuoteId !== before.selectedQuoteId;
             prevSelected.set(doc.id, data.selectedQuoteId);
+
+            // Tell the SUPPLIERS where they stand — separately from the
+            // customer email, and not conditional on it. Whether we
+            // email the customer is a marketing setting; whether a
+            // supplier who quoted for us finds out they lost is a
+            // matter of not wasting their time. A vendor holding space
+            // for a booking that is never coming loses money on our
+            // behalf, so "lost" is said immediately, to everyone asked.
+            if (justSelected) {
+              withGuard(`vendorstatus:${doc.id}`, () =>
+                announceQuoteSelection(db, doc.id, data, { log })
+                  .catch((e) => log.error("vendor status announce failed",
+                    { id: doc.id, error: String(e).slice(0, 300) })));
+            }
+
             withGuard(`email:${doc.id}`, async () => {
               try {
                 const verdict = await notifyCustomer(
