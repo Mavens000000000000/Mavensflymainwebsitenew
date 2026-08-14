@@ -674,11 +674,33 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   // and released by the desk's manual send (fanoutRetry), which arrives
   // here with manual=true. Held is never silent: silence is the failure
   // mode this pipeline exists to remove.
+  /**
+   * Every outcome lands in the ledger, not just the ones that sent.
+   *
+   * `requestFanout/{collection}_{id}` is what the desk's Recent
+   * distributions list reads, and what the Send-to-vendors dialog
+   * watches to know the attempt finished. Until this helper existed the
+   * held outcomes wrote only `fanout` on the request — so pressing Send
+   * on a request with a disabled service, or one missing a required
+   * field, produced a decision the desk could not see and a dialog that
+   * span on "Delivering…" forever for something the server had already
+   * declined to send.
+   *
+   * One writer, so a future outcome cannot forget.
+   */
+  const writeLedger = (record) =>
+    db.collection("requestFanout").doc(`${collection}_${id}`).set({
+      ...record, collection, requestId: id, reference: req.number,
+      service: req.service, customer: req.customer,
+      ...(req.campaignId ? { campaignId: req.campaignId } : {}),
+    }).catch(() => {});
+
   const hold = async (why, extra) => {
     const record = { done: false, held: why, at: new Date(at).toISOString(),
       serviceKey: key, ...(extra || {}) };
     await db.collection(collection).doc(id)
       .update({ fanout: record }).catch(() => {});
+    await writeLedger(record);
     return record;
   };
   if (settings.pipelineEnabled === false) {
@@ -716,6 +738,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       };
       await db.collection(collection).doc(id)
         .update({ fanout: record }).catch(() => {});
+      await writeLedger(record);
       return record;
     }
   }
@@ -760,10 +783,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
           error: "pii_in_payload" };
         await db.collection(collection).doc(id)
           .update({ fanout: record }).catch(() => {});
-        await db.collection("requestFanout").doc(`${collection}_${id}`).set({
-          ...record, collection, requestId: id, reference: req.number,
-          service: req.service, customer: req.customer,
-        }).catch(() => {});
+        await writeLedger(record);
         return record;
       }
     }
@@ -774,10 +794,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
           error: "empty_requirement_payload" };
         await db.collection(collection).doc(id)
           .update({ fanout: record }).catch(() => {});
-        await db.collection("requestFanout").doc(`${collection}_${id}`).set({
-          ...record, collection, requestId: id, reference: req.number,
-          service: req.service, customer: req.customer,
-        }).catch(() => {});
+        await writeLedger(record);
         return record;
       }
       skipGatewaySheet = true;
@@ -862,10 +879,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
           .catch(() => {});
       }
     }
-    await db.collection("requestFanout").doc(`${collection}_${id}`).set({
-      ...record, collection, requestId: id, reference: req.number,
-      service: req.service, customer: req.customer,
-    }).catch(() => {});
+    await writeLedger(record);
     return record;
   }
 
@@ -1109,18 +1123,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   }
 
   await db.collection(collection).doc(id).update({ fanout: result }).catch(() => {});
-  await db.collection("requestFanout").doc(`${collection}_${id}`).set({
-    ...result,
-    collection,
-    requestId: id,
-    reference: req.number,
-    service: req.service,
-    customer: req.customer,
-    // Carried so the desk can separate campaign traffic from service
-    // traffic, and so escalation/reminders can tell them apart without
-    // re-reading the source document.
-    ...(req.campaignId ? { campaignId: req.campaignId } : {}),
-  });
+  // Same single writer as every other outcome — see writeLedger above.
+  // The campaign id rides along so the desk can separate campaign
+  // traffic from service traffic without re-reading the request.
+  await writeLedger(result);
 
   return result;
 }

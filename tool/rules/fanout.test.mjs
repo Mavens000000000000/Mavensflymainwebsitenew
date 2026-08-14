@@ -843,6 +843,86 @@ console.log('\n── 22. Campaign routing ──');
     plain.vendors.some((v) => v.vendor === 'v-flight'));
 }
 
+// ── EVERY outcome lands in the ledger ─────────────────────────────────
+//
+// `requestFanout/{collection}_{id}` is what the desk's Recent
+// distributions reads, and what the Send-to-vendors dialog watches to
+// know the attempt finished. The HELD outcomes wrote only `fanout` on
+// the request — so pressing Send on a request whose service is disabled
+// produced a decision nobody could see and a dialog that span on
+// "Delivering…" forever for something the server had already declined
+// to send.
+console.log('\n── 23. No outcome is invisible ──');
+{
+  const heldRequest = (n) => ({
+    number: `MF-HELD-${n}`, requestRef: `MF-HELD-${n}`,
+    service: 'hotel', city: 'Makkah', hotelName: 'Swissotel',
+    checkIn: '2026-09-15', checkOut: '2026-09-20', adults: 2,
+    customerName: 'Test', phone: '03211234567',
+    createdAt: new Date().toISOString(),
+  });
+  const ledgerFor = (id) =>
+    (written.requestFanout || []).filter((x) => x.id === `hotelRequests_${id}`);
+
+  // (a) master switch off
+  written.requestFanout.length = 0;
+  settings.pipelineEnabled = false;
+  const off = await fanOut(db, 'hotelRequests', 'h1', heldRequest(1),
+    sendWhatsApp, twilioConfig);
+  check('pipeline off is HELD, and says so', off.held === 'pipeline off');
+  check('and it is written where the desk can see it',
+    ledgerFor('h1').length === 1 &&
+    ledgerFor('h1')[0].held === 'pipeline off');
+  check('the ledger row carries the reference, so the desk can name it',
+    ledgerFor('h1')[0].reference === 'MF-HELD-1');
+  delete settings.pipelineEnabled;
+
+  // (b) waiting for a manual send — the state the Send button releases
+  written.requestFanout.length = 0;
+  settings.autoFanout = false;
+  const waiting = await fanOut(db, 'hotelRequests', 'h2', heldRequest(2),
+    sendWhatsApp, twilioConfig);
+  check('awaiting manual send is HELD and recorded',
+    waiting.held === 'awaiting manual send' &&
+    ledgerFor('h2')[0].held === 'awaiting manual send');
+  // And the desk's Send button releases it, which must ALSO be recorded.
+  written.requestFanout.length = 0;
+  const released = await fanOut(db, 'hotelRequests', 'h2', heldRequest(2),
+    sendWhatsApp, twilioConfig, undefined, { manual: true });
+  check('the manual send releases it and delivers',
+    !released.held && released.delivered > 0);
+  check('and that attempt is recorded too — the dialog waits on THIS',
+    ledgerFor('h2').length === 1 && !ledgerFor('h2')[0].held &&
+    ledgerFor('h2')[0].delivered > 0);
+  delete settings.autoFanout;
+
+  // (c) a required field the admin made mandatory
+  written.requestFanout.length = 0;
+  registryOverrides.hotel = { requiredFields: ['nonexistentField'] };
+  const missing = await fanOut(db, 'hotelRequests', 'h3', heldRequest(3),
+    sendWhatsApp, twilioConfig);
+  check('a missing required field is HELD, and NAMES the field',
+    missing.held === 'missing required fields' &&
+    (missing.missing || []).includes('nonexistentField'));
+  check('the ledger carries the field list, so the desk can fix it',
+    (ledgerFor('h3')[0].missing || []).includes('nonexistentField'));
+  delete registryOverrides.hotel;
+
+  // (d) the timestamp the dialog compares against MOVES between attempts.
+  // Two sends of the same request must not produce the same `at`, or the
+  // dialog cannot tell the new result from the old one.
+  written.requestFanout.length = 0;
+  await fanOut(db, 'hotelRequests', 'h4', heldRequest(4),
+    sendWhatsApp, twilioConfig);
+  const first = ledgerFor('h4')[0].at;
+  await new Promise((r) => setTimeout(r, 5));
+  await fanOut(db, 'hotelRequests', 'h4', heldRequest(4),
+    sendWhatsApp, twilioConfig);
+  const second = ledgerFor('h4')[1].at;
+  check('a second attempt stamps a NEW time — the completion signal',
+    !!first && !!second && first !== second, `${first} vs ${second}`);
+}
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
