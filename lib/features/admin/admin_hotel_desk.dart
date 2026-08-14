@@ -1,5 +1,7 @@
 import 'dart:convert' show json;
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -169,6 +171,20 @@ Future<(int updated, String? error)> syncVendorSheet(
   List<HotelRequest> requests,
   SheetsSyncService sheets,
 ) async {
+  // GATEWAY-MANAGED SHEETS ARE NEVER READ OVER CSV.
+  //
+  // The legacy manual sync fetches a sheet's public CSV export. A
+  // gateway-managed sheet is deliberately PRIVATE — each vendor gets
+  // per-email Editor access and quotes come back through the five-minute
+  // server pull — so that fetch 404s, and the desk showed the vendor a
+  // red "Make sure it is shared as 'Anyone with the link can view'".
+  // That message asks the operator to publish a sheet full of supplier
+  // pricing to the open web in order to silence an error that is not
+  // real. A vendor with a sheetId and no legacy webhook is on the
+  // Gateway; there is nothing here to sync.
+  if (vendor.sheetId.isNotEmpty && vendor.sheetWebhookUrl.trim().isEmpty) {
+    return (0, null);
+  }
   try {
     final rows = await sheets.fetchRows(SheetConnection(
       name: vendor.name,
@@ -345,7 +361,12 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   Future<void> _syncAll() async {
     setState(() => _syncing = true);
     final vendors = (ref.read(vendorsProvider).value ?? const [])
-        .where((v) => v.enabled && v.sheetId.isNotEmpty);
+        // Gateway-managed vendors have no manual sync: the server pull
+        // owns their sheets. Including them here only produced CSV 404s.
+        .where((v) =>
+            v.enabled &&
+            v.sheetId.isNotEmpty &&
+            v.sheetWebhookUrl.trim().isNotEmpty);
     final requests = ref.read(hotelRequestsProvider).value ?? const [];
     final sheets = ref.read(sheetsSyncProvider);
     var total = 0;
@@ -2157,15 +2178,40 @@ Widget _sendToVendorsButton(String requestId) => Builder(
         tooltip: 'Send to vendors now',
         icon: const Icon(Icons.send_outlined, size: 18),
         onPressed: () async {
-          await FirebaseFirestore.instance
-              .collection('hotelRequests')
-              .doc(requestId)
-              .update({'fanoutRetry': true});
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Sending — the server fans this out now. '
-                    'Sheets already holding the row are updated in '
-                    'place, never duplicated.')));
+          // BOUNDED. On 14 Aug the desk sat on "Delivering…" for 45+
+          // seconds because this write was waiting on a Firestore that
+          // could not answer, and the operator was given no verdict at
+          // all — not even "it failed". A request that cannot be handed
+          // to the server must say so within ten seconds and name the
+          // reason.
+          try {
+            await FirebaseFirestore.instance
+                .collection('hotelRequests')
+                .doc(requestId)
+                .update({'fanoutRetry': true})
+                .timeout(const Duration(seconds: 10));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Sending — the server fans this out now. '
+                      'Sheets already holding the row are updated in '
+                      'place, never duplicated.')));
+            }
+          } on TimeoutException {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  backgroundColor: AppColors.error,
+                  duration: Duration(seconds: 10),
+                  content: Text('NOT sent — the database did not respond '
+                      'within 10 seconds. Nothing was queued. Check '
+                      'Diagnostics, then try again.')));
+            }
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  backgroundColor: AppColors.error,
+                  duration: const Duration(seconds: 10),
+                  content: Text('NOT sent — $e')));
+            }
           }
         },
       ),
@@ -4128,7 +4174,13 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     // everything softer is a warning the operator can override.
     final url = normalizeVendorUrl(_sheet.text);
     final hook = normalizeVendorUrl(_hook.text);
-    final hardError = sheetUrlError(url) ?? endpointUrlError(hook);
+    // The Sheet ID is validated with the same hard-stop as the two URLs:
+    // a token pasted here silently killed distribution for hours, and a
+    // field that accepts the wrong value and fails later is worse than
+    // one that refuses it now.
+    final hardError = sheetUrlError(url) ??
+        endpointUrlError(hook) ??
+        _sheetIdProblem(_sheetId.text);
     if (hardError != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(hardError)));
@@ -4371,6 +4423,26 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     } finally {
       if (mounted) setState(() => _gwBusy = false);
     }
+  }
+
+  /// Why this Sheet ID is not a Drive file id — or null when it looks
+  /// right. Empty is allowed: the factory fills it in.
+  static String? _sheetIdProblem(String raw) {
+    final v = raw.trim();
+    if (v.isEmpty) return null;
+    if (v.toUpperCase().startsWith('MF-')) {
+      return 'That is the Gateway TOKEN, not a Sheet ID. The Sheet ID '
+          'is the long id in the sheet URL between /d/ and /edit.';
+    }
+    if (v.startsWith('http')) {
+      return 'Paste the id only — the part of the URL between /d/ and '
+          '/edit, not the whole link.';
+    }
+    if (!RegExp(r'^[A-Za-z0-9_-]{25,}$').hasMatch(v)) {
+      return 'A Drive file id is ~44 characters of letters, digits, '
+          'dashes and underscores.';
+    }
+    return null;
   }
 
   Future<void> _createSheet() async {
@@ -4684,12 +4756,18 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           TextField(
             controller: _sheetId,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Sheet ID',
-              helperText: 'Filled by "Create sheet" or "Migrate". Can '
-                  'also be pasted by hand (the long id in the sheet\'s '
-                  'URL between /d/ and /edit).',
+            decoration: InputDecoration(
+              labelText: 'Vendor Sheet ID',
+              helperText: 'The ~44-character Drive file id from the '
+                  'sheet URL, between /d/ and /edit. NOT the Gateway '
+                  'token.',
               helperMaxLines: 3,
+              // One wrong paste killed the pipeline for hours: the
+              // Gateway token went into this field, the Gateway then
+              // answered errors, and nothing said why. The two values
+              // sit in look-alike dialogs, so the field itself has to
+              // refuse the wrong one.
+              errorText: _sheetIdProblem(_sheetId.text),
               isDense: true,
             ),
           ),
