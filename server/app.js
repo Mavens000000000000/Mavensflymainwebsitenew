@@ -102,6 +102,8 @@ function createApp(db, { log, auth = null }) {
   let emailProof = { at: 0, fp: "", ok: false, verifiedAt: null,
     reason: "" };
   let healthRefreshing = false;
+  /// Epoch ms the config store first became unreachable; 0 when healthy.
+  let configDownSince = 0;
   const within = (ms, p) => Promise.race([p, new Promise((_, rej) => {
     const t = setTimeout(() => rej(new Error(`timed out after ${ms}ms`)), ms);
     if (t.unref) t.unref();
@@ -115,8 +117,25 @@ function createApp(db, { log, auth = null }) {
     let reason = "";
     let configRead = false;
     let configReadError = "";
+    // Retry, rather than declaring the config dead on one 4s miss. A
+    // transient blip should not take the fan-out path down; a real
+    // outage still surfaces within ~12s.
+    const attempts = 3;
     try {
-      const c = await within(4000, smtpCreds(db));
+      let c;
+      let lastErr;
+      for (let i = 0; i < attempts; i += 1) {
+        try {
+          c = await within(4000, smtpCreds(db));
+          lastErr = null;
+          break;
+        } catch (e) {
+          lastErr = e;
+          // 0.5s, 1s — bounded, so healthz still answers promptly.
+          await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+        }
+      }
+      if (lastErr) throw lastErr;
       const a = (await within(4000, db.doc("secrets/anthropic").get()))
         .data() || {};
       if (a.apiKey) ai = "configured";
@@ -153,6 +172,24 @@ function createApp(db, { log, auth = null }) {
       // channel was Gateway-only while SMTP was in fact set up and
       // merely unreadable. Say which one it is.
       configReadError = String(e && e.message ? e.message : e).slice(0, 120);
+      // ONE loud line when the outage starts, not one per refresh. The
+      // 14 Aug logs were a wall of identical timeouts, which is how the
+      // single useful fact — that it began at a specific moment — got
+      // lost.
+      if (!configDownSince) {
+        configDownSince = Date.now();
+        log.error("CONFIG UNREACHABLE", {
+          since: new Date(configDownSince).toISOString(),
+          error: configReadError,
+          hint: "check GET /healthz/net — DNS/TCP per host",
+        });
+      }
+    }
+    if (configRead && configDownSince) {
+      log.info("config reachable again", {
+        downForSec: Math.round((Date.now() - configDownSince) / 1000),
+      });
+      configDownSince = 0;
     }
     healthCache = { at: Date.now(), body: {
       email: configRead ? email : "unknown",
@@ -172,11 +209,74 @@ function createApp(db, { log, auth = null }) {
       refreshHealth().catch(() => {})
         .finally(() => { healthRefreshing = false; });
     }
-    res.json({
-      ok: true,
+    // ok:false AND 503 when the config store cannot be read.
+    //
+    // On 14 Aug 2026 this route said {"ok":true, configUnavailable:…}
+    // for twelve hours. Coolify read the 200, kept the container in
+    // rotation, and every human who looked read "ok":true and moved on
+    // — while the service could not load a single setting, so the
+    // fan-out, the email channel and the desk were all dead. A process
+    // that cannot reach its configuration is not healthy, and it must
+    // say so in the STATUS CODE, which is the only part an orchestrator
+    // reads. The reason field stays: it is what made the diagnosis
+    // possible at all.
+    const degraded = healthCache.body.configUnavailable !== undefined;
+    res.status(degraded ? 503 : 200).json({
+      ok: !degraded,
       uptimeSec: Math.round((Date.now() - started) / 1000),
       ...healthCache.body,
+      ...(degraded
+        ? { degradedSince: new Date(configDownSince || Date.now())
+          .toISOString() }
+        : {}),
     });
+  });
+
+  /**
+   * Which HOST is unreachable — answered in seconds, not by bisecting
+   * a production outage by hand.
+   *
+   * The 14 Aug incident took hours largely because "the server can't
+   * reach Firestore" and "the server can't reach anything" look
+   * identical from the outside. They are not: Apps Script was reachable
+   * the whole time, which is what finally identified gRPC as the
+   * culprit. This measures DNS and TCP per host so that comparison is
+   * one request.
+   */
+  app.get("/healthz/net", async (req, res) => {
+    // eslint-disable-next-line global-require
+    const dns = require("node:dns").promises;
+    // eslint-disable-next-line global-require
+    const net = require("node:net");
+    const hosts = ["firestore.googleapis.com", "script.google.com",
+      "www.googleapis.com"];
+    const probe = async (host) => {
+      const t0 = Date.now();
+      let addr = null;
+      try {
+        addr = (await within(4000, dns.lookup(host))).address;
+      } catch (e) {
+        return { host, ok: false, stage: "dns",
+          error: String(e && e.message ? e.message : e).slice(0, 120) };
+      }
+      const dnsMs = Date.now() - t0;
+      const t1 = Date.now();
+      try {
+        await within(5000, new Promise((resolve, reject) => {
+          const sock = net.connect({ host: addr, port: 443 }, () => {
+            sock.destroy();
+            resolve();
+          });
+          sock.on("error", reject);
+        }));
+      } catch (e) {
+        return { host, ok: false, stage: "connect", dnsMs,
+          error: String(e && e.message ? e.message : e).slice(0, 120) };
+      }
+      return { host, ok: true, dnsMs, connectMs: Date.now() - t1 };
+    };
+    const results = await Promise.all(hosts.map(probe));
+    res.json({ ok: results.every((r) => r.ok), hosts: results });
   });
 
   const track = async (req, res, next) => {
@@ -776,7 +876,42 @@ function createApp(db, { log, auth = null }) {
       path: req.path,
       error: String(err && err.stack ? err.stack : err).slice(0, 800),
     });
-    if (!res.headersSent) res.status(500).json({ error: "lookup failed" });
+    // "lookup failed" is not an error message.
+    //
+    // Diagnostics showed the operator "Sheet Gateway: ERROR — lookup
+    // failed", which names neither the cause nor the target, and cost
+    // hours on 14 Aug. Classify the failure so the panel can say which
+    // thing is unreachable. Nothing internal leaks: these are transport
+    // facts about OUR dependencies, not about the caller's request.
+    const raw = String(err && err.message ? err.message : err);
+    const classify = () => {
+      if (/timed out after|DEADLINE_EXCEEDED|ETIMEDOUT/i.test(raw)) {
+        return {
+          error: "config read timed out — cannot load gateway URL/token",
+          cause: "config_timeout",
+        };
+      }
+      if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(raw)) {
+        const host = (raw.match(/([a-z0-9.-]+\.[a-z]{2,})/i) || [])[1] || "";
+        return { error: `DNS lookup failed${host ? ` for ${host}` : ""}`,
+          cause: "dns" };
+      }
+      if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|socket hang up/i.test(raw)) {
+        return { error: `connection failed: ${raw.slice(0, 120)}`,
+          cause: "connect" };
+      }
+      if (/RESOURCE_EXHAUSTED|Quota exceeded/i.test(raw)) {
+        return { error: "Firestore daily quota exhausted — resets at " +
+          "midnight Pacific", cause: "quota" };
+      }
+      if (/PERMISSION_DENIED|UNAUTHENTICATED/i.test(raw)) {
+        return { error: "credentials rejected by Firestore",
+          cause: "auth" };
+      }
+      return { error: raw.slice(0, 200) || "request failed",
+        cause: "unknown" };
+    };
+    if (!res.headersSent) res.status(500).json(classify());
   });
 
   return app;

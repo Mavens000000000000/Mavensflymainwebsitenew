@@ -58,6 +58,26 @@ function main() {
   });
   const db = admin.firestore();
 
+  // REST, not gRPC — the 14 Aug 2026 outage.
+  //
+  // The container could POST to script.google.com all day (four Apps
+  // Script executions, all Completed) while every Firestore read timed
+  // out. Plain HTTPS working and Firestore hanging is the signature of
+  // the Admin SDK's gRPC/HTTP2 channel being broken by the host network
+  // — MTU, proxy, or middlebox — because gRPC is the only thing here
+  // that does not ride ordinary HTTPS. preferRest puts Firestore on the
+  // same transport that demonstrably works.
+  //
+  // The cost is real but small: REST cannot stream, so onSnapshot
+  // listeners still open a gRPC channel. Everything else — the config
+  // reads, the fan-out writes, the pull — goes over REST.
+  try {
+    db.settings({ preferRest: true });
+    log.info("firestore transport: REST (preferRest)");
+  } catch (e) {
+    log.error("could not set REST transport", { error: String(e) });
+  }
+
   // FCM needs real credentials; against the emulator there are none.
   const messaging = cred ? admin.messaging() : null;
 

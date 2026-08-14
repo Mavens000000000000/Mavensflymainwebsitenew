@@ -272,12 +272,59 @@ await db.collection('hotelRequestStatus').doc(REF).set({
   ok(h2.ok === true && Date.now() - t0 < 1000,
     '/healthz answers instantly from cache, never awaiting the refresh');
 
+  // A healthy container answers 200/ok:true. The degraded case (503) is
+  // asserted below against a db whose reads never resolve.
+  const rHealth = await fetch(`${base}/healthz`);
+  ok(rHealth.status === 200, '/healthz is a 200 when config is readable');
+
+  // Which host is unreachable, answered in one request rather than by
+  // bisecting a live outage.
+  const netProbe = await (await fetch(`${base}/healthz/net`)).json();
+  ok(Array.isArray(netProbe.hosts) && netProbe.hosts.length >= 2 &&
+     netProbe.hosts.every((h) => typeof h.host === 'string' &&
+       typeof h.ok === 'boolean'),
+    '/healthz/net reports reachability per host');
+
   // The cron circuit breaker's trigger condition, both spellings the
   // gRPC layer produces.
   ok(isQuotaExhausted(new Error('8 RESOURCE_EXHAUSTED: Quota exceeded.')) &&
      isQuotaExhausted('Error: Quota exceeded.') &&
      !isQuotaExhausted(new Error('DEADLINE_EXCEEDED')),
     'quota breaker recognises RESOURCE_EXHAUSTED and nothing else');
+}
+
+console.log('7b. a container that cannot read its config is NOT healthy');
+{
+  // The 14 Aug outage: healthz said {"ok":true} for twelve hours while
+  // every config read timed out, so Coolify kept the container in
+  // rotation and every human who looked was reassured. A process that
+  // cannot reach its configuration must fail its health check.
+  const hangingDb = {
+    doc: () => ({ get: () => new Promise(() => {}) }),   // never settles
+    collection: () => ({
+      doc: () => ({ get: () => new Promise(() => {}) }),
+      where: () => ({ limit: () => ({ get: () => new Promise(() => {}) }) }),
+    }),
+  };
+  const sickApp = createApp(hangingDb, { log });
+  const sickSrv = await new Promise((r) => {
+    const x = sickApp.listen(0, '127.0.0.1', () => r(x));
+  });
+  const sickBase = `http://127.0.0.1:${sickSrv.address().port}`;
+  // First call primes the cache and kicks the refresh; the refresh
+  // retries with backoff, so give it room to give up.
+  await fetch(`${sickBase}/healthz`);
+  await sleep(16000);
+  const res = await fetch(`${sickBase}/healthz`);
+  const body = await res.json();
+  ok(res.status === 503, 'unreadable config makes /healthz a 503',
+    `got ${res.status}`);
+  ok(body.ok === false, 'and ok:false, not the reassuring ok:true');
+  ok(typeof body.configUnavailable === 'string' &&
+     typeof body.degradedSince === 'string',
+    'and it still names the reason and when it started',
+    JSON.stringify(body));
+  sickSrv.close();
 }
 
 console.log('8. scheduled pull: idempotent quote import');
