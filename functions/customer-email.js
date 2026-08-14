@@ -151,8 +151,31 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
     docModel = buildDocModel(after, rate,
       { ticket, quote: selectedQuote, registry });
   } catch { /* bare-ticket email still goes */ }
-  const { subject, body, html } = composeEmail(after, rate, ticket,
-    docModel);
+  const { subject, body, html: baseHtml } = composeEmail(after, rate,
+    ticket, docModel);
+
+  // §11 — the two read-markers. Minted per request and stored in their
+  // own tiny document, because the pixel is fetched by a mail client
+  // that knows nothing about us: the token is the whole lookup, so it
+  // must be unguessable and must not be the request number, which is
+  // printed on everything the customer forwards.
+  let html = baseHtml;
+  let viewToken = "";
+  try {
+    // eslint-disable-next-line global-require
+    const { mintViewToken, injectMarkers } = require("./quote-view");
+    viewToken = String(after.quoteViewToken || "") || mintViewToken();
+    await db.collection("quoteViews").doc(viewToken).set({
+      requestId, reference: after.number || after.requestRef || requestId,
+      sentAt: new Date().toISOString(),
+      pdfKey: String(after.pdfKey || ""),
+    }, { merge: true });
+    if (!after.quoteViewToken) {
+      await db.collection("hotelRequests").doc(requestId)
+        .update({ quoteViewToken: viewToken }).catch(() => {});
+    }
+    html = injectMarkers(html, viewToken);
+  } catch { /* tracking is not worth losing a quotation over */ }
   // The proforma PDF rides along on the SMTP channel — the same
   // document the customer's WhatsApp receives, so the two channels can
   // never show different quotations. Rendering failure (or an
@@ -187,6 +210,23 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
     .doc(requestId)
     .update({ [NOTIFIED_FIELD]: new Date().toISOString() })
     .catch(() => {});
+
+  // §11 — arm the chase. Only now, after the email is away: a fallback
+  // for an email that never went would arrive as a mysterious second
+  // message about a quotation the customer has not been sent.
+  try {
+    // eslint-disable-next-line global-require
+    const { scheduleFallback, fallbackMinutes, fallbackEnabled } =
+      require("./quote-fallback");
+    if (viewToken && fallbackEnabled(settings)) {
+      await scheduleFallback(db, {
+        requestId,
+        reference: after.number || after.requestRef || requestId,
+        token: viewToken,
+        minutes: fallbackMinutes(settings),
+      });
+    }
+  } catch { /* the email is sent; a missing timer is not a failure of it */ }
   return "sent";
 }
 
