@@ -390,16 +390,16 @@ async function pullQuotes(db, fetchImpl) {
   // would look unanswered forever. Each campaign sheet is pulled once,
   // as a synthetic vendor; the row's own vendor columns say who quoted.
   try {
-    const pages = await db.collection("marketingPages").get();
+    const routes = await db.collection("campaignRouting").get();
     const seen = new Set(vendors.map((v) => String(v.sheetId || "")));
-    for (const p of pages.docs) {
-      const r = (p.data() || {}).routing || {};
+    for (const p of routes.docs) {
+      const r = p.data() || {};
       const sheetId = String(r.sheetId || "");
       if (!sheetId || seen.has(sheetId)) continue;
       seen.add(sheetId);
       vendors.push({
         id: `campaign:${p.id}`,
-        name: `Campaign — ${(p.data() || {}).internalName || p.id}`,
+        name: `Campaign — ${r.name || p.id}`,
         sheetId,
         campaignId: p.id,
         enabled: true,

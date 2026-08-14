@@ -76,8 +76,9 @@ const collections = { vendors, hotelVendors: [], vendorWaTemplates: [] };
 // Admin pipeline switches under test land here (settings/serviceRegistry).
 const registryOverrides = {};
 
-// marketingPages/{slug} — a campaign's procurement identity. Populated
-// per-case by §22 below.
+// campaignRouting/{slug} — a campaign's procurement identity, kept OUT
+// of the publicly readable campaign page document. Populated per-case
+// by §22 below.
 const campaignPages = {};
 
 const db = {
@@ -106,8 +107,9 @@ const db = {
       // collection answers "no such document", which is what the
       // production code treats as "not a campaign".
       get: async () => ({
-        exists: name === 'marketingPages' && !!campaignPages[id],
-        data: () => (name === 'marketingPages' ? campaignPages[id] : undefined),
+        exists: name === 'campaignRouting' && !!campaignPages[id],
+        data: () =>
+          (name === 'campaignRouting' ? campaignPages[id] : undefined),
       }),
       update: async (d) => { written.updates.push({ name, id, d }); },
       set: async (d) => { (written[name] ||= []).push({ id, ...d }); },
@@ -772,10 +774,8 @@ console.log('\n── 22. Campaign routing ──');
   });
 
   // (a) Routing never configured → stored, visible, sent to NOBODY.
-  campaignPages['saudi-promo'] = {
-    internalName: 'Saudi Promo 2026',
-    routing: { serviceKey: 'flight', mode: 'none', vendorIds: [] },
-  };
+  campaignPages['saudi-promo'] = { name: 'Saudi Promo 2026',
+    serviceKey: 'flight', mode: 'none', vendorIds: [] };
   received.length = 0;
   sentWhatsApp.length = 0;
   const unconfigured = await fanOut(db, 'hotelRequests', 'req-c1',
@@ -790,11 +790,8 @@ console.log('\n── 22. Campaign routing ──');
 
   // (b) Manual selection → exactly the ticked vendor, and only it.
   //     v-flight is a live air-ticket vendor and must stay untouched.
-  campaignPages['saudi-promo'] = {
-    internalName: 'Saudi Promo 2026',
-    routing: { serviceKey: 'flight', mode: 'manualVendors',
-      vendorIds: ['v-multi'] },
-  };
+  campaignPages['saudi-promo'] = { name: 'Saudi Promo 2026',
+    serviceKey: 'flight', mode: 'manualVendors', vendorIds: ['v-multi'] };
   received.length = 0;
   sentWhatsApp.length = 0;
   const manual = await fanOut(db, 'hotelRequests', 'req-c2',
@@ -813,10 +810,8 @@ console.log('\n── 22. Campaign routing ──');
     !manual.vendors.some((v) => v.vendor === 'v-flight'));
 
   // (d) Explicit opt-in → the normal panel, on purpose.
-  campaignPages['open-promo'] = {
-    internalName: 'Open Promo',
-    routing: { serviceKey: 'flight', mode: 'serviceVendors', vendorIds: [] },
-  };
+  campaignPages['open-promo'] = { name: 'Open Promo',
+    serviceKey: 'flight', mode: 'serviceVendors', vendorIds: [] };
   received.length = 0;
   const opened = await fanOut(db, 'hotelRequests', 'req-c3',
     promoRequest(3, { campaignId: 'open-promo' }), sendWhatsApp, twilioConfig);
@@ -826,12 +821,10 @@ console.log('\n── 22. Campaign routing ──');
   // (e) A campaign with its own book collects rows THERE, not in each
   //     vendor's sheet — one place to compare promo fares.
   settings.gatewayUrl = `${base}/gateway`;
-  campaignPages['book-promo'] = {
-    internalName: 'Book Promo',
-    routing: { serviceKey: 'flight', mode: 'campaignVendors',
-      vendorIds: ['v-multi'], sheetId: 'CAMPAIGN_SHEET_ID',
-      sheetTab: 'Air Tickets' },
-  };
+  campaignPages['book-promo'] = { name: 'Book Promo',
+    serviceKey: 'flight', mode: 'campaignVendors',
+    vendorIds: ['v-multi'], sheetId: 'CAMPAIGN_SHEET_ID',
+    sheetTab: 'Air Tickets' };
   received.length = 0;
   await fanOut(db, 'hotelRequests', 'req-c4',
     promoRequest(4, { campaignId: 'book-promo' }), sendWhatsApp, twilioConfig);
