@@ -114,9 +114,9 @@ const infoPages = <StaticPage>[
           'Debit and credit card payments through Pakistan\'s PayFast '
           'gateway are being integrated and will appear at checkout once '
           'live.'),
-      GuideSection('JazzCash & EasyPaisa (coming soon)',
-          'Mobile wallet payments are on the roadmap for smaller amounts '
-          'like visa fees and deposits.'),
+      GuideSection('Cash at our Lahore office',
+          'Pay in person at our office on any working day and collect a '
+          'stamped receipt on the spot.'),
       GuideSection('Corporate accounts — advance or credit',
           'Businesses choose between two models. Cash base / advance: '
           'payment before booking confirmation — best for one-time '
@@ -211,9 +211,9 @@ const faqs = <FaqItem>[
       'complete file and transparent communication.',
       category: 'Visas'),
   FaqItem('How do I pay?',
-      'Bank transfer with receipt upload today; card payments (PayFast) '
-      'and JazzCash/EasyPaisa are being integrated. See Payment Methods '
-      'for details.',
+      'Bank transfer with receipt upload, cash at our Lahore office, or '
+      'online card payment (PayFast, being integrated). See Payment '
+      'Methods for details.',
       category: 'Payments'),
   FaqItem('Is my payment safe?',
       'Pay only to official company accounts communicated through our '

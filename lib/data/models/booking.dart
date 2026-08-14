@@ -2,9 +2,16 @@ import 'procurement.dart';
 
 enum BookingStatus { pending, paymentReview, confirmed, cancelled }
 
+/// The agency takes bank transfer, online card payment and cash.
+///
+/// The two wallet values are RETAINED, deliberately: bookings taken
+/// before 14 Aug 2026 may carry them, and deleting the values would
+/// make those historical records unparseable. Nothing offers them any
+/// more — see booking_screen.dart, where the options were removed.
 enum PaymentMethod {
   bankTransfer('Bank Transfer + Receipt'),
   payfast('PayFast (card/bank)'),
+  cash('Cash at our office'),
   jazzcash('JazzCash'),
   easypaisa('EasyPaisa');
 

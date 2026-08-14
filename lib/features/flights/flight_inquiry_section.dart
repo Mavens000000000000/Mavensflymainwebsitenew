@@ -50,6 +50,7 @@ class FlightInquirySection extends ConsumerStatefulWidget {
     this.campaign,
     this.campaignId,
     this.onSubmitted,
+    this.headerGradient,
     this.lockedAirline,
     this.title = 'Find Your Perfect Flights',
     this.subtitle =
@@ -66,6 +67,11 @@ class FlightInquirySection extends ConsumerStatefulWidget {
   /// panel, so a promotional fare never goes out to every ticketing
   /// supplier by default. See CampaignRouting.
   final String? campaignId;
+
+  /// Overrides the header band's default navy. A campaign page passes
+  /// its own palette so the form reads as part of the campaign rather
+  /// than as the main site's form dropped into a coloured page.
+  final Gradient? headerGradient;
 
   /// Fired once, after a request is confirmed. The campaign page uses
   /// it to count the lead — without it a campaign's conversion rate is
@@ -312,8 +318,8 @@ class _FlightInquirySectionState
           Container(
             padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.lg + 4, vertical: AppSpace.lg),
-            decoration:
-                const BoxDecoration(gradient: AppColors.inkGradient),
+            decoration: BoxDecoration(
+                gradient: widget.headerGradient ?? AppColors.inkGradient),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

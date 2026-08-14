@@ -679,8 +679,8 @@ final Map<String, dynamic> saudiPromoSeed = {
     },
     {
       'q': 'How and when do I pay?',
-      'a': 'After written confirmation: JazzCash, EasyPaisa, bank '
-          'transfer, or card at our Lahore office. Your ticket is issued '
+      'a': 'After written confirmation: bank transfer, online card '
+          'payment, or cash at our Lahore office. Your ticket is issued '
           'and sent on WhatsApp after payment.',
     },
     {
@@ -698,7 +698,7 @@ final Map<String, dynamic> saudiPromoSeed = {
   ],
   'trust': [
     'Registered Lahore travel agency — visit us any working day',
-    'Pay by JazzCash, EasyPaisa, bank transfer or card',
+    'Pay by bank transfer, online card payment or cash',
     'No advance payment — pay only after written fare confirmation',
   ],
 };

@@ -31,6 +31,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
+import '../../core/widgets/reveal.dart';
 import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/marketing_page.dart';
@@ -45,6 +46,12 @@ import 'seo_head_stub.dart'
 const _campaignGreenDeep = Color(0xFF0B3A2E);
 const _campaignGreen = Color(0xFF14543F);
 const _campaignGreenSoft = Color(0xFF7FB8A4);
+
+/// Campaign gold. NOT AppColors.gold* — those are blue in this brand's
+/// palette (gold300 is #7FBFF6), which is why the hero's accents and
+/// primary CTA read as blue-on-green before this existed.
+const _campaignGold = Color(0xFFC9A227);
+const _campaignGoldSoft = Color(0xFFE7CE86);
 
 /// Admin copy wins; empty falls back to the built-in default.
 String _or(String v, String d) => v.trim().isEmpty ? d : v.trim();
@@ -364,8 +371,17 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   borderRadius: BorderRadius.circular(6),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
+                    // The asset is 1200x443. Rendered at 36px high with
+                    // Flutter's default (low) filter that is a ~12x
+                    // downscale through a bilinear tap — which is
+                    // exactly why the mark looked soft. cacheHeight
+                    // decodes it near its display size and medium
+                    // filtering does the rest.
                     child: Image.asset('assets/images/logo.png',
-                        height: 36,
+                        height: 40,
+                        cacheHeight: 120,
+                        filterQuality: FilterQuality.medium,
+                        isAntiAlias: true,
                         errorBuilder: (_, _, _) => Text('MavensFly',
                             style: AppType.h3().copyWith(
                                 color: AppColors.ink900, fontSize: 18))),
@@ -420,14 +436,14 @@ class _CampaignPageViewState extends State<CampaignPageView> {
           ),
           // ── 02 · The promotional fare, loud and premium ─────────────
           if (cfg.fareFrom.trim().isNotEmpty)
-            _FareShowcase(
+            Reveal(child: _FareShowcase(
               narrow: narrow,
               label: _or(cfg.fareLabel, 'Promotional fares'),
               from: cfg.fareFrom.trim(),
               to: cfg.fareTo.trim(),
               currency: cfg.fareCurrency.trim(),
               disclaimer: cfg.fareDisclaimer,
-            ),
+            )),
           // ── 03 · The countdown experience (state-driven) ────────────
           if (countdownStartIso.trim().isNotEmpty ||
               cfg.bookingEndsAtIso.trim().isNotEmpty)
@@ -449,13 +465,13 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   : _openCampaignWhatsApp,
             ),
           // ── Booking window / campaign facts strip ───────────────────
-          _AnnouncementStrip(
+          Reveal(child: _AnnouncementStrip(
             key: _detailsKey,
             narrow: narrow,
             badgeLine: badge,
             bookingWindowText: cfg.bookingWindowText,
             fareNote: fareNote,
-          ),
+          )),
           // ── 04 · PLAN YOUR TRIP — the requirement form, front and
           //        center (the audit moved it from the page's tail) ────
           if (cfg.showTicketForm)
@@ -465,10 +481,22 @@ class _CampaignPageViewState extends State<CampaignPageView> {
               color: AppColors.ink50,
               padding: EdgeInsets.symmetric(
                   horizontal: narrow ? 12 : 48, vertical: AppSpace.xl),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 900),
-                child: FlightInquirySection(
+              // Center, NOT a bare ConstrainedBox: the Container above is
+              // width:infinity, which hands its child a TIGHT width, and
+              // a tight constraint cannot be narrowed — so the form
+              // ignored its 900 cap and ran the full width of the page
+              // while every other section sat inside 980. That mismatch
+              // is what made the page look misaligned.
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 980),
+                  child: FlightInquirySection(
                   campaign: _campaignTag(),
+                  headerGradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [_campaignGreenDeep, _campaignGreen],
+                  ),
                   // The slug IS the campaign's procurement identity:
                   // the backend routes on it so this promo's requests
                   // reach only the suppliers the admin picked for it.
@@ -487,12 +515,13 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                       'team reviews your requirement and comes back '
                       'with the available fare — no payment before '
                       'written confirmation.'),
+                  ),
                 ),
               ),
             ),
           // ── 05 · Get ready before booking opens (passport) ──────────
           if (cfg.showPassport)
-            _PassportSection(
+            Reveal(child: _PassportSection(
               narrow: narrow,
               title: _or(cfg.passportTitle,
                   'Submit Your Passport in Advance'),
@@ -501,10 +530,10 @@ class _CampaignPageViewState extends State<CampaignPageView> {
               cta: _or(cfg.passportCta,
                   'Send Passport Details on WhatsApp'),
               onWhatsApp: _openPassportWhatsApp,
-            ),
+            )),
           // ── (d) B2B volume incentives ───────────────────────────────
           if (cfg.b2bTiers.isNotEmpty)
-            _B2bSection(
+            Reveal(child: _B2bSection(
               narrow: narrow,
               tiers: cfg.b2bTiers,
               title: _or(cfg.b2bTitle, 'Group Booking Rewards'),
@@ -516,7 +545,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
               footnote: _or(
                   cfg.b2bFootnote,
                   'Rewards are confirmed on your written quotation.'),
-            ),
+            )),
           // ── (e) Indicative fare panel ───────────────────────────────
           if (fareNote.isNotEmpty)
             _FarePanel(
@@ -527,15 +556,15 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             ),
           // ── (f) Advance-payment policy (verbatim, admin-only) ───────
           if (cfg.advancePaymentTerms.trim().isNotEmpty)
-            _AdvancePaymentSection(
+            Reveal(child: _AdvancePaymentSection(
                 narrow: narrow,
                 title: _or(cfg.advanceTitle, 'Advance payment policy'),
-                terms: cfg.advancePaymentTerms),
+                terms: cfg.advancePaymentTerms)),
           // ── (g) How it works ────────────────────────────────────────
-          _HowItWorks(
+          Reveal(child: _HowItWorks(
               narrow: narrow,
               title: _or(cfg.howTitle, 'How it works'),
-              steps: cfg.howSteps),
+              steps: cfg.howSteps)),
           // ── Trust strip (legacy content, admin-editable) ────────────
           if (l('trust').isNotEmpty)
             Container(
@@ -550,7 +579,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   for (final t in l('trust'))
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.verified_outlined,
-                          size: 16, color: AppColors.gold400),
+                          size: 16, color: _campaignGold),
                       const SizedBox(width: 6),
                       // Flexible so a long trust line wraps within the
                       // strip instead of overflowing a phone width.
@@ -602,9 +631,20 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                     style: AppType.h2(color: Colors.white)
                         .copyWith(fontSize: narrow ? 20 : 26)),
                 const SizedBox(height: AppSpace.md),
-                GoldButton(
-                    label: ctaPrimary,
-                    icon: Icons.airplane_ticket_outlined,
+                FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _campaignGold,
+                      foregroundColor: _campaignGreenDeep,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 26, vertical: 20),
+                      textStyle: AppType.button(),
+                      shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm)),
+                    ),
+                    icon: const Icon(Icons.airplane_ticket_outlined,
+                        size: 18),
+                    label: Text(ctaPrimary),
                     onPressed: cfg.showTicketForm
                         ? () => _scrollTo(_formKey)
                         : _openCampaignWhatsApp),
@@ -729,7 +769,7 @@ class _CampaignHeroState extends State<_CampaignHero>
   /// hero costs one tiny repaint per frame instead of repainting the
   /// whole band. 22 seconds end to end reads as drift, not animation.
   late final AnimationController _cruise = AnimationController(
-      vsync: this, duration: const Duration(seconds: 22));
+      vsync: this, duration: const Duration(seconds: 14));
   bool _motion = true;
 
   bool get narrow => widget.narrow;
@@ -891,7 +931,7 @@ class _CampaignHeroState extends State<_CampaignHero>
                           Container(
                               width: 3,
                               height: narrow ? 26 : 34,
-                              color: AppColors.gold400),
+                              color: _campaignGold),
                           const SizedBox(width: 12),
                           Text(widget.airlineName.trim().toUpperCase(),
                               style: AppType.h1(color: Colors.white)
@@ -912,14 +952,14 @@ class _CampaignHeroState extends State<_CampaignHero>
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: .06),
                             border: Border.all(
-                                color: AppColors.gold400
+                                color: _campaignGold
                                     .withValues(alpha: .65)),
                             borderRadius:
                                 BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Text(badge.toUpperCase(),
                               style: AppType.eyebrow(
-                                      color: AppColors.gold300)
+                                      color: _campaignGoldSoft)
                                   .copyWith(fontSize: 10.5)),
                         ),
                       ),
@@ -969,7 +1009,7 @@ class _CampaignHeroState extends State<_CampaignHero>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const Icon(Icons.schedule,
-                                    size: 16, color: AppColors.gold300),
+                                    size: 16, color: _campaignGoldSoft),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(bookingWindowText,
@@ -1004,9 +1044,20 @@ class _CampaignHeroState extends State<_CampaignHero>
                           runSpacing: AppSpace.sm + 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            GoldButton(
-                                label: ctaPrimary,
-                                icon: Icons.airplane_ticket_outlined,
+                            FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _campaignGold,
+                                  foregroundColor: _campaignGreenDeep,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 26, vertical: 20),
+                                  textStyle: AppType.button(),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                          AppRadius.sm)),
+                                ),
+                                icon: const Icon(
+                                    Icons.airplane_ticket_outlined, size: 18),
+                                label: Text(ctaPrimary),
                                 onPressed: onPrimary),
                             OutlinedButton(
                               style: OutlinedButton.styleFrom(
@@ -1111,12 +1162,20 @@ class _CountdownChipState extends State<_CountdownChip> {
   }
 
   Widget _cell(String value, String unit) {
+    // Wide enough for the longest label at its OWN tracking, and a
+    // fixed height so every tile matches. The label used to inherit
+    // eyebrow's 3.0 letter-spacing, which pushed "SECONDS" past the
+    // tile's width; it wrapped to two lines and that one tile grew
+    // taller than the other three. A clock with one tile out of line
+    // is the first thing the eye lands on.
     final w = widget.big
-        ? (widget.narrow ? 68.0 : 92.0)
-        : (widget.narrow ? 56.0 : 66.0);
+        ? (widget.narrow ? 74.0 : 96.0)
+        : (widget.narrow ? 64.0 : 76.0);
     return Container(
       width: w,
-      padding: EdgeInsets.symmetric(vertical: widget.big ? 14 : 8),
+      height: widget.big ? 92 : 62,
+      alignment: Alignment.center,
+      padding: EdgeInsets.symmetric(vertical: widget.big ? 12 : 6),
       decoration: BoxDecoration(
         color: _campaignGreen.withValues(alpha: .55),
         border: Border.all(
@@ -1139,12 +1198,21 @@ class _CountdownChipState extends State<_CountdownChip> {
           child: Text(value,
               key: ValueKey(value),
               style: AppType.h2().copyWith(
-                  color: Colors.white,
-                  fontSize: widget.big ? 34 : 22)),
+                color: Colors.white,
+                fontSize: widget.big ? 34 : 22,
+                // Tabular figures: every digit occupies the same width,
+                // so the clock does not twitch sideways each second.
+                fontFeatures: const [FontFeature.tabularFigures()],
+              )),
         ),
+        const SizedBox(height: 2),
         Text(unit,
-            style: AppType.eyebrow(color: _campaignGreenSoft)
-                .copyWith(fontSize: widget.big ? 9.5 : 8.5)),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.visible,
+            style: AppType.eyebrow(color: _campaignGreenSoft).copyWith(
+                fontSize: widget.big ? 9 : 8,
+                letterSpacing: widget.big ? 1.4 : 1.0)),
       ]),
     );
   }
@@ -1220,7 +1288,7 @@ class _CountdownChipState extends State<_CountdownChip> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _tiles(target!, 'CAMPAIGN ENDING SOON',
-                  headingColor: AppColors.gold300),
+                  headingColor: _campaignGoldSoft),
               if (widget.onLiveCta != null) ...[
                 const SizedBox(height: AppSpace.sm + 4),
                 GoldButton(
@@ -1296,10 +1364,10 @@ class _FareShowcase extends StatelessWidget {
             children: [
               Row(children: [
                 Container(
-                    width: 3, height: 22, color: AppColors.gold400),
+                    width: 3, height: 22, color: _campaignGold),
                 const SizedBox(width: 10),
                 Text(label.toUpperCase(),
-                    style: AppType.eyebrow(color: AppColors.gold300)
+                    style: AppType.eyebrow(color: _campaignGoldSoft)
                         .copyWith(fontSize: 12, letterSpacing: 3)),
               ]),
               SizedBox(height: narrow ? 18 : 26),
@@ -1434,7 +1502,7 @@ class _HeroSkyPainter extends CustomPainter {
     final dashPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
-      ..color = Colors.white.withValues(alpha: .16);
+      ..color = Colors.white.withValues(alpha: .26);
     for (final metric in arc.computeMetrics()) {
       final drawn = metric.length * routeProgress.clamp(0.0, 1.0);
       const dash = 10.0, gap = 9.0;
@@ -1446,7 +1514,7 @@ class _HeroSkyPainter extends CustomPainter {
       }
       // Waypoint dots, each appearing as the line reaches it.
       final dot = Paint()
-        ..color = AppColors.gold300.withValues(alpha: .55);
+        ..color = _campaignGoldSoft.withValues(alpha: .9);
       for (final f in const [0.16, 0.52, 0.88]) {
         if (routeProgress < f) continue;
         final t = metric.getTangentForOffset(metric.length * f);
@@ -1488,7 +1556,7 @@ class _HeroPlanePainter extends CustomPainter {
     if (metrics.isEmpty) return;
     final m = metrics.first;
     final t = m.getTangentForOffset(
-        m.length * (0.24 + 0.62 * cruise.clamp(0.0, 1.0)));
+        m.length * (0.72 + 0.26 * cruise.clamp(0.0, 1.0)));
     if (t == null) return;
 
     final plane = Path()
@@ -1521,7 +1589,7 @@ class _HeroPlanePainter extends CustomPainter {
       ..drawPath(
           plane,
           Paint()
-            ..color = Colors.white.withValues(alpha: .08 * opacity))
+            ..color = Colors.white.withValues(alpha: .17 * opacity))
       ..restore();
   }
 
@@ -1844,7 +1912,7 @@ class _TierCardState extends State<_TierCard> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 7),
                 child: Text('TICKETS',
-                    style: AppType.eyebrow(color: AppColors.gold300)
+                    style: AppType.eyebrow(color: _campaignGoldSoft)
                         .copyWith(fontSize: 10)),
               ),
             ]),
@@ -1853,7 +1921,7 @@ class _TierCardState extends State<_TierCard> {
               const Padding(
                 padding: EdgeInsets.only(top: 3),
                 child: Icon(Icons.card_giftcard_outlined,
-                    size: 16, color: AppColors.gold400),
+                    size: 16, color: _campaignGold),
               ),
               const SizedBox(width: 8),
               Expanded(
