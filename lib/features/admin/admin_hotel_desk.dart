@@ -19,6 +19,7 @@ import '../../core/widgets/external_links.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, cosAccountFor;
 import '../../data/admin_api.dart';
+import '../../data/booking_document.dart';
 import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart' show Department;
@@ -2551,6 +2552,12 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     final ref = '${b['bookingRef'] ?? ''}'.trim();
     final url = '${b['documentUrl'] ?? ''}'.trim();
     final who = '${b['vendorName'] ?? b['vendor'] ?? 'Vendor'}'.trim();
+    // §7 — what the AI read off the document. `needs_review` is shown
+    // as prominently as the facts themselves: a half-read voucher whose
+    // status is hidden gets treated as a whole one.
+    final ex = Map<String, dynamic>.from(b['extracted'] as Map? ?? const {});
+    final exStatus = '${b['extractStatus'] ?? ''}';
+    final summary = summariseBookingDocument(r.service, ex);
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
       padding: const EdgeInsets.symmetric(
@@ -2560,31 +2567,60 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         borderRadius: BorderRadius.circular(AppRadius.sm),
         border: Border.all(color: AppColors.gold300.withValues(alpha: 0.45)),
       ),
-      child: Row(children: [
-        const Icon(Icons.event_available, size: 16),
-        const SizedBox(width: AppSpace.sm),
-        Expanded(
-          child: Text(
-            [
-              'Booking filed by $who',
-              if (ref.isNotEmpty) 'Ref $ref',
-            ].join(' · '),
-            style: AppType.bodySmall().copyWith(fontWeight: FontWeight.w700),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.event_available, size: 16),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              [
+                'Booking filed by $who',
+                if (ref.isNotEmpty) 'Ref $ref',
+              ].join(' · '),
+              style: AppType.bodySmall().copyWith(fontWeight: FontWeight.w700),
+            ),
           ),
-        ),
-        if (ref.isNotEmpty)
-          IconButton(
-            tooltip: 'Copy booking reference',
-            icon: const Icon(Icons.copy, size: 15),
-            visualDensity: VisualDensity.compact,
-            onPressed: () => Clipboard.setData(ClipboardData(text: ref)),
+          if (ref.isNotEmpty)
+            IconButton(
+              tooltip: 'Copy booking reference',
+              icon: const Icon(Icons.copy, size: 15),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => Clipboard.setData(ClipboardData(text: ref)),
+            ),
+          if (url.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => openExternal(url),
+              icon: const Icon(Icons.description_outlined, size: 15),
+              label: const Text('Open document',
+                  style: TextStyle(fontSize: 12)),
+            ),
+        ]),
+        if (summary.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 24, top: 2),
+            child: Text(summary, style: AppType.bodySmall()),
           ),
-        if (url.isNotEmpty)
-          TextButton.icon(
-            onPressed: () => openExternal(url),
-            icon: const Icon(Icons.description_outlined, size: 15),
-            label: const Text('Open document',
-                style: TextStyle(fontSize: 12)),
+        // The status is never implied by the presence of fields. A
+        // half-read voucher whose "needs review" is hidden gets treated
+        // as a whole one, and that is how a wrong date reaches a ticket.
+        if (exStatus.isNotEmpty && exStatus != 'done')
+          Padding(
+            padding: const EdgeInsets.only(left: 24, top: 2),
+            child: Text(
+              switch (exStatus) {
+                'needs_review' =>
+                  'Read partially — check the document before issuing'
+                      '${(b['extractMissing'] as List?)?.isNotEmpty == true
+                          ? ' (missing: '
+                              '${(b['extractMissing'] as List).join(', ')})'
+                          : ''}',
+                'unconfigured' =>
+                  'Not read — no AI key configured (Admin → Email & AI Setup)',
+                _ => 'Could not be read automatically — open it above',
+              },
+              style: AppType.bodySmall()
+                  .copyWith(fontStyle: FontStyle.italic),
+            ),
           ),
       ]),
     );

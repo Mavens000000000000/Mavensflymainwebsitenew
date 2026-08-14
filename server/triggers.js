@@ -48,6 +48,7 @@ const { announceQuoteSelection } = require("../functions/quote-outcome");
 const { notifyCustomer, notifyCustomerWhatsApp } =
   require("../functions/customer-email");
 const { extractTicket } = require("../functions/ticket-extract");
+const { extractDocument } = require("../functions/document-extract");
 const { deliverOutbox } = require("../functions/notify-outbox");
 const { deliverVendorMessage } = require("../functions/vendor-message");
 const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
@@ -62,7 +63,8 @@ const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
  *          a restart cannot double-send)
  */
 function startListeners(db, { messaging = null, FieldValue, log,
-  fetchImpl = fetch, extractFn = extractTicket }) {
+  fetchImpl = fetch, extractFn = extractTicket,
+  extractDocFn = extractDocument }) {
   const unsubs = [];
   const inFlight = new Set();
   const attempted = new Set();
@@ -328,6 +330,77 @@ function startListeners(db, { messaging = null, FieldValue, log,
         });
       }
     }, (e) => log.error("extract listener error", { error: String(e) }))
+  );
+
+  // ── bookingDocuments → AI reading, per service (§7) ───────────────────
+  // Background, like the ticket extraction above and for the same
+  // reasons: the document is already filed and openable from the desk
+  // before this starts, and whatever is read lands as an UPDATE a person
+  // reviews. `extractStatus` is the durable once-marker — unconfigured,
+  // failed and needs_review all set it — so a restart can never re-bill
+  // the same document, and clearing it from the desk re-runs the read.
+  //
+  // The service key travels with the document (it was resolved from the
+  // sheet tab it arrived on), so a hotel voucher is read with the hotel
+  // field list and never the flight one.
+  unsubs.push(
+    db.collection("bookingDocuments").onSnapshot((snap) => {
+      for (const change of snap.docChanges()) {
+        if (change.type === "removed") continue;
+        const doc = change.doc;
+        const b = doc.data() || {};
+        const url = b.archivedUrl || b.documentUrl || "";
+        if (!url || b.extractStatus) continue;
+        const key = `docextract:${doc.id}`;
+        if (attempted.has(key)) continue;
+        attempted.add(key);
+        withGuard(key, async () => {
+          try {
+            let ai = {};
+            try {
+              ai = (await db.doc("secrets/anthropic").get()).data() || {};
+            } catch { /* env fallback inside the extractor */ }
+            const r = await extractDocFn({
+              url, serviceKey: b.serviceKey || "", fetchImpl,
+              ...(ai.apiKey ? { apiKey: ai.apiKey } : {}),
+              ...(ai.model ? { model: ai.model } : {}),
+            });
+            await doc.ref.update({
+              extracted: r.fields,
+              extractStatus: r.status,
+              extractNote: r.note || "",
+              extractMissing: r.missing || [],
+              extractedAt: new Date().toISOString(),
+            });
+            // The desk reads the request, not this collection, so the
+            // summary rides across. Reference and fields only — no
+            // amount is copied onto the request, because nothing read
+            // off a document may touch the selling chain.
+            if (b.requestId) {
+              await db.collection("hotelRequests").doc(String(b.requestId))
+                .set({
+                  vendorBooking: {
+                    extracted: r.fields,
+                    extractStatus: r.status,
+                    extractedAt: new Date().toISOString(),
+                  },
+                }, { merge: true }).catch(() => {});
+            }
+            log.info("booking document read",
+              { id: doc.id, service: b.serviceKey || "", status: r.status });
+          } catch (e) {
+            await doc.ref.update({
+              extractStatus: "failed",
+              extractNote: String(e).slice(0, 300),
+              extractedAt: new Date().toISOString(),
+            }).catch(() => {});
+          } finally {
+            attempted.delete(key);
+          }
+        });
+      }
+    }, (e) => log.error("booking extract listener error",
+      { error: String(e) }))
   );
 
   // ── vendorMessages → WhatsApp to the supplier ──────────────────────────
