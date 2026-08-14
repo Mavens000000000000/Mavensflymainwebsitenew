@@ -268,6 +268,27 @@ void main() {
     expect(find.text('The Countdown Is On'), findsOneWidget);
   });
 
+  testWidgets('the masthead carries the real logo and a way home',
+      (tester) async {
+    // Regression: an earlier build typed "MavensFly" as text instead of
+    // showing the mark, and the owner rightly called it out. The
+    // masthead must carry the asset, and the campaign page (which lives
+    // OUTSIDE the app shell and therefore has no nav) must offer at
+    // least one route back to the site.
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900), campaign: fullCampaign);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    final logos = tester
+        .widgetList<Image>(find.byType(Image))
+        .map((i) => i.image)
+        .whereType<AssetImage>()
+        .map((a) => a.assetName)
+        .toList();
+    expect(logos.any((n) => n.contains('logo')), isTrue,
+        reason: 'the brand mark must be an asset, never typed text');
+    expect(find.text('WhatsApp us'), findsOneWidget);
+  });
+
   testWidgets('admin copy overrides replace every built-in line',
       (tester) async {
     const custom = CampaignConfig(

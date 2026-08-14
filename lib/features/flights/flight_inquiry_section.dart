@@ -19,6 +19,9 @@ import '../../data/submit_request.dart';
 enum _TripType { oneWay, roundTrip, multiCity }
 
 class _Segment {
+  /// Anchors this leg on screen so validation can scroll straight to
+  /// the row that is actually short.
+  final key = GlobalKey();
   final from = TextEditingController();
   final to = TextEditingController();
   final fromFocus = FocusNode();
@@ -176,9 +179,27 @@ class _FlightInquirySectionState
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (!_segmentsComplete) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
-              'Please complete every segment: from, to and travel date.')));
+      // Name the offending leg and take the user to it. A bare
+      // "complete every segment" on a multi-city form leaves them
+      // hunting for which row is short — the commonest reason a
+      // half-filled enquiry is abandoned instead of finished.
+      final i = _segments.indexWhere((s) =>
+          s.from.text.trim().isEmpty ||
+          s.to.text.trim().isEmpty ||
+          s.date == null);
+      final ctx = i >= 0 ? _segments[i].key.currentContext : null;
+      if (ctx != null) {
+        await Scrollable.ensureVisible(ctx,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOut,
+            alignment: .2);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(i < 0
+              ? 'Please choose your return date.'
+              : 'Flight ${i + 1} needs a departure city, a destination '
+                  'and a travel date.')));
       return;
     }
     setState(() => _submitting = true);
@@ -508,26 +529,33 @@ class _FlightInquirySectionState
                         ),
                 ),
               ),
-              SizedBox(
-                  width: wide ? AppSpace.md : 0,
-                  height: wide ? 0 : AppSpace.md),
-              Expanded(
-                flex: wide ? 1 : 0,
-                child: _labeled(
-                  Icons.edit_outlined,
-                  'OTHER AIRLINE',
-                  TextFormField(
-                    controller: _otherAirline,
-                    decoration: _dec('e.g., Qatar Airways'),
+              // Hidden when the airline is locked: a promotion for one
+              // carrier that still asks "other airline?" invites the
+              // enquiry the promotion cannot serve, and then someone
+              // has to write back and say no.
+              if (widget.lockedAirline == null) ...[
+                SizedBox(
+                    width: wide ? AppSpace.md : 0,
+                    height: wide ? 0 : AppSpace.md),
+                Expanded(
+                  flex: wide ? 1 : 0,
+                  child: _labeled(
+                    Icons.edit_outlined,
+                    'OTHER AIRLINE',
+                    TextFormField(
+                      controller: _otherAirline,
+                      decoration: _dec('e.g., Qatar Airways'),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: AppSpace.md),
           // Segments.
           for (final (i, s) in _segments.indexed) ...[
             _SegmentCard(
+              key: s.key,
               segment: s,
               index: i,
               showIndex: _trip == _TripType.multiCity,
@@ -778,6 +806,7 @@ class _FlightInquirySectionState
 /// One flight segment: from + to (worldwide autocomplete) + date.
 class _SegmentCard extends StatelessWidget {
   const _SegmentCard({
+    super.key,
     required this.segment,
     required this.index,
     required this.showIndex,
