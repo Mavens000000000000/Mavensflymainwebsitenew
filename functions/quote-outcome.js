@@ -16,13 +16,15 @@
  */
 
 const { announceSelection, announceWon, announceNeedBooking: pushNeedBooking,
+  announcePaymentReceived: pushPaymentReceived,
   VENDOR_STATUS, STATUS_NOTE } = require("./vendor-status");
 const { postGateway, normalise, normalizePhone } =
   require("./request-fanout");
 const { SERVICE_TABS } = require("./sheet-model");
 const { loadRegistry } = require("./service-registry");
 const { loadVendorTemplates, pickTemplate, templateVariables,
-  requirementSummary, needBookingMessage } = require("./wa-templates");
+  requirementSummary, needBookingMessage, paymentReceivedMessage } =
+  require("./wa-templates");
 
 /** The vendor documents behind a fan-out record, sheet ids included.
  *  Reads `vendors` first and falls back to the pre-rename collection,
@@ -157,7 +159,7 @@ async function announceCustomerConfirmed(db, requestId, request,
  * independently, and an operator told "sent" when only the sheet moved
  * will assume the vendor has been reached.
  */
-async function announceNeedBooking(db, requestId, request, opts = {}) {
+async function askSelectedVendor(db, requestId, request, opts, ask) {
   const { log, sendWhatsApp, twilioConfig, collection = "hotelRequests",
     note = "" } = opts;
   const fanout = request.fanout || {};
@@ -167,9 +169,9 @@ async function announceNeedBooking(db, requestId, request, opts = {}) {
   const winnerVendorId =
     String((request.vendorOutcome || {}).selectedVendor || "");
   if (!winnerVendorId) {
-    // Deliberately a refusal, not a guess. Asking a supplier to hold
-    // inventory for a quotation we never picked is worse than the
-    // operator seeing an error and selecting one first.
+    // Deliberately a refusal, not a guess. Asking a supplier to act on
+    // a quotation we never picked is worse than the operator seeing an
+    // error and selecting one first.
     return { ok: false, skipped: "no selected vendor recorded — approve a "
       + "quotation first" };
   }
@@ -177,10 +179,10 @@ async function announceNeedBooking(db, requestId, request, opts = {}) {
 
   const deps = await gatewayDeps(db);
   const [vendor] = await resolveVendors(db, [{ vendor: winnerVendorId }]);
-  const sheet = await pushNeedBooking(deps, {
+  const baseNote = STATUS_NOTE[ask.status] || "";
+  const sheet = await ask.push(deps, {
     vendor, tab, requestId: reference,
-    note: note ? `${STATUS_NOTE[VENDOR_STATUS.needBooking]} ${note}`
-      : STATUS_NOTE[VENDOR_STATUS.needBooking],
+    note: note ? `${baseNote} ${note}` : baseNote,
   });
 
   // ── The vendor's phone ────────────────────────────────────────────────
@@ -196,9 +198,8 @@ async function announceNeedBooking(db, requestId, request, opts = {}) {
     const registry = await loadRegistry(db).catch(() => ({}));
     const entry = registry[key] || null;
     const req = normalise(collection, requestId, request);
-    const summary = requirementSummary(key, req, 650, entry);
     const templates = await loadVendorTemplates(db);
-    const tpl = pickTemplate(templates, key, "needBooking");
+    const tpl = pickTemplate(templates, key, ask.event);
     if (tpl && tpl.blocked) {
       // A registered-but-disabled template must never be replaced by a
       // freeform business-initiated message — Meta drops those outside
@@ -211,9 +212,10 @@ async function announceNeedBooking(db, requestId, request, opts = {}) {
       if (!cfg.sid || !cfg.token || !cfg.from) {
         whatsapp = { ok: false, error: "Twilio not configured" };
       } else {
-        const body = needBookingMessage(reference,
-          (entry && entry.name) || req.service || key,
-          summary, "MavensFly", note);
+        const body = ask.body({
+          reference, key, entry, req, note,
+          serviceName: (entry && entry.name) || req.service || key,
+        });
         try {
           whatsapp = await sendWhatsApp(cfg.sid, cfg.token, cfg.from, to,
             body, tpl && tpl.sid
@@ -228,7 +230,7 @@ async function announceNeedBooking(db, requestId, request, opts = {}) {
   }
 
   if (log) {
-    log.info("need booking announced", {
+    log.info(`${ask.field} announced`, {
       reference, vendor: winnerVendorId,
       sheet: sheet.ok === true, whatsapp: whatsapp.ok === true,
     });
@@ -239,11 +241,50 @@ async function announceNeedBooking(db, requestId, request, opts = {}) {
     sheet, whatsapp, ...(note ? { note } : {}),
   };
   await db.collection(collection).doc(requestId)
-    .update({ needBooking: record }).catch(() => {});
+    .update({ [ask.field]: record }).catch(() => {});
   return { ok: sheet.ok === true || whatsapp.ok === true, ...record };
+}
+
+async function announceNeedBooking(db, requestId, request, opts = {}) {
+  return askSelectedVendor(db, requestId, request, opts, {
+    field: "needBooking",
+    event: "needBooking",
+    status: VENDOR_STATUS.needBooking,
+    push: pushNeedBooking,
+    body: ({ reference, key, entry, req, note, serviceName }) =>
+      needBookingMessage(reference, serviceName,
+        requirementSummary(key, req, 650, entry), "MavensFly", note),
+  });
+}
+
+/**
+ * §9 — PAYMENT RECEIVED. The customer has paid; the supplier may issue.
+ *
+ * The most consequential of the three asks, and the only one whose
+ * message tells a vendor to spend our money. It therefore refuses on the
+ * same rule as §5 (no selected vendor, no ask) and additionally hands
+ * the booking block back — see announcePaymentReceived in vendor-status
+ * for why the row's tick and pulled marker are cleared.
+ *
+ * It does NOT check that a booking was filed first. Plenty of real
+ * requests are paid and issued directly off a quotation with no
+ * reservation step, and a system that blocked those would be worked
+ * around by phone within a week.
+ */
+async function announcePaymentReceived(db, requestId, request, opts = {}) {
+  const bookingRef = String((request.vendorBooking || {}).bookingRef || "");
+  return askSelectedVendor(db, requestId, request, opts, {
+    field: "paymentReceived",
+    event: "paymentReceived",
+    status: VENDOR_STATUS.paymentReceived,
+    push: pushPaymentReceived,
+    body: ({ reference, note, serviceName }) =>
+      paymentReceivedMessage(reference, serviceName, bookingRef,
+        "MavensFly", note),
+  });
 }
 
 module.exports = {
   announceQuoteSelection, announceCustomerConfirmed, announceNeedBooking,
-  resolveVendors, tabFor, VENDOR_STATUS,
+  announcePaymentReceived, resolveVendors, tabFor, VENDOR_STATUS,
 };

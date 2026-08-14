@@ -60,7 +60,11 @@ const STATUS_NOTE = {
     "Booking received, thank you. Please hold it and do NOT issue until " +
     "this row says payment has been received.",
   [VENDOR_STATUS.paymentReceived]:
-    "Payment received. Please issue and record the document reference.",
+    "Payment received. Please issue now, then put the issued document " +
+    "back in the booking columns and tick Booking submitted again.",
+  [VENDOR_STATUS.issued]:
+    "Issued and received, thank you. Nothing further is needed on this " +
+    "request.",
   [VENDOR_STATUS.cancelled]:
     "This request has been cancelled. No action needed.",
 };
@@ -74,7 +78,7 @@ const STATUS_NOTE = {
  * path this hangs off.
  */
 async function pushVendorStatus(deps, {
-  sheetId, tab, requestId, status, note,
+  sheetId, tab, requestId, status, note, clearBooking = false,
 }) {
   const { gatewayUrl, token, postGateway } = deps;
   if (!gatewayUrl || !token) {
@@ -92,6 +96,7 @@ async function pushVendorStatus(deps, {
       requestId,
       status,
       ...(note ? { note } : {}),
+      ...(clearBooking ? { clearBooking: true } : {}),
     });
     const parsed = r && r.parsed;
     if (r && r.ok && parsed && parsed.ok) {
@@ -177,7 +182,46 @@ async function announceNeedBooking(deps, { vendor, tab, requestId, note }) {
   });
 }
 
+/**
+ * §9 — the money has arrived: issue it.
+ *
+ * `clearBooking` is what makes the second half of the row usable again.
+ * The vendor filed a reservation into the booking block and we stamped
+ * it collected; now they must file the ISSUED document into the same
+ * block, and a stamped row is one the Gateway will never hand back.
+ * Clearing the tick and the pulled marker — and nothing else, so their
+ * reference and their document stay visible — turns the block into the
+ * ask it now is, without a second set of columns nobody would fill.
+ */
+async function announcePaymentReceived(deps, { vendor, tab, requestId, note }) {
+  if (!vendor || !vendor.sheetId) {
+    return { ok: false, error: "selected vendor has no sheet" };
+  }
+  return pushVendorStatus(deps, {
+    sheetId: vendor.sheetId,
+    tab,
+    requestId,
+    status: VENDOR_STATUS.paymentReceived,
+    note: note || STATUS_NOTE[VENDOR_STATUS.paymentReceived],
+    clearBooking: true,
+  });
+}
+
+/** §10 — the ticket or voucher is issued. The last thing this row says. */
+async function announceIssued(deps, { vendor, tab, requestId, note }) {
+  if (!vendor || !vendor.sheetId) {
+    return { ok: false, error: "selected vendor has no sheet" };
+  }
+  return pushVendorStatus(deps, {
+    sheetId: vendor.sheetId,
+    tab,
+    requestId,
+    status: VENDOR_STATUS.issued,
+    note: note || STATUS_NOTE[VENDOR_STATUS.issued],
+  });
+}
+
 module.exports = {
   VENDOR_STATUS, STATUS_NOTE, pushVendorStatus, announceSelection,
-  announceWon, announceNeedBooking,
+  announceWon, announceNeedBooking, announcePaymentReceived, announceIssued,
 };

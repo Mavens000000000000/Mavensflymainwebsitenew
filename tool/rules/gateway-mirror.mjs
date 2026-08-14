@@ -199,6 +199,11 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
           const existing = String(r['Notes'] || '').trim();
           r['Notes'] = existing ? `${existing}\n${p.note}` : String(p.note);
         }
+        // §9: hand the booking block back for the second ask (issue).
+        if (p.clearBooking) {
+          r['Booking submitted'] = false;
+          r['Booking pulled at'] = '';
+        }
         updated++;
       }
       return { ok: true, updated, found: updated > 0 };

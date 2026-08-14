@@ -752,6 +752,20 @@ function setRequestStatus_(p) {
       var existing = String(cell.getValue() || "").trim();
       cell.setValue(existing ? existing + "\n" + p.note : String(p.note));
     }
+    // §9: hand the booking block back to the vendor for the SECOND ask.
+    // They filed a reservation there and we stamped it collected; now
+    // they must file the issued document into the same block, and a
+    // stamped row is one readBookings_ will never return. Only the tick
+    // and the pulled marker are cleared — their reference and their
+    // document stay on the row, where they can see what they filed.
+    if (p.clearBooking) {
+      if (map["Booking submitted"]) {
+        sheet.getRange(i + 2, map["Booking submitted"]).setValue(false);
+      }
+      if (map["Booking pulled at"]) {
+        sheet.getRange(i + 2, map["Booking pulled at"]).setValue("");
+      }
+    }
     updated++;
   }
   return { ok: true, updated: updated, found: updated > 0 };

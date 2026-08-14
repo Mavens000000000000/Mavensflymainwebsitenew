@@ -36,7 +36,7 @@ const ADMIN_GATEWAY_ACTIONS = [
   // §5: ask the selected supplier to hold a reservation. Server-side
   // because it writes a vendor's sheet with the server-held token and
   // WhatsApps a supplier — neither credential belongs in a browser.
-  "needBooking",
+  "needBooking", "paymentReceived",
   // Not Gateway forwards: server-side actions behind the same staff
   // authentication. testEmail exercises the email chain; the vendor OTP
   // pair verifies a supplier's WhatsApp number; testWaTemplate sends a
@@ -746,14 +746,16 @@ function createApp(db, { log, auth = null }) {
           });
           return;
         }
-        if (action === "needBooking") {
-          // §5. The client accepted the price and wants the reservation
-          // held before paying. Everything is server-authoritative: the
-          // vendor is the one the desk already selected (recorded on the
-          // request), never client-supplied, so this route cannot be
-          // used to WhatsApp an arbitrary supplier.
+        if (action === "needBooking" || action === "paymentReceived") {
+          // §5 and §9. The client accepted the price and wants the
+          // reservation held before paying; or the money has arrived and
+          // the supplier may issue. Everything is server-authoritative:
+          // the vendor is the one the desk already selected (recorded on
+          // the request), never client-supplied, so this route cannot be
+          // used to WhatsApp an arbitrary supplier — and "issue it" is
+          // the one instruction that must never be addressable.
           // eslint-disable-next-line global-require
-          const { announceNeedBooking } =
+          const { announceNeedBooking, announcePaymentReceived } =
             require("../functions/quote-outcome");
           // eslint-disable-next-line global-require
           const { twilioConfig, sendWhatsApp } =
@@ -765,11 +767,13 @@ function createApp(db, { log, auth = null }) {
             await finish({ status: "failed", error: "request not found" });
             return;
           }
-          const r = await announceNeedBooking(db, id, reqData, {
+          const announce = action === "paymentReceived"
+            ? announcePaymentReceived : announceNeedBooking;
+          const r = await announce(db, id, reqData, {
             log, sendWhatsApp, twilioConfig,
             note: String(params.note || "").slice(0, 400),
           });
-          log.info("needBooking", { email, id,
+          log.info(action, { email, id,
             sheet: (r.sheet || {}).ok === true,
             whatsapp: (r.whatsapp || {}).ok === true });
           if (r.skipped) {

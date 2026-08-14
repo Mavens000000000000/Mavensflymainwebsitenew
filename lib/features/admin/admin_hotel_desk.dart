@@ -2289,6 +2289,12 @@ Widget _statusPill(RequestStatus s) {
   );
 }
 
+/// The two asks made of a winning supplier, in order: hold it, then
+/// issue it. Separate values rather than a bool because the second one
+/// spends money and reading `pay: true` at a call site is not the same
+/// as reading `_VendorAsk.pay`.
+enum _VendorAsk { book, pay }
+
 /// Full request view: details, quote comparison, approval, timeline.
 class _RequestDialog extends ConsumerStatefulWidget {
   const _RequestDialog({required this.requestId});
@@ -2485,9 +2491,24 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 OutlinedButton.icon(
                   onPressed: r.selectedQuoteId.isEmpty
                       ? null
-                      : () => _needBooking(context, r),
+                      : () => _vendorAsk(context, r, ask: _VendorAsk.book),
                   icon: const Icon(Icons.event_available_outlined, size: 15),
                   label: const Text('Need booking',
+                      style: TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                // §9 — the one button that tells a supplier to spend
+                // money. Disabled until a quotation is selected, and
+                // confirmed with the vendor named, because "issue it"
+                // sent to the wrong supplier is not recoverable.
+                OutlinedButton.icon(
+                  onPressed: r.selectedQuoteId.isEmpty
+                      ? null
+                      : () => _vendorAsk(context, r, ask: _VendorAsk.pay),
+                  icon: const Icon(Icons.payments_outlined, size: 15),
+                  label: const Text('Payment received',
                       style: TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
                       visualDensity: VisualDensity.compact),
@@ -2539,7 +2560,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     );
   }
 
-  /// §6 — what the supplier filed after being asked to book.
+  /// §6/§10 — what the supplier filed: the reservation, then the issued
+  /// document. The card shows the LATEST of the two, because that is the
+  /// state of the request; the reservation stays on the record.
   ///
   /// Shown on the request, not buried in a sheet: the reference and the
   /// document are the evidence for what was reserved, and the desk is
@@ -2547,9 +2570,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   /// nothing at all until a booking exists — an empty card would read as
   /// "no booking yet" on a request that was never asked for one.
   Widget _bookingCard(HotelRequest r) {
-    final b = r.vendorBooking;
+    final issued = r.issuedDocument;
+    final b = issued.isNotEmpty ? issued : r.vendorBooking;
     if (b.isEmpty) return const SizedBox.shrink();
-    final ref = '${b['bookingRef'] ?? ''}'.trim();
+    final isIssued = issued.isNotEmpty;
+    final ref = '${b['bookingRef'] ?? b['reference'] ?? ''}'.trim();
     final url = '${b['documentUrl'] ?? ''}'.trim();
     final who = '${b['vendorName'] ?? b['vendor'] ?? 'Vendor'}'.trim();
     // §7 — what the AI read off the document. `needs_review` is shown
@@ -2569,12 +2594,12 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.event_available, size: 16),
+          Icon(isIssued ? Icons.verified : Icons.event_available, size: 16),
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(
               [
-                'Booking filed by $who',
+                isIssued ? 'ISSUED by $who' : 'Booking filed by $who',
                 if (ref.isNotEmpty) 'Ref $ref',
               ].join(' · '),
               style: AppType.bodySmall().copyWith(fontWeight: FontWeight.w700),
@@ -2626,15 +2651,21 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     );
   }
 
-  /// §5 — ask the SELECTED supplier to hold a reservation.
+  /// §5 and §9 — the two asks made of the SELECTED supplier after their
+  /// quotation wins: hold a reservation, and then issue it.
   ///
-  /// The server picks the vendor (the one recorded at approval), writes
-  /// their sheet row and sends the WhatsApp; the browser holds neither
-  /// the sheet token nor the Twilio credential. All this screen does is
-  /// take an optional instruction and then report BOTH legs honestly —
-  /// "sheet updated, WhatsApp failed" is a different situation from
-  /// "sent", and an operator who is told the second will not follow up.
-  Future<void> _needBooking(BuildContext context, HotelRequest r) async {
+  /// One code path, because they are the same transaction with different
+  /// words, and two copies of it would drift on exactly the details that
+  /// matter. The server picks the vendor (the one recorded at approval),
+  /// writes their sheet row and sends the WhatsApp; the browser holds
+  /// neither the sheet token nor the Twilio credential. All this screen
+  /// does is take an optional instruction and then report BOTH legs
+  /// honestly — "sheet updated, WhatsApp failed" is a different
+  /// situation from "sent", and an operator told the second will not
+  /// follow up.
+  Future<void> _vendorAsk(BuildContext context, HotelRequest r,
+      {required _VendorAsk ask}) async {
+    final pay = ask == _VendorAsk.pay;
     final noteCtrl = TextEditingController();
     // Captured BEFORE the dialog await: the desk rebuilds on every quote
     // that lands, and reaching back through a stale context afterwards
@@ -2643,21 +2674,34 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     final go = await showDialog<bool>(
       context: context,
       builder: (dctx) => AlertDialog(
-        title: const Text('Ask the vendor to book'),
+        title: Text(pay
+            ? 'Tell the vendor to issue'
+            : 'Ask the vendor to book'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
-              'The selected supplier for ${r.number} will be asked to '
-              'create the reservation and send back the booking '
-              'reference. Their sheet row moves to NEED BOOKING and they '
-              'get a WhatsApp. Nothing is issued or charged.',
+              pay
+                  // Said plainly because it is not reversible: this is
+                  // the message that makes a supplier spend money.
+                  ? 'The selected supplier for ${r.number} will be told '
+                      'payment has been received and asked to ISSUE now. '
+                      'Their row moves to PAYMENT RECEIVED — PLEASE ISSUE '
+                      'and the booking columns are handed back for the '
+                      'issued document. Only do this once the money is in.'
+                  : 'The selected supplier for ${r.number} will be asked '
+                      'to create the reservation and send back the '
+                      'booking reference. Their sheet row moves to NEED '
+                      'BOOKING and they get a WhatsApp. Nothing is issued '
+                      'or charged.',
               style: AppType.bodySmall()),
           const SizedBox(height: AppSpace.sm),
           TextField(
             controller: noteCtrl,
             maxLines: 2,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Extra instruction (optional)',
-              hintText: 'e.g. hold until Friday 6pm, twin sharing',
+              hintText: pay
+                  ? 'e.g. issue on the 15th sector only'
+                  : 'e.g. hold until Friday 6pm, twin sharing',
             ),
           ),
         ]),
@@ -2667,17 +2711,20 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               child: const Text('Cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(dctx, true),
-              child: const Text('Send booking request')),
+              child: Text(pay ? 'Confirm payment & issue'
+                  : 'Send booking request')),
         ],
       ),
     );
     if (go != true) return;
-    messenger.showSnackBar(const SnackBar(
-        content: Text('Asking the vendor to book…'),
-        duration: Duration(seconds: 20)));
+    messenger.showSnackBar(SnackBar(
+        content: Text(pay
+            ? 'Telling the vendor to issue…'
+            : 'Asking the vendor to book…'),
+        duration: const Duration(seconds: 20)));
     try {
       final res = await adminGateway({
-        'action': 'needBooking',
+        'action': pay ? 'paymentReceived' : 'needBooking',
         'requestId': r.id,
         if (noteCtrl.text.trim().isNotEmpty) 'note': noteCtrl.text.trim(),
       });
@@ -2687,7 +2734,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
         content: Text(waOk
-            ? '$vendor asked to book — sheet updated and WhatsApp sent.'
+            ? '$vendor ${pay ? 'told to issue' : 'asked to book'} — '
+                'sheet updated and WhatsApp sent.'
             : '$vendor: sheet updated, but WhatsApp did NOT go out'
                 '${waWhy.isEmpty ? '' : ' ($waWhy)'} — call them.'),
         backgroundColor: waOk ? null : AppColors.ink800,
@@ -2696,8 +2744,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     } on Exception catch (e) {
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
-          content: Text('Booking request failed: '
-              '${e.toString().replaceFirst('Exception: ', '')}'),
+          content: Text('${pay ? 'Issue request' : 'Booking request'} '
+              'failed: ${e.toString().replaceFirst('Exception: ', '')}'),
           duration: const Duration(seconds: 12)));
     }
   }

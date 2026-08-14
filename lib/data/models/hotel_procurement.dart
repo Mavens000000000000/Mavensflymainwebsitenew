@@ -67,6 +67,7 @@ class HotelRequest {
     this.emailStatus = const {},
     this.waStatus = const {},
     this.vendorBooking = const {},
+    this.issuedDocument = const {},
     this.createdAt,
   });
 
@@ -151,6 +152,13 @@ class HotelRequest {
   /// until a booking arrives. Written by the pull, never by this app —
   /// the desk shows it, it does not author it.
   final Map<String, dynamic> vendorBooking;
+
+  /// The ISSUED ticket or voucher (§10): {at, vendor, vendorName,
+  /// reference, documentUrl}. Distinct from [vendorBooking] because a
+  /// reservation and an issued document are different facts — the
+  /// reservation is what was held, this is what was bought — and losing
+  /// the first when the second arrives loses the audit trail.
+  final Map<String, dynamic> issuedDocument;
   final DateTime? createdAt;
 
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
@@ -237,6 +245,8 @@ class HotelRequest {
             Map<String, dynamic>.from(m['waStatus'] as Map? ?? const {}),
         vendorBooking: Map<String, dynamic>.from(
             m['vendorBooking'] as Map? ?? const {}),
+        issuedDocument: Map<String, dynamic>.from(
+            m['issuedDocument'] as Map? ?? const {}),
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
       );
