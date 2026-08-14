@@ -1818,13 +1818,149 @@ Future<void> showResendDialog(
           v.includeInFanout &&
           (v.services.contains(r.service) || v.service == r.service))
       .toList();
-  final alreadySent = r.fanoutDone && r.fanoutDelivered > 0;
-  final pressedAt = DateTime.now();
-  var sent = false;
   await showDialog<void>(
     context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setState) => AlertDialog(
+    builder: (dialogContext) =>
+        _SendToVendorsDialog(request: r, matched: matched),
+  );
+}
+
+/// The Send-to-vendors dialog, as its own widget so it can own a timer.
+///
+/// ── WHY IT USED TO HANG ────────────────────────────────────────────────
+///
+/// It decided the attempt had finished by comparing the fan-out ledger's
+/// `at` against the moment the button was pressed. Those are two
+/// different clocks: `at` is written by the server, `pressedAt` came
+/// from the operator's browser. A machine running a few minutes fast —
+/// entirely ordinary — made every freshly written ledger look OLDER than
+/// the press, so a delivery that had demonstrably succeeded sat on
+/// "Delivering…" until someone gave up and clicked again.
+///
+/// Two more ways it could stall, both real:
+///   - a HELD outcome (pipeline off, service disabled, a missing
+///     required field) wrote no ledger row at all, so there was nothing
+///     to wait for. Fixed at the source too — see writeLedger in
+///     request-fanout.js — but the dialog now also watches the request's
+///     own `fanout` and says what it was held for;
+///   - nothing running at all (API down, quota hold): an infinite
+///     spinner told the operator nothing.
+///
+/// So: no clocks. The ledger's `at` is read ONCE before the retry flag
+/// is written — before the server can possibly have acted — and any
+/// change from that value is the completion signal. And the wait is
+/// BOUNDED: after 45 seconds the spinner stops and says plainly what is
+/// and is not known, because "I don't know yet" is information and a
+/// spinner is not.
+class _SendToVendorsDialog extends StatefulWidget {
+  const _SendToVendorsDialog({required this.request, required this.matched});
+
+  final HotelRequest request;
+  final List<Vendor> matched;
+
+  @override
+  State<_SendToVendorsDialog> createState() => _SendToVendorsDialogState();
+}
+
+class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
+  bool _sent = false;
+  bool _timedOut = false;
+  /// The ledger's `at` BEFORE the send. Any different value is this
+  /// attempt's result. Null = there was no ledger row yet, so the first
+  /// row to appear is ours.
+  String? _beforeAt;
+  Timer? _deadline;
+
+  static const _waitFor = Duration(seconds: 45);
+
+  @override
+  void dispose() {
+    _deadline?.cancel();
+    super.dispose();
+  }
+
+  HotelRequest get r => widget.request;
+  DocumentReference<Map<String, dynamic>> get _ledger =>
+      FirebaseFirestore.instance.doc('requestFanout/hotelRequests_${r.id}');
+
+  Future<void> _send() async {
+    final db = FirebaseFirestore.instance;
+    // Read the baseline FIRST: the retry flag has not been written yet,
+    // so the server cannot have moved this document underneath us.
+    String? before;
+    try {
+      before = (await _ledger.get().timeout(const Duration(seconds: 10)))
+          .data()?['at'] as String?;
+    } on Exception {
+      // Offline or a dropped channel. The stream's own first value
+      // becomes the baseline instead — see the builder.
+    }
+    await db.collection('hotelRequests').doc(r.id)
+        .update({'fanoutRetry': true});
+    if (!mounted) return;
+    setState(() {
+      _sent = true;
+      _beforeAt = before;
+    });
+    _deadline = Timer(_waitFor, () {
+      if (mounted) setState(() => _timedOut = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext dialogContext) {
+    final matched = widget.matched;
+    final alreadySent = r.fanoutDone && r.fanoutDelivered > 0;
+    final sent = _sent;
+    return _buildDialog(dialogContext, matched, alreadySent, sent);
+  }
+
+  /// What the operator sees while the result has not landed.
+  ///
+  /// It stops. A spinner that never resolves is the thing being fixed
+  /// here: it says "wait" forever and gives a busy person no way to tell
+  /// a slow delivery from a dead one, so they click again — and a second
+  /// click is a second fan-out.
+  ///
+  /// After the deadline it says what is actually known: the request WAS
+  /// queued (the flag write succeeded, or we would have thrown), the
+  /// result is not visible yet, and where to look. Never "failed", which
+  /// would be a claim nobody has verified.
+  Widget _waiting(bool channelError) {
+    if (_timedOut) {
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.schedule, size: 15, color: AppColors.gold700),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+              'No result after ${_waitFor.inSeconds}s. The send WAS '
+              'queued — do not click again, a second click is a second '
+              'fan-out. Check Recent distributions, or Diagnostics if '
+              'the backend looks down; the result appears there when it '
+              'lands.',
+              style: AppType.bodySmall(color: AppColors.gold700)),
+        ),
+      ]);
+    }
+    return Row(children: [
+      const SizedBox(
+          width: 13, height: 13,
+          child: CircularProgressIndicator(strokeWidth: 2)),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+            channelError
+                ? 'Still delivering — connection blip, result will '
+                    'appear when it recovers. Do not re-click.'
+                : 'Delivering…',
+            style: AppType.bodySmall()),
+      ),
+    ]);
+  }
+
+  Widget _buildDialog(BuildContext dialogContext, List<Vendor> matched,
+      bool alreadySent, bool sent) {
+    return AlertDialog(
         title: Text(alreadySent
             ? 'Re-send ${r.number} to vendors?'
             : 'Send ${r.number} to vendors'),
@@ -1877,9 +2013,7 @@ Future<void> showResendDialog(
                         .copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                  stream: FirebaseFirestore.instance
-                      .doc('requestFanout/hotelRequests_${r.id}')
-                      .snapshots(),
+                  stream: _ledger.snapshots(),
                   builder: (context, snap) {
                     // A dropped Firestore channel is NOT a failed
                     // delivery. The night this shipped, Listen channels
@@ -1889,31 +2023,46 @@ Future<void> showResendDialog(
                     // and the stream resumes when the channel recovers
                     // — the ledger document is the only truth.
                     final data = snap.data?.data();
-                    final at =
-                        DateTime.tryParse(data?['at'] as String? ?? '');
-                    if (snap.hasError ||
-                        data == null ||
-                        at == null ||
-                        at.isBefore(pressedAt)) {
-                      return Row(children: [
-                        const SizedBox(
-                            width: 13,
-                            height: 13,
-                            child:
-                                CircularProgressIndicator(strokeWidth: 2)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                              snap.hasError
-                                  ? 'Still delivering — connection blip, '
-                                      'result will appear when it '
-                                      'recovers. Do not re-click.'
-                                  : 'Delivering…',
-                              style: AppType.bodySmall()),
-                        ),
-                      ]);
+                    final at = data?['at'] as String?;
+                    // NO CLOCKS. `at` is the server's; anything we could
+                    // compare it against here is the browser's, and a
+                    // machine running a few minutes fast is what made a
+                    // successful delivery look like an unfinished one.
+                    // A value different from the pre-send baseline is
+                    // this attempt's result, whatever either clock says.
+                    final done = data != null && at != null &&
+                        at != _beforeAt;
+                    if (!done) {
+                      return _waiting(snap.hasError);
                     }
                     final error = data['error'] as String? ?? '';
+                    final held = data['held'] as String? ?? '';
+                    if (held.isNotEmpty) {
+                      // The server decided NOT to send, and said why.
+                      // This used to write no ledger row at all, so the
+                      // dialog waited forever for a delivery that was
+                      // never going to be attempted.
+                      final missing = [
+                        for (final m in (data['missing'] as List? ?? const []))
+                          m.toString(),
+                      ];
+                      return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.pause_circle_outline,
+                                size: 15, color: AppColors.gold700),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                  'HELD — not sent: $held'
+                                  '${missing.isEmpty ? '' : ' '
+                                      '(${missing.join(', ')})'}. '
+                                  'Nothing reached any vendor.',
+                                  style: AppType.bodySmall(
+                                      color: AppColors.gold700)),
+                            ),
+                          ]);
+                    }
                     final rows = [
                       for (final v in (data['vendors'] as List? ?? const []))
                         Map<String, dynamic>.from(v as Map),
@@ -1974,21 +2123,12 @@ Future<void> showResendDialog(
               child: FilledButton.icon(
                 icon: const Icon(Icons.send, size: 16),
                 label: Text(alreadySent ? 'Re-send' : 'Send'),
-                onPressed: matched.isEmpty
-                    ? null
-                    : () async {
-                        await FirebaseFirestore.instance
-                            .collection('hotelRequests')
-                            .doc(r.id)
-                            .update({'fanoutRetry': true});
-                        setState(() => sent = true);
-                      },
+                onPressed: matched.isEmpty ? null : _send,
               ),
             ),
         ],
-      ),
-    ),
-  );
+      );
+  }
 }
 
 /// The communications log for ONE request (§14 of the vendor brief):

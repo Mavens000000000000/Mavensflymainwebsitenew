@@ -34,6 +34,8 @@ class FanoutRecord {
     required this.service,
     required this.vendors,
     required this.master,
+    this.held = '',
+    this.error = '',
   });
 
   final String id;
@@ -45,6 +47,17 @@ class FanoutRecord {
   /// `not configured`, or `failed <status>: <body>`.
   final List<Map<String, dynamic>> vendors;
   final String master;
+
+  /// Why the server declined to send at all — 'pipeline off', 'service
+  /// X disabled', 'awaiting manual send', 'missing required fields'.
+  /// Empty when a delivery was actually attempted. A held attempt used
+  /// to write no record here at all, so a decision the desk needed to
+  /// see was invisible and the Send dialog waited forever for it.
+  final String held;
+
+  /// A named failure of the whole attempt (pii_in_payload,
+  /// empty_requirement_payload), as opposed to one supplier failing.
+  final String error;
 
   int get delivered => vendors.where((v) => v['sheet'] == 'ok').length;
   int get failed =>
@@ -63,6 +76,8 @@ class FanoutRecord {
             if (v is Map) Map<String, dynamic>.from(v),
         ],
         master: m['master'] as String? ?? '',
+        held: m['held'] as String? ?? '',
+        error: m['error'] as String? ?? '',
       );
 }
 
@@ -320,14 +335,22 @@ class AdminDeliveryTab extends ConsumerWidget {
   }
 
   Widget _fanoutTile(FanoutRecord f) {
-    final bad = f.failed > 0 || (f.delivered == 0 && f.vendors.isNotEmpty);
+    final bad = f.failed > 0 || f.error.isNotEmpty ||
+        (f.delivered == 0 && f.vendors.isNotEmpty);
+    // Held is not a failure — it is a decision, usually the admin's own
+    // — so it reads amber and says what to change, rather than red.
+    final heldOnly = f.held.isNotEmpty && !bad;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: bad ? const Color(0x0BB3442E) : Colors.white,
+        color: bad
+            ? const Color(0x0BB3442E)
+            : heldOnly ? AppColors.gold100 : Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: bad ? AppColors.error : AppColors.line),
+        border: Border.all(color: bad
+            ? AppColors.error
+            : heldOnly ? AppColors.gold500 : AppColors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,6 +367,15 @@ class AdminDeliveryTab extends ConsumerWidget {
                     .copyWith(fontSize: 11)),
           ]),
           const SizedBox(height: 4),
+          if (f.held.isNotEmpty)
+            Text('HELD — nothing sent: ${f.held}',
+                style: AppType.bodySmall(color: AppColors.gold700)
+                    .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700))
+          else if (f.error.isNotEmpty)
+            Text('FAILED: ${f.error}',
+                style: AppType.bodySmall(color: AppColors.error)
+                    .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700))
+          else
           Text(
               '${f.delivered} delivered'
               '${f.failed > 0 ? ' · ${f.failed} failed' : ''}'
