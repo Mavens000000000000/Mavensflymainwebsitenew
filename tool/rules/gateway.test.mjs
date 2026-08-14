@@ -858,6 +858,87 @@ console.log('\n== §6: the vendor files a booking, and the desk gets it ==');
   }
 }
 
+// ── §9 + §10 — payment, then the issued ticket ────────────────────────
+//
+// The most consequential message the system sends is "issue it", and the
+// last thing a request needs is the document proving somebody did. The
+// booking block is reused for both asks: the payment message hands it
+// back by clearing the tick and the pulled marker, and the phase is
+// decided by OUR record, never by anything the vendor typed.
+console.log('\n== §9/§10: payment received → issued ==');
+{
+  const SH = SHEET;
+  const ref = 'MF-REQ-20260814-BOOK';
+  const tab = gw.state.drive.get(SH).tabs.get('Air Tickets');
+  const row = tab.rows.find((r) => r['Request ID'] === ref);
+
+  // The desk confirms payment. In production this is the API action; the
+  // rig drives the same function the route calls.
+  const { announcePaymentReceived } =
+    require('../../functions/quote-outcome.js');
+  await db.doc('hotelRequests/r-book').set({
+    fanout: { serviceKey: 'flight', vendors: [{ vendor: 'avenue' }] },
+    vendorOutcome: { selectedVendor: 'avenue' },
+  }, { merge: true });
+  const reqNow = (await db.doc('hotelRequests/r-book').get()).data();
+  const pr = await announcePaymentReceived(db, 'r-book', reqNow, {
+    sendWhatsApp: async () => ({ ok: true }),
+    twilioConfig: async () => ({ sid: 's', token: 't', from: 'f' }),
+  });
+  check('the vendor row says PAYMENT RECEIVED — PLEASE ISSUE',
+    pr.sheet.ok === true &&
+    row['Status'] === 'PAYMENT RECEIVED — PLEASE ISSUE', row['Status']);
+  check('and the note tells them to put the issued document back',
+    /booking columns/i.test(String(row['Notes'] || '')));
+  // THE MECHANISM: without this the row is already stamped collected and
+  // the issued ticket would never be read.
+  check('the booking block is handed back — tick cleared, marker cleared',
+    row['Booking submitted'] === false &&
+    String(row['Booking pulled at'] || '') === '');
+  check('but what they filed stays visible to them',
+    row['Booking ref'] === 'PNR-XY7QZ2');
+
+  // A stray re-tick BEFORE payment must not be able to close a request.
+  // (Proved by construction below: phase comes from the request, and the
+  // request only carries paymentReceived because the desk set it.)
+  const paid = (await db.doc('hotelRequests/r-book').get()).data();
+  check('payment is recorded on the request, which is what decides the '
+    + 'phase — not anything the vendor typed',
+    !!(paid.paymentReceived && paid.paymentReceived.at));
+
+  // The vendor issues and re-files into the same block.
+  row['Booking document'] = 'https://vendor.example/eticket.pdf';
+  row['Booking notes'] = 'Ticketed, e-ticket attached';
+  row['Booking submitted'] = true;
+  await pullQuotes(db, fetch);
+
+  const after = (await db.doc('hotelRequests/r-book').get()).data();
+  check('the issued document is filed SEPARATELY from the reservation',
+    (after.issuedDocument || {}).documentUrl ===
+      'https://vendor.example/eticket.pdf' &&
+    (after.vendorBooking || {}).documentUrl ===
+      'https://vendor.example/confirmation.pdf');
+  check('the request moves to CONFIRMED — the ticket exists',
+    after.status === 'CONFIRMED');
+  // Not COMPLETED: telling a customer their September trip is
+  // "Completed" in August is worse than saying nothing.
+  check('and NOT to COMPLETED, which belongs after travel',
+    after.status !== 'COMPLETED');
+  const mirror = (await db.doc(`hotelRequestStatus/${ref}`).get()).data();
+  check('the customer mirror follows, so the tracker moves too',
+    (mirror || {}).status === 'CONFIRMED');
+  check('the vendor row reads ISSUED — the last word on it',
+    row['Status'] === 'ISSUED', row['Status']);
+
+  const docs = (await db.collection('bookingDocuments').get()).docs;
+  check('both documents survive — what was held and what was bought',
+    docs.length === 2 &&
+    docs.some((d) => d.data().phase === 'booking') &&
+    docs.some((d) => d.data().phase === 'issued'));
+  check('the issued document gets its own id, so it gets its own AI read',
+    docs.some((d) => d.id === 'avenue_MF-REQ-20260814-BOOK_issued'));
+}
+
 gw.close();
 console.log(`\ngateway rig: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

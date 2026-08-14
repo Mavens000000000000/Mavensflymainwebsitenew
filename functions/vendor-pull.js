@@ -163,6 +163,18 @@ async function ingestBookings(db, {
       ).catch(() => "");
     }
 
+    // §10 — is this the reservation, or the ISSUED ticket?
+    //
+    // Told apart by the request, not by anything the vendor typed: a
+    // request we have already told them is paid is one where the next
+    // document to arrive is the issue. The booking block is reused for
+    // both asks (the payment message hands it back by clearing the tick
+    // and the pulled marker), so the phase has to come from our side —
+    // a supplier cannot promote their own reservation to an issued
+    // ticket, and a stray re-tick before payment cannot close a request.
+    const isIssue = !!(request.paymentReceived &&
+      (request.paymentReceived.at || request.paymentReceived.vendor));
+
     const record = {
       requestId: request.id,
       requestRef: ref,
@@ -170,6 +182,7 @@ async function ingestBookings(db, {
       vendorName: vendor.name || "",
       tab: String(row.tab || ""),
       serviceKey: serviceForTab(String(row.tab || "")) || "",
+      phase: isIssue ? "issued" : "booking",
       bookingRef,
       documentUrl: document,
       ...(archivedUrl ? { archivedUrl } : {}),
@@ -178,34 +191,66 @@ async function ingestBookings(db, {
     };
     // Deterministic: one booking per vendor per request, updated in
     // place. A vendor who re-sends a corrected voucher replaces the old
-    // one rather than filing a second booking for the same seat.
+    // one rather than filing a second booking for the same seat. The
+    // ISSUED document gets its own id — it is a different document, it
+    // gets its own AI reading, and overwriting the reservation with it
+    // would lose what was held before it was ticketed.
     const docRef = db.collection("bookingDocuments")
-      .doc(`${vendor.id}_${ref}`);
+      .doc(isIssue ? `${vendor.id}_${ref}_issued` : `${vendor.id}_${ref}`);
     const before = await docRef.get().catch(() => null);
     const isNew = !(before && before.exists);
     const changed = !before || !before.exists ||
       (before.data() || {}).bookingRef !== bookingRef ||
       (before.data() || {}).documentUrl !== document;
     await docRef.set(record, { merge: true }).catch(() => {});
-    await db.collection("hotelRequests").doc(request.id).set({
-      vendorBooking: {
-        at: record.at, vendor: vendor.id, vendorName: record.vendorName,
-        bookingRef, documentUrl: archivedUrl || document,
-      },
-    }, { merge: true }).catch(() => {});
+    await db.collection("hotelRequests").doc(request.id).set(isIssue
+      ? {
+        issuedDocument: {
+          at: record.at, vendor: vendor.id, vendorName: record.vendorName,
+          reference: bookingRef, documentUrl: archivedUrl || document,
+        },
+        // §10 — the backend state. CONFIRMED, not COMPLETED: the ticket
+        // exists, the trip has not happened. Telling a customer their
+        // September Umrah is "Completed" in August is worse than saying
+        // nothing. COMPLETED belongs to whoever closes the file after
+        // travel.
+        status: "CONFIRMED",
+      }
+      : {
+        vendorBooking: {
+          at: record.at, vendor: vendor.id, vendorName: record.vendorName,
+          bookingRef, documentUrl: archivedUrl || document,
+        },
+      }, { merge: true }).catch(() => {});
+    if (isIssue) {
+      // The customer's mirror is what the tracker reads. Their label
+      // ("Booking Confirmed") comes from track.js, which maps CONFIRMED
+      // — nothing vendor-shaped crosses into it.
+      await db.collection("hotelRequestStatus").doc(ref).set({
+        status: "CONFIRMED",
+        updatedAt: record.at,
+      }, { merge: true }).catch(() => {});
+    }
     out.written++;
     out.pulled.push({ tab: row.tab, requestId: ref });
 
     if (changed) {
       // The desk is told once per real change, not once per pull.
       await db.collection("notificationOutbox").add({
-        title: `Booking received — ${ref}`,
+        title: isIssue
+          ? `ISSUED — ${ref}` : `Booking received — ${ref}`,
         body: [
-          `${record.vendorName || vendor.id} has filed the booking.`,
+          isIssue
+            ? `${record.vendorName || vendor.id} has ISSUED this booking.`
+            : `${record.vendorName || vendor.id} has filed the booking.`,
           bookingRef ? `Reference: ${bookingRef}` : "",
           document ? "Document: filed on the request." : "",
           record.notes ? `Vendor notes: ${record.notes}` : "",
-          "", "Confirm payment before asking them to issue.",
+          "",
+          isIssue
+            ? "Check the document against what was sold, then send it to "
+              + "the customer."
+            : "Confirm payment before asking them to issue.",
         ].filter((l) => l !== "").join("\n"),
         type: "booking",
         dept: "sales",
@@ -217,15 +262,18 @@ async function ingestBookings(db, {
     }
 
     // The vendor's row says we have it. Without this the supplier who
-    // just uploaded a voucher sees the row still asking them to book.
+    // just uploaded a voucher sees the row still asking them to book —
+    // or, after issuing, still asking them to issue.
     if (isNew && deps.pushVendorStatus && settings.gatewayUrl &&
         vendor.sheetId && row.tab) {
+      const status = isIssue
+        ? deps.VENDOR_STATUS.issued : deps.VENDOR_STATUS.bookingReceived;
       await deps.pushVendorStatus({
         gatewayUrl: settings.gatewayUrl, token, postGateway,
       }, {
         sheetId: vendor.sheetId, tab: row.tab, requestId: ref,
-        status: deps.VENDOR_STATUS.bookingReceived,
-        note: deps.STATUS_NOTE[deps.VENDOR_STATUS.bookingReceived],
+        status,
+        note: deps.STATUS_NOTE[status],
       }).catch(() => {});
     }
   }

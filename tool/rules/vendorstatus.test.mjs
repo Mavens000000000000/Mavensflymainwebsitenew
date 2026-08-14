@@ -8,7 +8,7 @@
 // loudly if they are ever collapsed.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { VENDOR_STATUS, announceSelection, announceWon } =
+const { VENDOR_STATUS, STATUS_NOTE, announceSelection, announceWon } =
   require('../../functions/vendor-status.js');
 const { announceNeedBooking } = require('../../functions/quote-outcome.js');
 const { needBookingMessage, VENDOR_WA_EVENTS } =
@@ -306,6 +306,45 @@ console.log('\n── 9. The vocabulary carries the new step ──');
   check('an operator instruction reaches the vendor verbatim',
     msg.includes('hold until Friday'));
   check('the message fits one WhatsApp', msg.length <= 1500);
+}
+
+console.log('\n── 10. The lifecycle reads as one sequence, not a pile ──');
+{
+  // §9/§10. Every state a vendor can be told, and the two that must
+  // never be confused with each other.
+  check('holding is not paying is not issued',
+    new Set([VENDOR_STATUS.needBooking, VENDOR_STATUS.paymentReceived,
+      VENDOR_STATUS.issued, VENDOR_STATUS.bookingReceived]).size === 4);
+  check('"please issue" says the money arrived, so nobody issues on hope',
+    /payment received/i.test(VENDOR_STATUS.paymentReceived) &&
+    /issue/i.test(VENDOR_STATUS.paymentReceived));
+  check('BOOKING RECEIVED tells them to hold, NOT to issue',
+    /do not issue/i.test(STATUS_NOTE[VENDOR_STATUS.bookingReceived]));
+  check('and the payment note says where the issued document goes — a '
+    + 'ticket sent to a phone is a ticket nobody can find later',
+    /booking columns/i.test(STATUS_NOTE[VENDOR_STATUS.paymentReceived]));
+  check('ISSUED closes the row, asking for nothing further',
+    /nothing further/i.test(STATUS_NOTE[VENDOR_STATUS.issued]));
+  check('no status names a customer', !Object.values(VENDOR_STATUS)
+    .some((v) => /customer name|passenger|phone|email/i.test(v)));
+
+  // The sheet write that makes the second ask possible.
+  sent = [];
+  const { announcePaymentReceived, announceIssued } =
+    require('../../functions/vendor-status.js');
+  await announcePaymentReceived(deps, {
+    vendor: { vendor: 'v-win', sheetId: 'SHEET_WIN' },
+    tab: 'Air Tickets', requestId: 'MF-REQ-9',
+  });
+  check('paying hands the booking block back, or the issued ticket can '
+    + 'never be collected', sent[0].clearBooking === true);
+  sent = [];
+  await announceIssued(deps, {
+    vendor: { vendor: 'v-win', sheetId: 'SHEET_WIN' },
+    tab: 'Air Tickets', requestId: 'MF-REQ-9',
+  });
+  check('issuing does NOT hand it back again — the row is finished',
+    sent[0].status === VENDOR_STATUS.issued && !sent[0].clearBooking);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

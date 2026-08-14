@@ -95,7 +95,7 @@ function templateVariables(serviceKey, req, registryEntry) {
 /** Vendor WhatsApp events the admin can register templates for. */
 const VENDOR_WA_EVENTS = [
   "newRequest", "reminder", "quoteReceived", "quoteApproved",
-  "requestUpdated", "requestCancelled", "needBooking",
+  "requestUpdated", "requestCancelled", "needBooking", "paymentReceived",
 ];
 
 /**
@@ -164,6 +164,38 @@ function quotationNotifyMessage(serviceName, ref, quote) {
   ].filter((l) => l !== "").join("\n").slice(0, 1500);
 }
 
+/**
+ * §9 — the money has arrived, so the ticket can be.
+ *
+ * Deliberately blunt about two things a supplier gets wrong when this
+ * message is vague: issue NOW (they have been holding, waiting for
+ * exactly this), and put the issued document back on the SAME row —
+ * because that is what our system reads, and a ticket that arrives on
+ * WhatsApp is a ticket nobody can find in six weeks.
+ *
+ * Same PII contract as every vendor message: no customer name, phone,
+ * email or city. The supplier already knows what they booked; they do
+ * not need to know who for.
+ */
+function paymentReceivedMessage(ref, serviceName, bookingRef, vendorName,
+  extra = "") {
+  return [
+    "\u{1F4B3} *Payment received — please issue*",
+    `Ref: ${ref}`,
+    `Service: ${serviceName}`,
+    bookingRef ? `Your booking: ${bookingRef}` : "",
+    "",
+    "Payment has been received for this request. Please proceed with " +
+      "issuing the confirmed booking now.",
+    String(extra || "").trim(),
+    "",
+    "When issued, put the issued ticket/voucher in the SAME booking " +
+      "columns on your sheet and tick 'Booking submitted' again. That " +
+      "is what closes this request.",
+    `— ${vendorName}`,
+  ].filter((l) => l !== "").join("\n").slice(0, 1500);
+}
+
 module.exports = { loadVendorTemplates, pickTemplate, requirementSummary,
   templateVariables, quotationNotifyMessage, needBookingMessage,
-  VENDOR_WA_EVENTS };
+  paymentReceivedMessage, VENDOR_WA_EVENTS };
