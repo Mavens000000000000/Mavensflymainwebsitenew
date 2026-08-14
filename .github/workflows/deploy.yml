@@ -190,8 +190,42 @@ jobs:
               || curl -fsS -X POST "$COOLIFY_WEBHOOK"
             echo "Coolify deploy triggered."
           else
-            echo "COOLIFY_WEBHOOK not set — skipping."
+            # A quiet "skipping" here reads as "nothing to do". It is not:
+            # mavensflytravel.com is served by Coolify, so with no webhook
+            # this workflow can deploy Hosting and rules perfectly while
+            # the PUBLIC SITE keeps serving an older container. That is
+            # exactly what happened on 14 Aug 2026 — six merges landed on
+            # Firebase Hosting and the custom domain stayed on a build
+            # from 25 minutes earlier, with nothing anywhere saying so.
+            echo "::warning title=Coolify not triggered::COOLIFY_WEBHOOK \
+          is not set, so mavensflytravel.com was NOT redeployed. Firebase \
+          Hosting has the new build; the custom domain does not."
           fi
+
+      # Did the PUBLIC site actually take the build? Hosting succeeding
+      # says nothing about the domain customers use. This never fails the
+      # run — a slow Coolify build is normal — but it refuses to let a
+      # stale public site pass unremarked.
+      - name: Verify the public site took the new build
+        continue-on-error: true
+        run: |
+          started=$(date -u +%s)
+          url="https://mavensflytravel.com/main.dart.js"
+          for i in $(seq 1 10); do
+            sleep 30
+            lm=$(curl -sSI -m 15 "$url" | tr -d '\r' \
+              | grep -i '^last-modified:' | cut -d' ' -f2-)
+            [ -z "$lm" ] && continue
+            built=$(date -u -d "$lm" +%s 2>/dev/null || echo 0)
+            if [ "$built" -ge "$((started - 900))" ]; then
+              echo "Public site is serving a fresh build ($lm)."
+              exit 0
+            fi
+          done
+          echo "::warning title=Public site is STALE::mavensflytravel.com \
+          is still serving a build from $lm after five minutes. Firebase \
+          Hosting has the new code. Check the website application's \
+          deployments in Coolify."
 
       # Cloud Functions no longer deploy from here. The backend runs as a
       # plain Node service on the Coolify box (server/ — see
