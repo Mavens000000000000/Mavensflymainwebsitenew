@@ -708,6 +708,26 @@ console.log('11. §11 quotation read-markers (/q/o, /q/v)');
     'and never leaks a stack trace to a customer');
 }
 
+console.log('12. P1 read meter (/healthz/reads)');
+{
+  const r = await (await fetch(`${base}/healthz/reads`)).json();
+  ok(typeof r.docs === 'number' && Array.isArray(r.top),
+    'the endpoint answers with a report');
+  ok(typeof r.projectedPerDay === 'number' && r.windowHours === 24,
+    'and projects a daily figure, which is what the quota is measured in');
+  // Every read this rig has made went through instrumented code, so the
+  // report must not be empty — a meter that silently counts nothing is
+  // worse than none, because it reads as "nothing is reading".
+  ok(r.docs > 0 && r.top.length > 0,
+    `the meter is actually wired to the read paths (docs=${r.docs})`);
+  ok(r.top.every((t) => typeof t.site === 'string' && t.site.includes(':')),
+    'every entry names a call site, not just a number');
+  // It is public: it must carry no data, only counters and labels.
+  const flat = JSON.stringify(r);
+  ok(!/@|\+92|sheetToken|apiKey/i.test(flat),
+    'and it leaks nothing — counters and code labels only');
+}
+
 listeners.stop();
 srv.close();
 vendorSrv.close();

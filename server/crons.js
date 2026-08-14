@@ -21,15 +21,33 @@ const { flushDeferredMessages } = require("../functions/message-flush");
 const { escalateToBackups } = require("../functions/request-fanout");
 const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
 const { runFastReminders } = require("../functions/fast-reminder");
+const { count, report } = require("../functions/read-meter");
 const { runQuoteFallback } = require("../functions/quote-fallback");
 const { notifyCustomerWhatsApp } = require("../functions/customer-email");
 
 const PULL_CHOICES = [2, 5, 15, 30, 60];
 
-async function pullMinutes(db) {
-  const s = (await db.doc("settings/integrations").get()).data() || {};
+/**
+ * The admin's pull cadence, cached.
+ *
+ * The minute tick read `settings/integrations` sixty times an hour to
+ * decide whether it was time to pull — 1,440 document reads a day to
+ * answer a question whose answer changes about once a year. Cached for
+ * five minutes, so an admin who changes the interval sees it apply
+ * within five minutes rather than one. That is the whole cost, and it
+ * buys back ~1,150 reads a day.
+ */
+let pullMinutesCache = { at: 0, value: 5 };
+const PULL_TTL_MS = 5 * 60000;
+
+async function pullMinutes(db, now = Date.now()) {
+  if (now - pullMinutesCache.at < PULL_TTL_MS) return pullMinutesCache.value;
+  const s = count("cron:pull-interval",
+    await db.doc("settings/integrations").get()).data() || {};
   const n = Number(s.pullMinutes);
-  return PULL_CHOICES.includes(n) ? n : 5;
+  const value = PULL_CHOICES.includes(n) ? n : 5;
+  pullMinutesCache = { at: now, value };
+  return value;
 }
 
 async function runPullOnce(db, { log, fetchImpl = fetch }) {
@@ -166,4 +184,4 @@ function startCrons(db, { log }) {
 }
 
 module.exports = { startCrons, runPullOnce, runRemindersOnce, pullMinutes,
-  isQuotaExhausted };
+  isQuotaExhausted, readReport: report };

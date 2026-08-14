@@ -49,6 +49,7 @@ const { serviceForTab } = require("./sheet-model.js");
 const { postGateway } = require("./request-fanout.js");
 const { pushVendorStatus, VENDOR_STATUS, STATUS_NOTE } =
   require("./vendor-status.js");
+const { count } = require("./read-meter.js");
 
 /**
  * PKR conversion rates, admin-stored in settings/currencyRates and
@@ -58,7 +59,8 @@ const { pushVendorStatus, VENDOR_STATUS, STATUS_NOTE } =
  */
 const DEFAULT_RATES = { PKR: 1, SAR: 74, USD: 278, AED: 76 };
 async function currencyRates(db) {
-  const saved = (await db.doc("settings/currencyRates").get()).data() || {};
+  const saved = count("pull:currency-rates",
+    await db.doc("settings/currencyRates").get()).data() || {};
   const out = { ...DEFAULT_RATES };
   for (const [k, v] of Object.entries(saved)) {
     if (Number.isFinite(Number(v)) && Number(v) > 0) {
@@ -124,10 +126,11 @@ async function gatewayReadBookings(gatewayUrl, token, sheetId) {
  * File the supplier's booking against the request it belongs to.
  *
  * Runs INSIDE the quote pull's vendor loop, deliberately: it reuses the
- * vendor list and the reference→request map that pass already paid for,
- * so the whole feature costs one extra Gateway call per vendor and ZERO
- * extra Firestore reads. A second scheduled pass would have doubled the
- * read bill that took the project over its quota once already.
+ * vendor list and the same lazy reference→request resolver, so the whole
+ * feature costs one extra Gateway call per vendor and — for a pass where
+ * no booking was filed — ZERO extra Firestore reads. A second scheduled
+ * pass would have doubled the read bill that took the project over its
+ * quota once already.
  *
  * What it does NOT do is decide anything. A booking arriving does not
  * move the customer's status, does not authorise issuing, and does not
@@ -142,7 +145,7 @@ async function ingestBookings(db, {
   for (const row of (rows || [])) {
     const ref = String(row.requestId || "").trim().toUpperCase();
     if (!ref) continue;
-    const request = requests.get(ref);
+    const request = await requests.resolve(ref);
     if (!request) { out.unmatched++; continue; }
     const bookingRef = String(row.bookingRef || "").trim();
     const document = String(row.document || "").trim();
@@ -281,9 +284,6 @@ async function ingestBookings(db, {
 }
 
 const MAX_ROWS = 500;
-
-/** Requests loaded to match references against. */
-const REQUEST_WINDOW = 500;
 
 /**
  * Files a supplier's attachment into MavensFly's own Drive (§9, §11).
@@ -547,7 +547,8 @@ async function advanceRequest(db, ref, request) {
  * is down must not stop the other eleven.
  */
 async function pullQuotes(db, fetchImpl) {
-  const settings = (await db.doc("settings/integrations").get()).data() || {};
+  const settings = count("pull:settings",
+    await db.doc("settings/integrations").get()).data() || {};
   const token = settings.sheetToken || "";
   const registry = await loadRegistry(db);
   const rates = await currencyRates(db);
@@ -556,10 +557,12 @@ async function pullQuotes(db, fetchImpl) {
   // request-fanout.js exactly. Pulling from a different collection than
   // we push to would answer requests from suppliers who never got them.
   let collection = "vendors";
-  let snap = await db.collection(collection).where("enabled", "==", true).get();
+  let snap = count("pull:vendors",
+    await db.collection(collection).where("enabled", "==", true).get());
   if (snap.empty) {
     collection = "hotelVendors";
-    snap = await db.collection(collection).where("enabled", "==", true).get();
+    snap = count("pull:vendors-legacy",
+      await db.collection(collection).where("enabled", "==", true).get());
   }
   const vendors = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
@@ -571,7 +574,8 @@ async function pullQuotes(db, fetchImpl) {
   // would look unanswered forever. Each campaign sheet is pulled once,
   // as a synthetic vendor; the row's own vendor columns say who quoted.
   try {
-    const routes = await db.collection("campaignRouting").get();
+    const routes = count("pull:campaign-routing",
+      await db.collection("campaignRouting").get());
     const seen = new Set(vendors.map((v) => String(v.sheetId || "")));
     for (const p of routes.docs) {
       const r = p.data() || {};
@@ -588,20 +592,51 @@ async function pullQuotes(db, fetchImpl) {
     }
   } catch { /* a campaign read failure must not stop vendor pulls */ }
 
-  // One read for the reference → request map, rather than a query per
-  // row. Twelve vendors × 200 rows would otherwise be 2,400 queries a
-  // quarter of an hour.
-  const reqSnap = await db
-    .collection("hotelRequests")
-    .orderBy("createdAt", "desc")
-    .limit(REQUEST_WINDOW)
-    .get();
-  const requests = new Map();
-  reqSnap.docs.forEach((d) => {
-    const data = d.data() || {};
-    const ref = data.requestRef || data.number;
-    if (ref) requests.set(String(ref).trim().toUpperCase(), { id: d.id, ...data });
-  });
+  // ── The reference → request map, resolved LAZILY ────────────────────
+  //
+  // This used to load the last 500 requests on every pull, to build a
+  // map that a typical pass then used two or three entries of. At the
+  // admin's default five-minute cadence that is 288 scans a day; at 500
+  // requests it is 144,000 document reads a day for a business that
+  // receives a handful. It was the largest single reader in the system,
+  // and it re-read the same documents every five minutes whether or not
+  // a single supplier had touched their sheet.
+  //
+  // Now nothing is read until a vendor actually quotes, and then only
+  // the request they quoted against. A quiet quarter of an hour costs
+  // ZERO reads here. Memoised for the pass, so twelve vendors quoting
+  // the same reference still resolve it once.
+  //
+  // `number` first because that is what the row carries and what the
+  // fan-out stamps; `requestRef` is the fallback for older documents
+  // that carried only that. Both are single-field equality queries, so
+  // both use the automatic index — no composite to deploy.
+  const requestCache = new Map();
+  const requests = {
+    async resolve(ref) {
+      const key = String(ref || "").trim().toUpperCase();
+      if (!key) return null;
+      if (requestCache.has(key)) return requestCache.get(key);
+      let found = null;
+      for (const field of ["number", "requestRef"]) {
+        const snap = count(`pull:request-by-${field}`, await db
+          .collection("hotelRequests")
+          .where(field, "==", key)
+          .limit(1)
+          .get()
+          .catch(() => null));
+        if (snap && !snap.empty) {
+          const d = snap.docs[0];
+          found = { id: d.id, ...(d.data() || {}) };
+          break;
+        }
+      }
+      requestCache.set(key, found);
+      return found;
+    },
+    /** Already-resolved entries, for the end-of-pass advance. */
+    get cached() { return requestCache; },
+  };
 
   const report = [];
   /** Requests that gained a quote this run, resolved once at the end. */
@@ -641,12 +676,12 @@ async function pullQuotes(db, fetchImpl) {
       for (const row of rows) {
         const ref = clip(row.requestId).toUpperCase();
         if (!ref) continue;
-        const request = requests.get(ref);
+        const request = await requests.resolve(ref);
         if (!request) {
-          // A reference we do not recognise: an older request that has
-          // fallen out of the window, or a row the supplier typed by
-          // hand. Counted and reported, never written — a quote against
-          // a request that does not exist is not a quote.
+          // A reference we do not recognise: a request that has since
+          // been deleted, or a row the supplier typed by hand. Counted
+          // and reported, never written — a quote against a request
+          // that does not exist is not a quote.
           unmatched++;
           continue;
         }

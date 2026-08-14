@@ -91,10 +91,12 @@ async function runQuoteFallback(db, {
   const nowIso = new Date(now).toISOString();
   let due;
   try {
-    due = await db.collection("quoteFallback")
+    // eslint-disable-next-line global-require
+    const { count } = require("./read-meter.js");
+    due = count("fallback:due-scan", await db.collection("quoteFallback")
       .where("dueAt", "<=", nowIso)
       .limit(limit)
-      .get();
+      .get());
   } catch (e) {
     return [{ result: `query failed: ${String(e.message || e)}` }];
   }

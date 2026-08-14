@@ -134,7 +134,19 @@ const db = {
     }),
   }),
   collection: (name) => ({
-    where: () => ({
+    // The pull resolves a request LAZILY now — one equality query per
+    // reference a supplier actually quoted, instead of scanning the last
+    // 500 requests on every pass. The fake models that query shape, or
+    // it would answer "no such request" for every quote.
+    where: (field, _op, value) => ({
+      limit: () => ({
+        get: async () => {
+          const docs = requestDocs
+            .filter((r) => String(r[field] ?? '') === String(value))
+            .map((r) => ({ id: r.id, data: () => r }));
+          return { docs, empty: docs.length === 0 };
+        },
+      }),
       get: async () => {
         const docs = (collections[name] || []).filter((v) => v.enabled)
           .map((v) => ({ id: v.id, data: () => v }));
