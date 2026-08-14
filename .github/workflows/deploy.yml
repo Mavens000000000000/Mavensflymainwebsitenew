@@ -85,6 +85,14 @@ jobs:
       - name: API smoke test (production-pruned require graph)
         run: sh tool/build/smoke_server.sh
 
+      # The status vocabulary lives in JS (written into vendor sheets and
+      # customer trackers) and is DEFINED in Dart (read by staff). Two
+      # languages, one vocabulary — the exact shape that drifts. A status
+      # the backend writes and the glossary has never heard of is worse
+      # than no glossary, so it fails here.
+      - name: Glossary covers every status the backend writes
+        run: node tool/build/check_glossary.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 

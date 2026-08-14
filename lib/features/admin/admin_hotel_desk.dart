@@ -34,11 +34,11 @@ import '../procurement/vendor_copy.dart';
 import '../procurement/new_request_dialog.dart';
 import '../procurement/quote_comparison.dart';
 import 'admin_delivery.dart';
+import 'procurement_settings.dart';
 import '../../data/models/procurement.dart';
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_providers.dart';
-import 'vendor_pipeline_dialogs.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// HOTEL DESK — enterprise procurement dashboard.
@@ -402,6 +402,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       'WhatsApp (Twilio)': (null, 'reading settings…'),
       'Vendor templates': (null, 'reading registry…'),
       'Vendor mapping': (null, 'counting vendors…'),
+      // P1 — the Firestore bill, in the one place somebody already
+      // opens when they suspect something is wrong. The August outage
+      // cost a day of trading and nothing on this screen would have
+      // shown it coming.
+      'Firestore reads': (null, 'asking the API…'),
     };
     void Function(void Function())? refresh;
     void put(String key, bool ok, String detail) {
@@ -436,6 +441,32 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         put('API server', false, 'UNREACHABLE — $e');
         put('Email channel', false, 'unknown (API unreachable)');
         put('AI extraction', false, 'unknown (API unreachable)');
+      }
+    }();
+    () async {
+      try {
+        final resp = await http
+            .get(Uri.parse('$kApiBase/healthz/reads?limit=3'))
+            .timeout(const Duration(seconds: 12));
+        final r = json.decode(resp.body) as Map<String, dynamic>;
+        final perDay = (r['projectedPerDay'] as num?)?.toInt() ?? 0;
+        final hours = (r['observedHours'] as num?)?.toInt() ?? 0;
+        final top = (r['top'] as List? ?? const [])
+            .map((t) => '${(t as Map)['site']} ${t['docs']}')
+            .join(' · ');
+        // 10,000/day is the target this work was aimed at, and it is
+        // also the old free-tier ceiling with room to spare — a number
+        // worth staying under even on a paid plan.
+        put(
+            'Firestore reads',
+            perDay < 10000,
+            hours < 2
+                ? '~$perDay/day projected (only ${hours}h observed — '
+                    'check again later). Top: $top'
+                : '~$perDay/day over ${hours}h. Top: $top',
+        );
+      } catch (e) {
+        put('Firestore reads', false, 'unknown — $e');
       }
     }();
     () async {
@@ -1175,45 +1206,25 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 selected: _service == key,
                 onSelected: (_) => setState(() => _service = key),
               ),
-            // Margins are a finance decision, not a procurement one — but
-            // they are read on every comparison in this screen, so this
-            // is where somebody notices they are wrong.
+            // P5 — ONE door, not five.
+            //
+            // This toolbar grew a button per panel: Margins, Vendor
+            // pipeline, Sheet codes, Services registry, Pipelines. Five
+            // peers with no grouping, and nothing on screen saying which
+            // one holds the switch you came for — so the answer was to
+            // open all of them in turn. The hub says what each panel
+            // owns before it opens, and carries the glossary that stops
+            // the desk, the sheet and the supplier meaning different
+            // things by the same word.
             OutlinedButton.icon(
-              onPressed: () => _editMargins(context),
-              icon: const Icon(Icons.percent, size: 16),
-              label: const Text('Margins'),
-            ),
-            // The desk's own controls, ON the desk. These used to live
-            // under Google Sheets (a CRM lead-import screen) because
-            // settings/integrations historically did — the pipeline
-            // they govern is this screen.
-            OutlinedButton.icon(
-              onPressed: () => showVendorPipelineDialog(context, ref,
-                  ref.read(integrationSettingsProvider).value),
-              icon: const Icon(Icons.hub_outlined, size: 16),
-              label: const Text('Vendor pipeline'),
-            ),
-            // Read-only reference card: the codes every vendor sheet
-            // shares, with one-tap copy — so nobody re-types the token
-            // or digs the Gateway URL out of the pipeline dialog.
-            OutlinedButton.icon(
-              onPressed: () => _showSheetCodes(context),
-              icon: const Icon(Icons.key_outlined, size: 16),
-              label: const Text('Sheet codes'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => showServiceRegistryDialog(context, ref),
-              icon: const Icon(Icons.category_outlined, size: 16),
-              label: const Text('Services registry'),
-            ),
-            // Per-service notification pipeline switches: which channel
-            // fires for which service, the quote ping, and the fast
-            // fallback reminder — the CEO's on/off board.
-            OutlinedButton.icon(
-              onPressed: () =>
-                  showNotificationPipelinesDialog(context, ref),
-              icon: const Icon(Icons.alt_route, size: 16),
-              label: const Text('Pipelines'),
+              onPressed: () => showProcurementSettings(
+                context,
+                ref,
+                onMargins: () => _editMargins(context),
+                onSheetCodes: () => _showSheetCodes(context),
+              ),
+              icon: const Icon(Icons.tune, size: 16),
+              label: const Text('Settings'),
             ),
             // The audit's answer to "is any of this actually working":
             // every integration asked live, in one place.
