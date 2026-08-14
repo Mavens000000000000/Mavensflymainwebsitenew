@@ -66,6 +66,7 @@ class HotelRequest {
     this.internalNotes = '',
     this.emailStatus = const {},
     this.waStatus = const {},
+    this.vendorBooking = const {},
     this.createdAt,
   });
 
@@ -144,6 +145,12 @@ class HotelRequest {
   /// failed to reach the customer is the failure mode these end.
   final Map<String, dynamic> emailStatus;
   final Map<String, dynamic> waStatus;
+
+  /// What the supplier filed after being asked to hold a reservation
+  /// (§6): {at, vendor, vendorName, bookingRef, documentUrl}. Empty
+  /// until a booking arrives. Written by the pull, never by this app —
+  /// the desk shows it, it does not author it.
+  final Map<String, dynamic> vendorBooking;
   final DateTime? createdAt;
 
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
@@ -228,6 +235,8 @@ class HotelRequest {
             Map<String, dynamic>.from(m['emailStatus'] as Map? ?? const {}),
         waStatus:
             Map<String, dynamic>.from(m['waStatus'] as Map? ?? const {}),
+        vendorBooking: Map<String, dynamic>.from(
+            m['vendorBooking'] as Map? ?? const {}),
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
       );

@@ -143,6 +143,66 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
       }
       return { ok: true, quotes: out };
     },
+    // §6 — booking documents, collected on their OWN unpulled marker.
+    // The booking arrives days after the quote, on a row whose "Pulled
+    // at" was stamped long ago; sharing the marker would either
+    // re-collect every old quote or never see the booking.
+    readBookings(p) {
+      assertAllowed(p.sheetId);
+      const out = [];
+      for (const [tabName, tab] of sheetOf(p.sheetId).tabs) {
+        for (const r of tab.rows) {
+          const done = r['Booking submitted'] === true ||
+            r['Booking submitted'] === 'TRUE';
+          if (!done || String(r['Booking pulled at'] || '').trim() !== '') {
+            continue;
+          }
+          out.push({
+            tab: tabName,
+            requestId: String(r['Request ID'] || '').trim(),
+            bookingRef: String(r['Booking ref'] || '').trim(),
+            document: String(r['Booking document'] || '').trim(),
+            notes: String(r['Booking notes'] || '').trim(),
+          });
+        }
+      }
+      return { ok: true, bookings: out };
+    },
+    markBookingPulled(p) {
+      assertAllowed(p.sheetId);
+      let stamped = 0;
+      for (const item of p.items || []) {
+        const tab = sheetOf(p.sheetId).tabs.get(String(item.tab));
+        if (!tab) continue;
+        for (const r of tab.rows) {
+          if (String(r['Request ID']).trim() !== String(item.requestId).trim()) {
+            continue;
+          }
+          r['Booking pulled at'] = new Date().toISOString();
+          stamped++;
+        }
+      }
+      return { ok: true, stamped };
+    },
+    // §3 — the outcome written into the vendor's row. Status is set;
+    // the note is APPENDED, because the vendor's own note is theirs.
+    setRequestStatus(p) {
+      assertAllowed(p.sheetId);
+      const tab = sheetOf(p.sheetId).tabs.get(String(p.tab));
+      if (!tab) return { ok: false, error: `no such tab: ${p.tab}` };
+      let updated = 0;
+      for (const r of tab.rows) {
+        if (String(r['Request ID'] || '').trim() !==
+            String(p.requestId || '').trim()) continue;
+        r['Status'] = String(p.status);
+        if (p.note) {
+          const existing = String(r['Notes'] || '').trim();
+          r['Notes'] = existing ? `${existing}\n${p.note}` : String(p.note);
+        }
+        updated++;
+      }
+      return { ok: true, updated, found: updated > 0 };
+    },
     markPulled(p) {
       assertAllowed(p.sheetId);
       let stamped = 0;

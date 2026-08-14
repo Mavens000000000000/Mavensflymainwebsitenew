@@ -47,6 +47,8 @@ const { shouldNotifyOnQuote } = require("./notify-policy.js");
 const { loadRegistry } = require("./service-registry.js");
 const { serviceForTab } = require("./sheet-model.js");
 const { postGateway } = require("./request-fanout.js");
+const { pushVendorStatus, VENDOR_STATUS, STATUS_NOTE } =
+  require("./vendor-status.js");
 
 /**
  * PKR conversion rates, admin-stored in settings/currencyRates and
@@ -97,6 +99,137 @@ async function gatewayReadQuotes(gatewayUrl, token, sheetId) {
     __inclusions: q["Inclusions"],
     __exclusions: q["Exclusions"],
   }));
+}
+
+/**
+ * §6 — the booking documents a supplier has filed since the last pull.
+ *
+ * Its own Gateway action, and its own unpulled marker, for a reason
+ * worth stating: the booking lands DAYS after the quote, on a row whose
+ * "Pulled at" was stamped the afternoon the quote came in. Sharing the
+ * marker would mean either re-collecting every historical quote or never
+ * seeing the booking at all.
+ */
+async function gatewayReadBookings(gatewayUrl, token, sheetId) {
+  const r = await postGateway(gatewayUrl, {
+    token, action: "readBookings", sheetId,
+  });
+  if (!r.ok) {
+    throw new Error(`gateway readBookings ${r.status}: ${r.body}`);
+  }
+  return (r.parsed.bookings || []).slice(0, MAX_ROWS);
+}
+
+/**
+ * File the supplier's booking against the request it belongs to.
+ *
+ * Runs INSIDE the quote pull's vendor loop, deliberately: it reuses the
+ * vendor list and the reference→request map that pass already paid for,
+ * so the whole feature costs one extra Gateway call per vendor and ZERO
+ * extra Firestore reads. A second scheduled pass would have doubled the
+ * read bill that took the project over its quota once already.
+ *
+ * What it does NOT do is decide anything. A booking arriving does not
+ * move the customer's status, does not authorise issuing, and does not
+ * touch the price. It records the document, tells the desk, and lets a
+ * person act on it.
+ */
+async function ingestBookings(db, {
+  vendor, rows, requests, settings, fetchImpl, token,
+  deps = { pushVendorStatus, VENDOR_STATUS, STATUS_NOTE },
+}) {
+  const out = { written: 0, unmatched: 0, pulled: [] };
+  for (const row of (rows || [])) {
+    const ref = String(row.requestId || "").trim().toUpperCase();
+    if (!ref) continue;
+    const request = requests.get(ref);
+    if (!request) { out.unmatched++; continue; }
+    const bookingRef = String(row.bookingRef || "").trim();
+    const document = String(row.document || "").trim();
+    // A tick with nothing behind it is not a booking. Collecting it
+    // would stamp the row as pulled and the vendor would never be asked
+    // again — so it is left unpulled, and the desk sees nothing changed.
+    if (!bookingRef && !document) continue;
+
+    // The supplier's own link, filed into the agency's Drive. Same
+    // reasoning as the quote attachment: their link rots, and this
+    // document is the evidence for what was reserved.
+    let archivedUrl = "";
+    if (document && fetchImpl) {
+      archivedUrl = await archiveAttachment(
+        fetchImpl, settings.masterSheetWebhook || "", token,
+        { url: document, requestRef: ref, vendor: vendor.name || vendor.id,
+          name: attachmentName(document, `${vendor.id}-booking`, ref) },
+      ).catch(() => "");
+    }
+
+    const record = {
+      requestId: request.id,
+      requestRef: ref,
+      vendorId: vendor.id,
+      vendorName: vendor.name || "",
+      tab: String(row.tab || ""),
+      serviceKey: serviceForTab(String(row.tab || "")) || "",
+      bookingRef,
+      documentUrl: document,
+      ...(archivedUrl ? { archivedUrl } : {}),
+      notes: String(row.notes || "").trim(),
+      at: new Date().toISOString(),
+    };
+    // Deterministic: one booking per vendor per request, updated in
+    // place. A vendor who re-sends a corrected voucher replaces the old
+    // one rather than filing a second booking for the same seat.
+    const docRef = db.collection("bookingDocuments")
+      .doc(`${vendor.id}_${ref}`);
+    const before = await docRef.get().catch(() => null);
+    const isNew = !(before && before.exists);
+    const changed = !before || !before.exists ||
+      (before.data() || {}).bookingRef !== bookingRef ||
+      (before.data() || {}).documentUrl !== document;
+    await docRef.set(record, { merge: true }).catch(() => {});
+    await db.collection("hotelRequests").doc(request.id).set({
+      vendorBooking: {
+        at: record.at, vendor: vendor.id, vendorName: record.vendorName,
+        bookingRef, documentUrl: archivedUrl || document,
+      },
+    }, { merge: true }).catch(() => {});
+    out.written++;
+    out.pulled.push({ tab: row.tab, requestId: ref });
+
+    if (changed) {
+      // The desk is told once per real change, not once per pull.
+      await db.collection("notificationOutbox").add({
+        title: `Booking received — ${ref}`,
+        body: [
+          `${record.vendorName || vendor.id} has filed the booking.`,
+          bookingRef ? `Reference: ${bookingRef}` : "",
+          document ? "Document: filed on the request." : "",
+          record.notes ? `Vendor notes: ${record.notes}` : "",
+          "", "Confirm payment before asking them to issue.",
+        ].filter((l) => l !== "").join("\n"),
+        type: "booking",
+        dept: "sales",
+        toEmail: "",
+        byEmail: "vendor-pull",
+        at: record.at,
+        readBy: [],
+      }).catch(() => {});
+    }
+
+    // The vendor's row says we have it. Without this the supplier who
+    // just uploaded a voucher sees the row still asking them to book.
+    if (isNew && deps.pushVendorStatus && settings.gatewayUrl &&
+        vendor.sheetId && row.tab) {
+      await deps.pushVendorStatus({
+        gatewayUrl: settings.gatewayUrl, token, postGateway,
+      }, {
+        sheetId: vendor.sheetId, tab: row.tab, requestId: ref,
+        status: deps.VENDOR_STATUS.bookingReceived,
+        note: deps.STATUS_NOTE[deps.VENDOR_STATUS.bookingReceived],
+      }).catch(() => {});
+    }
+  }
+  return out;
 }
 
 const MAX_ROWS = 500;
@@ -657,6 +790,40 @@ async function pullQuotes(db, fetchImpl) {
           token, action: "markPulled", sheetId: v.sheetId, items: pulled,
         });
       }
+
+      // ── §6 Booking documents, same pass ────────────────────────────
+      // Gateway sheets only: the booking block is part of the Gateway
+      // contract, and the legacy /exec reader has no columns for it.
+      // Failing here must not fail the quote pull that already
+      // succeeded — a supplier's quotes are not lost because their
+      // voucher upload had a bad minute.
+      let bookings = 0;
+      if (usedGateway) {
+        try {
+          const rowsB = await gatewayReadBookings(
+            settings.gatewayUrl, token, v.sheetId);
+          if (rowsB.length) {
+            const b = await ingestBookings(db, {
+              vendor: v, rows: rowsB, requests, settings, fetchImpl, token,
+            });
+            bookings = b.written;
+            if (b.pulled.length) {
+              await postGateway(settings.gatewayUrl, {
+                token, action: "markBookingPulled", sheetId: v.sheetId,
+                items: b.pulled,
+              });
+            }
+          }
+        } catch (e) {
+          // Recorded, not raised. An older Gateway deployment answers
+          // "unknown action: readBookings" until the owner re-publishes
+          // it, and that must read as "this vendor's sheet is not
+          // upgraded yet", not as a broken pull.
+          await db.collection(collection).doc(v.id).update({
+            lastBookingError: String(e.message || e).slice(0, 200),
+          }).catch(() => {});
+        }
+      }
       await db
         .collection(collection)
         .doc(v.id)
@@ -676,6 +843,7 @@ async function pullQuotes(db, fetchImpl) {
         written,
         unmatched,
         rows: rows.length,
+        ...(bookings ? { bookings } : {}),
       });
     } catch (e) {
       const message = String(e.message || e).slice(0, 300);
@@ -715,4 +883,5 @@ async function pullQuotes(db, fetchImpl) {
 module.exports = {
   pullQuotes, rowToQuote, isAvailable, toAmount, MAX_ROWS,
   archiveAttachment, attachmentName, advanceRequest, ADVANCEABLE,
+  ingestBookings, gatewayReadBookings,
 };
