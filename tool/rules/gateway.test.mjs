@@ -21,71 +21,7 @@ const check = (name, cond) => {
   else { fail++; console.log(`FAIL  ${name}`); }
 };
 
-// ── An in-memory Firestore covering the surface this pipeline touches ──
-function memDb() {
-  const store = new Map();
-  let autoId = 0;
-  const clone = (v) => JSON.parse(JSON.stringify(v));
-  const setPath = (obj, key, val) => {
-    const parts = key.split('.');
-    let o = obj;
-    for (let i = 0; i < parts.length - 1; i++) {
-      if (typeof o[parts[i]] !== 'object' || o[parts[i]] === null) o[parts[i]] = {};
-      o = o[parts[i]];
-    }
-    o[parts[parts.length - 1]] = val;
-  };
-  const docRef = (col, id) => ({
-    id,
-    async get() {
-      const d = store.get(`${col}/${id}`);
-      return { exists: !!d, id, data: () => (d ? clone(d) : undefined) };
-    },
-    async set(d, opts) {
-      const cur = (opts && opts.merge && store.get(`${col}/${id}`)) || {};
-      store.set(`${col}/${id}`, { ...cur, ...clone(d) });
-    },
-    async update(d) {
-      const cur = store.get(`${col}/${id}`);
-      if (!cur) throw new Error('update on missing doc');
-      for (const [k, v] of Object.entries(d)) {
-        if (k.includes('.')) setPath(cur, k, clone(v));
-        else cur[k] = clone(v);
-      }
-    },
-  });
-  const collection = (col) => {
-    const q = { filters: [], order: null, lim: Infinity };
-    const b = {
-      where(f, op, v) { q.filters.push([f, v]); return b; },
-      orderBy(f) { q.order = f; return b; },
-      limit(n) { q.lim = n; return b; },
-      async get() {
-        let rows = [...store.entries()]
-          .filter(([k]) => k.startsWith(`${col}/`))
-          .map(([k, v]) => ({ id: k.slice(col.length + 1), d: v }));
-        for (const [f, v] of q.filters) rows = rows.filter((r) => r.d[f] === v);
-        if (q.order) {
-          rows.sort((a, b2) =>
-            String(b2.d[q.order] || '').localeCompare(String(a.d[q.order] || '')));
-        }
-        rows = rows.slice(0, q.lim);
-        const docs = rows.map((r) => ({
-          id: r.id, exists: true, ref: docRef(col, r.id), data: () => clone(r.d),
-        }));
-        return { docs, empty: docs.length === 0, size: docs.length };
-      },
-      doc: (id) => docRef(col, id ?? `auto-${++autoId}`),
-      async add(d) { const r = docRef(col, `auto-${++autoId}`); await r.set(d); return r; },
-    };
-    return b;
-  };
-  return {
-    store,
-    doc: (path) => { const [c, i] = path.split('/'); return docRef(c, i); },
-    collection,
-  };
-}
+import { memDb } from './mem-db.mjs';
 
 const wa = async () => ({ ok: true });
 const tw = async () => ({ sid: '', token: '', from: '' });

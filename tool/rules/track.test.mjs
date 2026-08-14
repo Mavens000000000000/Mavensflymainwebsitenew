@@ -68,7 +68,11 @@ const found = await trackByPhone(db, '03211234567');
 check('the request is found', found !== null);
 check('the MOST RECENT one is returned, not whichever came first',
   found.ref === 'MF-REQ-260810-1111', found?.ref);
-check('with its status', found.status === 'QUOTATIONS_RECEIVED');
+// The customer-facing label, NOT the procurement one. "Quotations
+// received" says there are people quoting; the tracker must not.
+check('with a customer-facing status, and never the internal one',
+  found.customerStatus === 'Processing Your Request' &&
+  !('status' in found), Object.keys(found).join(','));
 check('and the rate being offered', found.tentativeRatePkr === 185000);
 check('an unknown number finds nothing', (await trackByPhone(db, '03009999999')) === null);
 check('a number too short to be one finds nothing',
@@ -99,7 +103,11 @@ check('an unknown field is dropped rather than passed through',
   !('somethingAddedNextYear' in view) && !('passportNumber' in view),
   Object.keys(view).join(','));
 check('and phoneKey specifically', !('phoneKey' in view));
-check('while the status still comes through', view.status === 'NEW');
+// The raw status is procurement vocabulary — §1: the client must never
+// see "sent to vendors" or anything like it. Only the label and the
+// stage cross.
+check('the raw internal status does NOT come through',
+  !('status' in view) && view.customerStatus === 'Inquiry Under Review');
 
 console.log('\n── 5. A request with no rate yet does not invent one ──');
 const older = await trackByPhone(db, '03211234567');
