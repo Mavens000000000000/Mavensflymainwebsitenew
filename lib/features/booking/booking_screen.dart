@@ -596,8 +596,10 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 'transaction reference below.'
             : 'Pay online with debit/credit card. Coming soon.'
       ),
-      (PaymentMethod.jazzcash, false, 'Pay from your JazzCash wallet. Coming soon.'),
-      (PaymentMethod.easypaisa, false, 'Pay from your EasyPaisa wallet. Coming soon.'),
+      // Mobile wallets removed (owner decision, 14 Aug 2026): the
+      // agency takes bank transfer, online card payment and cash. A
+      // greyed-out "coming soon" for something nobody intends to
+      // enable is just a promise the desk has to keep apologising for.
     ];
     return _StepPanel(
       child: Column(

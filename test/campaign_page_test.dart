@@ -278,9 +278,13 @@ void main() {
     final errors = await pumpCampaign(tester,
         size: const Size(1280, 900), campaign: fullCampaign);
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    // Unwrap ResizeImage: the masthead decodes the mark near its display
+    // size (cacheHeight) so a 1200px asset does not arrive as a blurry
+    // 12x downscale, and that wraps the AssetImage in a ResizeImage.
     final logos = tester
         .widgetList<Image>(find.byType(Image))
         .map((i) => i.image)
+        .map((p) => p is ResizeImage ? p.imageProvider : p)
         .whereType<AssetImage>()
         .map((a) => a.assetName)
         .toList();

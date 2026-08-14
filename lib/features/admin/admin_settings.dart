@@ -396,8 +396,7 @@ class _AdminSettingsSectionState
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       '• Currency rates & multi-language content\n'
-                      '• Payment gateway settings (PayFast, JazzCash, '
-                      'EasyPaisa)',
+                      '• Payment gateway settings (PayFast card payments)',
                       style: AppType.bodySmall()),
                 ],
               ),

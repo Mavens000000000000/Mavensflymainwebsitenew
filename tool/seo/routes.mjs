@@ -918,7 +918,7 @@ const simple = [
     'Answers about booking, payment methods (bank transfer & online), Umrah visas, package inclusions and cancellations.',
     'Frequently Asked Questions',
     faqHtml([
-      ['How do I pay?', 'Bank transfer with receipt upload (verified within hours) or online payment. JazzCash/EasyPaisa support is coming soon.'],
+      ['How do I pay?', 'Bank transfer with receipt upload (verified within hours), cash at our Lahore office, or secure online card payment.'],
       ['Are your Umrah visas genuine?', 'Yes — we process visas electronically through the official Nusuk platform as a licensed operator, and you can verify your visa number directly.'],
       ['Can I cancel or change a booking?', 'Yes, subject to airline and hotel policies — see our refund policy page for exact terms per fare and season.'],
       ['Do you serve customers outside Lahore/Karachi/Islamabad?', 'Yes, all of Pakistan. Every step — consultation, documents, payment — works online and on WhatsApp.'],
@@ -929,7 +929,7 @@ const simple = [
   ['/info/terms-and-conditions', 'Terms & Conditions | MavensFly', 'Booking terms for MavensFly Travel And Tours Pvt Ltd \u2014 payment schedules, documentation, cancellation and liability for Umrah packages, tours, visas and tickets.', 'Terms & Conditions', '<p>The terms that govern bookings with MavensFly Travel And Tours Pvt Ltd, including payment, documentation and liability terms.</p>'],
   ['/info/privacy-policy', 'Privacy Policy | MavensFly', 'How MavensFly Travel And Tours collects, uses, stores and protects your personal information across the website, the app and our WhatsApp desk.', 'Privacy Policy', '<p>How we collect, use and protect your personal information across our website, apps and WhatsApp service.</p>'],
   ['/info/refund-policy', 'Refund Policy | MavensFly', 'Refund and cancellation policy for packages, visas, flights and hotels.', 'Refund Policy', '<p>Refund and cancellation terms per service type — packages, visa processing, flights and hotels — including season-specific airline and hotel rules.</p>'],
-  ['/info/payment-methods', 'Payment Methods — Bank Transfer & Online | MavensFly', 'Pay by bank transfer with receipt upload or secure online payment. JazzCash/EasyPaisa coming soon.', 'Payment Methods', '<p>Pay by direct bank transfer with in-app receipt upload (verified within hours) or secure online payment. JazzCash and EasyPaisa merchant support is coming soon.</p>'],
+  ['/info/payment-methods', 'Payment Methods — Bank Transfer & Online | MavensFly', 'Pay by bank transfer with receipt upload, cash at our Lahore office, or secure online card payment.', 'Payment Methods', '<p>Pay by direct bank transfer with in-app receipt upload (verified within hours), cash at our Lahore office, or secure online card payment.</p>'],
 ];
 
 for (const [path, title, desc, h1, body] of simple) {

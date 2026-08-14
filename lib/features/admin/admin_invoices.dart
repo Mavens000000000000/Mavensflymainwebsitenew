@@ -628,8 +628,6 @@ class _InvoiceDetailDialog extends ConsumerWidget {
           for (final m in [
             'Bank Transfer',
             'Cash',
-            'JazzCash',
-            'EasyPaisa',
             'Card'
           ])
             SimpleDialogOption(
