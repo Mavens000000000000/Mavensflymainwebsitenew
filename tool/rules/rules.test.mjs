@@ -306,6 +306,22 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
   await check('the owner manages campaigns', () =>
     assertSucceeds(setDoc(doc(owner, 'marketingPages/new-campaign'),
       { slug: 'new-campaign', status: 'draft' })));
+
+  // The campaign page document is world-readable by slug, so a
+  // campaign's SUPPLIER PANEL must not live on it. Anyone with the ad
+  // link would otherwise learn which vendors quote the promo and which
+  // sheet collects the fares — the exact commercial information
+  // campaign routing exists to keep private.
+  await check('a visitor CANNOT read a campaign\'s vendor routing', () =>
+    assertFails(getDoc(doc(anon, 'campaignRouting/saudi-promo-tickets'))));
+  await check('a visitor cannot enumerate campaign routing', () =>
+    assertFails(getDocs(collection(anon, 'campaignRouting'))));
+  await check('a visitor cannot set a campaign\'s vendors', () =>
+    assertFails(setDoc(doc(anon, 'campaignRouting/saudi-promo-tickets'),
+      { mode: 'manualVendors', vendorIds: ['v1'] })));
+  await check('the owner configures campaign routing', () =>
+    assertSucceeds(setDoc(doc(owner, 'campaignRouting/new-campaign'),
+      { mode: 'manualVendors', vendorIds: ['v1'], serviceKey: 'flight' })));
   await check('the owner can list the portfolio', () =>
     assertSucceeds(getDocs(collection(owner, 'marketingPages'))));
 }

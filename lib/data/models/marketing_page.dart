@@ -56,8 +56,13 @@ class MarketingPage {
   final CampaignConfig? campaign;
 
   /// Procurement identity: category, vendor routing, campaign sheet.
-  /// Null = never configured, which the desk renders as an explicit
-  /// warning rather than silently falling back to service vendors.
+  ///
+  /// NOT persisted on this document and NOT part of [toMap]. This
+  /// document is publicly readable by slug — the ad link fetches it —
+  /// so the supplier panel behind a promotional fare would be
+  /// world-readable if it lived here. It is stored in the staff-only
+  /// `campaignRouting/{slug}` collection instead, and merely carried
+  /// in memory alongside the page it belongs to.
   final CampaignRouting? routing;
 
   /// title, description, canonical, ogTitle, ogDescription, ogImage,
@@ -95,9 +100,6 @@ class MarketingPage {
         // Omitted when null so a merge-write from an older editor can
         // never blank an existing campaign block.
         if (campaign != null) 'campaign': campaign!.toMap(),
-        // Same omit-when-null contract as `campaign`: an older editor
-        // merging over this document must never blank the routing.
-        if (routing != null) 'routing': routing!.toMap(),
         'seo': seo,
         'views': views,
         'waClicks': waClicks,
@@ -120,10 +122,6 @@ class MarketingPage {
         campaign: m['campaign'] is Map
             ? CampaignConfig.fromMap(
                 Map<String, dynamic>.from(m['campaign'] as Map))
-            : null,
-        routing: m['routing'] is Map
-            ? CampaignRouting.fromMap(
-                Map<String, dynamic>.from(m['routing'] as Map))
             : null,
         seo: Map<String, dynamic>.from(m['seo'] as Map? ?? const {}),
         views: (m['views'] as num?)?.toInt() ?? 0,

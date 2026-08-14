@@ -240,6 +240,20 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // A campaign's PROCUREMENT identity — which suppliers quote it and
+    // into which sheet. Deliberately NOT a field on marketingPages:
+    // that document is publicly readable by slug (the ad link fetches
+    // it), so anything stored there is world-readable. The supplier
+    // panel behind a promotional fare is exactly the commercial
+    // information campaign routing exists to keep off the open web.
+    // Server-side code reads this with the Admin SDK, which bypasses
+    // rules; the browser only ever sees it as signed-in staff.
+    match /campaignRouting/{slug} {
+      allow read: if isSuperAdmin() || hasPerm('marketing.manage') ||
+        hasPerm('procurement.view');
+      allow write: if isSuperAdmin() || hasPerm('marketing.manage');
+    }
+
     // Vendor fan-out audit: who was told about which request, whether
     // their sheet accepted the row, whether the WhatsApp sent.
     //

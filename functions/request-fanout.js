@@ -485,20 +485,23 @@ const TIER_RANK = { preferred: 0, standard: 1, backup: 2 };
  * safe failure. Silence toward the customer is never acceptable;
  * silence toward vendors, until an admin has chosen them, is correct.
  *
- * Shape (marketingPages/{slug}.routing) mirrors CampaignRouting in
+ * Stored in `campaignRouting/{slug}`, NOT on the campaign page
+ * document: that document is publicly readable by slug (the ad link
+ * fetches it), so a supplier panel kept there would be world-readable —
+ * exactly the commercial information campaign routing exists to
+ * protect. Shape mirrors CampaignRouting in
  * lib/data/models/marketing_page.dart — keep the two in step.
  */
 async function loadCampaignRouting(db, campaignId) {
   if (!campaignId) return null;
   try {
-    const snap = await db.collection("marketingPages")
+    const snap = await db.collection("campaignRouting")
       .doc(String(campaignId)).get();
-    const d = snap.data();
-    if (!d || !d.routing) return null;
-    const r = d.routing;
+    const r = snap.data();
+    if (!r || !r.mode) return null;
     return {
       campaignId: String(campaignId),
-      name: d.internalName || String(campaignId),
+      name: r.name || String(campaignId),
       serviceKey: r.serviceKey || "flight",
       mode: r.mode || "none",
       vendorIds: Array.isArray(r.vendorIds) ? r.vendorIds.map(String) : [],

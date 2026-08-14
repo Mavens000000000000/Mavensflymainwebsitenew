@@ -26,6 +26,22 @@ import '../../data/models/marketing_page.dart';
 import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
 
+/// Routing lives in its own staff-only collection (it must never ride
+/// on the publicly readable campaign document), so the console reads it
+/// as a second stream and joins by slug.
+final campaignRoutingProvider =
+    StreamProvider<Map<String, CampaignRouting>>((ref) {
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(const {});
+  }
+  return FirebaseFirestore.instance
+      .collection('campaignRouting')
+      .snapshots()
+      .map((s) => {
+            for (final d in s.docs) d.id: CampaignRouting.fromMap(d.data()),
+          });
+});
+
 final marketingPagesProvider =
     StreamProvider<List<MarketingPage>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
@@ -45,6 +61,9 @@ class AdminMarketingSection extends ConsumerStatefulWidget {
       _AdminMarketingSectionState();
 }
 
+/// Routing joined in from the staff-only collection, by slug.
+Map<String, CampaignRouting> _routingBySlug = const {};
+
 class _AdminMarketingSectionState
     extends ConsumerState<AdminMarketingSection> {
   String _filter = 'all';
@@ -52,6 +71,7 @@ class _AdminMarketingSectionState
   @override
   Widget build(BuildContext context) {
     final pages = ref.watch(marketingPagesProvider).value ?? const [];
+    _routingBySlug = ref.watch(campaignRoutingProvider).value ?? const {};
     final visible = [
       for (final p in pages)
         if (_filter == 'all' ||
@@ -116,7 +136,7 @@ class _AdminMarketingSectionState
   /// routed to nobody looks identical to a healthy one on every other
   /// column, so it gets its own badge rather than a line of small text.
   Widget _routingPill(MarketingPage p) {
-    final r = p.routing;
+    final r = _routingBySlug[p.slug];
     final ok = r != null && r.isConfigured;
     final color = ok ? AppColors.success : AppColors.error;
     return Container(
@@ -134,7 +154,7 @@ class _AdminMarketingSectionState
   }
 
   String _routingSummary(MarketingPage p) {
-    final r = p.routing;
+    final r = _routingBySlug[p.slug];
     if (r == null) return ' · routing not set up';
     final bits = <String>[
       r.mode.label.toLowerCase(),
@@ -308,8 +328,9 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   bool _saving = false;
   /// Edited in the routing panel, written by _save in the SAME document
   /// write as the content — two writes would let one land and one die.
-  late CampaignRouting _routing =
-      widget.existing?.routing ?? const CampaignRouting();
+  late CampaignRouting _routing = widget.existing?.routing ??
+      _routingBySlug[widget.existing?.slug ?? ''] ??
+      const CampaignRouting();
   late final Map<String, TextEditingController> _c = {};
   late final _slug = TextEditingController(
       text: widget.existing?.slug ?? '');
@@ -578,7 +599,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       draft: draft,
       published: widget.existing?.published ?? const {},
       campaign: _collectCampaign(),
-      routing: _routing,
       seo: {
         'title': _seoTitle.text.trim(),
         'description': _seoDesc.text.trim(),
@@ -599,12 +619,18 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     // unconfirmed save.
     setState(() => _saving = true);
     try {
-      final ref = FirebaseFirestore.instance
-          .collection('marketingPages')
-          .doc(slug);
-      await ref
-          .set(page.toMap(), SetOptions(merge: true))
-          .timeout(const Duration(seconds: 10));
+      final db = FirebaseFirestore.instance;
+      final ref = db.collection('marketingPages').doc(slug);
+      // ONE atomic commit for the public page and its private routing.
+      // Routing cannot live on the page document — that document is
+      // world-readable by slug — but the two must still land or fail
+      // together, or a campaign could go live pointing at suppliers it
+      // never saved (or vice versa).
+      final batch = db.batch()
+        ..set(ref, page.toMap(), SetOptions(merge: true))
+        ..set(db.collection('campaignRouting').doc(slug),
+            _routing.toMap(), SetOptions(merge: true));
+      await batch.commit().timeout(const Duration(seconds: 10));
       final echo = await ref
           .get(const GetOptions(source: Source.server))
           .timeout(const Duration(seconds: 10));
