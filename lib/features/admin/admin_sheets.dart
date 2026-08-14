@@ -282,11 +282,15 @@ class _AdminSheetsSectionState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                  'Optional but recommended. Create a free API key in '
-                  'Google Cloud Console (Sheets API enabled) and paste '
-                  'it here — connections then read reliably from any '
-                  'link-shared sheet. Without a key, sheets must be '
-                  'shared as "Anyone with the link can view".',
+                  'LEGACY sheets only — the ones connected by URL before '
+                  'the Gateway. Gateway-managed vendor sheets never need '
+                  'this: they stay PRIVATE, each vendor gets Editor '
+                  'access by email, and quotes come back through the '
+                  '5-minute server pull.\n\n'
+                  'Never make a vendor sheet public to silence a sync '
+                  'error — it exposes supplier rates to anyone with the '
+                  'link. A free Google Cloud API key (Sheets API '
+                  'enabled) is the safe way to read a legacy sheet.',
                   style: AppType.bodySmall()),
               const SizedBox(height: AppSpace.md),
               TextField(
