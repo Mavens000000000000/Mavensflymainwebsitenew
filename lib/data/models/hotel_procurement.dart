@@ -42,6 +42,7 @@ class HotelRequest {
     this.fanoutNoVendor = false,
     this.fanoutMissing = const [],
     this.service = 'hotel',
+    this.campaignId = '',
     required this.number,
     required this.customerName,
     required this.phone,
@@ -72,6 +73,14 @@ class HotelRequest {
 
   /// 'hotel' | 'transport' | 'flight'.
   final String service;
+
+  /// The campaign slug this request came from, empty for ordinary site
+  /// traffic. Written by campaign landing pages and read by the desk so
+  /// promotional demand can be told apart from service demand — a promo
+  /// request routed to two hand-picked suppliers should never be judged
+  /// against the same "why is nobody quoting?" instincts as a normal
+  /// request sent to the full panel.
+  final String campaignId;
 
   /// Delivery truth from the fan-out record the server writes back onto
   /// this document. `fanoutDone` = the fan-out ran; `fanoutDelivered` =
@@ -186,6 +195,7 @@ class HotelRequest {
             (((m['fanout'] as Map?)?['error'] as String?)?.isNotEmpty ??
                 false),
         service: m['service'] as String? ?? 'hotel',
+        campaignId: m['campaignId'] as String? ?? '',
         number: m['number'] as String? ?? '',
         customerName: m['customerName'] as String? ?? '',
         phone: m['phone'] as String? ?? '',
