@@ -90,11 +90,23 @@ class SheetsSyncService {
     try {
       return await _fetchViaCsv(c);
     } catch (e) {
+      // NEVER tell an operator to publish a sheet.
+      //
+      // This message used to say "make sure it is shared as Anyone with
+      // the link can view". The CEO followed it on 14 Aug 2026 and set a
+      // vendor sheet to link-viewable, exposing supplier rates — to
+      // silence an error that was not real, because the sheet was
+      // gateway-managed and private BY DESIGN. Advice that costs a
+      // security boundary must not be the default suggestion for a read
+      // failure whose commonest cause is that this path should not have
+      // run at all.
       throw Exception(
-          'Could not read the sheet. Make sure it is shared as "Anyone '
-          'with the link can view"${key.isEmpty ? ' or add a Google '
-              'Sheets API key in Integrations' : ''}. '
-          '(${apiError ?? e})');
+          'Could not read this sheet over the legacy CSV path. If this '
+          'vendor is Gateway-managed, no action is needed — their quotes '
+          'arrive through the 5-minute server pull and their sheet is '
+          'meant to stay private. For a genuinely legacy sheet, add a '
+          'Google Sheets API key in Integrations. Do NOT make a vendor '
+          'sheet public. (${apiError ?? e})');
     }
   }
 
