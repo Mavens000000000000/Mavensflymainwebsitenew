@@ -590,6 +590,45 @@ function readQuotes_(p) {
 }
 
 /** Stamp collected quotes so the vendor can SEE we received them. */
+/**
+ * Write the procurement outcome into a vendor's row.
+ *
+ * Until this existed the Status column only ever moved between
+ * AWAITING VENDOR RESPONSE and RECEIVED, so a supplier who quoted had
+ * no way of learning what happened next — whether their price won, lost
+ * or was still being compared. They had to ring the desk to find out,
+ * which is the phone call this whole system exists to remove.
+ *
+ * Deliberately generic: the caller owns the vocabulary (see
+ * functions/vendor-status.js), because the sheet must never disagree
+ * with what our own records say happened.
+ */
+function setRequestStatus_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var ss = SpreadsheetApp.openById(p.sheetId);
+  var sheet = ss.getSheetByName(String(p.tab));
+  if (!sheet) return { ok: false, error: "no such tab: " + p.tab };
+  var map = headerMap_(sheet);
+  var last = sheet.getLastRow();
+  if (last < 2 || !map["Request ID"] || !map["Status"]) {
+    return { ok: false, error: "sheet has no Request ID/Status column" };
+  }
+  var ids = sheet.getRange(2, map["Request ID"], last - 1, 1).getValues();
+  var updated = 0;
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() !== String(p.requestId).trim()) continue;
+    sheet.getRange(i + 2, map["Status"]).setValue(String(p.status));
+    if (p.note && map["Notes"]) {
+      // Appended, never overwritten: the vendor's own note is theirs.
+      var cell = sheet.getRange(i + 2, map["Notes"]);
+      var existing = String(cell.getValue() || "").trim();
+      cell.setValue(existing ? existing + "\n" + p.note : String(p.note));
+    }
+    updated++;
+  }
+  return { ok: true, updated: updated, found: updated > 0 };
+}
+
 function markPulled_(p) {
   assertAllowedSheet_(p.sheetId);
   var ss = SpreadsheetApp.openById(p.sheetId);
@@ -803,6 +842,7 @@ function doPost(e) {
       case "sendEmail": return reply_(sendEmail_(payload));
       case "readQuotes": return reply_(readQuotes_(payload));
       case "markPulled": return reply_(markPulled_(payload));
+      case "setRequestStatus": return reply_(setRequestStatus_(payload));
       case "createVendorSheet": return reply_(createVendorSheet_(payload));
       case "syncVendorTabs": return reply_(syncVendorTabs_(payload));
       case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
