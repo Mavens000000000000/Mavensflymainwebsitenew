@@ -757,6 +757,21 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
     }
   }
 
+  /// What the customer is shown, in order. Deliberately six plain
+  /// steps: no vendor stage is representable here.
+  static const _customerStages = <(int, String)>[
+    (1, 'Inquiry Under Review'),
+    (2, 'Processing Your Request'),
+    (3, 'Quotation Ready'),
+    (4, 'Quotation Sent'),
+    (5, 'Awaiting Your Payment'),
+    (6, 'Booking Confirmed'),
+  ];
+
+  /// The server's customer-facing stage. Falls back to "processing"
+  /// rather than to anything derived from the internal status.
+  int get _stage => (_result?['customerStage'] as num?)?.toInt() ?? 2;
+
   @override
   Widget build(BuildContext context) {
     final status = _result == null
@@ -1047,30 +1062,41 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
               // They would either stop chasing us or pay against a
               // booking that did not exist. `cancelled` now carries
               // step -1 and is drawn by the banner above instead.
+              // CUSTOMER stages, not the procurement pipeline.
+              //
+              // This timeline used to draw RequestStatus.track, so a
+              // customer tracking their trip read "Sent to Vendors",
+              // "Waiting for Response" and "Quotations Received" — our
+              // internal supplier workflow, exposed to the person it is
+              // least relevant to. Which vendors we asked, how many
+              // replied and where we are in comparing them is our
+              // business; theirs is whether their trip is moving. The
+              // server decides the stage (functions/track.js) so the two
+              // sides can never disagree.
               if (!status.isAbandoned)
-                for (final s in RequestStatus.track)
+                for (final (step, label) in _customerStages)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 7),
                     child: Row(children: [
                       Icon(
-                        s.step < status.step
+                        step < _stage
                             ? Icons.check_circle
-                            : s == status
+                            : step == _stage
                                 ? Icons.radio_button_checked
                                 : Icons.radio_button_off,
                         size: 16,
-                        color: s.step <= status.step
+                        color: step <= _stage
                             ? AppColors.gold600
                             : AppColors.ink200,
                       ),
                       const SizedBox(width: 10),
-                      Text(s.label,
+                      Text(label,
                           style: AppType.bodySmall(
-                                  color: s.step <= status.step
+                                  color: step <= _stage
                                       ? AppColors.textPrimary
                                       : AppColors.textTertiary)
                               .copyWith(
-                                  fontWeight: s == status
+                                  fontWeight: step == _stage
                                       ? FontWeight.w800
                                       : FontWeight.w600)),
                     ]),

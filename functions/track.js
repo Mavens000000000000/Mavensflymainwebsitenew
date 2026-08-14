@@ -54,6 +54,49 @@ function phoneKeyOf(raw) {
  * the next field added is public by default, which is how `phoneKey`
  * became readable in the first place.
  */
+/**
+ * INTERNAL status -> what the customer is told.
+ *
+ * The tracker used to hand back the raw procurement status, so a
+ * customer typing their request number read "SENT_TO_VENDORS",
+ * "WAITING_FOR_RESPONSE" or — worst — "NO_VENDOR_MATCHED", which
+ * announces that we could not find a supplier for them. Vendor activity
+ * is OUR business; the customer's business is whether their trip is
+ * moving. Everything between "we have it" and "here is your price"
+ * collapses to one honest line: we are working on it.
+ *
+ * The raw `status` still ships (the client uses it for terminal-state
+ * logic and it is not displayed), so this adds a field rather than
+ * changing the contract.
+ */
+const CUSTOMER_STATUS = {
+  "": ["Inquiry Under Review", 1],
+  NEW: ["Inquiry Under Review", 1],
+  newRequest: ["Inquiry Under Review", 1],
+  received: ["Inquiry Under Review", 1],
+  // Every vendor-facing state reads the same to the customer.
+  SENT_TO_VENDORS: ["Processing Your Request", 2],
+  WAITING_FOR_RESPONSE: ["Processing Your Request", 2],
+  PARTIAL_RESPONSE: ["Processing Your Request", 2],
+  QUOTATIONS_RECEIVED: ["Processing Your Request", 2],
+  UNDER_REVIEW: ["Processing Your Request", 2],
+  // A hole in OUR pipeline is not a message for the customer.
+  NO_VENDOR_MATCHED: ["Processing Your Request", 2],
+  RATE_SELECTED: ["Quotation Ready", 3],
+  AWAITING_CUSTOMER_CONFIRMATION: ["Quotation Sent", 4],
+  PAYMENT_PENDING: ["Awaiting Your Payment", 5],
+  CONFIRMED: ["Booking Confirmed", 6],
+  COMPLETED: ["Completed", 6],
+  CANCELLED: ["Cancelled", 0],
+};
+
+/** The customer-facing label and 1-6 progress step for a raw status. */
+function customerStatus(raw) {
+  const hit = CUSTOMER_STATUS[String(raw || "")];
+  // An unknown status must never fall through to the raw string.
+  return hit || ["Processing Your Request", 2];
+}
+
 function publicView(d) {
   // The approved flight details, re-sanitised through the ticket
   // vocabulary even though the writer already stores only safe fields —
@@ -66,8 +109,11 @@ function publicView(d) {
     ticket = sanitise(d.ticket);
     delete ticket.fareSeen; // OCR fare reference is internal-only
   }
+  const [label, stage] = customerStatus(d.status);
   return {
     status: d.status || "",
+    customerStatus: label,
+    customerStage: stage,
     hotel: d.hotel || "",
     city: d.city || "",
     updatedAt: d.updatedAt || "",
@@ -99,4 +145,4 @@ async function trackByPhone(db, phone) {
   return { ref: best.ref, ...publicView(best) };
 }
 
-module.exports = { trackByPhone, phoneKeyOf, publicView, PRIVATE_FIELDS };
+module.exports = { customerStatus, trackByPhone, phoneKeyOf, publicView, PRIVATE_FIELDS };
