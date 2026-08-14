@@ -147,9 +147,11 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   let docModel = null;
   try {
     // eslint-disable-next-line global-require
-    const { buildDocModel } = require("./quote-doc-model.js");
+    const { buildDocModel, bookingFromRequest } =
+      require("./quote-doc-model.js");
     docModel = buildDocModel(after, rate,
-      { ticket, quote: selectedQuote, registry });
+      { ticket, quote: selectedQuote, registry,
+        booking: bookingFromRequest(after) });
   } catch { /* bare-ticket email still goes */ }
   const { subject, body, html: baseHtml } = composeEmail(after, rate,
     ticket, docModel);

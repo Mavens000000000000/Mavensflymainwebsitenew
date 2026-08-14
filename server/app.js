@@ -910,9 +910,11 @@ function createApp(db, { log, auth = null }) {
           let docModel = null;
           try {
             // eslint-disable-next-line global-require
-            const { buildDocModel } = require("../functions/quote-doc-model.js");
+            const { buildDocModel, bookingFromRequest } =
+              require("../functions/quote-doc-model.js");
             docModel = buildDocModel(reqData, rate,
-              { ticket, quote: selectedQuote, registry });
+              { ticket, quote: selectedQuote, registry,
+                booking: bookingFromRequest(reqData) });
           } catch { /* bare-ticket email still goes */ }
           const { subject, body, html } =
             composeEmail(reqData, rate, ticket, docModel);
