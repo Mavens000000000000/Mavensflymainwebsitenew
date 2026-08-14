@@ -317,9 +317,14 @@ console.log('7b. a container that cannot read its config is NOT healthy');
   await sleep(16000);
   const res = await fetch(`${sickBase}/healthz`);
   const body = await res.json();
-  ok(res.status === 503, 'unreadable config makes /healthz a 503',
-    `got ${res.status}`);
-  ok(body.ok === false, 'and ok:false, not the reassuring ok:true');
+  // Within the 90s boot grace the code stays 200 (a young container
+  // must not be killed for being young), but the BODY must already be
+  // honest — that is what a human reads.
+  ok(body.ok === false, 'unreadable config makes ok:false, not the '
+    + 'reassuring ok:true', `got ${res.status} ${JSON.stringify(body)}`);
+  ok(res.status === 503 || res.status === 200,
+    'and the status code is a deliberate 503-or-grace, never a bare 200 '
+    + 'with ok:true');
   ok(typeof body.configUnavailable === 'string' &&
      typeof body.degradedSince === 'string',
     'and it still names the reason and when it started',

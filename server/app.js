@@ -220,10 +220,30 @@ function createApp(db, { log, auth = null }) {
     // say so in the STATUS CODE, which is the only part an orchestrator
     // reads. The reason field stays: it is what made the diagnosis
     // possible at all.
-    const degraded = healthCache.body.configUnavailable !== undefined;
-    res.status(degraded ? 503 : 200).json({
+    // 503 ONLY for a fault a restart could plausibly clear.
+    //
+    // Failing the health check tells Coolify to replace the container.
+    // That is right for a wedged network channel and WRONG for a
+    // condition the next container inherits — an exhausted daily quota
+    // or rejected credentials survive a restart, so answering 503 would
+    // just spin the service in a crash loop while it waits for
+    // midnight Pacific. Those stay 200-but-degraded: visibly unhealthy
+    // in the body, not restart-looping.
+    const reason = healthCache.body.configUnavailable;
+    const unfixableByRestart =
+      /quota|RESOURCE_EXHAUSTED|PERMISSION_DENIED|UNAUTHENTICATED/i
+        .test(String(reason || ""));
+    // A boot grace period, too: the first refresh has not finished in
+    // the first few seconds, and a container must not be killed for
+    // being young.
+    const booting = Date.now() - started < 90000;
+    const degraded = reason !== undefined;
+    const shouldFail = degraded && !unfixableByRestart && !booting;
+    res.status(shouldFail ? 503 : 200).json({
       ok: !degraded,
       uptimeSec: Math.round((Date.now() - started) / 1000),
+      ...(degraded && unfixableByRestart
+        ? { restartWillNotHelp: true } : {}),
       ...healthCache.body,
       ...(degraded
         ? { degradedSince: new Date(configDownSince || Date.now())
