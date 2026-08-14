@@ -305,7 +305,32 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     final ctaSecondary = cfg.ctaSecondary.isNotEmpty
         ? cfg.ctaSecondary
         : 'See Campaign Details';
-    final fareNote = cfg.fareNote.isNotEmpty ? cfg.fareNote : s('fareNote');
+    // ── ONE price, one source ────────────────────────────────────────
+    //
+    // The fare lived in three fields: the structured `fareFrom`/`fareTo`
+    // that the big showcase renders, and a free-text `fareNote` that the
+    // summary card rendered. They drifted, and the page advertised
+    // 135,000–145,000 in one place while the campaign's own numbers said
+    // something else — on a live promotional page, to real customers.
+    //
+    // A price with two homes will always eventually disagree with
+    // itself. So when the structured numbers exist they WIN and the line
+    // is composed from them; the free-text note survives only for
+    // campaigns that never filled the numbers in.
+    final fareRange = cfg.fareFrom.trim().isEmpty
+        ? ''
+        : [
+            'Promotional fares from',
+            if (cfg.fareCurrency.trim().isNotEmpty) cfg.fareCurrency.trim(),
+            cfg.fareTo.trim().isEmpty
+                ? '${cfg.fareFrom.trim()}*'
+                : '${cfg.fareFrom.trim()}–${cfg.fareTo.trim()}*',
+          ].join(' ');
+    final fareNote = fareRange.isNotEmpty
+        ? fareRange
+        : cfg.fareNote.isNotEmpty
+            ? cfg.fareNote
+            : s('fareNote');
     final faq = cfg.faq.isNotEmpty
         ? cfg.faq
         : [

@@ -438,34 +438,7 @@ class _FlightInquirySectionState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Honest-expectations notice (owner directive: say clearly
-          // this is not live ticketing).
-          Container(
-            padding: const EdgeInsets.all(AppSpace.md),
-            decoration: BoxDecoration(
-              color: AppColors.gold100.withValues(alpha: .55),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: AppColors.gold200),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.info_outline,
-                    size: 18, color: AppColors.ink500),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'This is not live air-ticketing. Submit every '
-                    'flight segment you need — our ticketing team '
-                    'replies with a quote on WhatsApp or email. '
-                    'Please make sure your contact details are correct.',
-                    style: AppType.bodySmall(
-                        color: AppColors.textSecondary),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const _QuotedByAPersonNotice(),
           const SizedBox(height: AppSpace.lg),
           // Trip type tabs.
           Container(
@@ -1349,6 +1322,149 @@ class _LockedAirline extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// The one thing a visitor most needs to understand before they fill
+/// this in: nobody is booking a seat here, a person is quoting them.
+///
+/// ── WHY IT LOOKS LIKE THIS ────────────────────────────────────────────
+///
+/// It used to be a pale wash box with a grey paragraph and a generic
+/// (i) — the visual language of small print, which is the language
+/// people have been trained to skip. Two things were wrong with that.
+///
+/// It buried the good news. "Not live ticketing" is a limitation; "a
+/// human comes back to you inside the hour with a real fare, and you pay
+/// nothing until it is confirmed in writing" is a REASON TO USE US, and
+/// it was written as an apology.
+///
+/// And it made the honest disclosure easy to miss, which is the opposite
+/// of honest. A customer who skims past it and then expects an instant
+/// e-ticket has been misled by design, however true the sentence was.
+///
+/// So it leads with the promise, in the brand navy, and keeps the
+/// limitation plainly in the second line where it cannot be missed. The
+/// three chips are the questions people actually ask before typing:
+/// how fast, how will you reach me, and when do I pay.
+///
+/// Deliberately still. A panel that animates every time the form
+/// rebuilds is noise, and the motion guard would be right to fail it.
+class _QuotedByAPersonNotice extends StatelessWidget {
+  const _QuotedByAPersonNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 520;
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+          narrow ? 16 : 20, narrow ? 16 : 18, narrow ? 16 : 20, 16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.ink800, AppColors.ink950],
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        boxShadow: AppShadows.rest,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: AppColors.gold300.withValues(alpha: 0.18),
+                shape: BoxShape.circle,
+                border: Border.all(
+                    color: AppColors.gold300.withValues(alpha: 0.55)),
+              ),
+              child: const Icon(Icons.support_agent,
+                  size: 17, color: AppColors.gold300),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text('QUOTED BY A PERSON, NOT A ROBOT',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.eyebrow(color: AppColors.gold300)
+                      .copyWith(fontSize: 10.5, letterSpacing: 1.3)),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Text(
+              'Tell us the flights you need — our ticketing team comes '
+              'back with the real fare.',
+              style: AppType.h3(color: Colors.white)
+                  .copyWith(fontSize: narrow ? 16 : 18, height: 1.35)),
+          const SizedBox(height: 8),
+          // The limitation, stated plainly and NOT in grey small print.
+          Text(
+              'This is not live air-ticketing: nothing is booked or '
+              'charged here. Add every segment you need, and check your '
+              'contact details are right — that is where the quote goes.',
+              style: AppType.bodySmall(color: Colors.white)
+                  .copyWith(height: 1.5)),
+          const SizedBox(height: 14),
+          // LayoutBuilder, not a bare Wrap: a chip sizes itself to its
+          // label, and a label wider than the phone it is on overflows
+          // the row rather than wrapping. Handing each chip the width it
+          // may occupy is what makes the longest one degrade gracefully
+          // on a 320px screen instead of painting a debug stripe.
+          LayoutBuilder(
+            builder: (context, box) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (icon, label) in const [
+                  (Icons.schedule, 'Reply in ~1 hour'),
+                  (Icons.chat_bubble_outline, 'WhatsApp or email'),
+                  (Icons.lock_outline, 'No payment until confirmed'),
+                ])
+                  _NoticeChip(icon, label, maxWidth: box.maxWidth),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One reassurance, sized to be read at a glance on a phone.
+class _NoticeChip extends StatelessWidget {
+  const _NoticeChip(this.icon, this.label, {required this.maxWidth});
+
+  final IconData icon;
+  final String label;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 13, color: AppColors.gold300),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall(color: Colors.white)
+                  .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600)),
+        ),
+      ]),
+      ),
     );
   }
 }
