@@ -281,6 +281,28 @@ function createApp(db, { log, auth = null }) {
    * culprit. This measures DNS and TCP per host so that comparison is
    * one request.
    */
+  /**
+   * P1 — what is reading Firestore, and how much.
+   *
+   * The console shows a total; a total tells you the bill, not the line
+   * to change. This answers the question the August outage could not:
+   * which call site, how many documents, how many times, and what that
+   * projects to over a day.
+   *
+   * Public, deliberately, and safe to be: it carries counters and code
+   * labels — no document contents, no customer data, no configuration.
+   * Putting it behind the admin token would mean the one person most
+   * likely to need it during an incident (whoever is holding a terminal)
+   * cannot reach it, which is exactly when it matters.
+   */
+  app.get("/healthz/reads", (req, res) => {
+    // eslint-disable-next-line global-require
+    const { report } = require("../functions/read-meter");
+    const limit = Math.min(Math.max(
+      Number(req.query && req.query.limit) || 20, 1), 100);
+    res.json(report({ limit }));
+  });
+
   app.get("/healthz/net", async (req, res) => {
     // eslint-disable-next-line global-require
     const dns = require("node:dns").promises;

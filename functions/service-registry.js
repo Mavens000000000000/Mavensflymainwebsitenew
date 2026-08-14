@@ -66,7 +66,10 @@ function seedRegistry() {
  * invent a service); missing keys fall back to the seed.
  */
 async function loadRegistry(db) {
-  const saved = (await db.doc("settings/serviceRegistry").get()).data() || {};
+  // eslint-disable-next-line global-require
+  const { count } = require("./read-meter.js");
+  const saved = count("registry:load",
+    await db.doc("settings/serviceRegistry").get()).data() || {};
   const out = seedRegistry();
   for (const key of Object.keys(out)) {
     const s = saved[key];

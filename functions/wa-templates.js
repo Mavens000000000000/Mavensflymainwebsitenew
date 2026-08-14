@@ -30,7 +30,10 @@ const { requirementPairs, serviceDisplayName } = require("./vendor-row");
 /** Reads every registered template once per fan-out. */
 async function loadVendorTemplates(db) {
   try {
-    const snap = await db.collection("vendorWaTemplates").get();
+    // eslint-disable-next-line global-require
+    const { count } = require("./read-meter.js");
+    const snap = count("wa-templates:load",
+      await db.collection("vendorWaTemplates").get());
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch {
     return [];

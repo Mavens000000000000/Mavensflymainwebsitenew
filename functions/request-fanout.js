@@ -75,6 +75,7 @@ const { loadVendorTemplates, pickTemplate, templateVariables,
   requirementSummary } = require("./wa-templates.js");
 const { gatewayRow, missingRequiredFields, emptyRequirementPayload,
   routeOf: gwRouteOf } = require("./vendor-row.js");
+const { count } = require("./read-meter.js");
 
 const SOURCES = ["inquiries", "bookings", "hotelRequests"];
 
@@ -495,8 +496,9 @@ const TIER_RANK = { preferred: 0, standard: 1, backup: 2 };
 async function loadCampaignRouting(db, campaignId) {
   if (!campaignId) return null;
   try {
-    const snap = await db.collection("campaignRouting")
-      .doc(String(campaignId)).get();
+    const snap = count("fanout:campaign-routing",
+      await db.collection("campaignRouting")
+        .doc(String(campaignId)).get());
     const r = snap.data();
     if (!r || !r.mode) return null;
     return {
@@ -649,7 +651,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   const key = serviceKey(req.service);
   const row = sheetRow(req);
 
-  const settings = (await db.doc("settings/integrations").get()).data() || {};
+  const settings = count("fanout:settings",
+    await db.doc("settings/integrations").get()).data() || {};
   const token = settings.sheetToken || "";
   const registry = await loadRegistry(db);
   // A campaign's routing REPLACES the service registry entry for every
@@ -728,8 +731,9 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   // MF-REQ-20260812-0002 — a vendor opened a request with no route, no
   // dates, no pax. The procurement doc is the carrier; the lead is CRM.
   if (req.kind === "inquiry" && (data.requestRef || "")) {
-    const twin = await db.collection("hotelRequests")
-      .where("number", "==", data.requestRef).limit(1).get();
+    const twin = count("fanout:mirror-twin",
+      await db.collection("hotelRequests")
+        .where("number", "==", data.requestRef).limit(1).get());
     if (!twin.empty) {
       const record = {
         done: true, at: new Date(at).toISOString(), serviceKey: key,
@@ -1142,7 +1146,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
  */
 async function escalateToBackups(db, nowMs) {
   const at = Number.isFinite(nowMs) ? nowMs : Date.now();
-  const settings = (await db.doc("settings/integrations").get()).data() || {};
+  const settings = count("fanout:settings",
+    await db.doc("settings/integrations").get()).data() || {};
   if (settings.pipelineEnabled === false) return { escalated: 0 };
   const registry = await loadRegistry(db);
 
