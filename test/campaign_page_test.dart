@@ -208,6 +208,42 @@ void main() {
   // hero CTAs stacked at DIFFERENT widths — a gold bar ending at 65%
   // above an outlined one ending at 60%, both hugging the left. That
   // ragged edge is what made the hero look unfinished on a real phone.
+  // A price with two homes eventually disagrees with itself. The live
+  // page advertised "from PKR 135,000–145,000" out of the free-text
+  // note while the campaign's own structured numbers said something
+  // else — to real customers, on a promotional page.
+  testWidgets('the structured fare WINS over a stale free-text note',
+      (tester) async {
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900),
+        campaign: const CampaignConfig(
+          heroTitle: 'SAUDIA 2026 PROMO',
+          fareFrom: '115,000',
+          fareTo: '140,000',
+          fareCurrency: 'PKR',
+          // Left over from an earlier price. It must not reach anybody.
+          fareNote: 'Promotional fares from PKR 135,000–145,000*',
+        ));
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.textContaining('135,000', findRichText: true), findsNothing,
+        reason: 'a stale note must never outrank the real numbers');
+    expect(find.textContaining('145,000', findRichText: true), findsNothing);
+    expect(
+        find.textContaining('115,000–140,000', findRichText: true),
+        findsWidgets);
+  });
+
+  testWidgets('a campaign with only a note still shows it', (tester) async {
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900),
+        campaign: const CampaignConfig(
+            heroTitle: 'X',
+            fareNote: 'Fares on request this season'));
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.textContaining('Fares on request this season',
+        findRichText: true), findsWidgets);
+  });
+
   testWidgets('the hero CTAs are equal full-width bars on a phone',
       (tester) async {
     final errors = await pumpCampaign(tester,
@@ -295,10 +331,11 @@ void main() {
         size: const Size(1280, 900), campaign: campaign);
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
     expect(find.text('PROMOTIONAL FARES'), findsOneWidget);
+    // The showcase AND the summary card, both from the same numbers.
     expect(find.textContaining('115,000', findRichText: true),
-        findsOneWidget);
+        findsWidgets);
     expect(find.textContaining('140,000', findRichText: true),
-        findsOneWidget);
+        findsWidgets);
     expect(find.text('FROM'), findsWidgets);
     // Inside the last 24h: the clock counts down to CLOSE.
     expect(find.text('CAMPAIGN ENDING SOON'), findsWidgets);
