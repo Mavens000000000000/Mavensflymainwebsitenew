@@ -38,6 +38,7 @@ const kVendorWaEvents = <(String, String)>[
   ('quoteApproved', 'Quotation approved'),
   ('requestUpdated', 'Request updated'),
   ('requestCancelled', 'Request cancelled'),
+  ('needBooking', 'Booking required'),
 ];
 
 String vendorWaEventLabel(String id) => kVendorWaEvents

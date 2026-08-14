@@ -2473,6 +2473,23 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   label: const Text('Set final rate',
                       style: TextStyle(fontSize: 12)),
                 ),
+                const SizedBox(width: AppSpace.sm),
+                // §5 — the client accepted the price but wants the room
+                // or the seat HELD before paying. Disabled until a
+                // quotation is approved: asking a supplier to block
+                // inventory against a price nobody picked is how a
+                // vendor ends up holding space for a sale that was never
+                // ours to make.
+                OutlinedButton.icon(
+                  onPressed: r.selectedQuoteId.isEmpty
+                      ? null
+                      : () => _needBooking(context, r),
+                  icon: const Icon(Icons.event_available_outlined, size: 15),
+                  label: const Text('Need booking',
+                      style: TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact),
+                ),
                 const SizedBox(width: AppSpace.md),
                 Text('Move to:',
                     style: AppType.bodySmall()
@@ -2518,6 +2535,82 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         ),
       ),
     );
+  }
+
+  /// §5 — ask the SELECTED supplier to hold a reservation.
+  ///
+  /// The server picks the vendor (the one recorded at approval), writes
+  /// their sheet row and sends the WhatsApp; the browser holds neither
+  /// the sheet token nor the Twilio credential. All this screen does is
+  /// take an optional instruction and then report BOTH legs honestly —
+  /// "sheet updated, WhatsApp failed" is a different situation from
+  /// "sent", and an operator who is told the second will not follow up.
+  Future<void> _needBooking(BuildContext context, HotelRequest r) async {
+    final noteCtrl = TextEditingController();
+    // Captured BEFORE the dialog await: the desk rebuilds on every quote
+    // that lands, and reaching back through a stale context afterwards
+    // is how a result ends up reported to nobody.
+    final messenger = ScaffoldMessenger.of(context);
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: const Text('Ask the vendor to book'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(
+              'The selected supplier for ${r.number} will be asked to '
+              'create the reservation and send back the booking '
+              'reference. Their sheet row moves to NEED BOOKING and they '
+              'get a WhatsApp. Nothing is issued or charged.',
+              style: AppType.bodySmall()),
+          const SizedBox(height: AppSpace.sm),
+          TextField(
+            controller: noteCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Extra instruction (optional)',
+              hintText: 'e.g. hold until Friday 6pm, twin sharing',
+            ),
+          ),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dctx, true),
+              child: const Text('Send booking request')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    messenger.showSnackBar(const SnackBar(
+        content: Text('Asking the vendor to book…'),
+        duration: Duration(seconds: 20)));
+    try {
+      final res = await adminGateway({
+        'action': 'needBooking',
+        'requestId': r.id,
+        if (noteCtrl.text.trim().isNotEmpty) 'note': noteCtrl.text.trim(),
+      });
+      final vendor = '${res['vendor'] ?? 'vendor'}';
+      final waOk = res['whatsappSent'] == true;
+      final waWhy = '${res['whatsappError'] ?? ''}';
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(
+        content: Text(waOk
+            ? '$vendor asked to book — sheet updated and WhatsApp sent.'
+            : '$vendor: sheet updated, but WhatsApp did NOT go out'
+                '${waWhy.isEmpty ? '' : ' ($waWhy)'} — call them.'),
+        backgroundColor: waOk ? null : AppColors.ink800,
+        duration: Duration(seconds: waOk ? 5 : 12),
+      ));
+    } on Exception catch (e) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(
+          content: Text('Booking request failed: '
+              '${e.toString().replaceFirst('Exception: ', '')}'),
+          duration: const Duration(seconds: 12)));
+    }
   }
 
   /// The last look before a supplier is chosen.

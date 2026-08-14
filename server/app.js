@@ -33,6 +33,10 @@ const ADMIN_GATEWAY_ACTIONS = [
   "createVendorSheet", "syncVendorTabs", "reshareVendorSheet",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
+  // §5: ask the selected supplier to hold a reservation. Server-side
+  // because it writes a vendor's sheet with the server-held token and
+  // WhatsApps a supplier — neither credential belongs in a browser.
+  "needBooking",
   // Not Gateway forwards: server-side actions behind the same staff
   // authentication. testEmail exercises the email chain; the vendor OTP
   // pair verifies a supplier's WhatsApp number; testWaTemplate sends a
@@ -738,6 +742,55 @@ function createApp(db, { log, auth = null }) {
               reachable: !!(ok && parsed && parsed.ok === true),
               auth: (parsed && parsed.auth) || "unknown",
               version: (parsed && parsed.version) ?? null,
+            },
+          });
+          return;
+        }
+        if (action === "needBooking") {
+          // §5. The client accepted the price and wants the reservation
+          // held before paying. Everything is server-authoritative: the
+          // vendor is the one the desk already selected (recorded on the
+          // request), never client-supplied, so this route cannot be
+          // used to WhatsApp an arbitrary supplier.
+          // eslint-disable-next-line global-require
+          const { announceNeedBooking } =
+            require("../functions/quote-outcome");
+          // eslint-disable-next-line global-require
+          const { twilioConfig, sendWhatsApp } =
+            require("../functions/twilio");
+          const id = String(params.requestId || "");
+          const snap = await db.collection("hotelRequests").doc(id).get();
+          const reqData = snap.data();
+          if (!reqData) {
+            await finish({ status: "failed", error: "request not found" });
+            return;
+          }
+          const r = await announceNeedBooking(db, id, reqData, {
+            log, sendWhatsApp, twilioConfig,
+            note: String(params.note || "").slice(0, 400),
+          });
+          log.info("needBooking", { email, id,
+            sheet: (r.sheet || {}).ok === true,
+            whatsapp: (r.whatsapp || {}).ok === true });
+          if (r.skipped) {
+            await finish({ status: "failed", error: r.skipped });
+            return;
+          }
+          // Both legs are reported. An operator told "sent" when only
+          // the sheet moved will assume the supplier has been reached,
+          // and a supplier who was never reached does not book.
+          await finish({
+            status: (r.sheet || {}).ok === true ? "done" : "failed",
+            ...((r.sheet || {}).ok === true ? {} : {
+              error: `sheet not updated: ${(r.sheet || {}).error ||
+                "unknown"}`,
+            }),
+            result: {
+              vendor: r.vendorName || r.vendor || "",
+              sheetUpdated: (r.sheet || {}).ok === true,
+              whatsappSent: (r.whatsapp || {}).ok === true,
+              whatsappError: (r.whatsapp || {}).error ||
+                (r.whatsapp || {}).skipped || "",
             },
           });
           return;

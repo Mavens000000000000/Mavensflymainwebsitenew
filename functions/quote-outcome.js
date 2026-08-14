@@ -15,10 +15,14 @@
  * down the selection path itself.
  */
 
-const { announceSelection, announceWon, VENDOR_STATUS } =
-  require("./vendor-status");
-const { postGateway } = require("./request-fanout");
+const { announceSelection, announceWon, announceNeedBooking: pushNeedBooking,
+  VENDOR_STATUS, STATUS_NOTE } = require("./vendor-status");
+const { postGateway, normalise, normalizePhone } =
+  require("./request-fanout");
 const { SERVICE_TABS } = require("./sheet-model");
+const { loadRegistry } = require("./service-registry");
+const { loadVendorTemplates, pickTemplate, templateVariables,
+  requirementSummary, needBookingMessage } = require("./wa-templates");
 
 /** The vendor documents behind a fan-out record, sheet ids included.
  *  Reads `vendors` first and falls back to the pre-rename collection,
@@ -34,7 +38,11 @@ async function resolveVendors(db, fanoutVendors) {
     }
     const d = snap.exists ? snap.data() || {} : {};
     out.push({ vendor: id, name: v.name || d.name || "",
-      sheetId: d.sheetId || "" });
+      sheetId: d.sheetId || "",
+      // Carried for the §5 booking message. The status writes ignore
+      // them; nothing here is ever sent to a customer.
+      phone: d.phone || v.phone || "",
+      notifyWhatsApp: d.notifyWhatsApp !== false });
   }
   return out;
 }
@@ -133,7 +141,109 @@ async function announceCustomerConfirmed(db, requestId, request,
   return r;
 }
 
+/**
+ * §5 — NEED BOOKING. The client has accepted the price but wants a
+ * reservation held before paying.
+ *
+ * One admin click has to do four things or it has done nothing:
+ *   1. the selected vendor's sheet row reads NEED BOOKING,
+ *   2. the vendor's phone tells them so,
+ *   3. the message restates WHAT to book (same requirement lines as the
+ *      sheet row — a supplier booking four days after quoting should not
+ *      have to scroll a chat), and
+ *   4. it says what to send back: a booking reference, and no issuing.
+ *
+ * The sheet write and the WhatsApp are reported SEPARATELY. They fail
+ * independently, and an operator told "sent" when only the sheet moved
+ * will assume the vendor has been reached.
+ */
+async function announceNeedBooking(db, requestId, request, opts = {}) {
+  const { log, sendWhatsApp, twilioConfig, collection = "hotelRequests",
+    note = "" } = opts;
+  const fanout = request.fanout || {};
+  const key = String(fanout.serviceKey || "");
+  const tab = tabFor(key);
+  const reference = request.requestRef || request.number || requestId;
+  const winnerVendorId =
+    String((request.vendorOutcome || {}).selectedVendor || "");
+  if (!winnerVendorId) {
+    // Deliberately a refusal, not a guess. Asking a supplier to hold
+    // inventory for a quotation we never picked is worse than the
+    // operator seeing an error and selecting one first.
+    return { ok: false, skipped: "no selected vendor recorded — approve a "
+      + "quotation first" };
+  }
+  if (!tab) return { ok: false, skipped: "no service tab for this request" };
+
+  const deps = await gatewayDeps(db);
+  const [vendor] = await resolveVendors(db, [{ vendor: winnerVendorId }]);
+  const sheet = await pushNeedBooking(deps, {
+    vendor, tab, requestId: reference,
+    note: note ? `${STATUS_NOTE[VENDOR_STATUS.needBooking]} ${note}`
+      : STATUS_NOTE[VENDOR_STATUS.needBooking],
+  });
+
+  // ── The vendor's phone ────────────────────────────────────────────────
+  let whatsapp = { ok: false, skipped: "not attempted" };
+  const to = normalizePhone(vendor && vendor.phone);
+  if (!sendWhatsApp || !twilioConfig) {
+    whatsapp = { ok: false, skipped: "no WhatsApp sender wired" };
+  } else if (!to) {
+    whatsapp = { ok: false, skipped: "vendor has no usable phone number" };
+  } else if (vendor.notifyWhatsApp === false) {
+    whatsapp = { ok: false, skipped: "vendor opted out of WhatsApp" };
+  } else {
+    const registry = await loadRegistry(db).catch(() => ({}));
+    const entry = registry[key] || null;
+    const req = normalise(collection, requestId, request);
+    const summary = requirementSummary(key, req, 650, entry);
+    const templates = await loadVendorTemplates(db);
+    const tpl = pickTemplate(templates, key, "needBooking");
+    if (tpl && tpl.blocked) {
+      // A registered-but-disabled template must never be replaced by a
+      // freeform business-initiated message — Meta drops those outside
+      // the 24h window, and the operator would be told "sent".
+      whatsapp = { ok: false,
+        error: `template_not_usable: WhatsApp template "${tpl.name}" is ` +
+          "disabled — enable it in Admin → Vendor WA Templates" };
+    } else {
+      const cfg = await twilioConfig(db);
+      if (!cfg.sid || !cfg.token || !cfg.from) {
+        whatsapp = { ok: false, error: "Twilio not configured" };
+      } else {
+        const body = needBookingMessage(reference,
+          (entry && entry.name) || req.service || key,
+          summary, "MavensFly", note);
+        try {
+          whatsapp = await sendWhatsApp(cfg.sid, cfg.token, cfg.from, to,
+            body, tpl && tpl.sid
+              ? { contentSid: tpl.sid,
+                  contentVariables: templateVariables(key, req, entry) }
+              : {});
+        } catch (e) {
+          whatsapp = { ok: false, error: String(e && e.message ? e.message : e) };
+        }
+      }
+    }
+  }
+
+  if (log) {
+    log.info("need booking announced", {
+      reference, vendor: winnerVendorId,
+      sheet: sheet.ok === true, whatsapp: whatsapp.ok === true,
+    });
+  }
+  const record = {
+    at: new Date().toISOString(), vendor: winnerVendorId,
+    vendorName: (vendor && vendor.name) || "",
+    sheet, whatsapp, ...(note ? { note } : {}),
+  };
+  await db.collection(collection).doc(requestId)
+    .update({ needBooking: record }).catch(() => {});
+  return { ok: sheet.ok === true || whatsapp.ok === true, ...record };
+}
+
 module.exports = {
-  announceQuoteSelection, announceCustomerConfirmed, resolveVendors,
-  tabFor, VENDOR_STATUS,
+  announceQuoteSelection, announceCustomerConfirmed, announceNeedBooking,
+  resolveVendors, tabFor, VENDOR_STATUS,
 };
