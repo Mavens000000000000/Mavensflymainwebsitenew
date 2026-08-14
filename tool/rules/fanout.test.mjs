@@ -76,6 +76,10 @@ const collections = { vendors, hotelVendors: [], vendorWaTemplates: [] };
 // Admin pipeline switches under test land here (settings/serviceRegistry).
 const registryOverrides = {};
 
+// marketingPages/{slug} — a campaign's procurement identity. Populated
+// per-case by §22 below.
+const campaignPages = {};
+
 const db = {
   doc: (path) => ({
     get: async () => ({
@@ -98,6 +102,13 @@ const db = {
       },
     }),
     doc: (id) => ({
+      // Campaign routing is read through this path; every other
+      // collection answers "no such document", which is what the
+      // production code treats as "not a campaign".
+      get: async () => ({
+        exists: name === 'marketingPages' && !!campaignPages[id],
+        data: () => (name === 'marketingPages' ? campaignPages[id] : undefined),
+      }),
       update: async (d) => { written.updates.push({ name, id, d }); },
       set: async (d) => { (written[name] ||= []).push({ id, ...d }); },
     }),
@@ -744,6 +755,99 @@ console.log('\n── 21. Pipeline switches: sheet and WhatsApp independent ─�
       u.d && u.d.status === 'SENT_TO_VENDORS'));
 
   delete registryOverrides.flight;
+}
+
+// ── 22. Campaign routing: a promo NEVER leaks to the service panel ─────
+console.log('\n── 22. Campaign routing ──');
+{
+  // The whole point: "Saudi Promo" is categorised as an air-ticket
+  // campaign, and v-flight is an active air-ticket vendor. Under normal
+  // service routing v-flight WOULD be asked to quote. It must not be,
+  // unless an admin explicitly said so for this campaign.
+  const promoRequest = (id, extra) => ({
+    number: `MF-REQ-CAMP-${id}`, service: 'Air Ticket',
+    customerName: 'Ayesha K', phone: '03211112222', email: 'a@x.com',
+    city: 'LHE-JED', hotelName: 'Economy', adults: 1,
+    createdAt: new Date().toISOString(), ...extra,
+  });
+
+  // (a) Routing never configured → stored, visible, sent to NOBODY.
+  campaignPages['saudi-promo'] = {
+    internalName: 'Saudi Promo 2026',
+    routing: { serviceKey: 'flight', mode: 'none', vendorIds: [] },
+  };
+  received.length = 0;
+  sentWhatsApp.length = 0;
+  const unconfigured = await fanOut(db, 'hotelRequests', 'req-c1',
+    promoRequest(1, { campaignId: 'saudi-promo' }));
+  check('unconfigured campaign reaches no vendor at all',
+    unconfigured.noVendorMatched === true &&
+    received.filter((r) => r.path === '/flight').length === 0 &&
+    sentWhatsApp.length === 0);
+  check('the desk is told WHY, naming the campaign',
+    String(unconfigured.campaignRouting || '').includes('not configured') &&
+    unconfigured.campaignId === 'saudi-promo');
+
+  // (b) Manual selection → exactly the ticked vendor, and only it.
+  //     v-flight is a live air-ticket vendor and must stay untouched.
+  campaignPages['saudi-promo'] = {
+    internalName: 'Saudi Promo 2026',
+    routing: { serviceKey: 'flight', mode: 'manualVendors',
+      vendorIds: ['v-multi'] },
+  };
+  received.length = 0;
+  sentWhatsApp.length = 0;
+  const manual = await fanOut(db, 'hotelRequests', 'req-c2',
+    promoRequest(2, { campaignId: 'saudi-promo' }), sendWhatsApp, twilioConfig);
+  check('only the hand-picked vendor is used',
+    manual.vendors.length === 1 && manual.vendors[0].vendor === 'v-multi');
+  check('the service panel is NOT touched — no air-ticket vendor got it',
+    received.every((r) => r.path !== '/flight') &&
+    sentWhatsApp.every((w) => w.to !== '+923009999999'));
+  check('the picked vendor really received the row',
+    received.some((r) => r.path === '/multi'));
+
+  // (c) A vendor the admin did NOT tick is never substituted, even when
+  //     it is the perfect service match.
+  check('an unticked service-matching vendor is never added',
+    !manual.vendors.some((v) => v.vendor === 'v-flight'));
+
+  // (d) Explicit opt-in → the normal panel, on purpose.
+  campaignPages['open-promo'] = {
+    internalName: 'Open Promo',
+    routing: { serviceKey: 'flight', mode: 'serviceVendors', vendorIds: [] },
+  };
+  received.length = 0;
+  const opened = await fanOut(db, 'hotelRequests', 'req-c3',
+    promoRequest(3, { campaignId: 'open-promo' }), sendWhatsApp, twilioConfig);
+  check('"existing service vendors" reaches the air-ticket panel',
+    opened.vendors.some((v) => v.vendor === 'v-flight'));
+
+  // (e) A campaign with its own book collects rows THERE, not in each
+  //     vendor's sheet — one place to compare promo fares.
+  settings.gatewayUrl = `${base}/gateway`;
+  campaignPages['book-promo'] = {
+    internalName: 'Book Promo',
+    routing: { serviceKey: 'flight', mode: 'campaignVendors',
+      vendorIds: ['v-multi'], sheetId: 'CAMPAIGN_SHEET_ID',
+      sheetTab: 'Air Tickets' },
+  };
+  received.length = 0;
+  await fanOut(db, 'hotelRequests', 'req-c4',
+    promoRequest(4, { campaignId: 'book-promo' }), sendWhatsApp, twilioConfig);
+  const gw = received.filter((r) => r.path === '/gateway');
+  check('the row is appended to the CAMPAIGN sheet, not the vendor sheet',
+    gw.length === 1 && gw[0].payload.sheetId === 'CAMPAIGN_SHEET_ID' &&
+    gw[0].payload.action === 'appendRequest',
+    JSON.stringify(gw.map((g) => g.payload.sheetId)));
+  delete settings.gatewayUrl;
+
+  // (f) An ordinary request is completely unaffected by any of this.
+  received.length = 0;
+  const plain = await fanOut(db, 'hotelRequests', 'req-c5', promoRequest(5),
+    sendWhatsApp, twilioConfig);
+  check('a request with no campaign still uses the service panel',
+    plain.vendors.some((v) => v.vendor === 'v-flight'));
 }
 
 server.close();

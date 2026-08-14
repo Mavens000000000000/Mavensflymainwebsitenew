@@ -439,6 +439,14 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 constraints: const BoxConstraints(maxWidth: 900),
                 child: FlightInquirySection(
                   campaign: _campaignTag(),
+                  // The slug IS the campaign's procurement identity:
+                  // the backend routes on it so this promo's requests
+                  // reach only the suppliers the admin picked for it.
+                  campaignId: widget.slug,
+                  // Count the conversion. Without this the campaign's
+                  // lead total and conversion rate in the admin stay
+                  // at zero no matter how well the page performs.
+                  onSubmitted: (_) => _track('lead'),
                   lockedAirline: 'Saudia',
                   title: s('formTitle').isEmpty
                       ? 'Plan Your Trip — We Handle the Fare'

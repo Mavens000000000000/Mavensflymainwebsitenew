@@ -382,6 +382,31 @@ async function pullQuotes(db, fetchImpl) {
   }
   const vendors = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
+  // ── Campaign books ───────────────────────────────────────────────────
+  // A campaign routed to its OWN spreadsheet collects every selected
+  // supplier's rows there instead of in the vendors' normal sheets. That
+  // book belongs to no vendor, so the loop above would never read it and
+  // the promo quotes would sit in a sheet nobody pulls — the request
+  // would look unanswered forever. Each campaign sheet is pulled once,
+  // as a synthetic vendor; the row's own vendor columns say who quoted.
+  try {
+    const pages = await db.collection("marketingPages").get();
+    const seen = new Set(vendors.map((v) => String(v.sheetId || "")));
+    for (const p of pages.docs) {
+      const r = (p.data() || {}).routing || {};
+      const sheetId = String(r.sheetId || "");
+      if (!sheetId || seen.has(sheetId)) continue;
+      seen.add(sheetId);
+      vendors.push({
+        id: `campaign:${p.id}`,
+        name: `Campaign — ${(p.data() || {}).internalName || p.id}`,
+        sheetId,
+        campaignId: p.id,
+        enabled: true,
+      });
+    }
+  } catch { /* a campaign read failure must not stop vendor pulls */ }
+
   // One read for the reference → request map, rather than a query per
   // row. Twelve vendors × 200 rows would otherwise be 2,400 queries a
   // quarter of an hour.

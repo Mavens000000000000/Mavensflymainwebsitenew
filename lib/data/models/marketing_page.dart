@@ -23,6 +23,7 @@ class MarketingPage {
     this.draft = const {},
     this.published = const {},
     this.campaign,
+    this.routing,
     this.seo = const {},
     this.views = 0,
     this.waClicks = 0,
@@ -53,6 +54,11 @@ class MarketingPage {
   /// no campaign block yet; the renderer falls back to the built-in
   /// seed for the Saudi promo slug and to safe empties elsewhere.
   final CampaignConfig? campaign;
+
+  /// Procurement identity: category, vendor routing, campaign sheet.
+  /// Null = never configured, which the desk renders as an explicit
+  /// warning rather than silently falling back to service vendors.
+  final CampaignRouting? routing;
 
   /// title, description, canonical, ogTitle, ogDescription, ogImage,
   /// noindex (bool), keywords.
@@ -89,6 +95,9 @@ class MarketingPage {
         // Omitted when null so a merge-write from an older editor can
         // never blank an existing campaign block.
         if (campaign != null) 'campaign': campaign!.toMap(),
+        // Same omit-when-null contract as `campaign`: an older editor
+        // merging over this document must never blank the routing.
+        if (routing != null) 'routing': routing!.toMap(),
         'seo': seo,
         'views': views,
         'waClicks': waClicks,
@@ -112,6 +121,10 @@ class MarketingPage {
             ? CampaignConfig.fromMap(
                 Map<String, dynamic>.from(m['campaign'] as Map))
             : null,
+        routing: m['routing'] is Map
+            ? CampaignRouting.fromMap(
+                Map<String, dynamic>.from(m['routing'] as Map))
+            : null,
         seo: Map<String, dynamic>.from(m['seo'] as Map? ?? const {}),
         views: (m['views'] as num?)?.toInt() ?? 0,
         waClicks: (m['waClicks'] as num?)?.toInt() ?? 0,
@@ -120,6 +133,175 @@ class MarketingPage {
         updatedAt: DateTime.tryParse(m['updatedAt'] as String? ?? ''),
       );
 }
+
+/// How a campaign's requests reach suppliers — and the reason this
+/// type exists at all.
+///
+/// A campaign is NOT a service. "Saudi Airline Promo 2026" is
+/// categorised as an air-ticket campaign, but that category must never
+/// imply that every air-ticket vendor should be asked to quote it: a
+/// promotional fare is a specific commercial arrangement with specific
+/// suppliers, and blasting it to the whole ticketing panel leaks the
+/// campaign and wastes supplier goodwill. So the category and the
+/// routing are deliberately separate decisions, and routing starts
+/// UNCONFIGURED. Until an admin chooses, campaign requests are stored
+/// and shown on the desk but sent to nobody — the safe failure.
+enum CampaignRoutingMode {
+  /// Nothing configured. Requests are saved, never distributed.
+  none('none', 'No vendor routing'),
+
+  /// Reuse the normal service panel — an explicit opt-in, never a
+  /// default. This is the ONLY mode that touches service vendors.
+  serviceVendors('serviceVendors', 'Existing service vendors'),
+
+  /// Only the vendors ticked for this campaign, delivered into the
+  /// campaign's own spreadsheet.
+  campaignVendors('campaignVendors', 'Campaign-specific vendors'),
+
+  /// Only the vendors ticked for this campaign, delivered into each
+  /// vendor's normal sheet.
+  manualVendors('manualVendors', 'Manual vendor selection');
+
+  const CampaignRoutingMode(this.id, this.label);
+  final String id;
+  final String label;
+
+  static CampaignRoutingMode fromId(String? id) =>
+      CampaignRoutingMode.values.firstWhere((m) => m.id == id,
+          orElse: () => CampaignRoutingMode.none);
+
+  /// Whether this mode consults the explicit [CampaignRouting.vendorIds]
+  /// list rather than the service panel.
+  bool get usesExplicitVendors =>
+      this == CampaignRoutingMode.campaignVendors ||
+      this == CampaignRoutingMode.manualVendors;
+}
+
+/// The campaign's procurement identity: what it is, who quotes it,
+/// where the rows land, and which channels are armed.
+class CampaignRouting {
+  const CampaignRouting({
+    this.serviceKey = 'flight',
+    this.mode = CampaignRoutingMode.none,
+    this.vendorIds = const [],
+    this.sheetId = '',
+    this.sheetUrl = '',
+    this.sheetTab = '',
+    this.maxVendors = 0,
+    this.slaHours = 0,
+    this.sheetEnabled = true,
+    this.waEnabled = true,
+    this.marginPct = 0,
+    this.lastSyncAt = '',
+  });
+
+  /// hotel | flight | transport | umrah | hajj | visa | tour |
+  /// groupTicket | other. Drives the sheet columns and the vendor-facing
+  /// wording — NOT the vendor selection.
+  final String serviceKey;
+  final CampaignRoutingMode mode;
+
+  /// Vendor document ids, in the order the admin ticked them. Consulted
+  /// only when [CampaignRoutingMode.usesExplicitVendors].
+  final List<String> vendorIds;
+
+  /// The campaign's own spreadsheet (campaignVendors mode). Empty means
+  /// rows go to each vendor's normal sheet.
+  final String sheetId;
+  final String sheetUrl;
+  final String sheetTab;
+
+  /// 0 = fall back to the global cap / the service SLA.
+  final int maxVendors;
+  final int slaHours;
+
+  final bool sheetEnabled;
+  final bool waEnabled;
+  final double marginPct;
+  final String lastSyncAt;
+
+  /// True once requests from this campaign can actually reach a
+  /// supplier. Drives the admin's "not configured" warning.
+  bool get isConfigured =>
+      mode != CampaignRoutingMode.none &&
+      (!mode.usesExplicitVendors || vendorIds.isNotEmpty);
+
+  Map<String, dynamic> toMap() => {
+        'serviceKey': serviceKey,
+        'mode': mode.id,
+        'vendorIds': vendorIds,
+        'sheetId': sheetId,
+        'sheetUrl': sheetUrl,
+        'sheetTab': sheetTab,
+        'maxVendors': maxVendors,
+        'slaHours': slaHours,
+        'sheetEnabled': sheetEnabled,
+        'waEnabled': waEnabled,
+        'marginPct': marginPct,
+        'lastSyncAt': lastSyncAt,
+      };
+
+  factory CampaignRouting.fromMap(Map<String, dynamic> m) => CampaignRouting(
+        serviceKey: m['serviceKey'] as String? ?? 'flight',
+        mode: CampaignRoutingMode.fromId(m['mode'] as String?),
+        vendorIds: [
+          for (final v in (m['vendorIds'] as List? ?? const []))
+            v.toString()
+        ],
+        sheetId: m['sheetId'] as String? ?? '',
+        sheetUrl: m['sheetUrl'] as String? ?? '',
+        sheetTab: m['sheetTab'] as String? ?? '',
+        maxVendors: (m['maxVendors'] as num?)?.toInt() ?? 0,
+        slaHours: (m['slaHours'] as num?)?.toInt() ?? 0,
+        sheetEnabled: m['sheetEnabled'] != false,
+        waEnabled: m['waEnabled'] != false,
+        marginPct: (m['marginPct'] as num?)?.toDouble() ?? 0,
+        lastSyncAt: m['lastSyncAt'] as String? ?? '',
+      );
+
+  CampaignRouting copyWith({
+    String? serviceKey,
+    CampaignRoutingMode? mode,
+    List<String>? vendorIds,
+    String? sheetId,
+    String? sheetUrl,
+    String? sheetTab,
+    int? maxVendors,
+    int? slaHours,
+    bool? sheetEnabled,
+    bool? waEnabled,
+    double? marginPct,
+    String? lastSyncAt,
+  }) =>
+      CampaignRouting(
+        serviceKey: serviceKey ?? this.serviceKey,
+        mode: mode ?? this.mode,
+        vendorIds: vendorIds ?? this.vendorIds,
+        sheetId: sheetId ?? this.sheetId,
+        sheetUrl: sheetUrl ?? this.sheetUrl,
+        sheetTab: sheetTab ?? this.sheetTab,
+        maxVendors: maxVendors ?? this.maxVendors,
+        slaHours: slaHours ?? this.slaHours,
+        sheetEnabled: sheetEnabled ?? this.sheetEnabled,
+        waEnabled: waEnabled ?? this.waEnabled,
+        marginPct: marginPct ?? this.marginPct,
+        lastSyncAt: lastSyncAt ?? this.lastSyncAt,
+      );
+}
+
+/// The campaign service categories an admin can pick. `other` exists so
+/// a campaign can be run with no service semantics at all.
+const kCampaignServices = <(String, String)>[
+  ('flight', 'Air ticket'),
+  ('hotel', 'Hotel'),
+  ('transport', 'Transport'),
+  ('visa', 'Visa'),
+  ('umrah', 'Umrah'),
+  ('hajj', 'Hajj'),
+  ('tour', 'Tours'),
+  ('groupTicket', 'Group tickets'),
+  ('other', 'Other / independent'),
+];
 
 /// One B2B volume-incentive tier: "book [tickets]+ and get [benefit]".
 class CampaignTier {

@@ -140,6 +140,11 @@ function normalise(collection, id, d) {
     },
     source: d.source || collection,
     campaign: d.campaign || "",
+    // The campaign SLUG (marketingPages doc id), not the display tag.
+    // Set only by requests submitted from a campaign landing page; its
+    // presence is what diverts this request away from the normal
+    // service panel. See loadCampaignRouting below.
+    campaignId: d.campaignId || "",
   };
 
   if (collection === "hotelRequests") {
@@ -468,6 +473,77 @@ async function postGateway(url, payload) {
 const TIER_RANK = { preferred: 0, standard: 1, backup: 2 };
 
 /**
+ * A campaign's procurement identity, or null for a normal request.
+ *
+ * THE RULE THIS ENFORCES: a promotional campaign categorised as "air
+ * ticket" must NOT reach the air-ticket vendor panel just because of
+ * that category. A promo fare is a specific arrangement with specific
+ * suppliers; broadcasting it to everyone leaks the campaign and burns
+ * supplier goodwill. So the category and the routing are separate
+ * decisions, and an unconfigured campaign routes to NOBODY — the
+ * request is still saved and still visible on the desk, which is the
+ * safe failure. Silence toward the customer is never acceptable;
+ * silence toward vendors, until an admin has chosen them, is correct.
+ *
+ * Shape (marketingPages/{slug}.routing) mirrors CampaignRouting in
+ * lib/data/models/marketing_page.dart — keep the two in step.
+ */
+async function loadCampaignRouting(db, campaignId) {
+  if (!campaignId) return null;
+  try {
+    const snap = await db.collection("marketingPages")
+      .doc(String(campaignId)).get();
+    const d = snap.data();
+    if (!d || !d.routing) return null;
+    const r = d.routing;
+    return {
+      campaignId: String(campaignId),
+      name: d.internalName || String(campaignId),
+      serviceKey: r.serviceKey || "flight",
+      mode: r.mode || "none",
+      vendorIds: Array.isArray(r.vendorIds) ? r.vendorIds.map(String) : [],
+      sheetId: r.sheetId || "",
+      sheetTab: r.sheetTab || "",
+      maxVendors: Number(r.maxVendors || 0),
+      slaHours: Number(r.slaHours || 0),
+      sheetEnabled: r.sheetEnabled !== false,
+      waEnabled: r.waEnabled !== false,
+      marginPct: Number(r.marginPct || 0),
+    };
+  } catch {
+    // A campaign whose document cannot be read must not silently fall
+    // back to the service panel — that is the exact accident this
+    // whole mechanism exists to prevent. Treated as unconfigured.
+    return { campaignId: String(campaignId), mode: "unreadable",
+      vendorIds: [], serviceKey: "", sheetId: "", sheetEnabled: false,
+      waEnabled: false };
+  }
+}
+
+/** Modes that consult the campaign's explicit vendor list. */
+function campaignUsesExplicitVendors(mode) {
+  return mode === "campaignVendors" || mode === "manualVendors";
+}
+
+/**
+ * The vendors a CAMPAIGN request goes to: exactly the ones an admin
+ * ticked, in the order they were ticked, capped. Tier, priority and
+ * service matching are deliberately NOT consulted — the admin's
+ * explicit choice is the whole selection, so an admin who picks a
+ * backup-tier or differently-tagged supplier gets that supplier.
+ */
+function selectCampaignVendors(vendors, routing, cap) {
+  const byId = new Map(vendors.map((v) => [String(v.id), v]));
+  const chosen = [];
+  for (const id of routing.vendorIds) {
+    const v = byId.get(String(id));
+    // An inactive or deleted vendor is skipped, never substituted.
+    if (v && v.enabled !== false) chosen.push(v);
+  }
+  return { chosen: chosen.slice(0, cap), matched: chosen, reserves: [] };
+}
+
+/**
  * Which vendors this request goes to (§4.2): Active AND service matched
  * AND include-in-fan-out, ordered Preferred -> Standard by priority,
  * capped. Backup-tier vendors are held in reserve for the SLA escalation
@@ -503,14 +579,21 @@ function selectVendors(vendors, key, cap) {
 /** Deliver one request row to one vendor — Gateway when the vendor has a
  *  sheetId and a Gateway is configured, legacy /exec otherwise. */
 async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
-  skipGatewaySheet = false) {
+  skipGatewaySheet = false, campaign = null) {
   const token = settings.sheetToken || "";
-  if (v.sheetId && settings.gatewayUrl && !skipGatewaySheet) {
+  // A campaign with its own spreadsheet collects EVERY selected
+  // vendor's rows in that one book, instead of scattering them across
+  // the vendors' normal sheets — the campaign desk then has a single
+  // place to compare promo fares. Falls back to the vendor's own sheet
+  // when the campaign has no book of its own.
+  const campaignSheet = campaign && campaign.sheetId ? campaign.sheetId : "";
+  const sheetId = campaignSheet || v.sheetId;
+  if (sheetId && settings.gatewayUrl && !skipGatewaySheet) {
     const gr = gatewayRow(key, req, entry, at);
     if (gr) {
       let r = await postGateway(settings.gatewayUrl, {
-        token, action: "appendRequest", sheetId: v.sheetId,
-        tab: gr.tab, row: gr.row,
+        token, action: "appendRequest", sheetId,
+        tab: (campaign && campaign.sheetTab) || gr.tab, row: gr.row,
       });
       // A transport-level failure (status 0: abort, timeout, connection
       // reset) does NOT mean the write failed — Apps Script executions
@@ -521,8 +604,9 @@ async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
       // delivery HAPPENED and is recorded as such.
       if (!r.ok && (!r.status || r.status === 0)) {
         const check = await postGateway(settings.gatewayUrl, {
-          token, action: "readRequest", sheetId: v.sheetId,
-          tab: gr.tab, requestId: String(gr.row["Request ID"] || ""),
+          token, action: "readRequest", sheetId,
+          tab: (campaign && campaign.sheetTab) || gr.tab,
+          requestId: String(gr.row["Request ID"] || ""),
         });
         if (check.ok && check.parsed && check.parsed.found === true) {
           r = { ok: true, status: 200,
@@ -565,7 +649,23 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   const settings = (await db.doc("settings/integrations").get()).data() || {};
   const token = settings.sheetToken || "";
   const registry = await loadRegistry(db);
-  const entry = registry[key] || null;
+  // A campaign's routing REPLACES the service registry entry for every
+  // downstream switch (sheet on/off, WhatsApp on/off, SLA, margin), so
+  // one variable keeps feeding the rest of this function untouched.
+  const campaign = await loadCampaignRouting(db, req.campaignId);
+  const registryEntry = registry[key] || null;
+  const entry = campaign
+    ? {
+      ...(registryEntry || {}),
+      // Only override what the campaign actually specifies; a zero
+      // means "inherit the service's value", never "no SLA".
+      ...(campaign.slaHours > 0 ? { slaHours: campaign.slaHours } : {}),
+      ...(campaign.marginPct ? { marginPct: campaign.marginPct } : {}),
+      sheetEnabled: campaign.sheetEnabled,
+      waEnabled: campaign.waEnabled,
+      name: campaign.name || (registryEntry || {}).name,
+    }
+    : registryEntry;
 
   // ── Gates (§3a, §3c). A held request is recorded as held — visibly —
   // and released by the desk's manual send (fanoutRetry), which arrives
@@ -698,18 +798,54 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       .get();
   }
   const all = vendorSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const cap = Number(settings.maxVendorsPerRequest) > 0
-    ? Number(settings.maxVendorsPerRequest) : 5;
-  const { chosen: vendors, reserves } = selectVendors(all, key, cap);
+  const cap = (campaign && campaign.maxVendors > 0)
+    ? campaign.maxVendors
+    : (Number(settings.maxVendorsPerRequest) > 0
+      ? Number(settings.maxVendorsPerRequest) : 5);
+
+  // ── THE CAMPAIGN FORK ────────────────────────────────────────────────
+  // A request that names a campaign is routed by that campaign's own
+  // configuration, never by the service panel — unless the admin has
+  // explicitly chosen "existing service vendors". An unconfigured
+  // campaign selects nobody and falls into the NO VENDOR MATCHED state
+  // below, which is exactly the visible, fixable outcome we want.
+  let vendors;
+  let reserves = [];
+  if (campaign) {
+    if (campaignUsesExplicitVendors(campaign.mode)) {
+      ({ chosen: vendors } = selectCampaignVendors(all, campaign, cap));
+    } else if (campaign.mode === "serviceVendors") {
+      ({ chosen: vendors, reserves } = selectVendors(all, key, cap));
+    } else {
+      // "none" or an unreadable campaign document.
+      vendors = [];
+    }
+  } else {
+    ({ chosen: vendors, reserves } = selectVendors(all, key, cap));
+  }
 
   // ── Zero vendors is a STATE, not a silence (§4.3) ─────────────────────
   // A request no vendor matches must never sit looking like "waiting" —
   // that identical-to-NEW hole is what hid request 0005. The desk shows
   // NO VENDOR MATCHED and the fix (configure a vendor, resend) is obvious.
   if (!vendors.length) {
+    // Name the REASON. "No vendor matched" sends an admin hunting
+    // through the vendor panel; "campaign routing is not configured"
+    // points at the one screen that actually fixes it.
+    const campaignReason = campaign
+      ? (campaign.mode === "unreadable"
+        ? `campaign ${campaign.campaignId}: routing could not be read`
+        : campaign.mode === "none"
+          ? `campaign ${campaign.campaignId}: vendor routing not configured`
+          : campaignUsesExplicitVendors(campaign.mode)
+            ? `campaign ${campaign.campaignId}: no active vendor selected`
+            : null)
+      : null;
     const record = { done: true, at: new Date(at).toISOString(),
       serviceKey: key, vendors: [], delivered: 0, deliveryFailed: false,
-      noVendorMatched: true };
+      noVendorMatched: true,
+      ...(campaign ? { campaignId: campaign.campaignId } : {}),
+      ...(campaignReason ? { campaignRouting: campaignReason } : {}) };
     await db.collection(collection).doc(id)
       .update({ fanout: record }).catch(() => {});
     if (req.kind === "procurement") {
@@ -750,7 +886,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         return;
       }
       const { mode, r } = await deliverToVendor(
-        settings, entry, key, req, row, v, at, skipGatewaySheet);
+        settings, entry, key, req, row, v, at, skipGatewaySheet, campaign);
       if (mode === "none") {
         deliveries.push({
           vendor: v.id, name: v.name || "", mode,
@@ -977,6 +1113,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     reference: req.number,
     service: req.service,
     customer: req.customer,
+    // Carried so the desk can separate campaign traffic from service
+    // traffic, and so escalation/reminders can tell them apart without
+    // re-reading the source document.
+    ...(req.campaignId ? { campaignId: req.campaignId } : {}),
   });
 
   return result;
@@ -1004,6 +1144,13 @@ async function escalateToBackups(db, nowMs) {
     const data = doc.data() || {};
     const f = data.fanout || {};
     if (!f.done || f.escalated || f.noVendorMatched) continue;
+    // A CAMPAIGN request never escalates to the service's backup panel.
+    // Escalation exists to widen the net when a service's chosen
+    // suppliers go quiet — but a campaign's suppliers were picked by
+    // hand precisely so the promo does NOT reach the wider panel.
+    // Widening it automatically at the SLA would defeat the entire
+    // point of campaign routing, silently, an hour later.
+    if (data.campaignId) continue;
     if (!["SENT_TO_VENDORS", "WAITING_FOR_RESPONSE"]
       .includes(String(data.status || ""))) continue;
     const key = serviceKey(data.service || "hotel");

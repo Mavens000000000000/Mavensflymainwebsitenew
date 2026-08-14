@@ -1,0 +1,365 @@
+/// Campaign procurement routing — the screen that decides who, if
+/// anyone, is asked to quote a campaign.
+///
+/// THE RULE THIS UI EXISTS TO ENFORCE: categorising a campaign as "air
+/// ticket" must never, by itself, send its requests to the air-ticket
+/// vendor panel. A promotional fare is a specific arrangement with
+/// specific suppliers; broadcasting it to everyone leaks the campaign
+/// and wastes supplier goodwill. So the category and the routing are
+/// separate choices here, routing starts UNCONFIGURED, and an
+/// unconfigured campaign shows a loud warning rather than quietly
+/// behaving like a normal service request.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/widgets/external_links.dart';
+import '../../data/admin_api.dart';
+import '../../data/models/marketing_page.dart';
+import '../../data/models/vendor.dart';
+import 'admin_hotel_desk.dart' show vendorsProvider;
+
+/// Editable routing state for one campaign. Owned by the campaign
+/// editor so Save writes routing and content in a single document
+/// write — two writes would let one land and the other die.
+class CampaignRoutingPanel extends ConsumerStatefulWidget {
+  const CampaignRoutingPanel({
+    super.key,
+    required this.slug,
+    required this.initial,
+    required this.onChanged,
+  });
+
+  final String slug;
+  final CampaignRouting initial;
+  final ValueChanged<CampaignRouting> onChanged;
+
+  @override
+  ConsumerState<CampaignRoutingPanel> createState() =>
+      _CampaignRoutingPanelState();
+}
+
+class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
+  late CampaignRouting _r = widget.initial;
+  bool _creatingSheet = false;
+  String _sheetResult = '';
+  bool _sheetOk = false;
+
+  void _set(CampaignRouting next) {
+    setState(() => _r = next);
+    widget.onChanged(next);
+  }
+
+  /// Creates the campaign's own spreadsheet through the SAME Gateway
+  /// action the vendor factory uses — one sheet plant, one allow-list,
+  /// one set of headers to keep right.
+  Future<void> _createSheet() async {
+    if (widget.slug.isEmpty) {
+      setState(() {
+        _sheetOk = false;
+        _sheetResult = 'Save the campaign once first — the sheet is '
+            'named after its slug.';
+      });
+      return;
+    }
+    setState(() {
+      _creatingSheet = true;
+      _sheetResult = '';
+    });
+    try {
+      final tab = kServiceTabNames[_r.serviceKey] ?? 'Air Tickets';
+      final res = await adminGateway({
+        'action': 'createVendorSheet',
+        'vendorName': 'CAMPAIGN ${widget.slug}',
+        'services': [tab],
+      });
+      final id = (res['sheetId'] ?? '').toString();
+      final url = (res['sheetUrl'] ?? '').toString();
+      if (id.isEmpty) throw Exception('the Gateway returned no sheet id');
+      _set(_r.copyWith(sheetId: id, sheetUrl: url, sheetTab: tab));
+      setState(() {
+        _sheetOk = true;
+        _sheetResult = 'Campaign sheet created. Rows land in the "$tab" '
+            'tab. Remember to press Save draft.';
+      });
+    } catch (e) {
+      setState(() {
+        _sheetOk = false;
+        _sheetResult = '$e';
+      });
+    } finally {
+      if (mounted) setState(() => _creatingSheet = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Campaign routing',
+          style: AppType.eyebrow(color: AppColors.ink500)),
+      const SizedBox(height: 6),
+      _statusBanner(),
+      const SizedBox(height: 10),
+
+      // ── Category. Drives the sheet columns and vendor-facing
+      //    wording — deliberately NOT the vendor selection.
+      DropdownButtonFormField<String>(
+        initialValue: _r.serviceKey,
+        isDense: true,
+        decoration: const InputDecoration(
+          labelText: 'Campaign type',
+          helperText: 'Sets the sheet columns and the wording vendors '
+              'see. It does NOT choose vendors.',
+          helperMaxLines: 2,
+          isDense: true,
+        ),
+        items: [
+          for (final (key, label) in kCampaignServices)
+            DropdownMenuItem(value: key, child: Text(label)),
+        ],
+        onChanged: (v) => _set(_r.copyWith(serviceKey: v ?? 'flight')),
+      ),
+      const SizedBox(height: 14),
+
+      Text('Vendor routing', style: AppType.bodySmall(color: AppColors.ink700)
+          .copyWith(fontWeight: FontWeight.w700)),
+      for (final mode in CampaignRoutingMode.values)
+        RadioListTile<CampaignRoutingMode>(
+          value: mode,
+          // ignore: deprecated_member_use
+          groupValue: _r.mode,
+          // ignore: deprecated_member_use
+          onChanged: (m) => _set(_r.copyWith(mode: m)),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(mode.label, style: AppType.bodySmall()),
+          subtitle: Text(_modeBlurb(mode),
+              style: AppType.bodySmall(color: AppColors.ink500)),
+        ),
+
+      // ── Campaign-specific vendors: the campaign's own book.
+      if (_r.mode == CampaignRoutingMode.campaignVendors) ...[
+        const SizedBox(height: 8),
+        _sheetBlock(),
+      ],
+
+      // ── Explicit vendor selection.
+      if (_r.mode.usesExplicitVendors) ...[
+        const SizedBox(height: 12),
+        Text('Vendors for this campaign (${_r.vendorIds.length} selected)',
+            style: AppType.bodySmall(color: AppColors.ink700)
+                .copyWith(fontWeight: FontWeight.w700)),
+        Text('Only these suppliers receive this campaign. Nothing here '
+            'is inferred from the campaign type.',
+            style: AppType.bodySmall(color: AppColors.ink500)),
+        const SizedBox(height: 6),
+        if (vendors.isEmpty)
+          Text('No vendors found. Add them in Procurement Desk → Vendors.',
+              style: AppType.bodySmall(color: AppColors.error))
+        else
+          Container(
+            constraints: const BoxConstraints(maxHeight: 220),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.ink200),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: ListView(shrinkWrap: true, children: [
+              for (final v in vendors)
+                CheckboxListTile(
+                  dense: true,
+                  value: _r.vendorIds.contains(v.id),
+                  onChanged: (on) {
+                    final next = [..._r.vendorIds];
+                    if (on == true) {
+                      if (!next.contains(v.id)) next.add(v.id);
+                    } else {
+                      next.remove(v.id);
+                    }
+                    _set(_r.copyWith(vendorIds: next));
+                  },
+                  title: Text(v.name, style: AppType.bodySmall()),
+                  subtitle: Text(
+                      [
+                        if (v.serviceKeys.isNotEmpty)
+                          v.serviceKeys.join(', '),
+                        if (!v.enabled) 'INACTIVE',
+                        if (v.sheetId.isEmpty) 'no sheet',
+                      ].join(' · '),
+                      style: AppType.bodySmall(color: AppColors.ink500)),
+                ),
+            ]),
+          ),
+      ],
+
+      const SizedBox(height: 14),
+      Row(children: [
+        Expanded(
+          child: TextFormField(
+            initialValue: _r.maxVendors == 0 ? '' : '${_r.maxVendors}',
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+                labelText: 'Max vendors per request',
+                helperText: 'Blank = use the global limit',
+                isDense: true),
+            onChanged: (v) =>
+                _set(_r.copyWith(maxVendors: int.tryParse(v.trim()) ?? 0)),
+          ),
+        ),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: TextFormField(
+            initialValue: _r.slaHours == 0 ? '' : '${_r.slaHours}',
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+                labelText: 'Reply deadline (hours)',
+                helperText: 'Blank = the service default',
+                isDense: true),
+            onChanged: (v) =>
+                _set(_r.copyWith(slaHours: int.tryParse(v.trim()) ?? 0)),
+          ),
+        ),
+      ]),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        value: _r.sheetEnabled,
+        onChanged: (v) => _set(_r.copyWith(sheetEnabled: v)),
+        title: const Text('Deliver rows to the Google Sheet'),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        value: _r.waEnabled,
+        onChanged: (v) => _set(_r.copyWith(waEnabled: v)),
+        title: const Text('Notify vendors on WhatsApp'),
+      ),
+    ]);
+  }
+
+  String _modeBlurb(CampaignRoutingMode m) => switch (m) {
+        CampaignRoutingMode.none =>
+          'Requests are saved and visible on the desk, but sent to '
+              'nobody. This is the safe default.',
+        CampaignRoutingMode.serviceVendors =>
+          'Reuse the normal panel for this service. Choose this only if '
+              'the promo really is open to every supplier.',
+        CampaignRoutingMode.campaignVendors =>
+          'Selected vendors only, all quoting into ONE campaign sheet.',
+        CampaignRoutingMode.manualVendors =>
+          'Selected vendors only, each quoting in their own sheet.',
+      };
+
+  Widget _statusBanner() {
+    final configured = _r.isConfigured;
+    final color = configured ? AppColors.success : AppColors.error;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        // ignore: deprecated_member_use
+        color: color.withOpacity(.08),
+        border: Border.all(color: color),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(children: [
+        Icon(configured ? Icons.verified_outlined : Icons.warning_amber_rounded,
+            color: color, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            configured
+                ? 'Routing configured — ${_r.mode.label.toLowerCase()}'
+                    '${_r.mode.usesExplicitVendors ? ', ${_r.vendorIds.length} vendor(s)' : ''}.'
+                : 'Vendor routing is not configured. Requests will be '
+                    'stored in the system but will NOT be sent to vendors.',
+            style: AppType.bodySmall(color: AppColors.ink700)
+                .copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _sheetBlock() {
+    final has = _r.sheetId.isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.ink50,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Campaign Google Sheet',
+            style: AppType.bodySmall(color: AppColors.ink700)
+                .copyWith(fontWeight: FontWeight.w700)),
+        Text(
+            has
+                ? 'Every selected vendor quotes into this one book.'
+                : 'Not connected. Create a sheet, or paste an existing '
+                    'sheet id below.',
+            style: AppType.bodySmall(color: AppColors.ink500)),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: ValueKey('campaign-sheet-${_r.sheetId}'),
+          initialValue: _r.sheetId,
+          decoration: const InputDecoration(
+              labelText: 'Sheet ID', isDense: true),
+          onChanged: (v) => _set(_r.copyWith(sheetId: v.trim())),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            onPressed: _creatingSheet || has ? null : _createSheet,
+            icon: _creatingSheet
+                ? const SizedBox(
+                    width: 14, height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.add_chart_outlined, size: 16),
+            label: Text(_creatingSheet
+                ? 'Creating…'
+                : has ? 'Sheet connected' : 'Create campaign sheet'),
+          ),
+          if (has && _r.sheetUrl.isNotEmpty)
+            OutlinedButton.icon(
+              onPressed: () => openExternal(_r.sheetUrl),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: const Text('Open sheet'),
+            ),
+          if (has)
+            TextButton.icon(
+              onPressed: () => _set(_r.copyWith(
+                  sheetId: '', sheetUrl: '', sheetTab: '')),
+              icon: const Icon(Icons.link_off, size: 16),
+              label: const Text('Disconnect'),
+            ),
+        ]),
+        if (_sheetResult.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(_sheetResult,
+              style: AppType.bodySmall(
+                  color: _sheetOk ? AppColors.success : AppColors.error)),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Requests that arrived from a campaign, as a desk view. Kept separate
+/// from the service desk so campaign traffic can be read on its own —
+/// the brief's "Service Requests vs Campaign Requests" separation —
+/// without duplicating the request pipeline.
+Stream<List<Map<String, dynamic>>> campaignRequestsStream(String slug) {
+  return FirebaseFirestore.instance
+      .collection('hotelRequests')
+      .where('campaignId', isEqualTo: slug)
+      .limit(200)
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) {'id': d.id, ...d.data()},
+          ]);
+}

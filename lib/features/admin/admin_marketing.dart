@@ -23,6 +23,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/marketing_page.dart';
+import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
 
 final marketingPagesProvider =
@@ -270,6 +271,10 @@ class _CampaignEditor extends ConsumerStatefulWidget {
 
 class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   bool _saving = false;
+  /// Edited in the routing panel, written by _save in the SAME document
+  /// write as the content — two writes would let one land and one die.
+  late CampaignRouting _routing =
+      widget.existing?.routing ?? const CampaignRouting();
   late final Map<String, TextEditingController> _c = {};
   late final _slug = TextEditingController(
       text: widget.existing?.slug ?? '');
@@ -538,6 +543,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       draft: draft,
       published: widget.existing?.published ?? const {},
       campaign: _collectCampaign(),
+      routing: _routing,
       seo: {
         'title': _seoTitle.text.trim(),
         'description': _seoDesc.text.trim(),
@@ -660,6 +666,15 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                         helperMaxLines: 2,
                         isDense: true))),
           ]),
+          const Divider(height: 24),
+          // Procurement identity FIRST: an operator setting up a promo
+          // needs to see "this reaches nobody yet" before spending ten
+          // minutes on copy.
+          CampaignRoutingPanel(
+            slug: widget.existing?.slug ?? _slug.text.trim(),
+            initial: _routing,
+            onChanged: (r) => _routing = r,
+          ),
           const Divider(height: 24),
           Align(
               alignment: Alignment.centerLeft,
