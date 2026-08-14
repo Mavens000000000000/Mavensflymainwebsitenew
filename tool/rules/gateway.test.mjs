@@ -760,6 +760,104 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
   srv.close();
 }
 
+// ── §6 — the booking document comes back through the same sheet ───────
+//
+// The supplier was asked to hold a reservation (§5). What proves they
+// did is a reference and a document, and until this block existed there
+// was nowhere on the row to put either: the PNR went into "Notes" if it
+// went anywhere, and the confirmation PDF arrived on somebody's WhatsApp.
+console.log('\n== §6: the vendor files a booking, and the desk gets it ==');
+{
+  clearVendors();
+  const SH = SHEET;
+  await db.collection('vendors').doc('avenue').set({
+    name: 'Avenue Travels', enabled: true, sheetId: SH, phone: '0300 1112223',
+  });
+  const ref = 'MF-REQ-20260814-BOOK';
+  const doc = {
+    service: 'flight', number: ref, requestRef: ref,
+    city: 'Lahore → Jeddah', tripType: 'return',
+    checkIn: '2026-09-15T00:00:00.000Z',
+    customerName: PII.name, phone: PII.phone, email: PII.email,
+    status: 'newRequest', createdAt: new Date().toISOString(),
+  };
+  await db.collection('hotelRequests').doc('r-book').set(doc);
+  await fanOut(db, 'hotelRequests', 'r-book', doc, wa, tw);
+
+  const tab = gw.state.drive.get(SH).tabs.get('Air Tickets');
+  const row = tab.rows.find((r) => r['Request ID'] === ref);
+  check('the sheet carries a booking block the vendor can reach',
+    !!row && tab.headers.includes('Booking ref') &&
+    tab.headers.includes('Booking document') &&
+    tab.headers.includes('Booking submitted'));
+  check('and it sits BEFORE the hidden system block, where the vendor '
+    + 'can actually see it',
+    tab.headers.indexOf('Booking ref') > tab.headers.indexOf('Submitted') &&
+    tab.headers.indexOf('Booking submitted') < tab.headers.indexOf('Status'));
+
+  // Nothing filed yet: an untouched row must not look like a booking.
+  const empty = await postGateway(gw.url, { token: gw.state.token,
+    action: 'readBookings', sheetId: SH });
+  check('an unticked row is not a booking',
+    (empty.parsed.bookings || []).length === 0);
+
+  // The vendor fills the blue block and ticks.
+  row['Booking ref'] = 'PNR-XY7QZ2';
+  row['Booking document'] = 'https://vendor.example/confirmation.pdf';
+  row['Booking notes'] = 'Held till 18 Aug 1800 PKT';
+  row['Booking submitted'] = true;
+
+  const pulled = await pullQuotes(db, fetch);
+  const filed = (await db.collection('bookingDocuments').get()).docs
+    .map((d) => d.data());
+  check('one booking is filed, against the right request',
+    filed.length === 1 && filed[0].requestRef === ref &&
+    filed[0].requestId === 'r-book');
+  check('the reference and the document both survive the trip',
+    filed[0].bookingRef === 'PNR-XY7QZ2' &&
+    filed[0].documentUrl === 'https://vendor.example/confirmation.pdf');
+  check('the vendor is named on it — a booking with no supplier is '
+    + 'unusable', filed[0].vendorId === 'avenue');
+  check('the service is resolved from the tab, not guessed',
+    filed[0].serviceKey === 'flight');
+  check('the pull reports what it collected',
+    pulled.vendors.some((v) => v.vendor === 'avenue' && v.bookings === 1));
+
+  const reqAfter = (await db.doc('hotelRequests/r-book').get()).data();
+  check('the desk sees it on the request itself',
+    (reqAfter.vendorBooking || {}).bookingRef === 'PNR-XY7QZ2' &&
+    (reqAfter.vendorBooking || {}).vendor === 'avenue');
+  // The rule that keeps this honest: a document arriving is not a
+  // decision. Nothing here may issue, price, or tell the customer
+  // anything.
+  check('a booking arriving does NOT move the request on its own',
+    reqAfter.status !== 'CONFIRMED' && reqAfter.status !== 'COMPLETED');
+
+  check('the vendor row is told we have it, so they stop chasing',
+    row['Status'] === 'BOOKING RECEIVED');
+
+  // Idempotence: the pull runs every quarter of an hour forever.
+  const before = (await db.collection('bookingDocuments').get()).docs.length;
+  await pullQuotes(db, fetch);
+  const after = (await db.collection('bookingDocuments').get()).docs;
+  check('a re-pull does not file the same booking twice',
+    after.length === before && before === 1);
+  check('and the row is stamped so the Gateway stops returning it',
+    String(row['Booking pulled at'] || '') !== '');
+
+  // A tick with nothing behind it: collecting it would stamp the row and
+  // the vendor would never be asked again.
+  const row2 = tab.rows.find((r) => r['Request ID'] !== ref);
+  if (row2) {
+    row2['Booking submitted'] = true;
+    row2['Booking ref'] = '';
+    row2['Booking document'] = '';
+    await pullQuotes(db, fetch);
+    check('an empty tick is not accepted as a booking',
+      (await db.collection('bookingDocuments').get()).docs.length === 1);
+  }
+}
+
 gw.close();
 console.log(`\ngateway rig: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

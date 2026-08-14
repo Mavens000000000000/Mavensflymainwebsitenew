@@ -2414,6 +2414,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ),
               ]),
               const SizedBox(height: AppSpace.sm),
+              _bookingCard(r),
               Expanded(
                 child: quotes.isEmpty
                     ? Center(
@@ -2534,6 +2535,58 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ),
         ),
       ),
+    );
+  }
+
+  /// §6 — what the supplier filed after being asked to book.
+  ///
+  /// Shown on the request, not buried in a sheet: the reference and the
+  /// document are the evidence for what was reserved, and the desk is
+  /// where somebody decides whether to take payment against it. Renders
+  /// nothing at all until a booking exists — an empty card would read as
+  /// "no booking yet" on a request that was never asked for one.
+  Widget _bookingCard(HotelRequest r) {
+    final b = r.vendorBooking;
+    if (b.isEmpty) return const SizedBox.shrink();
+    final ref = '${b['bookingRef'] ?? ''}'.trim();
+    final url = '${b['documentUrl'] ?? ''}'.trim();
+    final who = '${b['vendorName'] ?? b['vendor'] ?? 'Vendor'}'.trim();
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: AppSpace.sm),
+      decoration: BoxDecoration(
+        color: AppColors.gold300.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: AppColors.gold300.withValues(alpha: 0.45)),
+      ),
+      child: Row(children: [
+        const Icon(Icons.event_available, size: 16),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+          child: Text(
+            [
+              'Booking filed by $who',
+              if (ref.isNotEmpty) 'Ref $ref',
+            ].join(' · '),
+            style: AppType.bodySmall().copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (ref.isNotEmpty)
+          IconButton(
+            tooltip: 'Copy booking reference',
+            icon: const Icon(Icons.copy, size: 15),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => Clipboard.setData(ClipboardData(text: ref)),
+          ),
+        if (url.isNotEmpty)
+          TextButton.icon(
+            onPressed: () => openExternal(url),
+            icon: const Icon(Icons.description_outlined, size: 15),
+            label: const Text('Open document',
+                style: TextStyle(fontSize: 12)),
+          ),
+      ]),
     );
   }
 

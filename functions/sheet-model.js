@@ -76,15 +76,34 @@ const QUOTE_COLUMNS = ["Available", "Rate", "Currency", "Rate basis",
   "Valid until", "Inclusions", "Exclusions", "Notes", "Attachment link",
   "Submitted"];
 
+/**
+ * Block B2 — THE BOOKING (§6). Vendor-editable, like Block B.
+ *
+ * A supplier who has been asked to hold a reservation had nowhere to put
+ * the thing that proves they did. The booking reference went into
+ * "Notes" if it went anywhere, and the confirmation PDF arrived on
+ * WhatsApp — outside the record, unsearchable, and lost the moment
+ * someone's phone was replaced.
+ *
+ * "Booking document" accepts three things, because vendors do all
+ * three: a pasted link (Drive, WeTransfer, an airline's retrieve-booking
+ * URL), a hyperlink on text, and a screenshot pasted straight into the
+ * cell — the same cell-image extraction the quote attachment already
+ * uses. Nothing here asks the vendor to retype what the document
+ * already says; that is §7's job.
+ */
+const BOOKING_COLUMNS = ["Booking ref", "Booking document", "Booking notes",
+  "Booking submitted"];
+
 /** Block C — the pull's columns. Locked and hidden. */
-const SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash"];
+const SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash", "Booking pulled at"];
 
 /** Every header a given service's tab carries, in order. */
 function headersFor(serviceKey) {
   const svc = SERVICE_TABS[serviceKey];
   if (!svc) return null;
   return [...COMMON_REQUEST_COLUMNS, ...svc.columns,
-    ...QUOTE_COLUMNS, ...SYSTEM_COLUMNS];
+    ...QUOTE_COLUMNS, ...BOOKING_COLUMNS, ...SYSTEM_COLUMNS];
 }
 
 /** Tab display name → canonical service key. */
@@ -96,6 +115,6 @@ function serviceForTab(tabName) {
 }
 
 module.exports = {
-  COMMON_REQUEST_COLUMNS, SERVICE_TABS, QUOTE_COLUMNS, SYSTEM_COLUMNS,
-  headersFor, serviceForTab,
+  COMMON_REQUEST_COLUMNS, SERVICE_TABS, QUOTE_COLUMNS, BOOKING_COLUMNS,
+  SYSTEM_COLUMNS, headersFor, serviceForTab,
 };

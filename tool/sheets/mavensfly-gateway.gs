@@ -67,7 +67,14 @@ var QUOTE_COLUMNS = ["Available", "Rate", "Currency", "Rate basis",
   "Valid until", "Inclusions", "Exclusions", "Notes", "Attachment link",
   "Submitted"];
 
-var SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash"];
+// Block B2 — THE BOOKING (§6). Vendor-editable, like Block B. A supplier
+// asked to hold a reservation had nowhere to put the thing that proves
+// they did: the reference went into Notes if anywhere, and the
+// confirmation PDF arrived on WhatsApp, outside the record.
+var BOOKING_COLUMNS = ["Booking ref", "Booking document", "Booking notes",
+  "Booking submitted"];
+
+var SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash", "Booking pulled at"];
 
 var START_HERE = [
   ["MavensFLY — how this sheet works"],
@@ -79,6 +86,12 @@ var START_HERE = [
   ["5. The row turns green when we have received it (Status shows RECEIVED). Amber means the reply-by time is near; red means it has passed."],
   ["6. Rates are compared on landed cost. Filling 'Valid until' honestly is what gets you more requests."],
   ["7. To attach a fare screenshot: click the row's 'Attachment link' cell, then Insert > Image > Insert image in cell, and paste or upload it. (A plain Ctrl+V floats the image over the grid where our system cannot see it - it must be IN the cell.) A web link pasted as text works too."],
+  [""],
+  ["AFTER YOUR QUOTE IS SELECTED"],
+  ["8. If the Status column says NEED BOOKING, the client has accepted your price and wants the reservation HELD. Do not issue or charge anything yet."],
+  ["9. Fill the PALE BLUE columns: Booking ref (PNR / voucher / confirmation number), Booking document, Booking notes - then tick 'Booking submitted'."],
+  ["10. 'Booking document' takes the confirmation PDF or screenshot the same way as above (Insert > Image > Insert image in cell), or a link to it, or a hyperlink on text. You do not need to retype what the document already says - our system reads it."],
+  ["11. When payment clears, the Status column moves to PAYMENT RECEIVED - PLEASE ISSUE. That is your signal to issue, and only then."],
   [""],
   ["Questions? WhatsApp us: +92 325 7359610"],
 ];
@@ -145,7 +158,8 @@ function assertAllowedSheet_(sheetId) {
 function headersForTab_(tabName) {
   var svc = SERVICE_TABS[tabName];
   if (!svc) return null;
-  return COMMON_REQUEST_COLUMNS.concat(svc, QUOTE_COLUMNS, SYSTEM_COLUMNS);
+  return COMMON_REQUEST_COLUMNS.concat(svc, QUOTE_COLUMNS, BOOKING_COLUMNS,
+    SYSTEM_COLUMNS);
 }
 
 /** Live header map of a sheet tab: name -> 1-based column. */
@@ -200,6 +214,23 @@ function ensureTab_(ss, tabName) {
     sheet.getRange(1, map["Service"] + 1).setValue("Last updated");
     map = headerMap_(sheet);
   }
+  // Migration (§6): the booking block belongs BETWEEN the vendor's quote
+  // block and the hidden system block. Appended far right — the general
+  // rule below — it would land behind "Status"/"Pulled at", inside the
+  // range this function hides and locks, so the vendor could neither see
+  // nor fill it. Real column inserts keep the three blocks contiguous;
+  // existing rows keep meaning because every read and write is matched
+  // by header name, never by index.
+  if (Object.keys(map).length > 0 && map["Status"] &&
+      !map[BOOKING_COLUMNS[0]]) {
+    var at = map["Status"];
+    for (var b = 0; b < BOOKING_COLUMNS.length; b++) {
+      sheet.insertColumnBefore(at + b);
+      sheet.getRange(1, at + b).setValue(BOOKING_COLUMNS[b]);
+    }
+    map = headerMap_(sheet);
+  }
+
   // Append any missing headers to the right — never reorder, never
   // remove: rows written under older headers must keep meaning.
   var nextCol = Math.max(sheet.getLastColumn(), 0) + 1;
@@ -233,6 +264,16 @@ function ensureTab_(ss, tabName) {
   if (quoteStart > 1) {
     sheet.getRange(2, 1, maxRows - 1, quoteStart - 1).setBackground("#f3f3f3");
   }
+  // Block B2 pale blue — a different colour from the quote block on
+  // purpose. It is a SECOND ask, made days later, and a vendor scanning
+  // for "what do I still owe MavensFLY" should be able to see which of
+  // the two it is without reading a header.
+  var bookStart = map[BOOKING_COLUMNS[0]];
+  var bookEnd = map[BOOKING_COLUMNS[BOOKING_COLUMNS.length - 1]];
+  if (bookStart && bookEnd >= bookStart) {
+    sheet.getRange(2, bookStart, maxRows - 1, bookEnd - bookStart + 1)
+      .setBackground("#e3f2fd");
+  }
 
   // Dropdowns.
   var dv = function (values) {
@@ -257,6 +298,11 @@ function ensureTab_(ss, tabName) {
       .setDataValidation(SpreadsheetApp.newDataValidation()
         .requireCheckbox().build());
   }
+  if (map["Booking submitted"]) {
+    sheet.getRange(2, map["Booking submitted"], maxRows - 1, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation()
+        .requireCheckbox().build());
+  }
 
   // Protections: Block A + Block C locked to the owner. The vendor can
   // only touch the yellow block.
@@ -272,7 +318,7 @@ function ensureTab_(ss, tabName) {
   lockC.removeEditors(lockC.getEditors());
   if (lockC.canDomainEdit()) lockC.setDomainEdit(false);
   // Header row of the yellow block too.
-  var lockHdr = sheet.getRange(1, quoteStart, 1, quoteEnd - quoteStart + 1)
+  var lockHdr = sheet.getRange(1, quoteStart, 1, sysStart - quoteStart)
     .protect().setDescription("Headers (locked)");
   lockHdr.removeEditors(lockHdr.getEditors());
 
@@ -589,6 +635,88 @@ function readQuotes_(p) {
   return { ok: true, quotes: out };
 }
 
+/**
+ * §6 — the booking documents a vendor has filed, not yet collected.
+ *
+ * Same shape as readQuotes_, and separate from it on purpose: the
+ * booking arrives DAYS after the quote, on a row whose "Pulled at" was
+ * stamped long ago, so folding it into the quote pull would either
+ * re-collect every old quote or never see the booking at all. Its own
+ * unpulled marker ("Booking pulled at") is what makes the two
+ * independent.
+ *
+ * The document cell is read three ways because vendors use all three: a
+ * typed/pasted URL, a hyperlink over text, and a screenshot pasted
+ * straight into the cell.
+ */
+function readBookings_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var ss = SpreadsheetApp.openById(p.sheetId);
+  var out = [];
+  Object.keys(SERVICE_TABS).forEach(function (tabName) {
+    var sheet = ss.getSheetByName(tabName);
+    if (!sheet) return;
+    var map = headerMap_(sheet);
+    if (!map["Booking submitted"] || !map["Request ID"]) return;
+    var last = sheet.getLastRow();
+    if (last < 2) return;
+    var width = sheet.getLastColumn();
+    var values = sheet.getRange(2, 1, last - 1, width).getValues();
+    for (var r = 0; r < values.length; r++) {
+      var get = function (name) {
+        return map[name] ? values[r][map[name] - 1] : "";
+      };
+      if (get("Booking submitted") !== true) continue;
+      if (String(get("Booking pulled at")).trim() !== "") continue;
+      var doc = String(get("Booking document") || "").trim();
+      if (!doc && map["Booking document"]) {
+        // A hyperlink over text ("confirmation") carries the URL in the
+        // rich text, not the value — the vendor sees a link and we saw
+        // an empty cell.
+        try {
+          var rt = sheet.getRange(r + 2, map["Booking document"])
+            .getRichTextValue();
+          if (rt && rt.getLinkUrl()) doc = String(rt.getLinkUrl());
+        } catch (err) { /* older runtime: fall through to the image */ }
+      }
+      if (!doc && map["Booking document"]) {
+        doc = extractCellImage_(sheet, r + 2, map["Booking document"],
+          String(get("Request ID")), tabName);
+      }
+      out.push({
+        tab: tabName,
+        requestId: String(get("Request ID")).trim(),
+        bookingRef: String(get("Booking ref") || "").trim(),
+        document: doc,
+        notes: String(get("Booking notes") || "").trim(),
+      });
+    }
+  });
+  return { ok: true, bookings: out };
+}
+
+/** Stamp collected bookings, so the vendor can SEE the document landed. */
+function markBookingPulled_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var ss = SpreadsheetApp.openById(p.sheetId);
+  var stamped = 0;
+  (p.items || []).forEach(function (item) {
+    var sheet = ss.getSheetByName(String(item.tab));
+    if (!sheet) return;
+    var map = headerMap_(sheet);
+    var last = sheet.getLastRow();
+    if (last < 2 || !map["Request ID"] || !map["Booking pulled at"]) return;
+    var ids = sheet.getRange(2, map["Request ID"], last - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]).trim() !== String(item.requestId).trim()) continue;
+      sheet.getRange(i + 2, map["Booking pulled at"])
+        .setValue(new Date().toISOString());
+      stamped++;
+    }
+  });
+  return { ok: true, stamped: stamped };
+}
+
 /** Stamp collected quotes so the vendor can SEE we received them. */
 /**
  * Write the procurement outcome into a vendor's row.
@@ -842,6 +970,8 @@ function doPost(e) {
       case "sendEmail": return reply_(sendEmail_(payload));
       case "readQuotes": return reply_(readQuotes_(payload));
       case "markPulled": return reply_(markPulled_(payload));
+      case "readBookings": return reply_(readBookings_(payload));
+      case "markBookingPulled": return reply_(markBookingPulled_(payload));
       case "setRequestStatus": return reply_(setRequestStatus_(payload));
       case "createVendorSheet": return reply_(createVendorSheet_(payload));
       case "syncVendorTabs": return reply_(syncVendorTabs_(payload));

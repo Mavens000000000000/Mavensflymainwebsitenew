@@ -37,6 +37,7 @@ const VENDOR_STATUS = {
   lost: "QUOTATION LOST",
   won: "QUOTATION WON — CONFIRMED",
   needBooking: "NEED BOOKING",
+  bookingReceived: "BOOKING RECEIVED",
   paymentReceived: "PAYMENT RECEIVED — PLEASE ISSUE",
   issued: "ISSUED",
   cancelled: "REQUEST CANCELLED",
@@ -55,6 +56,9 @@ const STATUS_NOTE = {
   [VENDOR_STATUS.needBooking]:
     "Please create the reservation against your selected quotation and " +
     "record the booking reference in this row.",
+  [VENDOR_STATUS.bookingReceived]:
+    "Booking received, thank you. Please hold it and do NOT issue until " +
+    "this row says payment has been received.",
   [VENDOR_STATUS.paymentReceived]:
     "Payment received. Please issue and record the document reference.",
   [VENDOR_STATUS.cancelled]:
