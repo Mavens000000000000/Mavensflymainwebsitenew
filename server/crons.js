@@ -65,13 +65,36 @@ async function runRemindersOnce(db, { log }) {
   return { ...result, ...flushed, ...escalation };
 }
 
+/** Firestore's "daily free quota spent" error, any wrapping. */
+function isQuotaExhausted(e) {
+  const s = String(e && e.message ? e.message : e);
+  return s.includes("RESOURCE_EXHAUSTED") || s.includes("Quota exceeded");
+}
+
 function startCrons(db, { log }) {
   let lastPull = 0;
+  // Quota circuit breaker (live outage, 14 Aug 2026): when the Spark
+  // plan's daily read quota is spent, EVERY tick fails with
+  // RESOURCE_EXHAUSTED — and kept ticking anyway, burning whatever
+  // trickle of quota recovered and flooding the container log with an
+  // error a minute. One failure now stands the schedulers down for 30
+  // minutes; the quota resets at midnight Pacific, so they resume on
+  // their own within half an hour of the reset. One log line per hold,
+  // not sixty.
+  let quotaHoldUntil = 0;
+  const quotaHold = (job, e) => {
+    quotaHoldUntil = Date.now() + 30 * 60000;
+    log.error(`${job}: firestore quota exhausted — crons standing down`, {
+      until: new Date(quotaHoldUntil).toISOString(),
+      error: String(e).slice(0, 200),
+    });
+  };
   const jobs = [
     // Minute tick; runs the pull when the admin-configured interval has
     // elapsed. Reading one settings doc a minute costs nothing next to
     // being 10 minutes late on a live fare.
     cron.schedule("* * * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
       try {
         const interval = (await pullMinutes(db)) * 60000;
         if (Date.now() - lastPull >= interval) {
@@ -79,6 +102,7 @@ function startCrons(db, { log }) {
           await runPullOnce(db, { log });
         }
       } catch (e) {
+        if (isQuotaExhausted(e)) return quotaHold("vendor pull", e);
         log.error("vendor pull failed", { error: String(e).slice(0, 400) });
       }
       // Fast fallback reminders (per-service, admin-armed): minute-level
@@ -88,15 +112,20 @@ function startCrons(db, { log }) {
         const fr = await runFastReminders(db, { sendWhatsApp, twilioConfig });
         if (fr.sent || fr.error) log.info("fast reminders", fr);
       } catch (e) {
+        if (isQuotaExhausted(e)) return quotaHold("fast reminders", e);
         log.error("fast reminders failed",
           { error: String(e).slice(0, 400) });
       }
     }),
     // Minute 3, not 0: keeps the hourly job off the pull ticks so the
     // two never contend for the same Firestore documents.
-    cron.schedule("3 * * * *", () =>
-      runRemindersOnce(db, { log }).catch((e) =>
-        log.error("reminders failed", { error: String(e).slice(0, 400) }))),
+    cron.schedule("3 * * * *", () => {
+      if (Date.now() < quotaHoldUntil) return;
+      return runRemindersOnce(db, { log }).catch((e) =>
+        isQuotaExhausted(e) ? quotaHold("reminders", e)
+          : log.error("reminders failed",
+            { error: String(e).slice(0, 400) }));
+    }),
   ];
   return {
     stop() {
@@ -105,4 +134,5 @@ function startCrons(db, { log }) {
   };
 }
 
-module.exports = { startCrons, runPullOnce, runRemindersOnce, pullMinutes };
+module.exports = { startCrons, runPullOnce, runRemindersOnce, pullMinutes,
+  isQuotaExhausted };

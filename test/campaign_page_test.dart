@@ -45,6 +45,7 @@ void main() {
     CampaignConfig campaign = const CampaignConfig(),
     Map<String, dynamic>? content,
     bool live = true,
+    String pageOpensAtIso = '',
   }) async {
     content ??= saudiPromoSeed;
     // Surface AND logical window: setSurfaceSize alone leaves
@@ -62,6 +63,7 @@ void main() {
           content: content,
           campaign: campaign,
           live: live,
+          pageOpensAtIso: pageOpensAtIso,
         ),
       ),
     ));
@@ -244,6 +246,26 @@ void main() {
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
     expect(find.text('This promotion has ended.'), findsOneWidget);
     expect(find.text('Saudi Airlines Promo 2026'), findsNothing);
+  });
+
+  testWidgets('published-but-not-started page renders the opens-soon '
+      'page, NEVER the ended screen', (tester) async {
+    // Live trap (14 Aug 2026): the admin set the page start to the
+    // booking-open date and every pre-launch ad click read "This
+    // promotion has ended." — for a not-yet-open page the full page
+    // must render, with the countdown aimed at the opening moment.
+    final opensAt =
+        DateTime.now().add(const Duration(days: 3)).toIso8601String();
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900),
+        campaign: const CampaignConfig(),
+        live: false,
+        pageOpensAtIso: opensAt);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('This promotion has ended.'), findsNothing);
+    // Countdown machinery falls back to the page-open moment when no
+    // booking-open ISO is configured.
+    expect(find.text('The Countdown Is On'), findsOneWidget);
   });
 
   testWidgets('admin copy overrides replace every built-in line',

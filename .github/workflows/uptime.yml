@@ -1,0 +1,95 @@
+# Uptime watch for the API (live outage, 14 Aug 2026): the Coolify
+# proxy answered "no available server" for 30+ minutes and nobody was
+# paged — the outage was discovered mid-task. Every 10 minutes this
+# probes /healthz; three consecutive failures open (or keep open) a
+# labelled issue, which GitHub emails to the owner. Recovery closes the
+# issue automatically, so the issue's open/closed state IS the pager.
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  healthz:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe API /healthz (3 tries)
+        id: probe
+        run: |
+          ok=false
+          code=000
+          for i in 1 2 3; do
+            code=$(curl -sS -m 10 -o /tmp/body -w '%{http_code}' \
+              https://api.mavensflytravel.com/healthz || echo 000)
+            if [ "$code" = "200" ] && grep -q '"ok":true' /tmp/body; then
+              ok=true
+              break
+            fi
+            sleep 15
+          done
+          echo "ok=$ok"     >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Open the alert issue when down
+        if: steps.probe.outputs.ok != 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '🔴 API DOWN — api.mavensflytravel.com/healthz is failing';
+            const { data: open } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', labels: 'uptime',
+            });
+            if (open.length > 0) return; // already paged — no spam
+            await github.rest.issues.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              title,
+              labels: ['uptime'],
+              body: [
+                '`GET /healthz` failed 3 consecutive probes at ' +
+                  new Date().toISOString() +
+                  ' (last HTTP ${{ steps.probe.outputs.code }}).',
+                '',
+                'Email, AI extraction, vendor fan-out and admin ' +
+                  'Diagnostics are all down while this persists.',
+                '',
+                'Check the Coolify panel → mavensfly-api application → ' +
+                  'Deployments and container logs. If the log shows ' +
+                  '`RESOURCE_EXHAUSTED: Quota exceeded`, the Firestore ' +
+                  'free daily quota is spent — it resets at midnight ' +
+                  'Pacific (~noon PKT).',
+                '',
+                'This issue closes itself on the first healthy probe.',
+              ].join('\n'),
+            });
+
+      - name: Close the alert issue on recovery
+        if: steps.probe.outputs.ok == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: open } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', labels: 'uptime',
+            });
+            for (const issue of open) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '✅ `/healthz` is answering again as of ' +
+                  new Date().toISOString() + ' — closing.',
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: issue.number, state: 'closed',
+              });
+            }

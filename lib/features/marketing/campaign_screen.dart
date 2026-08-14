@@ -116,6 +116,16 @@ class CampaignScreen extends StatelessWidget {
         final content = page.published.isNotEmpty
             ? page.published
             : (slug == 'saudi-promo-tickets' ? saudiPromoSeed : page.draft);
+        // A PUBLISHED page whose visibility window has not opened yet is
+        // an "opens soon" page, NEVER an "ended" one (live trap, 14 Aug
+        // 2026: the admin set the page start to the booking-open date
+        // and every ad click read "This promotion has ended." before
+        // the promo began). The renderer gets the start moment so its
+        // countdown machine can count down to it.
+        final startAt = page.startAt;
+        final preStart = page.status == 'published' &&
+            startAt != null &&
+            DateTime.now().isBefore(startAt);
         return CampaignPageView(
             slug: slug,
             content: content,
@@ -124,6 +134,7 @@ class CampaignScreen extends StatelessWidget {
                     ? saudiCampaignSeed
                     : const CampaignConfig()),
             live: page.liveNow,
+            pageOpensAtIso: preStart ? startAt.toIso8601String() : '',
             seo: page.seo,
             utm: utm);
       },
@@ -142,6 +153,7 @@ class CampaignPageView extends StatefulWidget {
     required this.content,
     this.campaign = const CampaignConfig(),
     this.live = true,
+    this.pageOpensAtIso = '',
     this.seo = const {},
     this.utm = const {},
   });
@@ -150,6 +162,12 @@ class CampaignPageView extends StatefulWidget {
   final Map<String, dynamic> content;
   final CampaignConfig campaign;
   final bool live;
+
+  /// Non-empty when the page is published but its visibility window has
+  /// not opened yet: the ISO moment it opens. The page then renders in
+  /// full with the countdown aimed at this moment — an ad clicked
+  /// before launch must read "opens soon", never "ended".
+  final String pageOpensAtIso;
   final Map<String, dynamic> seo;
   final Map<String, String> utm;
 
@@ -258,7 +276,11 @@ class _CampaignPageViewState extends State<CampaignPageView> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.live) {
+    // Not live AND not merely early → genuinely over (or paused): the
+    // ended screen. Merely early → fall through and render the full
+    // page in its "opens soon" state; an ad-landing page that says
+    // "ended" before launch actively kills the campaign it advertises.
+    if (!widget.live && widget.pageOpensAtIso.isEmpty) {
       return _CampaignClosed(
         title: _or(widget.campaign.endedTitle,
             'This promotion has ended.'),
@@ -286,6 +308,12 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     final termsLines = cfg.termsLines.isNotEmpty
         ? cfg.termsLines
         : [if (s('terms').isNotEmpty) s('terms')];
+    // What the countdown machinery aims at: the admin's booking-open
+    // moment when set, else the page's own not-yet-open visibility
+    // start — so an early ad click always sees a real countdown.
+    final countdownStartIso = cfg.countdownAtIso.trim().isNotEmpty
+        ? cfg.countdownAtIso
+        : widget.pageOpensAtIso;
 
     return Scaffold(
       backgroundColor: AppColors.paper,
@@ -346,7 +374,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 ? cfg.heroSubtitle
                 : s('subheading'),
             bookingWindowText: cfg.bookingWindowText,
-            countdownAtIso: cfg.countdownAtIso,
+            countdownAtIso: countdownStartIso,
             bookingEndsAtIso: cfg.bookingEndsAtIso,
             countdownLabel: cfg.countdownLabel,
             countdownOpenLabel: cfg.countdownOpenLabel,
@@ -371,7 +399,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
               disclaimer: cfg.fareDisclaimer,
             ),
           // ── 03 · The countdown experience (state-driven) ────────────
-          if (cfg.countdownAtIso.trim().isNotEmpty ||
+          if (countdownStartIso.trim().isNotEmpty ||
               cfg.bookingEndsAtIso.trim().isNotEmpty)
             _CountdownSection(
               narrow: narrow,
@@ -381,7 +409,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   'Your opportunity to secure the promotional fare is '
                   'getting closer. Submit your requirement now so your '
                   'booking is prepared before the window opens.'),
-              startIso: cfg.countdownAtIso,
+              startIso: countdownStartIso,
               endIso: cfg.bookingEndsAtIso,
               label: cfg.countdownLabel,
               openLabel: cfg.countdownOpenLabel,

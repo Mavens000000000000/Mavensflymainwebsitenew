@@ -12,6 +12,8 @@
 /// touches the content.
 library;
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -267,6 +269,7 @@ class _CampaignEditor extends ConsumerStatefulWidget {
 }
 
 class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
+  bool _saving = false;
   late final Map<String, TextEditingController> _c = {};
   late final _slug = TextEditingController(
       text: widget.existing?.slug ?? '');
@@ -545,15 +548,63 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       waClicks: widget.existing?.waClicks ?? 0,
       leads: widget.existing?.leads ?? 0,
     );
-    await FirebaseFirestore.instance
-        .collection('marketingPages')
-        .doc(slug)
-        .set(page.toMap(), SetOptions(merge: true));
-    if (mounted) {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Saved as draft. Publish from the card when '
-              'ready — /promo/$slug')));
+    // Server-acknowledged save (the tracking-settings pattern; live
+    // incident, 14 Aug 2026): the write is bounded, then the document
+    // is read back FROM THE SERVER and compared before any success
+    // message. A snackbar that fires while the write dies locally is
+    // exactly how a campaign's fare and booking window silently
+    // reverted to the built-in defaults. On failure the dialog stays
+    // open — the operator's typed content is never thrown away on an
+    // unconfirmed save.
+    setState(() => _saving = true);
+    try {
+      final ref = FirebaseFirestore.instance
+          .collection('marketingPages')
+          .doc(slug);
+      await ref
+          .set(page.toMap(), SetOptions(merge: true))
+          .timeout(const Duration(seconds: 10));
+      final echo = await ref
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 10));
+      final saved = (echo.data() ?? const {})['campaign'];
+      final savedCampaign =
+          saved is Map ? Map<String, dynamic>.from(saved) : const {};
+      final wrote = page.campaign!.toMap();
+      final mismatch = [
+        'bookingWindowText', 'countdownAtIso', 'bookingEndsAtIso',
+        'fareFrom', 'fareTo',
+      ].where((k) =>
+          (savedCampaign[k] ?? '').toString() !=
+          (wrote[k] ?? '').toString());
+      if (mismatch.isNotEmpty) {
+        throw TimeoutException('server copy differs: ${mismatch.first}');
+      }
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Saved as draft — verified on the server. '
+                'Publish from the card when ready — /promo/$slug')));
+      }
+    } on TimeoutException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            backgroundColor: AppColors.error,
+            duration: Duration(seconds: 10),
+            content: Text('Save NOT confirmed by the server — nothing '
+                'was lost from this form. Check your connection, close '
+                'every other tab of this site, and press Save draft '
+                'again.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            duration: const Duration(seconds: 10),
+            content: Text('Save failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -589,14 +640,24 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                 child: TextField(
                     controller: _start,
                     decoration: const InputDecoration(
-                        labelText: 'Start (YYYY-MM-DD HH:MM, blank = now)',
+                        labelText:
+                            'Page visible from (YYYY-MM-DD HH:MM, blank '
+                            '= now)',
+                        helperText: 'NOT the booking-open moment — that '
+                            'is "Booking OPENS" under Campaign content. '
+                            'Before this the page shows "opens soon", '
+                            'never "ended".',
+                        helperMaxLines: 3,
                         isDense: true))),
             const SizedBox(width: AppSpace.md),
             Expanded(
                 child: TextField(
                     controller: _end,
                     decoration: const InputDecoration(
-                        labelText: 'End (blank = no end)',
+                        labelText: 'Page visible until (blank = no end)',
+                        helperText: 'After this the page shows the '
+                            'campaign-ended message.',
+                        helperMaxLines: 2,
                         isDense: true))),
           ]),
           const Divider(height: 24),
@@ -957,7 +1018,9 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save draft')),
+        FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'Saving…' : 'Save draft')),
       ],
     );
   }
