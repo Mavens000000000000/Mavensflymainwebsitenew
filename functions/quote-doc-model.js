@@ -332,12 +332,160 @@ const SERVICE_COMPOSERS = {
 };
 
 /**
+ * §8 — the confirmed booking, on the customer's document.
+ *
+ * Once a supplier has filed a reservation or an issued ticket and §7 has
+ * read it, the document should stop describing what we PROPOSE and start
+ * describing what EXISTS: the PNR, the flight the customer is actually
+ * on, the hotel's confirmation number, the check-in that was booked.
+ * Until this, the extraction sat on the request and the customer's
+ * document still read like a quotation, so the desk retyped the details
+ * into an email — which is where wrong PNRs come from.
+ *
+ * Service-shaped, like everything else that renders per service. Reads
+ * only from the extracted map, so a field the AI could not read is
+ * simply absent rather than blank or guessed.
+ *
+ * NOTHING PRICED. The *Seen amounts an extractor copies off a supplier's
+ * document are a supplier's numbers; the customer's total comes from the
+ * selling chain and nowhere else. There is no branch here that can put
+ * one on a customer document.
+ */
+/**
+ * The booking a customer document should describe, from the request.
+ *
+ * The ISSUED document wins over the reservation when both exist — one
+ * is what was held, the other is what was bought — and only a reading
+ * that actually produced fields is used. A `needs_review` extraction is
+ * still shown: a half-read voucher with a confirmation number on it is
+ * better than a document that pretends there is no booking, and the
+ * desk sees the review flag on its own screen.
+ */
+function bookingFromRequest(request) {
+  const r = request || {};
+  const issued = r.issuedDocument || null;
+  const held = r.vendorBooking || null;
+  const pick = (issued && (issued.extracted || issued.reference))
+    ? { ...issued, issued: true } : held;
+  if (!pick) return null;
+  const hasFields = pick.extracted &&
+    Object.values(pick.extracted).some((v) => v !== null && v !== "");
+  if (!hasFields && !pick.bookingRef && !pick.reference) return null;
+  return pick;
+}
+
+function bookingSection(key, booking) {
+  const b = booking || {};
+  const f = b.extracted || {};
+  const reference = clip(b.bookingRef || b.reference ||
+    f.confirmationNumber || f.pnr || "", 60);
+  const row = (label, v) => {
+    const s = clip(v, 120);
+    return s ? [label, s] : null;
+  };
+  let rows;
+  switch (String(key)) {
+    case "flight":
+    case "groupTicket":
+      rows = [
+        row("Booking reference", f.pnr || reference),
+        row("Airline", f.airline),
+        row("Flight", f.flightNumber),
+        row("Route", f.fromAirport && f.toAirport
+          ? `${f.fromAirport} → ${f.toAirport}` : null),
+        row("Departs", [f.departDate, f.departTime].filter(Boolean).join(" ")),
+        row("Arrives", [f.arriveDate, f.arriveTime].filter(Boolean).join(" ")),
+        row("Cabin", f.cabin),
+        row("Baggage", f.baggage),
+        row("Passengers", f.passengerNames),
+        row("Ticket status", f.ticketStatus),
+      ];
+      break;
+    case "hotel":
+      rows = [
+        row("Confirmation number", f.confirmationNumber || reference),
+        row("Hotel", f.hotelName),
+        row("City", f.city),
+        row("Check-in", f.checkIn),
+        row("Check-out", f.checkOut),
+        row("Nights", f.nights),
+        row("Rooms", f.rooms),
+        row("Room type", f.roomType),
+        row("Meal plan", f.mealPlan),
+        row("Cancellation", f.cancellationDeadline || f.cancellationPolicy),
+      ];
+      break;
+    case "transport":
+      rows = [
+        row("Confirmation number", f.confirmationNumber || reference),
+        row("Vehicle", f.vehicle),
+        row("Route", f.route),
+        row("Pick-up", [f.serviceDate, f.pickupTime].filter(Boolean).join(" ")),
+        row("From", f.pickupPoint),
+        row("To", f.dropoffPoint),
+        row("Passengers", f.passengerCount),
+      ];
+      break;
+    case "visa":
+      rows = [
+        row("Reference", f.confirmationNumber || reference),
+        row("Country", f.country),
+        row("Visa type", f.visaType),
+        row("Entry type", f.entryType),
+        row("Valid from", f.validFrom),
+        row("Valid until", f.validUntil),
+        row("Stay", f.stayDuration),
+        row("Status", f.applicationStatus),
+      ];
+      break;
+    case "umrah":
+    case "hajj":
+      rows = [
+        row("Confirmation number", f.confirmationNumber || reference),
+        row("Package", f.packageName),
+        row("Makkah hotel", f.makkahHotel),
+        row("Makkah stay", f.makkahCheckIn && f.makkahCheckOut
+          ? `${f.makkahCheckIn} → ${f.makkahCheckOut}` : null),
+        row("Madinah hotel", f.madinahHotel),
+        row("Madinah stay", f.madinahCheckIn && f.madinahCheckOut
+          ? `${f.madinahCheckIn} → ${f.madinahCheckOut}` : null),
+        row("Room type", f.roomType),
+        row("Meal plan", f.mealPlan),
+      ];
+      break;
+    case "tour":
+      rows = [
+        row("Confirmation number", f.confirmationNumber || reference),
+        row("Package", f.packageName),
+        row("Destinations", f.destinations),
+        row("Dates", f.startDate && f.endDate
+          ? `${f.startDate} → ${f.endDate}` : f.startDate),
+        row("Hotels", f.hotels),
+      ];
+      break;
+    default:
+      rows = [
+        row("Confirmation number", f.confirmationNumber || reference),
+        row("Service", f.serviceDescription),
+        row("Date", f.serviceDate),
+      ];
+  }
+  rows = rows.filter(Boolean);
+  if (!rows.length) return null;
+  return {
+    title: b.issued ? "Your issued booking" : "Your confirmed booking",
+    kind: "kv",
+    rows,
+  };
+}
+
+/**
  * The full model. `serviceKey` is the registry key; `registryEntry`
  * names the service for display. All params but request+rate optional.
  */
 function buildDocModel(request, ratePkr,
   { serviceKey = "", ticket = null, quote = null,
-    registryEntry = null, registry = null } = {}) {
+    registryEntry = null, registry = null, booking = null } = {}) {
   const svc = String(request.service || "").toLowerCase();
   // "group" is checked BEFORE "ticket": "Group Ticket" contains both,
   // and the audit found every group request rendering as an individual
@@ -366,6 +514,13 @@ function buildDocModel(request, ratePkr,
   const sections = compose(request, pairs, ticket, q)
     .filter((s) => (s.rows && s.rows.length) ||
       (s.segments && s.segments.length));
+
+  // §8 — the confirmed booking goes FIRST. A customer holding a
+  // confirmation looks for their PNR, not for the request they made a
+  // fortnight ago; putting it under the requirements makes them scroll
+  // past what they already know to reach the only thing that matters.
+  const confirmed = bookingSection(key, booking);
+  if (confirmed) sections.unshift(confirmed);
 
   for (const listKind of [["Included services", q.inclusions],
     ["Not included", q.exclusions]]) {
@@ -396,9 +551,12 @@ function buildDocModel(request, ratePkr,
       request.name || "Valued customer", 80),
     preparedForLabel: request.agencyName ? "Travel agent" : "Customer",
     destination: clip(request.city, 80),
+    // A document with a real booking on it is not a quotation, whatever
+    // the request's status field has caught up to.
     status: clip(request.docStatus ||
-      (String(request.status || "").includes("CONFIRMED")
-        ? "CONFIRMED" : "QUOTED"), 20),
+      (confirmed ? (booking && booking.issued ? "ISSUED" : "CONFIRMED")
+        : String(request.status || "").includes("CONFIRMED")
+          ? "CONFIRMED" : "QUOTED"), 20),
     validity: q.validity,
     passengers: p,
     paxSummary: paxLine(p),
@@ -408,4 +566,4 @@ function buildDocModel(request, ratePkr,
 }
 
 module.exports = { buildDocModel, sanitiseQuote, ticketSegments,
-  splitRoute, SERVICE_COMPOSERS };
+  splitRoute, bookingSection, bookingFromRequest, SERVICE_COMPOSERS };

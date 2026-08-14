@@ -107,9 +107,14 @@ function quantityLines(request, ticket) {
 async function buildQuotationPdf(request, ratePkr, ticket = null,
   opts = {}) {
   // eslint-disable-next-line global-require
-  const { buildDocModel } = require("./quote-doc-model.js");
+  const { buildDocModel, bookingFromRequest } =
+    require("./quote-doc-model.js");
   const model = buildDocModel(request, ratePkr, {
     ticket, quote: opts.quote || null,
+    // §8 — once a supplier has filed a booking and the AI has read it,
+    // the document describes what EXISTS, not what we proposed.
+    booking: opts.booking !== undefined
+      ? opts.booking : bookingFromRequest(request),
     serviceKey: opts.serviceKey || "",
     registryEntry: opts.registryEntry || null,
     registry: opts.registry || null,
