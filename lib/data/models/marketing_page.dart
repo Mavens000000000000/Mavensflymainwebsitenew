@@ -569,7 +569,15 @@ const CampaignConfig saudiCampaignSeed = CampaignConfig(
       'Lahore to Jeddah and Madinah for Umrah season. Submit your '
       'request now so your booking is prepared before the window opens.',
   badgeLine: 'MavensFly Campaign · Saudi Airlines Promotional Fares',
-  fareNote: 'Promotional fares from PKR 135,000–145,000*',
+  // The structured pair drives the fare showcase; the note is the
+  // small print beside it. Both carry the SAME figures — an earlier
+  // seed shipped 135,000–145,000, which was simply the wrong price to
+  // put in front of a customer.
+  fareFrom: '115,000',
+  fareTo: '140,000',
+  fareCurrency: 'PKR',
+  fareLabel: 'Promotional fares',
+  fareNote: 'Promotional fares from PKR 115,000–140,000*',
   fareDisclaimer:
       '*Indicative range only, released by the airline and subject to '
       'availability, date and fare class. Your final fare is the one we '

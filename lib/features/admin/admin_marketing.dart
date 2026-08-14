@@ -844,7 +844,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               _campFareNote,
               'Indicative fare note',
               1,
-              'e.g. "Promotional fares from PKR 135,000–145,000*" — '
+              'e.g. "Promotional fares from PKR 115,000–140,000*" — '
                   'always shown as indicative.'
             ),
             (_campFareDisclaimer, 'Fare disclaimer (small print)', 3, null),
