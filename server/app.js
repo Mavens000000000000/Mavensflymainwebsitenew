@@ -230,8 +230,22 @@ function createApp(db, { log, auth = null }) {
     // midnight Pacific. Those stay 200-but-degraded: visibly unhealthy
     // in the body, not restart-looping.
     const reason = healthCache.body.configUnavailable;
-    const unfixableByRestart =
-      /quota|RESOURCE_EXHAUSTED|PERMISSION_DENIED|UNAUTHENTICATED/i
+    // PROVEN IN PRODUCTION (14 Aug 2026, 05:04-05:12 UTC): returning
+    // 503 here took the API out of the proxy entirely — "no available
+    // server" — and restarting did NOT restore config reads, so the
+    // container simply looped. Meanwhile /trackRequest, /quote-pdf and
+    // the campaign endpoints were all still serving correctly from the
+    // same process.
+    //
+    // A config outage is therefore NOT a reason to destroy a container
+    // that is still doing most of its job. The health check now stays
+    // green by default and the degradation is carried honestly in the
+    // body (ok:false + the reason), which is what a human reads.
+    // Set HEALTHZ_FAIL_ON_CONFIG=1 to opt back into hard-failing if a
+    // future fault really is restart-clearable.
+    const failOnConfig = process.env.HEALTHZ_FAIL_ON_CONFIG === "1";
+    const unfixableByRestart = !failOnConfig ||
+      /quota|RESOURCE_EXHAUSTED|PERMISSION_DENIED|UNAUTHENTICATED|timed out/i
         .test(String(reason || ""));
     // A boot grace period, too: the first refresh has not finished in
     // the first few seconds, and a container must not be killed for
