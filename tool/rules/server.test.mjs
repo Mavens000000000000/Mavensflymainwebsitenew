@@ -24,7 +24,7 @@ const require = createRequire(new URL('../../server/index.js', import.meta.url))
 const admin = require('firebase-admin');
 const { startListeners } = require('./triggers');
 const { createApp } = require('./app');
-const { runPullOnce } = require('./crons');
+const { runPullOnce, isQuotaExhausted } = require('./crons');
 const { phoneKeyOf } = require('../functions/track');
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -263,6 +263,21 @@ await db.collection('hotelRequestStatus').doc(REF).set({
   ok(rMiss.found === false, 'unknown phone: 200 {found:false}, not a 404 oracle');
   const rMissing = await fetch(`${base}/nope`);
   ok(rMissing.status === 404, 'unknown route is a 404');
+
+  // The Docker healthcheck gives /healthz FIVE SECONDS; the 14 Aug
+  // outage was this route blocking on Firestore + SMTP inside the
+  // budget. It must answer from cache without awaiting anything.
+  const t0 = Date.now();
+  const h2 = await (await fetch(`${base}/healthz`)).json();
+  ok(h2.ok === true && Date.now() - t0 < 1000,
+    '/healthz answers instantly from cache, never awaiting the refresh');
+
+  // The cron circuit breaker's trigger condition, both spellings the
+  // gRPC layer produces.
+  ok(isQuotaExhausted(new Error('8 RESOURCE_EXHAUSTED: Quota exceeded.')) &&
+     isQuotaExhausted('Error: Quota exceeded.') &&
+     !isQuotaExhausted(new Error('DEADLINE_EXCEEDED')),
+    'quota breaker recognises RESOURCE_EXHAUSTED and nothing else');
 }
 
 console.log('8. scheduled pull: idempotent quote import');

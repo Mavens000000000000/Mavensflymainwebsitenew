@@ -94,31 +94,28 @@ abstract final class FirebaseBootstrap {
         return;
       }
 
-      // Local persistent cache: pages and the admin console render
-      // instantly from the on-device copy while fresh data streams in —
-      // and keep working through short network drops.
-      //
-      // MULTI-TAB on purpose (live-verified incident, 14 Aug 2026):
-      // `persistenceEnabled: true` alone takes an EXCLUSIVE IndexedDB
-      // lock. With the admin open in two tabs — the CEO's normal
-      // browsing — the lockless tab entered the SDK's b815 broken state:
-      // reads kept streaming (the page looked healthy) while every write
-      // was queued into the dead persistence layer and silently
-      // discarded. "Save tracking settings" lost four saves in a row
-      // with no error. synchronizeTabs shares the cache across tabs, so
-      // no tab can ever hold a wedged write queue. If persistence
-      // cannot initialise at all, run memory-only: an online tool that
-      // WRITES reliably beats a cached one that lies.
+      // MEMORY-ONLY cache, deliberately (two live incidents, 14 Aug
+      // 2026). IndexedDB persistence means a same-origin lock and
+      // leader election between tabs, and BOTH modes lost writes in
+      // production:
+      //  - exclusive mode: a second admin tab left this one in the
+      //    SDK's b815 state — reads kept streaming while every write
+      //    was queued into a dead persistence layer and silently
+      //    dropped ("Save tracking settings" lost four saves in a row);
+      //  - multi-tab mode: the PUBLIC site shares this origin and this
+      //    bundle, so the CEO browsing his own site next to the admin
+      //    re-created the wedge deterministically — non-leader tabs
+      //    proxy their writes through an elected leader, and that
+      //    hand-off is exactly the machinery that broke.
+      // No persistence, no lock, no leader: every tab talks straight
+      // to the server, and a save either lands or FAILS LOUDLY. This
+      // is an online tool — a write that always reaches the server is
+      // worth more than a cached render that lies.
       try {
-        FirebaseFirestore.instance.settings = Settings(
-          persistenceEnabled: true,
-          cacheSizeBytes: 40 * 1024 * 1024,
-          // persistentLocalCache({tabManager:
-          // persistentMultipleTabManager()}) in the JS SDK's terms.
-          webPersistentTabManager: WebPersistentMultipleTabManager(),
-        );
+        FirebaseFirestore.instance.settings =
+            const Settings(persistenceEnabled: false);
       } catch (e) {
-        debugPrint('Firestore persistence unavailable (memory-only): $e');
+        debugPrint('Firestore settings not applied: $e');
       }
     } catch (e) {
       // Never let a backend hiccup take the storefront down.
