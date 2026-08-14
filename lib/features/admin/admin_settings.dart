@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -599,7 +600,9 @@ class _MarketingTrackingCardState
   Future<void> _save() async {
     final id = _pixelId.text.trim();
     final gtm = _gtmId.text.trim().toUpperCase();
-    if (gtm.isNotEmpty && !RegExp(r'^GTM-[A-Z0-9]{4,10}\$').hasMatch(gtm)) {
+    // (Was r'...\$' — a raw string, so the backslash-dollar matched a
+    // LITERAL dollar sign and no real container ID could ever pass.)
+    if (gtm.isNotEmpty && !RegExp(r'^GTM-[A-Z0-9]{4,10}$').hasMatch(gtm)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           backgroundColor: AppColors.error,
           content: Text('A GTM container ID looks like GTM-XXXXXXX — copy '
@@ -615,19 +618,48 @@ class _MarketingTrackingCardState
     }
     setState(() => _saving = true);
     try {
+      // SERVER-ACKNOWLEDGED save (live incident, 14 Aug 2026): a tab in
+      // the wedged-persistence state queues writes that never reach the
+      // network while its reads look perfectly healthy — four saves
+      // vanished with no error. So this save is only reported as saved
+      // after the value is READ BACK FROM THE SERVER; a write that
+      // hangs in a dead local queue times out into a loud, actionable
+      // error instead of a silent loss.
       await ref
           .read(adminRepoProvider)
-          .saveSettings('marketing', {'metaPixelId': id, 'gtmId': gtm});
+          .saveSettings('marketing', {'metaPixelId': id, 'gtmId': gtm})
+          .timeout(const Duration(seconds: 10));
+      final back = await FirebaseFirestore.instance
+          .doc('settings/marketing')
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 10));
+      final savedPixel = (back.data()?['metaPixelId'] as String?) ?? '';
+      final savedGtm = (back.data()?['gtmId'] as String?) ?? '';
+      if (savedPixel != id || savedGtm != gtm) {
+        throw StateError('server returned different values — '
+            'pixel "$savedPixel", GTM "$savedGtm"');
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(id.isEmpty
-                ? 'Pixel removed — the site loads no Meta script.'
-                : 'Pixel saved — tracking arms on the next page load.')));
+            content: Text('Saved — verified on the server. '
+                '${id.isEmpty ? 'No Meta Pixel' : 'Pixel $id'} · '
+                '${gtm.isEmpty ? 'no GTM' : gtm} — tracking arms on '
+                'the next page load.')));
+      }
+    } on TimeoutException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            backgroundColor: AppColors.error,
+            duration: Duration(seconds: 10),
+            content: Text('Save NOT confirmed by the server — this tab '
+                'may have lost database access. Close every other '
+                'admin tab, reload this one, and save again.')));
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             backgroundColor: AppColors.error,
+            duration: const Duration(seconds: 10),
             content: Text('Save FAILED: $e')));
       }
     } finally {
