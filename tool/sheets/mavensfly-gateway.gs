@@ -303,13 +303,41 @@ function reconcileHeaders_(sheet, headers, map) {
     for (var s = 0; s < headers.length; s++) {
       var name = headers[s];
       if (SYSTEM_COLUMNS.indexOf(name) !== -1) continue;
-      if (map[name] && map[name] > sysStart) {
-        // moveColumns carries values, formats and validation with it.
+      if (!map[name] || map[name] <= sysStart) continue;
+      // moveColumns carries values, formats and validation with it —
+      // when it is available and the sheet lets it. Wrapped because a
+      // single failure here used to abort ensureTab_, which aborted the
+      // whole syncVendorTabs_ call, which left every LATER tab
+      // untouched while the admin saw the result in a snackbar it could
+      // not read. One awkward column must not cost a vendor their
+      // entire sheet migration.
+      try {
         sheet.moveColumns(sheet.getRange(1, map[name], sheet.getMaxRows(), 1),
           sysStart);
-        map = headerMap_(sheet);
-        sysStart = map[SYSTEM_COLUMNS[0]];
+      } catch (err) {
+        // Fallback: insert at the right place, carry the values across,
+        // and blank the stranded original. Slower and it loses cell
+        // formatting, but a vendor-facing column they can actually see
+        // is worth more than its background colour — and ensureTab_
+        // repaints the block below anyway.
+        try {
+          var from = map[name];
+          sheet.insertColumnBefore(sysStart);
+          var rows = sheet.getMaxRows();
+          var src = sheet.getRange(1, from >= sysStart ? from + 1 : from,
+            rows, 1);
+          sheet.getRange(1, sysStart, rows, 1).setValues(src.getValues());
+          src.clearContent();
+          sheet.getRange(1, sysStart).setValue(name);
+        } catch (err2) {
+          // Both routes refused. Leave the column where it is rather
+          // than half-move it, and let verifyLayout report it as
+          // stranded — a visible wrong layout beats a corrupted one.
+          continue;
+        }
       }
+      map = headerMap_(sheet);
+      sysStart = map[SYSTEM_COLUMNS[0]];
     }
   }
 
@@ -467,15 +495,25 @@ function ensureTab_(ss, tabName) {
       .setDataValidation(dv(["per person", "per room per night", "per vehicle",
         "per group", "total"]));
   }
-  for (var rc = 0; rc < RATE_COLUMNS.length; rc++) {
-    if (map[RATE_COLUMNS[rc]]) {
-      sheet.getRange(2, map[RATE_COLUMNS[rc]], maxRows - 1, 1)
-        .setNumberFormat("#,##0.##");
-    }
-  }
-  if (map["Total quoted"]) {
-    sheet.getRange(2, map["Total quoted"], maxRows - 1, 1)
-      .setNumberFormat("#,##0.##");
+  // Thousands separators on every money column.
+  //
+  // `150000` and `1500000` are one keystroke apart and look almost
+  // identical in a narrow cell — a PKR 1.35 million error on one quote
+  // with nothing on screen to catch it. `150,000` against `1,500,000`
+  // is unmissable. No currency prefix: `Currency` is its own column, and
+  // a hardcoded "PKR" would be wrong for the SAR and AED quotes that
+  // arrive every week.
+  //
+  // Also clears any data validation these columns inherited. A dropdown
+  // chevron on a free-numeric cell invites a click that does nothing,
+  // and on "Total quoted" — which is computed and locked — it actively
+  // implies the vendor is supposed to pick something.
+  var moneyCols = RATE_COLUMNS.concat(["Total quoted"]);
+  for (var rc = 0; rc < moneyCols.length; rc++) {
+    if (!map[moneyCols[rc]]) continue;
+    sheet.getRange(2, map[moneyCols[rc]], maxRows - 1, 1)
+      .setNumberFormat("#,##0")
+      .setDataValidation(null);
   }
   if (map["Submitted"]) {
     sheet.getRange(2, map["Submitted"], maxRows - 1, 1)
@@ -683,7 +721,17 @@ function appendRequest_(p) {
       .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?/g, "")
       .replace(/\b\d{8}-\d{3,5}\b/g, "")
       .replace(/\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/g, "")
-      .replace(/\d{1,2}:\d{2}/g, "");
+      .replace(/\d{1,2}:\d{2}/g, "")
+      // An attribution token — utm_campaign=120210987654321,
+      // gclid=…, fbclid=… — is an ad platform's id, not a phone
+      // number. Meta and Google both use 15-17 digit campaign ids, and
+      // this guard read one as contact details and refused the WHOLE
+      // row. A request accepted by the public page then reached no
+      // supplier at all, with a success message on the customer's
+      // screen. The value is still stripped rather than trusted: what
+      // is removed here is a `key=value` pair, so a bare phone number
+      // sitting in the same cell is still caught.
+      .replace(/\b[a-z_]{2,}=[^\s|&,;]+/gi, "");
     var run = stripped.match(/\+?\d[\d\s().-]*\d/g) || [];
     for (var i = 0; i < run.length; i++) {
       if (run[i].replace(/[^0-9]/g, "").length >= 10) return true;
@@ -1174,7 +1222,24 @@ function syncVendorTabs_(p) {
   var services = p.services || [];
   ss.setSpreadsheetTimeZone("Asia/Karachi");
   ensureStartHere_(ss);
-  services.forEach(function (tabName) { ensureTab_(ss, String(tabName)); });
+  // Per-tab outcomes, and one tab's failure never stops the next.
+  //
+  // This used to be a bare forEach: the first tab that threw took the
+  // whole sync down, so every tab after it silently kept its old layout
+  // while the admin was told only that "syncVendorTabs failed" — in a
+  // snackbar that rendered behind the dialog. That is how a Group
+  // Tickets tab kept a vendor-facing column stranded behind the hidden
+  // system block through repeated Sync tabs presses.
+  var tabResults = [];
+  services.forEach(function (tabName) {
+    var n = String(tabName);
+    try {
+      ensureTab_(ss, n);
+      tabResults.push({ tab: n, ok: true });
+    } catch (err) {
+      tabResults.push({ tab: n, ok: false, error: String(err).slice(0, 200) });
+    }
+  });
   // Collect first, mutate second (the BUG 2 pattern), and judge
   // emptiness by the Request ID column, not getLastRow() — a painted
   // grid reports content it does not have.
@@ -1210,7 +1275,15 @@ function syncVendorTabs_(p) {
       ss.deleteSheet(legacy);
     }
   }
-  return { ok: true };
+  // What actually happened, per tab, plus the layout as it now stands.
+  // "Tabs synced" told the admin a call returned; it never told them
+  // whether a tab was repaired, skipped or broken.
+  var failed = [];
+  for (var i = 0; i < tabResults.length; i++) {
+    if (!tabResults[i].ok) failed.push(tabResults[i].tab);
+  }
+  return { ok: failed.length === 0, tabs: tabResults, failedTabs: failed,
+    layout: verifyLayout_(ss) };
 }
 
 /**
@@ -1341,6 +1414,12 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v12 = the silent-loss fixes (2026-08-16): the PII guard no longer
+  //      reads an ad platform's campaign id as a phone number and
+  //      refuses the whole row; syncVendorTabs reports per-tab results
+  //      and one tab's failure no longer aborts the rest; the stranded
+  //      column rescue falls back instead of throwing; money columns
+  //      get thousands separators and lose their stray dropdowns.
   // v11 = per-passenger rates (2026-08-16): Rate becomes Adult rate and
   //      gains Child rate / Infant rate plus a Gateway-computed, locked
   //      "Total quoted"; headers are now placed in registry order rather
@@ -1356,7 +1435,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 11 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 12 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

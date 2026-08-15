@@ -112,8 +112,35 @@ function requirementSummary(serviceKey, req, maxLen = 650,
       ? `${Math.round(mins / 60)} hour${mins >= 120 ? "s" : ""}`
       : `${mins} minutes`}`);
   }
-  const text = lines.join("\n");
-  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+  return clipLines(lines, maxLen);
+}
+
+/**
+ * Join requirement lines to a length budget, cutting at FIELD
+ * boundaries.
+ *
+ * Slicing the joined string at a character count is how a supplier ends
+ * up reading "Check-out: 2026-09-0" — a truncated date is worse than an
+ * absent one, because it looks like a fact. `requirementPairs` already
+ * emits the fields in decision order (route and dates before baggage and
+ * refundability), so dropping from the tail keeps what a supplier needs
+ * to quote and loses what they can ask about.
+ */
+function clipLines(lines, maxLen) {
+  const joined = lines.join("\n");
+  if (joined.length <= maxLen) return joined;
+  const kept = [];
+  let used = 0;
+  for (const line of lines) {
+    // +1 for the separator, +1 for the ellipsis we are going to add.
+    if (used + line.length + 2 > maxLen) break;
+    kept.push(line);
+    used += line.length + 1;
+  }
+  // Never return only an ellipsis: one truncated field still beats
+  // nothing at all.
+  if (!kept.length) return `${lines[0].slice(0, Math.max(1, maxLen - 1))}…`;
+  return `${kept.join("\n")}\n…`;
 }
 
 /**
@@ -130,13 +157,73 @@ function requirementSummary(serviceKey, req, maxLen = 650,
  */
 function templateSafe(text) {
   return String(text || "")
-    .replace(/\s*\n\s*/g, " · ")
-    .replace(/\t/g, " ")
+    // Every newline flavour, including a lone \r — a CR with no LF slips
+    // straight past a pattern that only looks for \n, and Meta rejects
+    // it just the same.
+    .replace(/\s*[\r\n]+\s*/g, " · ")
+    .replace(/\t+/g, " ")
     .replace(/ {4,}/g, "   ")
     .trim();
 }
 
-/** The fixed {{n}} contract every approved vendor template is built on. */
+/**
+ * Meta's limit on a single template variable.
+ *
+ * Conservative on purpose: the documented cap is larger, and a message
+ * that is refused for length is a message a supplier never receives.
+ */
+const MAX_VARIABLE_LEN = 900;
+
+/**
+ * Everything Meta will refuse, named.
+ *
+ * Checked BEFORE the Twilio call, because the alternative is a 400 whose
+ * body says only "The Content Variables parameter is invalid" — true,
+ * unactionable, and identical for six different causes. Returns [] when
+ * the variables are sendable.
+ */
+function variableProblems(vars) {
+  const out = [];
+  for (const [n, raw] of Object.entries(vars || {})) {
+    const v = String(raw ?? "");
+    if (!v.trim()) {
+      // An empty variable is not rejected by Meta, but it renders as a
+      // gap in the middle of a sentence on the supplier's phone.
+      out.push(`{{${n}}} is empty`);
+      continue;
+    }
+    if (/[\r\n]/.test(v)) out.push(`{{${n}}} contains a newline`);
+    if (/\t/.test(v)) out.push(`{{${n}}} contains a tab`);
+    if (/ {4,}/.test(v)) out.push(`{{${n}}} contains 4+ consecutive spaces`);
+    if (v.length > MAX_VARIABLE_LEN) {
+      out.push(`{{${n}}} is ${v.length} characters, over the ` +
+        `${MAX_VARIABLE_LEN} limit`);
+    }
+  }
+  return out;
+}
+
+/**
+ * The fixed {{n}} contract every approved vendor template is built on.
+ *
+ * ── ONE BUILDER, NO EXCEPTIONS ─────────────────────────────────────────
+ *
+ * The admin's Test button used to assemble these three values inline,
+ * with a literal newline in {{3}}. So every Test returned Twilio 21656
+ * while the real send path — which has always come through here, and has
+ * always been flattened — worked. A test that does not exercise the code
+ * it is testing is worse than no test: it reported a catastrophic
+ * failure that was not happening, and could never have caught one that
+ * was.
+ *
+ * Every caller uses this. `testWaTemplateVariables` below builds a
+ * SAMPLE request and then comes straight back through here, so the Test
+ * button and a live vendor message differ only in the data.
+ *
+ * Keys are strings "1"/"2"/"3" once JSON.stringify runs in twilio.js —
+ * numeric object keys serialise as strings, which is exactly what the
+ * Content API expects.
+ */
 function templateVariables(serviceKey, req, registryEntry) {
   return {
     1: templateSafe(req.number),
@@ -145,6 +232,72 @@ function templateVariables(serviceKey, req, registryEntry) {
       requirementSummary(serviceKey, req, 650, registryEntry) ||
       String(req.title || "").slice(0, 300)),
   };
+}
+
+/**
+ * A realistic sample request for any service, so the Test button can
+ * exercise the SAME builder the real send uses.
+ *
+ * ── WHY THIS IS NOT A HARDCODED STRING ─────────────────────────────────
+ *
+ * The Test button used to send one fixed air-ticket sample, whatever
+ * template it was testing. So a hotel supplier's template was only ever
+ * proven against flight vocabulary, and six of the eight services were
+ * never exercised at all. The sample values below are per service and
+ * are fed through `requirementPairs` exactly like a live request, which
+ * means a field added to a service's row builder shows up in its test
+ * message with no change here.
+ *
+ * Deliberately contains NO name, phone or email — see the PII assertion
+ * in the test suite. There is nowhere for one to enter: the builder only
+ * reads a service's own requirement fields.
+ */
+const SAMPLE_DETAILS = {
+  flight: { from: "Lahore", to: "Jeddah", tripType: "Round Trip",
+    departDate: "2026-09-15", returnDate: "2026-09-25", adults: 2,
+    children: 1, infants: 1, cabin: "Economy",
+    preferredAirline: "Saudia", baggage: "30kg", refundable: "Yes" },
+  hotel: { city: "Makkah", hotelName: "Swissotel Al Maqam",
+    checkIn: "2026-09-15", checkOut: "2026-09-22", rooms: 2,
+    roomType: "Quad", adults: 4, children: 1, mealPlan: "BB", stars: 5,
+    maxDistance: "300m", specialRequests: "High floor, adjoining" },
+  transport: { city: "Jeddah", route: "Jeddah Airport → Makkah",
+    vehicleType: "GMC Yukon", pax: 6, travelDate: "2026-09-15",
+    pickupTime: "14:00", days: 3, ziyarat: "Yes" },
+  umrah: { departureCity: "Lahore", travelMonth: "Ramadan 2027",
+    makkahNights: 7, madinahNights: 5, hotelCategory: "4-star",
+    adults: 2, children: 2, visaIncluded: "Yes",
+    transportIncluded: "Yes", mealPlan: "HB" },
+  hajj: { year: "2027", packageTier: "Executive", pax: 2,
+    makkahNights: 10, madinahNights: 8, minaCategory: "A",
+    hotelCategory: "5-star", maktabPref: "Near Jamarat" },
+  visa: { country: "Saudi Arabia", visaType: "Umrah",
+    nationality: "Pakistani", pax: 4, entryType: "Single",
+    duration: "30 days", urgency: "Normal", documentsReady: "Yes" },
+  tour: { destination: "Istanbul", packageOrCustom: "Custom", nights: 6,
+    startDate: "2026-10-10", adults: 2, children: 1,
+    hotelCategory: "4-star", mealPlan: "BB", transfers: "Yes",
+    sightseeing: "Bosphorus cruise", visaIncluded: "Yes" },
+  groupTicket: { route: "Lahore → Jeddah", airline: "Saudia",
+    travelDate: "2026-09-15", returnDate: "2026-09-30", seatsNeeded: 40,
+    cabin: "Economy", fareType: "Group net fare", baggage: "30kg",
+    depositTerms: "50% on booking", nameChangePolicy: "Free to 7 days",
+    namesDeadline: "2026-09-08" },
+};
+
+/**
+ * The {{n}} values a Test send should carry for a given service.
+ *
+ * Goes straight back through `templateVariables`, so a passing Test is
+ * evidence about the real send path rather than about a second
+ * implementation that happens to live next to it.
+ */
+function testTemplateVariables(serviceKey, registryEntry = null) {
+  const key = SAMPLE_DETAILS[serviceKey] ? serviceKey : "flight";
+  return templateVariables(key, {
+    number: "MF-REQ-TEST-0000",
+    details: SAMPLE_DETAILS[key],
+  }, registryEntry);
 }
 
 /** Vendor WhatsApp events the admin can register templates for. */
@@ -252,5 +405,7 @@ function paymentReceivedMessage(ref, serviceName, bookingRef, vendorName,
 }
 
 module.exports = { loadVendorTemplates, pickTemplate, requirementSummary,
-  templateVariables, templateSafe, quotationNotifyMessage,
+  templateVariables, templateSafe, variableProblems, clipLines,
+  MAX_VARIABLE_LEN, testTemplateVariables, SAMPLE_DETAILS,
+  quotationNotifyMessage,
   needBookingMessage, paymentReceivedMessage, VENDOR_WA_EVENTS };

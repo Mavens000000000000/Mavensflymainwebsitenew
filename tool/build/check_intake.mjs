@@ -200,6 +200,9 @@ const modelSrc = readFileSync(MODEL, 'utf8');
 const serviceTab = parseServiceTabs(modelSrc);
 const modelColumns = parseModelColumns(modelSrc);
 
+/** Every disagreement between the three copies of the column truth. */
+const unmapped = [];
+
 /**
  * A checker that finds nothing must fail, not pass.
  *
@@ -217,12 +220,41 @@ function assertResolved(name, obj, atLeast) {
   process.exit(1);
 }
 
+/**
+ * The four shared column blocks, both sides.
+ *
+ * Per-service columns were already compared; these four were not, and
+ * they are the ones every tab carries. `Campaign` was added to
+ * COMMON_REQUEST_COLUMNS in JS and to the Gateway separately — two edits
+ * to the same fact, with nothing checking they agreed. A block that
+ * drifts here breaks every service at once rather than one.
+ */
+function parseBlock(src, name, decl) {
+  const re = new RegExp(`${decl} ${name} = \\[([\\s\\S]*?)\\];`);
+  const m = re.exec(src);
+  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : null;
+}
+
+const gwSrc = readFileSync(GATEWAY, 'utf8');
+for (const block of ['COMMON_REQUEST_COLUMNS', 'QUOTE_COLUMNS',
+  'BOOKING_COLUMNS', 'SYSTEM_COLUMNS']) {
+  const js = parseBlock(modelSrc, block, 'const');
+  const gw = parseBlock(gwSrc, block, 'var');
+  if (!js || !gw) {
+    console.error(`\nintake: FAIL — could not read ${block} from ` +
+      `${!js ? 'sheet-model.js' : 'the Gateway'}.`);
+    process.exit(1);
+  }
+  if (js.join('|') !== gw.join('|')) {
+    unmapped.push({ service: '(all)', tab: block,
+      column: `block differs\n      sheet-model: ${js.join(', ')}` +
+        `\n      gateway:     ${gw.join(', ')}` });
+  }
+}
+
 assertResolved('the service → tab map', serviceTab, 8);
 assertResolved('the Gateway tab columns', gatewayTabs, 8);
 assertResolved('the model column lists', modelColumns, 8);
-
-/** Columns the builders emit that the Gateway sheet has no home for. */
-const unmapped = [];
 
 // The JS column model and the Apps Script tabs, name for name AND
 // position for position. Position matters because the sheet ends with a

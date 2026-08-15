@@ -55,6 +55,9 @@ const ADMIN_GATEWAY_ACTIONS = [
   // registers them — the server already holds the credentials, so
   // there is no reason a human should retype the bodies into a console.
   "createWaTemplates",
+  // Read-only: what {{1}}/{{2}}/{{3}} resolve to for a service, from
+  // the one builder, so the admin's preview cannot drift from the send.
+  "previewWaVariables",
 ];
 
 /** Server-side actions that work without a Sheet Gateway configured. */
@@ -64,6 +67,7 @@ const NON_GATEWAY_ACTIONS = [
   "validateWaTemplates",
   "testWhatsApp",
   "createWaTemplates",
+  "previewWaVariables",
   // emailQuote rides the email-channel chain (SMTP first, Gateway
   // second) — SMTP-only setups must not 409 on "no Gateway".
   "emailQuote",
@@ -593,6 +597,7 @@ function createApp(db, { log, auth = null }) {
             action === "testWaTemplate" || action === "testWhatsApp" ||
             action === "validateWaTemplate" ||
             action === "validateWaTemplates" ||
+            action === "previewWaVariables" ||
             action === "createWaTemplates") {
           // eslint-disable-next-line global-require
           const { twilioConfig, normalizePhone, sendWhatsApp,
@@ -670,6 +675,28 @@ function createApp(db, { log, auth = null }) {
               : { status: "done", result: { results } });
             return;
           }
+          if (action === "previewWaVariables") {
+            // Exactly what a live send would put in the variables, for
+            // the chosen service. Nothing is sent.
+            //
+            // The admin's preview dialog used to carry its own
+            // hardcoded samples — a flight-shaped block shown for every
+            // service, including hotels and visas. It was the only
+            // place anybody looked to answer "what does the supplier
+            // actually receive", and it answered from a different
+            // source than the sender. So it has no source of its own
+            // any more; it asks.
+            // eslint-disable-next-line global-require
+            const { testTemplateVariables } =
+              require("../functions/wa-templates");
+            const svc = String(params.service || "flight");
+            const reg = (await db.doc("settings/serviceRegistry").get())
+              .data() || {};
+            await finish({ status: "done",
+              result: { service: svc,
+                variables: testTemplateVariables(svc, reg[svc] || null) } });
+            return;
+          }
           if (action === "testWaTemplate") {
             // What would a vendor receive? Send the registered template
             // to the CEO number with sample variables — the one honest
@@ -691,17 +718,54 @@ function createApp(db, { log, auth = null }) {
                   "notifications)" });
               return;
             }
+            // The SAME builder the real send uses, on a sample request
+            // for the service being tested.
+            //
+            // These three values used to be assembled inline, right
+            // here, with a literal newline in {{3}} — which Meta
+            // forbids in a variable. So every Test returned Twilio
+            // 21656 while the real path, which has always gone through
+            // templateVariables and has always been flattened, worked
+            // fine. A test that does not exercise the code it is
+            // testing is worse than no test: this one reported a
+            // catastrophic failure that was not happening, and could
+            // never have caught one that was.
+            //
+            // `service` lets the admin test any of the eight services;
+            // the template's own service wins when it has one, since
+            // that is what it would really be sent for.
+            // eslint-disable-next-line global-require
+            const { testTemplateVariables, variableProblems } =
+              require("../functions/wa-templates");
+            const svcKey = String(params.service || t.service || "flight");
+            const registry = (await db.doc("settings/serviceRegistry")
+              .get()).data() || {};
+            const vars = testTemplateVariables(svcKey,
+              registry[svcKey] || null);
+            // Everything Meta will refuse, named, before we spend the
+            // call. A 21656 body says only "The Content Variables
+            // parameter is invalid" — true, and identical for six
+            // different causes.
+            const bad = variableProblems(vars);
+            if (bad.length) {
+              await finish({ status: "failed",
+                error: `variables would be refused by Meta: ` +
+                  `${bad.join("; ")}` });
+              return;
+            }
             const r = await sendWhatsApp(cfg.sid, cfg.token, cfg.from,
-              ceo, "", { contentSid: String(t.sid), contentVariables: {
-                1: "MF-REQ-TEST-0000", 2: String(t.service || "any"),
-                3: "Sample requirement lines\nRoute: LHE → JED",
-              } });
-            log.info("testWaTemplate", { email, ok: r.ok,
+              ceo, "", { contentSid: String(t.sid),
+                contentVariables: vars });
+            log.info("testWaTemplate", { email, ok: r.ok, service: svcKey,
               status: r.status, code: r.code, sid: r.sid });
             await finish(r.ok
               ? { status: "done",
                   result: { sent: true, to: "CEO", sid: r.sid || "",
-                    twilioStatus: r.status } }
+                    service: svcKey, twilioStatus: r.status,
+                    // What actually went out, so the admin can read the
+                    // message the supplier would get without waiting
+                    // for the phone.
+                    variables: vars } }
               : { status: "failed",
                   // Verbatim Twilio code + message — a synchronous 400
                   // creates no message resource, so this body is the
