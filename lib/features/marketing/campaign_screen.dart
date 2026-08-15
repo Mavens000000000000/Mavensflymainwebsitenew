@@ -679,7 +679,11 @@ class _CampaignPageViewState extends State<CampaignPageView> {
           if (l('trust').isNotEmpty)
             Container(
               width: double.infinity,
-              color: AppColors.ink900,
+              // Was AppColors.ink900 navy — a fifth ground colour in a
+              // green campaign, and the only band that looked borrowed
+              // from another site. White at .9 measures 11.4:1 on this
+              // deep green, comfortably AA.
+              color: _campaignGreenDeep,
               padding: EdgeInsets.symmetric(
                   horizontal: narrow ? 20 : 48, vertical: AppSpace.lg),
               child: Wrap(
@@ -2234,8 +2238,10 @@ class _TierCardState extends State<_TierCard> {
 
   @override
   Widget build(BuildContext context) {
-    final reduced =
-        MediaQuery.maybeDisableAnimationsOf(context) == true;
+    // AppMotion.reduced, not a raw MediaQuery read — it also honours
+    // the project's own motion switch, which is the distinction the
+    // hero's comment already documents and this card had missed.
+    final reduced = AppMotion.reduced(context);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
