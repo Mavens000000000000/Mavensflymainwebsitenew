@@ -31,6 +31,9 @@ const SUPER_ADMINS = [
  *  performs deliveries, it only manages vendors. */
 const ADMIN_GATEWAY_ACTIONS = [
   "createVendorSheet", "syncVendorTabs", "reshareVendorSheet",
+  // Read-only: what a vendor sheet's headers actually look like next to
+  // what the registry says they should be, position included.
+  "verifyLayout",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
   // §5: ask the selected supplier to hold a reservation. Server-side
@@ -44,6 +47,9 @@ const ADMIN_GATEWAY_ACTIONS = [
   // what a vendor would receive.
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
   "validateWaTemplate",
+  // Same question asked of every registered template at once — what the
+  // daily cron runs, and what the admin's "Validate all" presses.
+  "validateWaTemplates",
   "testWhatsApp",
   // Creates the missing vendor templates over Twilio's Content API and
   // registers them — the server already holds the credentials, so
@@ -55,6 +61,7 @@ const ADMIN_GATEWAY_ACTIONS = [
 const NON_GATEWAY_ACTIONS = [
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
   "validateWaTemplate",
+  "validateWaTemplates",
   "testWhatsApp",
   "createWaTemplates",
   // emailQuote rides the email-channel chain (SMTP first, Gateway
@@ -585,6 +592,7 @@ function createApp(db, { log, auth = null }) {
         if (action === "vendorOtpSend" || action === "vendorOtpCheck" ||
             action === "testWaTemplate" || action === "testWhatsApp" ||
             action === "validateWaTemplate" ||
+            action === "validateWaTemplates" ||
             action === "createWaTemplates") {
           // eslint-disable-next-line global-require
           const { twilioConfig, normalizePhone, sendWhatsApp,
@@ -706,12 +714,25 @@ function createApp(db, { log, auth = null }) {
                       : "") });
             return;
           }
-          if (action === "validateWaTemplate") {
-            // Ask Twilio's Content API whether the registered SID
-            // exists on THIS account and whether Meta has approved it
-            // for WhatsApp - the difference between "configured" and
-            // "will actually deliver". The verdict is stamped on the
-            // template document so the admin list shows live state.
+          if (action === "validateWaTemplate" ||
+              action === "validateWaTemplates") {
+            // Registered and will-deliver are different facts. Twilio
+            // says whether the SID exists on THIS account; Meta says
+            // whether it will be delivered business-initiated. The
+            // verdict is stamped on the template document so the admin
+            // list, the send-time guard and the daily cron all read the
+            // same answer instead of each asking separately.
+            // eslint-disable-next-line global-require
+            const { validateTemplate, validateAllTemplates } =
+              require("../functions/wa-validate");
+            if (action === "validateWaTemplates") {
+              const results = await validateAllTemplates(db, cfg, { log });
+              await finish({ status: "done",
+                result: { results, checked: results.length,
+                  approved: results.filter((r) => r.status === "approved")
+                    .length } });
+              return;
+            }
             const tRef = db.collection("vendorWaTemplates")
               .doc(String(params.templateId || ""));
             const t = (await tRef.get()).data();
@@ -720,45 +741,7 @@ function createApp(db, { log, auth = null }) {
                 error: "template not found" });
               return;
             }
-            const auth = "Basic " + Buffer
-              .from(`${cfg.sid}:${cfg.token}`).toString("base64");
-            const check = { at: new Date().toISOString() };
-            try {
-              const cRes = await fetch("https://content.twilio.com/v1/" +
-                `Content/${encodeURIComponent(String(t.sid))}`,
-                { headers: { Authorization: auth } });
-              if (cRes.status === 404) {
-                check.status = "invalid";
-                check.error = "SID not found on this Twilio account";
-              } else if (!cRes.ok) {
-                check.status = "error";
-                check.error = `Twilio ${cRes.status}: ` +
-                  (await cRes.text().catch(() => "")).slice(0, 200);
-              } else {
-                const c = await cRes.json();
-                check.language = String(c.language || "");
-                check.friendlyName = String(c.friendly_name || "");
-                // Approval: without it the template exists but Meta
-                // will refuse business-initiated delivery.
-                const aRes = await fetch(
-                  "https://content.twilio.com/v1/Content/" +
-                  `${encodeURIComponent(String(t.sid))}` +
-                  "/ApprovalRequests",
-                  { headers: { Authorization: auth } });
-                const a = aRes.ok
-                  ? await aRes.json().catch(() => null) : null;
-                const wa = a && a.whatsapp ? a.whatsapp : {};
-                check.approval = String(wa.status || "unknown");
-                check.status = check.approval === "approved"
-                  ? "valid" : "unapproved";
-                if (wa.rejection_reason) {
-                  check.error = String(wa.rejection_reason).slice(0, 200);
-                }
-              }
-            } catch (e) {
-              check.status = "error";
-              check.error = String(e).slice(0, 200);
-            }
+            const check = await validateTemplate(cfg, t.sid);
             await tRef.set({ check }, { merge: true }).catch(() => {});
             log.info("validateWaTemplate", { email,
               status: check.status, approval: check.approval || "" });

@@ -503,7 +503,15 @@ async function loadCampaignRouting(db, campaignId) {
     if (!r || !r.mode) return null;
     return {
       campaignId: String(campaignId),
-      name: r.name || String(campaignId),
+      // The campaign's DISPLAY name, or nothing.
+      //
+      // It used to fall back to the campaign id, which is a URL slug —
+      // and this value is what ends up in the vendor sheet's "Service"
+      // column. A supplier on MF-REQ-20260815-9543 was told the service
+      // was "saudi-promo-tickets". A slug is an address, not a name; an
+      // absent name is absent, and the service's own name is the right
+      // answer for that column anyway.
+      name: String(r.name || "").trim(),
       serviceKey: r.serviceKey || "flight",
       mode: r.mode || "none",
       vendorIds: Array.isArray(r.vendorIds) ? r.vendorIds.map(String) : [],
@@ -644,6 +652,76 @@ async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
   return { mode: "exec", r };
 }
 
+/**
+ * Rewrite the sheet rows for one request, without telling anybody.
+ *
+ * ── WHY THIS IS NOT "JUST RESEND" ──────────────────────────────────────
+ *
+ * A resend re-runs the whole fan-out, which WhatsApps every supplier
+ * again. When the only thing wrong is a cell — a Service column that
+ * says "saudi-promo-tickets" because a campaign's display name defaulted
+ * to its own URL slug — messaging four suppliers a second time to
+ * correct a label is worse than the label.
+ *
+ * `appendRequest` is idempotent on Request ID and only the request block
+ * is addressable from a payload, so this rewrites the grey columns in
+ * place and cannot touch a quote a supplier has already typed.
+ *
+ * Returns what it actually did, per vendor, because "repaired" with no
+ * detail is indistinguishable from "found nothing and said nothing".
+ */
+async function repairRequestRows(db, collection, id, at = Date.now()) {
+  const snap = await db.collection(collection).doc(String(id)).get();
+  const data = snap.data();
+  if (!data) return { ok: false, error: "request not found" };
+  const req = normalise(collection, id, data);
+  const key = serviceKey(req.service);
+
+  const settings = (await db.doc("settings/integrations").get()).data() || {};
+  const registry = await loadRegistry(db);
+  const campaign = await loadCampaignRouting(db, req.campaignId);
+  const registryEntry = registry[key] || null;
+  const entry = campaign
+    ? { ...(registryEntry || {}),
+      name: (registryEntry || {}).name, campaignName: campaign.name }
+    : registryEntry;
+
+  const gr = gatewayRow(key, req, entry, at);
+  if (!gr) return { ok: false, error: `no row builder for service ${key}` };
+
+  // Only the vendors this request actually went to. Writing the row to
+  // every vendor of the service would hand a request to suppliers who
+  // were never sent it.
+  const ledger = await db.collection("requestFanout")
+    .doc(`${collection}_${id}`).get();
+  const sent = (ledger.data() || {}).vendors || [];
+  const ids = [...new Set(sent.map((v) => String(v.id || v.vendorId || ""))
+    .filter(Boolean))];
+
+  const results = [];
+  for (const vid of ids) {
+    let vs = await db.collection("vendors").doc(vid).get();
+    if (!vs.exists) vs = await db.collection("hotelVendors").doc(vid).get();
+    const v = vs.data();
+    if (!v) { results.push({ vendor: vid, ok: false, error: "vendor gone" });
+      continue; }
+    const sheetId = (campaign && campaign.sheetId) || v.sheetId;
+    if (!sheetId || !settings.gatewayUrl) {
+      results.push({ vendor: vid, ok: false, error: "no Gateway sheet" });
+      continue;
+    }
+    const r = await postGateway(settings.gatewayUrl, {
+      token: settings.sheetToken || "", action: "appendRequest", sheetId,
+      tab: (campaign && campaign.sheetTab) || gr.tab, row: gr.row,
+    });
+    results.push({ vendor: vid, ok: !!r.ok,
+      ...(r.ok ? { fieldsChanged: (r.parsed || {}).fieldsChanged || [] }
+        : { error: (r.parsed || {}).error || `HTTP ${r.status}` }) });
+  }
+  return { ok: true, reference: req.number, service: gr.row["Service"],
+    campaign: gr.row["Campaign"], vendors: results };
+}
+
 async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now, opts) {
   const manual = !!(opts && opts.manual);
   const at = Number.isFinite(now) ? now : Date.now();
@@ -669,7 +747,13 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       ...(campaign.marginPct ? { marginPct: campaign.marginPct } : {}),
       sheetEnabled: campaign.sheetEnabled,
       waEnabled: campaign.waEnabled,
-      name: campaign.name || (registryEntry || {}).name,
+      // NOT the campaign name: `entry.name` is what fills the sheet's
+      // "Service" column, and a supplier quoting an air ticket needs to
+      // read "Air tickets" there whether the request came from a
+      // campaign landing page or the main site. The campaign is carried
+      // alongside, in its own column, where it belongs.
+      name: (registryEntry || {}).name,
+      campaignName: campaign.name,
     }
     : registryEntry;
 
@@ -1018,9 +1102,9 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     // send VISIBLY — never a silent skip, never a freeform fallback for
     // a business-initiated message.
     waResults.push({ ok: false,
-      error: `template_not_usable: WhatsApp template "${tpl.name}" is ` +
-        "disabled (pending approval?) — enable it, or register an " +
-        "active one, in Admin → Vendor WA Templates" });
+      error: `template_not_usable: WhatsApp template "${tpl.name}" ` +
+        `cannot be sent — ${tpl.why || "it is disabled"}. Fix it, or ` +
+        "register an active one, in Admin → Vendor WA Templates" });
   } else if (inQuietHours(settings, at)) {
     // Quiet hours (owner-configured, Pakistan time): the sheet row went
     // through above — the sheet does not beep — but the phone waits.
@@ -1249,6 +1333,7 @@ async function escalateToBackups(db, nowMs) {
 }
 
 module.exports = {
+  repairRequestRows,
   SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone,
   isBackfill, STALE_MS, vendorMessage, selectVendors, postGateway,
   escalateToBackups, deliverToVendor,

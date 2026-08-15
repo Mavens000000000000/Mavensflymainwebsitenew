@@ -220,7 +220,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final me = ref.watch(staffSelfProvider).value;
+    final self = ref.watch(staffSelfProvider);
+    final me = self.value;
     // Fire follow-up-due reminders once per console session, as soon
     // as the lead pipeline has loaded.
     ref.listen(leadsProvider, (_, next) {
@@ -230,8 +231,69 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         ref.read(adminRepoProvider).sendFollowUpReminders(leads);
       }
     });
+    // Still looking. Rendering the lockout here is how the Super Admin
+    // got told they had no access on every cold load: the role read had
+    // simply not come back yet, and "no value" is not "no access".
+    if (me == null && self.isLoading) {
+      return const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 2.5)),
+              SizedBox(height: AppSpace.md),
+              Text('Checking your access…'),
+            ],
+          ),
+        ),
+      );
+    }
+    // We asked and could not find out. Also not "no access" — and
+    // recoverable, so say so and offer the retry rather than presenting
+    // a dead end.
+    if (me == null && self.hasError) {
+      return Scaffold(
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpace.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_outlined,
+                        color: AppColors.gold600, size: 40),
+                    const SizedBox(height: AppSpace.md),
+                    Text('Could not check your access',
+                        style: AppType.h2()),
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                      'This is a connection problem, not a permission '
+                      'one — your access is unchanged. '
+                      '${self.error}',
+                      textAlign: TextAlign.center,
+                      style: AppType.bodySmall(),
+                    ),
+                    const SizedBox(height: AppSpace.lg),
+                    FilledButton(
+                      onPressed: () =>
+                          ref.invalidate(staffSelfProvider),
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (me == null) {
-      // Signed in but not (yet) whitelisted staff.
+      // Asked, answered: signed in and not whitelisted staff.
       return Scaffold(
         body: Center(
           child: ConstrainedBox(

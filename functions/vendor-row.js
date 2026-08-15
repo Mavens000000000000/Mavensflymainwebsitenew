@@ -13,7 +13,8 @@
  * fields only; there is no code path from `req.customer` into a row.
  */
 
-const { SERVICE_TABS } = require("./sheet-model");
+const { SERVICE_TABS, COMMON_REQUEST_COLUMNS, QUOTE_COLUMNS,
+  BOOKING_COLUMNS, SYSTEM_COLUMNS } = require("./sheet-model");
 
 const clip = (v, n = 300) =>
   v === null || v === undefined ? "" : String(v).slice(0, n).trim();
@@ -282,18 +283,28 @@ const SERVICE_LABELS = {
   tour: "Tour", groupTicket: "Group ticket",
 };
 
+// Derived, never hand-copied. This list used to be typed out here and
+// had drifted from the real column model — it still named "Rate", a
+// column that no longer exists, and had never heard of the booking
+// block. A guard built from a stale copy of the thing it guards is a
+// guard with holes in exactly the places nobody is looking.
 const HEADER_NAMES = new Set(
   Object.values(SERVICE_TABS)
     .flatMap((v) => v.columns)
-    .concat(["Request ID", "Sent On", "Reply By", "Service", "Last updated",
-      "Available", "Rate", "Currency", "Rate basis", "Valid until",
-      "Inclusions", "Exclusions", "Notes", "Attachment link", "Submitted",
-      "Status", "Pulled at", "Row hash"])
+    .concat(COMMON_REQUEST_COLUMNS, QUOTE_COLUMNS, BOOKING_COLUMNS,
+      SYSTEM_COLUMNS)
     .map((h) => h.toLowerCase()));
 
 function serviceDisplayName(serviceKey, registryEntry) {
   const fromRegistry = clip(registryEntry && registryEntry.name, 60);
-  if (fromRegistry && !HEADER_NAMES.has(fromRegistry.toLowerCase())) {
+  // A URL slug is an address, not a service name. One reached this
+  // column live (MF-REQ-20260815-9543 told its supplier the service was
+  // "saudi-promo-tickets") because a campaign's name defaulted to its
+  // own id. That default is gone; this refuses the shape as well, so
+  // the next path that hands us an id does not repeat it.
+  const slugLike = /^[a-z0-9]+(?:-[a-z0-9]+){1,}$/.test(fromRegistry);
+  if (fromRegistry && !slugLike &&
+      !HEADER_NAMES.has(fromRegistry.toLowerCase())) {
     return fromRegistry;
   }
   return SERVICE_LABELS[serviceKey] || serviceKey;
@@ -347,6 +358,11 @@ function gatewayRow(serviceKey, req, registryEntry, nowMs = Date.now()) {
     "Sent On": new Date(nowMs).toISOString(),
     "Reply By": new Date(nowMs + slaHours * 3600000).toISOString(),
     "Service": serviceDisplayName(serviceKey, registryEntry),
+    // The campaign, in its own column. Empty for the great majority of
+    // requests, which is the correct amount of noise for a fact that
+    // only applies to some of them.
+    "Campaign": clip((registryEntry && registryEntry.campaignName) ||
+      req.campaign || "", 80),
     ...requirementPairs(serviceKey, req),
   };
   return { tab: svc.tab, row };

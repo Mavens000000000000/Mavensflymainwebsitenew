@@ -136,7 +136,15 @@ List<QuoteInsight> compareQuotes(
               'Quoted in ${q.currency.trim().toUpperCase()} — convert '
                   'before comparing',
             if (!q.available) 'Supplier says not available',
-            if (q.available && q.rate == 0) 'No rate given',
+            // A supplier who filled the adult fare and left the child or
+            // infant fare blank has not finished quoting. The sheet
+            // deliberately computes no total in that state, so the rate
+            // arrives as zero — which without this reads as "no rate
+            // given" and hides a quote that is nearly there.
+            if (q.available && q.rate == 0 && q.adultRate > 0)
+              'Partly quoted — a passenger fare is still blank'
+            else if (q.available && q.rate == 0)
+              'No rate given',
           ],
           isBestValue: false,
           isCheapest: false,
@@ -205,7 +213,15 @@ List<QuoteInsight> compareQuotes(
             'Quoted in ${q.currency.trim().toUpperCase()} — not ranked '
                 'against the PKR quotes; convert before comparing',
           if (!q.available) 'Supplier says not available',
-          if (q.available && q.rate == 0) 'No rate given',
+          // A supplier who filled the adult fare and left the child or
+            // infant fare blank has not finished quoting. The sheet
+            // deliberately computes no total in that state, so the rate
+            // arrives as zero — which without this reads as "no rate
+            // given" and hides a quote that is nearly there.
+            if (q.available && q.rate == 0 && q.adultRate > 0)
+              'Partly quoted — a passenger fare is still blank'
+            else if (q.available && q.rate == 0)
+              'No rate given',
           if (isPriced && q.rate < median * kSuspiciouslyLow)
             'Well below the others — check the room type and meal plan',
           if (isPriced && q.rate > median * kSuspiciouslyHigh)

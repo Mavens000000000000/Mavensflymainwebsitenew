@@ -1540,6 +1540,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                     ),
                                     const SizedBox(width: 4),
                                   ],
+                                  // Available on a DELIVERED request:
+                                  // the row is there and a cell in it is
+                                  // wrong, which is not a delivery
+                                  // problem and must not be treated as
+                                  // one.
+                                  if (r.fanoutDelivered > 0)
+                                    _repairRowButton(r.id),
                                   // Customer-delivery truth (email /
                                   // WhatsApp), written by the server on
                                   // approval. Red pill + one Retry that
@@ -2321,6 +2328,46 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
     ),
   );
 }
+
+/// Rewrite this request's row in every supplier sheet it went to, and
+/// message nobody.
+///
+/// The repair for a wrong CELL rather than a failed delivery — a Service
+/// column reading "saudi-promo-tickets" because a campaign's display
+/// name defaulted to its own URL slug (MF-REQ-20260815-9543, live).
+/// "Send to vendors" would fix the cell too, and WhatsApp four suppliers
+/// again to do it; correcting a label is not worth a second round of
+/// notifications, and suppliers who are messaged twice for nothing start
+/// ignoring the first message.
+Widget _repairRowButton(String requestId) => Builder(
+      builder: (context) => IconButton(
+        tooltip: 'Refresh this row in the vendor sheets '
+            '(no messages sent)',
+        icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+        onPressed: () async {
+          try {
+            await FirebaseFirestore.instance
+                .collection('hotelRequests')
+                .doc(requestId)
+                .update({'rowRepair': true})
+                .timeout(const Duration(seconds: 10));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Refreshing the request columns in every '
+                      'sheet this went to. No supplier is messaged, and '
+                      'nothing a supplier has typed is touched.')));
+            }
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  backgroundColor: AppColors.error,
+                  duration: const Duration(seconds: 10),
+                  content: Text('NOT queued — $e')));
+            }
+          }
+        },
+      ),
+    );
 
 /// The desk's manual send: sets fanoutRetry, which the server treats as
 /// a MANUAL fan-out — it releases held requests (auto fan-out off,
@@ -4693,6 +4740,59 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     }
   }
 
+  /// Compare the live sheet's headers with the registry — by name AND
+  /// by position — and say precisely what is wrong with each tab.
+  ///
+  /// Reported inline rather than as a tick: "layout ok" tells an
+  /// operator nothing they can act on, and the interesting answer is
+  /// always the list of columns and why each one is a problem.
+  Future<void> _verifyLayout() async {
+    setState(() {
+      _gwBusy = true;
+      _gwResult = '';
+    });
+    try {
+      final r = await adminGateway(
+          {'action': 'verifyLayout', 'sheetId': _sheetIdNow()});
+      final tabs = (r['tabs'] as List?) ?? const [];
+      final problems = <String>[];
+      for (final t in tabs.whereType<Map>()) {
+        final bits = <String>[];
+        void add(String label, String key) {
+          final v = (t[key] as List?) ?? const [];
+          if (v.isNotEmpty) bits.add('$label ${v.join(', ')}');
+        }
+
+        add('missing', 'missing');
+        // The one that matters most: present, correct, and invisible to
+        // the supplier because it sits behind the hidden block.
+        add('unreachable (behind the hidden columns):', 'stranded');
+        add('out of order', 'misordered');
+        if (bits.isNotEmpty) problems.add('${t['tab']} — ${bits.join('; ')}');
+      }
+      if (mounted) {
+        setState(() {
+          _gwResult = problems.isEmpty
+              ? 'Layout matches the registry on all ${tabs.length} tabs — '
+                  'every column present, in order, and reachable.'
+              : 'Layout problems:\n${problems.join('\n')}\n'
+                  'Press "Sync tabs" to repair.';
+          _gwResultOk = problems.isEmpty;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _gwResult = 'verifyLayout failed: '
+              '${e.toString().replaceFirst('Exception: ', '')}';
+          _gwResultOk = false;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _gwBusy = false);
+    }
+  }
+
   Future<void> _gwCall(String action, Map<String, dynamic> params,
       String successMessage) async {
     setState(() {
@@ -5195,6 +5295,15 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                           'sheetId': _sheetIdNow(),
                           'services': _tabsForServices(),
                         }, 'Tabs synced to the ticked services.'),
+              ),
+              // "Every header is present" was true of the Group Tickets
+              // tab the whole time "Fare type" sat behind the hidden
+              // system block, where the supplier could neither see nor
+              // fill it. Presence was never the question — position was.
+              OutlinedButton.icon(
+                icon: const Icon(Icons.rule, size: 16),
+                label: const Text('Verify layout'),
+                onPressed: _gwBusy ? null : _verifyLayout,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_add_alt, size: 16),

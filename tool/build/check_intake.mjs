@@ -38,6 +38,7 @@ const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const INTAKE = `${ROOT}/lib/features/procurement/request_intake.dart`;
 const BUILDERS = `${ROOT}/functions/vendor-row.js`;
 const GATEWAY = `${ROOT}/tool/sheets/mavensfly-gateway.gs`;
+const MODEL = `${ROOT}/functions/sheet-model.js`;
 
 /** `'umrah': [IntakeField('packageTier', …), …]` → {umrah: [keys]}. */
 export function parseIntake(src) {
@@ -146,7 +147,19 @@ export function parseGatewayTabs(src) {
   return out;
 }
 
-/** vendor-row.js maps a service key to the Gateway's tab name. */
+/**
+ * The service key → Gateway tab name map.
+ *
+ * It is DECLARED in sheet-model.js and imported by vendor-row.js, and
+ * this used to be pointed at vendor-row.js — where the regex found an
+ * import statement, matched nothing, and returned `{}`. Every service
+ * then failed the `if (!tab) continue` guard below, so the Gateway
+ * comparison silently checked zero columns while reporting "0 column
+ * mismatches" in green. It hid three real divergences.
+ *
+ * That is the failure mode of every guard that can find nothing and call
+ * it success, so `assertResolved` below refuses to let it happen twice.
+ */
 export function parseServiceTabs(src) {
   const m = /const SERVICE_TABS = \{([\s\S]*?)\n\};/.exec(src);
   if (!m) return {};
@@ -158,14 +171,72 @@ export function parseServiceTabs(src) {
   return out;
 }
 
+/**
+ * The per-service column lists, from the same file.
+ *
+ * A THIRD copy of the same truth after the Dart intake and the Apps
+ * Script tabs — parsed rather than imported so this stays a plain text
+ * check with no module graph to load.
+ */
+export function parseModelColumns(src) {
+  const m = /const SERVICE_TABS = \{([\s\S]*?)\n\};/.exec(src);
+  if (!m) return {};
+  const out = {};
+  for (const [, key, body] of m[1]
+    .matchAll(/(\w+):\s*\{([\s\S]*?)\n {2}\},/g)) {
+    const cols = /columns:\s*\[([\s\S]*?)\]/.exec(body);
+    if (cols) {
+      out[key] = [...cols[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    }
+  }
+  return out;
+}
+
 const intake = parseIntake(readFileSync(INTAKE, 'utf8'));
 const buildersSrc = readFileSync(BUILDERS, 'utf8');
 const builders = parseBuilders(buildersSrc);
 const gatewayTabs = parseGatewayTabs(readFileSync(GATEWAY, 'utf8'));
-const serviceTab = parseServiceTabs(buildersSrc);
+const modelSrc = readFileSync(MODEL, 'utf8');
+const serviceTab = parseServiceTabs(modelSrc);
+const modelColumns = parseModelColumns(modelSrc);
+
+/**
+ * A checker that finds nothing must fail, not pass.
+ *
+ * This one reported green for weeks while comparing zero columns,
+ * because "no services resolved" and "no mismatches" are the same
+ * outcome to a loop that skips what it cannot resolve. They are not the
+ * same fact, and only one of them is good news.
+ */
+function assertResolved(name, obj, atLeast) {
+  const n = Object.keys(obj).length;
+  if (n >= atLeast) return;
+  console.error(`\nintake: FAIL — ${name} resolved ${n} entries, ` +
+    `expected at least ${atLeast}.\nThe parser found nothing to check, ` +
+    `which is a broken checker, not a clean repo.`);
+  process.exit(1);
+}
+
+assertResolved('the service → tab map', serviceTab, 8);
+assertResolved('the Gateway tab columns', gatewayTabs, 8);
+assertResolved('the model column lists', modelColumns, 8);
 
 /** Columns the builders emit that the Gateway sheet has no home for. */
 const unmapped = [];
+
+// The JS column model and the Apps Script tabs, name for name AND
+// position for position. Position matters because the sheet ends with a
+// hidden, locked block: a column that drifts past it is present, correct
+// and invisible to the supplier.
+for (const [key, tab] of Object.entries(serviceTab)) {
+  const want = modelColumns[key] || [];
+  const have = gatewayTabs[tab] || [];
+  if (want.join('|') !== have.join('|')) {
+    unmapped.push({ service: key, tab,
+      column: `column list differs\n      sheet-model: ${want.join(', ')}` +
+        `\n      gateway:     ${have.join(', ')}` });
+  }
+}
 for (const [service, cols] of Object.entries(builders)) {
   const tab = serviceTab[service];
   const sheetCols = gatewayTabs[tab];
