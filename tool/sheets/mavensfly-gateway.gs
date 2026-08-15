@@ -1177,6 +1177,39 @@ function createVendorSheet_(p) {
 
   var title = "MavensFLY — " + name + " — Vendor Sheet";
   var folder = vendorsFolder_();
+
+  // ── ADOPT BEFORE CREATING ──────────────────────────────────────────
+  //
+  // A press that appears to do nothing gets pressed again. This one
+  // created a spreadsheet, shared it to the vendor's email as Editor and
+  // sent them a Google invite — and then failed to tell the caller the
+  // id, so the dialog still read "No sheet yet". Five presses in four
+  // minutes produced five identically-named spreadsheets in the company
+  // Drive and five share invites to a third party, four of them orphans
+  // that nobody can see and nobody will ever clean up, still granting
+  // Editor access to a file that will hold supplier rates.
+  //
+  // So the first thing this does is look for the sheet it is about to
+  // create. Idempotent by title within the Vendors folder: pressing
+  // twice adopts, never mints.
+  var existing = folder.getFilesByName(title);
+  if (existing.hasNext()) {
+    var found = existing.next();
+    var extra = 0;
+    while (existing.hasNext()) { existing.next(); extra++; }
+    var adopted = SpreadsheetApp.openById(found.getId());
+    adopted.setSpreadsheetTimeZone("Asia/Karachi");
+    ensureStartHere_(adopted);
+    services.forEach(function (t) { ensureTab_(adopted, String(t)); });
+    return { ok: true, adopted: true, sheetId: adopted.getId(),
+      sheetUrl: adopted.getUrl(),
+      // Named so the admin can show it: duplicates already in the folder
+      // are a mess somebody has to clear up by hand, and silence about
+      // them is how they went unnoticed in the first place.
+      duplicatesInFolder: extra,
+      shared: false };
+  }
+
   var templateId = props_().getProperty("TEMPLATE_ID");
   var ss;
   if (templateId) {
@@ -1210,9 +1243,50 @@ function createVendorSheet_(p) {
     if (ss.getSheets().length > 1) ss.deleteSheet(sheet);
   });
 
-  DriveApp.getFileById(ss.getId()).addEditor(email);
+  // Sharing is NOT done here any more.
+  //
+  // The old order was: create, share, email a third party, then return
+  // an id the caller failed to store. The most irreversible step —
+  // granting a vendor Editor access to a file of supplier rates and
+  // notifying them — happened before the cheapest one. Inverted: this
+  // returns the id, the caller persists it against the vendor record,
+  // and only then calls `reshareVendorSheet` to grant access. A create
+  // that the caller cannot record is now a create that nobody was told
+  // about, which is recoverable; the other way round was not.
+  return { ok: true, sheetId: ss.getId(), sheetUrl: ss.getUrl(),
+    shared: false };
+}
 
-  return { ok: true, sheetId: ss.getId(), sheetUrl: ss.getUrl() };
+/**
+ * Every spreadsheet sitting in the Vendors folder.
+ *
+ * The caller knows which ids its vendor records point at; this knows
+ * what is actually on the Drive. The difference is the orphans — files
+ * still shared as Editor to somebody's email, holding supplier rates,
+ * that no record references and therefore nobody monitors. They are
+ * invisible by construction until something goes looking.
+ *
+ * Read-only. Listing them is safe; deleting them is a human decision
+ * about a file that may contain a supplier's typed work.
+ */
+function listVendorSheets_() {
+  var folder = vendorsFolder_();
+  var files = folder.getFiles();
+  var out = [];
+  var guard = 0;
+  while (files.hasNext() && guard < 200) {
+    guard++;
+    var f = files.next();
+    if (f.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+    var editors = [];
+    try {
+      f.getEditors().forEach(function (e) { editors.push(e.getEmail()); });
+    } catch (err) { /* permission to list editors is not guaranteed */ }
+    out.push({ id: f.getId(), name: f.getName(),
+      createdAt: f.getDateCreated().toISOString(),
+      editors: editors });
+  }
+  return { ok: true, sheets: out, truncated: files.hasNext() };
 }
 
 /** Re-run tab setup when the vendor's services change. Never deletes data. */
@@ -1382,6 +1456,7 @@ function doPost(e) {
       case "createVendorSheet": return reply_(createVendorSheet_(payload));
       case "syncVendorTabs": return reply_(syncVendorTabs_(payload));
       case "verifyLayout": return reply_(verifyLayout_wrapped_(payload));
+      case "listVendorSheets": return reply_(listVendorSheets_());
       case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
       case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
       case "allowSheet": return reply_(allowSheet_(payload));
@@ -1414,6 +1489,11 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v13 = create-sheet safety (2026-08-16): createVendorSheet adopts an
+  //      existing sheet instead of minting a duplicate, and no longer
+  //      shares/notifies before the caller can persist the id; adds
+  //      listVendorSheets so orphaned sheets in the Vendors folder are
+  //      visible at all.
   // v12 = the silent-loss fixes (2026-08-16): the PII guard no longer
   //      reads an ad platform's campaign id as a phone number and
   //      refuses the whole row; syncVendorTabs reports per-tab results
@@ -1435,7 +1515,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 12 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 13 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

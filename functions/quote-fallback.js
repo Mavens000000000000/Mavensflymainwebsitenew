@@ -84,10 +84,52 @@ async function cancelFallback(db, requestId) {
  * what happened to it. "Nothing was sent" must always be
  * distinguishable from "nothing ran".
  */
+/**
+ * When the next timer falls due, so the scanner can go quiet until then.
+ *
+ * Costs one document read and saves up to five minutes of empty
+ * queries. Deliberately conservative: an unreadable answer returns a
+ * short gate rather than a long one, because being a minute late on a
+ * customer chase is a small cost and missing one entirely is not.
+ */
+async function nextDueAt(db, nowIso, now) {
+  const SHORT = now + 60000;
+  const QUIET = now + 5 * 60000;
+  try {
+    const snap = await db.collection("quoteFallback")
+      .where("dueAt", ">", nowIso)
+      .orderBy("dueAt")
+      .limit(1)
+      .get();
+    if (snap.empty) return QUIET;
+    const at = Date.parse((snap.docs[0].data() || {}).dueAt || "");
+    if (!Number.isFinite(at)) return SHORT;
+    // Never gate past the moment it is actually due.
+    return Math.min(at, QUIET);
+  } catch {
+    return SHORT;
+  }
+}
+
 async function runQuoteFallback(db, {
   sendWhatsApp, twilioConfig, notifyCustomerWhatsApp, log,
-  now = Date.now(), limit = 25,
+  now = Date.now(), limit = 25, scanGateUntil = 0,
 } = {}) {
+  // ── DON'T ASK WHEN THE ANSWER CANNOT HAVE CHANGED ──────────────────
+  //
+  // Firestore charges a read for a query that matches nothing, so this
+  // minute tick cost ~1,440 reads a day to discover, almost every time,
+  // that no quotation was waiting. Live Diagnostics had
+  // `fallback:due-scan` as the single largest read source at 49 an
+  // hour — more than the templates and the registry combined.
+  //
+  // The gate is the same pattern the fast reminders use: the caller
+  // holds the returned `nextScanAt` and passes it back, so the state
+  // lives with the scheduler rather than hidden in this module. Nothing
+  // is missed, because the gate can only ever be set to a moment when
+  // no timer is yet due.
+  if (scanGateUntil && now < scanGateUntil) return [];
+
   const nowIso = new Date(now).toISOString();
   let due;
   try {
@@ -100,7 +142,14 @@ async function runQuoteFallback(db, {
   } catch (e) {
     return [{ result: `query failed: ${String(e.message || e)}` }];
   }
-  if (due.empty) return [];
+  if (due.empty) {
+    // Nothing is due. Ask again when the EARLIEST pending timer comes
+    // round, or in five minutes if there are none at all — one extra
+    // document read now buys up to five minutes of silence.
+    const out = [];
+    out.nextScanAt = await nextDueAt(db, nowIso, now);
+    return out;
+  }
 
   const settings = (await db.doc("settings/integrations").get())
     .data() || {};

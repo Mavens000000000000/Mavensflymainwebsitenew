@@ -409,7 +409,10 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       'Firestore reads': (null, 'asking the API…'),
     };
     void Function(void Function())? refresh;
-    void put(String key, bool ok, String detail) {
+    // Nullable on purpose: the map already models a third state — the
+    // spinner shown while a check is still running — and "we could not
+    // find out" is that state, not a failure.
+    void put(String key, bool? ok, String detail) {
       rows[key] = (ok, detail);
       final r = refresh;
       if (r != null) r(() {});
@@ -563,6 +566,46 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     '${withSheet < v.size ? ' — ${v.size - withSheet} WhatsApp-only' : ''}');
       } catch (e) {
         put('Vendor mapping', false, 'read failed — $e');
+      }
+    }();
+
+    // Orphaned vendor sheets.
+    //
+    // A spreadsheet in the Vendors folder that no vendor record points
+    // at is shared as Editor to somebody's email, holds supplier rates,
+    // and is monitored by nobody. They are invisible by construction —
+    // five were created in four minutes by a button that appeared to do
+    // nothing — so something has to go looking.
+    () async {
+      try {
+        final r = await adminGateway({'action': 'listVendorSheets'});
+        final sheets = (r['sheets'] as List?) ?? const [];
+        final v = await FirebaseFirestore.instance
+            .collection('vendors')
+            .get();
+        final known = <String>{
+          for (final d in v.docs)
+            if ((d.data()['sheetId'] as String?)?.isNotEmpty ?? false)
+              d.data()['sheetId'] as String,
+        };
+        final orphans = sheets
+            .whereType<Map>()
+            .where((x) => !known.contains('${x['id']}'))
+            .toList();
+        put(
+            'Vendor sheets in Drive',
+            orphans.isEmpty,
+            orphans.isEmpty
+                ? '${sheets.length} sheet${sheets.length == 1 ? '' : 's'}, '
+                    'every one linked to a vendor'
+                : '${orphans.length} ORPHAN'
+                    '${orphans.length == 1 ? '' : 'S'} of ${sheets.length} '
+                    '— shared, unmonitored, linked to no vendor. Delete '
+                    'by hand in Drive:\n'
+                    '${orphans.map((o) => '  ${o['name']}  ${o['id']}'
+                        '${(o['editors'] as List?)?.isNotEmpty ?? false ? '  (shared: ${(o['editors'] as List).join(', ')})' : ''}').join('\n')}');
+      } catch (e) {
+        put('Vendor sheets in Drive', null, 'could not list — $e');
       }
     }();
 
@@ -5027,7 +5070,10 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               'email.')));
       return;
     }
-    setState(() => _gwBusy = true);
+    setState(() {
+      _gwBusy = true;
+      _gwResult = '';
+    });
     try {
       final r = await adminGateway({
         'action': 'createVendorSheet',
@@ -5035,18 +5081,93 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         'services': _tabsForServices(),
         'email': email,
       });
-      _sheet.text = r['sheetUrl'] as String? ?? '';
+      final id = (r['sheetId'] as String?) ?? '';
+      final url = (r['sheetUrl'] as String?) ?? '';
+      if (id.isEmpty) {
+        setState(() {
+          _gwResult = 'The server returned no sheet id. Nothing has been '
+              'shared with the vendor. Do NOT press again — check the '
+              'Vendors folder in Drive before retrying.';
+          _gwResultOk = false;
+        });
+        return;
+      }
+      // Write the ID field, not just the URL.
+      //
+      // This used to set only `_sheet` (the URL), while the button's
+      // own visibility is driven by the ID field — so the dialog still
+      // read "No sheet yet" after a successful create, the operator
+      // pressed again, and each press minted another spreadsheet AND
+      // emailed the vendor another Editor invite. Five presses, five
+      // orphaned sheets, five invites.
+      _sheetId.text = id;
+      _sheet.text = url;
+
+      // Persist BEFORE sharing. The id is the cheap, reversible thing;
+      // granting a third party Editor access to a file of supplier
+      // rates is not. If this write fails the sheet is an orphan
+      // nobody was told about, which is recoverable — the other order
+      // is not.
+      final vid = widget.existing?.id;
+      if (vid != null && vid.isNotEmpty) {
+        await FirebaseFirestore.instance
+            .collection('vendors')
+            .doc(vid)
+            .set({'sheetId': id, 'sheetUrl': url},
+                SetOptions(merge: true))
+            .timeout(const Duration(seconds: 10));
+      }
+
+      // Only now does the vendor hear about it.
+      var shared = false;
+      String shareError = '';
+      try {
+        await adminGateway({
+          'action': 'reshareVendorSheet',
+          'sheetId': id,
+          'email': email,
+        });
+        shared = true;
+      } catch (e) {
+        shareError = e.toString().replaceFirst('Exception: ', '');
+      }
+
       if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Sheet created and shared with $email. '
-                'Save the vendor to finish.')));
+        final adopted = r['adopted'] == true;
+        final dupes = (r['duplicatesInFolder'] as num?)?.toInt() ?? 0;
+        setState(() {
+          _gwResultOk = shared;
+          _gwResult = [
+            adopted
+                ? 'Adopted the existing sheet for this vendor — nothing '
+                    'new was created.'
+                : 'Sheet created.',
+            'ID $id — saved on the vendor record.',
+            if (shared)
+              'Shared with $email as Editor.'
+            else
+              'NOT shared: $shareError — the sheet exists and is saved; '
+                  'press "Re-share" to grant access.',
+            if (dupes > 0)
+              'WARNING: $dupes other sheet(s) with this exact title are '
+                  'in the Vendors folder. They are orphans — check '
+                  'Diagnostics and delete them by hand.',
+          ].join('\n');
+        });
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Create sheet failed: '
-                '${e.toString().replaceFirst('Exception: ', '')}')));
+        // Inline, not a snackbar. A snackbar renders behind this
+        // dialog's own action bar on a short viewport, which is exactly
+        // how a failing button came to look like a button that did
+        // nothing — and got pressed five more times.
+        setState(() {
+          _gwResult = 'Create sheet FAILED: '
+              '${e.toString().replaceFirst('Exception: ', '')}\n'
+              'Check the Vendors folder in Drive before pressing again — '
+              'the sheet may exist even though this failed.';
+          _gwResultOk = false;
+        });
       }
     } finally {
       if (mounted) setState(() => _gwBusy = false);
