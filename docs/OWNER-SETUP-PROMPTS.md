@@ -130,7 +130,23 @@ from the structured fields now, so this is one edit, not three.
 
 ---
 
-## 3. Two WhatsApp templates (optional, but do it before 18 Aug)
+## 3. Two WhatsApp templates — NOW ONE BUTTON
+
+**You no longer need the walkthrough below.** Admin → Vendor WA
+Templates → **Create missing templates**. The server holds your Twilio
+credentials and creates both templates over Twilio's Content API,
+submits them for WhatsApp approval as Utility, and registers the SIDs —
+in one click. Press **Validate** a few minutes later to confirm Meta
+approved them.
+
+It is idempotent by event: pressing it twice creates nothing, and it
+never touches a template you registered by hand.
+
+The walkthrough is kept below only for the case where you want to write
+a template by hand, or Twilio refuses the API call and you need to see
+what it was trying to do.
+
+### (former manual walkthrough)
 
 Freeform vendor messages work inside a 24-hour window and are silently
 dropped outside it. The two new events need approved templates to be
