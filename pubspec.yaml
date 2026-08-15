@@ -44,6 +44,11 @@ flutter:
     # blocked or slow (previously: invisible text → "white page").
     - assets/google_fonts/
     - assets/airlines/
+    # Campaign hero atmosphere, 1600px WebP. 14 KB — it is a smooth
+    # cloud gradient, which is the one thing WebP compresses almost to
+    # nothing, so it costs less than a single icon and replaces a flat
+    # two-stop gradient that had no light source in it.
+    - assets/campaign/
 
   # ── Why a family called "Roboto" that is actually Nunito ─────────────
   # CanvasKit needs a default fallback face before it will lay out any

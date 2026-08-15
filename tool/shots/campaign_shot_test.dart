@@ -137,6 +137,21 @@ void main() {
     await GoogleFonts.pendingFonts();
     await tester.pump();
 
+    // Real image decoding needs real async.
+    //
+    // flutter_test drives a fake clock, and `Image.asset` resolves
+    // through an actual async decode that never completes under it —
+    // so the hero photograph is simply absent from the capture and the
+    // band screenshots as the flat colour underneath. The asset is in
+    // the bundle either way (asserted separately); this is the harness
+    // lying, not the page. `runAsync` lets the decode actually run.
+    await tester.runAsync(() async {
+      await precacheImage(
+          const AssetImage('assets/campaign/hero-sky.webp'),
+          tester.element(find.byType(CampaignPageView)));
+    });
+    await tester.pump();
+
     // Entrance animations settle; pumpAndSettle would hang on anything
     // that repeats, and this page has a continuous aircraft drift.
     for (var i = 0; i < 50; i++) {
