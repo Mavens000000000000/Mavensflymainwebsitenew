@@ -272,7 +272,41 @@ class _FlightInquirySectionState
           // ordinary site form, present for a campaign landing page.
           ..addAll((widget.campaignId ?? '').isEmpty
               ? const <String, dynamic>{}
-              : <String, dynamic>{'campaignId': widget.campaignId}),
+              : <String, dynamic>{'campaignId': widget.campaignId})
+          // ── The itinerary, structured ────────────────────────────
+          //
+          // HotelRequest is flat — one checkIn, one checkOut — because
+          // it was built for a hotel stay. A multi-city itinerary is N
+          // segments each with its OWN date, and squashing it into that
+          // shape lost every date after the first: a supplier received
+          // "Lahore → Jeddah · Madinah → Lahore" with one departure and
+          // an EMPTY return, and could not quote the second leg at all.
+          // Seen live on MF-REQ-20260815-9145.
+          //
+          // The segments ride along as structured data so the vendor
+          // row can render each leg with its own date, and the flat
+          // fields keep their existing meaning for every other reader.
+          ..addAll(<String, dynamic>{
+            'segments': [
+              for (final sg in _segments)
+                {
+                  'from': sg.from.text.trim(),
+                  'to': sg.to.text.trim(),
+                  'date': sg.date?.toUtc().toIso8601String() ?? '',
+                },
+            ],
+            'tripType': switch (_trip) {
+              _TripType.oneWay => 'One Way',
+              _TripType.roundTrip => 'Round Trip',
+              _TripType.multiCity => 'Multi-City',
+            },
+            // Collected by the form since day one and never sent — the
+            // Infants column on every vendor sheet has been blank.
+            'infants': _infants,
+            'cabin': _travelClass,
+            if (_returnDate != null)
+              'returnDate': _returnDate!.toUtc().toIso8601String(),
+          }),
         statusMirror: (number) => {
           'status': RequestStatus.newRequest.id,
           'hotel': '$_travelClass · ${widget.campaign ?? 'Air ticket'}',
