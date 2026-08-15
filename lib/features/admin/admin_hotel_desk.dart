@@ -4740,6 +4740,94 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     }
   }
 
+  /// Sync every ticked tab, and report what happened to each one.
+  ///
+  /// The old version said "Tabs synced to the ticked services" whatever
+  /// the server returned — which was true of the CALL, not of the tabs.
+  /// A tab that threw took the whole sync down and every later tab kept
+  /// its old layout, and the only signal was a snackbar rendered behind
+  /// this dialog's own action bar. That is how a vendor-facing column
+  /// stayed stranded behind the hidden system block through repeated
+  /// presses of this button.
+  Future<void> _syncTabs() async {
+    setState(() {
+      _gwBusy = true;
+      _gwResult = '';
+    });
+    try {
+      final r = await adminGateway({
+        'action': 'syncVendorTabs',
+        'sheetId': _sheetIdNow(),
+        'services': _tabsForServices(),
+      });
+      final tabs = (r['tabs'] as List?) ?? const [];
+      final failed = tabs
+          .whereType<Map>()
+          .where((t) => t['ok'] != true)
+          .map((t) => '${t['tab']}: ${t['error'] ?? 'failed'}')
+          .toList();
+      final okCount = tabs.length - failed.length;
+      final layout = _layoutProblems((r['layout'] as List?) ?? const []);
+      setState(() {
+        _gwResultOk = failed.isEmpty && layout.isEmpty;
+        _gwResult = [
+          if (failed.isEmpty)
+            'Synced $okCount tab${okCount == 1 ? '' : 's'}.'
+          else
+            'Synced $okCount, FAILED ${failed.length}:\n'
+                '${failed.join('\n')}',
+          if (layout.isEmpty)
+            'Layout matches the registry on every tab.'
+          else
+            'Layout problems remain:\n${layout.join('\n')}',
+        ].join('\n');
+      });
+      await _rememberVerify(_gwResultOk, _gwResult);
+    } catch (e) {
+      setState(() {
+        _gwResult =
+            'Sync failed: ${e.toString().replaceFirst('Exception: ', '')}';
+        _gwResultOk = false;
+      });
+    } finally {
+      if (mounted) setState(() => _gwBusy = false);
+    }
+  }
+
+  /// One readable line per tab that disagrees with the registry.
+  List<String> _layoutProblems(List<dynamic> tabs) {
+    final out = <String>[];
+    for (final t in tabs.whereType<Map>()) {
+      final bits = <String>[];
+      void add(String label, String key) {
+        final v = (t[key] as List?) ?? const [];
+        if (v.isNotEmpty) bits.add('$label ${v.join(', ')}');
+      }
+
+      add('missing', 'missing');
+      // The one that matters most: present, correct, and invisible to
+      // the supplier because it sits behind the hidden block.
+      add('UNREACHABLE (behind the hidden columns):', 'stranded');
+      add('out of order', 'misordered');
+      if (bits.isNotEmpty) out.add('  ${t['tab']} — ${bits.join('; ')}');
+    }
+    return out;
+  }
+
+  /// Keep the last verdict on the vendor record, so the desk can read it
+  /// tomorrow without re-running a 20-second call.
+  Future<void> _rememberVerify(bool ok, String detail) async {
+    final id = widget.existing?.id;
+    if (id == null || id.isEmpty) return;
+    await FirebaseFirestore.instance.collection('vendors').doc(id).set({
+      'lastLayoutCheck': {
+        'at': DateTime.now().toUtc().toIso8601String(),
+        'ok': ok,
+        'detail': detail,
+      },
+    }, SetOptions(merge: true)).catchError((_) => null);
+  }
+
   /// Compare the live sheet's headers with the registry — by name AND
   /// by position — and say precisely what is wrong with each tab.
   ///
@@ -5289,12 +5377,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.sync, size: 16),
                 label: const Text('Sync tabs'),
-                onPressed: _gwBusy
-                    ? null
-                    : () => _gwCall('syncVendorTabs', {
-                          'sheetId': _sheetIdNow(),
-                          'services': _tabsForServices(),
-                        }, 'Tabs synced to the ticked services.'),
+                onPressed: _gwBusy ? null : _syncTabs,
               ),
               // "Every header is present" was true of the Group Tickets
               // tab the whole time "Fare type" sat behind the hidden

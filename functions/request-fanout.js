@@ -589,6 +589,38 @@ function selectVendors(vendors, key, cap) {
   return { chosen, matched, reserves: sorted.filter((v) => !chosen.includes(v)) };
 }
 
+/**
+ * The Gateway's own reason for refusing, in plain words.
+ *
+ * Apps Script answers HTTP 200 for everything, including refusals, so
+ * the status line carries no information and the reason lives in the
+ * body. These are the refusals a human has to act on, translated once
+ * here rather than guessed at in the admin.
+ */
+function gatewayReason(r) {
+  const err = String((r && r.parsed && r.parsed.error) || "").trim();
+  if (!err) {
+    return r && r.status
+      ? `the sheet endpoint answered HTTP ${r.status} and the row is not there`
+      : "the sheet endpoint could not be reached";
+  }
+  const known = {
+    pii_in_payload:
+      "the Gateway refused the row because a field looked like customer " +
+      "contact details" +
+      (r.parsed.column ? ` (column "${r.parsed.column}")` : ""),
+    forbidden_sheet:
+      "this spreadsheet is not in the Vendors folder, so the Gateway " +
+      "will not write to it — press \"Allow sheet\" on the vendor",
+    unauthorized:
+      "the Sheet Gateway token is wrong — rotate it in Settings",
+    unknown_tab:
+      "the vendor's sheet has no tab for this service — press " +
+      "\"Sync tabs\" on the vendor",
+  };
+  return known[err] || `the Gateway refused the row: ${err}`;
+}
+
 /** Deliver one request row to one vendor — Gateway when the vendor has a
  *  sheetId and a Gateway is configured, legacy /exec otherwise. */
 async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
@@ -615,7 +647,16 @@ async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
       // that was sitting in the vendor's sheet. Before declaring
       // failure, ask the sheet: if the Request ID is there, the
       // delivery HAPPENED and is recorded as such.
-      if (!r.ok && (!r.status || r.status === 0)) {
+      //
+      // Widened from transport-only to EVERY unconfirmed outcome. The
+      // Gateway answers HTTP 200 with an `{error: …}` body when it
+      // refuses a write — a token problem, an unknown tab, a payload its
+      // PII guard rejects. That is a 200 that wrote nothing, and reading
+      // "ok" off the status code alone is how a request accepted by the
+      // public page reached no supplier at all with a success message on
+      // the customer's screen. Ask the sheet; it is the only authority
+      // on whether a row exists.
+      if (!r.ok) {
         const check = await postGateway(settings.gatewayUrl, {
           token, action: "readRequest", sheetId,
           tab: (campaign && campaign.sheetTab) || gr.tab,
@@ -624,7 +665,13 @@ async function deliverToVendor(settings, entry, key, req, legacyRow, v, at,
         if (check.ok && check.parsed && check.parsed.found === true) {
           r = { ok: true, status: 200,
             parsed: { ok: true, row: check.parsed.row, verified: true },
-            body: "verified after transport error" };
+            body: "verified against the sheet after an unclear response" };
+        } else {
+          // Confirmed absent. Carry the Gateway's OWN words — they name
+          // the cause ("pii_in_payload", "forbidden_sheet",
+          // "unknown_tab") where a status code cannot.
+          r = { ...r, reason: gatewayReason(r),
+            confirmedAbsent: check.ok === true };
         }
       }
       // The atomic switchover: every vendor with a sheet URL has a
@@ -754,6 +801,9 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       // alongside, in its own column, where it belongs.
       name: (registryEntry || {}).name,
       campaignName: campaign.name,
+      // The slug, so an unnamed campaign still identifies itself on the
+      // supplier's row rather than leaving the column blank.
+      campaignId: campaign.campaignId,
     }
     : registryEntry;
 
@@ -1040,7 +1090,12 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         mode,
         sheet: r.ok ? "ok" : `failed ${r.status}: ${r.body}`,
         httpStatus: r.status,
+        // The Gateway's verbatim response, and a sentence a human can
+        // act on. Both, because the verbatim body is the evidence and
+        // the sentence is the instruction.
         body: r.body,
+        ...(r.ok ? {} : { reason: r.reason || gatewayReason(r) }),
+        ...(r.confirmedAbsent ? { confirmedAbsent: true } : {}),
       });
       // Written back to whichever collection they were READ from, so a
       // half-migrated system stamps the record the desk is showing.

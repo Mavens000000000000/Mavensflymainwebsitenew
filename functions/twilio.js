@@ -55,9 +55,32 @@ async function sendWhatsApp(sid, token, from, to, body, opts = {}) {
   if (opts.contentSid) {
     params.ContentSid = String(opts.contentSid);
     if (opts.contentVariables) {
+      // Last line of defence, at the single point every template send
+      // passes through.
+      //
+      // Meta refuses a variable containing a newline, a tab or four
+      // consecutive spaces, and Twilio reports it as 21656 — a 400
+      // whose body says only "The Content Variables parameter is
+      // invalid". That message is identical for six different causes,
+      // so a caller who gets it learns nothing. Naming the offending
+      // variable here costs one regex and turns a debugging session
+      // into a sentence.
+      //
+      // eslint-disable-next-line global-require
+      const { variableProblems } = require("./wa-templates.js");
+      const bad = variableProblems(opts.contentVariables);
+      if (bad.length) {
+        return { to, ok: false, status: 0, sid: null, code: 21656,
+          error: `refused before sending — ${bad.join("; ")}`,
+          template: String(opts.contentSid) };
+      }
+      // Keys serialise as "1"/"2"/"3", which is the Content API's
+      // contract. Never a bare object: 21656 again.
       params.ContentVariables = JSON.stringify(opts.contentVariables);
     }
   } else {
+    // Never alongside ContentSid — Twilio rejects a request carrying
+    // both, and the template body is the message.
     params.Body = body;
   }
   // A document ride-along (customer quotation PDF). Twilio fetches the

@@ -77,15 +77,28 @@ class _AdminVendorWaTemplatesState
   String? _testingId;
   String? _validatingId;
 
+  /// Which service's sample the Test button sends.
+  ///
+  /// It used to always send an air-ticket sample, whatever template was
+  /// being tested — so six of the eight services were never exercised,
+  /// and a hotel supplier's template was only ever proven against
+  /// flight vocabulary.
+  String _testService = 'flight';
+
   Future<void> _test(String id) async {
     setState(() => _testingId = id);
     try {
-      final r =
-          await adminGateway({'action': 'testWaTemplate', 'templateId': id});
+      final r = await adminGateway({
+        'action': 'testWaTemplate',
+        'templateId': id,
+        'service': _testService,
+      });
       // The SID is the proof: Twilio accepted the template send and
       // created a message resource the console can trace.
-      _snack('Sent — Twilio accepted it (SID ${r['sid'] ?? '?'}, HTTP '
-          '${r['twilioStatus'] ?? '?'}). Check the CEO WhatsApp.');
+      final vars = r['variables'] as Map<String, dynamic>?;
+      _snack('Sent as ${kServiceTabNames[_testService] ?? _testService} '
+          '— Twilio accepted it (SID ${r['sid'] ?? '?'}). '
+          '${vars != null ? '{{3}} = ${vars['3']}' : ''}');
     } catch (e) {
       // The server now relays Twilio's exact code + message + more_info
       // — report it verbatim, it is the only diagnosis that exists.
@@ -125,26 +138,47 @@ class _AdminVendorWaTemplatesState
 
   /// What the vendor's phone will show: the fixed variable contract
   /// resolved with realistic sample values for this template's service.
+  Map<String, dynamic>? _previewVars;
+
+  /// Ask the server what a real send would carry.
+  ///
+  /// The dialog used to hold its own hardcoded samples, which is how a
+  /// flight-shaped block came to be shown for hotels and visas: it was
+  /// the one place anybody looked to answer "what does the supplier
+  /// actually receive", answering from a different source than the
+  /// sender. It has no source of its own now.
+  Future<void> _loadPreview(String service, void Function() refresh) async {
+    try {
+      final r = await adminGateway(
+          {'action': 'previewWaVariables', 'service': service});
+      _previewVars = (r['variables'] as Map?)?.map(
+          (k, v) => MapEntry('$k', v));
+    } catch (e) {
+      _previewVars = {'3': 'could not load: $e'};
+    }
+    refresh();
+  }
+
   void _preview(Map<String, dynamic> t) {
-    final service = (t['service'] as String?) ?? '';
-    final sample = switch (service) {
-      'flight' => 'Route (From → To): Lahore → Jeddah\n'
-          'Trip type: Return\nDepart date: 27 Aug 2026\n'
-          'Return date: 10 Sep 2026\nAdults: 2\nChildren: 1\n'
-          'Cabin: Economy\nQuote needed within: 30 minutes',
-      'hotel' => 'City: Makkah\nCheck-in: 27 Aug 2026\n'
-          'Check-out: 3 Sep 2026\nNights: 7\nRooms: 2\n'
-          'Adults: 4\nMeal plan: BB\n'
-          'Quote needed within: 30 minutes',
-      'transport' => 'Route: Jeddah Airport → Makkah\n'
-          'Vehicle type: GMC\nPax: 6\nPickup date: 27 Aug 2026\n'
-          'Quote needed within: 30 minutes',
-      _ => 'Route: Lahore → Jeddah\nTravel dates: 27 Aug 2026\n'
-          'Adults: 2\nQuote needed within: 30 minutes',
-    };
+    // The service being previewed: the template's own where it has one,
+    // otherwise whichever the Test picker is set to. An "all services"
+    // template has no single answer, and showing the flight sample for
+    // it was how a flight-shaped preview came to stand for all eight.
+    final service =
+        ((t['service'] as String?) ?? '').isEmpty
+            ? _testService
+            : t['service'] as String;
+    _previewVars = null;
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) {
+          if (_previewVars == null) {
+            _loadPreview(service, () {
+              if (context.mounted) setLocal(() {});
+            });
+          }
+          return AlertDialog(
         title: const Text('Template preview'),
         content: SizedBox(
           width: 440,
@@ -167,16 +201,18 @@ class _AdminVendorWaTemplatesState
                   border: Border.all(color: AppColors.line),
                 ),
                 child: Text(
-                    '{{1}} = MF-REQ-20260813-0042\n'
-                    '{{2}} = ${service.isEmpty ? 'Service name' : service}\n'
-                    '{{3}} =\n$sample',
+                    '{{1}} = ${_previewVars?['1'] ?? '…'}\n'
+                    '{{2}} = ${_previewVars?['2'] ?? '…'}\n'
+                    '{{3}} = ${_previewVars?['3'] ?? 'loading…'}',
                     style: AppType.bodySmall()
                         .copyWith(fontFamily: 'monospace', fontSize: 12)),
               ),
               const SizedBox(height: AppSpace.sm),
               Text(
-                  'No customer name, phone or email can appear — the '
-                  'variables are built from operational fields only.',
+                  'One line, separated by · — Meta rejects a variable '
+                  'containing a newline. No customer name, phone or '
+                  'email can appear: the variables are built from '
+                  'operational fields only.',
                   style: AppType.bodySmall(
                       color: AppColors.textSecondary)),
             ],
@@ -187,6 +223,8 @@ class _AdminVendorWaTemplatesState
               onPressed: () => Navigator.pop(context),
               child: const Text('Close')),
         ],
+          );
+        },
       ),
     );
   }
@@ -456,9 +494,36 @@ class _AdminVendorWaTemplatesState
         t['enabled'] != false &&
         t['event'] == ev &&
         (t['service'] == svc || (t['service'] ?? '') == ''));
-    final uncoveredNewReq = [
-      for (final e in kServiceTabNames.entries)
-        if (!covered(e.key, 'newRequest')) e.value,
+    // Coverage across EVERY service and EVERY event, not just the one
+    // event that happened to be checked.
+    //
+    // The panel used to report only "New request", which was true and
+    // reassuring and hid the fact that six other events had no template
+    // at all for any service. A gap that is never named is a gap nobody
+    // closes.
+    bool metaApproved(String svc, String ev) => templates.any((t) {
+          if (t['enabled'] == false || t['event'] != ev) return false;
+          if (t['service'] != svc && (t['service'] ?? '') != '') return false;
+          final st = (t['check'] as Map<String, dynamic>?)?['status'];
+          return st == 'approved' || st == 'valid';
+        });
+    final gaps = <String>[];
+    for (final (ev, evLabel) in kVendorWaEvents) {
+      final missing = [
+        for (final e in kServiceTabNames.entries)
+          if (!covered(e.key, ev)) e.value,
+      ];
+      if (missing.length == kServiceTabNames.length) {
+        gaps.add('$evLabel — no template for any service');
+      } else if (missing.isNotEmpty) {
+        gaps.add('$evLabel — missing for ${missing.join(', ')}');
+      }
+    }
+    final unapproved = <String>[
+      for (final (ev, evLabel) in kVendorWaEvents)
+        for (final e in kServiceTabNames.entries)
+          if (covered(e.key, ev) && !metaApproved(e.key, ev))
+            '$evLabel · ${e.value}',
     ];
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -512,27 +577,83 @@ class _AdminVendorWaTemplatesState
             const SizedBox(height: AppSpace.md),
             AdminPanel(
               padding: const EdgeInsets.all(AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(
+                        gaps.isEmpty
+                            ? Icons.verified_outlined
+                            : Icons.info_outline,
+                        color: gaps.isEmpty
+                            ? AppColors.success
+                            : AppColors.gold700),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: Text(
+                          gaps.isEmpty
+                              ? 'Every service has a live template for '
+                                  'every event — supplier notifications '
+                                  'ride approved templates end to end.'
+                              : 'COVERAGE — ${gaps.length} of '
+                                  '${kVendorWaEvents.length} events have a '
+                                  'gap. An uncovered event falls back to '
+                                  'free-form text, which Meta delivers '
+                                  'only inside a 24h chat session and '
+                                  'silently drops otherwise.',
+                          style: AppType.bodySmall()),
+                    ),
+                  ]),
+                  for (final g in gaps)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, left: 28),
+                      child: Text('· $g',
+                          style: AppType.bodySmall(
+                                  color: AppColors.textSecondary)
+                              .copyWith(fontSize: 11.5)),
+                    ),
+                  if (unapproved.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, left: 28),
+                      child: Text(
+                          'Registered but NOT confirmed Meta-approved: '
+                          '${unapproved.take(6).join(' · ')}'
+                          '${unapproved.length > 6 ? ' …' : ''}. '
+                          'Press "Validate all".',
+                          style: AppType.bodySmall(color: AppColors.gold700)
+                              .copyWith(fontSize: 11.5)),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            AdminPanel(
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Row(children: [
-                Icon(
-                    uncoveredNewReq.isEmpty
-                        ? Icons.verified_outlined
-                        : Icons.info_outline,
-                    color: uncoveredNewReq.isEmpty
-                        ? AppColors.success
-                        : AppColors.gold700),
+                const Icon(Icons.science_outlined, size: 18),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(
-                      uncoveredNewReq.isEmpty
-                          ? 'Every service has a live "New request" '
-                              'template — supplier notifications ride '
-                              'approved templates end to end.'
-                          : 'No "New request" template yet for: '
-                              '${uncoveredNewReq.join(', ')}. Those '
-                              'services fall back to free-form text, '
-                              'which Meta only delivers inside a 24h '
-                              'chat session.',
+                      'Test messages are built from a real sample request '
+                      'for this service, through the same code a live '
+                      'send uses.',
                       style: AppType.bodySmall()),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                SizedBox(
+                  width: 200,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _testService,
+                    decoration: const InputDecoration(
+                        labelText: 'Test as service', isDense: true),
+                    items: [
+                      for (final e in kServiceTabNames.entries)
+                        DropdownMenuItem(
+                            value: e.key, child: Text(e.value)),
+                    ],
+                    onChanged: (v) =>
+                        setState(() => _testService = v ?? 'flight'),
+                  ),
                 ),
               ]),
             ),

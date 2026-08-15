@@ -76,8 +76,15 @@ console.log('\nquote rates — the Gateway agrees with the JS model');
   check('Hotels does NOT compute a total', !tabs.includes('Hotels'));
   check('Transport does NOT compute a total', !tabs.includes('Transport'));
 }
-check('the Gateway health version was bumped for this change',
-  /version: 11/.test(GW));
+{
+  // At LEAST 11 — the version this column model shipped in. Pinning the
+  // exact number makes every later Gateway change fail a test about
+  // rate columns, which teaches people to edit the assertion rather
+  // than read it.
+  const v = Number((/version: (\d+)/.exec(GW) || [])[1] || 0);
+  check('the Gateway is at or past the version this shipped in',
+    v >= 11, `version: ${v}`);
+}
 
 console.log('\nquote rates — the legacy migration');
 

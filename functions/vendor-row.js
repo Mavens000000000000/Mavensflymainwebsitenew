@@ -361,8 +361,18 @@ function gatewayRow(serviceKey, req, registryEntry, nowMs = Date.now()) {
     // The campaign, in its own column. Empty for the great majority of
     // requests, which is the correct amount of noise for a fact that
     // only applies to some of them.
+    //
+    // The campaign's NAME or slug — never `req.campaign`, which is the
+    // attribution tag and carries the raw UTM string from the ad click
+    // ("SAUDIA Promo 2026 | utm_source=facebook&utm_campaign=1202109…").
+    // Two things are wrong with putting that on a supplier's row: it is
+    // internal marketing data they have no use for, and an ad platform's
+    // campaign id is a 15-digit number, which the Gateway's PII guard
+    // correctly reads as a phone number and refuses the ENTIRE row for.
+    // A request accepted from the public page then reached nobody.
+    // Attribution belongs on the CRM lead, where it already is.
     "Campaign": clip((registryEntry && registryEntry.campaignName) ||
-      req.campaign || "", 80),
+      (registryEntry && registryEntry.campaignId) || "", 80),
     ...requirementPairs(serviceKey, req),
   };
   return { tab: svc.tab, row };
