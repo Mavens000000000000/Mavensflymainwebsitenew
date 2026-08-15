@@ -44,7 +44,24 @@ node tool/rules/reminders.test.mjs     # chasing the suppliers who went quiet
 node tool/rules/e2e.test.mjs           # all of the above, one request
 node tool/rules/customeremail.test.mjs # what a customer is told, and not
 node tool/rules/track.test.mjs         # tracking without publishing anyone
+node tool/rules/readmeter.test.mjs     # what is reading Firestore, and how much
+node tool/rules/configreport.test.mjs  # what is wired, and from which home
+node tool/rules/indexes.test.mjs       # the composite-index checker's rules
 ```
+
+`indexes.test.mjs` tests a checker rather than the product, for a
+specific reason: `tool/build/check_indexes.mjs` reports ZERO findings
+against the whole codebase, and a checker that finds nothing looks
+exactly like a checker that is broken. The rig asserts each query shape
+Firestore treats differently, so "0 findings" stays a fact about the
+code. Note the rule that reads wrong and is right — stacking *equality*
+filters is free; only inequalities and cross-field sorts cost an index.
+
+`configreport.test.mjs` guards a property rather than a behaviour:
+`/healthz/config` is served publicly, so it builds a report from fully
+populated fake credentials and asserts that not one of their values
+appears in the JSON. A field added later that passes a value through
+fails there, and again in the server rig against the real emulator.
 
 Most of `customeremail.test.mjs` is about NOT sending: not twice, not
 when it is switched off, not with a supplier's name in it, and not with

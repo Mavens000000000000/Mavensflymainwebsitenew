@@ -248,3 +248,57 @@ rollback is pure DNS:
 > Keep the old Firebase Hosting deploy path healthy until you've watched the Coolify
 > deployment run cleanly for a few days. The repo's `deploy.sh` still performs a
 > Firebase Hosting build+deploy and is your fallback publish route.
+
+---
+
+## Step 10 — Sizing the API container
+
+The API (`server/Dockerfile`, the `pdvrco8o7ll4fkxht16cws57` app) has been
+measured rather than guessed at. `tool/build/measure_server.mjs` boots the
+real service against the Firestore emulator and samples memory, boot time
+and request latency:
+
+```sh
+npx firebase-tools emulators:exec --only firestore \
+  --project mavensfly-measure "node tool/build/measure_server.mjs"
+
+# MEASURE_REQUESTS=2000 turns it into a soak.
+```
+
+Measured on node 22, two batches of 1000 `/trackRequest` calls:
+
+| | |
+|---|---|
+| boot → first `/healthz` | ~0.6 s |
+| `/healthz` response | 2–7 ms |
+| RSS at first healthz | 93 MB |
+| RSS plateau after 2000 requests | ~125 MB |
+| heap after a forced full GC | 22.0 → 23.4 → 22.8 MB |
+| `/trackRequest` p50 / p90 / p99 | 5 / 8 / 13 ms |
+
+**There is no leak.** RSS grew ~25 MB during the first thousand requests
+and ~1 MB during the second, while reachable memory after a forced
+collection stayed flat — a working set reaching its size. The script
+reports that verdict itself; it reads the post-GC heap over the inspector
+protocol, because RSS alone cannot distinguish the two (V8 grows its heap
+eagerly and returns very little of it to the OS).
+
+**Recommended Coolify settings for the API app:**
+
+- **Memory limit: 384–512 MB.** RSS plateaus near 125 MB; the rest is
+  headroom for a concurrent PDF render and GC.
+- The Dockerfile already sets `NODE_OPTIONS=--max-old-space-size=256`.
+  This matters more than the limit itself: **V8 sizes its heap from total
+  host memory, not from the container's cgroup limit**, so on a 16 GB box
+  an uncapped Node believes it may grow to gigabytes, does not collect
+  urgently near the container ceiling, and gets OOM-killed instead. The
+  symptom is a process that vanishes with no error, no stack and no log
+  line, then restarts clean — it reads as a crash and is not one.
+- If you ever set a limit below 384 MB, lower `--max-old-space-size` with
+  it. They are one setting living in two places, and only one of them is
+  in this repository.
+- **CPU: 1 core is enough.** The service is I/O-bound (Firestore, Apps
+  Script, Twilio); p99 latency is 13 ms under sustained load.
+
+Re-run the script after any dependency bump that touches the Admin SDK or
+adds a native module, and before changing the HEALTHCHECK `start-period`.

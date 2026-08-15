@@ -691,21 +691,66 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
    *
    * One writer, so a future outcome cannot forget.
    */
-  const writeLedger = (record) =>
-    db.collection("requestFanout").doc(`${collection}_${id}`).set({
-      ...record, collection, requestId: id, reference: req.number,
-      service: req.service, customer: req.customer,
-      ...(req.campaignId ? { campaignId: req.campaignId } : {}),
-    }).catch(() => {});
+  const ledgerBody = (record) => ({
+    ...record, collection, requestId: id, reference: req.number,
+    service: req.service, customer: req.customer,
+    ...(req.campaignId ? { campaignId: req.campaignId } : {}),
+  });
 
-  const hold = async (why, extra) => {
-    const record = { done: false, held: why, at: new Date(at).toISOString(),
-      serviceKey: key, ...(extra || {}) };
-    await db.collection(collection).doc(id)
-      .update({ fanout: record }).catch(() => {});
-    await writeLedger(record);
+  /**
+   * An outcome is ONE round trip, and lands all-or-nothing.
+   *
+   * Every terminal path here used to `await` two to four independent
+   * writes in sequence — the request's `fanout` field, sometimes its
+   * `status`, sometimes the public status mirror, and the ledger — at
+   * the very end of a submission the rest of this codebase works hard
+   * to keep under a second. Sequential round trips to Firestore are the
+   * slowest thing in that tail.
+   *
+   * Atomicity is the better half of the change. Independently-written
+   * outcomes can disagree: the request saying SENT_TO_VENDORS while the
+   * ledger has no entry (so the desk's dialog waits forever for an
+   * attempt that finished), or a `fanout` field describing a delivery
+   * the tracker never learned about. A batch cannot half-happen.
+   *
+   * The fallback keeps the OLD behaviour for the one case where the
+   * difference matters: `update()` on a request document that has been
+   * deleted mid-flight throws NOT_FOUND, and in a batch that would take
+   * the ledger write down with it. Independently, the ledger still
+   * lands — which is the record of what happened, and the more valuable
+   * of the two. So a failed commit retries as separate writes rather
+   * than being swallowed. (It also means a `db` without `batch()` — the
+   * older rigs' fakes — degrades to exactly what it did before.)
+   */
+  const writeOutcome = async (record, extra = []) => {
+    const ops = [
+      { ref: db.collection(collection).doc(id),
+        update: { fanout: record } },
+      ...extra,
+      { ref: db.collection("requestFanout").doc(`${collection}_${id}`),
+        set: ledgerBody(record) },
+    ];
+    try {
+      const batch = db.batch();
+      for (const op of ops) {
+        if (op.set) batch.set(op.ref, op.set, op.merge ? { merge: true } : {});
+        else batch.update(op.ref, op.update);
+      }
+      await batch.commit();
+    } catch {
+      for (const op of ops) {
+        await (op.set
+          ? op.ref.set(op.set, op.merge ? { merge: true } : {})
+          : op.ref.update(op.update)).catch(() => {});
+      }
+    }
     return record;
   };
+
+  const hold = (why, extra) => writeOutcome({
+    done: false, held: why, at: new Date(at).toISOString(),
+    serviceKey: key, ...(extra || {}),
+  });
   if (settings.pipelineEnabled === false) {
     return hold("pipeline off");
   }
@@ -735,15 +780,11 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       await db.collection("hotelRequests")
         .where("number", "==", data.requestRef).limit(1).get());
     if (!twin.empty) {
-      const record = {
+      return writeOutcome({
         done: true, at: new Date(at).toISOString(), serviceKey: key,
         vendors: [], delivered: 0, deliveryFailed: false,
         skipped: "mirrored by procurement request",
-      };
-      await db.collection(collection).doc(id)
-        .update({ fanout: record }).catch(() => {});
-      await writeLedger(record);
-      return record;
+      });
     }
   }
 
@@ -782,24 +823,16 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         (email.length > 5 && rowText.includes(email)) ||
         (name.length > 3 && rowText.includes(name));
       if (leaked) {
-        const record = { done: true, at: new Date(at).toISOString(),
+        return writeOutcome({ done: true, at: new Date(at).toISOString(),
           serviceKey: key, vendors: [], delivered: 0, deliveryFailed: true,
-          error: "pii_in_payload" };
-        await db.collection(collection).doc(id)
-          .update({ fanout: record }).catch(() => {});
-        await writeLedger(record);
-        return record;
+          error: "pii_in_payload" });
       }
     }
     if (probe && emptyRequirementPayload(key, probe.row)) {
       if (req.kind !== "inquiry") {
-        const record = { done: true, at: new Date(at).toISOString(),
+        return writeOutcome({ done: true, at: new Date(at).toISOString(),
           serviceKey: key, vendors: [], delivered: 0, deliveryFailed: true,
-          error: "empty_requirement_payload" };
-        await db.collection(collection).doc(id)
-          .update({ fanout: record }).catch(() => {});
-        await writeLedger(record);
-        return record;
+          error: "empty_requirement_payload" });
       }
       skipGatewaySheet = true;
     }
@@ -870,21 +903,23 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       noVendorMatched: true,
       ...(campaign ? { campaignId: campaign.campaignId } : {}),
       ...(campaignReason ? { campaignRouting: campaignReason } : {}) };
-    await db.collection(collection).doc(id)
-      .update({ fanout: record }).catch(() => {});
+    // The status change and the public mirror ride the SAME commit as
+    // the ledger. Previously the mirror could land while the ledger did
+    // not, leaving a customer's tracker ahead of the desk's record of
+    // why — the two disagreeing about the same request.
+    const extra = [];
     if (req.kind === "procurement") {
       const current = String(data.status || "");
       if (["", "NEW", "received", "newRequest"].includes(current)) {
-        await db.collection(collection).doc(id)
-          .update({ status: "NO_VENDOR_MATCHED" }).catch(() => {});
-        await db.collection("hotelRequestStatus").doc(req.number)
-          .set({ status: "NO_VENDOR_MATCHED",
-            updatedAt: new Date().toISOString() }, { merge: true })
-          .catch(() => {});
+        extra.push({ ref: db.collection(collection).doc(id),
+          update: { status: "NO_VENDOR_MATCHED" } });
+        extra.push({ ref: db.collection("hotelRequestStatus").doc(req.number),
+          set: { status: "NO_VENDOR_MATCHED",
+            updatedAt: new Date().toISOString() },
+          merge: true });
       }
     }
-    await writeLedger(record);
-    return record;
+    return writeOutcome(record, extra);
   }
 
   const deliveries = [];
@@ -1105,34 +1140,28 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   // mode the admin chose on purpose.
   const waDelivered = waResults
     .filter((w) => w.ok === true || w.queued === true).length;
+  const extra = [];
   if (req.kind === "procurement" &&
       (delivered > 0 || (sheetOff && waDelivered > 0))) {
     const current = String(data.status || "");
     if (["", "NEW", "received", "newRequest", "NO_VENDOR_MATCHED"]
       .includes(current)) {
-      await db
-        .collection(collection)
-        .doc(id)
-        .update({ status: "SENT_TO_VENDORS" })
-        .catch(() => {});
-      await db
-        .collection("hotelRequestStatus")
-        .doc(req.number)
-        .set(
-          { status: "SENT_TO_VENDORS", updatedAt: new Date().toISOString() },
-          { merge: true }
-        )
-        .catch(() => {});
+      extra.push({ ref: db.collection(collection).doc(id),
+        update: { status: "SENT_TO_VENDORS" } });
+      extra.push({ ref: db.collection("hotelRequestStatus").doc(req.number),
+        set: { status: "SENT_TO_VENDORS",
+          updatedAt: new Date().toISOString() },
+        merge: true });
     }
   }
 
-  await db.collection(collection).doc(id).update({ fanout: result }).catch(() => {});
-  // Same single writer as every other outcome — see writeLedger above.
+  // Same single writer as every other outcome — see writeOutcome above.
   // The campaign id rides along so the desk can separate campaign
   // traffic from service traffic without re-reading the request.
-  await writeLedger(result);
-
-  return result;
+  //
+  // Four sequential round trips became one commit here: this is the end
+  // of the submission path, where the customer is watching a spinner.
+  return writeOutcome(result, extra);
 }
 
 /**

@@ -303,6 +303,34 @@ function createApp(db, { log, auth = null }) {
     res.json(report({ limit }));
   });
 
+  /**
+   * What is wired, and which home each credential came from.
+   *
+   * Every secret in this system can live in the Firestore vault or in an
+   * environment variable, first-configured-wins, and the two are edited
+   * in different places. That makes "is Twilio set up?" ambiguous in the
+   * exact moment it is asked — during a send that did not happen. This
+   * answers the unambiguous version: configured or not, vault or env.
+   *
+   * Public for the same reason /healthz/reads is: it carries booleans,
+   * counts and the words vault/env/none, never a value (asserted in
+   * config-report.test.mjs), and the person who needs it during an
+   * incident is holding a terminal, not an admin login.
+   *
+   * `?force=1` skips the 60s cache, for "I just saved it — did it land?"
+   */
+  app.get("/healthz/config", async (req, res, next) => {
+    try {
+      // eslint-disable-next-line global-require
+      const { configReport } = require("../functions/config-report");
+      res.json(await configReport(db, {
+        force: String((req.query && req.query.force) || "") === "1",
+      }));
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.get("/healthz/net", async (req, res) => {
     // eslint-disable-next-line global-require
     const dns = require("node:dns").promises;

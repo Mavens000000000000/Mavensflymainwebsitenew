@@ -81,7 +81,28 @@ const registryOverrides = {};
 // by §22 below.
 const campaignPages = {};
 
+// Every terminal outcome commits as ONE batch (request.fanout, any
+// status change, the public mirror and the ledger together). The fake
+// records the commits so the rig can assert both the CONTENT — which it
+// always did — and the round-trip count, which is the point of the
+// batch. `batched` counts commits; `written` keeps the old shape so no
+// existing assertion has to change.
+const batches = [];
 const db = {
+  batch: () => {
+    const ops = [];
+    return {
+      set: (ref, d, o) => ops.push({ kind: 'set', ref, d, o }),
+      update: (ref, d) => ops.push({ kind: 'update', ref, d }),
+      commit: async () => {
+        batches.push(ops.length);
+        for (const op of ops) {
+          if (op.kind === 'set') await op.ref.set(op.d, op.o);
+          else await op.ref.update(op.d);
+        }
+      },
+    };
+  },
   doc: (path) => ({
     get: async () => ({
       data: () => (path === 'settings/integrations' ? settings
@@ -955,6 +976,56 @@ console.log('\n── 24. Template variables are flattened for Meta ──');
   check('flattening is idempotent and safe on empty input',
     templateSafe('') === '' && templateSafe(null) === '' &&
     templateSafe('a\n\nb') === 'a · b');
+}
+
+// Every outcome of a fan-out used to be two to four INDEPENDENT awaited
+// writes at the end of the submission path — the slowest place in the
+// request to spend round trips, and the place where a half-written
+// outcome does the most damage: a request marked SENT_TO_VENDORS whose
+// ledger entry never landed leaves the desk's dialog waiting forever on
+// an attempt that finished.
+console.log('\n── 25. An outcome is one commit, not four writes ──');
+{
+  batches.length = 0;
+  written.updates.length = 0;
+  await fanOut(db, 'hotelRequests', 'req-batch-held',
+    { service: 'Hotel Booking', city: 'Makkah', number: 'MF-REQ-BATCH-1',
+      customerName: 'A', phone: '03001111111' },
+    sendWhatsApp, twilioConfig, Date.now(),
+    { settingsOverride: null, manual: false });
+  // pipelineEnabled is untouched here, so this one really delivers; the
+  // held case below is the one with a single gate.
+  check('a delivered outcome commits exactly one batch',
+    batches.length === 1, `${batches.length} commits`);
+  check('and that batch carries the fanout field, the status, the ' +
+    'public mirror and the ledger together',
+    batches[0] === 4, `${batches[0]} ops`);
+
+  batches.length = 0;
+  settings.pipelineEnabled = false;
+  await fanOut(db, 'hotelRequests', 'req-batch-held-2',
+    { service: 'Hotel Booking', city: 'Makkah', number: 'MF-REQ-BATCH-2',
+      customerName: 'A', phone: '03001111111' },
+    sendWhatsApp, twilioConfig, Date.now(), {});
+  delete settings.pipelineEnabled;
+  check('a HELD outcome is one commit too', batches.length === 1);
+  check('with just the fanout field and the ledger', batches[0] === 2,
+    `${batches[0]} ops`);
+
+  // The fallback is the property that makes the batch safe to adopt: a
+  // db with no batch() — or a commit that throws — must still write
+  // every outcome, because the ledger is the record of what happened.
+  batches.length = 0;
+  const noBatch = { ...db, batch: () => { throw new Error('unsupported'); } };
+  const rec = await fanOut(noBatch, 'hotelRequests', 'req-nobatch',
+    { service: 'Hotel Booking', city: 'Makkah', number: 'MF-REQ-BATCH-3',
+      customerName: 'A', phone: '03001111111' },
+    sendWhatsApp, twilioConfig, Date.now(), {});
+  check('a db without batch() still completes the fan-out',
+    rec && rec.done === true);
+  check('and the ledger row still lands, which is what the desk reads',
+    (written.requestFanout || [])
+      .some((r) => r.id === 'hotelRequests_req-nobatch'));
 }
 
 server.close();

@@ -728,6 +728,33 @@ console.log('12. P1 read meter (/healthz/reads)');
     'and it leaks nothing — counters and code labels only');
 }
 
+console.log('13. Config report (/healthz/config)');
+{
+  // The unit rig proves the report's logic against fakes; this proves
+  // the ROUTE is mounted, reaches the real emulator, and answers with
+  // the live configuration this rig has been building all along.
+  await db.doc('settings/integrations').set({
+    gatewayUrl: 'http://127.0.0.1:1/exec', sheetToken: 'tok-config-test',
+  });
+  const r = await (await fetch(`${base}/healthz/config?force=1`)).json();
+  ok(Array.isArray(r.ready) && Array.isArray(r.incomplete),
+    'the endpoint answers with a wiring report');
+  ok(r.integrations && r.integrations.sheetGateway.source === 'vault' &&
+    r.integrations.sheetGateway.tokenSet === true,
+    'it reads the live settings document, not a cached guess');
+  ok(typeof r.services.total === 'number' && r.services.total > 0,
+    'and the service registry is counted');
+  // Public route, real credentials in the database behind it. The unit
+  // rig asserts this against fakes; asserting it again HERE is what
+  // catches a future field that passes a value straight through from a
+  // document the fakes never populated.
+  const flat = JSON.stringify(r);
+  ok(!/tok-config-test|127\.0\.0\.1|@|\+92|apiKey|authToken/i.test(flat),
+    'and it leaks no credential value, URL or address');
+  ok(/no network probe/.test(String(r.checked)),
+    'it says plainly that it has not proven anything reachable');
+}
+
 listeners.stop();
 srv.close();
 vendorSrv.close();
