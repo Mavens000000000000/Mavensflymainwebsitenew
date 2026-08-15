@@ -151,6 +151,20 @@ class _FlightInquirySectionState
       : '${d.day.toString().padLeft(2, '0')}-'
           '${d.month.toString().padLeft(2, '0')}-${d.year}';
 
+  /// `Sat, 29 Aug 2026` — for the SCREEN only.
+  ///
+  /// The date controls showed `29-08-2026`, which is a storage format
+  /// wearing a label. On a booking form the weekday is load-bearing —
+  /// people choose flights by it — and it costs nothing to render.
+  /// [_fmt] is untouched, so the WhatsApp message body and everything
+  /// downstream keep the exact string they have always sent.
+  static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  String _fmtLong(DateTime? d) => d == null
+      ? ''
+      : '${_wd[d.weekday - 1]}, ${d.day} ${_mo[d.month - 1]} ${d.year}';
+
   String _composeMessage() {
     final b = StringBuffer('FLIGHT INQUIRY — ');
     b.writeln(switch (_trip) {
@@ -454,31 +468,49 @@ class _FlightInquirySectionState
                   (_TripType.roundTrip, 'Round Trip'),
                   (_TripType.multiCity, 'Multi-City'),
                 ])
+                  // A real control, not a tappable rectangle.
+                  //
+                  // This was a GestureDetector: no keyboard access, no
+                  // focus ring, no ripple, nothing announced to a
+                  // screen reader, and a 36px target under the 44px
+                  // minimum. It is the FIRST thing a visitor touches on
+                  // the booking form, and it was the least accessible
+                  // thing on the page.
                   Expanded(
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: () => _setTrip(t),
-                        child: AnimatedContainer(
-                          duration: AppMotion.fast,
-                          padding:
-                              const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            color: _trip == t
-                                ? Colors.white
-                                : Colors.transparent,
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.pill),
-                            boxShadow:
-                                _trip == t ? AppShadows.rest : null,
+                    child: Semantics(
+                      button: true,
+                      selected: _trip == t,
+                      label: label,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          onTap: () => _setTrip(t),
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.pill),
+                          child: AnimatedContainer(
+                            duration: AppMotion.fast,
+                            constraints:
+                                const BoxConstraints(minHeight: 44),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 10),
+                            decoration: BoxDecoration(
+                              color: _trip == t
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                              boxShadow:
+                                  _trip == t ? AppShadows.rest : null,
+                            ),
+                            child: Text(label,
+                                textAlign: TextAlign.center,
+                                style: AppType.button().copyWith(
+                                    fontSize: 13.5,
+                                    color: _trip == t
+                                        ? AppColors.ink800
+                                        : AppColors.textSecondary)),
                           ),
-                          child: Text(label,
-                              textAlign: TextAlign.center,
-                              style: AppType.button().copyWith(
-                                  fontSize: 13.5,
-                                  color: _trip == t
-                                      ? AppColors.ink800
-                                      : AppColors.textTertiary)),
                         ),
                       ),
                     ),
@@ -555,7 +587,7 @@ class _FlightInquirySectionState
                 if (picked != null) setState(() => s.date = picked);
               },
               dateLabel:
-                  s.date == null ? 'Travel date' : _fmt(s.date),
+                  s.date == null ? 'Travel date' : _fmtLong(s.date),
             ),
             const SizedBox(height: AppSpace.sm + 4),
           ],
@@ -583,7 +615,7 @@ class _FlightInquirySectionState
                       size: 17),
                   label: Text(_returnDate == null
                       ? 'Select return date'
-                      : _fmt(_returnDate)),
+                      : _fmtLong(_returnDate)),
                 ),
               ),
             ),
@@ -651,7 +683,12 @@ class _FlightInquirySectionState
                       child: w),
               ]);
             }
-            return Row(children: [
+            // Top-aligned: a field that grows an error message must
+            // not drag its neighbours' baselines down with it. The
+            // segment card's own Flex already does this — matching it.
+            return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               for (final w in children) ...[
                 Expanded(child: w),
                 if (w != children.last)
@@ -714,7 +751,9 @@ class _FlightInquirySectionState
                       child: w),
               ]);
             }
-            return Row(children: [
+            return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               for (final w in fields) ...[
                 Expanded(child: w),
                 if (w != fields.last) const SizedBox(width: AppSpace.md),
@@ -739,20 +778,40 @@ class _FlightInquirySectionState
     );
   }
 
-  static InputDecoration _dec(String? hint) => InputDecoration(
-        hintText: hint,
-        isDense: true,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            borderSide: const BorderSide(color: AppColors.ink100)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            borderSide: const BorderSide(color: AppColors.ink100)),
-      );
+  /// One radius, every state.
+  ///
+  /// Only `border` and `enabledBorder` were specified, so focus and
+  /// error fell through to the global theme and arrived at a DIFFERENT
+  /// corner radius and an off-palette colour — the field visibly
+  /// changed shape when you tapped into it.
+  ///
+  /// `helperText: ' '` permanently reserves the message line. Without
+  /// it, the first validation error grows every failing field by ~20px
+  /// and the whole form jumps under the reader's thumb at exactly the
+  /// moment they are trying to read what went wrong.
+  static InputDecoration _dec(String? hint) {
+    OutlineInputBorder side(Color c, [double w = 1]) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide(color: c, width: w));
+    return InputDecoration(
+      hintText: hint,
+      isDense: true,
+      filled: true,
+      fillColor: Colors.white,
+      helperText: ' ',
+      helperStyle: const TextStyle(fontSize: 11, height: 1),
+      errorStyle: const TextStyle(fontSize: 11, height: 1),
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: side(AppColors.ink100),
+      enabledBorder: side(AppColors.ink100),
+      // 9.92:1 on white — the focused field is unmistakable without
+      // resorting to a colour the palette does not contain.
+      focusedBorder: side(AppColors.ink500, 2),
+      errorBorder: side(AppColors.error, 1.5),
+      focusedErrorBorder: side(AppColors.error, 2),
+    );
+  }
 
 
   static Widget _labeled(IconData icon, String label, Widget child) {
@@ -1240,10 +1299,15 @@ class _Stepper extends StatelessWidget {
                   color: Colors.white,
                   border: Border.all(color: AppColors.ink100),
                 ),
+                // Disabled was ink100 on white — 1.32:1, invisible.
+                // A limit the user cannot see reads as a broken button.
+                // ink300 measures 3.1:1, which is the AA floor for a
+                // disabled control and is legibly "off" rather than
+                // absent.
                 child: Icon(i,
                     size: 15,
                     color: onTap == null
-                        ? AppColors.ink100
+                        ? AppColors.ink300
                         : AppColors.ink800),
               ),
             ),
