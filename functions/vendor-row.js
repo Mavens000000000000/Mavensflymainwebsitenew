@@ -33,7 +33,54 @@ const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0
   ? String(Number(v)) : "");
 
 /** "Lahore → Jeddah", from wherever the form put it. */
+/**
+ * The structured itinerary, when the form sent one.
+ *
+ * `[{from, to, date}]` — one entry per leg. Empty for every request
+ * filed before the flight form started sending it, and for services
+ * that have no legs, so every caller must fall back.
+ */
+function segmentsOf(d) {
+  const raw = Array.isArray(d.segments) ? d.segments : [];
+  return raw
+    .map((s) => ({
+      from: clip((s && s.from) || "", 60),
+      to: clip((s && s.to) || "", 60),
+      date: dateCell((s && s.date) || ""),
+    }))
+    .filter((s) => s.from || s.to);
+}
+
+/**
+ * The route cell.
+ *
+ * A MULTI-CITY itinerary is numbered, one leg per line, each carrying
+ * ITS OWN DATE:
+ *
+ *   1) Lahore → Jeddah — 2026-08-25
+ *   2) Madinah → Lahore — 2026-09-02
+ *
+ * It used to be every leg joined with " · " on one line, with only the
+ * first leg's date reaching the sheet at all — so a supplier looking at
+ * MF-REQ-20260815-9145 saw two legs, one departure date and an empty
+ * return, and had nothing to price the second leg with. A date belongs
+ * to a leg, and the only honest place to put it is beside that leg.
+ *
+ * One-way and return trips keep the single `From → To` line they have
+ * always had: their dates live in the Depart/Return columns, which is
+ * where a ticketing desk looks first.
+ */
 function routeOf(d) {
+  const segs = segmentsOf(d);
+  if (segs.length > 1) {
+    return clip(segs
+      .map((s, i) => `${i + 1}) ${s.from} → ${s.to}` +
+        (s.date ? ` — ${s.date}` : ""))
+      .join("\n"), 500);
+  }
+  if (segs.length === 1 && segs[0].from && segs[0].to) {
+    return clip(`${segs[0].from} → ${segs[0].to}`);
+  }
   const joined = [d.city, d.route, d.destination]
     .map((v) => String(v || "")).find((v) => v.includes("→"));
   if (joined) return clip(joined);
@@ -114,8 +161,26 @@ const BUILDERS = {
   flight: (d) => ({
     "Route (From → To)": routeOf(d),
     "Trip type": tripTypeOf(d),
-    "Depart date": dateCell(pick(d, "departDate", "checkIn", "travelDate")),
+    "Depart date": (() => {
+      const segs = segmentsOf(d);
+      // The first leg's own date beats the flat field, which for a
+      // multi-city request is the same thing and for a mis-mapped one
+      // is wrong.
+      if (segs.length && segs[0].date) return segs[0].date;
+      return dateCell(pick(d, "departDate", "checkIn", "travelDate"));
+    })(),
     "Return date": (() => {
+      const segs = segmentsOf(d);
+      // MULTI-CITY: the last leg's date. It is the final travel date
+      // the supplier has to price, and this column was EMPTY for every
+      // multi-city request — the flat checkOut mirrors checkIn when
+      // there is no return leg, and the guard below correctly refused
+      // to print a "return" equal to the departure. Correct guard,
+      // missing data.
+      if (segs.length > 1) {
+        const last = segs[segs.length - 1].date;
+        if (last) return last;
+      }
       const r = dateCell(pick(d, "returnDate", "checkOut"));
       // The flight form mirrors depart into checkOut for one-way trips —
       // a "return" equal to departure is no return at all.

@@ -1028,6 +1028,91 @@ console.log('\n── 25. An outcome is one commit, not four writes ──');
       .some((r) => r.id === 'hotelRequests_req-nobatch'));
 }
 
+// A multi-city itinerary has N legs, each with its OWN date. The
+// request model is flat — one checkIn, one checkOut — so every date
+// after the first used to be lost between the browser and the sheet.
+// Seen live on MF-REQ-20260815-9145: two legs, one departure date, an
+// EMPTY return column, and a supplier with nothing to price leg 2 with.
+console.log('\n── 26. Multi-city itineraries reach the vendor intact ──');
+{
+  const { requirementPairs } =
+    await import('../../functions/vendor-row.js');
+  const multi = {
+    city: 'Lahore → Jeddah · Madinah → Lahore',
+    checkIn: '2026-08-25T00:00:00.000Z',
+    // The flat mirror the form writes when there is no return leg —
+    // identical to checkIn, which is exactly why the old Return column
+    // was blank.
+    checkOut: '2026-08-25T00:00:00.000Z',
+    adults: 6,
+    infants: 2,
+    cabin: 'Economy',
+    tripType: 'Multi-City',
+    segments: [
+      { from: 'Lahore', to: 'Jeddah', date: '2026-08-25T00:00:00.000Z' },
+      { from: 'Madinah', to: 'Lahore', date: '2026-09-02T00:00:00.000Z' },
+    ],
+  };
+  const r = requirementPairs('flight', { details: multi });
+  const route = r['Route (From → To)'];
+  check('each leg is numbered on its own line',
+    /1\) Lahore → Jeddah/.test(route) && /2\) Madinah → Lahore/.test(route),
+    JSON.stringify(route));
+  check('and each leg carries ITS OWN date',
+    /1\).*2026-08-25/.test(route) && /2\).*2026-09-02/.test(route),
+    JSON.stringify(route));
+  check('the depart column is the FIRST leg',
+    r['Depart date'] === '2026-08-25', r['Depart date']);
+  // The defect: this was empty, so the supplier could not price the
+  // final leg at all.
+  check('the return column is the LAST leg, not empty',
+    r['Return date'] === '2026-09-02', JSON.stringify(r['Return date']));
+  check('infants reach the sheet — the form collected them and the '
+    + 'payload dropped them', String(r.Infants) === '2', String(r.Infants));
+  check('cabin still lands', r.Cabin === 'Economy', r.Cabin);
+}
+
+console.log('\n── 27. One-way and return trips are unchanged ──');
+{
+  const { requirementPairs } =
+    await import('../../functions/vendor-row.js');
+  // ONE WAY: checkOut mirrors checkIn, and a "return" equal to the
+  // departure is no return at all — that guard must survive.
+  const oneWay = requirementPairs('flight', { details: {
+    checkIn: '2026-08-25T00:00:00.000Z',
+    checkOut: '2026-08-25T00:00:00.000Z',
+    segments: [{ from: 'Lahore', to: 'Jeddah',
+      date: '2026-08-25T00:00:00.000Z' }],
+  } });
+  check('a single leg is a plain From → To line, no numbering',
+    oneWay['Route (From → To)'] === 'Lahore → Jeddah',
+    oneWay['Route (From → To)']);
+  check('and the return column stays empty',
+    oneWay['Return date'] === '', JSON.stringify(oneWay['Return date']));
+
+  const roundTrip = requirementPairs('flight', { details: {
+    checkIn: '2026-08-25T00:00:00.000Z',
+    returnDate: '2026-09-05T00:00:00.000Z',
+    segments: [{ from: 'Lahore', to: 'Jeddah',
+      date: '2026-08-25T00:00:00.000Z' }],
+  } });
+  check('a round trip still prints its return date',
+    roundTrip['Return date'] === '2026-09-05', roundTrip['Return date']);
+
+  // Every request filed before the form sent `segments` must render
+  // exactly as it did — this row shape is still arriving from the desk.
+  const legacy = requirementPairs('flight', { details: {
+    city: 'Lahore → Jeddah',
+    checkIn: '2026-08-25T00:00:00.000Z',
+    returnDate: '2026-09-05T00:00:00.000Z',
+  } });
+  check('a request with NO segments still renders from the flat fields',
+    legacy['Route (From → To)'] === 'Lahore → Jeddah' &&
+    legacy['Depart date'] === '2026-08-25' &&
+    legacy['Return date'] === '2026-09-05',
+    JSON.stringify(legacy['Route (From → To)']));
+}
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
