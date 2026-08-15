@@ -604,6 +604,12 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   constraints: const BoxConstraints(maxWidth: 980),
                   child: FlightInquirySection(
                   campaign: _campaignTag(),
+                  // The page's one action, in the page's colour. Gold
+                  // on the campaign's deep green is 5.23:1 — the same
+                  // pairing the hero CTA already uses, so the form's
+                  // submit stops being a third identity.
+                  ctaColor: _campaignGold,
+                  ctaOnColor: _campaignGreenDeep,
                   headerGradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -740,7 +746,25 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 horizontal: narrow ? 20 : 48, vertical: AppSpace.xl),
             child: Center(
               child: Column(children: [
-                Text(_heroTitle(),
+                // The closing band used to repeat the H1 verbatim —
+                // the same sentence the visitor read at the top, as
+                // the last thing before the footer. Someone who has
+                // scrolled the whole page does not need the title
+                // again; they need the number and the button.
+                if (cfg.fareRangeText.isNotEmpty)
+                  Text(cfg.fareRangeText,
+                      textAlign: TextAlign.center,
+                      style: AppType.h1(color: Colors.white).copyWith(
+                          fontSize: narrow ? 26 : 34,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+                Text(
+                    cfg.fareRangeText.isEmpty
+                        ? _heroTitle()
+                        : 'Promotional fares — confirmed in writing '
+                            'before you pay.',
                     textAlign: TextAlign.center,
                     style: AppType.h2(color: Colors.white)
                         .copyWith(fontSize: narrow ? 20 : 26)),

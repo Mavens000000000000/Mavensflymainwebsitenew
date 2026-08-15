@@ -52,6 +52,8 @@ class FlightInquirySection extends ConsumerStatefulWidget {
     this.onSubmitted,
     this.headerGradient,
     this.lockedAirline,
+    this.ctaColor,
+    this.ctaOnColor,
     this.title = 'Find Your Perfect Flights',
     this.subtitle =
         'Share your travel details and we\'ll get back to you within 3–4 hours.',
@@ -67,6 +69,12 @@ class FlightInquirySection extends ConsumerStatefulWidget {
   /// panel, so a promotional fare never goes out to every ticketing
   /// supplier by default. See CampaignRouting.
   final String? campaignId;
+
+  /// Submit-button colours. Null keeps the site's default navy, so
+  /// every existing mount of this form is unchanged; the campaign page
+  /// passes its own so the page's one action wears the page's colour.
+  final Color? ctaColor;
+  final Color? ctaOnColor;
 
   /// Overrides the header band's default navy. A campaign page passes
   /// its own palette so the form reads as part of the campaign rather
@@ -761,10 +769,18 @@ class _FlightInquirySectionState
             ]);
           }),
           const SizedBox(height: AppSpace.lg),
+          // The page's ONE action should wear the page's colour.
+          //
+          // On the campaign this button was navy — a third identity
+          // after the emerald ground and the gold hero CTA, on the
+          // control the whole page exists to get pressed. `ctaColor`
+          // defaults to today's ink800, so every other mount of this
+          // form is byte-identical.
           FilledButton.icon(
             onPressed: _submitting ? null : _submit,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.ink800,
+              backgroundColor: widget.ctaColor ?? AppColors.ink800,
+              foregroundColor: widget.ctaOnColor ?? Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 18),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.pill)),
