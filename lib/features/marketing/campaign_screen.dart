@@ -930,10 +930,11 @@ class _CampaignHeroState extends State<_CampaignHero>
         // route with an aircraft on it, it simply does not move.
         _entrance.value = 1;
         // Ambient motion is off in production, so this value is not a
-        // resting state — it IS the composition everyone sees. Mid-arc
-        // puts the aircraft inside the frame, above and right of the
-        // headline, rather than leaving it.
-        _cruise.value = .5;
+        // resting state — it IS the composition everyone sees. .79 puts
+        // the aircraft at roughly 0.73 of the arc: clear of the
+        // headline, in the upper-right quadrant where the sky is
+        // brightest and the layout is empty.
+        _cruise.value = .79;
         setState(() {});
       } else {
         _entrance.forward();
@@ -997,19 +998,73 @@ class _CampaignHeroState extends State<_CampaignHero>
         // The airline's own visual world: a deep-emerald sky, sand-
         // gold accents, white type — the palette of SAUDIA's official
         // presentation, drawn as our own gradient (no copied assets).
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF0F4A38),
-              Color(0xFF0A3A2C),
-              Color(0xFF041F17),
-            ],
-            stops: [0, .5, 1],
-          ),
-        ),
+        // Opaque base under the photograph, so the band is never
+        // transparent for the frame before the asset decodes.
+        color: const Color(0xFF041F17),
         child: Stack(children: [
+          // ── The atmosphere ───────────────────────────────────────────
+          //
+          // This band used to be a three-stop linear gradient across two
+          // degrees of hue — flat, with no light source, which is what
+          // made an otherwise well-built hero read as a coloured
+          // rectangle. A real photographic sky gives it depth that a
+          // gradient cannot fake.
+          //
+          // 14 KB. It is a smooth cloud field, which is exactly the kind
+          // of image WebP reduces to almost nothing, so this costs less
+          // than one icon on a page that fights for first paint. Bundled
+          // rather than fetched: no third-party request on the critical
+          // path, and it cannot 404 in production.
+          //
+          // It carries NO aircraft, livery, logo or lettering — it is
+          // weather. Nothing here could be mistaken for a carrier's own
+          // creative.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Image.asset(
+                'assets/campaign/hero-sky.webp',
+                fit: BoxFit.cover,
+                alignment: Alignment.centerRight,
+                // The band is ~620px tall at 2x; decoding at 1360 is
+                // plenty and stops a 1600px source being held at full
+                // size in the image cache.
+                cacheHeight: 1360,
+                filterQuality: FilterQuality.medium,
+                // A missing asset must never take the hero down — the
+                // opaque base above is a perfectly good ground.
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          // ── The scrim ────────────────────────────────────────────────
+          //
+          // Text contrast cannot depend on what a photograph happens to
+          // contain. The image's light pools on the RIGHT; the headline,
+          // fare and CTAs all live on the LEFT, so the scrim is opaque
+          // there and clears toward the light. That makes the type's
+          // contrast ratio a property of this gradient rather than of
+          // the picture — white on #041F17 is 17.4:1, and it holds even
+          // if the artwork is ever swapped.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      const Color(0xFF041F17).withValues(alpha: .97),
+                      const Color(0xFF06281E)
+                          .withValues(alpha: narrow ? .93 : .82),
+                      const Color(0xFF0A3A2C)
+                          .withValues(alpha: narrow ? .80 : .34),
+                    ],
+                    stops: const [0, .52, 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
@@ -1887,7 +1942,15 @@ class _HeroPlanePainter extends CustomPainter {
       ..drawPath(
           plane,
           Paint()
-            ..color = Colors.white.withValues(alpha: .17 * opacity))
+            // Dark against the light, not light against the dark.
+            //
+            // A white shape at 17% over a bright golden sky is a smudge;
+            // a real aircraft between a camera and the sun is a
+            // SILHOUETTE. Painting it dark is both more honest to the
+            // photograph and far more legible — it now reads as a plane
+            // rather than as a watermark.
+            ..color = const Color(0xFF04241B)
+                .withValues(alpha: .40 * opacity))
       ..restore();
   }
 
