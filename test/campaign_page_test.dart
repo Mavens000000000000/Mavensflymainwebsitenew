@@ -380,9 +380,12 @@ void main() {
         pageOpensAtIso: opensAt);
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
     expect(find.text('This promotion has ended.'), findsNothing);
-    // Countdown machinery falls back to the page-open moment when no
-    // booking-open ISO is configured.
-    expect(find.text('The Countdown Is On'), findsOneWidget);
+    // The full page renders, with the hero's own clock aimed at the
+    // page-open moment. (The separate "The Countdown Is On" band was
+    // deleted — it was a second live clock counting to the same
+    // instant as the hero's, about 230px below it.)
+    expect(find.textContaining('BOOKING OPENS IN'), findsOneWidget);
+    expect(find.text('DAYS'), findsOneWidget);
   });
 
   testWidgets('a future BOOKING date also prevents the ended screen',
@@ -497,8 +500,13 @@ void main() {
     expect(find.text('Your journey in 2 steps'), findsOneWidget);
     expect(find.text('We receive it instantly'), findsOneWidget);
     expect(find.text('Common questions'), findsOneWidget);
-    expect(
-        find.text('MavensFly - Lahore - 0325 7359610'), findsOneWidget);
+    // The footer contact line is split on ' - ' and rendered one part
+    // per centred line: as one 60-character string it wrapped through
+    // the middle of the phone number on a phone, which is the one
+    // string here a reader might actually need to copy.
+    expect(find.text('MavensFly'), findsOneWidget);
+    expect(find.text('Lahore'), findsOneWidget);
+    expect(find.text('0325 7359610'), findsOneWidget);
     // Defaults are fully replaced, not duplicated.
     expect(find.text('Group Booking Rewards'), findsNothing);
     expect(find.text('How it works'), findsNothing);
