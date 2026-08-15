@@ -1,18 +1,33 @@
-/// Detects the wedged-persistence tab state and says so OUT LOUD.
+/// Detects a tab whose WRITES are not reaching the server, and says so.
 ///
-/// The live incident (14 Aug 2026): a second admin tab left this one
-/// without the IndexedDB lock, the Firestore SDK entered its "b815"
-/// broken state, and every write was queued into a dead persistence
-/// layer — while reads kept streaming, so the page looked perfectly
-/// healthy and four saves vanished without an error.
+/// The probe is a WRITE, deliberately: reads can keep streaming while
+/// writes go nowhere, so only a write proves the outbound pipe. It
+/// targets `_canary/probe`, which no security rule allows — a healthy
+/// tab gets a fast permission-denied from the server (round-trip
+/// proven, nothing stored).
 ///
-/// The probe is a WRITE, deliberately: reads still work in a wedged
-/// tab, so only a write proves the outbound pipe. It targets
-/// `_canary/probe`, which no security rule allows — a HEALTHY tab gets
-/// a fast permission-denied from the server (round-trip proven,
-/// nothing stored), while a wedged tab's write never reaches the
-/// network and times out. Timeout → the red banner with the one fix
-/// that works: close other admin tabs and reload.
+/// ── WHY THIS ALARM WAS REWRITTEN ──────────────────────────────────
+///
+/// It was built for the 14 Aug incident: a second admin tab left this
+/// one without the IndexedDB lock, the SDK entered its "b815" state,
+/// and four saves vanished silently. The fix for THAT was to disable
+/// persistence entirely (firebase_bootstrap.dart) — no persistence, no
+/// lock, no leader election, so the wedge it describes can no longer
+/// occur in this app at all.
+///
+/// The banner kept firing anyway. With no local queue to wedge, a
+/// single 8-second timeout no longer means "your saves are lost"; it
+/// means the round trip was slow — a phone on hotel wifi, a cold
+/// Firestore connection, a laptop waking up. The old copy answered
+/// that with "SAVES ARE NOT REACHING THE SERVER. Close every other
+/// admin tab" — a terrifying claim, and advice for a condition that
+/// does not exist any more.
+///
+/// An alarm that cries wolf on the tool the business runs on is worse
+/// than no alarm, because the one time it is right nobody believes it.
+/// So it now requires [_strikesToAlarm] CONSECUTIVE failed probes
+/// before it says anything, and says the true thing: the connection is
+/// down, retry.
 library;
 
 import 'dart:async';
@@ -38,6 +53,14 @@ class _FirestoreHealthBannerState extends State<FirestoreHealthBanner> {
   Timer? _timer;
   bool _wedged = false;
   bool _probing = false;
+
+  /// Consecutive failures before the banner appears.
+  ///
+  /// One timeout is a slow network. Three, two minutes apart, is six
+  /// minutes of a tab that cannot write — which is worth interrupting
+  /// someone for.
+  static const int _strikesToAlarm = 3;
+  int _strikes = 0;
 
   @override
   void initState() {
@@ -78,8 +101,14 @@ class _FirestoreHealthBannerState extends State<FirestoreHealthBanner> {
       // pipe works — writes reach the backend and get responses.
     }
     _probing = false;
-    if (mounted && wedged != _wedged) {
-      setState(() => _wedged = wedged);
+    if (!mounted) return;
+    // A success resets the count immediately — recovery should clear
+    // the banner on the very next good probe, even though raising it
+    // took three bad ones. Slow to alarm, fast to stand down.
+    _strikes = wedged ? _strikes + 1 : 0;
+    final show = _strikes >= _strikesToAlarm;
+    if (show != _wedged) {
+      setState(() => _wedged = show);
     }
   }
 
@@ -95,9 +124,9 @@ class _FirestoreHealthBannerState extends State<FirestoreHealthBanner> {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-              'This tab lost database access — SAVES ARE NOT REACHING '
-              'THE SERVER. Close every other admin tab, then reload '
-              'this one.',
+              'Cannot reach the database — this tab has failed to write '
+              'for several minutes, so anything you save may not be '
+              'stored. Check your connection, then retry.',
               style: AppType.bodySmall(color: Colors.white)
                   .copyWith(fontWeight: FontWeight.w700)),
         ),

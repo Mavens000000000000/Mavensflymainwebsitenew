@@ -650,9 +650,14 @@ class _MarketingTrackingCardState
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             backgroundColor: AppColors.error,
             duration: Duration(seconds: 10),
-            content: Text('Save NOT confirmed by the server — this tab '
-                'may have lost database access. Close every other '
-                'admin tab, reload this one, and save again.')));
+            // Persistence is disabled app-wide, so the multi-tab lock
+            // wedge this used to describe cannot occur — telling the
+            // operator to close other tabs sends them chasing a
+            // condition that no longer exists. An unconfirmed save is
+            // now simply an unconfirmed save.
+            content: Text('Save NOT confirmed by the server — it may '
+                'not have been stored. Check your connection and save '
+                'again.')));
       }
     } catch (e) {
       if (mounted) {
