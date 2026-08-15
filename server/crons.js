@@ -95,6 +95,7 @@ function isQuotaExhausted(e) {
 function startCrons(db, { log }) {
   let lastPull = 0;
   let fastReminderGate = 0;
+  let quoteFallbackGate = 0;
   // Quota circuit breaker (live outage, 14 Aug 2026): when the Spark
   // plan's daily read quota is spent, EVERY tick fails with
   // RESOURCE_EXHAUSTED — and kept ticking anyway, burning whatever
@@ -159,7 +160,14 @@ function startCrons(db, { log }) {
       try {
         const fb = await runQuoteFallback(db, {
           sendWhatsApp, twilioConfig, notifyCustomerWhatsApp, log,
+          scanGateUntil: quoteFallbackGate,
         });
+        // The gate lives with the scheduler, not inside the module —
+        // same reasoning as fastReminderGate above. Firestore charges a
+        // read for a query that matches nothing, and this tick was the
+        // single largest read source on live Diagnostics precisely
+        // because it asked every minute and almost always found none.
+        if (fb.nextScanAt) quoteFallbackGate = fb.nextScanAt;
         if (fb.length) log.info("quote fallback", { checked: fb.length });
       } catch (e) {
         if (isQuotaExhausted(e)) return quotaHold("quote fallback", e);
