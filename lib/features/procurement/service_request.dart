@@ -129,7 +129,27 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
             StatusEvent(status: RequestStatus.newRequest.id, at: now),
           ],
           createdAt: now,
-        ).toMap(),
+        ).toMap()
+          // `_option` is a CABIN on a flight and a VEHICLE on a
+          // transfer, and it was only ever written to `hotelName`. The
+          // flight row reads that as a cabin fallback, so flights were
+          // fine — but the transport row reads `vehicleType`, which
+          // nothing set, so every transport request from this form
+          // reached the supplier with an EMPTY Vehicle type. They were
+          // being asked to price a transfer without being told whether
+          // it is a car or a coach.
+          ..addAll(_isFlight
+              ? <String, dynamic>{'cabin': _option}
+              : <String, dynamic>{
+                  'vehicleType': _option,
+                  // The route belongs in `route` as well as `city`: the
+                  // transport row shows City / Sector and Route as
+                  // separate columns, and both were being handed the
+                  // same "A → B" string.
+                  'route': route,
+                  'dates': _date.toUtc().toIso8601String(),
+                  'pax': _pax,
+                }),
         statusMirror: (n) => {
           'status': RequestStatus.newRequest.id,
           'hotel': '$_option · $route',

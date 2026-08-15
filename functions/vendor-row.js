@@ -157,6 +157,7 @@ const BUILDERS = {
     "Meal plan": pick(d, "mealPlan"),
     "Star rating": num(d.stars) || pick(d, "hotelCategory"),
     "Distance from Haram": pick(d, "maxDistance"),
+    "Special requests": pick(d, "specialRequests"),
   }),
   flight: (d) => ({
     "Route (From → To)": routeOf(d),
@@ -240,6 +241,7 @@ const BUILDERS = {
   }),
   tour: (d) => ({
     "Destination(s)": pick(d, "destination", "city"),
+    "Package or custom": pick(d, "packageOrCustom"),
     "Nights": num(d.nights),
     "Travel dates": pick(d, "startDate", "travelDate")
       || dateCell(pick(d, "checkIn")),
@@ -258,6 +260,7 @@ const BUILDERS = {
     "Return date": dateCell(pick(d, "returnDate")),
     "Seats": num(d.seatsNeeded) || num(d.pax),
     "Cabin": pick(d, "cabin"),
+    "Fare type": pick(d, "fareType"),
     "Baggage": pick(d, "baggage", "baggageNeeds"),
     "Deposit terms": pick(d, "depositTerms"),
     "Name-change policy": pick(d, "nameChangePolicy"),

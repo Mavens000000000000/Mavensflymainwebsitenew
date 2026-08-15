@@ -61,8 +61,23 @@ void main() {
     // The PII guarantee at the source: the intake specification itself
     // has no name/phone/email field, so no composer can leak one.
     const banned = ['name', 'phone', 'email', 'whatsapp', 'cnic'];
+
+    // Two group-ticket fields legitimately contain the word "name" and
+    // hold NO identity: an airline's name-change policy on a seat block,
+    // and the deadline for submitting the passenger list. Both describe
+    // a RULE about names; neither is a place to type one.
+    //
+    // An allow-list rather than a looser pattern, deliberately. The
+    // substring rule is blunt and that is its value — it cannot be
+    // argued around. Anything new that trips it should have to be
+    // justified here, in the test, where a reviewer sees the argument
+    // instead of a regex that quietly stopped matching.
+    const allowed = {'groupTicket.nameChangePolicy',
+      'groupTicket.namesDeadline'};
+
     for (final entry in intakeFields.entries) {
       for (final f in entry.value) {
+        if (allowed.contains('${entry.key}.${f.key}')) continue;
         for (final b in banned) {
           expect(f.key.toLowerCase().contains(b), isFalse,
               reason: '${entry.key}.${f.key} looks like customer PII');
