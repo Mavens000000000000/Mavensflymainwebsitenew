@@ -21,6 +21,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +53,19 @@ const _campaignGreenSoft = Color(0xFF7FB8A4);
 /// primary CTA read as blue-on-green before this existed.
 const _campaignGold = Color(0xFFC9A227);
 const _campaignGoldSoft = Color(0xFFE7CE86);
+
+/// WhatsApp green, darkened for WHITE TEXT.
+///
+/// AppColors.whatsapp is the brand's own #25D366 — correct as a brand
+/// mark, and 2.93:1 behind white type, which fails WCAG AA outright.
+/// This page put white on it twice, including on the sticky mobile bar
+/// that is the primary conversion control on a phone. #0E7A38 keeps the
+/// colour unmistakably WhatsApp and measures 5.44:1 against white.
+///
+/// Deliberately page-local: AppColors.whatsapp is consumed elsewhere as
+/// an icon tint on light grounds, where it is fine, and changing the
+/// token would move colour on pages nobody asked me to touch.
+const _campaignWhatsApp = Color(0xFF0E7A38);
 
 /// Admin copy wins; empty falls back to the built-in default.
 String _or(String v, String d) => v.trim().isEmpty ? d : v.trim();
@@ -312,7 +326,20 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     }
     final narrow = MediaQuery.sizeOf(context).width < 700;
     final cfg = widget.campaign;
-    final badge = cfg.badgeLine.isNotEmpty ? cfg.badgeLine : s('badge');
+    // The provider line in the hero now says MAVENSFLY TRAVEL & TOURS,
+    // so a badge that opens "MavensFly Campaign ·" says the same name
+    // twice in two stacked eyebrows. Strip the prefix for display only
+    // — the admin's saved text is untouched, and a badge that does not
+    // start that way is rendered exactly as written.
+    final rawBadge = cfg.badgeLine.isNotEmpty ? cfg.badgeLine : s('badge');
+    final badge = RegExp(r'^\s*mavensfly\s+campaign\s*[·\-–—:]\s*',
+                caseSensitive: false)
+            .hasMatch(rawBadge)
+        ? rawBadge.replaceFirst(
+            RegExp(r'^\s*mavensfly\s+campaign\s*[·\-–—:]\s*',
+                caseSensitive: false),
+            '')
+        : rawBadge;
     final ctaPrimary =
         cfg.ctaPrimary.isNotEmpty ? cfg.ctaPrimary : 'Reserve My Seats';
     final ctaSecondary = cfg.ctaSecondary.isNotEmpty
@@ -416,7 +443,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                           label: 'WhatsApp',
                           semantics: 'Chat with MavensFly on WhatsApp',
                           icon: Icons.chat,
-                          background: AppColors.whatsapp,
+                          background: _campaignWhatsApp,
                           foreground: Colors.white,
                           weight: FontWeight.w700,
                           onPressed: _openCampaignWhatsApp,
@@ -498,6 +525,20 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 ? cfg.heroSubtitle
                 : s('subheading'),
             bookingWindowText: cfg.bookingWindowText,
+            // The offer, in the hero. It used to land ~765px down the
+            // page — below the fold on every phone — on a paid-ads
+            // landing page whose entire job is that number. Same source
+            // as the showcase below, so there is still one price.
+            // The ENTRY price only. The showcase below states the full
+            // range; a hero that repeats the range — and its label —
+            // says the same thing twice in one screen. "Starting from"
+            // is the number a visitor is deciding on.
+            fareRange: cfg.fareFrom.trim().isEmpty
+                ? ''
+                : '${cfg.fareCurrency.trim().isEmpty
+                    ? 'PKR'
+                    : cfg.fareCurrency.trim()} ${cfg.fareFrom.trim()}',
+            fareLabel: 'Starting from',
             countdownAtIso: countdownStartIso,
             bookingEndsAtIso: cfg.bookingEndsAtIso,
             countdownLabel: cfg.countdownLabel,
@@ -523,25 +564,18 @@ class _CampaignPageViewState extends State<CampaignPageView> {
               disclaimer: cfg.fareDisclaimer,
             )),
           // ── 03 · The countdown experience (state-driven) ────────────
-          if (countdownStartIso.trim().isNotEmpty ||
-              cfg.bookingEndsAtIso.trim().isNotEmpty)
-            _CountdownSection(
-              narrow: narrow,
-              title: _or(cfg.countdownTitle, 'The Countdown Is On'),
-              body: _or(
-                  cfg.countdownBody,
-                  'Your opportunity to secure the promotional fare is '
-                  'getting closer. Submit your requirement now so your '
-                  'booking is prepared before the window opens.'),
-              startIso: countdownStartIso,
-              endIso: cfg.bookingEndsAtIso,
-              label: cfg.countdownLabel,
-              openLabel: cfg.countdownOpenLabel,
-              ctaLabel: ctaPrimary,
-              onCta: cfg.showTicketForm
-                  ? () => _scrollTo(_formKey)
-                  : _openCampaignWhatsApp,
-            ),
+          // ── The second countdown section is GONE ───────────────────
+          //
+          // It rendered a full dark band containing a live clock
+          // counting to the same moment as the hero's clock, roughly
+          // 230px below it: two instruments, same time, same page. It
+          // also carried a duplicate primary CTA and its own
+          // per-second timer.
+          //
+          // The hero clock stays and now takes the live-CTA the section
+          // used to own, so when the window opens on 18 August the hero
+          // pill gains its button in place rather than the page relying
+          // on a band that no longer exists.
           // ── Booking window / campaign facts strip ───────────────────
           Reveal(child: _AnnouncementStrip(
             key: _detailsKey,
@@ -628,9 +662,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
           if (fareNote.isNotEmpty)
             _FarePanel(
               narrow: narrow,
-              title: _or(cfg.fareTitle, 'Indicative promotional fares'),
-              fareNote: fareNote,
-              disclaimer: cfg.fareDisclaimer,
+              title: _or(cfg.fareTitle, 'What your fare means'),
             ),
           // ── (f) Advance-payment policy (verbatim, admin-only) ───────
           if (cfg.advancePaymentTerms.trim().isNotEmpty)
@@ -735,21 +767,35 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             color: AppColors.ink950,
             padding: const EdgeInsets.all(AppSpace.lg),
             child: Column(children: [
-              Text(
-                  _or(
+              // Split on the separator rather than letting a 60-char
+              // line wrap wherever it likes — on a phone it broke
+              // through the middle of the phone number, which is the
+              // one string on this page a reader might need to copy.
+              for (final part in _or(
                       cfg.footerContactLine,
                       'MavensFly Travel & Tours - Lahore, Pakistan - '
-                      '+92 325 7359610'),
-                  textAlign: TextAlign.center,
-                  style: AppType.bodySmall()
-                      .copyWith(color: Colors.white70, fontSize: 12)),
+                      '+92 325 7359610')
+                  .split(' - '))
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(part.trim(),
+                      textAlign: TextAlign.center,
+                      style: AppType.bodySmall().copyWith(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600)),
+                ),
               for (final line in termsLines)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
+                  // Was white38 at 10.5px — 3.59:1, below the WCAG AA
+                  // floor, on the smallest type on the page. white60 at
+                  // 12px measures 7.18:1 and is still visibly small
+                  // print.
                   child: Text(line,
                       textAlign: TextAlign.center,
                       style: AppType.bodySmall()
-                          .copyWith(color: Colors.white38, fontSize: 10.5)),
+                          .copyWith(color: Colors.white60, fontSize: 12)),
                 ),
             ]),
           ),
@@ -806,6 +852,8 @@ class _CampaignHero extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.bookingWindowText,
+    this.fareRange = '',
+    this.fareLabel = '',
     this.countdownAtIso = '',
     this.bookingEndsAtIso = '',
     this.countdownLabel = '',
@@ -823,6 +871,8 @@ class _CampaignHero extends StatefulWidget {
   final String title;
   final String subtitle;
   final String bookingWindowText;
+  final String fareRange;
+  final String fareLabel;
   final String countdownAtIso;
   final String bookingEndsAtIso;
   final String countdownLabel;
@@ -879,7 +929,11 @@ class _CampaignHeroState extends State<_CampaignHero>
         // Settled frame, mid-arc: the composition still reads as a
         // route with an aircraft on it, it simply does not move.
         _entrance.value = 1;
-        _cruise.value = .35;
+        // Ambient motion is off in production, so this value is not a
+        // resting state — it IS the composition everyone sees. Mid-arc
+        // puts the aircraft inside the frame, above and right of the
+        // headline, rather than leaving it.
+        _cruise.value = .5;
         setState(() {});
       } else {
         _entrance.forward();
@@ -898,17 +952,34 @@ class _CampaignHeroState extends State<_CampaignHero>
   /// Fade + 14px rise, staggered per element — the premium-airline
   /// reveal: content settles into place, nothing bounces.
   Widget _reveal(double from, Widget child) {
-    final curved = CurvedAnimation(
-        parent: _entrance,
+    // `drive` rather than CurvedAnimation.
+    //
+    // A CurvedAnimation registers a status listener on its parent and
+    // must be disposed. This one was constructed inside build(), seven
+    // times per build, and never disposed — so every hero rebuild
+    // leaked seven listeners onto `_entrance`, which then had to notify
+    // all of them. `drive` returns the identical curve as a plain
+    // Animation that registers nothing.
+    final curved = _entrance.drive(CurveTween(
         curve: Interval(from, (from + .55).clamp(0, 1),
-            curve: Curves.easeOutCubic));
+            curve: Curves.easeOutCubic)));
     return AnimatedBuilder(
       animation: curved,
-      builder: (context, c) => Opacity(
-        opacity: curved.value,
-        child: Transform.translate(
-            offset: Offset(0, 14 * (1 - curved.value)), child: c),
-      ),
+      builder: (context, c) {
+        // Once settled, hand back the child unwrapped. Opacity and
+        // Transform are not free — Opacity in particular can force a
+        // saveLayer — and leaving them permanently wrapped around all
+        // seven hero elements paid that cost forever for an entrance
+        // that finished in under a second. (With AppMotion.ambient off
+        // in production this is the ONLY path taken, so the hero paints
+        // with no wrappers at all.)
+        if (curved.value >= 1) return c!;
+        return Opacity(
+          opacity: curved.value,
+          child: Transform.translate(
+              offset: Offset(0, 14 * (1 - curved.value)), child: c),
+        );
+      },
       child: child,
     );
   }
@@ -948,6 +1019,7 @@ class _CampaignHeroState extends State<_CampaignHero>
                     // The route draws itself in once, with the
                     // entrance. After that this canvas never repaints.
                     painter: _HeroSkyPainter(
+                        narrow: narrow,
                         routeProgress: Curves.easeOutCubic
                             .transform(_entrance.value.clamp(0, 1))),
                   ),
@@ -957,6 +1029,14 @@ class _CampaignHeroState extends State<_CampaignHero>
           ),
           // The aircraft, in its own repaint layer so its cruise cannot
           // drag the rest of the hero into a per-frame repaint.
+          //
+          // DESKTOP ONLY. At 390px the band is narrow enough that the
+          // silhouette lands on top of the headline whatever the arc
+          // does, and a plane behind the words is not atmosphere, it is
+          // an artifact. Dropping it also takes a full-size CustomPaint
+          // off the mobile first-paint path, which is exactly where the
+          // frame budget is tightest.
+          if (!narrow)
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
@@ -1002,46 +1082,60 @@ class _CampaignHeroState extends State<_CampaignHero>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (widget.airlineName.trim().isNotEmpty) ...[
-                      _reveal(
-                        0,
-                        Row(mainAxisSize: MainAxisSize.min, children: [
-                          Container(
-                              width: 3,
-                              height: narrow ? 26 : 34,
-                              color: _campaignGold),
-                          const SizedBox(width: 12),
-                          Text(widget.airlineName.trim().toUpperCase(),
-                              style: AppType.h1(color: Colors.white)
-                                  .copyWith(
-                                      fontSize: narrow ? 24 : 32,
-                                      letterSpacing: narrow ? 6 : 10,
-                                      fontWeight: FontWeight.w800)),
-                        ]),
-                      ),
-                      SizedBox(height: narrow ? 14 : 18),
-                    ],
-                    if (badge.isNotEmpty)
-                      _reveal(
-                        0,
+                    // ── Who is selling, then what is being sold ──────
+                    //
+                    // The largest brand element in this hero used to be
+                    // "SAUDIA", set at 32px/w800 with 10 units of
+                    // tracking — bigger and louder than anything
+                    // identifying MavensFly, on a page MavensFly
+                    // operates. That is the wrong hierarchy twice over:
+                    // it reads as an airline's own site, and a
+                    // third-party agency leading with a carrier's name
+                    // at that scale edges towards implying an official
+                    // relationship that does not exist.
+                    //
+                    // So the provider line comes first and the carrier
+                    // is named as the SUBJECT of the campaign, in the
+                    // eyebrow, where naming an airline is plain
+                    // description. Nothing here reproduces a SAUDIA
+                    // logo, wordmark treatment or livery.
+                    _reveal(
+                      0,
+                      Row(mainAxisSize: MainAxisSize.min, children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .06),
-                            border: Border.all(
-                                color: _campaignGold
-                                    .withValues(alpha: .65)),
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.pill),
-                          ),
-                          child: Text(badge.toUpperCase(),
-                              style: AppType.eyebrow(
-                                      color: _campaignGoldSoft)
-                                  .copyWith(fontSize: 10.5)),
-                        ),
+                            width: 2,
+                            height: 16,
+                            color: _campaignGoldSoft),
+                        const SizedBox(width: 10),
+                        Text('MAVENSFLY TRAVEL & TOURS',
+                            style: AppType.eyebrow(
+                                    color: _campaignGoldSoft)
+                                .copyWith(
+                                    fontSize: 11,
+                                    letterSpacing: 2.6,
+                                    fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                    SizedBox(height: narrow ? 14 : 18),
+                    if (badge.isNotEmpty)
+                      // A rule-and-label lockup, not a pill.
+                      //
+                      // The bordered capsule read as a disabled form
+                      // field, and at 390px a 52-character line wrapped
+                      // to two rows inside a 999px radius, which puts
+                      // curved ends on a two-line block. A label needs
+                      // no container.
+                      _reveal(
+                        0,
+                        Text(badge.toUpperCase(),
+                            style: AppType.eyebrow(
+                                    color: _campaignGoldSoft)
+                                .copyWith(
+                                    fontSize: narrow ? 10.5 : 12,
+                                    height: 1.5,
+                                    letterSpacing: 2.4)),
                       ),
-                    SizedBox(height: narrow ? 18 : 26),
+                    SizedBox(height: narrow ? 16 : 22),
                     _reveal(
                       .1,
                       Semantics(
@@ -1066,6 +1160,41 @@ class _CampaignHeroState extends State<_CampaignHero>
                                   .copyWith(
                                       fontSize: narrow ? 15 : 17,
                                       height: 1.6)),
+                        ),
+                      ),
+                    ],
+                    // ── The offer, above the fold ────────────────────
+                    if (widget.fareRange.isNotEmpty) ...[
+                      SizedBox(height: narrow ? 22 : 28),
+                      _reveal(
+                        .25,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(widget.fareLabel.toUpperCase(),
+                                style: AppType.eyebrow(
+                                        color: _campaignGoldSoft)
+                                    .copyWith(
+                                        fontSize: 10.5,
+                                        letterSpacing: 2.2)),
+                            const SizedBox(height: 6),
+                            Text(widget.fareRange,
+                                style: AppType.h1(color: Colors.white)
+                                    .copyWith(
+                                        fontSize: narrow ? 30 : 44,
+                                        height: 1.05,
+                                        letterSpacing: narrow ? -.6 : -1,
+                                        fontWeight: FontWeight.w800,
+                                        // The showcase below uses
+                                        // tabular figures; the two
+                                        // renderings of one number
+                                        // should not disagree about
+                                        // digit widths.
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures()
+                                        ])),
+                          ],
                         ),
                       ),
                     ],
@@ -1112,9 +1241,17 @@ class _CampaignHeroState extends State<_CampaignHero>
                               endIso: widget.bookingEndsAtIso,
                               label: widget.countdownLabel,
                               openLabel: widget.countdownOpenLabel,
+                              // On 18 August the clock is replaced by
+                              // the OPEN state, and the button that
+                              // used to live in the deleted countdown
+                              // band now appears here instead — so the
+                              // hero gains its call to action in place
+                              // on launch day, with no deploy.
+                              onLiveCta: widget.onPrimary,
+                              liveCtaLabel: widget.ctaPrimary,
                               narrow: narrow)),
                     ],
-                    SizedBox(height: narrow ? 26 : 34),
+                    SizedBox(height: narrow ? 20 : 34),
                     // ── Hero CTAs ────────────────────────────────────
                     //
                     // On a phone these are a COLUMN of full-width
@@ -1207,7 +1344,6 @@ class _CountdownChip extends StatefulWidget {
       this.endIso = '',
       this.label = '',
       this.openLabel = '',
-      this.big = false,
       this.onLiveCta,
       this.liveCtaLabel = '',
       required this.narrow});
@@ -1218,7 +1354,6 @@ class _CountdownChip extends StatefulWidget {
 
   /// Section-scale tiles (the dedicated countdown band) vs the compact
   /// hero teaser.
-  final bool big;
 
   /// Shown beside the OPEN state — the "submit your requirement" CTA
   /// the brief wants the moment the window goes live.
@@ -1232,6 +1367,19 @@ class _CountdownChip extends StatefulWidget {
 
 class _CountdownChipState extends State<_CountdownChip> {
   Timer? _timer;
+
+  /// The clock's tick, published instead of `setState`.
+  ///
+  /// This chip used to call `setState` once a second, forever. That
+  /// rebuilds and repaints the hero band — the gradient, the aircraft
+  /// canvas, the headline, the CTAs — and, because the page is one
+  /// Column, everything below it too. A landing page that re-rasters
+  /// itself every second on a mid-range Android is a page that scrolls
+  /// badly and drains battery, and it was doing it to move four digits.
+  ///
+  /// A ValueNotifier moves the rebuild to the four `Text` widgets that
+  /// actually change, each inside its own RepaintBoundary.
+  final ValueNotifier<DateTime> _now = ValueNotifier(DateTime.now());
 
   @override
   void initState() {
@@ -1253,19 +1401,34 @@ class _CountdownChipState extends State<_CountdownChip> {
   void _arm() {
     _timer?.cancel();
     _timer = null;
-    final (phase, _) =
-        campaignPhase(widget.targetIso, widget.endIso, DateTime.now());
-    if (phase == CampaignPhase.pre ||
-        phase == CampaignPhase.live ||
-        phase == CampaignPhase.endingSoon) {
+    final now = DateTime.now();
+    final (phase, target) =
+        campaignPhase(widget.targetIso, widget.endIso, now);
+    // A per-second tick only where digits actually count down.
+    if (phase == CampaignPhase.pre || phase == CampaignPhase.endingSoon) {
       _timer = Timer.periodic(
-          const Duration(seconds: 1), (_) => setState(() {}));
+          const Duration(seconds: 1), (_) => _now.value = DateTime.now());
+      return;
+    }
+    // LIVE renders a static pill with no digits in it, so a periodic
+    // timer there rebuilt the page every second to produce byte-
+    // identical output. One shot at the boundary instead: the page
+    // still flips itself into the ending-soon clock with no deploy,
+    // which is the property `_arm` exists to protect.
+    if (phase == CampaignPhase.live && target != null) {
+      final until = target.difference(now);
+      if (until > Duration.zero && until < const Duration(days: 24)) {
+        _timer = Timer(until + const Duration(seconds: 1), () {
+          if (mounted) setState(_arm);
+        });
+      }
     }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _now.dispose();
     super.dispose();
   }
 
@@ -1276,14 +1439,10 @@ class _CountdownChipState extends State<_CountdownChip> {
     // tile's width; it wrapped to two lines and that one tile grew
     // taller than the other three. A clock with one tile out of line
     // is the first thing the eye lands on.
-    final w = widget.big
-        ? (widget.narrow ? 74.0 : 96.0)
-        : (widget.narrow ? 64.0 : 76.0);
     return Container(
-      width: w,
-      height: widget.big ? 92 : 62,
+      height: 62,
       alignment: Alignment.center,
-      padding: EdgeInsets.symmetric(vertical: widget.big ? 12 : 6),
+      padding: EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         color: _campaignGreen.withValues(alpha: .55),
         border: Border.all(
@@ -1291,27 +1450,41 @@ class _CountdownChipState extends State<_CountdownChip> {
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Column(children: [
-        // The digits GLIDE between values — a premium campaign clock,
-        // not a flickering counter. One lightweight switcher per cell.
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-                position: Tween(
-                        begin: const Offset(0, .35), end: Offset.zero)
-                    .animate(anim),
-                child: child),
-          ),
-          child: Text(value,
-              key: ValueKey(value),
-              style: AppType.h2().copyWith(
-                color: Colors.white,
-                fontSize: widget.big ? 34 : 22,
-                // Tabular figures: every digit occupies the same width,
-                // so the clock does not twitch sideways each second.
-                fontFeatures: const [FontFeature.tabularFigures()],
-              )),
+        // Only the digits repaint. The tile — its ground, border,
+        // radius and the unit label under it — is identical from one
+        // second to the next, so it is raster-cached and left alone.
+        RepaintBoundary(
+          child: Builder(builder: (context) {
+            final digits = Text(value,
+                key: ValueKey(value),
+                style: AppType.h2().copyWith(
+                  color: Colors.white,
+                  fontSize: 22,
+                  // Tabular figures: every digit occupies the same
+                  // width, so the clock does not twitch sideways each
+                  // second — on BOTH paths below.
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ));
+            // A 350ms fade-and-slide firing on the SECONDS tile once a
+            // second is continuous motion by any honest reading, and
+            // this page has a visitor who asked their system for less
+            // of it. Swap instantly for them.
+            if (AppMotion.reduced(context)) return digits;
+            // Otherwise the digits GLIDE — a premium campaign clock,
+            // not a flickering counter.
+            return AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                    position: Tween(
+                            begin: const Offset(0, .35), end: Offset.zero)
+                        .animate(anim),
+                    child: child),
+              ),
+              child: digits,
+            );
+          }),
         ),
         const SizedBox(height: 2),
         Text(unit,
@@ -1319,8 +1492,8 @@ class _CountdownChipState extends State<_CountdownChip> {
             softWrap: false,
             overflow: TextOverflow.visible,
             style: AppType.eyebrow(color: _campaignGreenSoft).copyWith(
-                fontSize: widget.big ? 9 : 8,
-                letterSpacing: widget.big ? 1.4 : 1.0)),
+                fontSize: 8,
+                letterSpacing: 1.0)),
       ]),
     );
   }
@@ -1344,7 +1517,6 @@ class _CountdownChipState extends State<_CountdownChip> {
   }
 
   Widget _tiles(DateTime to, String heading, {Color? headingColor}) {
-    final left = to.difference(DateTime.now());
     String two(int n) => n.toString().padLeft(2, '0');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1352,15 +1524,34 @@ class _CountdownChipState extends State<_CountdownChip> {
         Text(heading,
             style: AppType.eyebrow(
                     color: headingColor ?? _campaignGreenSoft)
-                .copyWith(fontSize: widget.big ? 11 : 9.5,
+                .copyWith(fontSize: 9.5,
                     letterSpacing: 2)),
         const SizedBox(height: 6),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          _cell('${left.inDays}', 'DAYS'),
-          _cell(two(left.inHours % 24), 'HOURS'),
-          _cell(two(left.inMinutes % 60), 'MINUTES'),
-          _cell(two(left.inSeconds % 60), 'SECONDS'),
-        ]),
+        // A Row of Expanded cells, not a fixed-width Wrap.
+        //
+        // The Wrap sized each tile in absolute pixels, so at 390px it
+        // left 70px of dead margin on the right, and below 360px the
+        // fourth tile dropped to its own line — a clock with SECONDS
+        // orphaned under the other three. Four equal shares of the
+        // measure fit every phone and read as one instrument.
+        ValueListenableBuilder<DateTime>(
+          valueListenable: _now,
+          builder: (context, now, _) {
+            final left = to.difference(now);
+            final cells = [
+              ('${left.inDays < 0 ? 0 : left.inDays}', 'DAYS'),
+              (two(left.inHours % 24), 'HOURS'),
+              (two(left.inMinutes % 60), 'MINUTES'),
+              (two(left.inSeconds % 60), 'SECONDS'),
+            ];
+            return Row(children: [
+              for (final (i, c) in cells.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: _cell(c.$1, c.$2)),
+              ],
+            ]);
+          },
+        ),
       ],
     );
   }
@@ -1560,88 +1751,23 @@ class _FareShowcase extends StatelessWidget {
 
 /// Section 03 — the dedicated countdown experience: heading, one
 /// supporting line, and the state-driven clock at section scale.
-class _CountdownSection extends StatelessWidget {
-  const _CountdownSection({
-    required this.narrow,
-    required this.title,
-    required this.body,
-    required this.startIso,
-    required this.endIso,
-    required this.label,
-    required this.openLabel,
-    required this.ctaLabel,
-    required this.onCta,
-  });
-  final bool narrow;
-  final String title;
-  final String body;
-  final String startIso;
-  final String endIso;
-  final String label;
-  final String openLabel;
-  final String ctaLabel;
-  final VoidCallback onCta;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0A3A2C), Color(0xFF041F17)],
-        ),
-      ),
-      padding: EdgeInsets.symmetric(
-          horizontal: narrow ? 20 : 48, vertical: AppSpace.xl),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 980),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                headingLevel: 2,
-                child: Text(title,
-                    style: AppType.h2(color: Colors.white)
-                        .copyWith(fontSize: narrow ? 22 : 30)),
-              ),
-              if (body.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.sm),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: Text(body,
-                      style: AppType.body(
-                              color: AppColors.textOnDarkMuted)
-                          .copyWith(fontSize: 15, height: 1.6)),
-                ),
-              ],
-              const SizedBox(height: AppSpace.lg),
-              _CountdownChip(
-                targetIso: startIso,
-                endIso: endIso,
-                label: label,
-                openLabel: openLabel,
-                big: true,
-                narrow: narrow,
-                onLiveCta: onCta,
-                liveCtaLabel: ctaLabel,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+// _CountdownSection was deleted: it was a second live clock counting to
+// the same moment as the hero's, in its own dark band, with a duplicate
+// primary CTA and its own per-second timer. See the call site above.
 
 /// Vector night-flight sky: a dashed great-circle arc with waypoint
 /// dots and a stylized airliner silhouette, all at whisper alpha so the
 /// headline stays the loudest thing on the band. Pure static paint —
 /// painted once behind a RepaintBoundary, never animated.
 class _HeroSkyPainter extends CustomPainter {
-  const _HeroSkyPainter({this.routeProgress = 1});
+  const _HeroSkyPainter({this.routeProgress = 1, this.narrow = false});
+
+  /// On a phone the arc crosses the headline and the body copy, because
+  /// there is no width for it to be anywhere else. It stays — it is the
+  /// aviation texture the band would otherwise lack — but quietly, at
+  /// an alpha that reads as paper texture rather than as a line drawn
+  /// through a sentence.
+  final bool narrow;
 
   /// 0 → 1: how much of the route has been drawn. Runs once with the
   /// hero's entrance; at 1 this canvas is finished and static.
@@ -1662,7 +1788,7 @@ class _HeroSkyPainter extends CustomPainter {
     final dashPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
-      ..color = Colors.white.withValues(alpha: .26);
+      ..color = Colors.white.withValues(alpha: narrow ? .13 : .26);
     for (final metric in arc.computeMetrics()) {
       final drawn = metric.length * routeProgress.clamp(0.0, 1.0);
       const dash = 10.0, gap = 9.0;
@@ -1674,7 +1800,8 @@ class _HeroSkyPainter extends CustomPainter {
       }
       // Waypoint dots, each appearing as the line reaches it.
       final dot = Paint()
-        ..color = _campaignGoldSoft.withValues(alpha: .9);
+        ..color =
+            _campaignGoldSoft.withValues(alpha: narrow ? .45 : .9);
       for (final f in const [0.16, 0.52, 0.88]) {
         if (routeProgress < f) continue;
         final t = metric.getTangentForOffset(metric.length * f);
@@ -1686,7 +1813,7 @@ class _HeroSkyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HeroSkyPainter old) =>
-      old.routeProgress != routeProgress;
+      old.routeProgress != routeProgress || old.narrow != narrow;
 }
 
 /// The aircraft alone, on its own repaint layer.
@@ -1709,14 +1836,20 @@ class _HeroPlanePainter extends CustomPainter {
     final w = size.width, h = size.height;
     if (opacity <= 0.01) return;
 
-    // Fly the same arc the route line draws, between 24% and 86% of it,
-    // so the aircraft never clips the band's edges.
+    // Fly the same arc the route line draws, between 24% and 86% of
+    // it, so the aircraft never clips the band's edges.
+    //
+    // It used to fly 72%-98%, which is off the right edge and into the
+    // slot the CMS hero artwork occupies — the comment above described
+    // the intended range and the code did something else. On a phone
+    // the tail end of that arc put the silhouette directly behind the
+    // headline.
     final metrics =
         _HeroSkyPainter.routePath(w, h).computeMetrics().toList();
     if (metrics.isEmpty) return;
     final m = metrics.first;
     final t = m.getTangentForOffset(
-        m.length * (0.72 + 0.26 * cruise.clamp(0.0, 1.0)));
+        m.length * (0.24 + 0.62 * cruise.clamp(0.0, 1.0)));
     if (t == null) return;
 
     final plane = Path()
@@ -1744,7 +1877,12 @@ class _HeroPlanePainter extends CustomPainter {
       ..translate(t.position.dx, t.position.dy)
       // The silhouette is drawn nose-up, so turn it to face along the
       // path's own direction of travel rather than a fixed angle.
-      ..rotate(t.angle * -1 + 1.5708)
+      //
+      // `t.angle * -1` MIRRORED that direction: the aircraft banked
+      // against its own flight path, nose out of the arc, which is the
+      // single detail that made a hand-drawn silhouette read as
+      // clip-art rather than as a plane on a route.
+      ..rotate(t.angle + math.pi / 2)
       ..scale((w / 900).clamp(.8, 1.6))
       ..drawPath(
           plane,
@@ -1938,7 +2076,7 @@ class _PassportSection extends StatelessWidget {
             const SizedBox(height: AppSpace.sm),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.whatsapp,
+                  backgroundColor: _campaignWhatsApp,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(
                       horizontal: 22, vertical: 16)),
@@ -2100,17 +2238,10 @@ class _TierCardState extends State<_TierCard> {
 // ── (e) Indicative fare panel ─────────────────────────────────────────
 
 class _FarePanel extends StatelessWidget {
-  const _FarePanel({
-    required this.narrow,
-    required this.title,
-    required this.fareNote,
-    required this.disclaimer,
-  });
+  const _FarePanel({required this.narrow, required this.title});
 
   final bool narrow;
   final String title;
-  final String fareNote;
-  final String disclaimer;
 
   @override
   Widget build(BuildContext context) {
@@ -2126,32 +2257,21 @@ class _FarePanel extends StatelessWidget {
           border: Border.all(color: AppColors.line),
           boxShadow: AppShadows.rest,
         ),
+        // The price is NOT restated here.
+        //
+        // This section used to open by printing the fare a third time
+        // (hero showcase, facts strip, and again here) with an
+        // INDICATIVE pill beside it, and then repeat the disclaimer
+        // that the showcase had already carried. Three statements of
+        // one number is not emphasis, it is noise — and each one is
+        // another place the figure can drift.
+        //
+        // What survives is the one genuinely new idea in the section,
+        // and the legally load-bearing one: the difference between an
+        // indicative range and the fare we confirm in writing.
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(fareNote,
-                      style: AppType.h2()
-                          .copyWith(fontSize: narrow ? 20 : 26)),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.gold100,
-                      border: Border.all(color: AppColors.gold200),
-                      borderRadius:
-                          BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text('INDICATIVE',
-                        style: AppType.eyebrow(color: AppColors.gold700)
-                            .copyWith(fontSize: 10)),
-                  ),
-                ]),
-            const SizedBox(height: AppSpace.md),
             Flex(
               direction: narrow ? Axis.vertical : Axis.horizontal,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2181,12 +2301,6 @@ class _FarePanel extends StatelessWidget {
                 ),
               ],
             ),
-            if (disclaimer.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.md),
-              Text(disclaimer,
-                  style: AppType.bodySmall()
-                      .copyWith(fontSize: 12, height: 1.5)),
-            ],
           ],
         ),
       ),
