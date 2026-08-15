@@ -24,12 +24,31 @@ final authStateProvider = StreamProvider<User?>((ref) {
 });
 
 /// The signed-in user's staff record. Super admins get a synthetic record.
+///
+/// ── NULL MEANS "NO ACCESS", NOT "NOT YET" ──────────────────────────────
+///
+/// This resolving to `null` puts the console into its lockout screen, so
+/// the difference between "we have not looked yet" and "we looked and
+/// there is nothing" is the difference between a spinner and telling the
+/// owner of the company that they have no access.
+///
+/// It used to emit `null` the instant `authStateProvider` had no value —
+/// which on a cold load is simply Firebase Auth still restoring the
+/// session from storage, a moment that exists on every single page load.
+/// The Super Admin saw "Awaiting access" and had to refresh. While auth
+/// is unresolved this now emits NOTHING and stays in the loading state,
+/// and re-runs when auth answers.
 final staffSelfProvider = StreamProvider<StaffMember?>((ref) {
-  final user = ref.watch(authStateProvider).value;
-  final email = user?.email;
-  if (email == null || !FirebaseBootstrap.initialized) {
-    return Stream.value(null);
+  final auth = ref.watch(authStateProvider);
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  // Auth has not answered yet. An empty stream never emits, so the
+  // provider stays AsyncLoading — the honest state — until the watch
+  // above re-runs this with a real answer.
+  if (auth.isLoading && !auth.hasValue) {
+    return const Stream<StaffMember?>.empty();
   }
+  final email = auth.value?.email;
+  if (email == null) return Stream.value(null);
   if (kSuperAdminEmails.contains(email)) {
     return Stream.value(StaffMember(
         email: email,
@@ -38,13 +57,40 @@ final staffSelfProvider = StreamProvider<StaffMember?>((ref) {
             : 'Super Admin',
         department: Department.superAdmin));
   }
-  return FirebaseFirestore.instance
-      .doc('staff/$email')
-      .snapshots()
-      .map((d) => d.data() == null || d.data()!['enabled'] != true
-          ? null
-          : StaffMember.fromMap(email, d.data()!));
+  return _staffRecordStream(email);
 });
+
+/// The staff document, resubscribing with backoff rather than failing.
+///
+/// A dropped listener on this one document empties the console. Firestore
+/// retries transient trouble itself, so anything that reaches here has
+/// already survived that — but "already survived that" still includes a
+/// laptop lid closing on a train, and the cost of one more round of
+/// patience is a spinner while the cost of giving up is a lockout screen.
+/// After five attempts the error is real and is surfaced.
+Stream<StaffMember?> _staffRecordStream(String email) async* {
+  var attempt = 0;
+  while (true) {
+    try {
+      await for (final d
+          in FirebaseFirestore.instance.doc('staff/$email').snapshots()) {
+        attempt = 0;
+        final data = d.data();
+        // A document that is genuinely absent, or present and disabled,
+        // IS a confirmed no. That null is load-bearing and correct.
+        yield data == null || data['enabled'] != true
+            ? null
+            : StaffMember.fromMap(email, data);
+      }
+      return;
+    } catch (e) {
+      attempt++;
+      if (attempt >= 5) rethrow;
+      await Future<void>.delayed(
+          Duration(milliseconds: 400 * (1 << (attempt - 1))));
+    }
+  }
+}
 
 bool canAccessDept(StaffMember? me, String dept) =>
     me != null &&

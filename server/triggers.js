@@ -43,7 +43,8 @@
  * that safe.
  */
 
-const { SOURCES, fanOut } = require("../functions/request-fanout");
+const { SOURCES, fanOut, repairRequestRows } =
+  require("../functions/request-fanout");
 const { announceQuoteSelection } = require("../functions/quote-outcome");
 const { notifyCustomer, notifyCustomerWhatsApp } =
   require("../functions/customer-email");
@@ -121,6 +122,30 @@ function startListeners(db, { messaging = null, FieldValue, log,
 
           if (change.type === "removed") {
             prevSelected.delete(doc.id);
+            continue;
+          }
+
+          // Row repair: rewrite the grey request columns in the
+          // supplier's sheet and tell NOBODY. A resend would re-WhatsApp
+          // every supplier, which to correct a mislabelled cell is worse
+          // than the mislabelled cell.
+          if (data.rowRepair === true) {
+            withGuard(`rowrepair:${collection}:${doc.id}`, async () => {
+              await doc.ref
+                .update({ rowRepair: FieldValue.delete() })
+                .catch(() => {});
+              try {
+                const r = await repairRequestRows(db, collection, doc.id);
+                await doc.ref.update({ rowRepairResult: {
+                  at: new Date().toISOString(), ...r } }).catch(() => {});
+                log.info("row repair done", { collection, id: doc.id,
+                  service: r.service || "", vendors: (r.vendors || []).length });
+              } catch (e) {
+                await doc.ref.update({ rowRepairResult: {
+                  at: new Date().toISOString(), ok: false,
+                  error: String(e).slice(0, 400) } }).catch(() => {});
+              }
+            });
             continue;
           }
 

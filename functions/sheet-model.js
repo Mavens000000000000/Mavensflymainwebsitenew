@@ -18,8 +18,11 @@
 // "Last updated" is stamped by the Gateway ONLY when an existing row is
 // refreshed in place — "Sent On" stays the original send time, which is
 // what a vendor reasonably reads it as. A fresh append leaves it blank.
+// "Campaign" sits beside "Service", never inside it: a request from a
+// promotional landing page is still an air ticket, and the campaign it
+// arrived through is a separate fact. Mirrors the Gateway.
 const COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service",
-  "Last updated"];
+  "Campaign", "Last updated"];
 
 /** Tab name + Block-A service columns, per canonical service key. */
 const SERVICE_TABS = {
@@ -27,7 +30,7 @@ const SERVICE_TABS = {
     tab: "Hotels",
     columns: ["City", "Area / Hotel name", "Check-in", "Check-out", "Nights",
       "Rooms", "Room type", "Adults", "Children", "Meal plan", "Star rating",
-      "Distance from Haram"],
+      "Distance from Haram", "Special requests"],
   },
   flight: {
     tab: "Air Tickets",
@@ -59,22 +62,54 @@ const SERVICE_TABS = {
   },
   tour: {
     tab: "Tours",
-    columns: ["Destination(s)", "Nights", "Travel dates", "Adults",
+    columns: ["Destination(s)", "Package or custom", "Nights",
+      "Travel dates", "Adults",
       "Children", "Hotel category", "Meals", "Transfers", "Sightseeing",
       "Visa included?"],
   },
   groupTicket: {
     tab: "Group Tickets",
     columns: ["Route", "Airline", "Depart date", "Return date", "Seats",
-      "Cabin", "Baggage", "Deposit terms", "Name-change policy",
-      "Names deadline"],
+      "Cabin", "Fare type", "Baggage", "Deposit terms",
+      "Name-change policy", "Names deadline"],
   },
 };
 
-/** Block B — identical on every tab. The vendor's columns. */
-const QUOTE_COLUMNS = ["Available", "Rate", "Currency", "Rate basis",
+/**
+ * Block B — identical on every tab. The vendor's columns.
+ *
+ * Three rates, not one, because a request carries Adults, Children and
+ * Infants separately and airlines price all three differently. One cell
+ * for three prices meant every supplier picked a different convention —
+ * one wrote the adult fare, another a blend, another the total — and the
+ * desk compared those against each other as if they meant the same
+ * thing. See QUOTE_COLUMNS in tool/sheets/mavensfly-gateway.gs, which
+ * this mirrors.
+ *
+ * "Total quoted" is written by the Gateway and locked: it is what the
+ * desk compares on and applies margin to, and a figure both sides can
+ * edit is a figure neither can trust.
+ */
+const QUOTE_COLUMNS = ["Available", "Adult rate", "Child rate",
+  "Infant rate", "Currency", "Rate basis", "Total quoted",
   "Valid until", "Inclusions", "Exclusions", "Notes", "Attachment link",
   "Submitted"];
+
+/** The rate cells, in passenger order. */
+const RATE_COLUMNS = ["Adult rate", "Child rate", "Infant rate"];
+
+/**
+ * The tabs where "Total quoted" is actually computed — mirrors
+ * PAX_COLUMNS in tool/sheets/mavensfly-gateway.gs.
+ *
+ * A total across passenger types only means something where the rates
+ * ARE per passenger. A hotel is quoted per room per night and transport
+ * per vehicle; multiplying either by a head count produces a confident
+ * wrong number, so those tabs compute nothing and are read exactly as
+ * they were before the split.
+ */
+const TOTALLED_TABS = ["Air Tickets", "Umrah", "Hajj", "Visas", "Tours",
+  "Group Tickets"];
 
 /**
  * Block B2 — THE BOOKING (§6). Vendor-editable, like Block B.
@@ -96,7 +131,12 @@ const BOOKING_COLUMNS = ["Booking ref", "Booking document", "Booking notes",
   "Booking submitted"];
 
 /** Block C — the pull's columns. Locked and hidden. */
-const SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash", "Booking pulled at"];
+// Hidden, locked, ours. "Rate model" records which pricing contract a
+// ROW was written under: after the per-passenger split, a blank "Total
+// quoted" means "not finished quoting" on a new row and "the column did
+// not exist" on an old one, and nothing visible tells them apart.
+const SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash",
+  "Booking pulled at", "Rate model"];
 
 /** Every header a given service's tab carries, in order. */
 function headersFor(serviceKey) {
@@ -116,5 +156,6 @@ function serviceForTab(tabName) {
 
 module.exports = {
   COMMON_REQUEST_COLUMNS, SERVICE_TABS, QUOTE_COLUMNS, BOOKING_COLUMNS,
-  SYSTEM_COLUMNS, headersFor, serviceForTab,
+  SYSTEM_COLUMNS, RATE_COLUMNS, TOTALLED_TABS, headersFor,
+  serviceForTab,
 };

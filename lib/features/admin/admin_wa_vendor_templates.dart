@@ -19,6 +19,8 @@
 /// wording lives in MANAGE → WhatsApp Templates, unchanged.
 library;
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -39,6 +41,11 @@ const kVendorWaEvents = <(String, String)>[
   ('requestUpdated', 'Request updated'),
   ('requestCancelled', 'Request cancelled'),
   ('needBooking', 'Booking required'),
+  // Present in VENDOR_WA_EVENTS server-side since the payment→issue
+  // flow shipped, but missing here — so the one template the server
+  // creates for it rendered with a raw id for a label, and nobody could
+  // register one by hand.
+  ('paymentReceived', 'Payment received — issue now'),
 ];
 
 String vendorWaEventLabel(String id) => kVendorWaEvents
@@ -176,25 +183,6 @@ class _AdminVendorWaTemplatesState
           ),
         ),
         actions: [
-          // One button instead of a console walkthrough.
-          //
-          // The needBooking and paymentReceived events had no approved
-          // template, so both messages went out free-form — delivered
-          // only inside a 24h WhatsApp session and silently dropped
-          // otherwise. The documented fix was twenty steps in the
-          // Twilio console. The server already holds the credentials
-          // and Twilio exposes this as an API, so it is a button.
-          TextButton.icon(
-              onPressed: _creating ? null : _createMissing,
-              icon: _creating
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.auto_awesome, size: 18),
-              label: Text(_creating
-                  ? 'Creating…'
-                  : 'Create missing templates')),
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close')),
@@ -204,6 +192,37 @@ class _AdminVendorWaTemplatesState
   }
 
   bool _creating = false;
+  bool _validatingAll = false;
+
+  /// Re-ask Twilio and Meta about every registered template at once.
+  ///
+  /// The same thing the daily cron runs at 09:17 PKT — exposed as a
+  /// button because "is everything going to deliver tomorrow?" is a
+  /// question worth being able to answer on demand, the evening before
+  /// a launch, rather than waiting for a scheduler.
+  Future<void> _validateAll() async {
+    setState(() => _validatingAll = true);
+    try {
+      final r = await adminGateway({'action': 'validateWaTemplates'});
+      final checked = r['checked'] ?? 0;
+      final approved = r['approved'] ?? 0;
+      final results = (r['results'] as List?) ?? const [];
+      final bad = results
+          .whereType<Map>()
+          .where((x) => x['status'] != 'approved')
+          .map((x) => '${x['event'] ?? x['name']}: ${x['status']}')
+          .toList();
+      _snack(bad.isEmpty
+          ? 'All $checked templates are Meta-approved and will deliver.'
+          : '$approved of $checked approved. Not delivering: '
+              '${bad.join(', ')}.');
+    } catch (e) {
+      _snack('Validate all failed: '
+          '${e.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      if (mounted) setState(() => _validatingAll = false);
+    }
+  }
 
   /// Create every vendor template that currently has no coverage.
   ///
@@ -242,6 +261,31 @@ class _AdminVendorWaTemplatesState
           '${e.toString().replaceFirst('Exception: ', '')}');
     } finally {
       if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  /// Validate a just-saved template and say so, quietly.
+  ///
+  /// Failure here is reported but never treated as a failed save: the
+  /// document is already written, and "could not reach Twilio" must not
+  /// read as "your template did not save".
+  Future<void> _validateAfterSave(String id) async {
+    try {
+      final r = await adminGateway(
+          {'action': 'validateWaTemplate', 'templateId': id});
+      final status = '${r['status'] ?? ''}';
+      if (status == 'approved' || status == 'valid') {
+        _snack('Saved — Meta-approved, this template will deliver.');
+      } else if (status == 'pending') {
+        _snack('Saved. Meta has not approved it yet — it will be '
+            're-checked automatically every morning.');
+      } else {
+        _snack('Saved, but it will NOT deliver: $status'
+            '${r['rejectionReason'] != null ? ' — ${r['rejectionReason']}' : ''}'
+            '${r['error'] != null ? ' — ${r['error']}' : ''}');
+      }
+    } catch (_) {
+      // The save succeeded; only the check did not.
     }
   }
 
@@ -375,14 +419,24 @@ class _AdminVendorWaTemplatesState
                 };
                 final col = FirebaseFirestore.instance
                     .collection('vendorWaTemplates');
+                String id;
                 if (existing == null) {
-                  await col.add(doc);
+                  id = (await col.add(doc)).id;
                 } else {
-                  await col
-                      .doc(existing['id'] as String)
-                      .set(doc, SetOptions(merge: true));
+                  id = existing['id'] as String;
+                  await col.doc(id).set(doc, SetOptions(merge: true));
                 }
                 if (context.mounted) Navigator.pop(context);
+                // Ask Twilio and Meta straight away. Registering a SID
+                // and discovering weeks later that approval never
+                // landed is precisely the failure this screen exists to
+                // catch, and it is not worth waiting for the daily cron
+                // or for somebody to press Validate.
+                //
+                // Deliberately not awaited before closing the dialog:
+                // the save is already durable, and a slow Twilio must
+                // not hold the form open.
+                unawaited(_validateAfterSave(id));
               },
               child: const Text('Save'),
             ),
@@ -420,6 +474,34 @@ class _AdminVendorWaTemplatesState
                   'messages. Database-driven: register a Content SID '
                   'here and the very next request uses it.',
               actions: [
+                // Was buried in the per-row Preview dialog, which is
+                // nobody's first guess for "create the templates I do
+                // not have yet" — the owner looked for it on this page,
+                // did not find it, and reported it missing. It creates
+                // page-level things, so it lives at page level.
+                OutlinedButton.icon(
+                  onPressed: _creating ? null : _createMissing,
+                  icon: _creating
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.auto_awesome, size: 16),
+                  label: Text(
+                      _creating ? 'Creating…' : 'Create missing templates'),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                OutlinedButton.icon(
+                  onPressed: _validatingAll ? null : _validateAll,
+                  icon: _validatingAll
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.fact_check_outlined, size: 16),
+                  label: Text(_validatingAll ? 'Checking…' : 'Validate all'),
+                ),
+                const SizedBox(width: AppSpace.sm),
                 FilledButton.icon(
                   onPressed: () => _edit(),
                   icon: const Icon(Icons.add, size: 16),
@@ -534,18 +616,27 @@ class _AdminVendorWaTemplatesState
                                   check?['status'] as String? ?? '';
                               return StatusPill(
                                 switch (s) {
-                                  'valid' => 'META-APPROVED',
+                                  // `valid` is the pre-August spelling of
+                                  // `approved`; templates checked before
+                                  // the rename still carry it.
+                                  'approved' || 'valid' => 'META-APPROVED',
+                                  'pending' ||
                                   'unapproved' =>
-                                    'NOT APPROVED (${check?['approval'] ?? '?'})',
-                                  'invalid' => 'SID INVALID',
+                                    'AWAITING META APPROVAL',
+                                  'rejected' => 'REJECTED BY META',
+                                  'missing' || 'invalid' => 'SID NOT FOUND',
                                   'error' => 'CHECK FAILED',
                                   _ => 'NOT VALIDATED',
                                 },
                                 switch (s) {
-                                  'valid' => AppColors.success,
-                                  'unapproved' => AppColors.gold700,
-                                  'invalid' ||
+                                  'approved' || 'valid' => AppColors.success,
+                                  'pending' ||
+                                  'unapproved' ||
                                   'error' =>
+                                    AppColors.gold700,
+                                  'rejected' ||
+                                  'missing' ||
+                                  'invalid' =>
                                     AppColors.error,
                                   _ => AppColors.textTertiary,
                                 },
@@ -560,6 +651,23 @@ class _AdminVendorWaTemplatesState
                               style: AppType.bodySmall(
                                       color: AppColors.textSecondary)
                                   .copyWith(fontSize: 11.5)),
+                          // The rejection reason is Meta's own sentence
+                          // and the only actionable thing in a
+                          // rejection — shown whole, on the row, not
+                          // hidden behind a button nobody presses.
+                          () {
+                            final check =
+                                t['check'] as Map<String, dynamic>?;
+                            final why = '${check?['rejectionReason'] ?? check?['error'] ?? ''}';
+                            if (why.isEmpty) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text('Meta says: $why',
+                                  style: AppType.bodySmall(
+                                          color: AppColors.error)
+                                      .copyWith(fontSize: 11.5)),
+                            );
+                          }(),
                         ],
                       ),
                     ),

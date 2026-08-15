@@ -35,8 +35,13 @@
 
 // "Last updated" is stamped ONLY when an existing row is refreshed in
 // place — "Sent On" keeps the original send time (DEFECT 3).
+// "Campaign" is separate from "Service" on purpose. A request from a
+// promotional landing page is still an air ticket, and a supplier
+// reading the Service column needs the service — the campaign it came
+// from is a different fact and gets a different column. Merging them is
+// how a supplier was told the service was "saudi-promo-tickets".
 var COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service",
-  "Last updated"];
+  "Campaign", "Last updated"];
 
 var SERVICE_TABS = {
   "Hotels": ["City", "Area / Hotel name", "Check-in", "Check-out", "Nights",
@@ -65,9 +70,51 @@ var SERVICE_TABS = {
     "Names deadline"],
 };
 
-var QUOTE_COLUMNS = ["Available", "Rate", "Currency", "Rate basis",
+// Block B — THE QUOTE. Vendor-editable, pale yellow.
+//
+// ── WHY THREE RATES AND NOT ONE ────────────────────────────────────────
+//
+// Every request carries Adults, Children and Infants as separate counts,
+// and airlines price all three differently — an infant is usually a
+// fraction of an adult fare and a child sits somewhere between. The
+// sheet asked for a single "Rate". A supplier quoting a family of four
+// therefore had one cell and three prices, and did what anyone would:
+// picked one, or invented a blend, or wrote a total. The desk then
+// compared those against each other as though they meant the same thing.
+//
+// A wrong child or infant fare is the most common reason a quotation
+// comes back rejected, and it is invisible until the customer sees the
+// invoice. So the cell count now matches the price count.
+//
+// "Total quoted" is written by the Gateway, never by the vendor: it is
+// the number the desk compares on and applies margin to, and a figure
+// two parties can both edit is a figure neither can trust.
+var QUOTE_COLUMNS = ["Available", "Adult rate", "Child rate", "Infant rate",
+  "Currency", "Rate basis", "Total quoted",
   "Valid until", "Inclusions", "Exclusions", "Notes", "Attachment link",
   "Submitted"];
+
+// The rate cells, in passenger order — the order they are read, written
+// and totalled in. Named because four places depend on it.
+var RATE_COLUMNS = ["Adult rate", "Child rate", "Infant rate"];
+
+/**
+ * Which request column holds each passenger count, per tab.
+ *
+ * A total is only meaningful where the rates are genuinely per person.
+ * Hotels are quoted per room per night and Transport per vehicle, so
+ * multiplying either by a head count produces a confident wrong number —
+ * those tabs get no total and the desk compares them exactly as before.
+ */
+var PAX_COLUMNS = {
+  "Air Tickets": { adults: "Adults", children: "Children",
+    infants: "Infants" },
+  "Umrah": { adults: "Adults", children: "Children" },
+  "Hajj": { adults: "Pax" },
+  "Visas": { adults: "Pax" },
+  "Tours": { adults: "Adults", children: "Children" },
+  "Group Tickets": { adults: "Seats" },
+};
 
 // Block B2 — THE BOOKING (§6). Vendor-editable, like Block B. A supplier
 // asked to hold a reservation had nowhere to put the thing that proves
@@ -76,14 +123,28 @@ var QUOTE_COLUMNS = ["Available", "Rate", "Currency", "Rate basis",
 var BOOKING_COLUMNS = ["Booking ref", "Booking document", "Booking notes",
   "Booking submitted"];
 
-var SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash", "Booking pulled at"];
+// Hidden, locked, ours.
+//
+// "Rate model" says which pricing contract a ROW was written under, and
+// exists so the reader never has to guess. After the per-passenger split
+// a blank "Total quoted" means two opposite things: on a row written
+// under the new model it means the supplier has not finished quoting, and
+// on a row written under the old one it means the column simply did not
+// exist yet. Pricing the first as if it were the second charges a family
+// of four for one adult. Nothing in the visible sheet distinguishes them,
+// so the row records it itself.
+var SYSTEM_COLUMNS = ["Status", "Pulled at", "Row hash", "Booking pulled at",
+  "Rate model"];
 
 var START_HERE = [
   ["MavensFLY — how this sheet works"],
   [""],
   ["1. Each tab is one service you supply. Every new request from MavensFLY appears as a new row."],
   ["2. The grey columns on the left are the request — they are locked; you cannot edit them."],
-  ["3. The PALE YELLOW columns are yours: Available, Rate, Currency, Rate basis, Valid until, Inclusions, Exclusions, Notes, Attachment link."],
+  ["3. The PALE YELLOW columns are yours: Available, Adult rate, Child rate, Infant rate, Currency, Rate basis, Valid until, Inclusions, Exclusions, Notes, Attachment link."],
+  ["3a. Quote each passenger type separately — we compare on the total, and a wrong child or infant fare is the most common reason a quote is rejected."],
+  ["3b. A greyed rate cell means this request has nobody of that type travelling. Leave it blank; the sheet will not let you type in it."],
+  ["3c. 'Total quoted' is calculated for you and cannot be edited. It stays blank until every rate the request needs is filled — that is how you can tell your quote is complete."],
   ["4. Fill the yellow cells, then tick the Submitted box. That sends your quote — nothing else to do."],
   ["5. The row turns green when we have received it (Status shows RECEIVED). Amber means the reply-by time is near; red means it has passed."],
   ["6. Rates are compared on landed cost. Filling 'Valid until' honestly is what gets you more requests."],
@@ -196,6 +257,130 @@ function lastRequestRow_(sheet, idCol) {
 }
 
 /**
+ * Bring a tab's headers into the order the registry declares, without
+ * ever losing a value.
+ *
+ * ── THE BUG THIS REPLACES ──────────────────────────────────────────────
+ *
+ * The old rule was "append any missing header to the right, never
+ * reorder". Sound reasoning — a column that moves under existing rows is
+ * how data gets silently reattributed — but wrong in one case that kept
+ * happening: the sheet ends with a HIDDEN, LOCKED system block. A new
+ * column appended to the right of it is invisible to the vendor and
+ * un-editable by them. "Fare type" was added to Group Tickets and landed
+ * there. It looked fine from our side; the supplier simply never saw it,
+ * and nobody could tell the difference between a column they ignored and
+ * a column they could not reach.
+ *
+ * Two hand-written migrations already existed to work around exactly
+ * this, one for "Last updated" and one for the booking block, each
+ * naming a specific column. This is the general rule they were both
+ * special cases of, so they are gone.
+ *
+ * ── WHY THIS IS STILL SAFE ─────────────────────────────────────────────
+ *
+ * Inserting a column shifts the ones after it, but every read and write
+ * in this file resolves a column BY HEADER NAME, so a shifted column
+ * carries its meaning with it. The two things that would be unsafe are
+ * not done: a column is never deleted, and an existing column with data
+ * is never moved. Only NEW columns are placed, and a new column has no
+ * data to misplace.
+ *
+ * The one exception, argued: a canonical column stranded BEHIND the
+ * system block is relocated. That column is invisible and locked, so it
+ * has no vendor data to lose, and leaving it there is the whole defect.
+ */
+function reconcileHeaders_(sheet, headers, map) {
+  // Empty tab: just write the row.
+  if (Object.keys(map).length === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    return headerMap_(sheet);
+  }
+
+  // Rescue anything canonical that is sitting behind the system block.
+  var sysStart = map[SYSTEM_COLUMNS[0]];
+  if (sysStart) {
+    for (var s = 0; s < headers.length; s++) {
+      var name = headers[s];
+      if (SYSTEM_COLUMNS.indexOf(name) !== -1) continue;
+      if (map[name] && map[name] > sysStart) {
+        // moveColumns carries values, formats and validation with it.
+        sheet.moveColumns(sheet.getRange(1, map[name], sheet.getMaxRows(), 1),
+          sysStart);
+        map = headerMap_(sheet);
+        sysStart = map[SYSTEM_COLUMNS[0]];
+      }
+    }
+  }
+
+  // Place every missing header immediately after its canonical
+  // predecessor, walking the registry order. `cursor` is the column the
+  // next canonical header belongs after; an existing header that sits
+  // EARLIER than the cursor (a tab whose order drifted years ago) is
+  // left where it is rather than dragging everything back.
+  var cursor = 0;
+  for (var i = 0; i < headers.length; i++) {
+    var h = headers[i];
+    if (map[h]) {
+      if (map[h] > cursor) cursor = map[h];
+      continue;
+    }
+    sheet.insertColumnBefore(cursor + 1);
+    sheet.getRange(1, cursor + 1).setValue(h);
+    map = headerMap_(sheet);
+    cursor = cursor + 1;
+  }
+  return map;
+}
+
+/**
+ * What the sheet's headers look like next to what they should be.
+ *
+ * Read-only, and deliberately reports position as well as presence: a
+ * column that exists but sits behind the hidden system block is
+ * unreachable by the vendor, which from their side is identical to a
+ * column that does not exist. "Every header is present" was true of the
+ * Group Tickets tab the whole time "Fare type" was invisible.
+ */
+function verifyLayout_(ss) {
+  var out = [];
+  var names = Object.keys(SERVICE_TABS);
+  for (var i = 0; i < names.length; i++) {
+    var tab = names[i];
+    var sheet = ss.getSheetByName(tab);
+    if (!sheet) continue;
+    var want = headersForTab_(tab);
+    var map = headerMap_(sheet);
+    var live = [];
+    var lastCol = Math.max(sheet.getLastColumn(), 1);
+    var row = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    for (var c = 0; c < row.length; c++) live.push(String(row[c]).trim());
+
+    var missing = [], stranded = [], misordered = [], extra = [];
+    var sysStart = map[SYSTEM_COLUMNS[0]] || 0;
+    var prev = 0;
+    for (var w = 0; w < want.length; w++) {
+      var h = want[w];
+      if (!map[h]) { missing.push(h); continue; }
+      if (sysStart && map[h] > sysStart &&
+          SYSTEM_COLUMNS.indexOf(h) === -1) {
+        stranded.push(h);
+      } else if (map[h] < prev) {
+        misordered.push(h);
+      }
+      if (map[h] > prev) prev = map[h];
+    }
+    for (var l = 0; l < live.length; l++) {
+      if (live[l] && want.indexOf(live[l]) === -1) extra.push(live[l]);
+    }
+    out.push({ tab: tab, columns: lastCol, missing: missing,
+      stranded: stranded, misordered: misordered, extra: extra,
+      ok: !missing.length && !stranded.length && !misordered.length });
+  }
+  return out;
+}
+
+/**
  * Ensures a service tab exists with headers, dropdowns, protections,
  * conditional formatting and frozen panes. Safe to re-run.
  */
@@ -205,41 +390,20 @@ function ensureTab_(ss, tabName) {
   var sheet = ss.getSheetByName(tabName);
   if (!sheet) sheet = ss.insertSheet(tabName);
   var map = headerMap_(sheet);
-  // Migration (2026-08-12): "Last updated" belongs in the request block,
-  // right after Service. Appending it far right (the general rule below)
-  // would land it BEHIND the hidden system block, where a vendor could
-  // never see that a request changed. A real column insert keeps the
-  // blocks contiguous; existing rows keep meaning because every write is
-  // matched by header name.
-  if (Object.keys(map).length > 0 && !map["Last updated"] && map["Service"]) {
-    sheet.insertColumnAfter(map["Service"]);
-    sheet.getRange(1, map["Service"] + 1).setValue("Last updated");
+  // Legacy "Rate" is the Adult rate, renamed in place.
+  //
+  // Renaming the header keeps every historical value exactly where it
+  // is and exactly what it was. The alternative — a new Adult rate
+  // column and a script that copies Rate into it — would have to decide
+  // what an old single figure MEANT for a family of four, and any
+  // answer to that is a guess. It is never multiplied out into a total:
+  // a quote taken under the old model stays the number the supplier
+  // actually wrote.
+  if (map["Rate"] && !map["Adult rate"]) {
+    sheet.getRange(1, map["Rate"]).setValue("Adult rate");
     map = headerMap_(sheet);
   }
-  // Migration (§6): the booking block belongs BETWEEN the vendor's quote
-  // block and the hidden system block. Appended far right — the general
-  // rule below — it would land behind "Status"/"Pulled at", inside the
-  // range this function hides and locks, so the vendor could neither see
-  // nor fill it. Real column inserts keep the three blocks contiguous;
-  // existing rows keep meaning because every read and write is matched
-  // by header name, never by index.
-  if (Object.keys(map).length > 0 && map["Status"] &&
-      !map[BOOKING_COLUMNS[0]]) {
-    var at = map["Status"];
-    for (var b = 0; b < BOOKING_COLUMNS.length; b++) {
-      sheet.insertColumnBefore(at + b);
-      sheet.getRange(1, at + b).setValue(BOOKING_COLUMNS[b]);
-    }
-    map = headerMap_(sheet);
-  }
-
-  // Append any missing headers to the right — never reorder, never
-  // remove: rows written under older headers must keep meaning.
-  var nextCol = Math.max(sheet.getLastColumn(), 0) + 1;
-  if (Object.keys(map).length === 0) nextCol = 1;
-  headers.forEach(function (h) {
-    if (!map[h]) { sheet.getRange(1, nextCol).setValue(h); map[h] = nextCol; nextCol++; }
-  });
+  map = reconcileHeaders_(sheet, headers, map);
 
   // Trim the default 1000-row grid to a ~50-row working buffer past the
   // last real request (BUG 1 safeguard 2). Painting a thousand rows up
@@ -265,6 +429,14 @@ function ensureTab_(ss, tabName) {
   }
   if (quoteStart > 1) {
     sheet.getRange(2, 1, maxRows - 1, quoteStart - 1).setBackground("#f3f3f3");
+  }
+  // "Total quoted" sits inside the yellow block but is NOT the vendor's
+  // to write: it is the number the desk compares on and applies margin
+  // to. Shaded apart so it reads as an answer rather than a question,
+  // and protected below.
+  if (map["Total quoted"]) {
+    sheet.getRange(2, map["Total quoted"], maxRows - 1, 1)
+      .setBackground("#eceff1").setFontWeight("bold");
   }
   // Block B2 pale blue — a different colour from the quote block on
   // purpose. It is a SECOND ask, made days later, and a vendor scanning
@@ -295,6 +467,16 @@ function ensureTab_(ss, tabName) {
       .setDataValidation(dv(["per person", "per room per night", "per vehicle",
         "per group", "total"]));
   }
+  for (var rc = 0; rc < RATE_COLUMNS.length; rc++) {
+    if (map[RATE_COLUMNS[rc]]) {
+      sheet.getRange(2, map[RATE_COLUMNS[rc]], maxRows - 1, 1)
+        .setNumberFormat("#,##0.##");
+    }
+  }
+  if (map["Total quoted"]) {
+    sheet.getRange(2, map["Total quoted"], maxRows - 1, 1)
+      .setNumberFormat("#,##0.##");
+  }
   if (map["Submitted"]) {
     sheet.getRange(2, map["Submitted"], maxRows - 1, 1)
       .setDataValidation(SpreadsheetApp.newDataValidation()
@@ -323,6 +505,14 @@ function ensureTab_(ss, tabName) {
   var lockHdr = sheet.getRange(1, quoteStart, 1, sysStart - quoteStart)
     .protect().setDescription("Headers (locked)");
   lockHdr.removeEditors(lockHdr.getEditors());
+  // The computed total. A figure both sides can edit is a figure neither
+  // can trust, and this one decides the selling price.
+  if (map["Total quoted"]) {
+    var lockTotal = sheet.getRange(1, map["Total quoted"], maxRows, 1)
+      .protect().setDescription("Total quoted — calculated (locked)");
+    lockTotal.removeEditors(lockTotal.getEditors());
+    if (lockTotal.canDomainEdit()) lockTotal.setDomainEdit(false);
+  }
 
   // Hide the system block from the vendor.
   sheet.hideColumns(sysStart, sheet.getLastColumn() - sysStart + 1);
@@ -349,9 +539,39 @@ function ensureTab_(ss, tabName) {
   ];
   sheet.setConditionalFormatRules(rules);
 
+  backfillRateCells_(sheet, map);
+
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(map["Request ID"] || 1);
   return sheet;
+}
+
+/**
+ * Give every request still awaiting a quote the new rate cells.
+ *
+ * Without this the split only reaches requests sent AFTER the upgrade,
+ * and every request already sitting on a supplier's sheet keeps a single
+ * open rate cell and no total — the exact ambiguity the split exists to
+ * remove, preserved on precisely the rows that are live right now.
+ *
+ * Skips rows already pulled: a quote that has been collected is history,
+ * and rewriting its cells would change what the supplier is recorded as
+ * having said.
+ */
+function backfillRateCells_(sheet, map) {
+  var pax = PAX_COLUMNS[sheet.getName()];
+  if (!pax || !map["Adult rate"] || !map["Total quoted"]) return;
+  if (!map["Request ID"] || !map["Rate model"]) return;
+  var last = lastRequestRow_(sheet, map["Request ID"]);
+  if (last < 2) return;
+  var models = sheet.getRange(2, map["Rate model"], last - 1, 1).getValues();
+  var pulled = map["Pulled at"]
+    ? sheet.getRange(2, map["Pulled at"], last - 1, 1).getValues() : null;
+  for (var i = 0; i < models.length; i++) {
+    if (String(models[i][0]).trim() !== "") continue;
+    if (pulled && String(pulled[i][0]).trim() !== "") continue;
+    applyRateCells_(sheet, map, i + 2, null);
+  }
 }
 
 function ensureStartHere_(ss) {
@@ -536,8 +756,105 @@ function appendRequest_(p) {
   if (!updated && map["Status"] && !row["Status"]) {
     sheet.getRange(target, map["Status"]).setValue("AWAITING VENDOR RESPONSE");
   }
+  applyRateCells_(sheet, map, target, row);
   return { ok: true, row: target, updated: updated, tab: sheet.getName(),
     fieldsChanged: fieldsChanged };
+}
+
+/**
+ * Set up one row's rate cells for the passengers it actually carries.
+ *
+ * ── LOCK WHAT DOES NOT APPLY ───────────────────────────────────────────
+ *
+ * A request for two adults still shows a Child rate and an Infant rate
+ * cell. Left open they are an invitation: some suppliers fill them with
+ * the adult fare "to be safe", others with a zero, and both land in a
+ * total. Cells for a passenger type nobody is travelling are greyed and
+ * refuse input, with a message saying why. The vendor is told, not
+ * silently corrected.
+ *
+ * ── THE TOTAL IS BLANK OR RIGHT, NEVER NEARLY RIGHT ────────────────────
+ *
+ * The formula stays empty until every rate the request NEEDS is filled.
+ * A supplier who quotes the adult fare and leaves the child fare for
+ * later would otherwise produce a total that looks complete and
+ * understates the booking by a child's fare — the exact error that gets
+ * a quotation rejected at the invoice.
+ *
+ * It is also gated on "per person": these three columns mean per
+ * passenger, and a supplier who marks the row "total" or "per room per
+ * night" is telling us the multiplication does not apply. Blank is the
+ * honest answer there, and the desk falls back to reading the rate
+ * itself, exactly as it did before this column existed.
+ */
+function applyRateCells_(sheet, map, rowIdx, row) {
+  var pax = PAX_COLUMNS[sheet.getName()];
+  // With no passenger model for this tab there is nothing to lock and
+  // nothing to total — Hotels and Transport land here by design.
+  if (!pax || !map["Adult rate"]) return;
+  var counts = { adults: 0, children: 0, infants: 0 };
+  ["adults", "children", "infants"].forEach(function (k) {
+    if (!pax[k]) return;
+    // From the payload when appending, from the row itself when
+    // backfilling an existing request.
+    var raw = row && row[pax[k]] !== undefined && row[pax[k]] !== null
+      ? row[pax[k]]
+      : (map[pax[k]] ? sheet.getRange(rowIdx, map[pax[k]]).getValue() : "");
+    var n = parseInt(String(raw).replace(/[^0-9]/g, ""), 10);
+    counts[k] = isNaN(n) ? 0 : n;
+  });
+
+  var block = SpreadsheetApp.newDataValidation()
+    .requireFormulaSatisfied("=FALSE")
+    .setAllowInvalid(false)
+    .setHelpText("This request has no passengers of this type — leave " +
+      "it blank. Quote each passenger type that IS travelling in its " +
+      "own cell.")
+    .build();
+
+  var pairs = [["Adult rate", counts.adults], ["Child rate", counts.children],
+    ["Infant rate", counts.infants]];
+  var needed = [];
+  for (var i = 0; i < pairs.length; i++) {
+    var col = map[pairs[i][0]];
+    if (!col) continue;
+    var cell = sheet.getRange(rowIdx, col);
+    if (pairs[i][1] > 0) {
+      cell.setDataValidation(null).setBackground("#fff9c4");
+      needed.push(cell.getA1Notation());
+    } else {
+      cell.setDataValidation(block).setBackground("#e0e0e0");
+    }
+  }
+
+  if (!map["Total quoted"]) return;
+  var totalCell = sheet.getRange(rowIdx, map["Total quoted"]);
+  if (!needed.length) { totalCell.setFormula(""); return; }
+  // The row now carries the per-passenger contract. Stamped BEFORE the
+  // formula so a script that dies halfway leaves a row the reader treats
+  // conservatively rather than one it prices wrongly.
+  if (map["Rate model"]) {
+    sheet.getRange(rowIdx, map["Rate model"]).setValue("per-pax");
+  }
+  var terms = [];
+  for (var j = 0; j < pairs.length; j++) {
+    var c2 = map[pairs[j][0]];
+    if (!c2 || pairs[j][1] <= 0) continue;
+    terms.push(pairs[j][1] + "*" +
+      sheet.getRange(rowIdx, c2).getA1Notation());
+  }
+  var basis = map["Rate basis"]
+    ? sheet.getRange(rowIdx, map["Rate basis"]).getA1Notation() : "";
+  var guard = "COUNT(" + needed.join(",") + ")<" + needed.length;
+  if (basis) guard = "OR(" + guard + "," + basis + "<>\"per person\")";
+  totalCell.setFormula("=IF(" + guard + ",\"\"," + terms.join("+") + ")");
+  // These three columns ARE per person; say so, so the total appears
+  // without the vendor having to know that it depends on this cell.
+  if (map["Rate basis"] &&
+      String(sheet.getRange(rowIdx, map["Rate basis"]).getValue()).trim()
+        === "") {
+    sheet.getRange(rowIdx, map["Rate basis"]).setValue("per person");
+  }
 }
 
 /**
@@ -991,6 +1308,7 @@ function doPost(e) {
       case "setRequestStatus": return reply_(setRequestStatus_(payload));
       case "createVendorSheet": return reply_(createVendorSheet_(payload));
       case "syncVendorTabs": return reply_(syncVendorTabs_(payload));
+      case "verifyLayout": return reply_(verifyLayout_wrapped_(payload));
       case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
       case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
       case "allowSheet": return reply_(allowSheet_(payload));
@@ -1005,6 +1323,16 @@ function doPost(e) {
   }
 }
 
+/** verifyLayout, with the same sheet guard every other action carries. */
+function verifyLayout_wrapped_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var ss = SpreadsheetApp.openById(p.sheetId);
+  var tabs = verifyLayout_(ss);
+  var bad = [];
+  for (var i = 0; i < tabs.length; i++) if (!tabs[i].ok) bad.push(tabs[i].tab);
+  return { ok: true, tabs: tabs, problems: bad };
+}
+
 function doGet(e) {
   var params = (e && e.parameter) || {};
   // Bump on every behavioural change: the health check's version is how
@@ -1013,6 +1341,13 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v11 = per-passenger rates (2026-08-16): Rate becomes Adult rate and
+  //      gains Child rate / Infant rate plus a Gateway-computed, locked
+  //      "Total quoted"; headers are now placed in registry order rather
+  //      than appended far right (which is how "Fare type" ended up
+  //      behind the hidden system block); adds the verifyLayout action.
+  // v10 = three service columns (Special requests / Package or custom /
+  //      Fare type) (2026-08-15).
   // v9 = the BOOKING block (2026-08-14): Booking ref / Booking document
   //      / Booking notes / Booking submitted inserted before the hidden
   //      system block, plus readBookings, markBookingPulled, and the
@@ -1021,7 +1356,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 10 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 11 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

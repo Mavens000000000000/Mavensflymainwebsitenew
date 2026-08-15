@@ -88,7 +88,30 @@ async function gatewayReadQuotes(gatewayUrl, token, sheetId) {
   return (r.parsed.quotes || []).map((q) => ({
     requestId: q["Request ID"],
     availability: q["Available"],
-    rate: q["Rate"],
+    // "Total quoted" is the Gateway's own calculation across passenger
+    // types and is what the desk compares on. "Adult rate" is the legacy
+    // "Rate" column renamed in place, and remains the answer for the
+    // services where a per-head total is meaningless (a hotel room, a
+    // vehicle) — and for every quote taken before the split existed.
+    // On a tab that computes a total, the total IS the rate — and when
+    // it is blank the quote is INCOMPLETE, not cheap. Falling back to
+    // the adult fare there would price a family of four at one adult's
+    // fare and show it as the winning bid: the sheet computes nothing
+    // until every fare the request needs is filled, precisely so that a
+    // half-answered quote cannot look like a whole one.
+    // Which contract this ROW was written under, straight from the row —
+    // never inferred. On a "per-pax" row the total IS the price and a
+    // blank one means the supplier has not finished quoting, so falling
+    // back to the adult fare would charge a family of four for one
+    // adult. On every other row the single rate is the answer it always
+    // was.
+    rate: String(q["Rate model"] || "") === "per-pax"
+      ? q["Total quoted"]
+      : (q["Adult rate"] || q["Rate"]),
+    adultRate: q["Adult rate"] || q["Rate"],
+    childRate: q["Child rate"],
+    infantRate: q["Infant rate"],
+    totalQuoted: q["Total quoted"],
     currency: q["Currency"],
     rateValidUntil: q["Valid until"],
     vendorNotes: [q["Notes"], q["Inclusions"] && `Incl: ${q["Inclusions"]}`,
@@ -379,7 +402,22 @@ function rowToQuote(row, vendor, requestRef) {
     vendorId: vendor.id,
     vendorName: clip(vendor.name),
     available: isAvailable(availability),
+    // The comparison figure. Downstream — quote comparison, Quote range,
+    // margin, the customer quotation — all read `rate`, so pointing it
+    // at the total is what moves every one of them onto the total at
+    // once, instead of four separate places each needing to remember.
     rate,
+    // The breakdown behind it, so the desk can see WHY a total is what
+    // it is and a rejected child fare is visible before the invoice.
+    // Absent on quotes taken under the single-rate model — never
+    // back-computed, because dividing an old figure by a head count
+    // would be inventing a fare nobody quoted.
+    ...(toAmount(row.adultRate) ? { adultRate: toAmount(row.adultRate) } : {}),
+    ...(toAmount(row.childRate) ? { childRate: toAmount(row.childRate) } : {}),
+    ...(toAmount(row.infantRate)
+      ? { infantRate: toAmount(row.infantRate) } : {}),
+    ...(toAmount(row.totalQuoted)
+      ? { totalQuoted: toAmount(row.totalQuoted) } : {}),
     currency: (clip(row.currency) || "PKR").toUpperCase().slice(0, 8),
     roomType: "",
     mealPlan: "",
@@ -708,9 +746,21 @@ async function pullQuotes(db, fetchImpl) {
         if (rb) quote.rateBasis = rb;
         if (inc) quote.inclusions = inc;
         if (exc) quote.exclusions = exc;
+        // `rate` is the Total quoted where the sheet computed one, so
+        // the landed cost and the margin both land on the total — which
+        // is what the desk is supposed to be pricing.
         quote.ratePkr = toPkr(quote.rate, quote.currency, rates);
         quote.customerRatePkr = Math.round(
           quote.ratePkr * (1 + ((entry && Number(entry.marginPct)) || 0) / 100));
+        // The same conversion applied to each passenger type, so a
+        // quotation can show the customer a breakdown that adds up to
+        // the total they are being charged. Only for the types the
+        // supplier actually quoted — a missing infant fare stays
+        // missing rather than becoming a zero that looks like "free".
+        for (const [k, pk] of [["adultRate", "adultRatePkr"],
+          ["childRate", "childRatePkr"], ["infantRate", "infantRatePkr"]]) {
+          if (quote[k]) quote[pk] = toPkr(quote[k], quote.currency, rates);
+        }
         // Quote expiry (§3a): stale N hours after Valid until passes.
         const validUntil = Date.parse(quote.validity || "");
         quote.stale = Number.isFinite(validUntil) &&

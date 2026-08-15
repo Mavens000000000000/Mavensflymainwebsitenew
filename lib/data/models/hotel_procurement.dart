@@ -262,6 +262,9 @@ class VendorQuote {
     required this.vendorName,
     this.available = true,
     this.rate = 0,
+    this.adultRate = 0,
+    this.childRate = 0,
+    this.infantRate = 0,
     this.currency = 'PKR',
     this.roomType = '',
     this.mealPlan = '',
@@ -285,7 +288,27 @@ class VendorQuote {
   final String vendorId;
   final String vendorName;
   final bool available;
+
+  /// The figure the desk compares on and applies margin to.
+  ///
+  /// Where the vendor sheet computed a "Total quoted" — every service
+  /// priced per passenger — this IS that total. Where it did not (a
+  /// hotel room, a vehicle, or any quote taken before the rates were
+  /// split by passenger type) it is the single rate the supplier wrote,
+  /// unchanged. It is never derived by multiplying an older figure out:
+  /// a per-head fare nobody quoted is not a fact.
   final int rate;
+
+  /// The per-passenger-type breakdown behind [rate].
+  ///
+  /// Zero means "not quoted", not "free". A request with no infants has
+  /// no infant fare, and a supplier who has not yet filled the child
+  /// fare has not quoted a child fare — the two look the same here and
+  /// both are correctly shown as absent rather than as nil.
+  final int adultRate;
+  final int childRate;
+  final int infantRate;
+
   final String currency;
   final String roomType;
   final String mealPlan;
@@ -338,6 +361,9 @@ class VendorQuote {
         'vendorName': vendorName,
         'available': available,
         'rate': rate,
+        'adultRate': adultRate,
+        'childRate': childRate,
+        'infantRate': infantRate,
         'currency': currency,
         'roomType': roomType,
         'mealPlan': mealPlan,
@@ -364,6 +390,9 @@ class VendorQuote {
         vendorName: m['vendorName'] as String? ?? '',
         available: m['available'] as bool? ?? true,
         rate: (m['rate'] as num?)?.toInt() ?? 0,
+        adultRate: (m['adultRate'] as num?)?.toInt() ?? 0,
+        childRate: (m['childRate'] as num?)?.toInt() ?? 0,
+        infantRate: (m['infantRate'] as num?)?.toInt() ?? 0,
         currency: m['currency'] as String? ?? 'PKR',
         roomType: m['roomType'] as String? ?? '',
         mealPlan: m['mealPlan'] as String? ?? '',

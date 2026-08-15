@@ -24,6 +24,7 @@ const { runFastReminders } = require("../functions/fast-reminder");
 const { count, report } = require("../functions/read-meter");
 const { runQuoteFallback } = require("../functions/quote-fallback");
 const { notifyCustomerWhatsApp } = require("../functions/customer-email");
+const { validateAllTemplates } = require("../functions/wa-validate");
 
 const PULL_CHOICES = [2, 5, 15, 30, 60];
 
@@ -163,6 +164,24 @@ function startCrons(db, { log }) {
       } catch (e) {
         if (isQuotaExhausted(e)) return quotaHold("quote fallback", e);
         log.error("quote fallback failed",
+          { error: String(e).slice(0, 400) });
+      }
+    }),
+    // Meta's verdict on a WhatsApp template changes on Meta's clock,
+    // not ours: a template approved in June can be rejected in August
+    // and the only symptom is that suppliers stop replying. Nobody is
+    // going to press Validate every morning, so the machine does — once
+    // a day, 04:17 UTC (09:17 PKT, before the desk starts), off every
+    // other tick. It writes only when a verdict actually changed.
+    cron.schedule("17 4 * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      try {
+        const cfg = await twilioConfig(db);
+        if (!cfg.sid || !cfg.token) return;
+        await validateAllTemplates(db, cfg, { log });
+      } catch (e) {
+        if (isQuotaExhausted(e)) return quotaHold("wa validation", e);
+        log.error("wa template validation failed",
           { error: String(e).slice(0, 400) });
       }
     }),

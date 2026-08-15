@@ -201,12 +201,13 @@ async function askSelectedVendor(db, requestId, request, opts, ask) {
     const templates = await loadVendorTemplates(db);
     const tpl = pickTemplate(templates, key, ask.event);
     if (tpl && tpl.blocked) {
-      // A registered-but-disabled template must never be replaced by a
-      // freeform business-initiated message — Meta drops those outside
-      // the 24h window, and the operator would be told "sent".
+      // A registered template that cannot deliver must never be replaced
+      // by a freeform business-initiated message — Meta drops those
+      // outside the 24h window, and the operator would be told "sent".
+      // `why` carries Meta's own words when Meta is the one refusing.
       whatsapp = { ok: false,
-        error: `template_not_usable: WhatsApp template "${tpl.name}" is ` +
-          "disabled — enable it in Admin → Vendor WA Templates" };
+        error: `template_not_usable: WhatsApp template "${tpl.name}" ` +
+          `cannot be sent — ${tpl.why || "it is disabled"}` };
     } else {
       const cfg = await twilioConfig(db);
       if (!cfg.sid || !cfg.token || !cfg.from) {

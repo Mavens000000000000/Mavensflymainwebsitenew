@@ -3,41 +3,55 @@
 Everything in the codebase is shipped, merged and deployed. What is left
 needs a human with the company's Google, admin or Firebase login.
 
-Verified live on 15 Aug 2026, 17:00 PKT:
+Verified live on 16 Aug 2026:
 
 | | |
 |---|---|
 | API | `ok:true`, email `smtp` (proven), AI configured |
-| Integrations | Gateway, Twilio, SMTP, AI — all ready, none incomplete |
-| Firestore reads | ~1,830/day against a 10,000 target |
-| Tests | 1,323 assertions, 0 failures |
-| WhatsApp templates | 2 registered · **`needBooking` and `paymentReceived` uncovered** |
-| Sheet Gateway | repo is at **version 10**, deployed copy is older |
+| Deployed bundle | contains every merged admin change (checked in `main.dart.js_1.part.js`) |
+| Tests | 1,069 node assertions + 211 Flutter tests, 0 failures |
+| Build gates | eight, all passing |
+| Sheet Gateway | repo is at **version 11**, deployed copy is older |
 
-Two of the four below actually matter. Ordered by consequence.
+---
+
+## First, a correction to the last report
+
+The "Create missing templates" button was reported missing from the
+Vendor WA Templates screen. It was in the deployed bundle the whole
+time — buried in the per-row **Preview** dialog, reached by clicking the
+eyeball on an existing template. That is nobody's first guess for
+"create the templates I do not have", and the report was right about the
+thing that matters: it could not be found.
+
+It is now at the top of the page, next to a new **Validate all**.
+
+Two other items in that report were already live and are confirmed so:
+the "Anyone with the link" wording is gone from every deployed file, and
+the fare-note override shipped. If the page still looks old, it is a tab
+loaded before the deploy — every asset serves `no-cache,
+must-revalidate`, so one hard refresh is enough.
 
 ---
 
 ## Paste this into Cowork
 
-Cowork can drive a browser and sign in, so it can do all four. Paste
+Cowork can drive a browser and sign in, so it can do all of it. Paste
 verbatim into a session with this repository attached.
 
 ```
 You are finishing the setup of MavensFly Travel & Tours' procurement
-system. Four tasks in a browser. Do them IN ORDER, and after each
-verification step tell me the value you actually saw — never assume a
-step worked because you clicked the button.
+system. Do these IN ORDER, and after each verification step tell me the
+value you actually saw — never assume a step worked because you clicked
+the button.
 
 ────────────────────────────────────────────────────────────────────
 TASK 1 — Re-publish the Google Apps Script Sheet Gateway.  BLOCKING.
 ────────────────────────────────────────────────────────────────────
 One Apps Script Web App owns every vendor Google Sheet. Its source is
 in this repo at tool/sheets/mavensfly-gateway.gs. The deployed copy is
-older than the source and is missing:
-  - a booking-columns block (Booking ref, Booking document, Booking
-    notes, Booking submitted) plus three actions,
-  - three newly added service columns.
+older and is missing, among other things, the per-passenger rate
+columns that the 18 August launch depends on.
 
 Steps:
 1. Open https://script.google.com signed in as
@@ -53,91 +67,101 @@ Steps:
    silently working the old way. If you end up looking at a new URL,
    you took the wrong path — go back and edit the existing deployment.
 5. VERIFY: https://mavensflytravel.com/#/admin -> Procurement Desk ->
-   Diagnostics. The "Sheet Gateway" row must report VERSION 10.
-   If it says 9 or 8, step 4 did not take — repeat it. Tell me the
+   Diagnostics. The "Sheet Gateway" row must report VERSION 11.
+   If it says 10 or lower, step 4 did not take — repeat it. Tell me the
    number you actually saw.
 6. Then Procurement Desk -> Vendors -> press "Sync tabs" on EVERY
-   vendor in the list, one at a time.
-7. VERIFY: open one vendor's Google Sheet, Air Tickets tab. Between
-   the yellow "Submitted" column and the hidden system columns there
-   must be four PALE BLUE columns: Booking ref, Booking document,
-   Booking notes, Booking submitted. On the Hotels tab there must now
-   be a "Special requests" column; on Tours a "Package or custom"
-   column; on Group Tickets a "Fare type" column. Tell me which of
-   these you could see.
+   vendor, one at a time. This is also the migration: it renames the
+   old "Rate" column, adds the new ones, and repairs any column that
+   drifted out of place.
+7. Then press the new "Verify layout" button on each vendor. It must
+   report "Layout matches the registry on all N tabs". If it lists any
+   tab as missing / unreachable / out of order, press "Sync tabs" once
+   more and re-check. Tell me what it said.
 
 ────────────────────────────────────────────────────────────────────
-TASK 2 — Create the two missing WhatsApp templates.  ONE BUTTON.
+TASK 2 — Check the new rate columns on a real sheet.
+────────────────────────────────────────────────────────────────────
+The vendor sheet used to ask for a single "Rate" while every request
+carries Adults, Children and Infants separately. Suppliers quoting a
+family had one cell and three prices. Do this AFTER Task 1.
+
+1. Open one ticketing vendor's Google Sheet, Air Tickets tab.
+2. VERIFY, and tell me what you see for each:
+     - between "Available" and "Currency" there are THREE yellow
+       columns: Adult rate, Child rate, Infant rate
+     - there is a GREY "Total quoted" column that you cannot type into
+     - on a row for a request with no infants, the Infant rate cell is
+       grey and refuses input with a message
+     - on the Hotels tab there is NO "Total quoted" value — hotels are
+       priced per room per night and a per-head total would be wrong
+3. On a test row, type an adult fare and leave the child fare blank.
+   "Total quoted" must stay EMPTY. Then fill the child fare — it must
+   compute. Tell me whether it behaved that way.
+4. Check the START HERE tab now mentions quoting each passenger type
+   separately.
+
+────────────────────────────────────────────────────────────────────
+TASK 3 — Create and verify the WhatsApp templates.  DEADLINE 18 AUG.
 ────────────────────────────────────────────────────────────────────
 Two vendor events (needBooking, paymentReceived) have no approved
-WhatsApp template, so those messages currently go out free-form —
-delivered only to suppliers who messaged us in the last 24 hours and
-silently dropped for everyone else. Booking opens 18 August, so this
-matters before then.
+WhatsApp template, so those messages go out free-form — delivered only
+to suppliers who messaged us in the last 24 hours, silently dropped for
+everyone else.
 
-Do NOT build these by hand in the Twilio console. The server already
-holds the Twilio credentials and creates them over the API.
+Do NOT build these by hand in the Twilio console. The server holds the
+credentials and creates them over the API.
 
 1. https://mavensflytravel.com/#/admin -> Vendor WA Templates.
-2. Press "Create missing templates" (top of the dialog).
-3. It should report creating 2 templates. Tell me exactly what the
-   message said.
-4. Wait about five minutes, then press "Validate" on each of the two
-   new rows. Each must report valid / Meta-approved. If one says
-   "SID exists but WhatsApp approval is pending", wait longer and
-   validate again — approval is Meta's and occasionally takes a day.
-5. Press "Test" on each. Both should arrive on the CEO WhatsApp
-   (+92 325 7359610). Tell me whether both arrived.
+   If the page looks unfamiliar, hard-refresh once (Ctrl+Shift+R).
+2. At the TOP of the page press "Create missing templates".
+3. It should report creating 2. Tell me exactly what it said.
+4. Press "Validate all". Every row must show META-APPROVED. Tell me
+   the exact state of each row.
+   - AWAITING META APPROVAL means Meta has not decided yet. Wait and
+     press it again; this is normal for minutes and occasionally a day.
+     It re-checks itself every morning regardless.
+   - REJECTED BY META shows Meta's own sentence on the row. Send me
+     that sentence verbatim — it is the only actionable thing there.
+5. Press "Test" (paper-plane icon) on each. Both should arrive on the
+   CEO WhatsApp (+92 325 7359610). Tell me whether both arrived.
 
-If step 2 fails, report Twilio's exact error message verbatim. Do not
-work around it by creating templates manually — I want to see the
-error.
+If step 2 fails, report Twilio's exact error verbatim. Do not work
+around it by creating templates manually — I want to see the error.
 
 ────────────────────────────────────────────────────────────────────
-TASK 3 — Prove a multi-city request reaches a vendor intact.
+TASK 4 — Prove a multi-city request reaches a vendor intact.
 ────────────────────────────────────────────────────────────────────
-A multi-city itinerary used to lose every leg date after the first, so
-suppliers received a request they could not quote (live example
-MF-REQ-20260815-9145). That is fixed; this confirms the fix on real
-data. Do this AFTER Task 1.
-
 1. Open https://mavensflytravel.com/promo/saudi-promo-tickets in a
    normal browser window.
-2. In the booking form choose Multi-City and enter TWO legs with
-   DIFFERENT dates, e.g.
+2. Choose Multi-City, enter TWO legs with DIFFERENT dates, e.g.
       leg 1: Lahore -> Jeddah, 25 Aug 2026
       leg 2: Madinah -> Lahore, 2 Sep 2026
    Travellers: 2 adults, 1 child, 1 infant. Cabin: Economy.
    Use your own name and WhatsApp number. Submit.
-3. Note the request number it shows you (MF-REQ-...).
-4. Open the Air Ticketing vendor's Google Sheet, Air Tickets tab, and
-   find that request number. VERIFY, and tell me what each one says:
-      - "Route (From → To)" contains TWO numbered lines, each with its
-        own date:   1) Lahore → Jeddah — 2026-08-25
-                    2) Madinah → Lahore — 2026-09-02
-      - "Depart date"  = 2026-08-25
-      - "Return date"  = 2026-09-02   (this used to be EMPTY)
-      - "Infants"      = 1            (this used to be EMPTY)
-      - "Children"     = 1
-      - "Cabin"        = Economy
-5. Also confirm the row contains NO customer name, phone or email —
-   vendor sheets must never carry customer identity.
+3. Note the request number (MF-REQ-...).
+4. Open the vendor's sheet, Air Tickets tab, find that number. VERIFY
+   and tell me what each one says:
+      - "Route (From → To)" has TWO numbered lines with their own dates
+      - "Depart date" = 2026-08-25
+      - "Return date" = 2026-09-02
+      - "Infants" = 1, "Children" = 1, "Cabin" = Economy
+      - "Service" = Air ticket   <- NOT "saudi-promo-tickets"
+      - "Campaign" = the campaign's name, in its own column
+      - Adult rate / Child rate / Infant rate are all OPEN (this
+        request has all three), Total quoted is empty until filled
+5. Confirm the row contains NO customer name, phone or email.
 
 ────────────────────────────────────────────────────────────────────
-TASK 4 — Firebase budget alert.  Two minutes.
+TASK 5 — Firebase budget alert.  Two minutes.
 ────────────────────────────────────────────────────────────────────
 1. Firebase Console -> the mavensfly project -> Usage and billing ->
    Budgets & alerts -> Create budget.
-2. Set a monthly budget (PKR or USD, your call — something you would
-   actually notice) with email alerts at 50%, 90% and 100%.
+2. Set a monthly budget with email alerts at 50%, 90% and 100%.
 3. Tell me the amount you set.
 
-Current usage for context: Firestore reads are running at roughly
-1,830/day against a 10,000/day target, so this is insurance against a
-runaway loop, not a live problem.
-
 ────────────────────────────────────────────────────────────────────
-RULES FOR ALL FOUR TASKS
+RULES FOR ALL TASKS
 ────────────────────────────────────────────────────────────────────
 - Do not change any campaign field, script function, vendor record or
   sheet content beyond what is described above.
@@ -154,29 +178,29 @@ RULES FOR ALL FOUR TASKS
 
 ## What each task is worth
 
-**Task 1 is the only blocking one.** Three merged features — booking
-documents, payment→issue, and issued-ticket pull — are complete, tested
-and **inert on live vendor sheets** until the Gateway is re-published.
-The three new service columns are additive; nothing breaks without them,
-the data simply has nowhere to land.
+**Task 1 is blocking, and now more so than last time.** The
+per-passenger rate columns, the computed total, the position repair and
+the booking block are all in the Gateway source and all inert until it
+is re-published. Until then suppliers keep quoting a family of four in
+one cell.
 
-**Task 2** is a five-minute job with a deadline. Free-form vendor
-messages are not broken, they are unreliable: they reach a supplier who
-messaged us in the last 24 hours and nobody else. On launch day that is
-the difference between a supplier holding a reservation and a supplier
-who never heard from us.
+**Task 2** is the acceptance check for Task 1. Five minutes, and it is
+the only way to see the locking and the total behave on real data.
 
-**Task 3** is verification, not repair. Worth doing because it is the
-one path I could not test against a real sheet.
+**Task 3** has the 18 August deadline. Free-form vendor messages are not
+broken, they are unreliable: they reach a supplier who messaged us in
+the last 24 hours and nobody else.
 
-**Task 4** is insurance. Two minutes, and the only thing between a
-runaway loop and a surprise invoice.
+**Task 4** verifies three fixes at once on one submission.
+
+**Task 5** is insurance against a runaway loop.
 
 ---
 
-## Why these four and nothing else
+## Known gap I cannot close from here
 
-Everything else is done and verified: 1,323 assertions across 23 test
-suites, eight build gates, and a live production check of the API,
-network reachability, Firestore read volume and every integration's
-wiring. The four above are the ones that need a login I do not have.
+Both live vendors are ticketing-only, so the Hotels "Special requests"
+and Tours "Package or custom" columns have never been exercised against
+a real sheet. They pass every test and the column model agrees end to
+end, but that is not the same as having watched one land. A staging
+vendor supplying every service would close it.

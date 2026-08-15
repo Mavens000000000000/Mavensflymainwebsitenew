@@ -159,7 +159,8 @@ async function runFastReminders(db, { sendWhatsApp, twilioConfig,
       if (!to) continue;
       if (tpl && tpl.blocked) {
         results.push({ vendor: v.vendor, ok: false,
-          error: `template_not_usable: "${tpl.name}" is disabled` });
+          error: `template_not_usable: "${tpl.name}" cannot be sent — ` +
+            `${tpl.why || "it is disabled"}` });
         continue;
       }
       if (inQuietHours(settings, now)) {

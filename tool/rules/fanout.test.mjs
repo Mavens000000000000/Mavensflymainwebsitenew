@@ -502,7 +502,8 @@ console.log('\n── 16. Per-service payload completeness (DEFECT 1) ──');
   const SAMPLES = {
     hotel: { city: 'Makkah', hotelName: 'Swissotel', checkIn: '2026-09-01',
       checkOut: '2026-09-05', rooms: 2, roomType: 'Quad', adults: 4,
-      children: 1, mealPlan: 'BB', stars: 5, maxDistance: '500m' },
+      children: 1, mealPlan: 'BB', stars: 5, maxDistance: '500m',
+      specialRequests: 'High floor, adjoining rooms' },
     flight: { from: 'Lahore, Pakistan', to: 'Jeddah, Saudi Arabia',
       tripType: 'One Way', departDate: '2026-08-12', returnDate: '2026-08-20',
       adults: 6, children: 1, infants: 1, cabin: 'Economy',
@@ -520,12 +521,14 @@ console.log('\n── 16. Per-service payload completeness (DEFECT 1) ──');
     visa: { country: 'Saudi Arabia', visaType: 'Umrah',
       nationality: 'Pakistani', pax: 4, entryType: 'Single',
       duration: '30 days', urgency: 'Normal', documentsReady: 'Yes' },
-    tour: { destination: 'Istanbul', nights: 6, startDate: '2026-10-10',
+    tour: { destination: 'Istanbul', packageOrCustom: 'Custom',
+      nights: 6, startDate: '2026-10-10',
       adults: 2, children: 1, hotelCategory: '4-star', mealPlan: 'BB',
       transfers: 'Yes', sightseeing: 'City tour', visaIncluded: 'Yes' },
     groupTicket: { route: 'Lahore → Jeddah', airline: 'Saudia',
       travelDate: '2026-09-15', returnDate: '2026-09-30', seatsNeeded: 40,
-      cabin: 'Economy', baggage: '30kg', depositTerms: '50%',
+      cabin: 'Economy', fareType: 'Group net fare', baggage: '30kg',
+      depositTerms: '50%',
       nameChangePolicy: 'Free to 7 days', namesDeadline: '2026-09-08' },
   };
   for (const [key, details] of Object.entries(SAMPLES)) {

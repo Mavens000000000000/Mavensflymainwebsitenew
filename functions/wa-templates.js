@@ -26,6 +26,7 @@
  */
 
 const { requirementPairs, serviceDisplayName } = require("./vendor-row");
+const { templateBlocked } = require("./wa-validate");
 
 /** Reads every registered template once per fan-out. */
 async function loadVendorTemplates(db) {
@@ -43,9 +44,29 @@ async function loadVendorTemplates(db) {
 /**
  * The template to use for (service, event) — or a refusal.
  * Returns:
- *   { sid, name }            an enabled template
- *   { blocked: true, name }  the only match is disabled — DO NOT SEND
- *   null                     nothing registered — free-form fallback
+ *   { sid, name }                     an enabled, usable template
+ *   { blocked: true, name, why }      DO NOT SEND, and here is why
+ *   null                              nothing registered — free-form
+ *
+ * ── WHY A REJECTED TEMPLATE MUST NOT FALL THROUGH ──────────────────────
+ *
+ * The free-form fallback exists for the case where nobody registered a
+ * template at all: it is worse than a template but better than silence,
+ * and inside a 24-hour session it works. Applying it to an event that
+ * DOES have a registered template is a different thing entirely — it
+ * quietly downgrades a message somebody deliberately made reliable, on
+ * the one day of the year it matters, and the desk sees a green tick
+ * either way.
+ *
+ * So a template that Meta has confirmed it will not deliver — rejected
+ * outright, or a SID that is not on the account — blocks the send with a
+ * named error instead. Loud and stopped beats silent and dropped.
+ *
+ * `pending` deliberately does NOT block. Meta takes minutes and
+ * occasionally a day, the template may well be approved by the time the
+ * message goes, and Twilio is the authority at send time anyway. Only
+ * positive evidence of failure stops a send; the absence of a check
+ * never does.
  */
 function pickTemplate(templates, serviceKey, event) {
   const forEvent = (templates || []).filter(
@@ -55,8 +76,18 @@ function pickTemplate(templates, serviceKey, event) {
   const pool = exact.length ? exact : any;
   if (!pool.length) return null;
   const live = pool.find((t) => t.enabled !== false);
-  if (live) return { sid: String(live.sid), name: String(live.name || live.id) };
-  return { blocked: true, name: String(pool[0].name || pool[0].id) };
+  if (!live) {
+    return { blocked: true, name: String(pool[0].name || pool[0].id),
+      why: "disabled in Admin → Vendor WA Templates" };
+  }
+  const bad = templateBlocked(live);
+  if (bad) {
+    return { blocked: true, name: String(live.name || live.id),
+      why: bad.status === "missing"
+        ? "its Content SID is not on this Twilio account"
+        : `Meta rejected it — ${bad.reason || "no reason given"}` };
+  }
+  return { sid: String(live.sid), name: String(live.name || live.id) };
 }
 
 /**
