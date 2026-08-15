@@ -41,7 +41,7 @@ var COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service",
 var SERVICE_TABS = {
   "Hotels": ["City", "Area / Hotel name", "Check-in", "Check-out", "Nights",
     "Rooms", "Room type", "Adults", "Children", "Meal plan", "Star rating",
-    "Distance from Haram"],
+    "Distance from Haram", "Special requests"],
   "Air Tickets": ["Route (From → To)", "Trip type", "Depart date",
     "Return date", "Adults", "Children", "Infants", "Cabin",
     "Preferred airline", "Baggage", "Refundable?"],
@@ -55,11 +55,13 @@ var SERVICE_TABS = {
     "Maktab preference"],
   "Visas": ["Country", "Visa type", "Applicant nationality", "Pax",
     "Entry type", "Stay duration", "Processing speed", "Documents ready?"],
-  "Tours": ["Destination(s)", "Nights", "Travel dates", "Adults",
+  "Tours": ["Destination(s)", "Package or custom", "Nights",
+    "Travel dates", "Adults",
     "Children", "Hotel category", "Meals", "Transfers", "Sightseeing",
     "Visa included?"],
   "Group Tickets": ["Route", "Airline", "Depart date", "Return date",
-    "Seats", "Cabin", "Baggage", "Deposit terms", "Name-change policy",
+    "Seats", "Cabin", "Fare type", "Baggage", "Deposit terms",
+    "Name-change policy",
     "Names deadline"],
 };
 
@@ -1019,7 +1021,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 9 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 10 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
