@@ -287,7 +287,20 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     // ended screen. Merely early → fall through and render the full
     // page in its "opens soon" state; an ad-landing page that says
     // "ended" before launch actively kills the campaign it advertises.
-    if (!widget.live && widget.pageOpensAtIso.isEmpty) {
+    //
+    // The second clause used to be the ONLY protection, and it depends
+    // on an optional field: "Page visible from" is blank on the live
+    // Saudi campaign, so an unpublish before launch would have shown
+    // "This promotion has ended" on a page advertising a window that
+    // had not opened yet. The booking-opens date is independent
+    // evidence of the same fact — a campaign whose booking window is
+    // still in the future has self-evidently not ended — so it counts
+    // too, and the state no longer hangs on one field being filled in.
+    final opensLater = () {
+      final opens = DateTime.tryParse(widget.campaign.countdownAtIso.trim());
+      return opens != null && DateTime.now().toUtc().isBefore(opens.toUtc());
+    }();
+    if (!widget.live && widget.pageOpensAtIso.isEmpty && !opensLater) {
       return _CampaignClosed(
         title: _or(widget.campaign.endedTitle,
             'This promotion has ended.'),
@@ -317,20 +330,18 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     // itself. So when the structured numbers exist they WIN and the line
     // is composed from them; the free-text note survives only for
     // campaigns that never filled the numbers in.
-    final fareRange = cfg.fareFrom.trim().isEmpty
-        ? ''
-        : [
-            'Promotional fares from',
-            if (cfg.fareCurrency.trim().isNotEmpty) cfg.fareCurrency.trim(),
-            cfg.fareTo.trim().isEmpty
-                ? '${cfg.fareFrom.trim()}*'
-                : '${cfg.fareFrom.trim()}–${cfg.fareTo.trim()}*',
-          ].join(' ');
-    final fareNote = fareRange.isNotEmpty
-        ? fareRange
-        : cfg.fareNote.isNotEmpty
-            ? cfg.fareNote
-            : s('fareNote');
+    // One method, in the model, so the page and the admin's warning
+    // agree by construction rather than by two copies of the same
+    // precedence rule drifting apart — which is the bug being fixed.
+    final fareNote = () {
+      final line = cfg.indicativeFareLine();
+      return line.isNotEmpty ? line : s('fareNote');
+    }();
+    // The BOOKING WINDOW card. Derived from the ISO pair whenever they
+    // are set, and it renders NOTHING rather than a placeholder — the
+    // card hides itself instead of announcing that dates nobody has are
+    // unknown. See CampaignConfig.bookingWindowLine.
+    final bookingWindow = cfg.bookingWindowLine();
     final faq = cfg.faq.isNotEmpty
         ? cfg.faq
         : [
@@ -536,7 +547,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             key: _detailsKey,
             narrow: narrow,
             badgeLine: badge,
-            bookingWindowText: cfg.bookingWindowText,
+            bookingWindowText: bookingWindow,
             fareNote: fareNote,
           )),
           // ── 04 · PLAN YOUR TRIP — the requirement form, front and
@@ -1765,24 +1776,24 @@ class _AnnouncementStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Every cell is CONDITIONAL. This strip used to carry two hardcoded
+    // fallbacks, and the booking-window one — "To be announced — submit
+    // your request early" — was on the live page while the campaign's
+    // own ISO fields held 18 and 31 August. A landing page that invents
+    // copy is worse than one with an empty slot: the invented line was
+    // not merely unhelpful, it contradicted the hero directly above it.
+    //
+    // So the rule is now uniform: a cell whose content the campaign did
+    // not supply does not appear, and the row simply gets shorter.
     final cells = <(IconData, String, String)>[
-      (
-        Icons.campaign_outlined,
-        'CAMPAIGN',
-        badgeLine.isEmpty
-            ? 'MavensFly campaign for promotional fares'
-            : badgeLine
-      ),
-      (
-        Icons.schedule,
-        'BOOKING WINDOW',
-        bookingWindowText.isEmpty
-            ? 'To be announced — submit your request early'
-            : bookingWindowText
-      ),
-      if (fareNote.isNotEmpty)
-        (Icons.airplane_ticket_outlined, 'INDICATIVE FARES', fareNote),
+      if (badgeLine.trim().isNotEmpty)
+        (Icons.campaign_outlined, 'CAMPAIGN', badgeLine.trim()),
+      if (bookingWindowText.trim().isNotEmpty)
+        (Icons.schedule, 'BOOKING WINDOW', bookingWindowText.trim()),
+      if (fareNote.trim().isNotEmpty)
+        (Icons.airplane_ticket_outlined, 'INDICATIVE FARES', fareNote.trim()),
     ];
+    if (cells.isEmpty) return const SizedBox.shrink();
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(gradient: AppColors.bandGradient),

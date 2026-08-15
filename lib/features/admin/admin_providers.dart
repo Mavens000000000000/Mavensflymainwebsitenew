@@ -9,6 +9,7 @@ import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/inquiry.dart';
+import '../../data/models/marketing_page.dart';
 import '../../data/models/travel_package.dart';
 
 const kSuperAdminEmails = [
@@ -295,6 +296,44 @@ class AdminRepo {
   ///   `requestFanout` record still point at the right supplier. A
   ///   migration that re-keyed them would silently orphan every quote in
   ///   the system.
+  /// One-off: drop free-text fare copy that contradicts a campaign's own
+  /// structured FROM/TO pair.
+  ///
+  /// `saudi-promo-tickets` carried `Promotional fares from PKR
+  /// 135,000–145,000*` in `fareNote` while `fareFrom`/`fareTo` said
+  /// 115,000/140,000. The public page happened to render the pair, so
+  /// the contradiction was invisible — but the two were free to
+  /// disagree, and on a paid-ads landing page the wrong one is a
+  /// mispriced offer, not a typo.
+  ///
+  /// Done in code rather than by hand so it is reviewable, idempotent
+  /// and logged. It only ever CLEARS a field, and only when the numbers
+  /// in it disagree with the campaign's own — a note that matches, or
+  /// carries no figures, is left exactly as the admin wrote it.
+  Future<(int cleared, int checked)> clearContradictingFareText() async {
+    final pages = await _db.collection('marketingPages').get();
+    var cleared = 0;
+    for (final d in pages.docs) {
+      final data = d.data();
+      final raw = data['campaign'];
+      if (raw is! Map) continue;
+      final cfg = CampaignConfig.fromMap(Map<String, dynamic>.from(raw));
+      if (cfg.fareRangeText.isEmpty) continue;
+      final note = cfg.fareNote.trim();
+      if (note.isEmpty || !cfg.textContradictsFare(note)) continue;
+      await d.reference.update({'campaign.fareNote': ''});
+      await logChange(
+        action: 'migration',
+        summary: 'cleared contradicting fare note on ${d.id}',
+        field: 'campaign.fareNote',
+        from: note,
+        to: '(empty — now derived from ${cfg.fareRangeText})',
+      );
+      cleared++;
+    }
+    return (cleared, pages.docs.length);
+  }
+
   Future<(int copied, int skipped)> migrateVendors() async {
     final legacy = await _db.collection('hotelVendors').get();
     var copied = 0, skipped = 0;

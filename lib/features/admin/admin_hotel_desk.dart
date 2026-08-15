@@ -5011,8 +5011,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                   labelText: 'Google Sheet URL (their quote sheet)',
                   errorText: sheetUrlError(_sheet.text),
                   errorMaxLines: 4,
-                  helperText:
-                      'Share the sheet as "Anyone with link can view"')),
+                  // This field's helper text used to read "Share the
+                  // sheet as ...can view", and a sheet of supplier
+                  // rates was published to the open internet on that
+                  // advice. The security model is per-email Editor
+                  // access plus the server-side Gateway pull; these
+                  // sheets stay Restricted. tool/build/check_sharing.mjs
+                  // fails the build if the old wording comes back.
+                  helperText: 'Private sheet. Share it with the '
+                      "vendor's email as Editor — use the Re-share "
+                      'button. Never set it to '
+                      '"Anyone with the link".')),
           TextField(
               controller: _hook,
               onChanged: (_) => setState(() {}),

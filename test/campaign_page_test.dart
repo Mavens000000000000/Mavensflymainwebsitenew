@@ -385,6 +385,64 @@ void main() {
     expect(find.text('The Countdown Is On'), findsOneWidget);
   });
 
+  testWidgets('a future BOOKING date also prevents the ended screen',
+      (tester) async {
+    // The protection above depends on "Page visible from", which is
+    // OPTIONAL and is blank on the live Saudi campaign — so an unpublish
+    // before 18 August would have shown "This promotion has ended" on a
+    // page advertising a window that had not opened. The booking-opens
+    // date is independent evidence of the same fact, and now counts.
+    final opens = DateTime.now().add(const Duration(days: 3)).toUtc();
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900),
+        campaign: CampaignConfig(
+            heroTitle: 'Saudi Airlines Promo 2026',
+            countdownAtIso: opens.toIso8601String()),
+        live: false);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('This promotion has ended.'), findsNothing);
+    expect(find.text('Saudi Airlines Promo 2026'), findsWidgets);
+  });
+
+  testWidgets('a campaign whose booking window has PASSED still ends',
+      (tester) async {
+    // The other direction, so the guard above cannot become "never show
+    // the ended screen": a booking date in the past is not evidence of
+    // anything, and a paused page must still say it is over.
+    final opened = DateTime.now().subtract(const Duration(days: 3)).toUtc();
+    final errors = await pumpCampaign(tester,
+        size: const Size(390, 844),
+        campaign: CampaignConfig(countdownAtIso: opened.toIso8601String()),
+        live: false);
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.text('This promotion has ended.'), findsOneWidget);
+  });
+
+  testWidgets('the BOOKING WINDOW card never says "to be announced" '
+      'when the campaign holds dates', (tester) async {
+    // The live defect, at the widget level: this exact card rendered
+    // "To be announced — submit your request early" on a paid-ads
+    // landing page while the campaign's own ISO fields held 18 and
+    // 31 August, and the hero one screen above rendered them correctly.
+    final errors = await pumpCampaign(tester,
+        size: const Size(1280, 900),
+        campaign: const CampaignConfig(
+          heroTitle: 'Saudi Airlines Promo 2026',
+          countdownAtIso: '2036-08-18T12:00:00+05:00',
+          bookingEndsAtIso: '2036-08-31T23:59:00+05:00',
+          fareFrom: '115,000',
+          fareTo: '140,000',
+          fareCurrency: 'PKR',
+        ));
+    expect(errors, isEmpty, reason: errors.join('\n---\n'));
+    expect(find.textContaining('To be announced'), findsNothing);
+    expect(find.text('Booking opens 18 Aug 2036, 12:00 PM PKT'),
+        findsOneWidget);
+    // And the fare card is composed from the structured pair.
+    expect(find.text('Promotional fares from PKR 115,000–140,000*'),
+        findsWidgets);
+  });
+
   testWidgets('the masthead carries the real logo and a way home',
       (tester) async {
     // Regression: an earlier build typed "MavensFly" as text instead of
@@ -494,5 +552,145 @@ void main() {
         MarketingPage.fromMap('s', const {'slug': 's', 'internalName': 'n'});
     expect(bare.campaign, isNull);
     expect(bare.toMap().containsKey('campaign'), isFalse);
+  });
+
+  _derivedCopyTests();
+}
+
+// ── Derived campaign copy ─────────────────────────────────────────────
+//
+// The three fixes verified on production on 15 Aug 2026 share one root
+// cause: a fact stored twice, in a structured field and again as free
+// text, with the free text winning or a hardcoded placeholder standing
+// in for it. Every test below pins the rule that replaced it — explicit
+// text is an OVERRIDE, the structured data is the source, and a section
+// with neither hides rather than inventing copy.
+void _derivedCopyTests() {
+  // The real campaign, as saved in production.
+  const live = CampaignConfig(
+    countdownAtIso: '2026-08-18T12:00:00+05:00',
+    bookingEndsAtIso: '2026-08-31T23:59:00+05:00',
+    fareFrom: '115,000',
+    fareTo: '140,000',
+    fareCurrency: 'PKR',
+  );
+  DateTime pkt(String iso) => DateTime.parse(iso);
+
+  group('booking window', () {
+    test('never says "to be announced" while a date is on file', () {
+      // The defect, exactly: bookingWindowText empty, both ISO fields
+      // set, and the card rendered a hardcoded placeholder to every
+      // visitor of a paid-ads landing page.
+      final line = live.bookingWindowLine(now: pkt('2026-08-15T06:00:00Z'));
+      expect(line, isNot(contains('To be announced')));
+      expect(line, 'Booking opens 18 Aug 2026, 12:00 PM PKT');
+    });
+
+    test('walks opens → open → closing soon → closed on the clock alone',
+        () {
+      expect(live.bookingWindowLine(now: pkt('2026-08-17T00:00:00Z')),
+          'Booking opens 18 Aug 2026, 12:00 PM PKT');
+      // 18 Aug 12:00 PKT is 07:00 UTC; one minute later it is open.
+      expect(live.bookingWindowLine(now: pkt('2026-08-18T07:01:00Z')),
+          'Booking open until 31 Aug 2026, 11:59 PM PKT');
+      // Closes 31 Aug 23:59 PKT = 18:59 UTC. 48h before is 29 Aug 18:59.
+      expect(live.bookingWindowLine(now: pkt('2026-08-30T12:00:00Z')),
+          'Closing soon — until 31 Aug 2026, 11:59 PM PKT');
+      expect(live.bookingWindowLine(now: pkt('2026-09-01T00:00:00Z')),
+          'Booking closed');
+    });
+
+    test('renders in PKT, not UTC — the customer reads their own clock',
+        () {
+      // 12:00+05:00 is 07:00Z. A UTC render would say 7:00 AM and every
+      // caller would arrive five hours early.
+      expect(live.bookingWindowLine(now: pkt('2026-08-01T00:00:00Z')),
+          contains('12:00 PM PKT'));
+    });
+
+    test('explicit text overrides the dates', () {
+      const withText = CampaignConfig(
+        bookingWindowText: 'Booking opens 18 August — after 12:00 PM',
+        countdownAtIso: '2026-08-18T12:00:00+05:00',
+      );
+      expect(withText.bookingWindowLine(now: pkt('2026-08-01T00:00:00Z')),
+          'Booking opens 18 August — after 12:00 PM');
+    });
+
+    test('with neither text nor dates it says nothing at all', () {
+      // Empty means the card hides. A placeholder is a claim, and
+      // "to be announced" is false whenever a date exists — so the
+      // safe default is silence, not a guess.
+      expect(const CampaignConfig().bookingWindowLine(), '');
+    });
+
+    test('an opens date with no close reads as open, never as closed', () {
+      const opensOnly =
+          CampaignConfig(countdownAtIso: '2026-08-18T12:00:00+05:00');
+      expect(opensOnly.bookingWindowLine(now: pkt('2026-08-20T00:00:00Z')),
+          'Booking open now');
+    });
+
+    test('an unparseable date is ignored, not rendered', () {
+      const junk = CampaignConfig(countdownAtIso: 'soon-ish');
+      expect(junk.bookingWindowLine(), '');
+    });
+  });
+
+  group('indicative fare', () {
+    test('derives from the structured pair when the note is empty', () {
+      expect(live.indicativeFareLine(),
+          'Promotional fares from PKR 115,000–140,000*');
+    });
+
+    test('currency defaults to PKR rather than rendering a bare number',
+        () {
+      const noCur = CampaignConfig(fareFrom: '115,000', fareTo: '140,000');
+      expect(noCur.fareRangeText, 'PKR 115,000–140,000');
+    });
+
+    test('a note that CONTRADICTS the pair is not rendered', () {
+      // The live data: note said 135,000–145,000 while the pair said
+      // 115,000–140,000. Treating the note as a plain override would
+      // have put a bottom-of-range fare PKR 20,000 too high in front of
+      // every visitor — fixing the architecture by shipping the bug.
+      const stale = CampaignConfig(
+        fareFrom: '115,000',
+        fareTo: '140,000',
+        fareCurrency: 'PKR',
+        fareNote: 'Promotional fares from PKR 135,000–145,000*',
+      );
+      expect(stale.indicativeFareLine(), contains('115,000–140,000'));
+      expect(stale.indicativeFareLine(), isNot(contains('135,000')));
+      expect(stale.textContradictsFare(stale.fareNote), isTrue);
+    });
+
+    test('a note that agrees, or carries no figures, is honoured verbatim',
+        () {
+      const agrees = CampaignConfig(
+        fareFrom: '115,000',
+        fareTo: '140,000',
+        fareNote: 'From PKR 115,000 to 140,000 — ask us for your date',
+      );
+      expect(agrees.indicativeFareLine(), agrees.fareNote);
+      const prose = CampaignConfig(
+        fareFrom: '115,000',
+        fareTo: '140,000',
+        fareNote: 'Ask our team for the fare on your travel date',
+      );
+      expect(prose.indicativeFareLine(), prose.fareNote);
+      expect(prose.textContradictsFare(prose.fareNote), isFalse);
+    });
+
+    test('with no pair and no note it says nothing', () {
+      expect(const CampaignConfig().indicativeFareLine(), '');
+    });
+
+    test('the mismatch check ignores small numbers like years', () {
+      // "2026" is not a fare. Flagging it would train the admin to
+      // ignore the warning, which is how a real mismatch gets through.
+      const c = CampaignConfig(fareFrom: '115,000', fareTo: '140,000');
+      expect(c.textContradictsFare('Saudi Promo 2026 fares'), isFalse);
+    });
   });
 }

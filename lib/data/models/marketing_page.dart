@@ -552,6 +552,153 @@ class CampaignConfig {
         endedTitle: m['endedTitle'] as String? ?? '',
         endedBody: m['endedBody'] as String? ?? '',
       );
+
+  // ── Derived copy ──────────────────────────────────────────────────
+  //
+  // Two facts on this page were stored twice: the booking window (as ISO
+  // dates AND as free text) and the promotional fare (as a from/to pair
+  // AND as a note). Stored twice means free to disagree, and both did.
+  //
+  // The booking-window card fell back to the literal string "To be
+  // announced — submit your request early" when its free-text field was
+  // empty — while the two ISO fields two rows above it in the same
+  // editor held 18 and 31 August. Every visitor to a paid-ads landing
+  // page was told the dates were unknown by a page that knew them.
+  //
+  // The rule everywhere below: explicit text is an OVERRIDE, the
+  // structured data is the source, and when there is neither the
+  // section hides. A campaign page must never invent content.
+
+  /// Pakistan Standard Time. A fixed offset — PKT has no daylight
+  /// saving — so this needs no timezone database.
+  static const Duration _pkt = Duration(hours: 5);
+
+  /// The last 48 hours before closing read as "closing soon".
+  static const Duration closingSoon = Duration(hours: 48);
+
+  static const List<String> _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  static DateTime? _parseUtc(String iso) {
+    final s = iso.trim();
+    if (s.isEmpty) return null;
+    return DateTime.tryParse(s)?.toUtc();
+  }
+
+  /// `18 Aug 2026, 12:00 PM PKT` — the customer's own clock, named, so
+  /// nobody has to work out which midnight is meant.
+  static String formatPkt(DateTime utc) {
+    final t = utc.add(_pkt);
+    final h24 = t.hour;
+    final h = h24 % 12 == 0 ? 12 : h24 % 12;
+    final mm = t.minute.toString().padLeft(2, '0');
+    return '${t.day} ${_months[t.month - 1]} ${t.year}, '
+        '$h:$mm ${h24 < 12 ? 'AM' : 'PM'} PKT';
+  }
+
+  /// What the BOOKING WINDOW card says.
+  ///
+  /// Precedence: [bookingWindowText] → derived from the ISO pair → ''
+  /// (which hides the card). Never a placeholder: "to be announced" is
+  /// a claim, and it is false whenever a date is on file.
+  String bookingWindowLine({DateTime? now}) {
+    final override = bookingWindowText.trim();
+    if (override.isNotEmpty) return override;
+
+    final opens = _parseUtc(countdownAtIso);
+    final closes = _parseUtc(bookingEndsAtIso);
+    if (opens == null && closes == null) return '';
+
+    final at = (now ?? DateTime.now()).toUtc();
+    if (opens != null && at.isBefore(opens)) {
+      return 'Booking opens ${formatPkt(opens)}';
+    }
+    // Open, or opened. What matters now is the closing edge.
+    if (closes == null) return 'Booking open now';
+    if (!at.isBefore(closes)) return 'Booking closed';
+    final left = closes.difference(at);
+    return left <= closingSoon
+        ? 'Closing soon — until ${formatPkt(closes)}'
+        : 'Booking open until ${formatPkt(closes)}';
+  }
+
+  /// `PKR 115,000–140,000`, from the structured pair. Empty when the
+  /// pair is not set.
+  String get fareRangeText {
+    final from = fareFrom.trim();
+    final to = fareTo.trim();
+    if (from.isEmpty && to.isEmpty) return '';
+    // Currency defaults to PKR rather than rendering a bare number:
+    // an unlabelled price on a Pakistani travel page is ambiguous in
+    // exactly the direction that costs money.
+    final cur = fareCurrency.trim().isEmpty ? 'PKR' : fareCurrency.trim();
+    if (to.isEmpty) return '$cur $from';
+    if (from.isEmpty) return '$cur $to';
+    return '$cur $from–$to';
+  }
+
+  /// What the INDICATIVE FARES card says.
+  ///
+  /// Precedence: [fareNote] → derived from the from/to pair → '' — with
+  /// ONE exception that is the whole point of this method.
+  ///
+  /// The note was carrying `135,000–145,000` while the pair said
+  /// `115,000–140,000`. Making the note a plain override would have let
+  /// that stale string WIN and put a bottom-of-range fare PKR 20,000 too
+  /// high in front of every visitor to a paid-ads page — fixing the
+  /// architecture by shipping the bug it was meant to prevent.
+  ///
+  /// So an override that quotes a DIFFERENT price than the structured
+  /// pair is not honoured; the derived line is used instead and the
+  /// editor shows an amber hint naming the mismatch. Custom copy that
+  /// agrees with the numbers, or carries no numbers at all, is honoured
+  /// exactly as written. The admin keeps their override; they simply
+  /// cannot use it to state a second price.
+  String indicativeFareLine() {
+    final override = fareNote.trim();
+    final range = fareRangeText;
+    if (override.isNotEmpty &&
+        !(range.isNotEmpty && textContradictsFare(override))) {
+      return override;
+    }
+    if (range.isEmpty) return '';
+    final label = fareLabel.trim().isEmpty
+        ? 'Promotional fares'
+        : fareLabel.trim();
+    return '$label from $range*';
+  }
+
+  /// Money-shaped numbers found in [text], normalised — used to tell
+  /// whether a free-text override contradicts the structured pair.
+  ///
+  /// "Money-shaped" means comma-grouped (`115,000`) or five digits and
+  /// up (`115000`). A bare four-digit number is far more often a YEAR —
+  /// "Saudi Promo 2026" — and flagging that would teach the admin to
+  /// dismiss the warning, which is exactly how a real mismatch gets
+  /// through.
+  static List<String> numbersIn(String text) =>
+      RegExp(r'\d{1,3}(?:,\d{3})+|\d{5,}')
+          .allMatches(text)
+          .map((m) => m.group(0)!.replaceAll(',', ''))
+          .toList();
+
+  /// True when a free-text field quotes a fare that the structured pair
+  /// does not. Drives the editor's amber hint — a warning, never a
+  /// blocked save, because the admin may legitimately be mid-edit.
+  bool textContradictsFare(String text) {
+    final found = numbersIn(text);
+    if (found.isEmpty) return false;
+    final expected = {
+      ...numbersIn(fareFrom),
+      ...numbersIn(fareTo),
+    };
+    if (expected.isEmpty) return false;
+    // Any figure in the prose that is not one of the two saved numbers
+    // is a second price on the page.
+    return found.any((n) => !expected.contains(n));
+  }
 }
 
 /// Default campaign block for the Saudi Airlines Promo 2026 page — the
