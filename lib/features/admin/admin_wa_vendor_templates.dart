@@ -176,12 +176,73 @@ class _AdminVendorWaTemplatesState
           ),
         ),
         actions: [
+          // One button instead of a console walkthrough.
+          //
+          // The needBooking and paymentReceived events had no approved
+          // template, so both messages went out free-form — delivered
+          // only inside a 24h WhatsApp session and silently dropped
+          // otherwise. The documented fix was twenty steps in the
+          // Twilio console. The server already holds the credentials
+          // and Twilio exposes this as an API, so it is a button.
+          TextButton.icon(
+              onPressed: _creating ? null : _createMissing,
+              icon: _creating
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.auto_awesome, size: 18),
+              label: Text(_creating
+                  ? 'Creating…'
+                  : 'Create missing templates')),
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Close')),
         ],
       ),
     );
+  }
+
+  bool _creating = false;
+
+  /// Create every vendor template that currently has no coverage.
+  ///
+  /// Idempotent by EVENT on the server: an event already served by an
+  /// enabled template is skipped, so pressing this twice creates
+  /// nothing and never disturbs a template registered by hand.
+  ///
+  /// Creation is instant; WhatsApp APPROVAL is Meta's and usually takes
+  /// minutes. The result reports the approval state each template came
+  /// back with rather than claiming they are live — Validate is how you
+  /// ask again later.
+  Future<void> _createMissing() async {
+    setState(() => _creating = true);
+    try {
+      final r = await adminGateway({'action': 'createWaTemplates'});
+      final results = (r['results'] as List?) ?? const [];
+      final made = results.where((x) => x is Map && x['ok'] == true).length;
+      final skipped =
+          results.where((x) => x is Map && x['skipped'] != null).length;
+      final failed = results
+          .whereType<Map>()
+          .where((x) => x['ok'] == false)
+          .map((x) => '${x['event']}: ${x['error']}')
+          .toList();
+      _snack(failed.isNotEmpty
+          ? 'Created $made, failed: ${failed.join('; ')}'
+          : made == 0
+              ? 'Nothing to create — every event already has an '
+                  'enabled template.'
+              : 'Created $made template${made == 1 ? '' : 's'}'
+                  '${skipped > 0 ? ', $skipped already covered' : ''}. '
+                  'Meta approval usually lands within minutes — press '
+                  'Validate to check.');
+    } catch (e) {
+      _snack('Create failed: '
+          '${e.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
   }
 
   void _snack(String msg) {

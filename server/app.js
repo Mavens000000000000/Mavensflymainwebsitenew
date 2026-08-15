@@ -45,6 +45,10 @@ const ADMIN_GATEWAY_ACTIONS = [
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
   "validateWaTemplate",
   "testWhatsApp",
+  // Creates the missing vendor templates over Twilio's Content API and
+  // registers them — the server already holds the credentials, so
+  // there is no reason a human should retype the bodies into a console.
+  "createWaTemplates",
 ];
 
 /** Server-side actions that work without a Sheet Gateway configured. */
@@ -52,6 +56,7 @@ const NON_GATEWAY_ACTIONS = [
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
   "validateWaTemplate",
   "testWhatsApp",
+  "createWaTemplates",
   // emailQuote rides the email-channel chain (SMTP first, Gateway
   // second) — SMTP-only setups must not 409 on "no Gateway".
   "emailQuote",
@@ -579,7 +584,8 @@ function createApp(db, { log, auth = null }) {
       try {
         if (action === "vendorOtpSend" || action === "vendorOtpCheck" ||
             action === "testWaTemplate" || action === "testWhatsApp" ||
-            action === "validateWaTemplate") {
+            action === "validateWaTemplate" ||
+            action === "createWaTemplates") {
           // eslint-disable-next-line global-require
           const { twilioConfig, normalizePhone, sendWhatsApp,
             twilioErrorLine } = require("../functions/twilio");
@@ -624,6 +630,36 @@ function createApp(db, { log, auth = null }) {
                       ? " — hint: freeform outside the 24h window; " +
                         "use an approved template"
                       : "") });
+            return;
+          }
+          if (action === "createWaTemplates") {
+            // Build the vendor templates that have no coverage, over
+            // Twilio's Content API, and register the SIDs.
+            //
+            // This used to be a twenty-step console walkthrough handed
+            // to the owner. The credentials are already here and Twilio
+            // exposes the operation as an API — asking a human to
+            // retype two message bodies into a form was a chore we
+            // invented, not a setup step.
+            //
+            // Idempotent by EVENT: an event already covered by an
+            // enabled template is skipped, so pressing this twice
+            // creates nothing and disturbs no hand-registered template.
+            // eslint-disable-next-line global-require
+            const { ensureVendorTemplates } =
+              require("../functions/wa-content-api");
+            const results = await ensureVendorTemplates(db, cfg, {
+              only: Array.isArray(params.events) ? params.events : null,
+            });
+            const created = results.filter((r) => r.ok);
+            const failed = results.filter((r) => r.ok === false);
+            log.info("createWaTemplates", { email,
+              created: created.length, failed: failed.length });
+            await finish(failed.length && !created.length
+              ? { status: "failed",
+                  error: failed.map((f) => `${f.event}: ${f.error}`)
+                    .join("; ") }
+              : { status: "done", result: { results } });
             return;
           }
           if (action === "testWaTemplate") {
