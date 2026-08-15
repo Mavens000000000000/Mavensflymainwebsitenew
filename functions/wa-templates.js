@@ -85,13 +85,34 @@ function requirementSummary(serviceKey, req, maxLen = 650,
   return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
 }
 
+/**
+ * Meta will not accept a template parameter containing a newline, a tab,
+ * or four or more consecutive spaces. Twilio surfaces the refusal as a
+ * 400 from the Content API, which means the message is never created at
+ * all — no SID, no delivery, and a vendor who is simply never told.
+ *
+ * `requirementSummary` is built for the FREE-FORM body, where newlines
+ * are exactly right and every line is a requirement on its own row. Only
+ * the template path has to be flattened, so only the template path is:
+ * the same facts, joined with a separator that reads as a list on a
+ * phone, and the free-form body keeps its real lines.
+ */
+function templateSafe(text) {
+  return String(text || "")
+    .replace(/\s*\n\s*/g, " · ")
+    .replace(/\t/g, " ")
+    .replace(/ {4,}/g, "   ")
+    .trim();
+}
+
 /** The fixed {{n}} contract every approved vendor template is built on. */
 function templateVariables(serviceKey, req, registryEntry) {
   return {
-    1: String(req.number || ""),
-    2: serviceDisplayName(serviceKey, registryEntry),
-    3: requirementSummary(serviceKey, req, 650, registryEntry) ||
-      String(req.title || "").slice(0, 300),
+    1: templateSafe(req.number),
+    2: templateSafe(serviceDisplayName(serviceKey, registryEntry)),
+    3: templateSafe(
+      requirementSummary(serviceKey, req, 650, registryEntry) ||
+      String(req.title || "").slice(0, 300)),
   };
 }
 
@@ -200,5 +221,5 @@ function paymentReceivedMessage(ref, serviceName, bookingRef, vendorName,
 }
 
 module.exports = { loadVendorTemplates, pickTemplate, requirementSummary,
-  templateVariables, quotationNotifyMessage, needBookingMessage,
-  paymentReceivedMessage, VENDOR_WA_EVENTS };
+  templateVariables, templateSafe, quotationNotifyMessage,
+  needBookingMessage, paymentReceivedMessage, VENDOR_WA_EVENTS };

@@ -923,6 +923,40 @@ console.log('\n── 23. No outcome is invisible ──');
     !!first && !!second && first !== second, `${first} vs ${second}`);
 }
 
+// ── 24. A template variable Meta will actually accept ────────────────
+//
+// Meta refuses a template parameter containing a newline, a tab, or four
+// or more consecutive spaces. Twilio surfaces that as a 400 from the
+// Content API — the message is never created, there is no SID, and the
+// vendor is simply never told. The requirement summary is built with one
+// line per requirement, which is right for the free-form body and fatal
+// in a template variable.
+console.log('\n── 24. Template variables are flattened for Meta ──');
+{
+  const { templateVariables, requirementSummary, templateSafe } =
+    await import('../../functions/wa-templates.js');
+  const req = { number: 'MF-REQ-1', details: { city: 'Makkah',
+    checkIn: '2026-09-15', checkOut: '2026-09-20', rooms: 2, adults: 4 } };
+  const v = templateVariables('hotel', req, null);
+  check('no variable contains a newline',
+    !Object.values(v).some((x) => String(x).includes('\n')),
+    JSON.stringify(v));
+  check('no variable contains a tab or a 4-space run',
+    !Object.values(v).some((x) => /\t| {4}/.test(String(x))));
+  check('the requirements still read as a list, not a run-on',
+    v[3].includes('City: Makkah · Check-in: 2026-09-15'), v[3]);
+  check('nothing is lost in the flattening — every fact survives',
+    ['Makkah', '2026-09-15', '2026-09-20', 'Rooms: 2', 'Adults: 4']
+      .every((f) => v[3].includes(f)), v[3]);
+  // The free-form body is a different channel with different rules, and
+  // real lines are right there.
+  check('the FREE-FORM summary keeps its newlines',
+    requirementSummary('hotel', req).includes('\n'));
+  check('flattening is idempotent and safe on empty input',
+    templateSafe('') === '' && templateSafe(null) === '' &&
+    templateSafe('a\n\nb') === 'a · b');
+}
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
