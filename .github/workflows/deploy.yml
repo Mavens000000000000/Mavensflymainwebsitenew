@@ -108,6 +108,15 @@ jobs:
       - name: Composite queries have declared indexes
         run: node tool/build/check_indexes.mjs
 
+      # A vendor sheet of supplier rates was published to the open
+      # internet because one line of helper copy told the operator to
+      # share it that way. The copy was removed once and came back, so
+      # it is a build failure now. Warnings ("Never set it to …") are
+      # still allowed — banning the words would delete the sentence that
+      # prevents the mistake.
+      - name: No copy tells anyone to publish a sheet
+        run: node tool/build/check_sharing.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 

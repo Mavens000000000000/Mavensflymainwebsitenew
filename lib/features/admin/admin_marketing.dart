@@ -408,6 +408,35 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   late final _campFareNote = TextEditingController(text: _cfg.fareNote);
   late final _campFareDisclaimer =
       TextEditingController(text: _cfg.fareDisclaimer);
+
+  /// Free-text fields that may quote a fare, and so may contradict the
+  /// structured FROM/TO pair. Anywhere a price is stored twice, the
+  /// second copy needs a way to say it disagrees.
+  late final Set<TextEditingController> _fareTextFields = {
+    _campFareNote,
+    _campFareDisclaimer,
+  };
+
+  /// The amber line under a fare text field whose numbers do not match
+  /// the structured pair — or null when there is nothing to warn about.
+  ///
+  /// Deliberately a HINT, not a validator: the save is never blocked.
+  /// The public page already refuses to render a contradicting note
+  /// (see CampaignConfig.indicativeFareLine), so the risk is contained;
+  /// this exists so the admin understands why their text is not
+  /// appearing rather than assuming the field is broken.
+  String? _fareMismatchHint(TextEditingController ctl) {
+    if (!_fareTextFields.contains(ctl)) return null;
+    final probe = CampaignConfig(
+      fareFrom: _campFareFrom.text,
+      fareTo: _campFareTo.text,
+      fareCurrency: _campFareCurrency.text,
+    );
+    if (!probe.textContradictsFare(ctl.text)) return null;
+    final range = probe.fareRangeText;
+    return 'This does not match the promotional fare above '
+        '($range). Leave empty to generate it automatically.';
+  }
   late final _campAdvanceTerms =
       TextEditingController(text: _cfg.advancePaymentTerms);
   late final _campPassportNote =
@@ -791,10 +820,12 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
             (_campBadgeLine, 'Campaign badge line', 1, null),
             (
               _campBookingWindow,
-              'Booking window text',
+              'Booking window text (optional — overrides the dates below)',
               1,
-              'Plain text, e.g. "Booking opens 18th — after 12:00 PM". '
-                  'The page never invents dates.'
+              'Leave empty and this is generated from Booking OPENS / '
+                  'CLOSES, in PKT, and follows the campaign through '
+                  'opens → open → closing soon → closed on its own. '
+                  'Fill it in only to say something the dates cannot.'
             ),
             (
               _campCountdownAt,
@@ -940,8 +971,24 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               child: TextField(
                 controller: ctl,
                 maxLines: lines,
+                // A fare quoted in prose is a second price on the page.
+                // This field held 135,000–145,000 while the structured
+                // pair said 115,000–140,000 — the page happened to
+                // render the pair, so the contradiction sat there
+                // unnoticed on a paid-ads landing page. Warn, never
+                // block: the admin may be mid-edit, and a save they
+                // cannot complete is worse than a mismatch they can see.
+                onChanged: _fareTextFields.contains(ctl)
+                    ? (_) => setState(() {})
+                    : null,
                 decoration: InputDecoration(
-                    labelText: label, helperText: helper, isDense: true),
+                    labelText: label,
+                    helperText: _fareMismatchHint(ctl) ?? helper,
+                    helperMaxLines: 3,
+                    helperStyle: _fareMismatchHint(ctl) == null
+                        ? null
+                        : const TextStyle(color: Color(0xFFB26A00)),
+                    isDense: true),
               ),
             ),
           // Section visibility — turn a block off without losing its
