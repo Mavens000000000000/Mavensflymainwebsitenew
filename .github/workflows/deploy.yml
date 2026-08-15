@@ -93,6 +93,21 @@ jobs:
       - name: Glossary covers every status the backend writes
         run: node tool/build/check_glossary.mjs
 
+      # A query that needs a composite index works in every emulator rig
+      # (the emulator builds missing indexes on demand) and throws
+      # FAILED_PRECONDITION in production. The paths that would throw are
+      # crons and listeners, so the first symptom is not an error page —
+      # it is a supplier who was never messaged. Caught here instead.
+      #
+      # NOTE: this CHECKS the declaration, it does not deploy it.
+      # `firebase deploy --only firestore:indexes` against an empty
+      # index list offers to delete every index the console holds, and
+      # an automated step that can drop a production index to save
+      # nothing is a bad trade. Deploy indexes deliberately, by hand,
+      # when this file stops being empty.
+      - name: Composite queries have declared indexes
+        run: node tool/build/check_indexes.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 
