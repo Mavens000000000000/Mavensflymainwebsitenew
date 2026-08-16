@@ -283,10 +283,15 @@ class FakeSpreadsheet {
     this.id = id;
     this._sheets = sheets;
     this.tz = 'Asia/Karachi';
+    // What a sheet created outside an English locale actually carries,
+    // and the reason every date reached suppliers as "17 aug. 2026".
+    this.locale = 'nl_NL';
   }
   getId() { return this.id; }
   getUrl() { return `https://docs.google.com/spreadsheets/d/${this.id}`; }
   getName() { return `sheet ${this.id}`; }
+  getSpreadsheetLocale() { return this.locale; }
+  setSpreadsheetLocale(l) { this.locale = l; return this; }
   getSheets() { return this._sheets.slice(); }
   getSheetByName(n) { return this._sheets.find((s) => s.name === n) || null; }
   insertSheet(n) {
@@ -500,6 +505,7 @@ export function loadGateway({ drive = {}, now = '2026-08-16 08:30:00' } = {}) {
       remapGrid_: remapGrid_, planMigration_: planMigration_,
       headersForTab_: headersForTab_, verifyLayout_: verifyLayout_,
       exposure_: exposure_, makeSheetPrivate_: makeSheetPrivate_,
+      auditVendorSheets_: auditVendorSheets_,
       listVendorSheets_: listVendorSheets_, SERVICE_TABS: SERVICE_TABS,
       ALLOWED: typeof assertAllowedSheet_ === 'function'
         ? assertAllowedSheet_ : null,

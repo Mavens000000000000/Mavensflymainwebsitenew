@@ -417,9 +417,9 @@ function isBackfill(data, now) {
  * including a 200 carrying an error body, is a failed delivery with the
  * status and body recorded. Follows the 302 Apps Script answers with.
  */
-async function postGatewayOnce(url, payload) {
+async function postGatewayOnce(url, payload, timeoutMs = 15000) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -457,18 +457,74 @@ async function postGatewayOnce(url, payload) {
  * "forbidden_sheet") is the Gateway's real answer and returns
  * immediately — retrying a definitive refusal just hammers it.
  */
-async function postGateway(url, payload) {
+/**
+ * How long each Gateway action may take, and whether it may be retried.
+ *
+ * ── THE COIN FLIP, AND WHERE IT CAME FROM ─────────────────────────────
+ *
+ * Two consecutive `Sync tabs` presses on the SAME sheet, with the same
+ * empty plan: the first died with "AbortError: This operation was
+ * aborted" at about sixty seconds, the second succeeded at fifty.
+ *
+ * Both numbers are this function. Every action shared one 15s ceiling —
+ * chosen so a slow vendor sheet could not hold up the other vendors'
+ * deliveries, which is right for a delivery and hopeless for a
+ * migration — and every failure was retried three times. 15 + 0.4 + 15 +
+ * 0.8 + 15 is the sixty seconds, and the "failure" reported at the end
+ * of it was three aborted attempts, not one refusal.
+ *
+ * The retry is the dangerous half. Aborting a fetch does not stop Apps
+ * Script: the migration carries on writing to the sheet, and the retry
+ * starts a SECOND one on top of it. Three overlapping migrations of one
+ * tab is a far better explanation of a header above three emptied rows
+ * than one slow migration ever was.
+ *
+ * So: a read may be retried, because running it twice costs nothing. A
+ * write that CHANGES A SHEET'S SHAPE may not be retried after a timeout,
+ * ever — we do not know whether it is still running, and starting
+ * another one is the worst thing we could do with that uncertainty.
+ */
+const GATEWAY_ACTION_POLICY = {
+  // The one that must NEVER be retried: it changes a tab's shape, and
+  // after a timeout we do not know whether it is still running.
+  syncVendorTabs: { timeoutMs: 300000, retries: 1 },
+  // Read-only, but long. A retry is safe; two are plenty.
+  planMigration: { timeoutMs: 180000, retries: 2 },
+  // Safe to retry BECAUSE it adopts an existing sheet by title instead
+  // of minting a second one — see createVendorSheet_ in the Gateway,
+  // and sheetcreate.test.mjs, which exists because a retry-shaped bug
+  // once left five orphaned spreadsheets in Drive.
+  createVendorSheet: { timeoutMs: 120000, retries: 3 },
+  // Reads: cheap to repeat, so the ordinary retry stands.
+  verifyLayout: { timeoutMs: 90000, retries: 3 },
+  listVendorSheets: { timeoutMs: 60000, retries: 3 },
+  readQuotes: { timeoutMs: 30000, retries: 3 },
+  readBookings: { timeoutMs: 30000, retries: 3 },
+  readRequest: { timeoutMs: 20000, retries: 3 },
+};
+
+/** The default: a delivery, which must never hold up another vendor. */
+const GATEWAY_DEFAULT_POLICY = { timeoutMs: 15000, retries: 3 };
+
+function gatewayPolicy(payload) {
+  const action = payload && payload.action;
+  return (action && GATEWAY_ACTION_POLICY[action]) || GATEWAY_DEFAULT_POLICY;
+}
+
+async function postGateway(url, payload, opts = {}) {
+  const policy = { ...gatewayPolicy(payload), ...opts };
+  const attempts = Math.max(1, policy.retries);
   let last = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    last = await postGatewayOnce(url, payload);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    last = await postGatewayOnce(url, payload, policy.timeoutMs);
     if (last.ok) return { ...last, attempts: attempt };
     const transient = last.status === 0 || last.status >= 500 || !last.parsed;
     if (!transient) return { ...last, attempts: attempt };
-    if (attempt < 3) {
+    if (attempt < attempts) {
       await new Promise((r) => setTimeout(r, 400 * attempt));
     }
   }
-  return { ...last, attempts: 3 };
+  return { ...last, attempts, timeoutMs: policy.timeoutMs };
 }
 
 const TIER_RANK = { preferred: 0, standard: 1, backup: 2 };
@@ -1143,6 +1199,18 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   const tpl = pickTemplate(waTemplates, key, "newRequest");
   const tplVars = tpl && !tpl.blocked
     ? templateVariables(key, req, entry) : null;
+  // A MISSING template is not the same as no problem. Free-form text is
+  // delivered by WhatsApp only inside a 24-hour customer-service window
+  // and dropped outside it, with no error returned — so every send made
+  // without a template carries the fact, and the ledger records it
+  // instead of reporting a clean delivery. See quote-outcome.js for the
+  // same guard on the other four events.
+  const uncovered = !tpl || !tpl.sid
+    ? `No approved WhatsApp template for "newRequest" on ${key}. Sent ` +
+      "as free-form text, which WhatsApp delivers ONLY if this vendor " +
+      "messaged us in the last 24 hours. Register one in Admin → " +
+      "Vendor WA Templates."
+    : "";
   const reqSummary = requirementSummary(key, req, 650, entry);
   const replyMode = String(settings.vendorReplyMode || "sheet_only");
   if (backfill) {
@@ -1201,14 +1269,15 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         const to = normalizePhone(v.phone);
         if (!to) continue;
         try {
-          waResults.push(
-            await sendWhatsApp(sid, tok, from, to,
-              vendorMessage(req, v.name || "MavensFly", reqSummary,
-                replyMode),
-              tplVars
-                ? { contentSid: tpl.sid, contentVariables: tplVars }
-                : {})
-          );
+          const sent = await sendWhatsApp(sid, tok, from, to,
+            vendorMessage(req, v.name || "MavensFly", reqSummary,
+              replyMode),
+            tplVars
+              ? { contentSid: tpl.sid, contentVariables: tplVars }
+              : {});
+          waResults.push(uncovered
+            ? { ...sent, uncoveredEvent: "newRequest", warning: uncovered }
+            : sent);
         } catch (e) {
           waResults.push({ to, ok: false, error: String(e) });
         }
@@ -1388,6 +1457,8 @@ async function escalateToBackups(db, nowMs) {
 }
 
 module.exports = {
+  GATEWAY_ACTION_POLICY,
+  GATEWAY_DEFAULT_POLICY,
   repairRequestRows,
   SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone,
   isBackfill, STALE_MS, vendorMessage, selectVendors, postGateway,

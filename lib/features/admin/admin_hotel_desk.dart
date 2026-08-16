@@ -653,6 +653,76 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             .where((x) => !known.contains('${x['id']}'))
             .toList();
 
+        // ── AUDIT THE SHEETS THE VENDORS NAME, NOT A FOLDER ────────
+        //
+        // The privacy row below used to walk the Vendors folder and
+        // report "10 sheets, every one private". True, and beside the
+        // point: the two sheets carrying live suppliers are not IN that
+        // folder, so the audit was never looking at them. A check
+        // scoped to a folder answers a question about the folder.
+        final vendorSheetIds = <String, String>{
+          for (final d in v.docs)
+            if ((d.data()['sheetId'] as String?)?.isNotEmpty ?? false)
+              d.data()['sheetId'] as String:
+                  (d.data()['name'] as String?) ?? d.id,
+        };
+        Map<String, dynamic> audit = const {};
+        if (vendorSheetIds.isNotEmpty) {
+          try {
+            audit = await adminGateway({
+              'action': 'auditVendorSheets',
+              'sheetIds': vendorSheetIds.keys.toList(),
+            });
+          } catch (_) {
+            audit = const {};
+          }
+        }
+        final audited = ((audit['sheets'] as List?) ?? const [])
+            .whereType<Map>()
+            .toList();
+        String named(Map<dynamic, dynamic> a) =>
+            vendorSheetIds['${a['id']}'] ?? '${a['id']}';
+
+        // P3: the folder is documented as the control. Say, per vendor,
+        // which control is actually letting the Gateway in — or that
+        // nothing is.
+        final unreachable =
+            audited.where((a) => a['reachable'] != true).toList();
+        put(
+            'Gateway can reach the vendor sheets',
+            audited.isNotEmpty && unreachable.isEmpty,
+            audited.isEmpty
+                ? 'Could not ask the Gateway — is it deployed?'
+                : unreachable.isEmpty
+                    ? audited
+                        .map((a) => '${named(a)}: '
+                            '${a['inFolder'] == true ? 'in Vendors folder' : 'allow-listed by ID'}')
+                        .join('\n')
+                    : 'REFUSED — the Gateway will not touch these:\n'
+                        '${unreachable.map((a) => '  ${named(a)}  ${a['error'] ?? 'not in the Vendors folder and not allow-listed'}').join('\n')}');
+
+        // P4: a sheet whose only account is the owner is a sheet the
+        // supplier cannot open. One live vendor was in exactly that
+        // state while the admin showed him active, healthy and on
+        // WhatsApp.
+        final noEditor = audited
+            .where((a) => a['reachable'] == true &&
+                a['hasVendorEditor'] != true)
+            .toList();
+        put(
+            'Vendors can open their sheet',
+            noEditor.isEmpty && audited.isNotEmpty,
+            audited.isEmpty
+                ? 'Not checked.'
+                : noEditor.isEmpty
+                    ? '${audited.length} sheet'
+                        '${audited.length == 1 ? '' : 's'}, every one shared '
+                        'with at least one vendor email'
+                    : 'NO SHEET ACCESS — these suppliers cannot open the '
+                        'sheet they are meant to quote in. Use "Re-share" '
+                        'on the vendor:\n'
+                        '${noEditor.map((a) => '  ${named(a)}').join('\n')}');
+
         // Link sharing on a vendor sheet.
         //
         // Each sheet holds ONE supplier's confidential rates and is
@@ -1872,12 +1942,21 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     return requestSummaryLine(
       service: r.service,
       city: r.city,
-      // For a hotel the subtitle is the property or area; for the other
-      // services `hotelName` carries the subtype label (cabin, vehicle,
-      // visa type) and there is nothing else to put here.
-      subtitle: r.service == 'hotel'
-          ? (r.hotelName.isEmpty ? r.serviceType : r.hotelName)
-          : r.hotelName,
+      // ── NOTHING BUT A HOTEL NAME GOES IN THE HOTEL-NAME SLOT ──────
+      //
+      // A live request rendered as "Makkah · BB · 0 quotes". BB is the
+      // meal plan. It got there through the fallback that used to live
+      // on this line: with no hotel name it substituted `serviceType`,
+      // which for a hotel is composed as "<category> · <meal plan>" —
+      // so a request with only a meal plan filled in composed to "BB",
+      // and the desk presented a board basis as the property.
+      //
+      // There is no substitute for a hotel name. An absent one is an
+      // absent segment; the line drops it and the reader learns nothing
+      // false. For every OTHER service `hotelName` genuinely holds the
+      // subtype label (cabin, vehicle, visa type), which is what that
+      // position means there.
+      subtitle: r.hotelName,
       checkIn: r.hasCheckIn ? r.checkIn : null,
       checkOut: r.hasCheckOut ? r.checkOut : null,
       rooms: r.service == 'hotel' && r.hasRooms ? r.rooms : null,
@@ -4167,29 +4246,30 @@ class _VendorsTab extends ConsumerWidget {
                         ),
                       ],
                     ]),
-                    subtitle: Text(
-                      '${v.quotesCount} quotes · '
-                      '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
-                      // Two different facts. The list showed only the
-                      // reply-PULL, so a vendor whose tabs had just been
-                      // synced by hand still read "—" and looked stale.
-                      'accepted · pull ${_dt(v.lastSyncAt)}'
-                      ' · tabs ${_dt(v.lastTabSyncAt)}'
-                      // A gateway call that was STARTED but never came
-                      // back leaves an attempt stamp newer than every
-                      // result. Saying so here is the difference between
-                      // "the button did nothing" and "the button did
-                      // something that has not finished".
-                      '${_unfinishedGateway(v)}'
-                      '${v.tokenOk ? '' : ' · token not updated in sheet'}'
+                    subtitle: _VendorSubtitle(
+                      facts: '${v.quotesCount} quotes · '
+                          '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
+                          // Two different facts. The list showed only
+                          // the reply-PULL, so a vendor whose tabs had
+                          // just been synced by hand read "—" and
+                          // looked stale.
+                          'accepted · pull ${_dt(v.lastSyncAt)}'
+                          ' · tabs ${_dt(v.lastTabSyncAt)}'
+                          // A gateway call that was STARTED but never
+                          // came back leaves an attempt stamp newer
+                          // than every result. The difference between
+                          // "the button did nothing" and "the button
+                          // did something that has not finished".
+                          '${_unfinishedGateway(v)}'
+                          '${v.tokenOk ? '' : ' · token not updated in sheet'}',
                       // A transport abort is OUR wire flaking, not the
                       // supplier's sheet: neutral wording, never
                       // rendered as the vendor's error.
-                      '${v.lastError.isEmpty ? '' : isTransientVendorError(v.lastError) ? ' · unknown — retrying on the next pull' : ' · error: ${v.lastError}'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          AppType.bodySmall().copyWith(fontSize: 11.5),
+                      error: v.lastError.isEmpty
+                          ? ''
+                          : isTransientVendorError(v.lastError)
+                              ? 'unknown — retrying on the next pull'
+                              : v.lastError,
                     ),
                     trailing: Row(mainAxisSize: MainAxisSize.min,
                         children: [
@@ -5035,7 +5115,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         'action': 'planMigration',
         'sheetId': _sheetIdNow(),
         'services': _tabsForServices(),
-      }).timeout(const Duration(seconds: 90));
+      }).timeout(const Duration(minutes: 5));
       final tabs = (r['tabs'] as List?) ?? const [];
       final out = <String>[];
       for (final t in tabs.whereType<Map>()) {
@@ -5137,7 +5217,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         // "Repair formatting" asks for this: it is roughly six times
         // the round trips of an ordinary sync.
         if (force) 'force': true,
-      });
+      }).timeout(const Duration(minutes: 7));
       final tabs = (r['tabs'] as List?) ?? const [];
       final failed = tabs
           .whereType<Map>()
@@ -5168,7 +5248,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       // tab is now its own transaction and every migrated tab leaves a
       // timestamped backup, so the honest answer is that we do not know
       // yet — and Verify layout is how to find out.
-      const msg = 'STILL RUNNING after 150 seconds — '
+      const msg = 'STILL RUNNING after seven minutes — '
           'this is the browser giving up, NOT the script failing. '
           'Each tab commits on its own '
           'and keeps a timestamped backup tab, so nothing is left '
@@ -5568,6 +5648,31 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         {'sheetId': _sheetIdNow(), 'email': email}, 'Access revoked.');
   }
 
+  /// Ask before switching a live supplier off. Never before switching on.
+  Future<bool> _confirmStop(String what, String consequence) async {
+    final name = _name.text.trim().isEmpty
+        ? 'this vendor'
+        : _name.text.trim();
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Turn off "$what" for $name?'),
+            content: Text(consequence),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Keep it on')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.error),
+                  child: const Text('Turn it off')),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   /// What the Gateway is doing right now, and what it last said.
   ///
   /// Pinned above the form so it cannot be scrolled out of view, and
@@ -5578,7 +5683,21 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// had even fired. A spinner says "something is happening"; only a
   /// number climbing says "and it is still happening".
   Widget _gwStatusStrip() {
-    if (!_gwBusy && _gwResult.isEmpty) return const SizedBox.shrink();
+    // ── THE SPACE IS RESERVED, EVEN WHEN THERE IS NOTHING TO SAY ──────
+    //
+    // Two wrong-button incidents came from this dialog re-flowing under
+    // a cursor. Aiming at "Plan migration (dry run)" the click landed on
+    // "Sync tabs" and migrated a live supplier sheet; aiming at
+    // "Include in auto fan-out" it landed on "Active vendor" and
+    // switched a real supplier off. Both were a row of vertical drift
+    // between deciding to click and clicking.
+    //
+    // A strip that appears when a result arrives pushes everything below
+    // it down by exactly that much. So it always occupies its space and
+    // only its CONTENT changes — the buttons never move.
+    if (!_gwBusy && _gwResult.isEmpty) {
+      return const SizedBox(height: 48, width: double.infinity);
+    }
     final sheet = _sheetIdNow();
     final where = sheet.isEmpty
         ? 'this vendor'
@@ -5590,6 +5709,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             : AppColors.error.withValues(alpha: 0.10));
     return Container(
       width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 48),
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -5809,14 +5929,26 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                     ? AppColors.success
                     : AppColors.textTertiary),
             const SizedBox(width: 6),
-            Text(
-                _waVerified
-                    ? 'WhatsApp number verified'
-                    : 'WhatsApp number not verified',
-                style: AppType.bodySmall(
-                    color: _waVerified
-                        ? AppColors.success
-                        : AppColors.textTertiary)),
+            // The state was shown; its CONSEQUENCE was not, so nobody
+            // could tell whether an unverified number meant "messages
+            // are dropped" or "nothing at all". It means neither: the
+            // send path never consults this flag, so messages go
+            // either way. Verification is our own proof that the
+            // number is a real WhatsApp account and reaches the right
+            // person — worth having, and not a gate. Say exactly that.
+            Expanded(
+              child: Text(
+                  _waVerified
+                      ? 'WhatsApp number verified'
+                      : 'Not verified — messages will still be SENT to '
+                          'this number. Verifying only proves it is a '
+                          'live WhatsApp account and reaches this '
+                          'supplier.',
+                  style: AppType.bodySmall(
+                      color: _waVerified
+                          ? AppColors.success
+                          : AppColors.textTertiary)),
+            ),
             const Spacer(),
             if (widget.existing != null && !_waVerified) ...[
               TextButton(
@@ -5876,23 +6008,53 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               ),
             ),
           ]),
-          SwitchListTile(
-            value: _includeInFanout,
-            onChanged: (v) => setState(() => _includeInFanout = v),
-            title: const Text('Include in auto fan-out'),
-            subtitle: const Text(
-                'Off keeps them on the books without sending them '
-                'anything'),
-            contentPadding: EdgeInsets.zero,
-          ),
-          SwitchListTile(
-            value: _enabled,
-            onChanged: (v) => setState(() {
-              _enabled = v;
-              _enabledTouched = true;
-            }),
-            title: const Text('Active vendor'),
-            contentPadding: EdgeInsets.zero,
+          // ── THE TWO THAT STOP A SUPPLIER RECEIVING WORK ────────────
+          //
+          // Kept together, boxed, and confirmed on the way OFF. A
+          // mis-aimed click on this pair switched a live supplier off
+          // mid-season; it was caught before Save, and one row of drift
+          // is all it takes for it not to be. Turning either ON is
+          // harmless and asks nothing.
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.line),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Column(children: [
+              SwitchListTile(
+                value: _includeInFanout,
+                onChanged: (v) async {
+                  if (!v && !await _confirmStop('Include in auto fan-out',
+                      'They stay on the books but stop receiving new '
+                      'requests automatically.')) {
+                    return;
+                  }
+                  setState(() => _includeInFanout = v);
+                },
+                title: const Text('Include in auto fan-out'),
+                subtitle: const Text(
+                    'Off keeps them on the books without sending them '
+                    'anything'),
+                contentPadding: EdgeInsets.zero,
+              ),
+              SwitchListTile(
+                value: _enabled,
+                onChanged: (v) async {
+                  if (!v && !await _confirmStop('Active vendor',
+                      'They will stop receiving requests entirely.')) {
+                    return;
+                  }
+                  setState(() {
+                    _enabled = v;
+                    _enabledTouched = true;
+                  });
+                },
+                title: const Text('Active vendor'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ]),
           ),
           const Divider(),
           Align(
@@ -6055,6 +6217,78 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}
+
+/// A vendor's status line, with an error you can actually read.
+///
+/// ── WHY THIS IS A WIDGET NOW ───────────────────────────────────────────
+///
+/// The row rendered one ellipsised line, and a real error arrived
+/// truncated mid-sentence with no tooltip, no expand and no copy:
+///
+///   "· error: Gateway-managed sheet — quotes arrive through the server
+///    pull automatically; this manual sync does not …"
+///
+/// An operator cannot act on an error they cannot finish reading, and
+/// cannot send us one they cannot select. So the facts stay on one
+/// clipped line — they are short and uniform — and the error becomes a
+/// tappable line that expands in place and can be copied.
+class _VendorSubtitle extends StatefulWidget {
+  const _VendorSubtitle({required this.facts, required this.error});
+
+  final String facts;
+  final String error;
+
+  @override
+  State<_VendorSubtitle> createState() => _VendorSubtitleState();
+}
+
+class _VendorSubtitleState extends State<_VendorSubtitle> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = AppType.bodySmall().copyWith(fontSize: 11.5);
+    if (widget.error.isEmpty) {
+      return Text(widget.facts,
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: small);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(widget.facts,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+        InkWell(
+          onTap: () => setState(() => _open = !_open),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(_open ? Icons.expand_less : Icons.expand_more,
+                  size: 14, color: AppColors.error),
+              Expanded(
+                child: _open
+                    // Selectable once open: an operator asked to send us
+                    // the error cannot retype a stack trace.
+                    ? SelectableText(widget.error,
+                        style: small.copyWith(color: AppColors.error))
+                    : Text('error: ${widget.error}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small.copyWith(color: AppColors.error)),
+              ),
+              if (_open)
+                IconButton(
+                  tooltip: 'Copy',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.copy_all_outlined, size: 14),
+                  onPressed: () => Clipboard.setData(
+                      ClipboardData(text: widget.error)),
+                ),
+            ]),
+        ),
       ],
     );
   }

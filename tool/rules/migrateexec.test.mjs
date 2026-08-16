@@ -18,7 +18,10 @@
 // The failure is forced the honest way: the sandbox throws inside
 // setValues on one tab. No flag in the Gateway, no test-only branch —
 // the code under test cannot tell.
+import { readFileSync } from 'node:fs';
 import { loadGateway, resetStats } from './gs-sandbox.mjs';
+
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -271,6 +274,74 @@ console.log('\n5. Sharing, executed');
     JSON.stringify(fixed.editors));
   check('a second press is a no-op, not another write',
     rig.gw.makeSheetPrivate_({ sheetId: 'ZZ' }).changed === false);
+}
+
+console.log('\n6. The locale, which was two P0s wearing one coat');
+
+// ── WHAT WAS ACTUALLY WRONG ──────────────────────────────────────────
+//
+// Dates were reaching supplier sheets as "17 aug. 2026, 01:29 PKT" and
+// "12 sep. 2026" — lowercase month, trailing stop, which is Dutch /
+// Swedish / Norwegian. The earlier investigation checked both Google
+// accounts, found English (United States), and declared the theory
+// disproven. It was checking the wrong thing.
+//
+// Every date IS written with an explicit locale and an explicit Karachi
+// time zone. It lands as a real Date VALUE carrying the number format
+// `dd mmm yyyy", "hh:mm" PKT"`, and `mmm` is rendered by THE
+// SPREADSHEET'S locale — a property of the file, not of the account,
+// not of the script. The same property localises Apps Script's own
+// error text, which is where "Kolumnerna är utanför marginalerna" came
+// from. One setting, both symptoms.
+{
+  const rig = loadGateway({ drive: { ZZ: legacyTabs() } });
+  check('a sheet can carry a non-English locale — that is the bug',
+    rig.ss('ZZ').getSpreadsheetLocale() === 'nl_NL');
+
+  rig.gw.syncVendorTabs_({ sheetId: 'ZZ', services: TABS });
+  check('a sync pins it to English',
+    rig.ss('ZZ').getSpreadsheetLocale() === 'en_GB',
+    rig.ss('ZZ').getSpreadsheetLocale());
+  check('and pins the time zone with it',
+    rig.ss('ZZ').getSpreadsheetTimeZone() === 'Asia/Karachi');
+}
+{
+  // The delivery path matters more than the sync path: a sheet that has
+  // never been synced still receives requests, and those are the dates
+  // a supplier actually reads.
+  const rig = loadGateway({ drive: { ZZ: legacyTabs() } });
+  rig.gw.syncVendorTabs_({ sheetId: 'ZZ', services: TABS });
+  rig.ss('ZZ').setSpreadsheetLocale('sv_SE');
+  rig.gw.migrateTab_(rig.ss('ZZ'), rig.ss('ZZ').getSheetByName('Hotels'),
+    rig.gw.headersForTab_('Hotels'), false);
+  const GW2 = readFileSync(
+    `${ROOT}/tool/sheets/mavensfly-gateway.gs`, 'utf8');
+  check('appendRequest pins the locale before it writes a date',
+    /function appendRequest_\(p\) \{[\s\S]{0,600}pinSheetLocale_\(ss\)/
+      .test(GW2),
+    'a never-synced sheet would render every date in its own language');
+  check('the locale is ONE constant, not a literal per call site',
+    /var SHEET_LOCALE = "en_GB";/.test(GW2) &&
+    (GW2.match(/"en_GB"/g) || []).length === 1);
+}
+{
+  // P0-NEW-2: "#ERROR!" was sitting in Total quoted on a brand-new row,
+  // before the vendor had typed anything. Whatever produced it, the
+  // answer a supplier should see is a blank.
+  const GW3 = readFileSync(
+    `${ROOT}/tool/sheets/mavensfly-gateway.gs`, 'utf8');
+  check('the total formula is error-safe by construction',
+    (GW3.match(/=IFERROR\(IF\(/g) || []).length >= 2,
+    'both the per-row and the batched path must be wrapped');
+  check('a written row is read back and its errors scrubbed',
+    /function scrubRowErrors_/.test(GW3));
+  check('every Sheets error value is covered, not just the one we saw',
+    /"#ERROR!", "#REF!", "#VALUE!", "#N\/A"/.test(GW3));
+  check('the formula is cleared, not just the value',
+    /setFormula\(""\);\s*\n\s*\}\s*\n\s*return hit;/.test(GW3),
+    'leaving the formula means the error returns on the next recalc');
+  check('and the caller is told rather than reported a clean delivery',
+    /cellErrors: cellErrors\.length \? cellErrors : undefined/.test(GW3));
 }
 
 console.log(`\nmigrateexec: ${pass} passed, ${fail} failed`);
