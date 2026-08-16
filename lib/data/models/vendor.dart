@@ -46,6 +46,9 @@ class Vendor {
     this.quotesCount = 0,
     this.acceptedCount = 0,
     this.lastSyncAt,
+    this.lastTabSyncAt,
+    this.syncHealthy = true,
+    this.lastSyncError = '',
     this.lastError = '',
     this.tokenOk = true,
     this.notifyOnQuote,
@@ -149,7 +152,20 @@ class Vendor {
   /// Lifetime counters powering the reliability score.
   final int quotesCount;
   final int acceptedCount;
+  /// When the reply-PULL cron last ran against this vendor.
   final DateTime? lastSyncAt;
+
+  /// When somebody last pressed Sync tabs. A different fact from
+  /// [lastSyncAt] — the vendor list showed only the pull, so a vendor
+  /// whose tabs had just been synced still read "—".
+  final DateTime? lastTabSyncAt;
+
+  /// System health, owned by the gateway. NEVER conflated with
+  /// [enabled], which is a commercial decision only a human makes: a
+  /// failed sync used to be indistinguishable from a supplier being
+  /// switched off, and a real supplier silently left every fan-out.
+  final bool syncHealthy;
+  final String lastSyncError;
   final String lastError;
 
   double get acceptanceRate =>
@@ -181,6 +197,9 @@ class Vendor {
         'quotesCount': quotesCount,
         'acceptedCount': acceptedCount,
         'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
+        'lastTabSyncAt': lastTabSyncAt?.toUtc().toIso8601String(),
+        'syncHealthy': syncHealthy,
+        'lastSyncError': lastSyncError,
         'lastError': lastError,
         'tokenOk': tokenOk,
         'tier': tier,
@@ -218,6 +237,13 @@ class Vendor {
         includeInFanout: m['includeInFanout'] as bool? ?? true,
         lastSyncAt:
             DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
+        lastTabSyncAt:
+            DateTime.tryParse(m['lastTabSyncAt'] as String? ?? '')?.toLocal(),
+        // Absent means healthy. A vendor record written before this
+        // field existed has never failed a sync, and defaulting it to
+        // false would paint every existing supplier red.
+        syncHealthy: m['syncHealthy'] as bool? ?? true,
+        lastSyncError: m['lastSyncError'] as String? ?? '',
         lastError: m['lastError'] as String? ?? '',
       );
 }

@@ -124,8 +124,14 @@ check('a failing tab is recorded and the next one still runs',
 check('the caller is told which tabs failed', /failedTabs: failed/.test(GW));
 check('and gets the resulting layout back in the same call',
   /layout: verifyLayout_\(ss\)/.test(GW));
-check('the stranded-column rescue falls back instead of throwing',
-  /catch \(err2\) \{/.test(GW));
+// The rescue used to be a special case with its own fallback path.
+// It is now just one of the operations the planner emits — a stranded
+// column is a column in the wrong position, and a move fixes it like any
+// other. See headerplan.test.mjs.
+check('a stranded column is repaired by the ordinary planner',
+  /function planHeaderOps_/.test(GW) && /op: "move"/.test(GW));
+check('and a failure mid-migration reports itself rather than throwing',
+  /partial: true/.test(GW) && /applied: done\.length/.test(GW));
 
 console.log('\nsilent loss — the money columns read correctly');
 

@@ -1117,5 +1117,69 @@ console.log('\n── 27. One-way and return trips are unchanged ──');
 }
 
 server.close();
+
+// ── D6: every form field lands in ITS OWN column ───────────────────────
+//
+// The live row for MF-REQ-20260816-9457 had "Area / Hotel name" = "BB",
+// which is the meal plan. It was reported as an off-by-one in the row
+// builder; it was not. The builder reads `hotelName`, and the desk
+// dialog had written the composed subtype label into that field because
+// the hotel intake had no field for a hotel name at all.
+//
+// The builder half is asserted here: given a field, it must land in the
+// column named for it and nowhere else.
+console.log('\n── D6. Field mapping: one field, one column ──');
+{
+  const { gatewayRow } =
+    await import('../../functions/vendor-row.js').then((m) => m.default ?? m);
+  const MARKERS = {
+    hotel: {
+      city: 'MARKER-CITY', hotelName: 'MARKER-HOTEL',
+      mealPlan: 'MARKER-MEAL', roomType: 'MARKER-ROOMTYPE',
+      specialRequests: 'MARKER-SPECIAL',
+    },
+    flight: {
+      cabin: 'MARKER-CABIN', preferredAirline: 'MARKER-AIRLINE',
+      baggage: 'MARKER-BAGGAGE', refundable: 'MARKER-REFUND',
+    },
+    transport: {
+      vehicleType: 'MARKER-VEHICLE', route: 'MARKER-ROUTE',
+    },
+    visa: {
+      visaType: 'MARKER-VISATYPE', entryType: 'MARKER-ENTRY',
+      nationality: 'MARKER-NATIONALITY',
+    },
+    tour: {
+      destination: 'MARKER-DEST', packageOrCustom: 'MARKER-PKG',
+      mealPlan: 'MARKER-MEALS',
+    },
+    groupTicket: {
+      airline: 'MARKER-AIRLINE', fareType: 'MARKER-FARETYPE',
+      baggage: 'MARKER-BAGGAGE',
+    },
+    umrah: { mealPlan: 'MARKER-MEAL', hotelCategory: 'MARKER-CAT' },
+    hajj: { packageTier: 'MARKER-TIER', hotelCategory: 'MARKER-CAT' },
+  };
+  for (const [key, fields] of Object.entries(MARKERS)) {
+    const gr = gatewayRow(key, {
+      kind: 'procurement', number: `MF-UNIT-MAP-${key}`, details: fields,
+    }, { name: '', slaHours: 24 });
+    for (const [field, marker] of Object.entries(fields)) {
+      const cols = Object.entries(gr.row)
+        .filter(([, v]) => String(v ?? '').includes(marker))
+        .map(([c]) => c);
+      check(`${key}.${field} lands in exactly one column`,
+        cols.length === 1, `${cols.length}: ${cols.join(', ')}`);
+    }
+    // The specific live symptom: a meal plan must never reach the name
+    // column.
+    if (fields.mealPlan) {
+      const nameCol = gr.row['Area / Hotel name'] ?? '';
+      check(`${key}: the meal plan never reaches a name column`,
+        !String(nameCol).includes(fields.mealPlan), String(nameCol));
+    }
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
