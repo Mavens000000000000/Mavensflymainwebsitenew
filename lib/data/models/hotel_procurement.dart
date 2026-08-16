@@ -51,6 +51,10 @@ class HotelRequest {
     required this.city,
     this.hotelName = '',
     this.serviceType = '',
+    this.hasCheckIn = true,
+    this.hasCheckOut = true,
+    this.hasRooms = true,
+    this.hasPax = true,
     required this.checkIn,
     required this.checkOut,
     this.rooms = 1,
@@ -132,6 +136,20 @@ class HotelRequest {
   /// other. Writing the label into [hotelName] is how a vendor sheet's
   /// "Area / Hotel name" column came to read "BB".
   final String serviceType;
+
+  /// Whether the STORED record actually carried these, as opposed to
+  /// falling back to a constructor default.
+  ///
+  /// `checkIn` defaults to `DateTime(2000)` and `rooms` to 1, and the
+  /// desk rendered both as facts: a hotel request with no dates read
+  /// "1 Jan · 1 room". A guard of `year < 2000` does not catch
+  /// `DateTime(2000)` — it is the boundary, off by one — so the answer
+  /// is not a cleverer sentinel check. It is recording presence at the
+  /// point where it is still known.
+  final bool hasCheckIn;
+  final bool hasCheckOut;
+  final bool hasRooms;
+  final bool hasPax;
   final DateTime checkIn;
   final DateTime checkOut;
   final int rooms;
@@ -229,6 +247,12 @@ class HotelRequest {
         city: m['city'] as String? ?? '',
         hotelName: m['hotelName'] as String? ?? '',
         serviceType: m['serviceType'] as String? ?? '',
+        hasCheckIn:
+            DateTime.tryParse(m['checkIn'] as String? ?? '') != null,
+        hasCheckOut:
+            DateTime.tryParse(m['checkOut'] as String? ?? '') != null,
+        hasRooms: m['rooms'] != null,
+        hasPax: m['adults'] != null,
         checkIn:
             DateTime.tryParse(m['checkIn'] as String? ?? '')?.toLocal() ??
                 DateTime(2000),

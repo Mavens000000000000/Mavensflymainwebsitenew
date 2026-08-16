@@ -592,6 +592,43 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       }
     }();
 
+    // Name the silently-off suppliers.
+    //
+    // "1 enabled vendor" was the only visible symptom of a real supplier
+    // having been deactivated, and it read as a normal count. A number
+    // does not tell you a name, and nobody investigates a number that
+    // looks plausible. Air Ticketing Mr Qasim Avenue sat inactive for a
+    // day behind exactly that line.
+    () async {
+      try {
+        final v = await FirebaseFirestore.instance
+            .collection('vendors')
+            .get();
+        final off = <String>[];
+        final failing = <String>[];
+        for (final d in v.docs) {
+          final m = d.data();
+          final name = (m['name'] as String?) ?? d.id;
+          if (m['enabled'] == false) off.add(name);
+          if (m['syncHealthy'] == false) failing.add(name);
+        }
+        put(
+            'Suppliers needing attention',
+            off.isEmpty && failing.isEmpty,
+            off.isEmpty && failing.isEmpty
+                ? 'Every supplier is active and syncing.'
+                : [
+                    if (off.isNotEmpty)
+                      'INACTIVE — receives nothing: ${off.join(', ')}',
+                    if (failing.isNotEmpty)
+                      'SYNC FAILING — still active, sheet may be stale: '
+                          '${failing.join(', ')}',
+                  ].join('\n'));
+      } catch (e) {
+        put('Suppliers needing attention', null, 'read failed — $e');
+      }
+    }();
+
     // Orphaned vendor sheets.
     //
     // A spreadsheet in the Vendors folder that no vendor record points
@@ -615,6 +652,40 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             .whereType<Map>()
             .where((x) => !known.contains('${x['id']}'))
             .toList();
+
+        // Link sharing on a vendor sheet.
+        //
+        // Each sheet holds ONE supplier's confidential rates and is
+        // meant to be private, with vendors added by email. "Anyone
+        // with the link" makes it readable — or editable — by everyone
+        // who ever receives the URL, which includes every other
+        // supplier. It gets switched on while chasing an unrelated
+        // failure and nothing on the sheet says so afterwards, so it
+        // is checked on every Diagnostics run and reported first.
+        final exposed = sheets
+            .whereType<Map>()
+            .where((x) => (x['exposure'] as Map?)?['public'] != false)
+            .toList();
+        put(
+            'Vendor sheet privacy',
+            exposed.isEmpty,
+            exposed.isEmpty
+                ? '${sheets.length} sheet${sheets.length == 1 ? '' : 's'}, '
+                    'every one private — reachable only by the vendors '
+                    'added by email'
+                : 'PUBLIC LINK on ${exposed.length} of ${sheets.length}. '
+                    'Supplier rates are readable by anyone holding the '
+                    'URL. Press "Make private" on the vendor, or in '
+                    'Drive: Share → General access → Restricted. Named '
+                    'vendors keep their access either way.\n'
+                    '${exposed.map((s) {
+                    final e = (s['exposure'] as Map?) ?? const {};
+                    final how = e['public'] == null
+                        ? 'could not be read — ${e['error'] ?? 'unknown'}'
+                        : '${e['access']} / ${e['permission']}';
+                    return '  ${s['name']}  $how';
+                  }).join('\n')}');
+
         put(
             'Vendor sheets in Drive',
             orphans.isEmpty,
@@ -1790,12 +1861,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   /// reads as a bug even when the data underneath is right.
   String _requestSummary(HotelRequest r) {
     // The line itself is built by a pure function in request_intake.dart
-    // so it can be asserted per service. This half's only job is to
-    // decide which stored values are REAL — an unwritten date arrives
-    // here as the model's epoch default, and rendering it printed
-    // "1 Jan" on a request that checks in on 20 September.
-    final epoch = r.checkIn.millisecondsSinceEpoch <= 0 ||
-        r.checkIn.year < 2000;
+    // so it can be asserted per service. This half's only job is to say
+    // which stored values are REAL.
+    //
+    // It used to infer that from the value: `checkIn.year < 2000`. The
+    // absent-date default is `DateTime(2000)` exactly, so the guard was
+    // off by one on its own boundary and a dateless request still
+    // printed "1 Jan". The model now records presence instead of us
+    // trying to recognise a magic number.
     return requestSummaryLine(
       service: r.service,
       city: r.city,
@@ -1805,11 +1878,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       subtitle: r.service == 'hotel'
           ? (r.hotelName.isEmpty ? r.serviceType : r.hotelName)
           : r.hotelName,
-      checkIn: epoch ? null : r.checkIn,
-      checkOut: epoch || r.checkOut.year < 2000 ? null : r.checkOut,
-      rooms: r.service == 'hotel' ? r.rooms : null,
-      adults: r.adults,
-      children: r.children,
+      checkIn: r.hasCheckIn ? r.checkIn : null,
+      checkOut: r.hasCheckOut ? r.checkOut : null,
+      rooms: r.service == 'hotel' && r.hasRooms ? r.rooms : null,
+      adults: r.hasPax ? r.adults : null,
+      children: r.hasPax ? r.children : null,
       fmt: (d) => DateFormat('d MMM').format(d),
     );
   }
@@ -4882,8 +4955,20 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       _gwResult = '';
     });
     try {
-      final r = await adminGateway(
-          {'action': 'planMigration', 'sheetId': _sheetIdNow()});
+      // `planMigration` IS `syncVendorTabs` with apply:false on the
+      // Gateway — one function, so the preview cannot describe a
+      // migration different from the one the next button runs.
+      //
+      // It is deliberately NOT called as syncVendorTabs+apply:false from
+      // here: a Gateway older than v15 does not know the flag and would
+      // ignore it, turning the safe button into the destructive one. An
+      // old deployment answers "unknown action" to this instead, which
+      // is the failure we want.
+      final r = await adminGateway({
+        'action': 'planMigration',
+        'sheetId': _sheetIdNow(),
+        'services': _tabsForServices(),
+      }).timeout(const Duration(seconds: 90));
       final tabs = (r['tabs'] as List?) ?? const [];
       final out = <String>[];
       for (final t in tabs.whereType<Map>()) {
@@ -4920,6 +5005,53 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       setState(() {
         _gwResult = 'Dry run failed: '
             '${e.toString().replaceFirst('Exception: ', '')}';
+        _gwResultOk = false;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
+    }
+  }
+
+  /// Close link sharing on this vendor's sheet, keeping every editor.
+  ///
+  /// A vendor sheet holds ONE supplier's confidential rates. It is
+  /// private by design and each vendor is added by email. Setting it to
+  /// "anyone with the link" publishes those rates to everyone who ever
+  /// receives the URL — which includes every other supplier — and the
+  /// sheet itself gives no sign that it happened.
+  ///
+  /// This is the one-press undo. It changes the LINK only: named
+  /// editors keep exactly the access they had.
+  Future<void> _makePrivate() async {
+    setState(() {
+      _gwBusy = true;
+      _gwOperation = 'Closing link sharing';
+      _gwResult = '';
+    });
+    try {
+      final r = await adminGateway({
+        'action': 'makeSheetPrivate',
+        'sheetId': _sheetIdNow(),
+      }).timeout(const Duration(seconds: 45));
+      final editors =
+          ((r['editors'] as List?) ?? const []).join(', ');
+      setState(() {
+        _gwResultOk = true;
+        _gwResult = r['changed'] == true
+            ? 'Link sharing is OFF. The sheet is private again.'
+                '${editors.isEmpty ? '' : '\nStill shared with: $editors'}'
+            : 'Already private — no link sharing was on.';
+      });
+    } catch (e) {
+      setState(() {
+        _gwResult = 'Could not change sharing: '
+            '${e.toString().replaceFirst('Exception: ', '')}\n'
+            'Do it in Drive: Share → General access → Restricted.';
         _gwResultOk = false;
       });
     } finally {
@@ -4976,6 +5108,24 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         ].join('\n');
       });
       await _rememberVerify(_gwResultOk, _gwResult);
+    } on TimeoutException {
+      // An abort here is the CLIENT giving up, not the script failing.
+      // Reporting it as "Sync failed" was actively misleading: on 16
+      // August the script kept running after the fetch aborted. Each
+      // tab is now its own transaction and every migrated tab leaves a
+      // timestamped backup, so the honest answer is that we do not know
+      // yet — and Verify layout is how to find out.
+      const msg = 'STILL RUNNING after 150 seconds — '
+          'this is the browser giving up, NOT the script failing. '
+          'Each tab commits on its own '
+          'and keeps a timestamped backup tab, so nothing is left '
+          'half-written. Wait a minute, then press "Verify layout" to see '
+          'where it got to. Do NOT press Sync tabs again yet.';
+      setState(() {
+        _gwResult = msg;
+        _gwResultOk = false;
+      });
+      await _rememberVerify(false, msg);
     } catch (e) {
       final msg = e.toString().replaceFirst('Exception: ', '');
       setState(() {
@@ -5720,6 +5870,15 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 icon: const Icon(Icons.person_add_alt, size: 16),
                 label: const Text('Re-share'),
                 onPressed: _gwBusy ? null : _reshare,
+              ),
+              // The undo for "anyone with the link". It closes the link
+              // and nothing else: every vendor added by email keeps the
+              // access they had, so it cannot lock a supplier out of
+              // work in progress.
+              OutlinedButton.icon(
+                icon: const Icon(Icons.lock_outline, size: 16),
+                label: const Text('Make private'),
+                onPressed: _gwBusy ? null : _makePrivate,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_off_outlined, size: 16),
