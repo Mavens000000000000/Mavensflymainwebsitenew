@@ -112,16 +112,78 @@ console.log('\nD4 — a gateway button says what it is doing, immediately');
 
 check('there is a named in-progress state', /String _gwOperation = ''/.test(DESK));
 check('it is set by every gateway handler',
-  (DESK.match(/_gwOperation = '[A-Z]/g) || []).length >= 3,
-  `${(DESK.match(/_gwOperation = '[A-Z]/g) || []).length} handlers`);
+  (DESK.match(/_gwBegin\('[A-Z]/g) || []).length >= 5,
+  `${(DESK.match(/_gwBegin\('[A-Z]/g) || []).length} handlers`);
 check('the in-progress line renders while busy',
-  /if \(_gwBusy\) \{[\s\S]{0,400}CircularProgressIndicator/.test(DESK));
+  /_gwBusy\s*\n?\s*\? Row\([\s\S]{0,300}CircularProgressIndicator/.test(DESK));
 check('it warns against pressing again — the orphan-sheet lesson',
-  /Do not press again/.test(DESK));
+  /press again; the seconds above are still counting/.test(DESK));
 check('it sets expectations about the two-minute wait',
   /up to two minutes/.test(DESK));
 check('errors are selectable so they can be copied to us',
   /SelectableText\(_gwResult/.test(DESK));
+
+// ── 16 AUGUST: THE FEEDBACK WAS THERE AND NOBODY COULD SEE IT ────────
+//
+// Every assertion above passed while the dry run and Sync tabs showed
+// NOTHING for 84 and 95 seconds. The spinner existed; it rendered inside
+// the scrolling form, directly under the gateway buttons, which sit near
+// the bottom of a long dialog. An operator scrolled down far enough to
+// press the button had the only feedback one row below the fold.
+//
+// Feedback that can be scrolled out of sight is not feedback, so it is
+// now outside the scroll view — and the operator gave up before either
+// call's own timeout fired, so it also carries a clock.
+check('the status strip is pinned OUTSIDE the scrolling form',
+  /_gwStatusStrip\(\),\s*\n\s*Flexible\(\s*\n\s*child: SingleChildScrollView/
+    .test(DESK),
+  'the progress line can be scrolled off the screen again');
+check('the strip is built before the form, not after it',
+  DESK.indexOf('_gwStatusStrip(),') < DESK.indexOf('Supplies which services?'));
+check('a running call reports its elapsed seconds',
+  /\$\{_gwSeconds\}s elapsed/.test(DESK),
+  'a spinner cannot tell a slow call from a dead one');
+check('and the clock actually ticks',
+  /Timer\.periodic\(const Duration\(seconds: 1\)/.test(DESK));
+check('the ticker is cancelled when the dialog goes away',
+  /_gwTicker\?\.cancel\(\);\s*\n\s*_name\.dispose\(\)/.test(DESK));
+check('the wording tells the operator the count is the proof',
+  /still counting/.test(DESK));
+check('a long per-tab report scrolls inside its own box',
+  /maxHeight: 170[\s\S]{0,400}SelectableText\(_gwResult/.test(DESK),
+  'a long result would push the form off the screen');
+
+console.log('\n16 Aug — a press that vanishes leaves a trace anyway');
+
+// The two buttons appeared dead AND the vendor record showed nothing,
+// so "the handler never ran" and "the call never came back" could not
+// be told apart. They are different problems with different fixes.
+check('starting a gateway call stamps the vendor record',
+  /'lastGatewayAttemptAt': FieldValue\.serverTimestamp\(\)/.test(DESK));
+check('with the name of the button that was pressed',
+  /'lastGatewayAction': operation/.test(DESK));
+check('recording the attempt can never block the attempt',
+  /\.catchError\(\(_\) \{\}\)/.test(DESK),
+  'a failed trace write must not be why the work does not happen');
+check('the list says when a call started and never finished',
+  /String _unfinishedGateway\(Vendor v\)/.test(DESK) &&
+  /no result recorded/.test(DESK));
+check('and stays quiet once a result has landed',
+  /if \(done != null && !done\.isBefore\(started\)\) return '';/.test(DESK));
+check('an old attempt is history, not a call in flight',
+  /Duration\(hours: 6\)/.test(DESK));
+{
+  const MODEL2 = readFileSync(`${ROOT}/lib/data/models/vendor.dart`, 'utf8');
+  check('the model carries the attempt stamp',
+    /final DateTime\? lastGatewayAttemptAt;/.test(MODEL2));
+  // Written by the server, read by the client: a server timestamp comes
+  // back as a Timestamp object, not the ISO string every other field
+  // uses. Parsing only strings would drop the one value whose whole job
+  // is to prove the button was pressed.
+  check('and reads a server timestamp as well as an ISO string',
+    /DateTime\? _dateFrom\(Object\? v\)/.test(MODEL2) &&
+    /\(v as dynamic\)\.toDate\(\)/.test(MODEL2));
+}
 
 // The dry run has to be REACHABLE, not just implemented. The gateway
 // action and the server forward both existed with no button, so the

@@ -4175,6 +4175,12 @@ class _VendorsTab extends ConsumerWidget {
                       // synced by hand still read "—" and looked stale.
                       'accepted · pull ${_dt(v.lastSyncAt)}'
                       ' · tabs ${_dt(v.lastTabSyncAt)}'
+                      // A gateway call that was STARTED but never came
+                      // back leaves an attempt stamp newer than every
+                      // result. Saying so here is the difference between
+                      // "the button did nothing" and "the button did
+                      // something that has not finished".
+                      '${_unfinishedGateway(v)}'
                       '${v.tokenOk ? '' : ' · token not updated in sheet'}'
                       // A transport abort is OUR wire flaking, not the
                       // supplier's sheet: neutral wording, never
@@ -4752,6 +4758,24 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// so the operator clicked Sync tabs repeatedly, never seeing the 200.
   String _gwResult = '';
   bool _gwResultOk = true;
+
+  /// When the running Gateway call started, and a one-second tick.
+  ///
+  /// ── WHY THERE IS A CLOCK ───────────────────────────────────────────
+  ///
+  /// On 16 August the dry run and Sync tabs both showed NOTHING for 84
+  /// and 95 seconds, and the operator gave up before either timeout
+  /// fired. A spinner alone cannot answer the only question being asked
+  /// at that moment — is this slow, or is it dead? A number climbing
+  /// once a second answers it. Without one the operator's instinct is
+  /// to press again, and pressing Create sheet again is what left five
+  /// orphaned spreadsheets in Drive.
+  DateTime? _gwStartedAt;
+  Timer? _gwTicker;
+
+  int get _gwSeconds => _gwStartedAt == null
+      ? 0
+      : DateTime.now().difference(_gwStartedAt!).inSeconds;
   late final String _vService = widget.existing?.service ?? 'hotel';
 
   /// Every service this vendor can quote for.
@@ -4779,6 +4803,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
 
   @override
   void dispose() {
+    _gwTicker?.cancel();
     _name.dispose();
     _contact.dispose();
     _phone.dispose();
@@ -4786,6 +4811,52 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     _hook.dispose();
     _sheetId.dispose();
     super.dispose();
+  }
+
+  /// Start a Gateway call: name it, start the clock, and leave a trace
+  /// that survives this dialog.
+  ///
+  /// The trace matters. When the two buttons appeared to do nothing, the
+  /// vendor record showed nothing either, so there was no way to tell
+  /// "the handler never ran" from "the call is still in flight". An
+  /// attempt stamp separates those: no stamp means the press did not
+  /// reach the code; a stamp with no later result means the call went
+  /// out and never came back.
+  void _gwBegin(String operation) {
+    setState(() {
+      _gwBusy = true;
+      _gwOperation = operation;
+      _gwResult = '';
+      _gwStartedAt = DateTime.now();
+    });
+    _gwTicker?.cancel();
+    _gwTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _gwBusy) {
+        setState(() {});
+      } else {
+        _gwTicker?.cancel();
+      }
+    });
+    final id = widget.existing?.id ?? '';
+    if (id.isNotEmpty) {
+      // Fire and forget: a failure to record the attempt must never be
+      // the reason the attempt does not happen.
+      FirebaseFirestore.instance.collection('vendors').doc(id).set({
+        'lastGatewayAttemptAt': FieldValue.serverTimestamp(),
+        'lastGatewayAction': operation,
+      }, SetOptions(merge: true)).catchError((_) {});
+    }
+  }
+
+  void _gwEnd() {
+    _gwTicker?.cancel();
+    _gwTicker = null;
+    if (!mounted) return;
+    setState(() {
+      _gwBusy = false;
+      _gwOperation = '';
+      _gwStartedAt = null;
+    });
   }
 
   Future<void> _save() async {
@@ -4949,11 +5020,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// before it runs — the operations, the header before, the header
   /// after, and whether the grid needs growing.
   Future<void> _planMigration() async {
-    setState(() {
-      _gwBusy = true;
-      _gwOperation = 'Planning the migration';
-      _gwResult = '';
-    });
+    _gwBegin('Planning the migration');
     try {
       // `planMigration` IS `syncVendorTabs` with apply:false on the
       // Gateway — one function, so the preview cannot describe a
@@ -5008,12 +5075,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         _gwResultOk = false;
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
@@ -5028,11 +5090,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// This is the one-press undo. It changes the LINK only: named
   /// editors keep exactly the access they had.
   Future<void> _makePrivate() async {
-    setState(() {
-      _gwBusy = true;
-      _gwOperation = 'Closing link sharing';
-      _gwResult = '';
-    });
+    _gwBegin('Closing link sharing');
     try {
       final r = await adminGateway({
         'action': 'makeSheetPrivate',
@@ -5055,12 +5113,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         _gwResultOk = false;
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
@@ -5073,17 +5126,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// this dialog's own action bar. That is how a vendor-facing column
   /// stayed stranded behind the hidden system block through repeated
   /// presses of this button.
-  Future<void> _syncTabs() async {
-    setState(() {
-      _gwBusy = true;
-      _gwOperation = 'Syncing tabs';
-      _gwResult = '';
-    });
+  Future<void> _syncTabs({bool force = false}) async {
+    _gwBegin(force ? 'Repairing formatting' : 'Syncing tabs');
     try {
       final r = await adminGateway({
         'action': 'syncVendorTabs',
         'sheetId': _sheetIdNow(),
         'services': _tabsForServices(),
+        // Repaint every tab, including the ones already correct. Only
+        // "Repair formatting" asks for this: it is roughly six times
+        // the round trips of an ordinary sync.
+        if (force) 'force': true,
       });
       final tabs = (r['tabs'] as List?) ?? const [];
       final failed = tabs
@@ -5139,12 +5192,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       // supplier vanished from every fan-out because of it.
       await _rememberVerify(false, 'Sync failed: $msg');
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
@@ -5197,11 +5245,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// operator nothing they can act on, and the interesting answer is
   /// always the list of columns and why each one is a problem.
   Future<void> _verifyLayout() async {
-    setState(() {
-      _gwBusy = true;
-      _gwOperation = 'Verifying layout';
-      _gwResult = '';
-    });
+    _gwBegin('Verifying layout');
     try {
       final r = await adminGateway(
           {'action': 'verifyLayout', 'sheetId': _sheetIdNow()});
@@ -5240,21 +5284,13 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
   Future<void> _gwCall(String action, Map<String, dynamic> params,
       String successMessage) async {
-    setState(() {
-      _gwBusy = true;
-      _gwResult = '';
-    });
+    _gwBegin('Working');
     try {
       await adminGateway({'action': action, ...params});
       // Inline, next to the button — never a snackbar: a 1536x639
@@ -5275,12 +5311,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
@@ -5289,10 +5320,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// the old save-time probe cried wolf on every save. This asks the API
   /// to run the Gateway health check with the server-held token.
   Future<void> _testNow() async {
-    setState(() {
-      _gwBusy = true;
-      _gwResult = '';
-    });
+    _gwBegin('Working');
     try {
       final r = await adminGateway({'action': 'testGateway'});
       final reachable = r['reachable'] == true;
@@ -5319,12 +5347,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
@@ -5341,7 +5364,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               'Sheet ID) first - the id migrates, the /exec does not.')));
       return;
     }
-    setState(() => _gwBusy = true);
+    _gwBegin('Migrating to the Gateway');
     try {
       await adminGateway({'action': 'allowSheet', 'sheetId': id});
       final t = await adminGateway({'action': 'testGateway'});
@@ -5368,12 +5391,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 'with mavensflytravelandtours@gmail.com first.')));
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
@@ -5410,11 +5428,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               'email.')));
       return;
     }
-    setState(() {
-      _gwBusy = true;
-      _gwOperation = 'Creating the sheet';
-      _gwResult = '';
-    });
+    _gwBegin('Creating the sheet');
     try {
       final r = await adminGateway({
         'action': 'createVendorSheet',
@@ -5511,12 +5525,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _gwBusy = false;
-          _gwOperation = '';
-        });
-      }
+      _gwEnd();
     }
   }
 
@@ -5559,6 +5568,83 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         {'sheetId': _sheetIdNow(), 'email': email}, 'Access revoked.');
   }
 
+  /// What the Gateway is doing right now, and what it last said.
+  ///
+  /// Pinned above the form so it cannot be scrolled out of view, and
+  /// carrying a second-by-second clock. Both of those are the answer to
+  /// the same failure: on 16 August the dry run and Sync tabs showed
+  /// nothing at all for 84 and 95 seconds, the operator concluded the
+  /// buttons were dead, and gave up before either call's own timeout
+  /// had even fired. A spinner says "something is happening"; only a
+  /// number climbing says "and it is still happening".
+  Widget _gwStatusStrip() {
+    if (!_gwBusy && _gwResult.isEmpty) return const SizedBox.shrink();
+    final sheet = _sheetIdNow();
+    final where = sheet.isEmpty
+        ? 'this vendor'
+        : (sheet.length > 14 ? '${sheet.substring(0, 12)}…' : sheet);
+    final bg = _gwBusy
+        ? AppColors.ink800.withValues(alpha: 0.06)
+        : (_gwResultOk
+            ? AppColors.success.withValues(alpha: 0.10)
+            : AppColors.error.withValues(alpha: 0.10));
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: _gwBusy
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                    '$_gwOperation on $where — running, '
+                    '${_gwSeconds}s elapsed.\n'
+                    'Apps Script can take up to two minutes. Do not '
+                    'press again; the seconds above are still counting, '
+                    'so it has not stopped.',
+                    style: AppType.bodySmall()
+                        .copyWith(fontSize: 11.5, height: 1.35)),
+              ),
+            ])
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(_gwResultOk ? Icons.check_circle : Icons.error_outline,
+                  size: 15,
+                  color:
+                      _gwResultOk ? AppColors.success : AppColors.error),
+              const SizedBox(width: 8),
+              Expanded(
+                // Bounded, and scrollable inside its own box: a
+                // per-tab migration report is long, and a long report
+                // must not push the form off the screen.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 170),
+                  child: SingleChildScrollView(
+                    // Selectable: an operator asked to send us a
+                    // gateway error cannot retype a stack trace.
+                    child: SelectableText(_gwResult,
+                        style: AppType.bodySmall(
+                                color: _gwResultOk
+                                    ? AppColors.success
+                                    : AppColors.error)
+                            .copyWith(
+                                fontSize: 11.5,
+                                height: 1.35,
+                                fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ),
+            ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -5569,7 +5655,20 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           : 'Edit vendor — ${widget.existing!.name}'),
       content: SizedBox(
         width: 460,
-        child: SingleChildScrollView(
+        // ── THE STATUS STRIP IS PINNED, NOT SCROLLED ──────────────────
+        //
+        // It used to sit inside the scroll view, directly under the
+        // gateway buttons — which are near the BOTTOM of a long form. An
+        // operator who has scrolled down far enough to press Sync tabs
+        // has the feedback line one row below the fold, so a call that
+        // was running perfectly well looked exactly like a dead button
+        // for 95 seconds. Feedback that can be scrolled out of sight is
+        // not feedback. It lives outside the scroll view now, above the
+        // form, where nothing can push it off.
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          _gwStatusStrip(),
+          Flexible(
+            child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Align(
             alignment: Alignment.centerLeft,
@@ -5858,6 +5957,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 label: const Text('Verify layout'),
                 onPressed: _gwBusy ? null : _verifyLayout,
               ),
+              // Sync tabs skips the paint on a tab whose layout is
+              // already right — that is what took it from ~240 round
+              // trips to ~42. This is the way back: repaint the
+              // colours, dropdowns and protections whether or not
+              // anything changed, for a sheet somebody has edited by
+              // hand. Slow on purpose.
+              OutlinedButton.icon(
+                icon: const Icon(Icons.format_paint_outlined, size: 16),
+                label: const Text('Repair formatting'),
+                onPressed: _gwBusy ? null : () => _syncTabs(force: true),
+              ),
               // A live supplier sheet holding real quoted fares is not
               // a place to discover that a migration plan was wrong.
               // This applies nothing.
@@ -5898,108 +6008,47 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               ),
             ],
           ]),
-          // The verified state, always visible: green when the last sync
-          // succeeded, amber with the reason when it did not — and the
-          // inline result of whatever button was just pressed (DEFECT 6:
-          // a snackbar clips off short viewports; this cannot).
+          // The last SERVER-side verification of this vendor. A
+          // different fact from "what did the button I just pressed
+          // do" — that one lives in the pinned strip above, where it
+          // cannot be scrolled away.
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.sm),
             child: Builder(builder: (context) {
               final v = widget.existing;
-              final lines = <Widget>[];
-              if (v != null && v.lastSyncAt != null) {
-                // A transport abort is not a confirmed failure — the
-                // status line stays green rather than blaming the
-                // supplier for our connection blip.
-                final ok = v.lastError.isEmpty ||
-                    isTransientVendorError(v.lastError);
-                lines.add(Row(children: [
-                  Icon(ok ? Icons.check_circle : Icons.error_outline,
-                      size: 14,
-                      color: ok ? AppColors.success : AppColors.error),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      ok
-                          ? 'Last verified by the server: '
-                              '${DateFormat('d MMM, HH:mm').format(v.lastSyncAt!)}'
-                          : 'Last server sync failed '
-                              '(${DateFormat('d MMM, HH:mm').format(v.lastSyncAt!)}): '
-                              '${v.lastError}',
-                      style: AppType.bodySmall(
-                              color: ok
-                                  ? AppColors.success
-                                  : AppColors.error)
-                          .copyWith(fontSize: 11.5),
-                    ),
+              if (v == null || v.lastSyncAt == null) {
+                return const SizedBox.shrink();
+              }
+              // A transport abort is not a confirmed failure — the
+              // status line stays green rather than blaming the
+              // supplier for our connection blip.
+              final ok = v.lastError.isEmpty ||
+                  isTransientVendorError(v.lastError);
+              return Row(children: [
+                Icon(ok ? Icons.check_circle : Icons.error_outline,
+                    size: 14,
+                    color: ok ? AppColors.success : AppColors.error),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    ok
+                        ? 'Last verified by the server: '
+                            '${DateFormat('d MMM, HH:mm').format(v.lastSyncAt!)}'
+                        : 'Last server sync failed '
+                            '(${DateFormat('d MMM, HH:mm').format(v.lastSyncAt!)}): '
+                            '${v.lastError}',
+                    style: AppType.bodySmall(
+                            color: ok ? AppColors.success : AppColors.error)
+                        .copyWith(fontSize: 11.5),
                   ),
-                ]));
-              }
-              // In-progress, named. These calls take up to two minutes
-              // against Apps Script and used to show nothing at all —
-              // no spinner, no disabled state — which is precisely why
-              // an operator pressed Create sheet five times and made
-              // four orphaned spreadsheets. A button that appears to do
-              // nothing gets pressed again.
-              if (_gwBusy) {
-                lines.add(Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(children: [
-                    const SizedBox(
-                        width: 13,
-                        height: 13,
-                        child:
-                            CircularProgressIndicator(strokeWidth: 2)),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                          '${_gwOperation.isEmpty ? 'Working' : _gwOperation}'
-                          ' on ${_sheetIdNow().isEmpty ? 'this vendor' : _sheetIdNow()}'
-                          ' — Apps Script can take up to two minutes. '
-                          'Do not press again.',
-                          style: AppType.bodySmall()
-                              .copyWith(fontSize: 11.5)),
-                    ),
-                  ]),
-                ));
-              }
-              if (_gwResult.isNotEmpty) {
-                lines.add(Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(children: [
-                    Icon(
-                        _gwResultOk
-                            ? Icons.check_circle
-                            : Icons.error_outline,
-                        size: 14,
-                        color: _gwResultOk
-                            ? AppColors.success
-                            : AppColors.error),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      // Selectable: an operator asked to send us a
-                      // gateway error cannot retype a stack trace.
-                      child: SelectableText(_gwResult,
-                          style: AppType.bodySmall(
-                                  color: _gwResultOk
-                                      ? AppColors.success
-                                      : AppColors.error)
-                              .copyWith(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600)),
-                    ),
-                  ]),
-                ));
-              }
-              return lines.isEmpty
-                  ? const SizedBox.shrink()
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: lines);
+                ),
+              ]);
             }),
           ),
         ]),
         ),
+          ),
+        ]),
       ),
       actions: [
         TextButton(
@@ -6009,6 +6058,27 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       ],
     );
   }
+}
+
+/// " · started Sync tabs 14:02, no result yet" — or nothing at all.
+///
+/// Only says anything when the last attempt is NEWER than the last
+/// outcome, which is exactly the state that had no words for it: on 16
+/// August two buttons ran for a minute and a half each and the vendor
+/// row carried no trace of either.
+String _unfinishedGateway(Vendor v) {
+  final started = v.lastGatewayAttemptAt;
+  if (started == null) return '';
+  final done = v.lastTabSyncAt;
+  if (done != null && !done.isBefore(started)) return '';
+  // An attempt from days ago is history, not a call in flight.
+  if (DateTime.now().difference(started) > const Duration(hours: 6)) {
+    return '';
+  }
+  final what = v.lastGatewayAction.isEmpty ? 'a gateway call'
+      : v.lastGatewayAction;
+  return ' · started $what ${DateFormat('HH:mm').format(started)}, '
+      'no result recorded';
 }
 
 /// Admin CRUD for the public hotel directory.

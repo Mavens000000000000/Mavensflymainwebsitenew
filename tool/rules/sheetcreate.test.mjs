@@ -118,7 +118,9 @@ for (const [label, fn] of [
   ['Sync tabs', '_syncTabs'],
   ['Verify layout', '_verifyLayout'],
 ]) {
-  const body = new RegExp(`Future<void> ${fn}\\(\\) async \\{[\\s\\S]*?\\n  \\}`)
+  // Signatures differ — _syncTabs takes {bool force} so "Repair
+  // formatting" can repaint a tab the fast path would skip.
+  const body = new RegExp(`Future<void> ${fn}\\([^)]*\\) async \\{[\\s\\S]*?\\n  \\}`)
     .exec(DART);
   check(`${label} exists as its own awaited handler`, !!body);
   if (body) {
