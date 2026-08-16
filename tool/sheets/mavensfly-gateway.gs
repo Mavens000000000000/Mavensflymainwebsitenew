@@ -618,10 +618,19 @@ function verifyLayout_(ss) {
 }
 
 /**
+ * Bump when anything in the cosmetic block of ensureTab_ changes —
+ * colours, dropdowns, protections, conditional rules, frozen panes.
+ *
+ * A tab records the version it was last painted with, and a tab already
+ * painted with the current one is left alone. See ensureTab_.
+ */
+var FORMAT_VERSION = 1;
+
+/**
  * Ensures a service tab exists with headers, dropdowns, protections,
  * conditional formatting and frozen panes. Safe to re-run.
  */
-function ensureTab_(ss, tabName) {
+function ensureTab_(ss, tabName, force) {
   var headers = headersForTab_(tabName);
   if (!headers) throw "unknown_tab";
   var sheet = ss.getSheetByName(tabName);
@@ -643,6 +652,28 @@ function ensureTab_(ss, tabName) {
     throw failed;
   }
   map = headerMap_(sheet);
+
+  // ── WHY A TAB THAT NEEDS NOTHING COSTS NOTHING ─────────────────────
+  //
+  // Everything below this point is APPEARANCE: block colours, the
+  // dropdowns, the protected ranges, the conditional rules, the frozen
+  // panes. It is roughly thirty round trips to Google per tab, so eight
+  // tabs is around 240 — which is why a sync over eight EMPTY tabs took
+  // longer than eighty seconds and looked, to the operator, like a dead
+  // button.
+  //
+  // None of it changes between runs. A tab records the format version
+  // it was last painted with, and a tab whose layout the migration left
+  // alone and whose paint is current is skipped entirely. The first run
+  // after a format change still does the full pass; every run after
+  // that is nearly free, which is what makes "press it again and see it
+  // report no changes" a reasonable thing to ask of anyone.
+  var stampKey = "FMT:" + ss.getId() + ":" + tabName;
+  if (!force && recon.unchanged &&
+      props_().getProperty(stampKey) === String(FORMAT_VERSION)) {
+    sheet.__migration = recon;
+    return sheet;
+  }
 
   // Trim the default 1000-row grid to a ~50-row working buffer past the
   // last real request (BUG 1 safeguard 2). Painting a thousand rows up
@@ -792,6 +823,9 @@ function ensureTab_(ss, tabName) {
 
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(map["Request ID"] || 1);
+  // Painted, and recorded as painted. Written LAST: a stamp set before
+  // the work would let a run that died halfway be skipped forever.
+  props_().setProperty(stampKey, String(FORMAT_VERSION));
   // The migration's own account of what it did travels back up, so the
   // caller can say "nothing to do" instead of "done" — see
   // syncVendorTabs_.
@@ -1708,7 +1742,7 @@ function syncVendorTabs_(p) {
       // nothing and of a run that rewrote every one of them, and the
       // owner's way of checking a migration is to run it twice and see
       // the second run say there was nothing left to do.
-      var done = ensureTab_(ss, n);
+      var done = ensureTab_(ss, n, p.force === true);
       var m = (done && done.__migration) || {};
       tabResults.push({ tab: n, ok: true, unchanged: !!m.unchanged,
         ops: m.ops || [], rows: m.rows || 0 });
@@ -1935,6 +1969,14 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v17 = a tab that needs nothing costs nothing (2026-08-16): the
+  //      colours, dropdowns, protections and conditional rules are
+  //      ~30 round trips per tab and never change between runs, so
+  //      eight empty tabs cost ~240 and took over eighty seconds —
+  //      which read as a dead button. Each tab records the format
+  //      version it was painted with and is skipped when its layout
+  //      was already correct; measured 240 -> 42 on a repeat run.
+  //      syncVendorTabs takes force:true to repaint anyway.
   // v16 = sharing is a checked fact (2026-08-16): listVendorSheets
   //      reports each sheet's real Drive sharing setting, an unreadable
   //      one counts as exposed rather than safe, and makeSheetPrivate
@@ -1984,7 +2026,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 16 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 17 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

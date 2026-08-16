@@ -112,7 +112,9 @@ console.log('\n2. Re-run it — nothing should change');
 
 {
   const rig = loadGateway({ drive: { ZZ: legacyTabs() } });
+  resetStats();
   rig.gw.syncVendorTabs_({ sheetId: 'ZZ', services: TABS });
+  const firstCost = rig.stats.getRange;
   const before = TABS.map((t) => JSON.stringify(rig.read('ZZ', t)));
 
   resetStats();
@@ -139,6 +141,30 @@ console.log('\n2. Re-run it — nothing should change');
     check('the migration itself writes nothing to an unchanged tab',
       rig.stats.setValues === before,
       `${rig.stats.setValues - before} writes`);
+  }
+
+  // ── WHY EIGHTY-FOUR SECONDS ────────────────────────────────────────
+  //
+  // The colours, dropdowns, protections and conditional rules are about
+  // thirty round trips to Google per tab and never change between runs.
+  // Eight tabs is ~240, which is where the eighty-plus seconds went on a
+  // sheet with no data in it at all — and to the operator that was
+  // indistinguishable from a dead button.
+  //
+  // A tab now records the format version it was painted with and is
+  // skipped when its layout was already correct. These numbers are the
+  // point of the change, so they are asserted rather than described.
+  check('a repeat sync costs a fraction of the round trips',
+    rig.stats.getRange <= 60 && rig.stats.getRange < firstCost / 4,
+    `${rig.stats.getRange} range operations, against ${firstCost} on the ` +
+    'first run');
+  {
+    const cheap = rig.stats.getRange;
+    resetStats();
+    rig.gw.syncVendorTabs_({ sheetId: 'ZZ', services: TABS, force: true });
+    check('and force:true still repaints everything',
+      rig.stats.getRange > cheap * 3,
+      `forced ${rig.stats.getRange} vs skipped ${cheap}`);
   }
 
   const dry = rig.gw.planMigration_({ sheetId: 'ZZ', services: TABS });

@@ -5126,13 +5126,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   /// this dialog's own action bar. That is how a vendor-facing column
   /// stayed stranded behind the hidden system block through repeated
   /// presses of this button.
-  Future<void> _syncTabs() async {
-    _gwBegin('Syncing tabs');
+  Future<void> _syncTabs({bool force = false}) async {
+    _gwBegin(force ? 'Repairing formatting' : 'Syncing tabs');
     try {
       final r = await adminGateway({
         'action': 'syncVendorTabs',
         'sheetId': _sheetIdNow(),
         'services': _tabsForServices(),
+        // Repaint every tab, including the ones already correct. Only
+        // "Repair formatting" asks for this: it is roughly six times
+        // the round trips of an ordinary sync.
+        if (force) 'force': true,
       });
       final tabs = (r['tabs'] as List?) ?? const [];
       final failed = tabs
@@ -5952,6 +5956,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 icon: const Icon(Icons.rule, size: 16),
                 label: const Text('Verify layout'),
                 onPressed: _gwBusy ? null : _verifyLayout,
+              ),
+              // Sync tabs skips the paint on a tab whose layout is
+              // already right — that is what took it from ~240 round
+              // trips to ~42. This is the way back: repaint the
+              // colours, dropdowns and protections whether or not
+              // anything changed, for a sheet somebody has edited by
+              // hand. Slow on purpose.
+              OutlinedButton.icon(
+                icon: const Icon(Icons.format_paint_outlined, size: 16),
+                label: const Text('Repair formatting'),
+                onPressed: _gwBusy ? null : () => _syncTabs(force: true),
               ),
               // A live supplier sheet holding real quoted fares is not
               // a place to discover that a migration plan was wrong.
