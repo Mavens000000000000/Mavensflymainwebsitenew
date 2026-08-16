@@ -47,6 +47,8 @@ class Vendor {
     this.acceptedCount = 0,
     this.lastSyncAt,
     this.lastTabSyncAt,
+    this.lastGatewayAttemptAt,
+    this.lastGatewayAction = '',
     this.syncHealthy = true,
     this.lastSyncError = '',
     this.lastError = '',
@@ -160,6 +162,18 @@ class Vendor {
   /// whose tabs had just been synced still read "—".
   final DateTime? lastTabSyncAt;
 
+  /// When a gateway button was last PRESSED against this vendor, and
+  /// which one.
+  ///
+  /// Separate from [lastTabSyncAt], which records a call that came
+  /// back. The gap between them is the diagnosis: no attempt stamp at
+  /// all means the press never reached the code; an attempt with no
+  /// later result means the call went out and never returned. On 16
+  /// August two buttons appeared to do nothing and the record showed
+  /// nothing either, so those two cases could not be told apart.
+  final DateTime? lastGatewayAttemptAt;
+  final String lastGatewayAction;
+
   /// System health, owned by the gateway. NEVER conflated with
   /// [enabled], which is a commercial decision only a human makes: a
   /// failed sync used to be indistinguishable from a supplier being
@@ -198,6 +212,9 @@ class Vendor {
         'acceptedCount': acceptedCount,
         'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
         'lastTabSyncAt': lastTabSyncAt?.toUtc().toIso8601String(),
+        'lastGatewayAttemptAt':
+            lastGatewayAttemptAt?.toUtc().toIso8601String(),
+        'lastGatewayAction': lastGatewayAction,
         'syncHealthy': syncHealthy,
         'lastSyncError': lastSyncError,
         'lastError': lastError,
@@ -242,8 +259,32 @@ class Vendor {
         // Absent means healthy. A vendor record written before this
         // field existed has never failed a sync, and defaulting it to
         // false would paint every existing supplier red.
+        lastGatewayAttemptAt: _dateFrom(m['lastGatewayAttemptAt']),
+        lastGatewayAction: m['lastGatewayAction'] as String? ?? '',
         syncHealthy: m['syncHealthy'] as bool? ?? true,
         lastSyncError: m['lastSyncError'] as String? ?? '',
         lastError: m['lastError'] as String? ?? '',
       );
+}
+
+/// A stored moment, whichever way it was written.
+///
+/// Most of this record is written by the client as an ISO string; the
+/// gateway attempt stamp is written with a server timestamp, which comes
+/// back as a Firestore Timestamp object. Reading only one of the two
+/// shapes drops the value silently — and this particular value exists to
+/// prove that a button was pressed, so losing it defeats the point. The
+/// model stays free of a cloud_firestore import by asking the object for
+/// its own toDate().
+DateTime? _dateFrom(Object? v) {
+  if (v == null) return null;
+  if (v is DateTime) return v.toLocal();
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  try {
+    final d = (v as dynamic).toDate();
+    if (d is DateTime) return d.toLocal();
+  } catch (_) {
+    // not a Timestamp; fall through
+  }
+  return null;
 }
