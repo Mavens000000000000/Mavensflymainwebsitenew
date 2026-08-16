@@ -223,6 +223,27 @@ async function askSelectedVendor(db, requestId, request, opts, ask) {
               ? { contentSid: tpl.sid,
                   contentVariables: templateVariables(key, req, entry) }
               : {});
+          // ── AN UNCOVERED EVENT IS NOT A SUCCESSFUL SEND ────────────
+          //
+          // A BLOCKED template is already refused above. A MISSING one
+          // fell straight through to free-form text and reported "ok",
+          // because Twilio accepts it and answers 201 — Meta then
+          // delivers it only inside a 24-hour customer-service window
+          // and drops it otherwise, with no error returned to anyone.
+          // Four of the eight vendor events had no template at all, so
+          // four kinds of message were evaporating and being logged as
+          // sent.
+          //
+          // The send still goes (inside a window it genuinely arrives),
+          // but it carries the fact with it so the desk can say so.
+          if (!tpl || !tpl.sid) {
+            whatsapp = { ...whatsapp, uncoveredEvent: ask.event,
+              warning: `No approved WhatsApp template for "${ask.event}". ` +
+                "Sent as free-form text, which WhatsApp delivers ONLY if " +
+                "this vendor messaged us in the last 24 hours — otherwise " +
+                "it is dropped with no error. Register a template in " +
+                "Admin → Vendor WA Templates." };
+          }
         } catch (e) {
           whatsapp = { ok: false, error: String(e && e.message ? e.message : e) };
         }

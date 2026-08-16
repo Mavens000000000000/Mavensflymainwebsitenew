@@ -237,13 +237,13 @@ console.log('\nmigrate — one code path for the dry run and the real run');
     !/'apply': false/.test(DESK),
     'an older gateway would ignore the flag and apply the migration');
   check('the dry run is bounded too',
-    /'action': 'planMigration',[\s\S]{0,300}\.timeout\(const Duration\(seconds: 90\)\)/
+    /'action': 'planMigration',[\s\S]{0,300}\.timeout\(const Duration\(minutes: \d\)\)/
       .test(DESK));
   check('both gateway buttons are bounded by a timeout',
-    (DESK.match(/\.timeout\(const Duration\(seconds: \d+\)\)/g) || [])
+    (DESK.match(/\.timeout\(const Duration\((seconds|minutes): \d+\)\)/g) || [])
       .length >= 2);
   check('a timeout says the script may still be running',
-    /STILL RUNNING after 150 seconds/.test(DESK));
+    /STILL RUNNING after seven minutes/.test(DESK));
   check('and does NOT call it a failure',
     /this is the browser giving up, NOT the script failing/.test(DESK));
 }

@@ -949,7 +949,10 @@ function backfillRateCells_(sheet, map) {
       ? sheet.getRange(row, map["Rate basis"]).getA1Notation() : "";
     var guard = "COUNT(" + needed.join(",") + ")<" + needed.length;
     if (basis) guard = "OR(" + guard + "," + basis + "<>\"per person\")";
-    totals.push(["=IF(" + guard + ",\"\"," + terms.join("+") + ")"]);
+    // Same outer IFERROR as the per-row path — a supplier must never
+    // open their sheet to "#ERROR!" in a column they do not own.
+    totals.push(["=IFERROR(IF(" + guard + ",\"\"," +
+      terms.join("+") + "),\"\")"]);
     stamps.push(["per-pax"]);
   }
   if (!touched) return;
@@ -990,6 +993,10 @@ function ensureStartHere_(ss) {
 function appendRequest_(p) {
   assertAllowedSheet_(p.sheetId);
   var ss = SpreadsheetApp.openById(p.sheetId);
+  // Cheap, and this is the path that writes the dates a supplier reads.
+  // A sheet that has never been through syncVendorTabs would otherwise
+  // render every one of them in whatever locale it was created under.
+  pinSheetLocale_(ss);
   var sheet = ensureTab_(ss, String(p.tab));
   var map = headerMap_(sheet);
   var row = p.row || {};
@@ -1158,8 +1165,54 @@ function appendRequest_(p) {
     sheet.getRange(target, map["Status"]).setValue("AWAITING VENDOR RESPONSE");
   }
   applyRateCells_(sheet, map, target, row);
+
+  // ── READ THE ROW BACK, AND NEVER LEAVE AN ERROR IN IT ───────────────
+  //
+  // A supplier's sheet was found carrying "#ERROR!" in Total quoted on
+  // the first row of a brand-new request, before the vendor had typed
+  // anything. Nobody found out from the system; a human opened the
+  // sheet and saw it. Writing a cell and never looking at it again is
+  // how that survives.
+  //
+  // So the row is read back after it is written. An error value in a
+  // cell WE wrote is blanked — a supplier seeing nothing is recoverable,
+  // a supplier seeing #ERROR! on day one is not — and the fact is
+  // returned to the caller, which records it against the request rather
+  // than reporting a clean delivery.
+  var cellErrors = scrubRowErrors_(sheet, target, map);
   return { ok: true, row: target, updated: updated, tab: sheet.getName(),
-    fieldsChanged: fieldsChanged };
+    fieldsChanged: fieldsChanged,
+    cellErrors: cellErrors.length ? cellErrors : undefined };
+}
+
+/**
+ * Blank any error value in a row we just wrote, and name the columns.
+ *
+ * Only OUR columns are touched: a vendor who types "=1/0" into their own
+ * notes cell is their business. The four values below are every error a
+ * Sheets formula can produce, in the locale-independent forms Sheets
+ * returns them as.
+ */
+var CELL_ERRORS = ["#ERROR!", "#REF!", "#VALUE!", "#N/A", "#DIV/0!",
+  "#NAME?", "#NUM!", "#NULL!"];
+
+function scrubRowErrors_(sheet, rowIdx, map) {
+  var width = sheet.getLastColumn();
+  if (!width) return [];
+  var range = sheet.getRange(rowIdx, 1, 1, width);
+  var values = range.getValues()[0];
+  var header = sheet.getRange(1, 1, 1, width).getValues()[0];
+  var hit = [];
+  for (var c = 0; c < values.length; c++) {
+    var v = String(values[c]).trim();
+    if (CELL_ERRORS.indexOf(v) === -1) continue;
+    var name = String(header[c]).trim();
+    hit.push({ column: name || ("column " + (c + 1)), value: v });
+    // Clear the formula AND the value: leaving the formula means the
+    // error returns the moment anything recalculates.
+    sheet.getRange(rowIdx, c + 1).setFormula("");
+  }
+  return hit;
 }
 
 /**
@@ -1248,7 +1301,21 @@ function applyRateCells_(sheet, map, rowIdx, row) {
     ? sheet.getRange(rowIdx, map["Rate basis"]).getA1Notation() : "";
   var guard = "COUNT(" + needed.join(",") + ")<" + needed.length;
   if (basis) guard = "OR(" + guard + "," + basis + "<>\"per person\")";
-  totalCell.setFormula("=IF(" + guard + ",\"\"," + terms.join("+") + ")");
+  // ── WHY IFERROR, EVEN THOUGH THE GUARD ALREADY EXISTS ──────────────
+  //
+  // A live supplier sheet was observed carrying "#ERROR!" in Total
+  // quoted on the very first row, before the vendor had typed anything.
+  // Whatever produced it — a locale that expects ";" between arguments,
+  // a rate cell holding text, a column that moved under the formula —
+  // the answer a supplier should see is a BLANK, never an error. They
+  // did not write it, they cannot fix it, and it makes the sheet look
+  // broken on the day they open it.
+  //
+  // The guard stays: it is what keeps the total blank until the quote is
+  // complete. IFERROR is the outer layer for everything the guard cannot
+  // anticipate.
+  totalCell.setFormula("=IFERROR(IF(" + guard + ",\"\"," +
+    terms.join("+") + "),\"\")");
   // These three columns ARE per person; say so, so the total appears
   // without the vendor having to know that it depends on this cell.
   if (map["Rate basis"] &&
@@ -1551,7 +1618,7 @@ function createVendorSheet_(p) {
     var extra = 0;
     while (existing.hasNext()) { existing.next(); extra++; }
     var adopted = SpreadsheetApp.openById(found.getId());
-    adopted.setSpreadsheetTimeZone("Asia/Karachi");
+    pinSheetLocale_(adopted);
     ensureStartHere_(adopted);
     services.forEach(function (t) { ensureTab_(adopted, String(t)); });
     return { ok: true, adopted: true, sheetId: adopted.getId(),
@@ -1574,8 +1641,9 @@ function createVendorSheet_(p) {
   }
 
   // The sheet is Pakistan's shop window: every date a vendor reads
-  // renders in their own timezone (DEFECT 5).
-  ss.setSpreadsheetTimeZone("Asia/Karachi");
+  // renders in their own timezone (DEFECT 5) — and in English, which is
+  // a separate setting and the one that was wrong. See pinSheetLocale_.
+  pinSheetLocale_(ss);
   ensureStartHere_(ss);
   // Only the ticked services get tabs — an empty tab reads as "nothing
   // to do" and trains the vendor to ignore the sheet. Built BEFORE the
@@ -1674,6 +1742,80 @@ function exposure_(file) {
 }
 
 /**
+ * Audit the sheets the VENDOR RECORDS point at — not a folder listing.
+ *
+ * ── WHY THE SCOPE CHANGED ──────────────────────────────────────────────
+ *
+ * The privacy audit walked MavensFLY Procurement/Vendors and reported
+ * "10 sheets, every one private". True, and beside the point: the two
+ * sheets that actually carry live suppliers — Qasim's and Zeeshan's —
+ * are not in that folder. The audit was never looking at them. A check
+ * scoped to a folder answers a question about the folder; the question
+ * being asked is about the suppliers.
+ *
+ * Per sheet this reports whether the Gateway can reach it at all and
+ * WHY (inside the folder, or pinned by id in ALLOWED_SHEETS), its
+ * sharing, and its named editors. That last one matters on its own: a
+ * sheet with no editor but the owner is a sheet the supplier cannot
+ * open, and one live vendor was in exactly that state while the admin
+ * showed him active, healthy and receiving WhatsApp.
+ */
+function auditVendorSheets_(p) {
+  var ids = p.sheetIds || [];
+  var folderId = "";
+  try { folderId = vendorsFolder_().getId(); } catch (err) { /* reported below */ }
+  var allow = (props_().getProperty("ALLOWED_SHEETS") || "")
+    .split(",").map(function (x) { return x.trim(); }).filter(String);
+
+  var out = [];
+  for (var i = 0; i < ids.length && i < 100; i++) {
+    var id = String(ids[i] || "").trim();
+    if (!id) continue;
+    var row = { id: id, reachable: false, inFolder: false,
+      allowListed: allow.indexOf(id) !== -1 };
+    var file;
+    try {
+      file = DriveApp.getFileById(id);
+    } catch (err) {
+      row.error = "the Gateway account cannot open this sheet";
+      out.push(row);
+      continue;
+    }
+    row.name = file.getName();
+    // The same parent walk assertAllowedSheet_ performs, so this reports
+    // the guard's real answer rather than a second opinion.
+    try {
+      var frontier = [file];
+      var seen = {};
+      while (frontier.length && !row.inFolder) {
+        var parents = frontier.pop().getParents();
+        while (parents.hasNext()) {
+          var par = parents.next();
+          if (par.getId() === folderId) { row.inFolder = true; break; }
+          if (!seen[par.getId()]) {
+            seen[par.getId()] = true;
+            frontier.push(par);
+          }
+        }
+      }
+    } catch (err) { /* an unreadable parent chain is simply not in it */ }
+    row.reachable = row.inFolder || row.allowListed;
+    row.exposure = exposure_(file);
+    var editors = [];
+    try {
+      file.getEditors().forEach(function (e) { editors.push(e.getEmail()); });
+    } catch (err) { row.editorsUnknown = true; }
+    row.editors = editors;
+    // The owner is not an editor for this purpose: a sheet only the
+    // owner can open is a sheet the supplier cannot quote in.
+    row.hasVendorEditor = editors.length > 0;
+    out.push(row);
+  }
+  return { ok: true, sheets: out, folderId: folderId,
+    allowListed: allow.length };
+}
+
+/**
  * Put a vendor sheet back to private, keeping every named editor.
  *
  * `setSharing(PRIVATE, NONE)` closes the link only: the vendors added by
@@ -1697,12 +1839,56 @@ function makeSheetPrivate_(p) {
     exposure: exposure_(file), editors: editors };
 }
 
+/**
+ * Pin the SPREADSHEET's own locale and time zone.
+ *
+ * ── THE "SWEDISH" BUG, FINALLY NAMED ───────────────────────────────────
+ *
+ * Dates were landing in supplier sheets as "17 aug. 2026, 01:29 PKT" and
+ * "12 sep. 2026" — lowercase month, trailing full stop. That is Dutch /
+ * Swedish / Norwegian rendering, and the earlier investigation cleared
+ * the code because every date IS written with an explicit locale and an
+ * explicit Karachi time zone. That investigation was right about the
+ * code and wrong about the cause.
+ *
+ * A date column is written as a real Date VALUE with the number format
+ * `dd mmm yyyy", "hh:mm" PKT"`. `mmm` is not a literal — Google Sheets
+ * renders the month name using THE SPREADSHEET'S locale, which is a
+ * property of the file, not of the account, not of the script, and not
+ * of anything the earlier check looked at. A sheet created under a
+ * non-English locale renders every one of our dates in that language
+ * however carefully the value was computed.
+ *
+ * The same property explains "Kolumnerna är utanför marginalerna": Apps
+ * Script localises SpreadsheetApp's own error messages by the
+ * spreadsheet's locale. One setting, both symptoms.
+ *
+ * So it is pinned, on every path that opens a vendor sheet, and it is
+ * cheap to re-assert. en_GB gives "17 Aug 2026" — day-first, which is
+ * how Pakistan writes and reads a date.
+ */
+var SHEET_LOCALE = "en_GB";
+var SHEET_TIMEZONE = "Asia/Karachi";
+
+function pinSheetLocale_(ss) {
+  try {
+    if (ss.getSpreadsheetLocale() !== SHEET_LOCALE) {
+      ss.setSpreadsheetLocale(SHEET_LOCALE);
+    }
+  } catch (err) { /* an older sheet that refuses is not worth failing for */ }
+  try {
+    if (ss.getSpreadsheetTimeZone() !== SHEET_TIMEZONE) {
+      ss.setSpreadsheetTimeZone(SHEET_TIMEZONE);
+    }
+  } catch (err) { /* same */ }
+}
+
 /** Re-run tab setup when the vendor's services change. Never deletes data. */
 function syncVendorTabs_(p) {
   assertAllowedSheet_(p.sheetId);
   var ss = SpreadsheetApp.openById(p.sheetId);
   var services = p.services || [];
-  ss.setSpreadsheetTimeZone("Asia/Karachi");
+  pinSheetLocale_(ss);
   ensureStartHere_(ss);
   // Per-tab outcomes, and one tab's failure never stops the next.
   //
@@ -1901,6 +2087,7 @@ function doPost(e) {
       case "planMigration": return reply_(planMigration_(payload));
       case "listVendorSheets": return reply_(listVendorSheets_());
       case "makeSheetPrivate": return reply_(makeSheetPrivate_(payload));
+      case "auditVendorSheets": return reply_(auditVendorSheets_(payload));
       case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
       case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
       case "allowSheet": return reply_(allowSheet_(payload));
@@ -1969,6 +2156,18 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v18 = the locale, named at last (2026-08-17): dates were reaching
+  //      suppliers as "17 aug. 2026" and Apps Script was erroring in
+  //      Swedish. Both are the SPREADSHEET's locale — a property of the
+  //      file, which no account setting and no formatter argument
+  //      touches. pinSheetLocale_ sets en_GB + Asia/Karachi on every
+  //      path that opens a vendor sheet, including appendRequest.
+  //      "Total quoted" is wrapped in IFERROR and every written row is
+  //      read back, with any error value cleared and reported rather
+  //      than left in a supplier's sheet. Adds auditVendorSheets:
+  //      reachability, sharing and named editors for the sheets the
+  //      VENDOR RECORDS name — the two live suppliers' sheets are
+  //      outside the Vendors folder the old audit walked.
   // v17 = a tab that needs nothing costs nothing (2026-08-16): the
   //      colours, dropdowns, protections and conditional rules are
   //      ~30 round trips per tab and never change between runs, so
@@ -2026,7 +2225,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 17 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 18 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

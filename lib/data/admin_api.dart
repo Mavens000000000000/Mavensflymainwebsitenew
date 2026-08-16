@@ -64,7 +64,16 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
   // demonstrably COMPLETED. A dropped channel is not a failed job — the
   // only statements this function ever makes are the job document's own
   // status, or "still running". Transport errors just mean try again.
-  final deadline = DateTime.now().add(const Duration(seconds: 90));
+  // ── HOW LONG TO WAIT DEPENDS ON WHAT WAS ASKED FOR ─────────────────
+  //
+  // A flat 90 seconds was fine for a read and wrong for a migration.
+  // Sync tabs on eight tabs legitimately runs past it, and a client that
+  // stops watching does not stop the script — it just stops knowing.
+  // The server now allows a migration five minutes; this waits for it,
+  // and the counting strip in the admin keeps saying so out loud.
+  final action = body['action']?.toString() ?? '';
+  final deadline = DateTime.now().add(kGatewayWait[action] ??
+      const Duration(seconds: 90));
   while (DateTime.now().isBefore(deadline)) {
     Map<String, dynamic>? job;
     try {
@@ -91,6 +100,19 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
   throw Exception('Still running — the Gateway is taking longer than '
       'usual. It has NOT failed: check again shortly, do not re-click.');
 }
+
+/// How long the admin waits for each Gateway action's job to land.
+///
+/// Mirrors GATEWAY_ACTION_POLICY in functions/request-fanout.js, with
+/// headroom: the client must always outlast the server, or it reports
+/// "still running" for work that was about to be recorded as finished.
+const Map<String, Duration> kGatewayWait = {
+  'syncVendorTabs': Duration(minutes: 6),
+  'planMigration': Duration(minutes: 4),
+  'createVendorSheet': Duration(minutes: 3),
+  'verifyLayout': Duration(minutes: 2),
+  'listVendorSheets': Duration(seconds: 90),
+};
 
 /// Service key → the tab name on the vendor sheet, matching
 /// functions/sheet-model.js. (ASCII on purpose — these are lookup keys

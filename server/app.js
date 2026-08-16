@@ -42,6 +42,11 @@ const ADMIN_GATEWAY_ACTIONS = [
   // A supplier's confidential rates are not a document to publish, and
   // "anyone with the link" is one wrong click away at all times.
   "makeSheetPrivate",
+  // Read-only: per-vendor sheet reachability, sharing and editors —
+  // scoped to the sheets the VENDOR RECORDS name, because the two live
+  // suppliers' sheets are not in the Vendors folder the old audit
+  // walked.
+  "auditVendorSheets",
   // Read-only: what a migration WOULD do to each tab, reviewed before
   // it touches a live supplier sheet.
   "planMigration",

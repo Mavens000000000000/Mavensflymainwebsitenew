@@ -124,14 +124,22 @@ console.log('\n── 5. Idempotent by EVENT ──');
   const db = memDb();
   const { impl } = fakeTwilio();
   const first = await ensureVendorTemplates(db, CFG, { fetchImpl: impl });
-  check('both missing events are created',
-    first.filter((r) => r.ok).length === 2, JSON.stringify(first));
-  check('and both are registered so the send paths can find them',
-    (await db.collection('vendorWaTemplates').get()).docs.length === 2);
+  // Six now, not two. Four of the eight vendor events had no template
+  // for any service — read live off the admin — and an uncovered event
+  // falls back to free-form text, which WhatsApp delivers only inside a
+  // 24-hour window and otherwise drops without an error. "Quotation
+  // approved" and "Request cancelled" were among them.
+  const EXPECTED = ['needBooking', 'paymentReceived', 'quoteApproved',
+    'quoteReceived', 'requestCancelled', 'requestUpdated'];
+  check('every missing event is created',
+    first.filter((r) => r.ok).length === EXPECTED.length,
+    JSON.stringify(first.map((r) => r.event)));
+  check('and all are registered so the send paths can find them',
+    (await db.collection('vendorWaTemplates').get()).docs.length ===
+      EXPECTED.length);
   check('registered against the right events',
     (await db.collection('vendorWaTemplates').get()).docs
-      .map((d) => d.data().event).sort().join(',') ===
-      'needBooking,paymentReceived');
+      .map((d) => d.data().event).sort().join(',') === EXPECTED.join(','));
   check('service is blank, so they cover every service',
     (await db.collection('vendorWaTemplates').get()).docs
       .every((d) => d.data().service === ''));
@@ -140,7 +148,8 @@ console.log('\n── 5. Idempotent by EVENT ──');
   check('running it again creates NOTHING',
     second.every((r) => r.skipped), JSON.stringify(second));
   check('and does not duplicate the registrations',
-    (await db.collection('vendorWaTemplates').get()).docs.length === 2);
+    (await db.collection('vendorWaTemplates').get()).docs.length ===
+      EXPECTED.length);
 }
 
 console.log('\n── 6. It respects templates registered by hand ──');

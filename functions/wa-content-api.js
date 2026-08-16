@@ -79,6 +79,83 @@ const VENDOR_TEMPLATES = [
       "booking columns on your sheet and tick \"Booking submitted\" " +
       "again. That is what closes this request.",
   },
+  // ── THE FOUR THAT WERE NEVER BUILT ─────────────────────────────────
+  //
+  // Coverage was read live off the admin: four of the eight vendor
+  // events had no template for any service. An uncovered event falls
+  // back to free-form text, and Meta delivers free-form text ONLY
+  // inside a 24-hour customer-service window — outside it the message
+  // is dropped, silently, with no error anywhere.
+  //
+  // "Quotation approved" and "Request cancelled" are precisely the
+  // moments a supplier must hear from us. A supplier who is never told
+  // their quote won holds no seat; one never told a request died keeps
+  // chasing an airline for nothing. Both were evaporating outside a
+  // 24-hour window.
+  //
+  // Same {{1}}/{{2}}/{{3}} contract as the two above, because the
+  // sender builds those three the same way for every event. Category
+  // Utility, single-line samples, no variable at the start or end, and
+  // never two variables adjacent — those are Meta's rules and a
+  // rejection costs a day.
+  {
+    event: "quoteReceived",
+    friendlyName: "mavensfly_vendor_quote_received",
+    name: "Quotation received",
+    body:
+      "Quotation received — thank you\n\n" +
+      "Ref: {{1}}\n" +
+      "Service: {{2}}\n\n" +
+      "We have your rates for this request and they are with our desk " +
+      "now. Nothing further is needed from you at this moment.\n\n" +
+      "Details: {{3}}\n\n" +
+      "If anything changes on your side — availability, or the fare — " +
+      "update your Google Sheet row against this Request Number and we " +
+      "will see it.",
+  },
+  {
+    event: "quoteApproved",
+    friendlyName: "mavensfly_vendor_quote_approved",
+    name: "Quotation approved",
+    body:
+      "Quotation approved — MavensFly\n\n" +
+      "Ref: {{1}}\n" +
+      "Service: {{2}}\n\n" +
+      "Your quotation has been approved by the client. Please hold " +
+      "this rate and keep the availability until we confirm the " +
+      "booking.\n\n" +
+      "Details: {{3}}\n\n" +
+      "We will send a separate booking instruction with what to reserve " +
+      "and when. Do not issue or charge anything against this message.",
+  },
+  {
+    event: "requestUpdated",
+    friendlyName: "mavensfly_vendor_request_updated",
+    name: "Request updated",
+    body:
+      "Request updated — please re-check\n\n" +
+      "Ref: {{1}}\n" +
+      "Service: {{2}}\n\n" +
+      "The client has changed this requirement. Your sheet row has " +
+      "already been updated with the new details.\n\n" +
+      "Now reads: {{3}}\n\n" +
+      "Please confirm your rate still applies, or put the revised rate " +
+      "in the same row against this Request Number.",
+  },
+  {
+    event: "requestCancelled",
+    friendlyName: "mavensfly_vendor_request_cancelled",
+    name: "Request cancelled",
+    body:
+      "Request cancelled — no action needed\n\n" +
+      "Ref: {{1}}\n" +
+      "Service: {{2}}\n\n" +
+      "This request has been cancelled by the client. Please release " +
+      "any held seat, room or vehicle.\n\n" +
+      "Was: {{3}}\n\n" +
+      "Nothing is owed either way and no quotation is required. Thank " +
+      "you for the time you already put in.",
+  },
 ];
 
 /** The {{n}} contract every vendor template is built on. Single-line. */

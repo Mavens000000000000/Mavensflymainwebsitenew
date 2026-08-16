@@ -219,4 +219,83 @@ void main() {
       expect(f['hotelName'], 'Swissotel');
     });
   });
+
+  // ── THE LINE THE OWNER READ OFF PRODUCTION ─────────────────────────
+  //
+  // "Makkah · BB · 0 quotes". BB is the meal plan, sitting where the
+  // property should be. It arrived there through a fallback in the desk:
+  // with no hotel name it substituted `serviceType`, which for a hotel
+  // is composed as "<category> · <meal plan>", so a request carrying
+  // only a board basis composed to exactly "BB".
+  //
+  // The fix is that there is no substitute for a hotel name. This
+  // asserts the whole line the brief asked for, and separately that the
+  // meal plan can never occupy that position again.
+  group('the hotel summary the brief specified', () {
+    String line({
+      String hotel = '',
+      DateTime? inD,
+      DateTime? outD,
+      int? rooms,
+      int? adults,
+      int? children,
+    }) =>
+        requestSummaryLine(
+          service: 'hotel',
+          city: 'Makkah',
+          subtitle: hotel,
+          checkIn: inD,
+          checkOut: outD,
+          rooms: rooms,
+          adults: adults,
+          children: children,
+          fmt: _dMMM,
+        );
+
+    test('City · Hotel · in → out · rooms · guests', () {
+      expect(
+        line(
+          hotel: 'Swissotel Al Maqam',
+          inD: DateTime(2026, 9, 20),
+          outD: DateTime(2026, 9, 27),
+          rooms: 2,
+          adults: 4,
+          children: 1,
+        ),
+        'Makkah · Swissotel Al Maqam · 20 Sep → 27 Sep · 2 rooms · 5 guests',
+      );
+    });
+
+    test('a missing hotel name is OMITTED, never substituted', () {
+      final s = line(
+        inD: DateTime(2026, 9, 20),
+        outD: DateTime(2026, 9, 27),
+        rooms: 2,
+        adults: 4,
+        children: 1,
+      );
+      expect(s, 'Makkah · 20 Sep → 27 Sep · 2 rooms · 5 guests');
+      expect(s.contains('BB'), isFalse);
+    });
+
+    test('a meal plan is not a hotel name and is not composed into one', () {
+      // composeServiceType is what the fallback used to reach for.
+      expect(composeServiceType('hotel', {'mealPlan': 'BB'}), 'BB');
+      // ...and the summary must not contain it, because the desk no
+      // longer passes serviceType into the subtitle position at all.
+      expect(line(hotel: '').contains('BB'), isFalse);
+    });
+
+    test('every missing field drops out rather than defaulting', () {
+      expect(line(hotel: 'Hilton Suites'), 'Makkah · Hilton Suites');
+      expect(line(), 'Makkah');
+    });
+  });
+}
+
+/// The desk's own formatter, without pulling intl into a unit test.
+String _dMMM(DateTime d) {
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep',
+    'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${m[d.month - 1]}';
 }
