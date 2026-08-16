@@ -225,12 +225,21 @@ check('it reads the sheet\'s real width', /getMaxColumns\(\)/.test(GW));
 check('and grows with insertColumnsAfter',
   /insertColumnsAfter\(have, needed - have\)/.test(GW));
 {
-  const fn = /function reconcileHeaders_[\s\S]*?\n\}/.exec(GW)[0];
-  const growAt = fn.indexOf('ensureWidth_(sheet, plan.result.length)');
-  const writeAt = fn.indexOf('sheet.insertColumnBefore');
-  check('the grow happens BEFORE the first structural write',
+  // `reconcileHeaders_` is gone. It applied the plan to the LIVE tab one
+  // operation at a time, so an interruption WAS a corruption — that is
+  // how three real requests were emptied on a supplier's sheet. The
+  // planner survives (it still describes the change for the dry run);
+  // what changed is that nothing applies it column by column any more.
+  // See migratetab.test.mjs for the rest of the atomic contract.
+  const fn = /function migrateTab_\([\s\S]*?\n\}/.exec(GW)[0];
+  const growAt = fn.indexOf('ensureWidth_(sheet, remap.order.length)');
+  const writeAt = fn.indexOf('.setValues(remap.grid)');
+  check('the grow happens BEFORE the single write',
     growAt !== -1 && writeAt !== -1 && growAt < writeAt,
     `grow ${growAt}, write ${writeAt}`);
+  check('the row count is grown too, not just the width',
+    /insertRowsAfter\(sheet\.getMaxRows\(\)/.test(fn),
+    'a grid shorter than the remapped data would truncate rows');
 }
 
 console.log('\nD1a — the error names the tab, the column and the width');
@@ -260,11 +269,19 @@ check('and the sheet\'s actual width',
 
 console.log('\nD2 — a failure says so instead of claiming success');
 
-check('a partial migration is reported as partial', /partial: true/.test(GW));
-check('with how many operations had been applied',
-  /applied: done\.length/.test(GW));
+// "Partial" used to be a REPORTED STATE: the migration applied ops one
+// at a time and told you how many had landed before it died. That was
+// honest about a design that should not have existed — a half-migrated
+// tab is a damaged tab. There is no partial state left to report, so
+// the assertion is now that it cannot occur.
+check('a half-applied migration is no longer a state that exists',
+  !/partial: true/.test(GW) && !/applied: done\.length/.test(GW),
+  'the per-operation apply path is back');
+check('a failure names the backup tab instead of a count of operations',
+  /The tab BEFORE this ran is kept as/.test(GW));
 check('a dry run returns the plan and touches nothing',
-  /if \(dryRun\) \{[\s\S]{0,200}before: live, after: plan\.result/.test(GW));
+  /if \(dryRun\) \{[\s\S]{0,200}before: remap\.live, after: remap\.order/
+    .test(GW));
 check('the dry-run action is exposed', /case "planMigration"/.test(GW));
 
 console.log(`\nheaderplan: ${pass} passed, ${fail} failed`);

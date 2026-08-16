@@ -130,8 +130,14 @@ check('and gets the resulting layout back in the same call',
 // other. See headerplan.test.mjs.
 check('a stranded column is repaired by the ordinary planner',
   /function planHeaderOps_/.test(GW) && /op: "move"/.test(GW));
-check('and a failure mid-migration reports itself rather than throwing',
-  /partial: true/.test(GW) && /applied: done\.length/.test(GW));
+// This used to assert that a failure mid-migration reported how far it
+// had got. It reported honestly on a design that could half-rewrite a
+// live tab, and one did: three real requests were emptied. A migration
+// now commits in a single write behind a backup, so the failure report
+// is a restorable tab name rather than an operation count.
+check('a failure mid-migration names a tab that can be restored',
+  /The tab BEFORE this ran is kept as/.test(GW) &&
+  !/partial: true/.test(GW));
 
 console.log('\nsilent loss — the money columns read correctly');
 

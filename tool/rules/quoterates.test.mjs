@@ -88,18 +88,27 @@ console.log('\nquote rates — the Gateway agrees with the JS model');
 
 console.log('\nquote rates — the legacy migration');
 
-check('legacy "Rate" is RENAMED to Adult rate, not copied',
-  /map\["Rate"\] && !map\["Adult rate"\]/.test(GW) &&
-  /setValue\("Adult rate"\)/.test(GW));
+// The rename used to be a special case that wrote the new label into
+// the old column with setValue. It is now a declared fact the migration
+// consults, which is what lets the remap carry each value along with
+// its column — the fares that were lost were lost because the label and
+// the data moved separately.
+check('legacy "Rate" is declared as a RENAME of Adult rate',
+  /var HEADER_RENAMES = \{ "Rate": "Adult rate" \};/.test(GW));
+check('and there is no hand-written rename path left',
+  !/setValue\("Adult rate"\)/.test(GW),
+  'a second rename path is a second chance to move a label without its data');
 {
   // Renaming keeps every historical value where it is and what it was.
   // The forbidden thing is deriving a total from an old single figure —
   // that would mean deciding what one number MEANT for a family of four,
   // and any answer to that is invented.
-  const migration = /if \(map\["Rate"\] && !map\["Adult rate"\]\)[\s\S]{0,400}/
-    .exec(GW)[0];
-  check('the migration never multiplies the old figure out',
-    !/\*/.test(migration.split('reconcileHeaders_')[0]));
+  const remap = /function remapGrid_\([\s\S]*?\n\}/.exec(GW)[0];
+  check('the remap never multiplies the old figure out',
+    !/\*/.test(remap.replace(/\/\*[\s\S]*?\*\//g, '')));
+  check('a renamed column is not created twice',
+    /live\.indexOf\(ren\[live\[i\]\]\) === -1/.test(remap),
+    'a sheet holding BOTH Rate and Adult rate would collide');
 }
 
 console.log('\nquote rates — half an answer must not look whole');
@@ -159,11 +168,14 @@ console.log('\nlayout — a column behind the system block is an invisible colum
 check('the append-to-the-far-right rule is gone',
   !/Append any missing headers to the right/.test(GW));
 check('headers are reconciled against the registry order',
-  /function reconcileHeaders_/.test(GW));
+  /function migrateTab_/.test(GW) && /function remapGrid_/.test(GW));
+// A stranded column is no longer rescued by moving it. The whole grid
+// is rebuilt in registry order in memory and written once, so "stranded"
+// is not a position the sheet can be left in.
 check('a canonical column stranded behind the system block is rescued',
-  /moveColumns/.test(GW));
-check('new columns are INSERTED at their registry position',
-  /insertColumnBefore\(cursor \+ 1\)/.test(GW));
+  /var order = want\.slice\(\);/.test(GW));
+check('new columns arrive at their registry position',
+  /from\[c\] === -1 \? "" :/.test(GW));
 check('nothing is ever deleted', !/deleteColumn/.test(GW));
 check('the two hand-written migrations it replaces are gone',
   !/Migration \(2026-08-12\)/.test(GW) && !/Migration \(§6\)/.test(GW));

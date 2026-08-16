@@ -368,6 +368,69 @@ function planHeaderOps_(live, want, renames) {
 }
 
 /**
+ * The complete new grid, computed in memory.
+ *
+ * PURE — no Sheet, no API calls. Given every value the tab currently
+ * holds and the header the registry wants, this returns the finished
+ * grid ready to be written in ONE call.
+ *
+ * ── WHY THIS REPLACED PER-COLUMN MUTATION ──────────────────────────────
+ *
+ * The previous version applied the plan to the LIVE tab one operation at
+ * a time: insertColumnBefore, moveColumns, setValue, each a round trip.
+ * On a real sheet that ran past two minutes, the caller's fetch aborted,
+ * and the tab was left in whatever half-written state it had reached —
+ * on Qasim's Air Tickets tab, a correct new header above three empty
+ * rows where three real requests used to be, including quoted fares of
+ * 150000 and 199000.
+ *
+ * Two things were wrong and only one of them was speed. Mutating the
+ * live tab as you go means an interruption is a corruption. Computing
+ * the answer first and writing it once means an interruption is a
+ * no-op: `setValues` either lands whole or does not land.
+ *
+ * Every source value follows its column. A column the registry has and
+ * the sheet does not gets a blank; a column the sheet has and the
+ * registry does not is kept, after the canonical block, with its data.
+ */
+function remapGrid_(values, want, renames) {
+  var ren = renames || {};
+  var live = [];
+  var i, r, c;
+  var head = (values && values[0]) || [];
+  for (c = 0; c < head.length; c++) live.push(String(head[c]).trim());
+  while (live.length && live[live.length - 1] === "") live.pop();
+
+  // Apply renames to the live names first, so lookups below find them.
+  for (i = 0; i < live.length; i++) {
+    if (ren[live[i]] && live.indexOf(ren[live[i]]) === -1) {
+      live[i] = ren[live[i]];
+    }
+  }
+
+  // Final column order: the registry, then anything the sheet has that
+  // the registry does not know about. Nothing is ever dropped.
+  var order = want.slice();
+  for (i = 0; i < live.length; i++) {
+    if (order.indexOf(live[i]) === -1 && live[i] !== "") order.push(live[i]);
+  }
+
+  // Where each output column reads from. -1 = new, so blank.
+  var from = [];
+  for (i = 0; i < order.length; i++) from.push(live.indexOf(order[i]));
+
+  var out = [order.slice()];
+  for (r = 1; r < values.length; r++) {
+    var row = [];
+    for (c = 0; c < order.length; c++) {
+      row.push(from[c] === -1 ? "" : (values[r][from[c]] ?? ""));
+    }
+    out.push(row);
+  }
+  return { grid: out, order: order, live: live };
+}
+
+/**
  * Make the grid wide enough BEFORE writing a single header.
  *
  * This is the whole of DEFECT 1. A legacy sheet is 33 columns wide; the
@@ -388,8 +451,14 @@ function ensureWidth_(sheet, needed) {
 /**
  * Sheets errors, with the facts an operator needs.
  *
- * Google's exception text is localised to the SCRIPT PROJECT's locale,
- * not the caller's, so it can arrive in any language. Whatever it says,
+ * Google's exception text arrives in a language we do not control and
+ * cannot predict.
+ *
+ * It was first attributed to the owning Google account's language
+ * setting. That is DISPROVEN: the account was already English (United
+ * States) when the Swedish text appeared. The runtime is resolving a
+ * locale from somewhere else — most likely the request — and chasing it
+ * is not worth the time, because the fix does not depend on knowing. Whatever it says,
  * the tab, the column being written and the sheet's actual width are
  * ours to add — and they are the three things that identify the
  * problem.
@@ -402,86 +471,103 @@ function sheetError_(err, tab, col, sheet) {
 }
 
 /**
- * Bring a tab's headers into registry order without losing a value.
+ * Bring a tab into registry order, atomically, with a restorable backup.
  *
- * `dryRun` returns the plan and touches nothing — which is how a
- * migration against a live supplier sheet gets reviewed before it runs.
+ * ── THE FAILURE THIS IS BUILT AROUND ───────────────────────────────────
  *
- * ── ON ATOMICITY ───────────────────────────────────────────────────────
+ * The previous version walked the plan against the LIVE tab — insert a
+ * column, move a column, write a header — each one a round trip. On a
+ * real sheet it ran past two minutes, the caller aborted, and the tab
+ * was left half-written: on Qasim's Air Tickets tab, a correct new
+ * header above three empty rows where three real requests had been.
+ * That is the worst thing this codebase has done.
  *
- * The brief asks for atomic-per-tab, and it is worth being exact about
- * what is delivered. Apps Script has no transaction over a sheet, and a
- * true rollback would mean copying every value first. Instead the ONE
- * observed failure mode is removed before anything is written: the grid
- * is grown to its final width up front, which is what threw. The plan is
- * computed and validated purely, with no Sheet involved, so a bad plan
- * fails before it touches anything. If an operation still throws, the
- * tab is reported as `partial` with the operations that had already
- * succeeded — a half-migrated tab that SAYS it is half-migrated, rather
- * than one that claims success.
+ * The shape that cannot do it again:
+ *
+ *   read    the whole tab, once
+ *   compute the finished grid in memory (remapGrid_, pure)
+ *   back up the tab under a timestamped name
+ *   write   the grid in a SINGLE setValues
+ *   verify  the header landed
+ *   drop    the backup only then
+ *
+ * An interruption anywhere before the write is a no-op. `setValues`
+ * either lands whole or does not land. And if the write lands but the
+ * verify disagrees, the backup is KEPT and named in the error, so the
+ * operator restores from a tab in the same spreadsheet rather than
+ * hunting through Drive version history.
+ *
+ * `dryRun` computes and reports everything and writes nothing.
  */
-function reconcileHeaders_(sheet, headers, map, dryRun) {
+function migrateTab_(ss, sheet, headers, dryRun) {
   var tab = sheet.getName();
-  var live = [];
+  var lastRow = Math.max(sheet.getLastRow(), 1);
   var lastCol = Math.max(sheet.getLastColumn(), 1);
-  if (Object.keys(map).length > 0) {
-    var row = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-    for (var c = 0; c < row.length; c++) live.push(String(row[c]).trim());
-    // Trailing blanks are grid, not columns.
-    while (live.length && live[live.length - 1] === "") live.pop();
-  }
 
-  // An empty tab is not a migration, it is a first write.
-  if (!live.length) {
-    if (dryRun) {
-      return { tab: tab, ops: [{ op: "write-all", count: headers.length }],
-        result: headers.slice() };
-    }
-    ensureWidth_(sheet, headers.length);
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    return { tab: tab, ops: [], map: headerMap_(sheet) };
-  }
+  // ONE read. Everything below works from this.
+  var values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  var remap = remapGrid_(values, headers, HEADER_RENAMES);
+  var plan = planHeaderOps_(remap.live, headers, {});
 
-  var plan = planHeaderOps_(live, headers, HEADER_RENAMES);
   if (dryRun) {
-    return { tab: tab, before: live, after: plan.result, ops: plan.ops,
-      widthNow: sheet.getMaxColumns(), widthNeeded: plan.result.length };
-  }
-  if (!plan.ops.length) {
-    // Already correct. Idempotence is not a special case, it is the
-    // normal outcome of running this twice.
-    return { tab: tab, ops: [], map: map };
+    return { tab: tab, before: remap.live, after: remap.order,
+      ops: plan.ops, rows: Math.max(lastRow - 1, 0),
+      widthNow: sheet.getMaxColumns(), widthNeeded: remap.order.length };
   }
 
-  // Grow FIRST. Everything below assumes the grid is wide enough.
-  ensureWidth_(sheet, plan.result.length);
+  // Already correct. Idempotence is the normal outcome of a second run,
+  // not a special case — and it must cost nothing.
+  if (remap.order.join("\u0000") === remap.live.join("\u0000")) {
+    return { tab: tab, ok: true, ops: [], unchanged: true,
+      rows: Math.max(lastRow - 1, 0) };
+  }
 
-  var done = [];
-  var rows = sheet.getMaxRows();
+  var stamp = Utilities.formatDate(new Date(),
+    ss.getSpreadsheetTimeZone() || "Asia/Karachi", "yyyy-MM-dd HH.mm.ss");
+  var backupName = tab + " — backup " + stamp;
+  var backup = null;
   try {
-    for (var k = 0; k < plan.ops.length; k++) {
-      var o = plan.ops[k];
-      if (o.op === "rename") {
-        sheet.getRange(1, o.at).setValue(o.to);
-      } else if (o.op === "insert") {
-        sheet.insertColumnBefore(o.at);
-        sheet.getRange(1, o.at).setValue(o.name);
-      } else if (o.op === "move") {
-        // moveColumns carries values, formats and validation. The
-        // destination index is read BEFORE the move, which is why a
-        // rightward move needs the +1.
-        sheet.moveColumns(sheet.getRange(1, o.from, rows, 1),
-          o.to > o.from ? o.to + 1 : o.to);
+    backup = sheet.copyTo(ss).setName(backupName);
+    // Out of the way, and obviously not a live tab.
+    backup.hideSheet();
+  } catch (err) {
+    return { tab: tab, ok: false,
+      error: "could not create a backup before migrating, so nothing was " +
+        "changed: " + String(err && err.message ? err.message : err) };
+  }
+
+  try {
+    ensureWidth_(sheet, remap.order.length);
+    if (sheet.getMaxRows() < remap.grid.length) {
+      sheet.insertRowsAfter(sheet.getMaxRows(),
+        remap.grid.length - sheet.getMaxRows());
+    }
+    // THE write. One call, whole grid.
+    sheet.getRange(1, 1, remap.grid.length, remap.order.length)
+      .setValues(remap.grid);
+
+    // Verify from the sheet, not from our own variables.
+    var wrote = sheet.getRange(1, 1, 1, remap.order.length).getValues()[0];
+    for (var i = 0; i < remap.order.length; i++) {
+      if (String(wrote[i]).trim() !== remap.order[i]) {
+        return { tab: tab, ok: false, backup: backupName,
+          error: "the header did not land as computed (column " + (i + 1) +
+            " reads \"" + wrote[i] + "\", expected \"" + remap.order[i] +
+            "\"). The tab BEFORE this ran is kept as \"" + backupName +
+            "\" — restore from it." };
       }
-      done.push(o);
     }
   } catch (err) {
-    return { tab: tab, ok: false, partial: true, applied: done.length,
-      ops: plan.ops,
-      error: sheetError_(err, tab,
-        (plan.ops[done.length] || {}).at || "?", sheet) };
+    return { tab: tab, ok: false, backup: backupName,
+      error: sheetError_(err, tab, remap.order.length, sheet) +
+        ". The tab BEFORE this ran is kept as \"" + backupName +
+        "\" — restore from it." };
   }
-  return { tab: tab, ops: plan.ops, map: headerMap_(sheet) };
+
+  // Verified. The backup has done its job.
+  try { ss.deleteSheet(backup); } catch (err) { /* harmless if it stays */ }
+  return { tab: tab, ok: true, ops: plan.ops,
+    rows: Math.max(lastRow - 1, 0) };
 }
 
 /**
@@ -546,9 +632,9 @@ function ensureTab_(ss, tabName) {
   // done by hand here, before a separate routine appended the missing
   // columns to the far right; that split is what let Adult rate sit
   // thirteen columns from Child rate.
-  var recon = reconcileHeaders_(sheet, headers, map, false);
+  var recon = migrateTab_(ss, sheet, headers, false);
   if (recon.ok === false) throw recon.error;
-  map = recon.map || headerMap_(sheet);
+  map = headerMap_(sheet);
 
   // Trim the default 1000-row grid to a ~50-row working buffer past the
   // last real request (BUG 1 safeguard 2). Painting a thousand rows up
@@ -719,14 +805,118 @@ function backfillRateCells_(sheet, map) {
   if (!map["Request ID"] || !map["Rate model"]) return;
   var last = lastRequestRow_(sheet, map["Request ID"]);
   if (last < 2) return;
-  var models = sheet.getRange(2, map["Rate model"], last - 1, 1).getValues();
-  var pulled = map["Pulled at"]
-    ? sheet.getRange(2, map["Pulled at"], last - 1, 1).getValues() : null;
-  for (var i = 0; i < models.length; i++) {
-    if (String(models[i][0]).trim() !== "") continue;
-    if (pulled && String(pulled[i][0]).trim() !== "") continue;
-    applyRateCells_(sheet, map, i + 2, null);
+  var n = last - 1;
+
+  // ── BATCHED, BECAUSE THE PER-ROW VERSION WAS THE TWO MINUTES ────────
+  //
+  // This used to call applyRateCells_ per row, and that function makes
+  // roughly eight Sheets round trips each — getRange/setDataValidation/
+  // setBackground/setFormula, one cell at a time. Fifty rows was four
+  // hundred round trips, which is how a header migration came to take
+  // longer than the caller was willing to wait, abort mid-flight, and
+  // leave a tab half-written.
+  //
+  // Everything below is read as whole columns and written as whole
+  // columns: a fixed handful of calls whatever the row count.
+  var col = function (name) {
+    return map[name]
+      ? sheet.getRange(2, map[name], n, 1).getValues() : null;
+  };
+  var models = col("Rate model");
+  var pulled = col("Pulled at");
+  var counts = {
+    adults: pax.adults ? col(pax.adults) : null,
+    children: pax.children ? col(pax.children) : null,
+    infants: pax.infants ? col(pax.infants) : null,
+  };
+  var num = function (v) {
+    var x = parseInt(String(v == null ? "" : v).replace(/[^0-9]/g, ""), 10);
+    return isNaN(x) ? 0 : x;
+  };
+
+  var block = SpreadsheetApp.newDataValidation()
+    .requireFormulaSatisfied("=FALSE")
+    .setAllowInvalid(false)
+    .setHelpText("This request has no passengers of this type — leave " +
+      "it blank. Quote each passenger type that IS travelling in its " +
+      "own cell.")
+    .build();
+
+  var rateCols = [["Adult rate", "adults"], ["Child rate", "children"],
+    ["Infant rate", "infants"]];
+
+  // A batched write covers EVERY row in the range, including the ones
+  // this is supposed to leave alone. So the current state is read first
+  // and written back unchanged for those rows — otherwise a whole-column
+  // write would strip the formatting off, and blank the computed total
+  // of, every quote that has already been pulled.
+  var existing = {};
+  for (var e = 0; e < rateCols.length; e++) {
+    var en = rateCols[e][0];
+    if (!map[en]) continue;
+    var er = sheet.getRange(2, map[en], n, 1);
+    existing[en] = { bg: er.getBackgrounds(), dv: er.getDataValidations() };
   }
+  var existingTotals =
+    sheet.getRange(2, map["Total quoted"], n, 1).getFormulas();
+
+  var validations = { "Adult rate": [], "Child rate": [], "Infant rate": [] };
+  var colours = { "Adult rate": [], "Child rate": [], "Infant rate": [] };
+  var totals = [];
+  var stamps = [];
+  var touched = false;
+
+  for (var i = 0; i < n; i++) {
+    var row = i + 2;
+    var skip = (models && String(models[i][0]).trim() !== "") ||
+      (pulled && String(pulled[i][0]).trim() !== "");
+    var c = {
+      adults: counts.adults ? num(counts.adults[i][0]) : 0,
+      children: counts.children ? num(counts.children[i][0]) : 0,
+      infants: counts.infants ? num(counts.infants[i][0]) : 0,
+    };
+    var needed = [], terms = [];
+    for (var k = 0; k < rateCols.length; k++) {
+      var name = rateCols[k][0];
+      var count = c[rateCols[k][1]];
+      var open = !skip && count > 0;
+      var keep = existing[name];
+      validations[name].push([
+        skip && keep ? keep.dv[i][0] : (open ? null : block)]);
+      colours[name].push([
+        skip && keep ? keep.bg[i][0] : (open ? "#fff9c4" : "#e0e0e0")]);
+      if (open && map[name]) {
+        var a1 = sheet.getRange(row, map[name]).getA1Notation();
+        needed.push(a1);
+        terms.push(count + "*" + a1);
+      }
+    }
+    if (skip || !needed.length) {
+      // Whatever is there stays there. A pulled quote's total is a
+      // record of what a supplier was shown.
+      totals.push([existingTotals[i][0]]);
+      stamps.push([models ? models[i][0] : ""]);
+      continue;
+    }
+    touched = true;
+    var basis = map["Rate basis"]
+      ? sheet.getRange(row, map["Rate basis"]).getA1Notation() : "";
+    var guard = "COUNT(" + needed.join(",") + ")<" + needed.length;
+    if (basis) guard = "OR(" + guard + "," + basis + "<>\"per person\")";
+    totals.push(["=IF(" + guard + ",\"\"," + terms.join("+") + ")"]);
+    stamps.push(["per-pax"]);
+  }
+  if (!touched) return;
+
+  for (var m = 0; m < rateCols.length; m++) {
+    var cname = rateCols[m][0];
+    if (!map[cname]) continue;
+    var range = sheet.getRange(2, map[cname], n, 1);
+    range.setDataValidations(validations[cname]);
+    range.setBackgrounds(colours[cname]);
+  }
+  sheet.getRange(2, map["Total quoted"], n, 1).setFormulas(totals);
+  sheet.getRange(2, map["Rate model"], n, 1).setValues(stamps);
 }
 
 function ensureStartHere_(ss) {
@@ -1421,16 +1611,42 @@ function syncVendorTabs_(p) {
   // snackbar that rendered behind the dialog. That is how a Group
   // Tickets tab kept a vendor-facing column stranded behind the hidden
   // system block through repeated Sync tabs presses.
+  // ── PER TAB: commit, report, move on ───────────────────────────────
+  //
+  // A failure on tab five must leave tabs one to four correctly migrated
+  // and tabs five to eight untouched. Each tab is its own transaction
+  // (see migrateTab_), so "the whole sheet in limbo" is not a state this
+  // can reach.
+  //
+  // `apply:false` runs exactly the same code and writes nothing — one
+  // path, so the dry run cannot describe a migration different from the
+  // one that would run. The safe button and the destructive button
+  // disagreeing about what will happen is worse than having no safe
+  // button.
+  var apply = p.apply !== false;
   var tabResults = [];
   services.forEach(function (tabName) {
     var n = String(tabName);
     try {
+      if (!apply) {
+        var sh = ss.getSheetByName(n);
+        tabResults.push(sh
+          ? migrateTab_(ss, sh, headersForTab_(n), true)
+          : { tab: n, ok: true, missing: true,
+            ops: [{ op: "create", name: n }] });
+        return;
+      }
       ensureTab_(ss, n);
       tabResults.push({ tab: n, ok: true });
     } catch (err) {
-      tabResults.push({ tab: n, ok: false, error: String(err).slice(0, 200) });
+      tabResults.push({ tab: n, ok: false,
+        error: String(err && err.message ? err.message : err).slice(0, 300) });
     }
   });
+  if (!apply) {
+    return { ok: true, dryRun: true, tabs: tabResults,
+      layout: verifyLayout_(ss) };
+  }
   // Collect first, mutate second (the BUG 2 pattern), and judge
   // emptiness by the Request ID column, not getLastRow() — a painted
   // grid reports content it does not have.
@@ -1598,21 +1814,31 @@ function doPost(e) {
  * growing — reviewed by a human, then run for real.
  */
 function planMigration_(p) {
+  // ── WHY THIS IS A THIN WRAPPER, AND WHY THE CLIENT CALLS IT ────────
+  //
+  // The dry run is syncVendorTabs with apply:false. Same function, same
+  // per-tab call, same header computation — a preview that runs
+  // different code from the thing it previews is worth nothing, and a
+  // supplier's live fares are not the place to discover the difference.
+  //
+  // The client must keep calling THIS action rather than sending
+  // apply:false itself. An older deployment (v14 is still live at the
+  // time of writing) knows syncVendorTabs but not `apply`: it would
+  // ignore the flag and migrate for real. A version that does not
+  // understand "plan" answers "unknown action" instead — refusing is
+  // the only acceptable failure mode for a safety gate.
   assertAllowedSheet_(p.sheetId);
-  var ss = SpreadsheetApp.openById(p.sheetId);
-  var out = [];
-  var names = Object.keys(SERVICE_TABS);
-  for (var i = 0; i < names.length; i++) {
-    var sheet = ss.getSheetByName(names[i]);
-    if (!sheet) continue;
-    try {
-      out.push(reconcileHeaders_(sheet, headersForTab_(names[i]),
-        headerMap_(sheet), true));
-    } catch (err) {
-      out.push({ tab: names[i], error: String(err).slice(0, 300) });
+  var services = p.services;
+  if (!services || !services.length) {
+    services = [];
+    var ss = SpreadsheetApp.openById(p.sheetId);
+    var names = Object.keys(SERVICE_TABS);
+    for (var i = 0; i < names.length; i++) {
+      if (ss.getSheetByName(names[i])) services.push(names[i]);
     }
   }
-  return { ok: true, dryRun: true, tabs: out };
+  return syncVendorTabs_({ sheetId: p.sheetId, services: services,
+    apply: false });
 }
 
 /** verifyLayout, with the same sheet guard every other action carries. */
@@ -1633,6 +1859,14 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v15 = the migration is transactional (2026-08-16): a tab is read
+  //      once, remapped in memory, backed up under a timestamped name,
+  //      and written in ONE setValues — the per-column mutation it
+  //      replaces ran past two minutes, aborted mid-flight, and left a
+  //      correct header above three emptied rows on a live supplier
+  //      sheet. The per-row rate setup is batched into whole-column
+  //      writes. syncVendorTabs takes apply:false so the dry run and
+  //      the real run are one code path.
   // v14 = legacy-sheet migration (2026-08-16): the grid is grown with
   //      insertColumnsAfter BEFORE any header write (a 33-column sheet
   //      threw "Kolumnerna är utanför marginalerna" and left the tab
@@ -1666,7 +1900,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 14 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 15 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
