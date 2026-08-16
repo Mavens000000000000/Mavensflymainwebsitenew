@@ -38,6 +38,10 @@ const ADMIN_GATEWAY_ACTIONS = [
   // files still shared as Editor that no vendor record points at — can
   // be seen at all.
   "listVendorSheets",
+  // Closes link sharing on a vendor sheet, keeping every named editor.
+  // A supplier's confidential rates are not a document to publish, and
+  // "anyone with the link" is one wrong click away at all times.
+  "makeSheetPrivate",
   // Read-only: what a migration WOULD do to each tab, reviewed before
   // it touches a live supplier sheet.
   "planMigration",

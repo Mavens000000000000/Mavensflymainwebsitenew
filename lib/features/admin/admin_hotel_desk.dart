@@ -652,6 +652,40 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             .whereType<Map>()
             .where((x) => !known.contains('${x['id']}'))
             .toList();
+
+        // Link sharing on a vendor sheet.
+        //
+        // Each sheet holds ONE supplier's confidential rates and is
+        // meant to be private, with vendors added by email. "Anyone
+        // with the link" makes it readable — or editable — by everyone
+        // who ever receives the URL, which includes every other
+        // supplier. It gets switched on while chasing an unrelated
+        // failure and nothing on the sheet says so afterwards, so it
+        // is checked on every Diagnostics run and reported first.
+        final exposed = sheets
+            .whereType<Map>()
+            .where((x) => (x['exposure'] as Map?)?['public'] != false)
+            .toList();
+        put(
+            'Vendor sheet privacy',
+            exposed.isEmpty,
+            exposed.isEmpty
+                ? '${sheets.length} sheet${sheets.length == 1 ? '' : 's'}, '
+                    'every one private — reachable only by the vendors '
+                    'added by email'
+                : 'PUBLIC LINK on ${exposed.length} of ${sheets.length}. '
+                    'Supplier rates are readable by anyone holding the '
+                    'URL. Press "Make private" on the vendor, or in '
+                    'Drive: Share → General access → Restricted. Named '
+                    'vendors keep their access either way.\n'
+                    '${exposed.map((s) {
+                    final e = (s['exposure'] as Map?) ?? const {};
+                    final how = e['public'] == null
+                        ? 'could not be read — ${e['error'] ?? 'unknown'}'
+                        : '${e['access']} / ${e['permission']}';
+                    return '  ${s['name']}  $how';
+                  }).join('\n')}');
+
         put(
             'Vendor sheets in Drive',
             orphans.isEmpty,
@@ -4983,6 +5017,53 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     }
   }
 
+  /// Close link sharing on this vendor's sheet, keeping every editor.
+  ///
+  /// A vendor sheet holds ONE supplier's confidential rates. It is
+  /// private by design and each vendor is added by email. Setting it to
+  /// "anyone with the link" publishes those rates to everyone who ever
+  /// receives the URL — which includes every other supplier — and the
+  /// sheet itself gives no sign that it happened.
+  ///
+  /// This is the one-press undo. It changes the LINK only: named
+  /// editors keep exactly the access they had.
+  Future<void> _makePrivate() async {
+    setState(() {
+      _gwBusy = true;
+      _gwOperation = 'Closing link sharing';
+      _gwResult = '';
+    });
+    try {
+      final r = await adminGateway({
+        'action': 'makeSheetPrivate',
+        'sheetId': _sheetIdNow(),
+      }).timeout(const Duration(seconds: 45));
+      final editors =
+          ((r['editors'] as List?) ?? const []).join(', ');
+      setState(() {
+        _gwResultOk = true;
+        _gwResult = r['changed'] == true
+            ? 'Link sharing is OFF. The sheet is private again.'
+                '${editors.isEmpty ? '' : '\nStill shared with: $editors'}'
+            : 'Already private — no link sharing was on.';
+      });
+    } catch (e) {
+      setState(() {
+        _gwResult = 'Could not change sharing: '
+            '${e.toString().replaceFirst('Exception: ', '')}\n'
+            'Do it in Drive: Share → General access → Restricted.';
+        _gwResultOk = false;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
+    }
+  }
+
   /// Sync every ticked tab, and report what happened to each one.
   ///
   /// The old version said "Tabs synced to the ticked services" whatever
@@ -5789,6 +5870,15 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 icon: const Icon(Icons.person_add_alt, size: 16),
                 label: const Text('Re-share'),
                 onPressed: _gwBusy ? null : _reshare,
+              ),
+              // The undo for "anyone with the link". It closes the link
+              // and nothing else: every vendor added by email keeps the
+              // access they had, so it cannot lock a supplier out of
+              // work in progress.
+              OutlinedButton.icon(
+                icon: const Icon(Icons.lock_outline, size: 16),
+                label: const Text('Make private'),
+                onPressed: _gwBusy ? null : _makePrivate,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_off_outlined, size: 16),

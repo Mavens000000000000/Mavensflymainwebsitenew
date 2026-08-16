@@ -1591,9 +1591,64 @@ function listVendorSheets_() {
     } catch (err) { /* permission to list editors is not guaranteed */ }
     out.push({ id: f.getId(), name: f.getName(),
       createdAt: f.getDateCreated().toISOString(),
-      editors: editors });
+      editors: editors,
+      exposure: exposure_(f) });
   }
   return { ok: true, sheets: out, truncated: files.hasNext() };
+}
+
+/**
+ * Who can reach this file WITHOUT being named on it.
+ *
+ * A vendor sheet holds one supplier's confidential rates. It is meant to
+ * be private, with each vendor added by email. Link sharing is a
+ * different thing entirely: it makes the file readable — or, worse,
+ * editable — by anyone who ever receives the URL, including every other
+ * supplier we send a link to.
+ *
+ * It is easy to turn on by accident while chasing an unrelated failure,
+ * and nothing on the sheet says it happened. So the Gateway reports it
+ * on every listing, and the admin shows it in red.
+ *
+ * Read-only. Changing a file's sharing is `makeSheetPrivate`, which a
+ * human presses.
+ */
+function exposure_(file) {
+  try {
+    var access = String(file.getSharingAccess());
+    if (access === "PRIVATE") return { public: false, access: access };
+    return { public: true, access: access,
+      permission: String(file.getSharingPermission()) };
+  } catch (err) {
+    // Not knowing is not the same as being safe, and must not read as
+    // safe.
+    return { public: null, access: "unknown",
+      error: String(err && err.message ? err.message : err).slice(0, 120) };
+  }
+}
+
+/**
+ * Put a vendor sheet back to private, keeping every named editor.
+ *
+ * `setSharing(PRIVATE, NONE)` closes the link only: the vendors added by
+ * email keep exactly the access they had, so this cannot lock a supplier
+ * out of work in progress. It is the one-press undo for a sheet that was
+ * opened up to "anyone with the link".
+ */
+function makeSheetPrivate_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var file = DriveApp.getFileById(p.sheetId);
+  var before = exposure_(file);
+  if (before.public === false) {
+    return { ok: true, changed: false, exposure: before };
+  }
+  file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  var editors = [];
+  try {
+    file.getEditors().forEach(function (e) { editors.push(e.getEmail()); });
+  } catch (err) { /* listing editors is not guaranteed */ }
+  return { ok: true, changed: true, before: before,
+    exposure: exposure_(file), editors: editors };
 }
 
 /** Re-run tab setup when the vendor's services change. Never deletes data. */
@@ -1791,6 +1846,7 @@ function doPost(e) {
       case "verifyLayout": return reply_(verifyLayout_wrapped_(payload));
       case "planMigration": return reply_(planMigration_(payload));
       case "listVendorSheets": return reply_(listVendorSheets_());
+      case "makeSheetPrivate": return reply_(makeSheetPrivate_(payload));
       case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
       case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
       case "allowSheet": return reply_(allowSheet_(payload));
@@ -1859,6 +1915,14 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v16 = sharing is a checked fact (2026-08-16): listVendorSheets
+  //      reports each sheet's real Drive sharing setting, an unreadable
+  //      one counts as exposed rather than safe, and makeSheetPrivate
+  //      closes link sharing while keeping every named editor. A vendor
+  //      sheet was set to "anyone with the link, editor" in the belief
+  //      that privacy was blocking the Gateway — it never was, the web
+  //      app runs as the deploying owner — and nothing anywhere said
+  //      the supplier's rates had become public.
   // v15 = the migration is transactional (2026-08-16): a tab is read
   //      once, remapped in memory, backed up under a timestamped name,
   //      and written in ONE setValues — the per-column mutation it
@@ -1900,7 +1964,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 15 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 16 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
