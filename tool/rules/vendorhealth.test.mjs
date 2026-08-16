@@ -123,6 +123,16 @@ check('it sets expectations about the two-minute wait',
 check('errors are selectable so they can be copied to us',
   /SelectableText\(_gwResult/.test(DESK));
 
+// The dry run has to be REACHABLE, not just implemented. The gateway
+// action and the server forward both existed with no button, so the
+// only way to run it was a hand-crafted API call — and a review step
+// nobody can reach is not a review step.
+check('the dry run has a button, not just an action',
+  /Plan migration \(dry run\)/.test(DESK));
+check('and its handler applies nothing',
+  /'action': 'planMigration'/.test(DESK) &&
+  /DRY RUN — nothing was changed/.test(DESK));
+
 console.log('\nD7 — the template line says what it means');
 
 check('template health is reported per EVENT, not as a bare count',

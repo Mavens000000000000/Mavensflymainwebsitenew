@@ -4868,6 +4868,70 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     }
   }
 
+  /// What a migration WOULD do to each tab, applying nothing.
+  ///
+  /// Qasim's sheet carries three real requests and real fares. The
+  /// previous migration attempt failed halfway and left the tab in a
+  /// worse state than it found it, so the plan is reviewed by a human
+  /// before it runs — the operations, the header before, the header
+  /// after, and whether the grid needs growing.
+  Future<void> _planMigration() async {
+    setState(() {
+      _gwBusy = true;
+      _gwOperation = 'Planning the migration';
+      _gwResult = '';
+    });
+    try {
+      final r = await adminGateway(
+          {'action': 'planMigration', 'sheetId': _sheetIdNow()});
+      final tabs = (r['tabs'] as List?) ?? const [];
+      final out = <String>[];
+      for (final t in tabs.whereType<Map>()) {
+        if (t['error'] != null) {
+          out.add('${t['tab']}: ERROR ${t['error']}');
+          continue;
+        }
+        final ops = (t['ops'] as List?) ?? const [];
+        out.add('${t['tab']}  '
+            '(width ${t['widthNow']} → needs ${t['widthNeeded']})');
+        if (ops.isEmpty) {
+          out.add('  nothing to do — already in registry order');
+        } else {
+          for (final o in ops.whereType<Map>()) {
+            out.add(switch (o['op']) {
+              'rename' => '  rename col ${o['at']}: '
+                  '${o['from']} → ${o['to']}',
+              'insert' => '  insert "${o['name']}" at col ${o['at']}',
+              'move' => '  move "${o['name']}" '
+                  '${o['from']} → ${o['to']}',
+              _ => '  ${o['op']} ${o['name'] ?? ''}',
+            });
+          }
+        }
+        out.add('  after: ${(t['after'] as List?)?.join(' | ') ?? '?'}');
+      }
+      setState(() {
+        _gwResultOk = true;
+        _gwResult = out.isEmpty
+            ? 'No service tabs found on this sheet.'
+            : 'DRY RUN — nothing was changed.\n${out.join('\n')}';
+      });
+    } catch (e) {
+      setState(() {
+        _gwResult = 'Dry run failed: '
+            '${e.toString().replaceFirst('Exception: ', '')}';
+        _gwResultOk = false;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
+    }
+  }
+
   /// Sync every ticked tab, and report what happened to each one.
   ///
   /// The old version said "Tabs synced to the ticked services" whatever
@@ -5643,6 +5707,14 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 icon: const Icon(Icons.rule, size: 16),
                 label: const Text('Verify layout'),
                 onPressed: _gwBusy ? null : _verifyLayout,
+              ),
+              // A live supplier sheet holding real quoted fares is not
+              // a place to discover that a migration plan was wrong.
+              // This applies nothing.
+              OutlinedButton.icon(
+                icon: const Icon(Icons.preview_outlined, size: 16),
+                label: const Text('Plan migration (dry run)'),
+                onPressed: _gwBusy ? null : _planMigration,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_add_alt, size: 16),
