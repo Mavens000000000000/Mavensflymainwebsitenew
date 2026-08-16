@@ -633,7 +633,15 @@ function ensureTab_(ss, tabName) {
   // columns to the far right; that split is what let Adult rate sit
   // thirteen columns from Child rate.
   var recon = migrateTab_(ss, sheet, headers, false);
-  if (recon.ok === false) throw recon.error;
+  if (recon.ok === false) {
+    // Carry the backup name with the failure. Throwing the bare message
+    // dropped it, so the caller reported "Umrah: <error>" without the
+    // one thing the operator needs to act — the name of the tab holding
+    // their data as it was a second earlier.
+    var failed = new Error(recon.error);
+    failed.backup = recon.backup;
+    throw failed;
+  }
   map = headerMap_(sheet);
 
   // Trim the default 1000-row grid to a ~50-row working buffer past the
@@ -784,6 +792,10 @@ function ensureTab_(ss, tabName) {
 
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(map["Request ID"] || 1);
+  // The migration's own account of what it did travels back up, so the
+  // caller can say "nothing to do" instead of "done" — see
+  // syncVendorTabs_.
+  sheet.__migration = recon;
   return sheet;
 }
 
@@ -1691,10 +1703,18 @@ function syncVendorTabs_(p) {
             ops: [{ op: "create", name: n }] });
         return;
       }
-      ensureTab_(ss, n);
-      tabResults.push({ tab: n, ok: true });
+      // Report what the migration actually DID, not merely that the
+      // call returned. "Synced 8 tabs" was true of a run that changed
+      // nothing and of a run that rewrote every one of them, and the
+      // owner's way of checking a migration is to run it twice and see
+      // the second run say there was nothing left to do.
+      var done = ensureTab_(ss, n);
+      var m = (done && done.__migration) || {};
+      tabResults.push({ tab: n, ok: true, unchanged: !!m.unchanged,
+        ops: m.ops || [], rows: m.rows || 0 });
     } catch (err) {
       tabResults.push({ tab: n, ok: false,
+        backup: (err && err.backup) || "",
         error: String(err && err.message ? err.message : err).slice(0, 300) });
     }
   });

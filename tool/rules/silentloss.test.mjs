@@ -118,7 +118,13 @@ check('a request whose deliveries all failed is flagged, not left normal',
 console.log('\nsilent loss — one tab must not take down the whole sync');
 
 check('syncVendorTabs collects per-tab results',
-  /tabResults\.push\(\{ tab: n, ok: true \}\)/.test(GW));
+  /tabResults\.push\(\{ tab: n, ok: true, unchanged:/.test(GW));
+// "Synced 8 tabs" was equally true of a run that changed nothing and a
+// run that rewrote all eight. Running it twice and seeing the second
+// run say there was nothing left to do is how a migration gets trusted,
+// so each tab reports what it actually did.
+check('and says whether the tab actually changed',
+  /unchanged: !!m\.unchanged/.test(GW));
 check('a failing tab is recorded and the next one still runs',
   /catch \(err\) \{\s*\n?\s*tabResults\.push\(\{ tab: n, ok: false/.test(GW));
 check('the caller is told which tabs failed', /failedTabs: failed/.test(GW));
