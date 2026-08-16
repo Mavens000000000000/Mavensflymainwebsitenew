@@ -3,274 +3,226 @@
 Everything in the codebase is shipped, merged and deployed. What is left
 needs a human with the company's Google, admin or Firebase login.
 
-Verified live on 16 Aug 2026, 23:28 UTC:
+Verified live on 16 Aug 2026, 01:15 UTC:
 
 | | |
 |---|---|
 | API | `ok:true`, all four integrations ready, none incomplete |
 | Firestore reads | **~860/day projected**, down from 3,960 — `fallback:due-scan` no longer appears in the top sources at all |
 | WhatsApp templates | 4 registered, 4 enabled, all Meta-approved |
-| Tests | 1,222 node assertions + 214 Flutter tests, 0 failures |
+| Tests | 1,312 node assertions + 236 Flutter tests, 0 failures |
 | Build gates | eight, all passing |
-| Sheet Gateway | repo is at **version 13**, deployed copy is older |
-| Drive | **4 orphaned vendor sheets**, still shared as Editor |
+| Sheet Gateway | repo is at **version 14**, deployed copy reads **13** (curled) |
+| Drive | orphaned vendor sheets — report only, never delete in code |
 
 ---
 
 ## One prompt
 
-Everything in a single paste, ordered so each task unblocks the next.
-Task 1 is blocking; Task 2 is the only irreversible step; Task 5 closes
-the gap that has been open the whole time — six of the eight services
-have never been exercised on real data.
+Seven defects were fixed on 16 August. This publishes them and verifies
+each one against live production. **TASK 2 is a dry run that gates TASK
+3** — Qasim's sheet holds three real requests with real fares, and the
+previous migration attempt failed halfway and left a tab worse than it
+found it.
 
 ```
-You are finishing the setup and testing of MavensFly Travel & Tours'
-procurement system. Work through this IN ORDER. After every VERIFY
-step, tell me the value you ACTUALLY SAW — never assume a step worked
-because you clicked the button. If a step is blocked, STOP and tell me
-exactly what you saw; do not improvise around it.
+You are applying and verifying a fix release on MavensFLY's live
+procurement system. Work IN ORDER. After every VERIFY step, tell me the
+value you ACTUALLY SAW — never assume a step worked because you clicked
+the button. If a step is blocked, STOP and tell me exactly what you saw.
 
 This repository must be attached — TASK 1 reads a file from it.
 
-════════════════════════════════════════════════════════════════════
-TASK 1 — Re-publish the Sheet Gateway.  BLOCKING. Nothing else works
-         until this is done.
-════════════════════════════════════════════════════════════════════
-One Apps Script Web App owns every vendor Google Sheet. Its source is in
-this repo at tool/sheets/mavensfly-gateway.gs.
+Reference data:
+  Qasim vendor sheet    13DxxBR-7-ExESNO7Qfvh9GIIPoHkEy8uzCVKibzy_6g
+  Zeeshan vendor sheet  11FqeHHJBtBFJyMqcwayYUWTpVObxUOCAIDymkLf0t6k
+  ZZ staging sheet      1aS_ktjhXGQ_0P55hs_U8vKxHuGc4uYcILgPaVYkq2aA
 
+RULE: send TEST REQUESTS only to the ZZ staging vendor. Never raise a
+test request against Qasim or Zeeshan. (Migrating their sheets is fine
+and is the point of TASK 3 — that is not a test request.)
+
+════════════════════════════════════════════════════════════════════
+TASK 1 — Publish Gateway v14, and fix the Swedish.
+════════════════════════════════════════════════════════════════════
 1. Open https://script.google.com signed in as
    mavensflytravelandtours@gmail.com.
 2. Open the project "MavensFLY Sheet Gateway".
-3. Read tool/sheets/mavensfly-gateway.gs from this repository and
-   replace the ENTIRE contents of the script file with it. Save.
-4. CRITICAL — deploy via:
-      Deploy -> Manage deployments -> pencil-edit the ACTIVE
-      deployment -> Version: New version -> Deploy
-   Do NOT use "Deploy -> New deployment". That mints a brand new /exec
-   URL, leaves the old URL serving the old code, and everything keeps
-   silently working the old way. If you end up looking at a new URL you
-   took the wrong path — go back and edit the EXISTING deployment.
-5. VERIFY: https://mavensflytravel.com/#/admin -> Procurement Desk ->
-   Diagnostics. The "Sheet Gateway" row must say VERSION 13.
-   If it says 12 or lower, step 4 did not take. Repeat it.
-   Tell me the number you actually saw.
+3. Replace the ENTIRE contents of the script file with
+   tool/sheets/mavensfly-gateway.gs from this repository. Save.
+4. Project Settings (gear icon): confirm the timezone is
+   (GMT+05:00) Pakistan Standard Time. Set it if it is not.
+5. The Swedish error text comes from the project's LANGUAGE, which
+   follows the owning Google account. In myaccount.google.com →
+   Personal info → Language, set English if it is not already.
+   Tell me what it was set to before you changed it.
+   (Errors are now wrapped with the tab, column and sheet width
+   regardless of language, so this is belt and braces.)
+6. CRITICAL — deploy via:
+      Deploy → Manage deployments → pencil-edit the ACTIVE
+      deployment → Version: New version → Deploy
+   NEVER "Deploy → New deployment". That mints a new /exec URL and
+   every vendor silently keeps hitting the old one.
+7. VERIFY by URL, not by the editor. Open:
+   https://script.google.com/macros/s/AKfycbylvwtnWzdg0KHxO2zsGwJ42fNYpC780lPPO_fSxIYDo07dprH_v769uqmKmIhuhE-j/exec
+   It must return {"ok":true,"service":"MavensFLY sheet gateway",
+   "version":14}. Tell me the version number you actually saw.
+   If it says 13, step 6 did not take — repeat it.
 
 ════════════════════════════════════════════════════════════════════
-TASK 2 — Delete four orphaned spreadsheets.  IRREVERSIBLE — read this
-         whole task before starting.
+TASK 2 — DRY RUN on Qasim.  Report before anything is migrated.
 ════════════════════════════════════════════════════════════════════
-A button that appeared to do nothing was pressed five times. Each press
-created a spreadsheet AND emailed a share invite. Four are orphans: no
-vendor record points at them, nobody monitors them, and they are still
-shared as Editor on files meant to hold supplier rates.
+Qasim's sheet holds three real requests with real fares
+(MF-REQ-20260814-9472, MF-REQ-20260815-9145, MF-REQ-20260815-9543,
+including 150000 and 199000). Nothing touches it until I have seen the
+plan.
 
-In Google Drive, open MavensFLY Procurement > Vendors and DELETE these
-four, by id:
-   1CT3pwmFDlku5MNAgU3vRkYz1wkyU4O0WQZ3on_OjjdM
-   1A3teomLW0XemRCuvWrsrSQEpyN_7jehI3LU6D-Bv1Vo
-   1CmBiLlKmIResE3-6KUIT_N-xex-7txSRKWqmo9LZfqA
-   1-Psvf4OpQYYrD6rBymkW3GmvbZuXx9rx1-dUSIULrRE
+1. Admin → Procurement Desk → Vendors → open Qasim.
+2. Press "Plan migration (dry run)". It applies NOTHING.
+3. Send me, per tab, exactly what it reports:
+     - the header BEFORE
+     - the header AFTER
+     - the list of operations (rename / move / insert)
+     - widthNow and widthNeeded
+4. Do NOT continue to TASK 3 until I have replied.
 
-KEEP this one — it is the linked sheet:
-   1aS_ktjhXGQ_0P55hs_U8vKxHuGc4uYcILgPaVYkq2aA
-
-Before deleting each one, OPEN it and confirm it holds no typed
-supplier data — the four orphans should be empty template copies. If
-ANY of them has a value in a rate column, STOP and tell me. Do not
-delete it.
-
-VERIFY: Diagnostics -> "Vendor sheets in Drive". It must now report
-every sheet linked to a vendor, with no orphans. Tell me what it says.
+What I am checking in your report:
+  - every column that exists today still exists afterwards
+  - "Rate" is RENAMED to "Adult rate", not copied
+  - Adult rate / Child rate / Infant rate end up adjacent
+  - Fare type moves BEFORE "Available", not after "Booking submitted"
+  - Campaign appears immediately after Service
+  - widthNeeded is larger than widthNow (that is the bug that threw)
 
 ════════════════════════════════════════════════════════════════════
-TASK 3 — Migrate the two live vendor sheets.
+TASK 3 — Migrate for real.  Only after I approve TASK 2.
 ════════════════════════════════════════════════════════════════════
-1. Procurement Desk -> Vendors. Open each vendor, one at a time.
-2. Press "Sync tabs". This IS the migration — it renames the old "Rate"
-   column to "Adult rate", adds the new columns, and repairs any column
-   that drifted out of place.
-   The result now appears INSIDE the dialog, not as a snackbar, and it
-   reports per tab. Read it and tell me what it said for each vendor.
-3. Press "Verify layout". It must say:
-     "Layout matches the registry on all N tabs — every column present,
-      in order, and reachable."
-   If it lists anything as UNREACHABLE, missing or out of order, press
-   "Sync tabs" once more and re-check. Tell me the exact wording.
-4. Open one vendor's sheet, GROUP TICKETS tab specifically. Confirm and
-   tell me which of these you can see:
-     - "Fare type" sits BEFORE the hidden columns, NOT at the far right
-       after "Booking pulled at"
-     - a "Campaign" column sits directly after "Service"
-     - Adult rate / Child rate / Infant rate exist, in that order
-     - "Total quoted" exists and is greyed
-5. On the AIR TICKETS tab, confirm:
-     - "Adult rate" now displays 150,000 with a comma, not 150000
-     - NO cell in any rate column or in "Total quoted" shows a dropdown
-       arrow
-6. On a test row, type an adult fare and leave the child fare blank.
-   "Total quoted" must stay EMPTY. Then fill the child fare — it must
-   compute. Tell me whether it behaved that way.
-   (Blank is deliberate: a half-filled quote showing a total would look
-   like the cheapest bid on our desk and understate the booking.)
-
-════════════════════════════════════════════════════════════════════
-TASK 4 — WhatsApp templates: coverage, approval, and all 8 services.
-════════════════════════════════════════════════════════════════════
-1. Admin -> MANAGE -> Vendor WA Templates.
-   Hard-refresh once (Ctrl+Shift+R) — a tab opened before today serves
-   an older bundle.
-2. Read me the COVERAGE panel at the top, exactly as written. It names
-   every event that has a gap.
-3. Press "Validate all". Every row must read META-APPROVED.
-   Tell me the state of each of the 4 rows.
-     - AWAITING META APPROVAL is normal for minutes, occasionally a
-       day. Wait 5 minutes and press again. It also re-checks itself
-       every morning at 09:17 PKT.
-     - REJECTED BY META shows a line beginning "Meta says:" under the
-       row. Send me that sentence VERBATIM — it is the only actionable
-       thing in a rejection. A rejected template now BLOCKS its
-       messages rather than falling back to free-form, so a rejection
-       stops that event sending entirely.
-4. Find the "Test as service" dropdown. For EACH of the 8 services —
-   Hotels, Transport, Air Tickets, Umrah, Hajj, Visas, Tours, Group
-   Tickets — select it and press the paper-plane Test icon on the
-   "New request" row. That is 8 messages to +92 325 7359610.
-   VERIFY and tell me:
-     - all 8 arrived
-     - each is ONE line, no line breaks, not truncated
-     - the HOTEL one names check-in, nights, rooms and meal plan, and
-       contains NO flight words (no cabin, no baggage, no refundable)
-     - the VISA one names visa type and entry type, and no flight words
-   If any fails with a Twilio error, send me the error verbatim.
+1. Qasim → "Sync tabs". Watch the dialog: it should immediately show a
+   named in-progress line ("Syncing tabs on 13DxxBR…") and say Apps
+   Script can take up to two minutes. Tell me whether that appeared
+   IMMEDIATELY or whether the button looked dead.
+2. When it finishes, send me the inline per-tab result verbatim.
+   Every tab must read ok. There must be no Swedish anywhere.
+3. Press "Verify layout". It must report the layout matches the
+   registry on every tab. Send me the exact wording.
+4. Open Qasim's sheet, GROUP TICKETS tab. Confirm and tell me:
+     - the header order, left to right, in full
+     - Adult rate, Child rate, Infant rate are ADJACENT
+     - Fare type is before "Available", not after "Booking submitted"
+     - Campaign is immediately after Service
+     - nothing vendor-facing appears after "Booking pulled at"
+5. AIR TICKETS tab — the data check that matters most. Confirm all
+   three request rows are intact and tell me the fare in each:
+     MF-REQ-20260814-9472
+     MF-REQ-20260815-9145
+     MF-REQ-20260815-9543
+   The 150000 and 199000 values must still be there, under "Adult rate".
+   If ANY value is missing, STOP and tell me immediately.
+6. Confirm "Adult rate" now displays with a thousands separator
+   (150,000 not 150000) and that NO cell in any rate column or in
+   "Total quoted" shows a dropdown arrow.
+7. Press "Sync tabs" a second time. It must report no changes — the
+   migration is idempotent. Tell me what it said.
+8. Repeat steps 1–4 and 6–7 for Zeeshan.
 
 ════════════════════════════════════════════════════════════════════
-TASK 5 — The all-services staging vendor.  This is the real gap.
+TASK 4 — Prove a failed sync does NOT deactivate a vendor.
 ════════════════════════════════════════════════════════════════════
-Both live vendors supply only air tickets and group tickets, so six of
-the eight services have never been exercised on real data — no sheet
-tab, no layout check, no quote round trip.
+Do this on the ZZ STAGING vendor only.
 
-1. Procurement Desk -> Vendors -> Add vendor.
-     Name:     ZZ STAGING — ALL SERVICES — DO NOT SEND
-     Email:    an address YOU control (it will receive a share invite)
-     WhatsApp: your own number, or blank
-     Tick ALL EIGHT services.
-     Set "Include in fan-out" to OFF for now.
-   Save the vendor FIRST, then reopen it.
-
-2. Press "Create sheet" ONCE. Wait for it.
-   The result appears inside the dialog and must show a sheet ID and
-   say it was saved on the vendor record. Tell me exactly what it said.
-   DO NOT PRESS IT TWICE. If it looks like nothing happened, tell me
-   what the dialog shows — pressing repeatedly is what created the five
-   orphaned sheets in TASK 2.
-
-3. Now press "Create sheet" a second time ON PURPOSE, once, to test the
-   guard. It must say it ADOPTED the existing sheet and created nothing
-   new. Tell me what it said, then confirm in Drive that there is still
-   only ONE sheet with this vendor's name.
-
-4. Press "Sync tabs", then "Verify layout". Open the sheet: it must
-   have EIGHT service tabs plus START HERE.
-   For EACH of the eight tabs, confirm and tell me:
-     - a "Campaign" column directly after "Service"
-     - Adult rate / Child rate / Infant rate, in that order
-     - "Total quoted" exists and is greyed
-     - NO vendor-facing column sits after "Booking pulled at"
-
-5. On the HOTELS tab, fill an Adult rate on any row. "Total quoted"
-   must stay BLANK — hotels are priced per room per night, so a
-   per-head total would be wrong. Confirm it does.
-
-6. Turn "Include in fan-out" ON for the staging vendor, then create a
-   HOTEL request in the desk:
-     City Makkah, 2 rooms, 4 adults, 1 child,
-     check-in 20 Sep 2026, check-out 27 Sep 2026, meal plan BB.
-   VERIFY: within 60 seconds the row appears on the staging sheet's
-   HOTELS tab. Tell me whether it did, and what the Service and
-   Campaign columns say.
-
-7. On that row: Available = Yes, Adult rate = 48000, Currency = PKR,
-   Rate basis = per room per night, tick Submitted.
-   Within a few minutes the quote must appear on the desk under that
-   request. Tell me the rate the desk shows.
-
-8. Select the quote, approve it, follow through to NEED BOOKING, and
-   confirm the Status column on the sheet changes.
-
-9. Repeat steps 6–8 for a VISA request and a TRANSPORT request. I am
-   looking for one thing: does each land on ITS OWN tab with ITS OWN
-   fields, and does the desk show the quote back.
-
-10. Set "Include in fan-out" back to OFF on the staging vendor so it
-    never receives a real customer request. Confirm you did.
+1. Open the ZZ staging vendor. Confirm "Active vendor" is ON.
+2. Temporarily break it: change the Vendor Sheet ID to
+   1111111111111111111111111111111111111111111 and save.
+3. Press "Sync tabs". It must fail.
+4. VERIFY, and tell me each one:
+     - the dialog shows the failure inline, and the text is SELECTABLE
+     - "Active vendor" is STILL ON
+     - close and reopen the vendor record — "Active vendor" is still ON
+     - the vendor list shows a red "SYNC FAILING" badge on this vendor
+     - the vendor is still listed, not hidden
+5. Restore the correct Sheet ID
+   (1aS_ktjhXGQ_0P55hs_U8vKxHuGc4uYcILgPaVYkq2aA), press Sync tabs
+   again, and confirm the badge clears.
 
 ════════════════════════════════════════════════════════════════════
-TASK 6 — Submit a real promo request end to end.
+TASK 5 — The desk summary and the hotel name.
 ════════════════════════════════════════════════════════════════════
-1. Open https://mavensflytravel.com/promo/saudi-promo-tickets in a
-   normal browser window.
-2. Choose Multi-City, two legs with DIFFERENT dates:
-      leg 1: Lahore -> Jeddah, 25 Aug 2026
-      leg 2: Madinah -> Lahore, 2 Sep 2026
-   Travellers: 2 adults, 1 child, 1 infant. Cabin: Economy.
-   Use your own name and WhatsApp number. Submit. Note the MF-REQ-...
-3. Find that number on the Air Ticketing vendor's Air Tickets tab.
-   VERIFY and tell me what EACH of these says:
-     - "Route (From → To)" has TWO numbered lines, each with its date
-     - "Depart date" = 2026-08-25
-     - "Return date" = 2026-09-02
-     - "Infants" = 1, "Children" = 1, "Cabin" = Economy
-     - "Service"  = Air ticket      <- NOT "saudi-promo-tickets"
-     - "Campaign" = the campaign name, in its own column
-     - Adult / Child / Infant rate are all OPEN, Total quoted empty
-4. Confirm the row contains NO customer name, phone or email.
-5. If the row does NOT appear within 60 seconds, go to Procurement Desk
-   and tell me what the request shows — it must now display a named
-   error, not look normal.
+1. Procurement Desk → New request. Choose HOTELS and fill EXACTLY:
+     City: Makkah
+     Area / Hotel name: Swissotel Al Maqam    <- this field is new
+     Hotel category: 5-star
+     Check-in: 2026-09-20
+     Check-out: 2026-09-27
+     Room type: Quad
+     Meal plan: BB
+     Rooms: 2
+     Guests: 4
+     Children: 1
+   Save.
+2. VERIFY on the Procurement Desk list. The summary line must read:
+     Makkah · Swissotel Al Maqam · 20 Sep → 27 Sep · 2 rooms · 5 guests
+   Send me the line EXACTLY as rendered.
+   It must NOT say "1 Jan", must NOT say "1 room", and must NOT begin
+   with "BB".
+3. This request fans out to the ZZ staging vendor. On the staging
+   sheet's HOTELS tab, confirm and tell me:
+     - "Area / Hotel name" = Swissotel Al Maqam    (NOT "BB")
+     - "Meal plan" = BB
+     - "Check-in" = 20 Sep 2026, "Check-out" = 27 Sep 2026
+     - "Rooms" = 2, "Adults" = 4, "Children" = 1
+     - the row contains NO customer name, phone or email
 
 ════════════════════════════════════════════════════════════════════
-TASK 7 — Firebase budget alert.  Two minutes.
+TASK 6 — Diagnostics.
 ════════════════════════════════════════════════════════════════════
-1. Firebase Console -> the mavensfly project -> Usage and billing ->
-   Budgets & alerts -> Create budget.
-2. Monthly budget with email alerts at 50%, 90% and 100%.
-3. Tell me the amount you set.
-   (Context: reads are running at ~860/day against a 10,000/day
-   target, so this is insurance against a runaway loop, not a problem.)
+Procurement Desk → Diagnostics. Send me every row, and specifically:
+1. "Sheet Gateway" — the version number.
+2. "Vendor templates" — it should now name the events covered rather
+   than saying "N live for new requests". Send me the line verbatim.
+   Expected: 4 events covered (newRequest, reminder, needBooking,
+   paymentReceived) by 4 enabled templates.
+3. "Vendor sheets in Drive" — the orphan count must now be 9 of 10,
+   because the ZZ staging sheet is linked. Tell me the number and the
+   list. DO NOT DELETE ANYTHING — report only.
+4. The Firestore reads-per-day figure.
 
 ════════════════════════════════════════════════════════════════════
-RULES FOR EVERY TASK
+TASK 7 — Create sheet regression check.
+════════════════════════════════════════════════════════════════════
+On the ZZ staging vendor, which already has a Sheet ID:
+1. Confirm there is NO "Create sheet" button — it should be replaced by
+   Sync tabs / Verify layout / Re-share.
+2. Tell me which buttons you can actually see.
+
+════════════════════════════════════════════════════════════════════
+RULES
 ════════════════════════════════════════════════════════════════════
 - NEVER press a gateway button twice because it "looks like nothing
-  happened". Read the inline result in the dialog. If there is none,
-  stop and tell me.
-- Vendor sheets are PRIVATE and shared per-email with each vendor as
-  Editor. NEVER set a sheet's sharing to "Anyone with the link" — a
-  sheet of supplier rates was published to the open internet that way
-  once.
-- Do not change any campaign field, script function, vendor record or
-  sheet content beyond what is described above.
+  happened". It now shows a named in-progress line. If you see nothing
+  at all, tell me — that is itself the bug.
+- Never delete anything in Google Drive, Firebase or Firestore.
+- Vendor sheets are PRIVATE, shared per-email as Editor. Never set any
+  sheet to "Anyone with the link".
+- Do not change any campaign field, vendor record or sheet content
+  beyond what is described above.
 - Report actual observed values, not "done".
 ```
 
 ---
 
-## What each task is worth
+## Why TASK 2 gates TASK 3
 
-**Task 1 is blocking.** The per-passenger rate columns, the column
-repair, the create-sheet guard and the orphan listing are all in the
-Gateway source and inert until it is re-published.
+The previous migration attempt on Qasim failed partway and left the
+Group Tickets tab worse than it found it — `Adult rate` at column 18 and
+`Child rate` at 32, with the booking block between them. The planner is
+now pure and asserted against that exact header, but an assertion in a
+test suite is not the same as having watched it run on a sheet holding
+real quoted fares. Read the plan first.
 
-**Task 2 is the only irreversible step here**, which is why it asks you
-to open each file first and stop if any holds data.
+## What I could not verify myself
 
-**Task 4 step 4** is the first time all eight services will have been
-sent through the real message builder. That gap is exactly why a
-flight-shaped preview survived to production.
-
-**Task 5** is the one that has been open the whole time. Two ticketing
-vendors is not evidence that eight services work. Everything in it is
-reversible — the staging vendor never receives real traffic.
+The Gateway is at **version 14** in the repo and the deployed copy still
+answers **13** — I curled it. So everything in TASK 1 and TASK 3 is
+inert until it is published, and I have not observed Qasim migrate. The
+planner has been run against Qasim's exact header, which is evidence
+about the plan, not about the sheet.
