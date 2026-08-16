@@ -25,6 +25,13 @@ class IntakeField {
 const Map<String, List<IntakeField>> intakeFields = {
   'hotel': [
     IntakeField('city', 'City', hint: 'Makkah'),
+    // The vendor sheet has always had an "Area / Hotel name" column and
+    // the desk had no field to fill it, so the column took whatever the
+    // composed subtype label happened to be — a meal plan, on
+    // MF-REQ-20260816-9457. A column a vendor reads needs a field an
+    // operator can type into.
+    IntakeField('hotelName', 'Area / Hotel name',
+        hint: 'Swissotel Al Maqam, or Ajyad'),
     IntakeField('hotelCategory', 'Hotel category', hint: '5-star or by name'),
     IntakeField('checkIn', 'Check-in', hint: '2026-09-01'),
     IntakeField('checkOut', 'Check-out', hint: '2026-09-06'),
@@ -166,6 +173,152 @@ String composeServiceType(String service, Map<String, String> d) {
   };
   final joined = parts.where((p) => p.isNotEmpty).join(' · ');
   return joined.isEmpty ? service : joined;
+}
+
+/// The one line a desk operator scans, in the vocabulary of the SERVICE.
+///
+/// Pure and here rather than inside the desk widget, so every service
+/// can be asserted against a known request — see
+/// test/request_summary_test.dart. It lived in the widget and rendered
+/// "BB · 1 Jan · 1 room" for a Makkah request with 2 rooms checking in
+/// on 20 September, and nothing could catch that.
+///
+/// Rules it now follows, which are the ones that were broken:
+///  - lead with WHERE. A hotel line that opens with a meal plan and
+///    never names the city is unusable for triage.
+///  - never render a date that was not given. An unset date used to
+///    fall through to the epoch and print "1 Jan", which reads as a
+///    fact rather than as an absence.
+///  - never render a count that was not given.
+String requestSummaryLine({
+  required String service,
+  required String city,
+  required String subtitle,
+  DateTime? checkIn,
+  DateTime? checkOut,
+  int? rooms,
+  int? adults,
+  int? children,
+  String Function(DateTime)? fmt,
+}) {
+  final f = fmt ?? _shortDate;
+  final parts = <String>[];
+
+  void add(String v) {
+    if (v.trim().isNotEmpty) parts.add(v.trim());
+  }
+
+  String? dates() {
+    if (checkIn == null) return null;
+    if (checkOut == null || checkOut == checkIn) return f(checkIn);
+    return '${f(checkIn)} → ${f(checkOut)}';
+  }
+
+  final pax = (adults ?? 0) + (children ?? 0);
+
+  add(city);
+  add(subtitle);
+  switch (service) {
+    case 'hotel':
+      final d = dates();
+      if (d != null) add(d);
+      if (rooms != null) add('$rooms room${rooms == 1 ? '' : 's'}');
+      if (pax > 0) add('$pax guest${pax == 1 ? '' : 's'}');
+    case 'visa':
+      if (adults != null) {
+        add('$adults applicant${adults == 1 ? '' : 's'}');
+      }
+    default:
+      final d = dates();
+      if (d != null) add(d);
+      if (pax > 0) add('$pax pax');
+  }
+  // A request with nothing filled in is still a request; say so rather
+  // than rendering an empty line.
+  return parts.isEmpty ? 'No details yet' : parts.join(' · ');
+}
+
+String _shortDate(DateTime d) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${months[d.month - 1]}';
+}
+
+/// The TYPED fields of a request, from the intake map.
+///
+/// ── WHAT WAS ACTUALLY WRONG ────────────────────────────────────────────
+///
+/// The desk dialog wrote three composed display strings and a `details`
+/// map, and nothing else. `checkIn`, `checkOut`, `rooms`, `adults` and
+/// `children` were never written at all, so every desk request carried
+/// the model's defaults: an epoch date and one room. The Procurement
+/// Desk read those back and rendered "1 Jan · 1 room" for a request that
+/// was correctly stored as 20 Sep, 2 rooms — in `details`, which the
+/// summary does not read.
+///
+/// The vendor sheet looked right the whole time because the row builder
+/// reads `details`. So the sheet and the desk disagreed about the same
+/// request, and only one of them was reading the field the operator
+/// filled.
+///
+/// Returns a map to merge into the request document. Every value is
+/// derived from the operator's own input — nothing is invented, and a
+/// field left blank stays blank rather than becoming a default that
+/// reads as a fact.
+Map<String, dynamic> composeTypedFields(
+    String service, Map<String, String> d) {
+  final out = <String, dynamic>{};
+
+  void putDate(String key, String? raw) {
+    final v = _clean(raw);
+    if (v.isEmpty) return;
+    final parsed = DateTime.tryParse(v);
+    if (parsed != null) out[key] = parsed.toIso8601String();
+  }
+
+  void putInt(String key, String? raw) {
+    final v = _clean(raw);
+    if (v.isEmpty) return;
+    // "2 adults, 1 child" is a legitimate thing to type into a free-text
+    // pax field; take the first number rather than refusing the value.
+    final m = RegExp(r'\d+').firstMatch(v);
+    if (m != null) out[key] = int.parse(m.group(0)!);
+  }
+
+  void putText(String key, String? raw) {
+    final v = _clean(raw);
+    if (v.isNotEmpty) out[key] = v;
+  }
+
+  switch (service) {
+    case 'hotel':
+      putDate('checkIn', d['checkIn']);
+      putDate('checkOut', d['checkOut']);
+      putInt('rooms', d['rooms']);
+      putInt('adults', d['pax']);
+      putInt('children', d['children']);
+      putText('roomType', d['roomType']);
+      putText('mealPlan', d['mealPlan']);
+      putText('hotelName', d['hotelName']);
+    case 'flight':
+    case 'groupTicket':
+      putDate('checkIn', d['departDate'] ?? d['travelDate']);
+      putDate('checkOut', d['returnDate']);
+      putInt('adults', d['pax'] ?? d['seatsNeeded']);
+      putInt('children', d['children']);
+    case 'transport':
+      putDate('checkIn', d['dates']);
+      putInt('adults', d['pax']);
+    case 'umrah':
+    case 'hajj':
+    case 'tour':
+      putDate('checkIn', d['travelDates'] ?? d['startDate']);
+      putInt('adults', d['pax'] ?? d['adults']);
+      putInt('children', d['children']);
+    case 'visa':
+      putInt('adults', d['applicants'] ?? d['pax']);
+  }
+  return out;
 }
 
 /// The one-line human summary a vendor reads. Everything the operator

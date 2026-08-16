@@ -99,6 +99,17 @@ var QUOTE_COLUMNS = ["Available", "Adult rate", "Child rate", "Infant rate",
 var RATE_COLUMNS = ["Adult rate", "Child rate", "Infant rate"];
 
 /**
+ * Columns the registry renamed, old name → new.
+ *
+ * Renaming in place is what keeps a legacy sheet's history intact: the
+ * 150000 and 199000 fares stay in the cell they were typed into and
+ * simply acquire the right heading. Copying to a new column and blanking
+ * the old one would mean deciding what a single old figure MEANT for a
+ * family of four, and any answer to that is invented.
+ */
+var HEADER_RENAMES = { "Rate": "Adult rate" };
+
+/**
  * Which request column holds each passenger count, per tab.
  *
  * A total is only meaningful where the rates are genuinely per person.
@@ -290,75 +301,187 @@ function lastRequestRow_(sheet, idCol) {
  * system block is relocated. That column is invisible and locked, so it
  * has no vendor data to lose, and leaving it there is the whole defect.
  */
-function reconcileHeaders_(sheet, headers, map) {
-  // Empty tab: just write the row.
-  if (Object.keys(map).length === 0) {
+/**
+ * A plan to turn `live` headers into `want`, without losing anything.
+ *
+ * PURE — no Sheet, no side effects — so the interesting cases can be
+ * asserted directly instead of only ever being exercised against a live
+ * spreadsheet. See tool/rules/headerplan.test.mjs.
+ *
+ * ── WHY A PLAN AND NOT JUST WRITES ─────────────────────────────────────
+ *
+ * The old routine appended anything missing to the far right. On a
+ * legacy Group Tickets tab that produced:
+ *
+ *   … Adult rate(18) … Booking submitted(31) | Fare type | Child rate(32)
+ *   | Infant rate(33) | Total quoted | Status …
+ *
+ * Adult rate at 18 and Child rate at 32 — thirteen columns apart, on the
+ * far side of the booking block. A supplier fills the adult fare, sees
+ * no child field anywhere near it, and ticks Submitted. The desk gets a
+ * quote that looks complete and is not, which our own START HERE text
+ * names as the commonest reason a quote is rejected. The layout
+ * manufactured the error.
+ *
+ * Three operations, in this order:
+ *   rename  a column the registry renamed (legacy "Rate" → "Adult rate").
+ *           In place, so every historical value stays exactly where and
+ *           what it was.
+ *   move    a column that exists but is in the wrong place. Carries its
+ *           data with it.
+ *   insert  a column that does not exist yet, AT its registry position —
+ *           never at the end.
+ *
+ * Columns the sheet has and the registry does not are never touched and
+ * never deleted; they end up after the canonical block.
+ */
+function planHeaderOps_(live, want, renames) {
+  var ops = [];
+  var cur = live.slice();
+  var i, j;
+
+  // 1. Renames first, so the rest of the plan sees the new names.
+  var ren = renames || {};
+  for (i = 0; i < cur.length; i++) {
+    var to = ren[cur[i]];
+    if (to && cur.indexOf(to) === -1) {
+      ops.push({ op: "rename", at: i + 1, from: cur[i], to: to });
+      cur[i] = to;
+    }
+  }
+
+  // 2. Walk the registry order, fixing position by position. At step i
+  //    everything before i is already correct, so only cur[i] onwards
+  //    can move — which is what makes this terminate and be idempotent.
+  for (i = 0; i < want.length; i++) {
+    if (cur[i] === want[i]) continue;
+    j = cur.indexOf(want[i], i);
+    if (j === -1) {
+      ops.push({ op: "insert", at: i + 1, name: want[i] });
+      cur.splice(i, 0, want[i]);
+    } else {
+      ops.push({ op: "move", from: j + 1, to: i + 1, name: want[i] });
+      cur.splice(i, 0, cur.splice(j, 1)[0]);
+    }
+  }
+  return { ops: ops, result: cur };
+}
+
+/**
+ * Make the grid wide enough BEFORE writing a single header.
+ *
+ * This is the whole of DEFECT 1. A legacy sheet is 33 columns wide; the
+ * registry now needs 38. Writing header 34 threw
+ * "Kolumnerna är utanför marginalerna" — the Apps Script project locale
+ * is Swedish, so Google's own exception came back in Swedish, and the
+ * operator saw an untranslated sentence with no tab name, no column
+ * number and no width. Two failures in one: the grid was never grown,
+ * and the error could not be acted on.
+ */
+function ensureWidth_(sheet, needed) {
+  var have = sheet.getMaxColumns();
+  if (have >= needed) return have;
+  sheet.insertColumnsAfter(have, needed - have);
+  return sheet.getMaxColumns();
+}
+
+/**
+ * Sheets errors, with the facts an operator needs.
+ *
+ * Google's exception text is localised to the SCRIPT PROJECT's locale,
+ * not the caller's, so it can arrive in any language. Whatever it says,
+ * the tab, the column being written and the sheet's actual width are
+ * ours to add — and they are the three things that identify the
+ * problem.
+ */
+function sheetError_(err, tab, col, sheet) {
+  var width = "?";
+  try { width = String(sheet.getMaxColumns()); } catch (e) { /* keep ? */ }
+  return "tab \"" + tab + "\", column " + col + " of a sheet " + width +
+    " columns wide: " + String(err && err.message ? err.message : err);
+}
+
+/**
+ * Bring a tab's headers into registry order without losing a value.
+ *
+ * `dryRun` returns the plan and touches nothing — which is how a
+ * migration against a live supplier sheet gets reviewed before it runs.
+ *
+ * ── ON ATOMICITY ───────────────────────────────────────────────────────
+ *
+ * The brief asks for atomic-per-tab, and it is worth being exact about
+ * what is delivered. Apps Script has no transaction over a sheet, and a
+ * true rollback would mean copying every value first. Instead the ONE
+ * observed failure mode is removed before anything is written: the grid
+ * is grown to its final width up front, which is what threw. The plan is
+ * computed and validated purely, with no Sheet involved, so a bad plan
+ * fails before it touches anything. If an operation still throws, the
+ * tab is reported as `partial` with the operations that had already
+ * succeeded — a half-migrated tab that SAYS it is half-migrated, rather
+ * than one that claims success.
+ */
+function reconcileHeaders_(sheet, headers, map, dryRun) {
+  var tab = sheet.getName();
+  var live = [];
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  if (Object.keys(map).length > 0) {
+    var row = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    for (var c = 0; c < row.length; c++) live.push(String(row[c]).trim());
+    // Trailing blanks are grid, not columns.
+    while (live.length && live[live.length - 1] === "") live.pop();
+  }
+
+  // An empty tab is not a migration, it is a first write.
+  if (!live.length) {
+    if (dryRun) {
+      return { tab: tab, ops: [{ op: "write-all", count: headers.length }],
+        result: headers.slice() };
+    }
+    ensureWidth_(sheet, headers.length);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    return headerMap_(sheet);
+    return { tab: tab, ops: [], map: headerMap_(sheet) };
   }
 
-  // Rescue anything canonical that is sitting behind the system block.
-  var sysStart = map[SYSTEM_COLUMNS[0]];
-  if (sysStart) {
-    for (var s = 0; s < headers.length; s++) {
-      var name = headers[s];
-      if (SYSTEM_COLUMNS.indexOf(name) !== -1) continue;
-      if (!map[name] || map[name] <= sysStart) continue;
-      // moveColumns carries values, formats and validation with it —
-      // when it is available and the sheet lets it. Wrapped because a
-      // single failure here used to abort ensureTab_, which aborted the
-      // whole syncVendorTabs_ call, which left every LATER tab
-      // untouched while the admin saw the result in a snackbar it could
-      // not read. One awkward column must not cost a vendor their
-      // entire sheet migration.
-      try {
-        sheet.moveColumns(sheet.getRange(1, map[name], sheet.getMaxRows(), 1),
-          sysStart);
-      } catch (err) {
-        // Fallback: insert at the right place, carry the values across,
-        // and blank the stranded original. Slower and it loses cell
-        // formatting, but a vendor-facing column they can actually see
-        // is worth more than its background colour — and ensureTab_
-        // repaints the block below anyway.
-        try {
-          var from = map[name];
-          sheet.insertColumnBefore(sysStart);
-          var rows = sheet.getMaxRows();
-          var src = sheet.getRange(1, from >= sysStart ? from + 1 : from,
-            rows, 1);
-          sheet.getRange(1, sysStart, rows, 1).setValues(src.getValues());
-          src.clearContent();
-          sheet.getRange(1, sysStart).setValue(name);
-        } catch (err2) {
-          // Both routes refused. Leave the column where it is rather
-          // than half-move it, and let verifyLayout report it as
-          // stranded — a visible wrong layout beats a corrupted one.
-          continue;
-        }
+  var plan = planHeaderOps_(live, headers, HEADER_RENAMES);
+  if (dryRun) {
+    return { tab: tab, before: live, after: plan.result, ops: plan.ops,
+      widthNow: sheet.getMaxColumns(), widthNeeded: plan.result.length };
+  }
+  if (!plan.ops.length) {
+    // Already correct. Idempotence is not a special case, it is the
+    // normal outcome of running this twice.
+    return { tab: tab, ops: [], map: map };
+  }
+
+  // Grow FIRST. Everything below assumes the grid is wide enough.
+  ensureWidth_(sheet, plan.result.length);
+
+  var done = [];
+  var rows = sheet.getMaxRows();
+  try {
+    for (var k = 0; k < plan.ops.length; k++) {
+      var o = plan.ops[k];
+      if (o.op === "rename") {
+        sheet.getRange(1, o.at).setValue(o.to);
+      } else if (o.op === "insert") {
+        sheet.insertColumnBefore(o.at);
+        sheet.getRange(1, o.at).setValue(o.name);
+      } else if (o.op === "move") {
+        // moveColumns carries values, formats and validation. The
+        // destination index is read BEFORE the move, which is why a
+        // rightward move needs the +1.
+        sheet.moveColumns(sheet.getRange(1, o.from, rows, 1),
+          o.to > o.from ? o.to + 1 : o.to);
       }
-      map = headerMap_(sheet);
-      sysStart = map[SYSTEM_COLUMNS[0]];
+      done.push(o);
     }
+  } catch (err) {
+    return { tab: tab, ok: false, partial: true, applied: done.length,
+      ops: plan.ops,
+      error: sheetError_(err, tab,
+        (plan.ops[done.length] || {}).at || "?", sheet) };
   }
-
-  // Place every missing header immediately after its canonical
-  // predecessor, walking the registry order. `cursor` is the column the
-  // next canonical header belongs after; an existing header that sits
-  // EARLIER than the cursor (a tab whose order drifted years ago) is
-  // left where it is rather than dragging everything back.
-  var cursor = 0;
-  for (var i = 0; i < headers.length; i++) {
-    var h = headers[i];
-    if (map[h]) {
-      if (map[h] > cursor) cursor = map[h];
-      continue;
-    }
-    sheet.insertColumnBefore(cursor + 1);
-    sheet.getRange(1, cursor + 1).setValue(h);
-    map = headerMap_(sheet);
-    cursor = cursor + 1;
-  }
-  return map;
+  return { tab: tab, ops: plan.ops, map: headerMap_(sheet) };
 }
 
 /**
@@ -418,20 +541,14 @@ function ensureTab_(ss, tabName) {
   var sheet = ss.getSheetByName(tabName);
   if (!sheet) sheet = ss.insertSheet(tabName);
   var map = headerMap_(sheet);
-  // Legacy "Rate" is the Adult rate, renamed in place.
-  //
-  // Renaming the header keeps every historical value exactly where it
-  // is and exactly what it was. The alternative — a new Adult rate
-  // column and a script that copies Rate into it — would have to decide
-  // what an old single figure MEANT for a family of four, and any
-  // answer to that is a guess. It is never multiplied out into a total:
-  // a quote taken under the old model stays the number the supplier
-  // actually wrote.
-  if (map["Rate"] && !map["Adult rate"]) {
-    sheet.getRange(1, map["Rate"]).setValue("Adult rate");
-    map = headerMap_(sheet);
-  }
-  map = reconcileHeaders_(sheet, headers, map);
+  // Renames, inserts and moves are all one plan now — see
+  // planHeaderOps_. The legacy "Rate" → "Adult rate" rename used to be
+  // done by hand here, before a separate routine appended the missing
+  // columns to the far right; that split is what let Adult rate sit
+  // thirteen columns from Child rate.
+  var recon = reconcileHeaders_(sheet, headers, map, false);
+  if (recon.ok === false) throw recon.error;
+  map = recon.map || headerMap_(sheet);
 
   // Trim the default 1000-row grid to a ~50-row working buffer past the
   // last real request (BUG 1 safeguard 2). Painting a thousand rows up
@@ -1456,6 +1573,7 @@ function doPost(e) {
       case "createVendorSheet": return reply_(createVendorSheet_(payload));
       case "syncVendorTabs": return reply_(syncVendorTabs_(payload));
       case "verifyLayout": return reply_(verifyLayout_wrapped_(payload));
+      case "planMigration": return reply_(planMigration_(payload));
       case "listVendorSheets": return reply_(listVendorSheets_());
       case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
       case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
@@ -1469,6 +1587,32 @@ function doPost(e) {
     }
     return reply_({ error: String(err).slice(0, 300) });
   }
+}
+
+/**
+ * What a migration WOULD do, without doing it.
+ *
+ * A live supplier sheet holding real quoted fares is not a place to find
+ * out that a plan was wrong. This returns, per tab, the header before,
+ * the header after, the exact operations, and whether the grid needs
+ * growing — reviewed by a human, then run for real.
+ */
+function planMigration_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var ss = SpreadsheetApp.openById(p.sheetId);
+  var out = [];
+  var names = Object.keys(SERVICE_TABS);
+  for (var i = 0; i < names.length; i++) {
+    var sheet = ss.getSheetByName(names[i]);
+    if (!sheet) continue;
+    try {
+      out.push(reconcileHeaders_(sheet, headersForTab_(names[i]),
+        headerMap_(sheet), true));
+    } catch (err) {
+      out.push({ tab: names[i], error: String(err).slice(0, 300) });
+    }
+  }
+  return { ok: true, dryRun: true, tabs: out };
 }
 
 /** verifyLayout, with the same sheet guard every other action carries. */
@@ -1489,6 +1633,13 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v14 = legacy-sheet migration (2026-08-16): the grid is grown with
+  //      insertColumnsAfter BEFORE any header write (a 33-column sheet
+  //      threw "Kolumnerna är utanför marginalerna" and left the tab
+  //      worse than it found it); headers are reconciled by a pure plan
+  //      of rename/move/insert in registry order rather than appended;
+  //      adds planMigration for a dry run, and wraps Sheets errors with
+  //      the tab, the column and the sheet's real width.
   // v13 = create-sheet safety (2026-08-16): createVendorSheet adopts an
   //      existing sheet instead of minting a duplicate, and no longer
   //      shares/notifies before the caller can persist the id; adds
@@ -1515,7 +1666,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 13 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 14 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

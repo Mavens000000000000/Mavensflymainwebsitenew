@@ -50,6 +50,7 @@ class HotelRequest {
     this.country = 'Saudi Arabia',
     required this.city,
     this.hotelName = '',
+    this.serviceType = '',
     required this.checkIn,
     required this.checkOut,
     this.rooms = 1,
@@ -123,6 +124,14 @@ class HotelRequest {
   final String country;
   final String city;
   final String hotelName;
+
+  /// The composed subtype label — "5-star · BB", "Return · Economy".
+  ///
+  /// Separate from [hotelName] because for a HOTEL the two are different
+  /// facts: the property or area on one side, the grade and board on the
+  /// other. Writing the label into [hotelName] is how a vendor sheet's
+  /// "Area / Hotel name" column came to read "BB".
+  final String serviceType;
   final DateTime checkIn;
   final DateTime checkOut;
   final int rooms;
@@ -176,6 +185,7 @@ class HotelRequest {
         'country': country,
         'city': city,
         'hotelName': hotelName,
+        'serviceType': serviceType,
         'checkIn': checkIn.toUtc().toIso8601String(),
         'checkOut': checkOut.toUtc().toIso8601String(),
         'rooms': rooms,
@@ -218,6 +228,7 @@ class HotelRequest {
         country: m['country'] as String? ?? 'Saudi Arabia',
         city: m['city'] as String? ?? '',
         hotelName: m['hotelName'] as String? ?? '',
+        serviceType: m['serviceType'] as String? ?? '',
         checkIn:
             DateTime.tryParse(m['checkIn'] as String? ?? '')?.toLocal() ??
                 DateTime(2000),

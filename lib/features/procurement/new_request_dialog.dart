@@ -90,8 +90,22 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
           'email': '',
           'country': destination,
           'city': destination,
-          'hotelName': serviceType,
+          // `hotelName` is the SUBTYPE label for the services whose
+          // summary line has no other home for it (a cabin class, a
+          // vehicle, a visa type). For hotels it is the hotel or area,
+          // and overwriting it with the composed label is how a vendor
+          // sheet came to show "Area / Hotel name: BB" — the meal plan.
+          'hotelName': _service == 'hotel'
+              ? (details['hotelName'] ?? '').trim()
+              : serviceType,
+          'serviceType': serviceType,
           'notes': requirements,
+          // The TYPED fields. Without these the request carries the
+          // model's defaults — an epoch date and one room — and the desk
+          // renders them as though they were what the operator typed.
+          // The vendor sheet was right all along because it reads
+          // `details`; the desk was reading fields nobody wrote.
+          ...composeTypedFields(_service, details),
           'details': details,
           'source': 'desk',
           'status': RequestStatus.newRequest.id,

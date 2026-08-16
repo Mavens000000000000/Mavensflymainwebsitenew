@@ -30,6 +30,7 @@ import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
 import '../../data/vendor_urls.dart';
 import '../procurement/desk_metrics.dart';
+import '../procurement/request_intake.dart';
 import '../procurement/vendor_copy.dart';
 import '../procurement/new_request_dialog.dart';
 import '../procurement/quote_comparison.dart';
@@ -527,19 +528,41 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         final t = await FirebaseFirestore.instance
             .collection('vendorWaTemplates')
             .get();
+        // Report per EVENT, not one count that reads like a total.
+        //
+        // This line used to say "4 registered, 1 live for new requests"
+        // — where "1" was the number of templates for the newRequest
+        // event specifically, and the other three served reminder,
+        // needBooking and paymentReceived perfectly well. It read as
+        // "three of four are dead", and prompted an investigation into
+        // templates that were never broken. A number whose meaning
+        // depends on the words after it is a number that will be
+        // misread.
         final live = t.docs.where((d) => d.data()['enabled'] != false);
-        final newReq =
-            live.where((d) => d.data()['event'] == 'newRequest').length;
+        final byEvent = <String, int>{};
+        for (final d in live) {
+          final e = d.data()['event'] as String? ?? '';
+          byEvent[e] = (byEvent[e] ?? 0) + 1;
+        }
+        final covered = byEvent.keys.where((e) => e.isNotEmpty).toList()
+          ..sort();
+        final disabled = t.size - live.length;
         put(
             'Vendor templates',
-            newReq > 0,
-            newReq > 0
-                ? 'CONFIGURED — ${t.size} registered, '
-                    '$newReq live for new requests'
-                : t.size > 0
-                    ? 'REGISTERED BUT DISABLED — enable in Vendor WA '
+            covered.isNotEmpty,
+            covered.isEmpty
+                ? (t.size > 0
+                    ? 'REGISTERED BUT ALL DISABLED — enable in Vendor WA '
                         'Templates'
-                    : 'MISSING — free-form fallback only (24h window)');
+                    : 'MISSING — free-form fallback only (24h window)')
+                : '${covered.length} event'
+                    '${covered.length == 1 ? '' : 's'} covered by '
+                    '${live.length} enabled template'
+                    '${live.length == 1 ? '' : 's'}: '
+                    '${covered.join(', ')}'
+                    '${disabled > 0 ? ' · $disabled disabled' : ''}'
+                    '. Uncovered events fall back to free-form, which '
+                    'Meta delivers only inside a 24h session.');
       } catch (e) {
         put('Vendor templates', false, 'read failed — $e');
       }
@@ -1766,26 +1789,29 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   /// desk grew up around hotels. A summary in the wrong trade's words
   /// reads as a bug even when the data underneath is right.
   String _requestSummary(HotelRequest r) {
-    final dates = r.checkIn == r.checkOut
-        ? DateFormat('d MMM').format(r.checkIn)
-        : '${DateFormat('d MMM').format(r.checkIn)}'
-            ' → ${DateFormat('d MMM').format(r.checkOut)}';
-    switch (r.service) {
-      case 'flight':
-      case 'groupTicket':
-        // city carries the route, hotelName the cabin/fare label.
-        return '${r.city} · ${r.hotelName} · $dates'
-            ' · ${r.adults + r.children} pax';
-      case 'transport':
-        return '${r.city} · ${r.hotelName} · $dates'
-            ' · ${r.adults + r.children} pax';
-      case 'visa':
-        return '${r.city} · ${r.hotelName} · ${r.adults} applicant'
-            '${r.adults == 1 ? '' : 's'}';
-      default:
-        return '${r.hotelName.isEmpty ? r.city : r.hotelName} · $dates'
-            ' · ${r.rooms} room${r.rooms == 1 ? '' : 's'}';
-    }
+    // The line itself is built by a pure function in request_intake.dart
+    // so it can be asserted per service. This half's only job is to
+    // decide which stored values are REAL — an unwritten date arrives
+    // here as the model's epoch default, and rendering it printed
+    // "1 Jan" on a request that checks in on 20 September.
+    final epoch = r.checkIn.millisecondsSinceEpoch <= 0 ||
+        r.checkIn.year < 2000;
+    return requestSummaryLine(
+      service: r.service,
+      city: r.city,
+      // For a hotel the subtitle is the property or area; for the other
+      // services `hotelName` carries the subtype label (cabin, vehicle,
+      // visa type) and there is nothing else to put here.
+      subtitle: r.service == 'hotel'
+          ? (r.hotelName.isEmpty ? r.serviceType : r.hotelName)
+          : r.hotelName,
+      checkIn: epoch ? null : r.checkIn,
+      checkOut: epoch || r.checkOut.year < 2000 ? null : r.checkOut,
+      rooms: r.service == 'hotel' ? r.rooms : null,
+      adults: r.adults,
+      children: r.children,
+      fmt: (d) => DateFormat('d MMM').format(d),
+    );
   }
 
   Widget _kpi(String label, int value) => Container(
@@ -4046,12 +4072,36 @@ class _VendorsTab extends ConsumerWidget {
                       child: Text(v.name.isEmpty ? '?' : v.name[0],
                           style: AppType.h3().copyWith(fontSize: 15)),
                     ),
-                    title: Text(v.name,
-                        style: AppType.h3().copyWith(fontSize: 14.5)),
+                    title: Row(children: [
+                      Flexible(
+                          child: Text(v.name,
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  AppType.h3().copyWith(fontSize: 14.5))),
+                      // Health, NOT activity. A vendor whose sync is
+                      // broken is still an active supplier who still
+                      // receives requests — it simply says what broke.
+                      // Conflating the two silently removed a real
+                      // supplier from every fan-out.
+                      if (!v.syncHealthy) ...[
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: v.lastSyncError.isEmpty
+                              ? 'The last tab sync failed.'
+                              : v.lastSyncError,
+                          child:
+                              _deskPill('SYNC FAILING', AppColors.error),
+                        ),
+                      ],
+                    ]),
                     subtitle: Text(
                       '${v.quotesCount} quotes · '
                       '${(v.acceptanceRate * 100).toStringAsFixed(0)}% '
-                      'accepted · last sync ${_dt(v.lastSyncAt)}'
+                      // Two different facts. The list showed only the
+                      // reply-PULL, so a vendor whose tabs had just been
+                      // synced by hand still read "—" and looked stale.
+                      'accepted · pull ${_dt(v.lastSyncAt)}'
+                      ' · tabs ${_dt(v.lastTabSyncAt)}'
                       '${v.tokenOk ? '' : ' · token not updated in sheet'}'
                       // A transport abort is OUR wire flaking, not the
                       // supplier's sheet: neutral wording, never
@@ -4131,7 +4181,8 @@ class _VendorsTab extends ConsumerWidget {
 /// untrustworthy.
 const _vendorHeaders = <String>[
   'Vendor', 'Services', 'Contact', 'Phone', 'Active',
-  'Quotes', 'Accepted %', 'Sheet endpoint', 'Last sync', 'Last error',
+  'Quotes', 'Accepted %', 'Sheet endpoint', 'Last pull', 'Last tab sync',
+  'Sync health', 'Last error',
 ];
 
 List<String> _vendorRow(Vendor v) => [
@@ -4147,6 +4198,8 @@ List<String> _vendorRow(Vendor v) => [
       // building carries only whether it is set.
       v.sheetWebhookUrl.isEmpty ? 'not configured' : 'configured',
       _dt(v.lastSyncAt),
+      _dt(v.lastTabSyncAt),
+      v.syncHealthy ? 'ok' : 'failing',
       v.lastError,
     ];
 
@@ -4589,6 +4642,24 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late String _dept = widget.existing?.dept ?? '';
   late bool? _notifyOnQuote = widget.existing?.notifyOnQuote;
   late bool _enabled = widget.existing?.enabled ?? true;
+
+  /// Whether a HUMAN moved the Active switch in this dialog session.
+  ///
+  /// ── WHY THIS EXISTS ────────────────────────────────────────────────
+  ///
+  /// `_enabled` is seeded once when the dialog opens and was written back
+  /// on every save. So a dialog opened against a stale snapshot — one
+  /// taken before somebody else, or an earlier save, turned the vendor
+  /// on — re-asserted the OLD value the next time anything was saved.
+  /// A supplier that had just been activated silently went inactive
+  /// again, and the only evidence was a counter inside a diagnostics
+  /// dialog.
+  ///
+  /// Active is a commercial decision. It is now written ONLY when a
+  /// person actually moved this switch, or when the vendor is being
+  /// created. Everything else the dialog saves leaves it untouched, so a
+  /// stale dialog is incapable of changing it.
+  bool _enabledTouched = false;
   late bool _notify = widget.existing?.notifyWhatsApp ?? true;
   late bool _waVerified = widget.existing?.whatsappVerified ?? false;
   bool _otpBusy = false;
@@ -4597,6 +4668,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late final _sheetId =
       TextEditingController(text: widget.existing?.sheetId ?? '');
   bool _gwBusy = false;
+
+  /// What the in-progress line says we are doing. "Working…" tells an
+  /// operator nothing; "Syncing tabs on 1aS_ktjh…" tells them which
+  /// button they pressed and against what.
+  String _gwOperation = '';
 
   /// Inline result of the last Gateway action taken from THIS dialog
   /// (DEFECT 6): a bottom-anchored snackbar clips off short viewports,
@@ -4688,8 +4764,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       quotesCount: widget.existing?.quotesCount ?? 0,
       acceptedCount: widget.existing?.acceptedCount ?? 0,
     );
+    final doc = vendor.toMap();
+    // `enabled` is a commercial decision, so it is written only when a
+    // human moved the switch — or when the vendor is being created and
+    // there is no prior value to preserve. Saving it unconditionally is
+    // how a stale dialog reverted a supplier that had just been
+    // activated. See _enabledTouched.
+    if (widget.existing != null && !_enabledTouched) {
+      doc.remove('enabled');
+    }
     await ref.read(adminRepoProvider).saveDoc(
-        'vendors', widget.existing?.id, vendor.toMap(),
+        'vendors', widget.existing?.id, doc,
         logAs: 'Hotel vendor ${vendor.name}');
     if (mounted) Navigator.pop(context);
   }
@@ -4795,6 +4880,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   Future<void> _syncTabs() async {
     setState(() {
       _gwBusy = true;
+      _gwOperation = 'Syncing tabs';
       _gwResult = '';
     });
     try {
@@ -4827,13 +4913,24 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       });
       await _rememberVerify(_gwResultOk, _gwResult);
     } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
       setState(() {
-        _gwResult =
-            'Sync failed: ${e.toString().replaceFirst('Exception: ', '')}';
+        _gwResult = 'Sync failed: $msg';
         _gwResultOk = false;
       });
+      // A transport or script failure is a SYSTEM health fact, recorded
+      // as one. It must never touch `enabled`, which is a commercial
+      // decision only a human makes — a failed sync used to be
+      // indistinguishable from a supplier being switched off, and a real
+      // supplier vanished from every fan-out because of it.
+      await _rememberVerify(false, 'Sync failed: $msg');
     } finally {
-      if (mounted) setState(() => _gwBusy = false);
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
     }
   }
 
@@ -4868,6 +4965,14 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         'ok': ok,
         'detail': detail,
       },
+      // Health, deliberately NOT `enabled`. A vendor with
+      // syncHealthy:false still appears in every list and still receives
+      // requests; it simply carries a visible red badge saying what
+      // broke and when. Suppressing a supplier is a commercial act and
+      // belongs to a person.
+      'syncHealthy': ok,
+      'lastSyncError': ok ? '' : detail,
+      'lastTabSyncAt': DateTime.now().toUtc().toIso8601String(),
     }, SetOptions(merge: true)).catchError((_) => null);
   }
 
@@ -4880,6 +4985,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   Future<void> _verifyLayout() async {
     setState(() {
       _gwBusy = true;
+      _gwOperation = 'Verifying layout';
       _gwResult = '';
     });
     try {
@@ -4920,7 +5026,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) setState(() => _gwBusy = false);
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
     }
   }
 
@@ -4950,7 +5061,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) setState(() => _gwBusy = false);
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
     }
   }
 
@@ -4989,7 +5105,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) setState(() => _gwBusy = false);
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
     }
   }
 
@@ -5033,7 +5154,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                 'with mavensflytravelandtours@gmail.com first.')));
       }
     } finally {
-      if (mounted) setState(() => _gwBusy = false);
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
     }
   }
 
@@ -5072,6 +5198,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     }
     setState(() {
       _gwBusy = true;
+      _gwOperation = 'Creating the sheet';
       _gwResult = '';
     });
     try {
@@ -5170,7 +5297,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         });
       }
     } finally {
-      if (mounted) setState(() => _gwBusy = false);
+      if (mounted) {
+        setState(() {
+          _gwBusy = false;
+          _gwOperation = '';
+        });
+      }
     }
   }
 
@@ -5442,7 +5574,10 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           ),
           SwitchListTile(
             value: _enabled,
-            onChanged: (v) => setState(() => _enabled = v),
+            onChanged: (v) => setState(() {
+              _enabled = v;
+              _enabledTouched = true;
+            }),
             title: const Text('Active vendor'),
             contentPadding: EdgeInsets.zero,
           ),
@@ -5569,6 +5704,34 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                   ),
                 ]));
               }
+              // In-progress, named. These calls take up to two minutes
+              // against Apps Script and used to show nothing at all —
+              // no spinner, no disabled state — which is precisely why
+              // an operator pressed Create sheet five times and made
+              // four orphaned spreadsheets. A button that appears to do
+              // nothing gets pressed again.
+              if (_gwBusy) {
+                lines.add(Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(children: [
+                    const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child:
+                            CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                          '${_gwOperation.isEmpty ? 'Working' : _gwOperation}'
+                          ' on ${_sheetIdNow().isEmpty ? 'this vendor' : _sheetIdNow()}'
+                          ' — Apps Script can take up to two minutes. '
+                          'Do not press again.',
+                          style: AppType.bodySmall()
+                              .copyWith(fontSize: 11.5)),
+                    ),
+                  ]),
+                ));
+              }
               if (_gwResult.isNotEmpty) {
                 lines.add(Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -5583,7 +5746,9 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                             : AppColors.error),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(_gwResult,
+                      // Selectable: an operator asked to send us a
+                      // gateway error cannot retype a stack trace.
+                      child: SelectableText(_gwResult,
                           style: AppType.bodySmall(
                                   color: _gwResultOk
                                       ? AppColors.success

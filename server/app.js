@@ -38,6 +38,9 @@ const ADMIN_GATEWAY_ACTIONS = [
   // files still shared as Editor that no vendor record points at — can
   // be seen at all.
   "listVendorSheets",
+  // Read-only: what a migration WOULD do to each tab, reviewed before
+  // it touches a live supplier sheet.
+  "planMigration",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
   // §5: ask the selected supplier to hold a reservation. Server-side

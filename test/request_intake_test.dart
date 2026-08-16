@@ -72,8 +72,15 @@ void main() {
     // argued around. Anything new that trips it should have to be
     // justified here, in the test, where a reviewer sees the argument
     // instead of a regex that quietly stopped matching.
+    //
+    // `hotel.hotelName` is the third: it is the name of a BUILDING. The
+    // vendor sheet has always had an "Area / Hotel name" column and the
+    // desk had no field for it, so the column silently received whatever
+    // the composed subtype label happened to be — a meal plan, "BB", on
+    // MF-REQ-20260816-9457. A column a supplier reads needs a field an
+    // operator can type into, and a hotel's name is not a person's.
     const allowed = {'groupTicket.nameChangePolicy',
-      'groupTicket.namesDeadline'};
+      'groupTicket.namesDeadline', 'hotel.hotelName'};
 
     for (final entry in intakeFields.entries) {
       for (final f in entry.value) {
