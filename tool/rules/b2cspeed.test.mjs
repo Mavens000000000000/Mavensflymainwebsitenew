@@ -254,5 +254,67 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
     !/B2B agent billing/.test(INV2));
 }
 
+console.log('\n7. the promo form is second, and passports stay private');
+
+{
+  const CAMP = read('lib/features/marketing/campaign_screen.dart');
+  // "ticket performa should be in second section" — the form block must
+  // sit between the hero and the fare showcase in the build order.
+  const formAt = CAMP.indexOf('02 · PLAN YOUR TRIP');
+  const fareAt = CAMP.indexOf('03 · The promotional fare');
+  check('the form is the second section, before the fare showcase',
+    formAt !== -1 && fareAt !== -1 && formAt < fareAt,
+    `form at ${formAt}, fare at ${fareAt}`);
+  check('the campaign form collects passports',
+    /collectPassports: true,/.test(CAMP));
+
+  const FORM = read('lib/features/flights/flight_inquiry_section.dart');
+  check('the ordinary flights form does NOT — the flag defaults off',
+    /this\.collectPassports = false,/.test(FORM));
+  check('slots follow the selected traveller count',
+    /_adults \+ _children \+ _infants/.test(FORM) &&
+    /for \(var i = 0; i < n; i\+\+\) _passportSlot\(i\)/.test(FORM));
+  check('each slot carries the small gender heading',
+    /Text\('Gender',/.test(FORM) &&
+    /const \['Male', 'Female'\]/.test(FORM));
+  check('every slot is optional — attaching never gates the submit',
+    !/validator/.test(
+      /Widget _passportSlot[\s\S]*?\n  \}/.exec(FORM)?.[0] ?? 'validator'));
+  check('uploads ride AFTER the confirmation, never before',
+    /_submitted = true;[\s\S]{0,700}unawaited\(_uploadPassports\(outcome\.docId\)\)/
+      .test(FORM),
+    'a failed scan upload must not un-confirm a saved request');
+  check('scans land in the request documents subcollection',
+    /collection\('hotelRequests'\)[\s\S]{0,80}collection\('documents'\)/
+      .test(FORM));
+  check('the desk-visible stamp is a COUNT, never image data',
+    /'passports': \{\s*\n\s*'count': ok,/.test(FORM));
+  check('an oversized image is refused BEFORE submit, with advice',
+    /picked\.bytes > 900 \* 1024/.test(FORM),
+    'a write bouncing off the 1MB document limit after confirmation helps nobody');
+
+  const PICKER = read('lib/features/flights/passport_picker_web.dart');
+  check('the picker downscales on the device',
+    /maxSide = 1600/.test(PICKER) && /toDataUrl\('image\/jpeg'/.test(PICKER));
+
+  const RULES = read('firestore.rules');
+  check('rules: anyone may attach, ONLY staff may read a passport',
+    /match \/hotelRequests\/\{id\}[\s\S]{0,900}match \/documents\/\{docId\} \{\s*\n\s*allow create: if true;\s*\n\s*allow read: if hasPerm\('procurement\.view'\);/
+      .test(RULES),
+    'a passport image must never be publicly readable');
+
+  // The PII line that must hold: nothing passport-shaped may enter the
+  // vendor row builder, which is the only road to a supplier's sheet.
+  const VROW = read('functions/vendor-row.js');
+  // "Documents ready?" is a legitimate visa column — a yes/no about
+  // readiness, not the documents themselves. The tokens that would mean
+  // an actual leak are the scan payload, the passport kind, the gender
+  // field, and any read of the documents SUBCOLLECTION.
+  check('the vendor row knows nothing about passport scans',
+    !/passport|dataUri|\bgender\b/i.test(VROW) &&
+    !/collection\(['"]documents['"]\)/.test(VROW),
+    'a supplier must never receive identity documents');
+}
+
 console.log(`\nb2cspeed: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
