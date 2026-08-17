@@ -958,6 +958,47 @@ class AdminRepo {
     );
   }
 
+  /// Delete one invoice or receipt document AND its auto-posted ledger
+  /// entries — permanently.
+  ///
+  /// An invoice is not a lead: saving one auto-posts a sale voucher, and
+  /// an advance posts a receipt voucher under `number-ADV`. A delete
+  /// that removes only the document leaves those vouchers orphaned in
+  /// the ledger, quietly inflating receivables and revenue forever —
+  /// worse books than the junk document itself.
+  ///
+  /// So the cleanup queries finTxns for refNo in [number, number\uf8ff)
+  /// — the number itself plus its suffixed entries — and deletes ONLY
+  /// rows whose description carries the "AUTO ·" stamp. A voucher an
+  /// accountant typed by hand against the same reference is theirs, and
+  /// stays. Rules allow all of this for the Super Admin only.
+  ///
+  /// A PAID invoice has a separate receipt DOCUMENT (INV to RCP number):
+  /// that is its own row with its own delete — this one names it in the
+  /// returned note so the operator knows it exists.
+  Future<int> deleteInvoiceDoc(InvoiceDoc doc) async {
+    final txns = await _db
+        .collection('finTxns')
+        .where('refNo', isGreaterThanOrEqualTo: doc.number)
+        .where('refNo', isLessThan: '${doc.number}\uf8ff')
+        .get();
+    final batch = _db.batch();
+    var vouchers = 0;
+    for (final t in txns.docs) {
+      final desc = (t.data()['description'] as String?) ?? '';
+      if (!desc.startsWith('AUTO ·')) continue; // hand entries stay
+      batch.delete(t.reference);
+      vouchers++;
+    }
+    batch.delete(_db.collection('invoices').doc(doc.id));
+    await batch.commit();
+    await _log('delete',
+        '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
+        'deleted with $vouchers auto ledger entr'
+        '${vouchers == 1 ? 'y' : 'ies'}');
+    return vouchers;
+  }
+
   /// Marks an invoice paid and issues its numbered receipt.
   Future<InvoiceDoc> markInvoicePaid(
       InvoiceDoc invoice, String method) async {

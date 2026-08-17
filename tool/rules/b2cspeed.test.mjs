@@ -189,5 +189,46 @@ console.log('\n5. the server stops paying for nothing');
       read('server/index.js')));
 }
 
+console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
+
+{
+  // "Where is the delete button??" — Invoices & Receipts had none. But
+  // an invoice is not a lead: saving one auto-posts a sale voucher, and
+  // an advance posts a receipt voucher under `number-ADV`. A delete
+  // that removes only the document leaves those vouchers quietly
+  // inflating receivables and revenue forever — worse books than the
+  // junk document itself.
+  const PROV2 = read('lib/features/admin/admin_providers.dart');
+  const del = /Future<int> deleteInvoiceDoc\(InvoiceDoc doc\) async \{[\s\S]*?\n  \}/
+    .exec(PROV2)?.[0] ?? '';
+  check('deleteInvoiceDoc exists', del.length > 0);
+  check('it sweeps the number AND its suffixed refs in one range query',
+    /isGreaterThanOrEqualTo: doc\.number/.test(del) &&
+    /isLessThan: '\$\{doc\.number\}\\uf8ff'/.test(del),
+    'the -ADV advance voucher would be orphaned');
+  check('only AUTO-stamped vouchers are deleted',
+    /startsWith\('AUTO ·'\)/.test(del),
+    "an accountant's hand-posted entry against the same ref must stay");
+  check('document and vouchers go in ONE batch',
+    /batch\.delete\(t\.reference\)/.test(del) &&
+    /batch\.delete\(_db\.collection\('invoices'\)\.doc\(doc\.id\)\)/.test(del),
+    'a partial delete is corrupted books');
+
+  const INV2 = read('lib/features/admin/admin_invoices.dart');
+  check('every row carries the delete button',
+    /tooltip: 'Delete',/.test(INV2) &&
+    /_confirmDelete\(context, ref\)/.test(INV2));
+  check('the confirmation explains the ledger consequence',
+    /receivables and revenue go back/.test(INV2));
+  check('a PAID invoice names its separate receipt document',
+    /its receipt is a separate/.test(INV2),
+    'deleting the invoice does not delete the RCP row, and silence there reads as a bug');
+  check('a rules refusal names the Super Admin requirement',
+    /deleting financial\s*\n?\s*'documents needs the Super Admin/.test(INV2) ||
+    /needs the Super Admin account/.test(INV2));
+  check('the page subtitle no longer advertises B2B billing',
+    !/B2B agent billing/.test(INV2));
+}
+
 console.log(`\nb2cspeed: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

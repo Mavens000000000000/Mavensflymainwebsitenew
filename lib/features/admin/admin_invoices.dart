@@ -1,4 +1,5 @@
-/// Invoices & Receipts — B2C (retail customer) and B2B (travel agent)
+/// Invoices & Receipts — retail customer billing (B2C only, owner
+/// decision Aug 2026; historical B2B documents still render) —
 /// documents with discounts, margins, tax, partial payments and
 /// balances. Every document opens into a full detail view with print,
 /// PDF, edit and status actions.
@@ -144,7 +145,7 @@ class _AdminInvoicesSectionState
               SectionToolbar(
                 title: 'Invoices & Receipts',
                 subtitle:
-                    'B2C customer and B2B agent billing with payment '
+                    'Customer billing with payment '
                     'tracking.',
                 count: docs.length,
                 actions: [
@@ -345,13 +346,87 @@ class _InvoiceTile extends ConsumerWidget {
                           .copyWith(fontSize: 10)),
               ],
             ),
-            const SizedBox(width: AppSpace.sm),
+            const SizedBox(width: AppSpace.xs),
+            // The delete the owner went looking for and could not find.
+            // It removes the DOCUMENT AND its auto-posted ledger
+            // entries; a document deleted alone leaves its sale voucher
+            // inflating receivables forever.
+            IconButton(
+              tooltip: 'Delete',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.delete_outline,
+                  size: 18, color: AppColors.textTertiary),
+              onPressed: () => _confirmDelete(context, ref),
+            ),
             const Icon(Icons.chevron_right,
                 size: 18, color: AppColors.textTertiary),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final isReceipt = doc.kind == 'receipt';
+    final ok = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Delete ${isReceipt ? 'receipt' : 'invoice'} '
+                '${doc.number}?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
+                    ' · ${formatPkr(doc.totalPkr)}'),
+                const SizedBox(height: 8),
+                const Text('This is permanent. The document AND the '
+                    'ledger entries it auto-posted are removed together '
+                    '— receivables and revenue go back to what they '
+                    'were before it existed. Entries an accountant '
+                    'posted by hand are not touched.'),
+                if (!isReceipt && doc.status == 'paid') ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'This invoice was PAID: its receipt is a separate '
+                    'document in this list and stays until you delete '
+                    'it too.',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Keep it')),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                style:
+                    FilledButton.styleFrom(backgroundColor: AppColors.error),
+                child: const Text('Delete'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!ok || !context.mounted) return;
+    try {
+      final vouchers =
+          await ref.read(adminRepoProvider).deleteInvoiceDoc(doc);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Deleted ${doc.number} and $vouchers auto '
+                'ledger entr${vouchers == 1 ? 'y' : 'ies'}.')));
+      }
+    } catch (e) {
+      // /invoices and /finTxns allow deletes for the Super Admin only.
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Delete failed: $e — deleting financial '
+                'documents needs the Super Admin account.')));
+      }
+    }
   }
 }
 
