@@ -171,6 +171,16 @@ service cloud.firestore {
       allow read: if hasPerm('procurement.view') || ownsEmail();
       allow update: if hasPerm('procurement.manage');
       allow delete: if isSuperAdmin();
+      // Customer-attached passport scans for the campaign's
+      // prepare-in-advance flow. Same contract as bookings/documents:
+      // anyone may attach at submission time, only staff ever read —
+      // a passport image must never be publicly readable, and it never
+      // goes anywhere near a vendor sheet or a WhatsApp message.
+      match /documents/{docId} {
+        allow create: if true;
+        allow read: if hasPerm('procurement.view');
+        allow update, delete: if isSuperAdmin();
+      }
     }
     // Privacy-safe public mirror keyed by request number: status + offer
     // fields only, no personal data. Created once with the request

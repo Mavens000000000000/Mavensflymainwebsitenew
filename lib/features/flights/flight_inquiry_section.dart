@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +18,9 @@ import '../../data/models/inquiry.dart';
 import '../../data/models/procurement.dart';
 import '../../data/repositories.dart';
 import '../../data/submit_request.dart';
+
+import 'passport_picker_stub.dart'
+    if (dart.library.js_interop) 'passport_picker_web.dart';
 
 enum _TripType { oneWay, roundTrip, multiCity }
 
@@ -52,6 +58,7 @@ class FlightInquirySection extends ConsumerStatefulWidget {
     this.onSubmitted,
     this.headerGradient,
     this.lockedAirline,
+    this.collectPassports = false,
     this.ctaColor,
     this.ctaOnColor,
     this.title = 'Find Your Perfect Flights',
@@ -91,6 +98,16 @@ class FlightInquirySection extends ConsumerStatefulWidget {
   /// about a fare the promotion does not cover.
   final String? lockedAirline;
 
+  /// Offers one optional passport slot per selected traveller, each
+  /// with a small gender heading. Off for the ordinary site form; the
+  /// campaign page turns it on because its whole pitch is "send your
+  /// passport before the window opens and your file is ready first".
+  ///
+  /// The scans land in a STAFF-ONLY subcollection under the request —
+  /// they never touch a vendor sheet, a WhatsApp message, or any
+  /// public mirror. Same privacy contract as booking documents.
+  final bool collectPassports;
+
   final String title;
   final String subtitle;
 
@@ -114,6 +131,21 @@ class _FlightInquirySectionState
   final _email = TextEditingController();
   bool _submitting = false;
   bool _submitted = false;
+
+  /// One optional slot per traveller: gender + a picked scan. Keyed by
+  /// slot index so shrinking the pax count simply orphans the extras
+  /// (and _travellerCount stops rendering — and submitting — them).
+  final Map<int, String> _passportGender = {};
+  final Map<int, PickedPassport> _passportFile = {};
+  final Set<int> _passportPicking = {};
+
+  /// What happened to the uploads, shown on the confirmation. Empty =
+  /// nothing attached; the upload is best-effort and NEVER holds the
+  /// request itself hostage.
+  String _passportUploadNote = '';
+
+  int get _travellerCount =>
+      (_adults + _children + _infants).clamp(0, 9);
   /// Shown on the confirmation and copyable — the customer's handle on
   /// everything that happens next.
   String? _requestNumber;
@@ -203,6 +235,255 @@ class _FlightInquirySectionState
           s.to.text.trim().isNotEmpty &&
           s.date != null) &&
       (_trip != _TripType.roundTrip || _returnDate != null);
+
+  /// One optional passport slot per selected traveller.
+  ///
+  /// The count FOLLOWS the steppers above it: choose 4 travellers and
+  /// four slots appear, drop to 2 and the extras fold away (whatever
+  /// was picked in them is not submitted). Every slot is optional —
+  /// the campaign's promise is "send it now and your file is prepared
+  /// first", not a form that refuses people without a scanner.
+  Widget _passportPanel() {
+    final n = _travellerCount;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.badge_outlined,
+                size: 18, color: widget.ctaColor ?? AppColors.ink800),
+            const SizedBox(width: 8),
+            // Expanded, because an eyebrow's letter-spacing makes it
+            // wider than it reads: at 390px inside the form's padding
+            // this row overflowed by 47px, caught by the phone-width
+            // test before it reached a phone.
+            Expanded(
+              child: Text('ATTACH PASSPORTS — OPTIONAL',
+                  maxLines: 2,
+                  style: AppType.eyebrow(color: AppColors.ink700)),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            'One per traveller ($n selected above). Attaching now lets '
+            'our team prepare your file before booking opens — names and '
+            'segments ready, first in line. Photos are downscaled on '
+            'your device and visible ONLY to the MavensFly team; they '
+            'are never shared with any supplier.',
+            style: AppType.bodySmall().copyWith(fontSize: 12.5),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          for (var i = 0; i < n; i++) _passportSlot(i),
+        ],
+      ),
+    );
+  }
+
+  Widget _passportSlot(int i) {
+    final file = _passportFile[i];
+    final gender = _passportGender[i];
+    final picking = _passportPicking.contains(i);
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpace.xs + 2),
+      padding:
+          const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(
+            color: file != null
+                ? (widget.ctaColor ?? AppColors.ink800)
+                    .withValues(alpha: 0.45)
+                : AppColors.line),
+      ),
+      child: LayoutBuilder(builder: (context, c) {
+        final compact = c.maxWidth < 560;
+        // The slot's small heading, and its gender beside it — the two
+        // facts the visa file needs per passenger, nothing more.
+        final heading = Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: (widget.ctaColor ?? AppColors.ink800)
+                  .withValues(alpha: 0.12),
+            ),
+            child: Text('${i + 1}',
+                style: AppType.bodySmall(
+                        color: widget.ctaColor ?? AppColors.ink800)
+                    .copyWith(
+                        fontSize: 11, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 8),
+          Text('PASSENGER ${i + 1}',
+              style: AppType.eyebrow(color: AppColors.ink500)
+                  .copyWith(fontSize: 10.5)),
+        ]);
+        // A Wrap, not a Row: Material 3 chips reserve width for their
+        // check mark, and the pair plus the label overflowed a 390px
+        // phone by 16px. A Wrap folds instead of clipping, at every
+        // width, without a second layout branch to keep correct.
+        final genderPicker = Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Gender',
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 11)),
+            const SizedBox(width: 2),
+            for (final g in const ['Male', 'Female'])
+              ChoiceChip(
+                label: Text(g, style: const TextStyle(fontSize: 11.5)),
+                selected: gender == g,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => setState(() =>
+                    _passportGender[i] = gender == g ? '' : g),
+              ),
+          ],
+        );
+        final attach = file == null
+            ? OutlinedButton.icon(
+                onPressed: picking ? null : () => _pickPassport(i),
+                icon: picking
+                    ? const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child:
+                            CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.attach_file, size: 15),
+                label: Text(picking ? 'Opening…' : 'Attach passport',
+                    style: const TextStyle(fontSize: 12)),
+              )
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.check_circle,
+                    size: 15,
+                    color: widget.ctaColor ?? AppColors.success),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    '${file.name} · ${(file.bytes / 1024).round()} KB',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall().copyWith(fontSize: 11.5),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 14),
+                  onPressed: () =>
+                      setState(() => _passportFile.remove(i)),
+                ),
+              ]);
+        if (compact) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                const SizedBox(height: 6),
+                genderPicker,
+                const SizedBox(height: 6),
+                attach,
+              ]);
+        }
+        return Row(children: [
+          heading,
+          const Spacer(),
+          genderPicker,
+          const SizedBox(width: AppSpace.md),
+          attach,
+        ]);
+      }),
+    );
+  }
+
+  Future<void> _pickPassport(int i) async {
+    setState(() => _passportPicking.add(i));
+    try {
+      final picked = await pickPassportImage();
+      if (picked == null) return;
+      // Post-downscale a passport page is 150-400 KB; anything near the
+      // Firestore document ceiling means the downscale failed, and a
+      // write that bounces AFTER the confirmation helps nobody.
+      if (picked.bytes > 900 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('That image is too large even after '
+                  'compression — try a clearer, closer photo of the '
+                  'photo page.')));
+        }
+        return;
+      }
+      if (mounted) setState(() => _passportFile[i] = picked);
+    } finally {
+      if (mounted) setState(() => _passportPicking.remove(i));
+    }
+  }
+
+  /// Best-effort, AFTER the confirmation. A passport scan failing to
+  /// upload must never un-confirm a submitted request — the fallback is
+  /// the WhatsApp path the campaign page already offers.
+  Future<void> _uploadPassports(String docId) async {
+    final n = _travellerCount;
+    final slots = [
+      for (var i = 0; i < n; i++)
+        if (_passportFile[i] != null) i,
+    ];
+    if (slots.isEmpty || docId.isEmpty) return;
+    final col = FirebaseFirestore.instance
+        .collection('hotelRequests')
+        .doc(docId)
+        .collection('documents');
+    var ok = 0;
+    for (final i in slots) {
+      final f = _passportFile[i]!;
+      try {
+        await col.add({
+          'kind': 'passport',
+          'passenger': i + 1,
+          'gender': _passportGender[i] ?? '',
+          'name': f.name,
+          'dataUri': f.dataUri,
+          'bytes': f.bytes,
+          'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+        }).timeout(const Duration(seconds: 20));
+        ok++;
+      } catch (_) {/* counted by omission */}
+    }
+    // The desk-visible FACT that scans exist — count only, never image
+    // data, so nothing here can leak toward a vendor row.
+    if (ok > 0) {
+      unawaited(FirebaseFirestore.instance
+          .collection('hotelRequests')
+          .doc(docId)
+          .set({
+        'passports': {
+          'count': ok,
+          'at': DateTime.now().toUtc().toIso8601String(),
+        },
+      }, SetOptions(merge: true)).then((_) {}, onError: (_) {}));
+    }
+    if (mounted) {
+      setState(() => _passportUploadNote = ok == slots.length
+          ? '$ok passport${ok == 1 ? '' : 's'} attached to your file.'
+          : ok == 0
+              ? 'Your passports could not be uploaded — please send '
+                  'them on WhatsApp instead.'
+              : '$ok of ${slots.length} passports attached — send the '
+                  'rest on WhatsApp.');
+    }
+  }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
@@ -336,6 +617,13 @@ class _FlightInquirySectionState
           _submitted = true;
         });
         widget.onSubmitted?.call(outcome.number);
+        // Passports ride AFTER the confirmation, never before it: the
+        // request is already saved and numbered, and a scan that fails
+        // to upload must not un-confirm it. The note under the number
+        // reports what actually landed.
+        if (!outcome.offline) {
+          unawaited(_uploadPassports(outcome.docId));
+        }
       }
       if (outcome.offline) {
         await openWhatsApp(
@@ -408,6 +696,16 @@ class _FlightInquirySectionState
         const SizedBox(height: AppSpace.md),
         Text('Request submitted successfully',
             style: AppType.h2().copyWith(fontSize: 20)),
+        if (_passportUploadNote.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(_passportUploadNote,
+              textAlign: TextAlign.center,
+              style: AppType.bodySmall(
+                      color: _passportUploadNote.contains('could not')
+                          ? AppColors.error
+                          : AppColors.success)
+                  .copyWith(fontSize: 12.5)),
+        ],
         const SizedBox(height: 10),
         // The number, big and selectable. It is the customer's handle on
         // every later conversation, so it is the loudest thing here.
@@ -738,6 +1036,10 @@ class _FlightInquirySectionState
               ],
             ]);
           }),
+          if (widget.collectPassports) ...[
+            const SizedBox(height: AppSpace.md),
+            _passportPanel(),
+          ],
           const SizedBox(height: AppSpace.md),
           // Contact details.
           LayoutBuilder(builder: (context, c) {

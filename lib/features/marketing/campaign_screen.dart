@@ -553,39 +553,13 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 : _openCampaignWhatsApp,
             onSecondary: () => _scrollTo(_detailsKey),
           ),
-          // ── 02 · The promotional fare, loud and premium ─────────────
-          if (cfg.fareFrom.trim().isNotEmpty)
-            Reveal(child: _FareShowcase(
-              narrow: narrow,
-              label: _or(cfg.fareLabel, 'Promotional fares'),
-              from: cfg.fareFrom.trim(),
-              to: cfg.fareTo.trim(),
-              currency: cfg.fareCurrency.trim(),
-              disclaimer: cfg.fareDisclaimer,
-            )),
-          // ── 03 · The countdown experience (state-driven) ────────────
-          // ── The second countdown section is GONE ───────────────────
+          // ── 02 · PLAN YOUR TRIP — the SECOND section of the page ────
           //
-          // It rendered a full dark band containing a live clock
-          // counting to the same moment as the hero's clock, roughly
-          // 230px below it: two instruments, same time, same page. It
-          // also carried a duplicate primary CTA and its own
-          // per-second timer.
-          //
-          // The hero clock stays and now takes the live-CTA the section
-          // used to own, so when the window opens on 18 August the hero
-          // pill gains its button in place rather than the page relying
-          // on a band that no longer exists.
-          // ── Booking window / campaign facts strip ───────────────────
-          Reveal(child: _AnnouncementStrip(
-            key: _detailsKey,
-            narrow: narrow,
-            badgeLine: badge,
-            bookingWindowText: bookingWindow,
-            fareNote: fareNote,
-          )),
-          // ── 04 · PLAN YOUR TRIP — the requirement form, front and
-          //        center (the audit moved it from the page's tail) ────
+          // The owner's instruction, verbatim: "ticket performa should
+          // be in second section". An ad-clicker's next act after the
+          // hero is the request itself; the fares and the countdown are
+          // reassurance, and reassurance reads fine BELOW the thing it
+          // reassures about.
           if (cfg.showTicketForm)
             Container(
               key: _formKey,
@@ -619,6 +593,13 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   // the backend routes on it so this promo's requests
                   // reach only the suppliers the admin picked for it.
                   campaignId: widget.slug,
+                  // The campaign's whole pitch is "send your passport
+                  // before the window opens and your file is prepared
+                  // first" — so the form itself takes the passports,
+                  // one optional slot per selected traveller, each
+                  // with its small gender heading. Staff-only storage;
+                  // suppliers never see them.
+                  collectPassports: true,
                   // Count the conversion. Without this the campaign's
                   // lead total and conversion rate in the admin stay
                   // at zero no matter how well the page performs.
@@ -637,6 +618,37 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                 ),
               ),
             ),
+          // ── 03 · The promotional fare, loud and premium ─────────────
+          if (cfg.fareFrom.trim().isNotEmpty)
+            Reveal(child: _FareShowcase(
+              narrow: narrow,
+              label: _or(cfg.fareLabel, 'Promotional fares'),
+              from: cfg.fareFrom.trim(),
+              to: cfg.fareTo.trim(),
+              currency: cfg.fareCurrency.trim(),
+              disclaimer: cfg.fareDisclaimer,
+            )),
+          // ── 03 · The countdown experience (state-driven) ────────────
+          // ── The second countdown section is GONE ───────────────────
+          //
+          // It rendered a full dark band containing a live clock
+          // counting to the same moment as the hero's clock, roughly
+          // 230px below it: two instruments, same time, same page. It
+          // also carried a duplicate primary CTA and its own
+          // per-second timer.
+          //
+          // The hero clock stays and now takes the live-CTA the section
+          // used to own, so when the window opens on 18 August the hero
+          // pill gains its button in place rather than the page relying
+          // on a band that no longer exists.
+          // ── Booking window / campaign facts strip ───────────────────
+          Reveal(child: _AnnouncementStrip(
+            key: _detailsKey,
+            narrow: narrow,
+            badgeLine: badge,
+            bookingWindowText: bookingWindow,
+            fareNote: fareNote,
+          )),
           // ── 05 · Get ready before booking opens (passport) ──────────
           if (cfg.showPassport)
             Reveal(child: _PassportSection(

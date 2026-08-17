@@ -45,7 +45,10 @@ void prewarmRequestCounter() {
 
 class SubmitOutcome {
   const SubmitOutcome(
-      {required this.number, required this.offline, required this.elapsedMs});
+      {required this.number,
+      required this.offline,
+      required this.elapsedMs,
+      this.docId = ''});
 
   /// The reference the customer quotes. Always present — offline
   /// submissions get the marked 9000-range fallback.
@@ -54,6 +57,11 @@ class SubmitOutcome {
   /// True when the backend was unreachable and nothing was saved —
   /// the form should hand off to WhatsApp, exactly as before.
   final bool offline;
+
+  /// The hotelRequests document id, for callers that attach follow-up
+  /// data (passport uploads live in a staff-only subcollection under
+  /// it). Empty for offline submissions — there is no document.
+  final String docId;
 
   final int elapsedMs;
 }
@@ -114,5 +122,6 @@ Future<SubmitOutcome> submitProcurementRequest({
       }, SetOptions(merge: true))
       .then((_) {}, onError: (_) {}));
 
-  return SubmitOutcome(number: number, offline: false, elapsedMs: elapsed);
+  return SubmitOutcome(
+      number: number, offline: false, elapsedMs: elapsed, docId: docRef.id);
 }
