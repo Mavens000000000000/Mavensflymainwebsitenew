@@ -96,6 +96,31 @@ const esc = (s) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
+/// Mirrors CampaignConfig.textContradictsFare in
+/// lib/data/models/marketing_page.dart — the D2 rule.
+///
+/// The fare once lived in two homes (structured fareFrom/fareTo and a
+/// free-text fareNote), they drifted, and a live page advertised
+/// 135,000–145,000 while the campaign's own numbers said 115–140. The
+/// app already refuses to render a note whose money-shaped numbers
+/// disagree with the saved pair; the first version of THIS emitter
+/// pasted the note verbatim and reintroduced the exact bug onto the
+/// prerendered page. Same rule now, both renderers.
+///
+/// Money-shaped = comma-grouped or five digits and up — a bare
+/// four-digit number is usually a year ("Saudi Promo 2026").
+const moneyIn = (text) =>
+  (String(text ?? '').match(/\d{1,3}(?:,\d{3})+|\d{5,}/g) ?? [])
+    .map((n) => n.replaceAll(',', ''));
+
+function noteContradictsFare(note, from, to) {
+  const found = moneyIn(note);
+  if (!found.length) return false;
+  const expected = new Set([...moneyIn(from), ...moneyIn(to)]);
+  if (!expected.size) return false;
+  return found.some((n) => !expected.has(n));
+}
+
 function routeFrom(slug, raw) {
   const m = decodeFields(raw.fields ?? {});
   const c = m.campaign ?? {};
@@ -131,7 +156,8 @@ function routeFrom(slug, raw) {
     c.badgeLine && `<p>${esc(c.badgeLine)}</p>`,
     `<p>${esc(c.heroSubtitle || desc)}</p>`,
     fare && `<p>${esc(c.fareLabel || 'Promotional fares')}: ${esc(fare)}` +
-      `${c.fareNote ? ` — ${esc(c.fareNote)}` : ''}</p>`,
+      `${c.fareNote && !noteContradictsFare(c.fareNote, c.fareFrom, c.fareTo)
+        ? ` — ${esc(c.fareNote)}` : ''}</p>`,
     window_ && `<p>${esc(window_)}</p>`,
     steps.length &&
       `<ol>${steps.map((s) => {
