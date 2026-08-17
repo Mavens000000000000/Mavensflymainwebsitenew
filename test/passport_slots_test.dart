@@ -28,10 +28,10 @@ void main() {
         _host(const FlightInquirySection(collectPassports: true)));
     await tester.pumpAndSettle();
 
-    // Default pax is 1 adult — exactly one slot.
+    // Default pax is 1 adult — exactly one slot, NAMED as the adult.
     expect(find.text('ATTACH PASSPORTS — OPTIONAL'), findsOneWidget);
-    expect(find.text('PASSENGER 1'), findsOneWidget);
-    expect(find.text('PASSENGER 2'), findsNothing);
+    expect(find.text('PASSENGER 1 · ADULT'), findsOneWidget);
+    expect(find.textContaining('PASSENGER 2'), findsNothing);
     expect(find.text('Gender'), findsOneWidget);
     expect(find.text('Male'), findsOneWidget);
     expect(find.text('Female'), findsOneWidget);
@@ -45,12 +45,20 @@ void main() {
     await tester.pump();
     await tester.tap(addAdult);
     await tester.pumpAndSettle();
-    expect(find.text('PASSENGER 3'), findsOneWidget);
+    expect(find.text('PASSENGER 3 · ADULT'), findsOneWidget);
     expect(find.text('Gender'), findsNWidgets(3));
+
+    // Add an infant: the fourth slot says WHOSE passport it wants —
+    // "1 adult + 1 infant" as two anonymous numbers was the exact
+    // confusion the owner screenshotted.
+    final addInfant = find.bySemanticsLabel('Add one infants');
+    await tester.tap(addInfant);
+    await tester.pumpAndSettle();
+    expect(find.text('PASSENGER 4 · INFANT'), findsOneWidget);
 
     // Every slot is OPTIONAL: nothing about it participates in form
     // validation, so an empty slot cannot block a submission.
-    expect(find.text('Attach passport'), findsNWidgets(3));
+    expect(find.text('Attach passport'), findsNWidgets(4));
   });
 
   testWidgets('the ordinary flights form has NO passport slots',
@@ -63,6 +71,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ATTACH PASSPORTS — OPTIONAL'), findsNothing);
-    expect(find.text('PASSENGER 1'), findsNothing);
+    expect(find.textContaining('PASSENGER 1'), findsNothing);
   });
 }
