@@ -59,7 +59,12 @@ check('an untouched switch is NOT written back on save',
 console.log('\nvendor health — a sync failure records health, not activity');
 
 {
-  const sync = /Future<void> _syncTabs\(\) async \{[\s\S]*?\n  \}/.exec(DESK)[0];
+  // `_syncTabs` grew a {force} parameter for "Repair formatting" — match
+  // any signature so a parameter change breaks a CHECK, not the suite.
+  const sync =
+    /Future<void> _syncTabs\([^)]*\) async \{[\s\S]*?\n  \}/.exec(DESK)?.[0] ??
+    '';
+  check('_syncTabs exists', sync.length > 0);
   check('the failure path writes a health record',
     /_rememberVerify\(false,/.test(sync));
   check('and never touches enabled',
