@@ -50,6 +50,7 @@ const descs = new Map();
 // orphan: Google finds it and treats it as a page nobody thinks matters.
 // Twenty-two routes were orphans before the crawlable footer existed.
 const allRoutes = new Set();
+const noindexRoutes = new Set();
 const inbound = new Map();
 let n = 0;
 
@@ -62,8 +63,10 @@ for (const file of pages(ROOT)) {
   const canon = pick(s, /<link rel="canonical" href="([\s\S]*?)"/i);
   const h1 = pick(s, /<h1[^>]*>([\s\S]*?)<\/h1>/i);
   const lds = [...s.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  const noindex = /<meta name="robots" content="noindex">/i.test(s);
 
   allRoutes.add(route);
+  if (noindex) noindexRoutes.add(route);
   for (const m of s.matchAll(/<a[^>]+href="([^"]+)"/gi)) {
     let h = m[1];
     if (h.startsWith(ORIGIN)) h = h.slice(ORIGIN.length) || '/';
@@ -108,6 +111,12 @@ for (const file of pages(ROOT)) {
 
 for (const r of allRoutes) {
   if (r === '/') continue;
+  // A noindex page is an ad landing page: it is reached by the ad, not
+  // the crawl, and internally linking to a page that asks not to be
+  // indexed sends crawlers somewhere they are told to ignore. Exempt
+  // from the orphan rule ONLY when the page itself says noindex — the
+  // exemption cannot be claimed from the manifest by mistake.
+  if (noindexRoutes.has(r)) continue;
   if (!inbound.get(r)?.size) fail.push(`${r}  ORPHAN — no page links to it`);
 }
 for (const [t, rs] of titles) {

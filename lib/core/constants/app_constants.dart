@@ -64,9 +64,6 @@ abstract final class AppConstants {
       'https://www.instagram.com/mavensflytravelandtours/';
   static const tiktokUrl = 'https://www.tiktok.com/@mavensflytravel';
 
-  /// Separate, already-existing B2B agent portal (not part of this app).
-  static const b2bPortalUrl = 'https://mavensflyagents.com/';
-
   static String whatsappUrlWithMessage(String message) =>
       '$whatsappUrl?text=${Uri.encodeComponent(message)}';
 }

@@ -143,6 +143,9 @@ final inquiriesProvider = StreamProvider<List<Inquiry>>((ref) {
   return FirebaseFirestore.instance
       .collection('inquiries')
       .orderBy('createdAt', descending: true)
+      // Same window rationale as leadsWindowProvider: the dashboard's
+      // recent-activity cards need the newest slice, not the archive.
+      .limit(250)
       .snapshots()
       .map((s) => s.docs
           .map((d) => Inquiry.fromMap(d.id, d.data()))
@@ -154,6 +157,7 @@ final bookingsProvider = StreamProvider<List<Booking>>((ref) {
   return FirebaseFirestore.instance
       .collection('bookings')
       .orderBy('createdAt', descending: true)
+      .limit(250)
       .snapshots()
       .map((s) => s.docs
           .map((d) => Booking.fromMap(d.id, d.data()))
@@ -161,11 +165,42 @@ final bookingsProvider = StreamProvider<List<Booking>>((ref) {
 });
 
 /// Raw docs (with CRM fields) for the unified lead pipeline.
+/// How many of the most recent documents each lead stream downloads.
+///
+/// ── WHY THERE IS A WINDOW AT ALL ──────────────────────────────────────
+///
+/// These two streams used to snapshot the ENTIRE inquiries and bookings
+/// collections — no limit, no order, alive from the moment the admin
+/// opened. With persistence off (the lock-wedge fix) every console load
+/// re-downloaded every lead ever created, and booking documents carry
+/// base64 receipt images INLINE, so "every lead" includes megabytes of
+/// blobs that no list row ever renders. The screen's cost grew with the
+/// lifetime of the business, and by August it read as "the backend is
+/// very slow" — the backend was fine; the client was asking it for the
+/// company's entire history on every open.
+///
+/// The window is the newest N per collection, user-widened by "Load
+/// older". Ordering by createdAt matches what inquiriesProvider /
+/// bookingsProvider have always done, so a document those screens could
+/// see is a document this one can see too.
+class LeadsWindow extends Notifier<int> {
+  @override
+  int build() => 250;
+
+  /// "Load older" — each press reaches another page into the archive.
+  void widen() => state += 250;
+}
+
+final leadsWindowProvider = NotifierProvider<LeadsWindow, int>(LeadsWindow.new);
+
 final _rawInquiriesProvider =
     StreamProvider<List<(String, Map<String, dynamic>)>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  final window = ref.watch(leadsWindowProvider);
   return FirebaseFirestore.instance
       .collection('inquiries')
+      .orderBy('createdAt', descending: true)
+      .limit(window)
       .snapshots()
       .map((s) =>
           s.docs.map((d) => (d.id, d.data())).toList(growable: false));
@@ -174,8 +209,11 @@ final _rawInquiriesProvider =
 final _rawBookingsProvider =
     StreamProvider<List<(String, Map<String, dynamic>)>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  final window = ref.watch(leadsWindowProvider);
   return FirebaseFirestore.instance
       .collection('bookings')
+      .orderBy('createdAt', descending: true)
+      .limit(window)
       .snapshots()
       .map((s) =>
           s.docs.map((d) => (d.id, d.data())).toList(growable: false));
@@ -667,8 +705,59 @@ class AdminRepo {
   }
 
   Future<void> deleteLead(Lead lead) async {
-    await _db.collection(lead.collection).doc(lead.id).delete();
-    await _log('delete', 'Lead ${lead.name}');
+    await bulkDeleteLeads([lead]);
+  }
+
+  /// Delete the selected leads, their notes, and (for bookings) their
+  /// uploaded documents — permanently.
+  ///
+  /// Firestore never cascade-deletes a subcollection: the old
+  /// single-lead delete removed only the parent doc, so every deleted
+  /// lead left its notes thread orphaned in the database — invisible,
+  /// uncounted, and unpaid-for storage of customer history. Bookings
+  /// are worse: their `documents` subcollection holds passport and
+  /// CNIC scans, which must not outlive the record they belong to.
+  ///
+  /// Batched under Firestore's 500-op ceiling. Ordered so a failure
+  /// partway is always recoverable: a lead's subdocuments are enqueued
+  /// BEFORE its parent, so an interrupted run leaves either a fully
+  /// deleted lead or a still-visible lead missing some history — never
+  /// an invisible orphan pile.
+  ///
+  /// Rules allow this for the Super Admin only; anyone else gets
+  /// permission-denied, which the caller shows verbatim.
+  Future<int> bulkDeleteLeads(List<Lead> leads) async {
+    var batch = _db.batch();
+    var ops = 0;
+    Future<void> flushIfFull() async {
+      if (ops >= 400) {
+        await batch.commit();
+        batch = _db.batch();
+        ops = 0;
+      }
+    }
+
+    for (final lead in leads) {
+      final doc = _db.collection(lead.collection).doc(lead.id);
+      for (final sub in [
+        'notes',
+        if (lead.kind == LeadKind.booking) 'documents',
+      ]) {
+        final children = await doc.collection(sub).get();
+        for (final c in children.docs) {
+          batch.delete(c.reference);
+          ops++;
+          await flushIfFull();
+        }
+      }
+      batch.delete(doc);
+      ops++;
+      await flushIfFull();
+    }
+    if (ops > 0) await batch.commit();
+    await _log('delete',
+        '${leads.length} lead(s) deleted with their notes and documents');
+    return leads.length;
   }
 
   // ── Auto-posting bridge (QuickBooks-style) ─────────────────────────────

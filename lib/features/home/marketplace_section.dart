@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../../core/constants/brand_images.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -80,7 +79,7 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
     _Category('flights', 'Flights', Icons.flight_takeoff),
     _Category('hotels', 'Hotels', Icons.hotel_outlined),
     _Category('transport', 'Transport', Icons.airport_shuttle_outlined),
-    _Category('support', 'Support & B2B', Icons.support_agent_outlined),
+    _Category('support', 'Support', Icons.support_agent_outlined),
   ];
 
   static const _services = [
@@ -202,21 +201,6 @@ class _MarketplaceSectionState extends ConsumerState<MarketplaceSection> {
       image: BrandImages.heroNabawi,
       detailsRoute: '/travel-assistant',
       bookRoute: '/travel-assistant',
-      priceKey: '',
-    ),
-    _Service(
-      category: 'support',
-      icon: Icons.business_center_outlined,
-      title: 'B2B Partner Program',
-      tagline: 'Wholesale rates for travel agents.',
-      bullets: [
-        'Dedicated agent portal access',
-        'Priority group inventory',
-        'Settlement statements & credit terms',
-      ],
-      image: BrandImages.mosqueSheikhZayed,
-      detailsRoute: AppConstants.b2bPortalUrl,
-      bookRoute: AppConstants.b2bPortalUrl,
       priceKey: '',
     ),
   ];

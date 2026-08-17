@@ -131,12 +131,6 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                       onTap: () =>
                           openExternal(AppConstants.instagramUrl),
                     ),
-                    _ContactTile(
-                      icon: Icons.business_center_outlined,
-                      title: 'Travel agents (B2B)',
-                      value: '\u2066mavensflyagents.com\u2069',
-                      onTap: () => openExternal(AppConstants.b2bPortalUrl),
-                    ),
                     // The registered office belongs on the CONTACT page,
                     // not only in the footer. Two reasons, and they point
                     // the same way: a visitor deciding whether to hand a

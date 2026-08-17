@@ -391,14 +391,6 @@ class PlanByIntentGrid extends StatelessWidget {
       '/group-tickets',
     ),
     _Intent(
-      Icons.business_center_outlined,
-      'I am a travel agent',
-      'Wholesale trade rates, dedicated support and the agents '
-          'portal for live bookings.',
-      'Open trade desk',
-      '/contact',
-    ),
-    _Intent(
       Icons.explore_outlined,
       'I am still deciding',
       'Tell us the budget and the dates — we come back with two or '
