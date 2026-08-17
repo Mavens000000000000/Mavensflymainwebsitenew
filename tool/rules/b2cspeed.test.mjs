@@ -118,6 +118,30 @@ console.log('\n3. the promo route prerenders the campaign, not the homepage');
     /\.replace\(\/&\/g, '&amp;'\)/.test(PROMO));
   check('the splash carries the fare and the window — what the ad promised',
     /bootExtra/.test(PROMO) && /route\.bootExtra/.test(PRE));
+  // The D2 rule, on this renderer too: a free-text fare note whose
+  // money-shaped numbers disagree with the structured pair is not
+  // rendered. The first version of the emitter pasted the note verbatim
+  // and put "135,000–145,000" back on a page whose fare is 115–140.
+  check('a fare note that contradicts the structured fare is dropped',
+    /noteContradictsFare\(c\.fareNote, c\.fareFrom, c\.fareTo\)/.test(PROMO));
+  check('mirroring the money-shaped number rule, not a looser one',
+    /\\d\{1,3\}\(\?:,\\d\{3\}\)\+\|\\d\{5,\}/.test(PROMO),
+    'a four-digit year flagged as money teaches the admin to ignore warnings');
+  {
+    // Executed, not just matched: the exact live contradiction.
+    const src = /const moneyIn =[\s\S]*?function noteContradictsFare[\s\S]*?\n\}/
+      .exec(PROMO)[0];
+    // eslint-disable-next-line no-new-func
+    const fn = new Function(`${src}; return noteContradictsFare;`)();
+    check('the live stale note ("from PKR 135,000–145,000*") is refused',
+      fn('Promotional fares from PKR 135,000–145,000*', '115,000', '140,000'));
+    check('a CONSISTENT note still renders',
+      !fn('Promotional fares from PKR 115,000*', '115,000', '140,000'));
+    check('a note with no numbers still renders',
+      !fn('Subject to availability and fare class', '115,000', '140,000'));
+    check('a year is not money',
+      !fn('Saudi Promo 2026 special', '115,000', '140,000'));
+  }
 }
 
 console.log('\n4. the site is B2C: the agent-portal surface is gone');
@@ -187,6 +211,47 @@ console.log('\n5. the server stops paying for nothing');
   check('and the sentinel is injected from index.js',
     /FieldValue: admin\.firestore\.FieldValue,\s*\n\s*\}\)\.listen/.test(
       read('server/index.js')));
+}
+
+console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
+
+{
+  // "Where is the delete button??" — Invoices & Receipts had none. But
+  // an invoice is not a lead: saving one auto-posts a sale voucher, and
+  // an advance posts a receipt voucher under `number-ADV`. A delete
+  // that removes only the document leaves those vouchers quietly
+  // inflating receivables and revenue forever — worse books than the
+  // junk document itself.
+  const PROV2 = read('lib/features/admin/admin_providers.dart');
+  const del = /Future<int> deleteInvoiceDoc\(InvoiceDoc doc\) async \{[\s\S]*?\n  \}/
+    .exec(PROV2)?.[0] ?? '';
+  check('deleteInvoiceDoc exists', del.length > 0);
+  check('it sweeps the number AND its suffixed refs in one range query',
+    /isGreaterThanOrEqualTo: doc\.number/.test(del) &&
+    /isLessThan: '\$\{doc\.number\}\\uf8ff'/.test(del),
+    'the -ADV advance voucher would be orphaned');
+  check('only AUTO-stamped vouchers are deleted',
+    /startsWith\('AUTO ·'\)/.test(del),
+    "an accountant's hand-posted entry against the same ref must stay");
+  check('document and vouchers go in ONE batch',
+    /batch\.delete\(t\.reference\)/.test(del) &&
+    /batch\.delete\(_db\.collection\('invoices'\)\.doc\(doc\.id\)\)/.test(del),
+    'a partial delete is corrupted books');
+
+  const INV2 = read('lib/features/admin/admin_invoices.dart');
+  check('every row carries the delete button',
+    /tooltip: 'Delete',/.test(INV2) &&
+    /_confirmDelete\(context, ref\)/.test(INV2));
+  check('the confirmation explains the ledger consequence',
+    /receivables and revenue go back/.test(INV2));
+  check('a PAID invoice names its separate receipt document',
+    /its receipt is a separate/.test(INV2),
+    'deleting the invoice does not delete the RCP row, and silence there reads as a bug');
+  check('a rules refusal names the Super Admin requirement',
+    /deleting financial\s*\n?\s*'documents needs the Super Admin/.test(INV2) ||
+    /needs the Super Admin account/.test(INV2));
+  check('the page subtitle no longer advertises B2B billing',
+    !/B2B agent billing/.test(INV2));
 }
 
 console.log(`\nb2cspeed: ${pass} passed, ${fail} failed`);
