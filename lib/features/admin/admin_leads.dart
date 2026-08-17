@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -723,11 +724,16 @@ class _BulkBar extends ConsumerWidget {
             } catch (e) {
               // Rules allow deletes for the Super Admin only — anyone
               // else lands here, and the verbatim error says so rather
-              // than pretending the button did nothing.
+              // than pretending the button did nothing. Naming the
+              // signed-in account makes the fix obvious: log in as the
+              // right one.
+              final who =
+                  FirebaseAuth.instance.currentUser?.email ?? 'nobody';
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('Delete failed: $e — deleting leads '
-                        'needs the Super Admin account.')));
+                    content: Text('Delete failed: $e — you are signed '
+                        'in as $who; deleting leads needs the Super '
+                        'Admin account.')));
               }
             }
           },

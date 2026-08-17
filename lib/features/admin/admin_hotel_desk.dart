@@ -3,6 +3,7 @@ import 'dart:convert' show json;
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2648,9 +2649,10 @@ Future<void> _confirmDeleteRequest(
     builder: (context) => AlertDialog(
       title: Text('Delete ${r.number}?'),
       content: const Text(
-          'Removes the request, its public tracking entry, its quotes '
-          'and its delivery record. Rows already on vendor sheets stay '
-          'there. This cannot be undone.'),
+          'Removes the request, its public tracking entry, its quotes, '
+          'its delivery record and any customer-attached passport '
+          'documents. Rows already on vendor sheets stay there. This '
+          'cannot be undone.'),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -2670,7 +2672,19 @@ Future<void> _confirmDeleteRequest(
         .collection('hotelQuotes')
         .where('requestNumber', isEqualTo: r.number)
         .get();
+    // Passport scans the customer attached on the campaign form live in
+    // a `documents` subcollection; Firestore never cascade-deletes, so
+    // without this a deleted request leaves its passports orphaned in
+    // the database — invisible, and worse than the request itself.
+    final documents = await db
+        .collection('hotelRequests')
+        .doc(r.id)
+        .collection('documents')
+        .get();
     final batch = db.batch();
+    for (final d in documents.docs) {
+      batch.delete(d.reference);
+    }
     batch.delete(db.collection('hotelRequests').doc(r.id));
     batch.delete(db.collection('hotelRequestStatus').doc(r.number));
     batch.delete(db.collection('requestFanout').doc('hotelRequests_${r.id}'));
@@ -2681,12 +2695,17 @@ Future<void> _confirmDeleteRequest(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('${r.number} deleted '
-              '(${quotes.docs.length} quote(s) with it).')));
+              '(${quotes.docs.length} quote(s) and '
+              '${documents.docs.length} attached document(s) with it).')));
     }
   } catch (e) {
+    // Deleting needs the Super Admin login; naming the signed-in
+    // account turns "the button does nothing" into a diagnosis.
+    final who = FirebaseAuth.instance.currentUser?.email ?? 'nobody';
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Delete failed: $e')));
+          content: Text('Delete failed: $e — you are signed in as $who; '
+              'deleting requests needs the Super Admin account.')));
     }
   }
 }

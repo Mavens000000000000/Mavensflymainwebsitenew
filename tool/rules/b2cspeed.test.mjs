@@ -88,9 +88,33 @@ console.log('\n2. bulk delete exists, and deletes the WHOLE lead');
     /inquir\$\{inquiries == 1 \? 'y' : 'ies'\}/.test(LEADS));
   check('and warns that bookings carry uploaded documents',
     /passport \/ CNIC/.test(LEADS));
+  // Dart wraps long literals as '...' '...' — join them before matching.
+  const LEADS_FLAT = LEADS.replace(/'\s*\n\s*'/g, '');
   check('a rules refusal names the Super Admin requirement',
-    /needs the Super Admin account/.test(LEADS),
+    /needs the Super Admin account/.test(LEADS_FLAT),
     'rules allow lead deletes for isSuperAdmin only');
+  check('and names WHICH account is signed in',
+    /you are signed in as \$who/.test(LEADS_FLAT),
+    '"delete not working" must self-diagnose: the refusal shows the ' +
+      'account so the operator knows to switch to the Super Admin login');
+
+  // The hotel desk's per-request delete — the button the CEO uses to
+  // clear ZZ test requests — batches five targets. Since the campaign
+  // form began attaching passports, a request can carry a `documents`
+  // subcollection; deleting the request must take those scans with it.
+  const DESK = read('lib/features/admin/admin_hotel_desk.dart');
+  const reqDel = /Future<void> _confirmDeleteRequest\([\s\S]*?\n\}/
+    .exec(DESK)?.[0] ?? '';
+  check('the hotel-desk request delete exists', reqDel.length > 0);
+  check('it deletes the passport documents subcollection too',
+    /collection\('hotelRequests'\)\s*\n?\s*\.doc\(r\.id\)\s*\n?\s*\.collection\('documents'\)/
+      .test(reqDel),
+    'Firestore never cascade-deletes: without this, deleting a request ' +
+      'orphans customer passport scans invisibly in the database');
+  check('documents are enqueued before the batch commits',
+    reqDel.indexOf("collection('documents')") < reqDel.indexOf('batch.commit()'));
+  check('its refusal also names the signed-in account',
+    /you are signed in as \$who/.test(reqDel));
 }
 
 console.log('\n3. the promo route prerenders the campaign, not the homepage');
@@ -247,9 +271,11 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
   check('a PAID invoice names its separate receipt document',
     /its receipt is a separate/.test(INV2),
     'deleting the invoice does not delete the RCP row, and silence there reads as a bug');
+  const INV2_FLAT = INV2.replace(/'\s*\n\s*'/g, '');
   check('a rules refusal names the Super Admin requirement',
-    /deleting financial\s*\n?\s*'documents needs the Super Admin/.test(INV2) ||
-    /needs the Super Admin account/.test(INV2));
+    /needs the Super Admin account/.test(INV2_FLAT));
+  check('and names WHICH account is signed in',
+    /you are signed in as \$who/.test(INV2_FLAT));
   check('the page subtitle no longer advertises B2B billing',
     !/B2B agent billing/.test(INV2));
 }

@@ -7,6 +7,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -421,10 +422,13 @@ class _InvoiceTile extends ConsumerWidget {
       }
     } catch (e) {
       // /invoices and /finTxns allow deletes for the Super Admin only.
+      // Naming the signed-in account makes the fix obvious.
+      final who = FirebaseAuth.instance.currentUser?.email ?? 'nobody';
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Delete failed: $e — deleting financial '
-                'documents needs the Super Admin account.')));
+            content: Text('Delete failed: $e — you are signed in as '
+                '$who; deleting financial documents needs the Super '
+                'Admin account.')));
       }
     }
   }
