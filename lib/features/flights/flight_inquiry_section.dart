@@ -146,6 +146,17 @@ class _FlightInquirySectionState
 
   int get _travellerCount =>
       (_adults + _children + _infants).clamp(0, 9);
+
+  /// Which traveller slot [i] belongs to. Slots run adults first, then
+  /// children, then infants — the same order as the steppers above
+  /// them, so "1 adult + 1 infant" reads PASSENGER 1 · ADULT and
+  /// PASSENGER 2 · INFANT instead of two anonymous numbers nobody can
+  /// match to a passport.
+  String _travellerType(int i) {
+    if (i < _adults) return 'Adult';
+    if (i < _adults + _children) return 'Child';
+    return 'Infant';
+  }
   /// Shown on the confirmation and copyable — the customer's handle on
   /// everything that happens next.
   String? _requestNumber;
@@ -307,6 +318,11 @@ class _FlightInquirySectionState
         final compact = c.maxWidth < 560;
         // The slot's small heading, and its gender beside it — the two
         // facts the visa file needs per passenger, nothing more.
+        // Flexible label, min-sized disc: the heading now carries the
+        // traveller type ("PASSENGER 2 · INFANT"), and an eyebrow's
+        // letter-spacing makes that wider than it reads — at 390px the
+        // unbounded Row overflowed by 31px. The label folds to a second
+        // line before the row can ever clip.
         final heading = Row(mainAxisSize: MainAxisSize.min, children: [
           Container(
             width: 22,
@@ -324,9 +340,13 @@ class _FlightInquirySectionState
                         fontSize: 11, fontWeight: FontWeight.w800)),
           ),
           const SizedBox(width: 8),
-          Text('PASSENGER ${i + 1}',
-              style: AppType.eyebrow(color: AppColors.ink500)
-                  .copyWith(fontSize: 10.5)),
+          Flexible(
+            child: Text(
+                'PASSENGER ${i + 1} · ${_travellerType(i).toUpperCase()}',
+                maxLines: 2,
+                style: AppType.eyebrow(color: AppColors.ink500)
+                    .copyWith(fontSize: 10.5)),
+          ),
         ]);
         // A Wrap, not a Row: Material 3 chips reserve width for their
         // check mark, and the pair plus the label overflowed a 390px
@@ -452,6 +472,7 @@ class _FlightInquirySectionState
         await col.add({
           'kind': 'passport',
           'passenger': i + 1,
+          'traveller': _travellerType(i),
           'gender': _passportGender[i] ?? '',
           'name': f.name,
           'dataUri': f.dataUri,
