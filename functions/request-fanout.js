@@ -1391,6 +1391,15 @@ async function escalateToBackups(db, nowMs) {
   const snap = await db.collection("hotelRequests")
     .orderBy("createdAt", "desc").limit(100).get();
   let escalated = 0;
+  // The enabled-vendor list does not change mid-run, but it was being
+  // re-read INSIDE the loop below — up to a hundred identical reads
+  // per hourly sweep. Read once, reuse for every request.
+  let vendorsOnce = null;
+  const enabledVendors = async () => {
+    vendorsOnce ??= await db.collection("vendors")
+      .where("enabled", "==", true).get();
+    return vendorsOnce;
+  };
   for (const doc of snap.docs) {
     const data = doc.data() || {};
     const f = data.fanout || {};
@@ -1416,8 +1425,7 @@ async function escalateToBackups(db, nowMs) {
     if (!quotes.empty) continue; // quotes arrived — no escalation needed
 
     // The backups this service has that the first wave did not reach.
-    let vendorSnap = await db.collection("vendors")
-      .where("enabled", "==", true).get();
+    let vendorSnap = await enabledVendors();
     if (vendorSnap.empty) {
       vendorSnap = await db.collection("hotelVendors")
         .where("enabled", "==", true).get();

@@ -174,8 +174,6 @@ class HomeScreen extends ConsumerWidget {
         SizedBox(height: gap),
         StagedSection(stage: 5, reservedHeight: 560, child: Reveal(scaleFrom: 0.98, child: AppEverywhereBand())),
         SizedBox(height: gap),
-        StagedSection(stage: 5, reservedHeight: 520, child: Reveal(child: B2bBand())),
-        SizedBox(height: gap),
         // The site's departure-city pages and guide library were
         // unreachable from the homepage — a visitor who wanted "from
         // Multan" had no way to say so, and a crawler that never sees an

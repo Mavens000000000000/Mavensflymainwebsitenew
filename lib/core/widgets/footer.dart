@@ -190,13 +190,6 @@ class AppFooter extends ConsumerWidget {
                               onTap: () => openWhatsApp(),
                             ),
                             const SizedBox(height: AppSpace.sm + 4),
-                            _ContactRow(
-                              icon: Icons.business_center_outlined,
-                              text: 'B2B Agent Portal',
-                              onTap: () =>
-                                  openExternal(AppConstants.b2bPortalUrl),
-                            ),
-                            const SizedBox(height: AppSpace.sm + 4),
                             // Site-wide NAP. The registered office was
                             // nowhere on the site — no address in the
                             // footer, the contact page or the schema —

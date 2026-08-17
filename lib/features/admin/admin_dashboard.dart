@@ -132,11 +132,13 @@ final _sections = <_Section>[
   _Section(Icons.fact_check_outlined, 'Bank Reconciliation',
       () => const BankReconcileScreen(), _perm('accounts.view'),
       group: 'ACCOUNTING'),
+  // There is deliberately no 'Agents' ledger entry here: the business
+  // is B2C only (owner decision, Aug 2026). The Party model still
+  // understands type 'agent' so any HISTORICAL agent vouchers keep
+  // rendering in statements — removing the menu removes the workflow,
+  // not the records.
   _Section(Icons.person_outline, 'Customers',
       () => const FinPartiesScreen(type: 'customer'), _perm('accounts.view'),
-      group: 'ACCOUNTING'),
-  _Section(Icons.support_agent_outlined, 'Agents',
-      () => const FinPartiesScreen(type: 'agent'), _perm('accounts.view'),
       group: 'ACCOUNTING'),
   _Section(Icons.storefront_outlined, 'Vendors',
       () => const FinPartiesScreen(type: 'vendor'), _perm('accounts.view'),

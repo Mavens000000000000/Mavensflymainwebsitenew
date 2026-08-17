@@ -1,0 +1,193 @@
+// The day the owner said "the backend is very slow" — and it wasn't.
+//
+// ── THREE COMPLAINTS, ONE TURN ─────────────────────────────────────────
+//
+// 1. "Backend getting very slow" — the API was fine. The ADMIN CLIENT
+//    was streaming the ENTIRE inquiries and bookings collections, with
+//    no limit and no order, from the moment the console opened — and
+//    booking docs carry base64 receipt images inline, so that stream
+//    grows with the lifetime of the business. Persistence is off (the
+//    lock-wedge fix), so every open re-downloaded all of it.
+// 2. "/promo/... very slow while opening" — the promo route had no
+//    prerendered file, so the SPA fallback served the HOMEPAGE shell:
+//    the wrong headline for as long as ~2.5 MB of engine took to load.
+// 3. "Select all leads — no option to delete" — true; the bulk bar had
+//    assignment and status but no delete, so test junk accumulated.
+//
+// Plus: the site is B2C only now (owner decision, Aug 2026). The agent
+// portal at mavensflyagents.com is a separate project; every card and
+// link pointing at it comes off this site.
+import { readFileSync, existsSync } from 'node:fs';
+
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
+const read = (p) => readFileSync(`${ROOT}/${p}`, 'utf8');
+
+const PROV = read('lib/features/admin/admin_providers.dart');
+const LEADS = read('lib/features/admin/admin_leads.dart');
+
+let pass = 0, fail = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) { pass++; console.log(`  ok    ${name}`); }
+  else { fail++; console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ''}`); }
+};
+
+console.log('\n1. the leads screen asks for a window, not the archive');
+
+{
+  // Both raw streams, and the dashboard pair that watches the same two
+  // collections, must be ordered and bounded. An unbounded snapshots()
+  // on either collection anywhere in the providers file is the bug
+  // coming back.
+  const streams = PROV.match(
+    /collection\('(?:inquiries|bookings)'\)[\s\S]{0,220}?\.snapshots\(\)/g,
+  ) ?? [];
+  check('every inquiries/bookings stream carries a limit',
+    streams.length >= 4 && streams.every((s) => /\.limit\(/.test(s)),
+    `${streams.filter((s) => !/\.limit\(/.test(s)).length} unbounded of ${streams.length}`);
+  check('and an order, so the window is the NEWEST leads',
+    streams.every((s) => /orderBy\('createdAt', descending: true\)/.test(s)));
+  check('the window is user-widened, not hardcoded per screen',
+    /class LeadsWindow extends Notifier<int>/.test(PROV) &&
+    /void widen\(\)/.test(PROV));
+  check('the screen offers Load older when the window is full',
+    /Load older leads/.test(LEADS) &&
+    /all\.length >= ref\.watch\(leadsWindowProvider\)/.test(LEADS),
+    'a clipped list with no way to reach past it hides real leads');
+  check('search is debounced',
+    /_searchDebounce = Timer\(const Duration\(milliseconds: 250\)/.test(LEADS));
+  check('and the debounce timer is disposed',
+    /_searchDebounce\?\.cancel\(\);\s*\n\s*super\.dispose\(\)/.test(LEADS));
+}
+
+console.log('\n2. bulk delete exists, and deletes the WHOLE lead');
+
+{
+  const del = /Future<int> bulkDeleteLeads\(List<Lead> leads\) async \{[\s\S]*?\n  \}/
+    .exec(PROV)?.[0] ?? '';
+  check('bulkDeleteLeads exists', del.length > 0);
+  check('it deletes the notes thread, not just the parent',
+    /'notes',/.test(del),
+    'Firestore never cascade-deletes; orphaned history accumulates');
+  check("a booking's uploaded documents go with it",
+    /if \(lead\.kind == LeadKind\.booking\) 'documents'/.test(del),
+    'passport/CNIC scans must not outlive their record');
+  check('batches stay under the 500-op ceiling',
+    /ops >= 400/.test(del));
+  check('subdocuments are enqueued BEFORE their parent',
+    del.indexOf("doc.collection(sub)") < del.indexOf('batch.delete(doc);'),
+    'an interrupted run must never leave an invisible orphan pile');
+  check('the single-lead delete rides the same path',
+    /Future<void> deleteLead\(Lead lead\) async \{\s*\n\s*await bulkDeleteLeads\(\[lead\]\);/
+      .test(PROV),
+    'two delete paths means one of them forgets the subcollections');
+
+  check('the bulk bar has the Delete action', /label: 'Delete',/.test(LEADS));
+  check('deleting asks first — the only bulk action with no undo',
+    /_confirmDelete\(context\)/.test(LEADS));
+  check('the confirmation counts each kind',
+    /inquir\$\{inquiries == 1 \? 'y' : 'ies'\}/.test(LEADS));
+  check('and warns that bookings carry uploaded documents',
+    /passport \/ CNIC/.test(LEADS));
+  check('a rules refusal names the Super Admin requirement',
+    /needs the Super Admin account/.test(LEADS),
+    'rules allow lead deletes for isSuperAdmin only');
+}
+
+console.log('\n3. the promo route prerenders the campaign, not the homepage');
+
+{
+  const PRE = read('tool/seo/prerender.mjs');
+  const PROMO = read('tool/seo/promo.mjs');
+  check('the prerenderer renders campaign routes',
+    /promoRoutes\(\)/.test(PRE) && /allRoutes/.test(PRE));
+  check('campaign content is fetched from the LIVE CMS doc',
+    /firestore\.googleapis\.com/.test(PROMO) &&
+    /marketingPages\/\$\{slug\}/.test(PROMO));
+  check('a committed snapshot is the parachute, loudly',
+    existsSync(`${ROOT}/tool/seo/promo-snapshot.json`) &&
+    /LIVE FETCH FAILED/.test(PROMO),
+    'a Firestore blip must not fail the build or regress the headline');
+  check('an unpublished campaign gets no public page',
+    /!== 'published'\) return null/.test(PROMO));
+  check('the CMS noindex flag reaches the page',
+    /noindex: seo\.noindex === true/.test(PROMO) &&
+    /name="robots" content="noindex"/.test(PRE));
+  check('and a noindex page stays out of the sitemap',
+    /allRoutes\.filter\(\(r\) => !r\.noindex\)\.map/.test(PRE));
+  check('admin campaign text is escaped before it becomes HTML',
+    /\.replace\(\/&\/g, '&amp;'\)/.test(PROMO));
+  check('the splash carries the fare and the window — what the ad promised',
+    /bootExtra/.test(PROMO) && /route\.bootExtra/.test(PRE));
+}
+
+console.log('\n4. the site is B2C: the agent-portal surface is gone');
+
+{
+  // The accounts system itself lives at mavensflyagents.com (a separate
+  // project). What this site carried was signage pointing at it.
+  const dartFiles = [
+    'lib/core/constants/app_constants.dart',
+    'lib/core/widgets/footer.dart',
+    'lib/features/contact/contact_screen.dart',
+    'lib/features/about/about_screen.dart',
+    'lib/features/home/home_sections.dart',
+    'lib/features/home/home_screen.dart',
+    'lib/features/home/marketplace_section.dart',
+    'lib/features/home/premium_sections.dart',
+  ];
+  const all = dartFiles.map((f) => [f, read(f)]);
+  for (const [f, s] of all) {
+    check(`${f.split('/').pop()} has no agent-portal reference`,
+      !/b2bPortalUrl|mavensflyagents|B2bBand|Partner Portal|travel agent/i
+        .test(s),
+      'the B2B signage is back');
+  }
+  check('the marketplace chip reads Support, not Support & B2B',
+    /_Category\('support', 'Support', Icons\.support_agent_outlined\)/
+      .test(read('lib/features/home/marketplace_section.dart')));
+  check('llms.txt no longer advertises the portal',
+    !/mavensflyagents/.test(read('web/llms.txt')));
+
+  const DASH = read('lib/features/admin/admin_dashboard.dart');
+  check('the accounting sidebar has no Agents ledger entry',
+    !/'Agents',\s*\n\s*\(\) => const FinPartiesScreen\(type: 'agent'\)/
+      .test(DASH));
+  check('but the reason is recorded where the entry was',
+    /HISTORICAL agent vouchers keep\s*\n\s*\/\/ rendering/.test(DASH),
+    'a silent absence reads as an accident and gets re-added');
+
+  const INV = read('lib/features/admin/admin_invoices.dart');
+  check('new invoices go straight to B2C — no chooser',
+    /void _newDocument\(BuildContext context\) \{\s*\n\s*showInvoiceEditor\(context, ref, partyType: 'b2c'\);/
+      .test(INV));
+  check('historical B2B documents still RENDER',
+    /isB2b \? 'B2B — Travel Agent' : 'B2C — Customer'/.test(INV),
+    'removing the workflow must not hide existing records');
+
+  // Deliberately KEPT: campaign b2bTiers renders publicly as "Group
+  // Booking Rewards" — a B2C group-volume section on the live SAUDIA
+  // campaign. The field name is unfortunate; the feature is not B2B.
+  check('the campaign group-rewards section survives',
+    /b2bTiers/.test(read('lib/data/models/marketing_page.dart')));
+}
+
+console.log('\n5. the server stops paying for nothing');
+
+{
+  const CRON = read('server/crons.js');
+  check('a pull that did nothing writes no audit doc',
+    /worthRecording/.test(CRON) && /if \(worthRecording\) \{/.test(CRON),
+    '~720 identical documents a day, forever');
+  const FAN = read('functions/request-fanout.js');
+  check('escalation reads the vendor list once per sweep, not per request',
+    /vendorsOnce \?\?= await db\.collection\("vendors"\)/.test(FAN));
+  const APP = read('server/app.js');
+  check('campaign counters increment atomically when the sentinel exists',
+    /FieldValue\s*\n?\s*\? FieldValue\.increment\(1\)/.test(APP));
+  check('and the sentinel is injected from index.js',
+    /FieldValue: admin\.firestore\.FieldValue,\s*\n\s*\}\)\.listen/.test(
+      read('server/index.js')));
+}
+
+console.log(`\nb2cspeed: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

@@ -1,0 +1,535 @@
+{
+  "name": "projects/mavensfly/databases/(default)/documents/marketingPages/saudi-promo-tickets",
+  "fields": {
+    "draft": {
+      "mapValue": {
+        "fields": {
+          "urgencyLine": {
+            "stringValue": "Booking opens 18 August — after 12:00 PM"
+          },
+          "heading": {
+            "stringValue": "Saudia Se Jeddah & Madinah — Direct From Lahore"
+          },
+          "terms": {
+            "stringValue": "Fares subject to availability and date. Final fare confirmed in writing before booking. No advance payment required."
+          },
+          "promoPrice": {
+            "stringValue": ""
+          },
+          "whatsappPrefill": {
+            "stringValue": "AoA, Saudia Promo — mujhe Lahore-Jeddah return fare chahiye. Dates:"
+          },
+          "fareCardTitle": {
+            "stringValue": "Lahore – Jeddah — Return, Economy"
+          },
+          "formTitle": {
+            "stringValue": "Get your confirmed Saudia fare — reply within office hours, usually under 1 hour."
+          },
+          "trust": {
+            "arrayValue": {
+              "values": [
+                {
+                  "stringValue": "Registered Lahore travel agency — visit us any working day"
+                },
+                {
+                  "stringValue": "Pay by JazzCash, EasyPaisa, bank transfer or card"
+                },
+                {
+                  "stringValue": "No advance payment — pay only after written fare confirmation"
+                }
+              ]
+            }
+          },
+          "finalCtaLine": {
+            "stringValue": "Lock your dates before this week's band closes."
+          },
+          "whyTitle": {
+            "stringValue": "Why pilgrims fly Saudia with MavensFly"
+          },
+          "whyBullets": {
+            "arrayValue": {
+              "values": [
+                {
+                  "stringValue": "Generous checked baggage on Saudia Umrah fares — we state your exact fare class and allowance with the quote"
+                },
+                {
+                  "stringValue": "Up to 5L Zamzam allowance on the Saudi return"
+                },
+                {
+                  "stringValue": "Direct Lahore to Jeddah and Madinah"
+                },
+                {
+                  "stringValue": "Halal meals and prayer announcements onboard"
+                },
+                {
+                  "stringValue": "Fly into Jeddah, return from Madinah — open-jaw on request"
+                }
+              ]
+            }
+          },
+          "fareBand": {
+            "stringValue": "PKR 115,000 - 140,000, taxes included"
+          },
+          "deadline": {
+            "stringValue": ""
+          },
+          "heroImageUrl": {
+            "stringValue": ""
+          },
+          "airlineName": {
+            "stringValue": ""
+          },
+          "secondaryCtaLabel": {
+            "stringValue": "Request Exact Quote"
+          },
+          "badge": {
+            "stringValue": "Saudia Ticketing Specialists — Lahore"
+          },
+          "faqs": {
+            "arrayValue": {
+              "values": [
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "How much baggage do I get on Saudia for Umrah?"
+                      },
+                      "a": {
+                        "stringValue": "It depends on the fare class — we always state which class your quote is and its exact allowance, so there are no airport surprises. Up to 5L of Zamzam is allowed separately on Saudi return flights."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "Is the fare you quote final? Koi hidden charges to nahin?"
+                      },
+                      "a": {
+                        "stringValue": "The WhatsApp quote is the total in PKR including taxes, valid for the period we state. You pay nothing until the fare is confirmed in writing."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "How and when do I pay?"
+                      },
+                      "a": {
+                        "stringValue": "After written confirmation: JazzCash, EasyPaisa, bank transfer, or card at our Lahore office. Your ticket is issued and sent on WhatsApp after payment."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "Can you change my dates after booking?"
+                      },
+                      "a": {
+                        "stringValue": "Yes — Saudia date changes carry an airline fee that depends on fare class; we state the change and refund policy with your quote before you pay."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "Do you also arrange the Umrah visa and hotels?"
+                      },
+                      "a": {
+                        "stringValue": "Yes — ticket only, or the full package with visa, Makkah and Madinah hotels and transport. Tell us on WhatsApp and we quote both, no obligation."
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "fareNote": {
+            "stringValue": "Fares are released weekly by the airline. Your exact fare is confirmed on WhatsApp before any payment — what we quote is what you pay."
+          },
+          "originalPrice": {
+            "stringValue": ""
+          },
+          "primaryCtaLabel": {
+            "stringValue": "Get This Week's Fare on WhatsApp"
+          },
+          "whatsapp": {
+            "stringValue": "923257359610"
+          },
+          "subheading": {
+            "stringValue": "Promo fares for Umrah season 2026, confirmed on WhatsApp in minutes. Sahi fare, seedha jawab — no hidden charges, and no payment until your ticket is confirmed in writing."
+          },
+          "discountLabel": {
+            "stringValue": ""
+          }
+        }
+      }
+    },
+    "waClicks": {
+      "integerValue": "3"
+    },
+    "slug": {
+      "stringValue": "saudi-promo-tickets"
+    },
+    "campaign": {
+      "mapValue": {
+        "fields": {
+          "passportCta": {
+            "stringValue": ""
+          },
+          "showWhatsApp": {
+            "booleanValue": true
+          },
+          "formSubtitle": {
+            "stringValue": ""
+          },
+          "passportBullets": {
+            "arrayValue": {}
+          },
+          "faqTitle": {
+            "stringValue": ""
+          },
+          "ctaPrimary": {
+            "stringValue": "Reserve My Seats"
+          },
+          "countdownLabel": {
+            "stringValue": ""
+          },
+          "howTitle": {
+            "stringValue": ""
+          },
+          "passportTitle": {
+            "stringValue": ""
+          },
+          "termsLines": {
+            "arrayValue": {}
+          },
+          "fareFrom": {
+            "stringValue": "115,000"
+          },
+          "countdownBody": {
+            "stringValue": ""
+          },
+          "ctaSecondary": {
+            "stringValue": "See Campaign Details"
+          },
+          "footerContactLine": {
+            "stringValue": ""
+          },
+          "fareNote": {
+            "stringValue": "Promotional fares from PKR 135,000–145,000*"
+          },
+          "heroTitle": {
+            "stringValue": "Saudi Airlines Promo 2026"
+          },
+          "endedTitle": {
+            "stringValue": ""
+          },
+          "badgeLine": {
+            "stringValue": "MavensFly Campaign · Saudi Airlines Promotional Fares"
+          },
+          "fareTo": {
+            "stringValue": "140,000"
+          },
+          "b2bTiers": {
+            "arrayValue": {
+              "values": [
+                {
+                  "mapValue": {
+                    "fields": {
+                      "tickets": {
+                        "integerValue": "20"
+                      },
+                      "benefit": {
+                        "stringValue": "1 Umrah visa free"
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "tickets": {
+                        "integerValue": "30"
+                      },
+                      "benefit": {
+                        "stringValue": "2 Umrah visas free"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "bookingWindowText": {
+            "stringValue": "Booking opens 18 August — after 12:00 PM"
+          },
+          "heroSubtitle": {
+            "stringValue": "A MavensFly campaign for Saudi Airlines promotional fares — Lahore to Jeddah and Madinah for Umrah season. Submit your request now so your booking is prepared before the window opens."
+          },
+          "fareCurrency": {
+            "stringValue": ""
+          },
+          "fareLabel": {
+            "stringValue": ""
+          },
+          "showPassport": {
+            "booleanValue": true
+          },
+          "countdownAtIso": {
+            "stringValue": "2026-08-18T12:00:00+05:00"
+          },
+          "fareDisclaimer": {
+            "stringValue": "*Indicative range only, released by the airline and subject to availability, date and fare class. Your final fare is the one we confirm in writing through the quotation process — nothing is payable before that written confirmation."
+          },
+          "b2bIntro": {
+            "stringValue": ""
+          },
+          "advanceTitle": {
+            "stringValue": ""
+          },
+          "endedBody": {
+            "stringValue": ""
+          },
+          "countdownTitle": {
+            "stringValue": ""
+          },
+          "bookingEndsAtIso": {
+            "stringValue": "2026-08-31T23:59:00+05:00"
+          },
+          "showTicketForm": {
+            "booleanValue": true
+          },
+          "b2bTitle": {
+            "stringValue": ""
+          },
+          "b2bFootnote": {
+            "stringValue": ""
+          },
+          "countdownOpenLabel": {
+            "stringValue": ""
+          },
+          "advancePaymentTerms": {
+            "stringValue": ""
+          },
+          "faq": {
+            "arrayValue": {}
+          },
+          "passportNote": {
+            "stringValue": "Send your passport details before the booking window opens and our team prepares your file in advance — names, documents and segments ready, so your request is first in line the moment booking starts."
+          },
+          "fareTitle": {
+            "stringValue": ""
+          },
+          "howSteps": {
+            "arrayValue": {}
+          }
+        }
+      }
+    },
+    "status": {
+      "stringValue": "published"
+    },
+    "endAt": {
+      "stringValue": "2026-08-31T18:59:00.000Z"
+    },
+    "updatedAt": {
+      "stringValue": "2026-08-15T02:25:41.877Z"
+    },
+    "leads": {
+      "integerValue": "6"
+    },
+    "views": {
+      "integerValue": "95"
+    },
+    "published": {
+      "mapValue": {
+        "fields": {
+          "fareCardTitle": {
+            "stringValue": "Lahore – Jeddah — Return, Economy"
+          },
+          "secondaryCtaLabel": {
+            "stringValue": "Request Exact Quote"
+          },
+          "fareNote": {
+            "stringValue": "Fares are released weekly by the airline. Your exact fare is confirmed on WhatsApp before any payment — what we quote is what you pay."
+          },
+          "heading": {
+            "stringValue": "Saudia Se Jeddah & Madinah — Direct From Lahore"
+          },
+          "whatsapp": {
+            "stringValue": "923257359610"
+          },
+          "terms": {
+            "stringValue": "Fares subject to availability and date. Final fare confirmed in writing before booking. No advance payment required."
+          },
+          "finalCtaLine": {
+            "stringValue": "Lock your dates before this week's band closes."
+          },
+          "whyBullets": {
+            "arrayValue": {
+              "values": [
+                {
+                  "stringValue": "Generous checked baggage on Saudia Umrah fares — we state your exact fare class and allowance with the quote"
+                },
+                {
+                  "stringValue": "Up to 5L Zamzam allowance on the Saudi return"
+                },
+                {
+                  "stringValue": "Direct Lahore to Jeddah and Madinah"
+                },
+                {
+                  "stringValue": "Halal meals and prayer announcements onboard"
+                },
+                {
+                  "stringValue": "Fly into Jeddah, return from Madinah — open-jaw on request"
+                }
+              ]
+            }
+          },
+          "urgencyLine": {
+            "stringValue": "Fare bands change weekly — this week's release can sell out before Friday."
+          },
+          "trust": {
+            "arrayValue": {
+              "values": [
+                {
+                  "stringValue": "Registered Lahore travel agency — visit us any working day"
+                },
+                {
+                  "stringValue": "Pay by JazzCash, EasyPaisa, bank transfer or card"
+                },
+                {
+                  "stringValue": "No advance payment — pay only after written fare confirmation"
+                }
+              ]
+            }
+          },
+          "whatsappPrefill": {
+            "stringValue": "AoA, Saudia Promo — mujhe Lahore-Jeddah return fare chahiye. Dates: "
+          },
+          "badge": {
+            "stringValue": "Saudia Ticketing Specialists — Lahore"
+          },
+          "fareBand": {
+            "stringValue": "This week's promo band: ask on WhatsApp"
+          },
+          "primaryCtaLabel": {
+            "stringValue": "Get This Week's Fare on WhatsApp"
+          },
+          "faqs": {
+            "arrayValue": {
+              "values": [
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "How much baggage do I get on Saudia for Umrah?"
+                      },
+                      "a": {
+                        "stringValue": "It depends on the fare class — we always state which class your quote is and its exact allowance, so there are no airport surprises. Up to 5L of Zamzam is allowed separately on Saudi return flights."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "Is the fare you quote final? Koi hidden charges to nahin?"
+                      },
+                      "a": {
+                        "stringValue": "The WhatsApp quote is the total in PKR including taxes, valid for the period we state. You pay nothing until the fare is confirmed in writing."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "How and when do I pay?"
+                      },
+                      "a": {
+                        "stringValue": "After written confirmation: JazzCash, EasyPaisa, bank transfer, or card at our Lahore office. Your ticket is issued and sent on WhatsApp after payment."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "Can you change my dates after booking?"
+                      },
+                      "a": {
+                        "stringValue": "Yes — Saudia date changes carry an airline fee that depends on fare class; we state the change and refund policy with your quote before you pay."
+                      }
+                    }
+                  }
+                },
+                {
+                  "mapValue": {
+                    "fields": {
+                      "q": {
+                        "stringValue": "Do you also arrange the Umrah visa and hotels?"
+                      },
+                      "a": {
+                        "stringValue": "Yes — ticket only, or the full package with visa, Makkah and Madinah hotels and transport. Tell us on WhatsApp and we quote both, no obligation."
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "whyTitle": {
+            "stringValue": "Why pilgrims fly Saudia with MavensFly"
+          },
+          "formTitle": {
+            "stringValue": "Get your confirmed Saudia fare — reply within office hours, usually under 1 hour."
+          },
+          "subheading": {
+            "stringValue": "Promo fares for Umrah season 2026, confirmed on WhatsApp in minutes. Sahi fare, seedha jawab — no hidden charges, and no payment until your ticket is confirmed in writing."
+          }
+        }
+      }
+    },
+    "createdBy": {
+      "stringValue": ""
+    },
+    "internalName": {
+      "stringValue": "Saudi Promo Tickets"
+    },
+    "seo": {
+      "mapValue": {
+        "fields": {
+          "ogImage": {
+            "stringValue": ""
+          },
+          "description": {
+            "stringValue": ""
+          },
+          "title": {
+            "stringValue": ""
+          },
+          "noindex": {
+            "booleanValue": true
+          }
+        }
+      }
+    },
+    "startAt": {
+      "nullValue": null
+    }
+  },
+  "createTime": "2026-08-14T02:05:38.045056Z",
+  "updateTime": "2026-08-17T12:09:46.334141Z"
+}

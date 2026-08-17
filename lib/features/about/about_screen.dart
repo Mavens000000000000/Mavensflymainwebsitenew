@@ -339,48 +339,6 @@ class AboutScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpace.xxl),
-                // B2B invitation (kept from the original page).
-                Reveal(
-                  scaleFrom: 0.98,
-                  child: Card(
-                    color: BrandColors.navy,
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Are you a travel agent?',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Join the MavensFly B2B Partner Program for '
-                            'wholesale rates and dedicated agent support.',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.85),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: () =>
-                                openExternal(AppConstants.b2bPortalUrl),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: BrandColors.gold,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('Visit Partner Portal'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
           ),

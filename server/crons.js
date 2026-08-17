@@ -54,11 +54,26 @@ async function pullMinutes(db, now = Date.now()) {
 async function runPullOnce(db, { log, fetchImpl = fetch }) {
   const result = await pullQuotes(db, fetchImpl);
   // Written where the owner can see which supplier answered and which
-  // sheet is broken, rather than only into the process log.
-  await db
-    .collection("vendorPulls")
-    .add({ at: new Date().toISOString(), ...result })
-    .catch(() => {});
+  // sheet is broken, rather than only into the process log — but ONLY
+  // when the pull actually did or found something. At the two-minute
+  // cadence the old unconditional add() wrote ~720 identical "nothing
+  // happened" documents a day into a collection nothing prunes, which
+  // is a slow leak of storage and of every future read over it.
+  // pullQuotes returns { vendors: [{result, written, ...}], advanced }.
+  // "Something happened" = a quote row was written, a request advanced,
+  // or a vendor failed — a clean sweep of "ok, written: 0" is the
+  // every-two-minutes heartbeat nobody needs a document for.
+  const worthRecording =
+    (result.advanced || []).length > 0 ||
+    (result.vendors || []).some((v) =>
+      (v.written || 0) > 0 || (v.bookings || 0) > 0 ||
+      /^(failed|transient)/.test(String(v.result || "")));
+  if (worthRecording) {
+    await db
+      .collection("vendorPulls")
+      .add({ at: new Date().toISOString(), ...result })
+      .catch(() => {});
+  }
   log.info("vendor pull", {
     vendors: (result.vendors || []).length,
     advanced: (result.advanced || []).length,

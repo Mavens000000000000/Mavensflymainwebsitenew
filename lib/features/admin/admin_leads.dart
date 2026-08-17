@@ -6,6 +6,7 @@
 /// answers, payment/document tracking and a full history thread.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -60,6 +61,13 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
 
   /// Selected lead keys ("collection/id") for bulk actions.
   final _selected = <String>{};
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
 
   String _key(Lead l) => '${l.collection}/${l.id}';
 
@@ -189,6 +197,28 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                           }),
                         ),
                       ),
+                    // The list is a WINDOW over the newest leads, not
+                    // the archive — that bound is what made this screen
+                    // open fast again (see leadsWindowProvider). When
+                    // the window is full there may be older leads
+                    // beyond it, so say so and offer the next page;
+                    // when it is not full, everything is already here
+                    // and the button would be a lie.
+                    if (all.length >= ref.watch(leadsWindowProvider))
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.sm),
+                          child: OutlinedButton.icon(
+                            onPressed: () => ref
+                                .read(leadsWindowProvider.notifier)
+                                .widen(),
+                            icon: const Icon(Icons.history, size: 16),
+                            label: Text(
+                                'Load older leads (showing newest '
+                                '${all.length})'),
+                          ),
+                        ),
+                      ),
                   ],
                 ],
               ),
@@ -268,7 +298,16 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
       children: [
         ToolbarSearch(
           hint: 'Search name / phone / campaign…',
-          onChanged: (v) => setState(() => _search = v),
+          // Debounced: every keystroke used to re-filter the whole list
+          // and rebuild every row widget synchronously, so typing a
+          // phone number was ten full-screen rebuilds in a second.
+          onChanged: (v) {
+            _searchDebounce?.cancel();
+            _searchDebounce = Timer(const Duration(milliseconds: 250),
+                () {
+              if (mounted) setState(() => _search = v);
+            });
+          },
         ),
         FilterDropdown<LeadStatus?>(
           label: 'Status',
@@ -662,6 +701,37 @@ class _BulkBar extends ConsumerWidget {
             onDone();
           },
         ),
+        const SizedBox(width: AppSpace.sm),
+        // The one that was missing: select-all offered assignment and
+        // status but no way to clear out junk — and a CRM that cannot
+        // shed its test entries fills up with exactly the 38 the owner
+        // was looking at when they asked for this.
+        _bulkAction(
+          context,
+          icon: Icons.delete_outline,
+          label: 'Delete',
+          onTap: () async {
+            if (!await _confirmDelete(context)) return;
+            try {
+              final n = await repo.bulkDeleteLeads(leads);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text('Deleted $n lead${n == 1 ? '' : 's'} '
+                        'with their notes and documents.')));
+              }
+              onDone();
+            } catch (e) {
+              // Rules allow deletes for the Super Admin only — anyone
+              // else lands here, and the verbatim error says so rather
+              // than pretending the button did nothing.
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text('Delete failed: $e — deleting leads '
+                        'needs the Super Admin account.')));
+              }
+            }
+          },
+        ),
         const SizedBox(width: AppSpace.md),
         TextButton(
           onPressed: onDone,
@@ -670,6 +740,58 @@ class _BulkBar extends ConsumerWidget {
         ),
       ]),
     );
+  }
+
+  /// Deleting is the only bulk action with no undo, so it is the only
+  /// one that asks — and it asks with the facts: how many of each kind,
+  /// and that a booking takes its uploaded passport/CNIC scans with it.
+  Future<bool> _confirmDelete(BuildContext context) async {
+    final inquiries = leads.where((l) => l.kind == LeadKind.inquiry).length;
+    final bookings = leads.length - inquiries;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Delete ${leads.length} '
+                'lead${leads.length == 1 ? '' : 's'}?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text([
+                  if (inquiries > 0)
+                    '$inquiries inquir${inquiries == 1 ? 'y' : 'ies'}',
+                  if (bookings > 0)
+                    '$bookings booking${bookings == 1 ? '' : 's'}',
+                ].join(' and ')),
+                const SizedBox(height: 8),
+                const Text('This is permanent — the lead, its notes '
+                    'thread and its history are removed and there is '
+                    'no undo.'),
+                if (bookings > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'The $bookings booking${bookings == 1 ? '' : 's'} '
+                    'may carry customer-uploaded passport / CNIC '
+                    'documents. Those are deleted too.',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Keep them')),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.error),
+                child: Text('Delete ${leads.length}'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   Widget _bulkAction(BuildContext context,

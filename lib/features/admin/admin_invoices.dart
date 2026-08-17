@@ -268,94 +268,19 @@ class _AdminInvoicesSectionState
     );
   }
 
-  /// Step 1 of creation: pick B2C or B2B.
+  /// Creation goes straight to a B2C invoice.
+  ///
+  /// There used to be a two-button chooser here (B2C or B2B) — removed
+  /// with the rest of the trade surface when the owner declared the
+  /// business B2C only (Aug 2026). Existing B2B documents keep
+  /// rendering in the list, the filter and the PDFs: the workflow is
+  /// gone, the records are not.
   void _newDocument(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('New Invoice'),
-        content: SizedBox(
-          width: 460,
-          child: Row(children: [
-            Expanded(
-              child: _PartyTypeButton(
-                icon: Icons.person_outline,
-                title: 'B2C Invoice',
-                subtitle: 'Retail customer — walk-in, website, '
-                    'campaign lead',
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                  showInvoiceEditor(context, ref, partyType: 'b2c');
-                },
-              ),
-            ),
-            const SizedBox(width: AppSpace.md),
-            Expanded(
-              child: _PartyTypeButton(
-                icon: Icons.support_agent_outlined,
-                title: 'B2B Invoice',
-                subtitle: 'Travel agent / agency — trade billing',
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                  showInvoiceEditor(context, ref, partyType: 'b2b');
-                },
-              ),
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel')),
-        ],
-      ),
-    );
+    showInvoiceEditor(context, ref, partyType: 'b2c');
   }
+
 }
 
-class _PartyTypeButton extends StatelessWidget {
-  const _PartyTypeButton(
-      {required this.icon,
-      required this.title,
-      required this.subtitle,
-      required this.onTap});
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: AppColors.line),
-          color: AppColors.paper,
-        ),
-        child: Column(children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(
-                gradient: AppColors.goldGradient,
-                shape: BoxShape.circle),
-            child: Icon(icon, color: Colors.white, size: 24),
-          ),
-          const SizedBox(height: AppSpace.sm + 2),
-          Text(title, style: AppType.h3().copyWith(fontSize: 15)),
-          const SizedBox(height: 4),
-          Text(subtitle,
-              textAlign: TextAlign.center,
-              style: AppType.bodySmall().copyWith(fontSize: 11)),
-        ]),
-      ),
-    );
-  }
-}
 
 class _InvoiceTile extends ConsumerWidget {
   const _InvoiceTile({required this.doc});

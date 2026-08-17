@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE, TODAY, routes, NAV, FOOTER } from './routes.mjs';
+import { promoRoutes } from './promo.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const buildDir = join(root, 'build', 'web');
@@ -93,7 +94,14 @@ function renderPage(route) {
   html = html.replace(/(<meta name="twitter:title" content=")[^"]*(">)/, `$1${attr(route.title)}$2`);
   html = html.replace(/(<meta name="twitter:description" content=")[^"]*(">)/, `$1${attr(clampDesc(route.desc))}$2`);
 
-  const head = [`<link rel="canonical" href="${url}">`, ...(route.jsonld ?? []).map(jsonld)].join('\n  ');
+  const head = [
+    `<link rel="canonical" href="${url}">`,
+    // A campaign the CMS marks noindex says so on the page itself — an
+    // ad landing page is for the people who click the ad, and the CMS
+    // owns that decision, not this script.
+    ...(route.noindex ? ['<meta name="robots" content="noindex">'] : []),
+    ...(route.jsonld ?? []).map(jsonld),
+  ].join('\n  ');
   html = html.replace('</head>', `  <!--${HEAD_MARK}-->\n  ${head}\n  <!--/${HEAD_MARK}-->\n</head>`);
 
   // Crawlable content, visible until the Flutter frame paints (the branded
@@ -120,6 +128,10 @@ function renderPage(route) {
     `<div class="mf-boot">` +
     `<p class="mf-boot-title">${attr(route.h1)}</p>` +
     `<p class="mf-boot-sub">${attr(clampDesc(route.desc))}</p>` +
+    // A campaign page's held-breath adds the two facts the ad promised:
+    // the fare range and the booking window (see promo.mjs). Already
+    // escaped there.
+    (route.bootExtra ?? '') +
     `<a class="mf-boot-cta" href="https://wa.me/923257359610" rel="noopener">` +
     `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.2 1.3-1.9 1.4-.5.1-1.1.1-1.8-.1a13 13 0 0 1-5.6-4.6c-.4-.6-1-1.5-1-2.9 0-1.3.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.4.5-.3.3c-.1.2-.2.3 0 .6.3.5.9 1.4 1.7 2 .9.8 1.7 1.1 2 1.2.2.1.4.1.5-.1l.8-.9c.2-.2.3-.2.6-.1l1.9.9c.3.1.4.2.5.3.1.2.1.7-.1 1.4Z"/></svg>` +
     `WhatsApp us now</a></div>`;
@@ -130,8 +142,14 @@ function renderPage(route) {
   return html;
 }
 
+// Campaign pages join the same loop: fetched from the live CMS at build
+// time (snapshot fallback), so the ad click's first paint is the
+// campaign, not the homepage headline — see promo.mjs for the incident.
+const promos = await promoRoutes();
+const allRoutes = [...routes, ...promos];
+
 let count = 0;
-for (const route of routes) {
+for (const route of allRoutes) {
   const html = renderPage(route);
   if (route.path === '/') {
     writeFileSync(templatePath, html);
@@ -186,10 +204,10 @@ const lastmodFor = (r) => {
 const sitemap =
   '<?xml version="1.0" encoding="UTF-8"?>\n' +
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-  routes.map((r) => `  <url><loc>${BASE}${r.path === '/' ? '/' : r.path}</loc><lastmod>${lastmodFor(r)}</lastmod></url>`).join('\n') +
+  allRoutes.filter((r) => !r.noindex).map((r) => `  <url><loc>${BASE}${r.path === '/' ? '/' : r.path}</loc><lastmod>${lastmodFor(r)}</lastmod></url>`).join('\n') +
   '\n</urlset>\n';
 writeFileSync(manifestPath, JSON.stringify(next, null, 1) + '\n');
 writeFileSync(join(buildDir, 'sitemap.xml'), sitemap);
 writeFileSync(join(root, 'web', 'sitemap.xml'), sitemap);
 
-console.log(`Prerendered ${count} routes into build/web + regenerated sitemap.xml (${routes.length} URLs).`);
+console.log(`Prerendered ${count} routes into build/web (${promos.length} campaign) + regenerated sitemap.xml (${allRoutes.filter((r) => !r.noindex).length} URLs).`);

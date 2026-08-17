@@ -89,7 +89,7 @@ const NON_GATEWAY_ACTIONS = [
   "emailQuote",
 ];
 
-function createApp(db, { log, auth = null }) {
+function createApp(db, { log, auth = null, FieldValue = null }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb" }));
@@ -1143,8 +1143,15 @@ function createApp(db, { log, auth = null }) {
         res.json({ ok: true, counted: false });
         return;
       }
+      // FieldValue.increment: atomic, one write, and two concurrent
+      // page views both count — the old read-modify-write lost one of
+      // them, and this endpoint fires on EVERY promo page view.
+      // Injected like startListeners' FieldValue; the test rig's fake
+      // db has no sentinel support, so it keeps the read-modify-write.
       await snap.docs[0].ref.update({
-        [field]: (Number(snap.docs[0].data()[field]) || 0) + 1,
+        [field]: FieldValue
+            ? FieldValue.increment(1)
+            : (Number(snap.docs[0].data()[field]) || 0) + 1,
       }).catch(() => {});
       res.json({ ok: true, counted: true });
     } catch (e) {
