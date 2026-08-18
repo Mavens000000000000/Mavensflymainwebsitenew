@@ -1,10 +1,16 @@
 /// Google Sheets → CRM lead sync.
 ///
-/// Two fetch modes, tried in order:
-///  1. Google Sheets API v4 (when the admin pasted an API key in
+/// Three fetch modes, tried in order:
+///  1. The Gateway, proxied through the API server — the Apps Script
+///     runs as the owner's Google account, so it reads a PRIVATE sheet.
+///     This is the path that works for Meta-campaign lead sheets, which
+///     hold customer names and phone numbers and must never be
+///     link-shared. Needs Gateway v19+ deployed and a staff login the
+///     server accepts for gateway actions.
+///  2. Google Sheets API v4 (when the admin pasted an API key in
 ///     settings/integrations.googleSheetsApiKey) — works for any sheet
 ///     shared "anyone with the link can view".
-///  2. The public gviz CSV endpoint — needs the sheet to be link-shared
+///  3. The public gviz CSV endpoint — needs the sheet to be link-shared
 ///     or published; no key required.
 ///
 /// Imported rows become `inquiries` documents (the CRM lead pipeline
@@ -21,6 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/utils/export/csv_import.dart' show parseCsv;
+import '../admin_api.dart' show adminGateway;
 import '../firebase/firebase_bootstrap.dart';
 import '../models/sheet_connection.dart';
 import '../notifications.dart';
@@ -78,6 +85,16 @@ class SheetsSyncService {
 
   /// Fetches the sheet as rows of cells (first row = headers).
   Future<List<List<String>>> fetchRows(SheetConnection c) async {
+    // The Gateway first: it is the only path that reads a PRIVATE
+    // sheet, and a Meta-campaign leads sheet is private by design. The
+    // legacy paths stay as fallbacks for link-shared sheets and for
+    // staff whose login the gateway proxy does not accept.
+    Object? gatewayError;
+    try {
+      return await _fetchViaGateway(c);
+    } catch (e) {
+      gatewayError = e;
+    }
     final key = apiKey?.trim() ?? '';
     Object? apiError;
     if (key.isNotEmpty) {
@@ -98,16 +115,39 @@ class SheetsSyncService {
       // silence an error that was not real, because the sheet was
       // gateway-managed and private BY DESIGN. Advice that costs a
       // security boundary must not be the default suggestion for a read
-      // failure whose commonest cause is that this path should not have
-      // run at all.
+      // failure. The same applies to a campaign leads sheet: it is a
+      // list of customer names and phone numbers.
+      final gw = '$gatewayError';
+      final needsDeploy = gw.contains('unknown action');
       throw Exception(
-          'Could not read this sheet over the legacy CSV path. If this '
-          'vendor is Gateway-managed, no action is needed — their quotes '
-          'arrive through the 5-minute server pull and their sheet is '
-          'meant to stay private. For a genuinely legacy sheet, add a '
-          'Google Sheets API key in Integrations. Do NOT make a vendor '
-          'sheet public. (${apiError ?? e})');
+          'Could not read this sheet. The Gateway read failed '
+          '(${needsDeploy ? 'the live Gateway is older than v19 — open '
+              'the Apps Script, Manage deployments, edit the ACTIVE '
+              'deployment, Version: New version, Deploy' : gw}), and '
+          'the legacy paths need the sheet to be link-shared '
+          '(${apiError ?? e}). Do NOT make the sheet public — it holds '
+          'customer names and phone numbers. A private sheet imports '
+          'through the Gateway once v19 is deployed.');
     }
+  }
+
+  /// Reads the sheet through the Gateway (server-proxied). Works on a
+  /// private sheet because the Apps Script executes as the owner.
+  Future<List<List<String>>> _fetchViaGateway(SheetConnection c) async {
+    final r = await adminGateway({
+      'action': 'readLeadsSheet',
+      'sheetId': c.sheetId,
+      if (c.tabName.isNotEmpty) 'tab': c.tabName,
+      if (c.gid.isNotEmpty) 'gid': c.gid,
+    });
+    final rows = r['rows'];
+    if (rows is! List) {
+      throw Exception('Gateway answered without rows');
+    }
+    return [
+      for (final row in rows)
+        if (row is List) [for (final v in row) '$v'],
+    ];
   }
 
   Future<List<List<String>>> _fetchViaApi(

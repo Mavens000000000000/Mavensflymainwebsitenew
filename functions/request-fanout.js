@@ -498,6 +498,9 @@ const GATEWAY_ACTION_POLICY = {
   // Reads: cheap to repeat, so the ordinary retry stands.
   verifyLayout: { timeoutMs: 90000, retries: 3 },
   listVendorSheets: { timeoutMs: 60000, retries: 3 },
+  // A campaign leads sheet can be thousands of rows; the payload is
+  // big but the operation is a pure read, so retrying is safe.
+  readLeadsSheet: { timeoutMs: 60000, retries: 2 },
   readQuotes: { timeoutMs: 30000, retries: 3 },
   readBookings: { timeoutMs: 30000, retries: 3 },
   readRequest: { timeoutMs: 20000, retries: 3 },

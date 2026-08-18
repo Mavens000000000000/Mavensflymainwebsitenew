@@ -84,6 +84,13 @@ class FakeSheet {
   }
 
   getName() { return this.name; }
+  // Stable numeric id, like the real gid. Derived from the name so a
+  // test can predict it without extra bookkeeping.
+  getSheetId() {
+    let h = 0;
+    for (const ch of this.name) h = (h * 31 + ch.charCodeAt(0)) & 0x7fffffff;
+    return h;
+  }
   setName(n) { this.name = n; return this; }
   hideSheet() { this.hidden = true; return this; }
   showSheet() { this.hidden = false; return this; }
@@ -160,6 +167,14 @@ class FakeSheet {
         return out;
       },
       getValue() { return range.getValues()[0][0]; },
+      // What the OPERATOR sees — formatted strings. The fake has no
+      // number formats, so this is getValues() stringified; the point
+      // is that readLeadsSheet_ can call the same API the real Apps
+      // Script offers.
+      getDisplayValues() {
+        return range.getValues().map((r) =>
+          r.map((v) => (v === undefined || v === null ? '' : String(v))));
+      },
       getA1Notation() {
         const a1 = (c) => {
           let out = '';
@@ -507,6 +522,9 @@ export function loadGateway({ drive = {}, now = '2026-08-16 08:30:00' } = {}) {
       exposure_: exposure_, makeSheetPrivate_: makeSheetPrivate_,
       auditVendorSheets_: auditVendorSheets_,
       listVendorSheets_: listVendorSheets_, SERVICE_TABS: SERVICE_TABS,
+      readLeadsSheet_: typeof readLeadsSheet_ === 'function'
+        ? readLeadsSheet_ : null,
+      doPost: doPost,
       ALLOWED: typeof assertAllowedSheet_ === 'function'
         ? assertAllowedSheet_ : null,
     };`);

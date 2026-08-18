@@ -2064,6 +2064,61 @@ function rotateToken_(p) {
 
 // ── entry points ─────────────────────────────────────────────────────────
 
+/**
+ * Reads a CAMPAIGN LEADS sheet (Meta ads → Google Sheet → Leads & CRM).
+ *
+ * Deliberately NOT behind assertAllowedSheet_: campaign sheets are
+ * created by Meta's integration in the owner's Drive, nowhere near the
+ * Vendors folder — the folder guard exists to stop WRITES to sheets the
+ * Gateway does not manage, and this action writes nothing. It is the
+ * replacement for the browser's legacy CSV fetch, which required the
+ * sheet to be link-shared: a lead sheet is a list of customer names and
+ * phone numbers, and publishing it to silence a sync error is exactly
+ * the mistake the CSV path's error message warns about. The Gateway
+ * runs as the deploying owner, so a private sheet stays private.
+ *
+ * READ-ONLY BY CONTRACT: no setValues, no locale pin, no formatting —
+ * Meta manages this file and a mutation from our side could break its
+ * export. Anything this function wrote would also be a lie in the
+ * sheet's edit history.
+ */
+function readLeadsSheet_(p) {
+  var ss = SpreadsheetApp.openById(String(p.sheetId));
+  var sheet = null;
+  if (p.tab) {
+    sheet = ss.getSheetByName(String(p.tab));
+    // A named tab that is missing is a configuration error the operator
+    // must see — silently reading the first tab would import the wrong
+    // campaign's leads under this connection's department and name.
+    if (!sheet) throw new Error("tab not found: " + p.tab);
+  }
+  if (!sheet && p.gid !== undefined && p.gid !== null && p.gid !== "") {
+    var all = ss.getSheets();
+    for (var i = 0; i < all.length; i++) {
+      if (String(all[i].getSheetId()) === String(p.gid)) { sheet = all[i]; break; }
+    }
+  }
+  if (!sheet) sheet = ss.getSheets()[0];
+  var lastRow = sheet.getLastRow();
+  var lastCol = sheet.getLastColumn();
+  if (lastRow < 1 || lastCol < 1) {
+    return { ok: true, tab: sheet.getName(), rows: [], truncated: false };
+  }
+  // Bounded read: a runaway sheet must not produce a payload Apps
+  // Script cannot serialise. 5000 rows × 80 columns is far beyond any
+  // real campaign export; the flag tells the importer the tail exists.
+  var maxRows = Math.min(lastRow,
+    Number(p.maxRows) > 0 ? Number(p.maxRows) : 5000);
+  var maxCols = Math.min(lastCol, 80);
+  var rows = sheet.getRange(1, 1, maxRows, maxCols).getDisplayValues();
+  return {
+    ok: true,
+    tab: sheet.getName(),
+    rows: rows,
+    truncated: lastRow > maxRows || lastCol > maxCols,
+  };
+}
+
 function doPost(e) {
   var payload;
   try { payload = JSON.parse((e && e.postData && e.postData.contents) || "{}"); }
@@ -2092,6 +2147,7 @@ function doPost(e) {
       case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
       case "allowSheet": return reply_(allowSheet_(payload));
       case "rotateToken": return reply_(rotateToken_(payload));
+      case "readLeadsSheet": return reply_(readLeadsSheet_(payload));
       default: return reply_({ error: "unknown action: " + action });
     }
   } catch (err) {
@@ -2156,6 +2212,13 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v19 = private lead sheets stay private (2026-08-18): readLeadsSheet
+  //      reads a Meta-campaign leads sheet through the Gateway (which
+  //      runs as the owner) instead of the browser's legacy CSV fetch,
+  //      which only worked when the sheet was link-shared — and a sheet
+  //      of customer names and phone numbers must never be. Read-only,
+  //      bounded to 5000×80, and deliberately outside the Vendors-folder
+  //      guard because campaign sheets live elsewhere by design.
   // v18 = the locale, named at last (2026-08-17): dates were reaching
   //      suppliers as "17 aug. 2026" and Apps Script was erroring in
   //      Swedish. Both are the SPREADSHEET's locale — a property of the
@@ -2225,7 +2288,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 18 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 19 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
