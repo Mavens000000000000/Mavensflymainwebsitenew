@@ -50,6 +50,12 @@ const ADMIN_GATEWAY_ACTIONS = [
   // Read-only: what a migration WOULD do to each tab, reviewed before
   // it touches a live supplier sheet.
   "planMigration",
+  // Read-only: rows of a CAMPAIGN LEADS sheet (Meta ads → Google Sheet)
+  // for the Leads & CRM importer. Through the Gateway because the sheet
+  // is PRIVATE — the legacy browser paths (API key, CSV export) only
+  // work on link-shared sheets, and a list of customer names and phone
+  // numbers must never be link-shared to make a sync error go away.
+  "readLeadsSheet",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
   // §5: ask the selected supplier to hold a reservation. Server-side
