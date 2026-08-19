@@ -1387,6 +1387,22 @@ function extractCellImage_(sheet, row, col, requestId, tabName) {
   }
 }
 
+/** Is a floating (over-grid) image anchored on exactly this row?
+ *  Apps Script exposes no way to read a floating image's bytes — this
+ *  only DETECTS one, so the desk can tell the supplier exactly what to
+ *  fix instead of showing "no attachment". Exact-row only: with data
+ *  rows packed together, any tolerance would blame the neighbour. */
+function floatingImageNear_(sheet, row) {
+  try {
+    var imgs = sheet.getImages();
+    for (var i = 0; i < imgs.length; i++) {
+      var a = imgs[i].getAnchorCell();
+      if (a && a.getRow() === row) return true;
+    }
+  } catch (err) { /* older runtime without getImages */ }
+  return false;
+}
+
 function readQuotes_(p) {
   assertAllowedSheet_(p.sheetId);
   var ss = SpreadsheetApp.openById(p.sheetId);
@@ -1415,6 +1431,14 @@ function readQuotes_(p) {
         rowObj["Attachment link"] = extractCellImage_(
           sheet, r + 2, map["Attachment link"],
           rowObj["Request ID"], tabName);
+        // Still nothing? If a screenshot is FLOATING over this row
+        // (plain Ctrl+V instead of Insert > Image in cell), no API can
+        // read its bytes — but detecting it turns the desk's mystery
+        // "no attachment" into an instruction the supplier can follow.
+        if (rowObj["Attachment link"] === "" &&
+            floatingImageNear_(sheet, r + 2)) {
+          rowObj["Attachment link"] = "floating-image";
+        }
       }
       out.push(rowObj);
     }

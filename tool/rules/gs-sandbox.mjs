@@ -84,6 +84,13 @@ class FakeSheet {
   }
 
   getName() { return this.name; }
+  // Over-grid (floating) images. Tests may push {row} entries onto
+  // sheet.floatingImages to simulate a supplier's stray Ctrl+V.
+  getImages() {
+    return (this.floatingImages || []).map((f) => ({
+      getAnchorCell: () => ({ getRow: () => f.row }),
+    }));
+  }
   // Stable numeric id, like the real gid. Derived from the name so a
   // test can predict it without extra bookkeeping.
   getSheetId() {

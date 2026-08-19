@@ -180,8 +180,8 @@ console.log('\n── 5. What it sends, and what it refuses to send ──');
   check('an HTML page is not fed to the model as a document',
     r.status === 'needs_review' &&
     !html.calls.some((c) => String(c.url).includes('anthropic')));
-  check('and the note tells the operator to open it themselves',
-    /cannot be read automatically/.test(r.note));
+  check('and the note names the sharing fix, not a mystery',
+    /opens a webpage, not the file/.test(r.note));
 
   const big = stubFetch({ answer: {}, mediaType: 'application/pdf' });
   const rb = await extractDocument({ url: 'https://d/x.pdf',
