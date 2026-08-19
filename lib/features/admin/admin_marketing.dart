@@ -49,7 +49,10 @@ final marketingPagesProvider =
       .collection('marketingPages')
       .snapshots()
       .map((s) => [
-            for (final d in s.docs) MarketingPage.fromMap(d.id, d.data()),
+            // `_index` is the prerenderer's public slugs pointer, not a
+            // campaign — it must never render as a portfolio row.
+            for (final d in s.docs)
+              if (d.id != '_index') MarketingPage.fromMap(d.id, d.data()),
           ]..sort((a, b) => (b.updatedAt ?? DateTime(2000))
               .compareTo(a.updatedAt ?? DateTime(2000))));
 });
@@ -658,7 +661,16 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       final batch = db.batch()
         ..set(ref, page.toMap(), SetOptions(merge: true))
         ..set(db.collection('campaignRouting').doc(slug),
-            _routing.toMap(), SetOptions(merge: true));
+            _routing.toMap(), SetOptions(merge: true))
+        // The public slugs-only pointer the build-time prerenderer
+        // reads (anonymous `list` is closed on this collection, and
+        // slugs are already public — they are the ad URLs). Saving a
+        // campaign is what gives its page an instant first paint; no
+        // code change per campaign, ever.
+        ..set(db.collection('marketingPages').doc('_index'), {
+          'slugs': FieldValue.arrayUnion([slug]),
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        }, SetOptions(merge: true));
       await batch.commit().timeout(const Duration(seconds: 10));
       final echo = await ref
           .get(const GetOptions(source: Source.server))

@@ -33,11 +33,36 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/// Which campaigns get prerendered pages. `list` on marketingPages is
+/// Seed slugs, ALWAYS attempted. `list` on marketingPages is
 /// deliberately closed to anonymous callers (drafts and stats are the
-/// marketing team's business), so slugs are named here rather than
-/// enumerated. Add a slug when a campaign launches.
+/// marketing team's business), so a build cannot enumerate campaigns —
+/// instead the campaign EDITOR maintains marketingPages/_index, a
+/// public slugs-only pointer doc (`get` is open on the collection and
+/// slugs are already public: they are the ad URLs). Every slug found
+/// there is prerendered too, so a future campaign gets its instant
+/// first paint the moment it is saved — no code change, no deploy of
+/// this list. The seeds stay as a belt for pages that predate _index.
 export const PROMO_SLUGS = ['saudi-promo-tickets'];
+
+/** All campaign slugs: the public _index doc merged with the seeds.
+ *  Only slug-shaped ids are accepted — the index is world-writable by
+ *  marketing staff, not by the public, but a typo must not become a
+ *  path traversal into the output directory. */
+async function allSlugs() {
+  const slugs = new Set(PROMO_SLUGS);
+  const idx = await fetchDoc('_index');
+  if (idx.doc) {
+    const m = decodeFields(idx.doc.fields ?? {});
+    for (const s of Array.isArray(m.slugs) ? m.slugs : []) {
+      if (/^[a-z0-9][a-z0-9-]{1,80}$/.test(String(s))) slugs.add(String(s));
+    }
+  } else if (!idx.missing) {
+    console.error(
+      `promo: could not read marketingPages/_index (${idx.error}) — ` +
+      'prerendering the seed slugs only');
+  }
+  return [...slugs];
+}
 
 // Matches lib/data/firebase/firebase_bootstrap.dart — the same public
 // web credentials the browser ships; nothing secret.
@@ -191,7 +216,7 @@ function routeFrom(slug, raw) {
  */
 export async function promoRoutes() {
   const out = [];
-  for (const slug of PROMO_SLUGS) {
+  for (const slug of await allSlugs()) {
     const live = await fetchDoc(slug);
     let raw = live.doc;
     let source = 'live';
@@ -199,10 +224,14 @@ export async function promoRoutes() {
       try {
         const snap = JSON.parse(
           readFileSync(join(here, 'promo-snapshot.json'), 'utf8'));
-        // The snapshot file holds one doc today; keyed lookup keeps it
-        // working when a second campaign is added.
+        // Two snapshot shapes: the original single-doc file (its `name`
+        // ends with the slug) and the keyed map ({slug: doc}) that
+        // supports any number of campaigns.
         if ((snap.name ?? '').endsWith(`/marketingPages/${slug}`)) {
           raw = snap;
+          source = 'snapshot';
+        } else if (snap[slug] && snap[slug].fields) {
+          raw = snap[slug];
           source = 'snapshot';
         }
       } catch { /* no parachute for this slug */ }
