@@ -483,4 +483,56 @@ function startListeners(db, { messaging = null, FieldValue, log,
   };
 }
 
-module.exports = { startListeners };
+/**
+ * One-shot recovery for extractions that failed under the old fetch
+ * path (Drive viewer HTML instead of bytes). Re-queues them through
+ * the FIXED extractors by blanking extractStatus — the listeners above
+ * treat "" as "not yet extracted" and refire, each doc guarded by its
+ * own once-marker, so this sweep itself never calls the AI.
+ *
+ * Scope is deliberately narrow, because a re-run overwrites the stored
+ * fields and the desk may have typed real data into a needs_review
+ * quote:
+ *  - 'failed' always re-runs (its fields are all-null by construction);
+ *  - 'needs_review' re-runs ONLY when every extracted field is still
+ *    empty — nothing read, nothing typed, nothing to lose.
+ *
+ * The settings/maintenance marker makes the sweep once-per-fix: it is
+ * written BEFORE the re-queue, so a crash mid-sweep can at worst leave
+ * some docs un-requeued (recoverable from the desk button), never a
+ * restart loop that re-bills the same screenshots.
+ */
+async function runExtractRecovery(db, { log }) {
+  const MARK = "extractRecoveryV1At";
+  const markRef = db.doc("settings/maintenance");
+  try {
+    const seen = (await markRef.get()).data() || {};
+    if (seen[MARK]) return { ran: false, requeued: 0 };
+  } catch { /* unreadable marker: treat as not-run */ }
+  await markRef.set({ [MARK]: new Date().toISOString() }, { merge: true });
+
+  const empty = (m) => !m || Object.values(m).every(
+    (v) => v === null || v === undefined || v === "");
+  let requeued = 0;
+  const sweep = async (col, urlOf, fieldsKey) => {
+    const snap = await db.collection(col)
+      .where("extractStatus", "in", ["failed", "needs_review"]).get();
+    for (const doc of snap.docs) {
+      const d = doc.data() || {};
+      if (!urlOf(d)) continue;
+      if (d.extractStatus === "needs_review" && !empty(d[fieldsKey])) {
+        continue;
+      }
+      await doc.ref.update({ extractStatus: "" });
+      requeued++;
+    }
+  };
+  await sweep("hotelQuotes",
+    (d) => d.archivedUrl || d.attachmentUrl || "", "ticket");
+  await sweep("bookingDocuments",
+    (d) => d.archivedUrl || d.documentUrl || "", "extracted");
+  log.info("extract recovery", { requeued });
+  return { ran: true, requeued };
+}
+
+module.exports = { startListeners, runExtractRecovery };

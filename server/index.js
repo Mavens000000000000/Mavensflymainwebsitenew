@@ -21,7 +21,7 @@
 const admin = require("firebase-admin");
 const log = require("./log");
 const { createApp } = require("./app");
-const { startListeners } = require("./triggers");
+const { startListeners, runExtractRecovery } = require("./triggers");
 const { startCrons } = require("./crons");
 
 function credential() {
@@ -87,6 +87,10 @@ function main() {
     log,
   });
   const crons = startCrons(db, { log });
+  // Once, after the listeners are watching: re-queue extractions that
+  // failed under the old Drive-viewer fetch through the fixed path.
+  runExtractRecovery(db, { log }).catch(
+    (e) => log.error("extract recovery failed", { error: String(e) }));
 
   const port = Number(process.env.PORT || 8080);
   const auth = cred ? admin.auth() : null;

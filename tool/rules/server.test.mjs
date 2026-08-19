@@ -22,7 +22,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../../server/index.js', import.meta.url));
 const admin = require('firebase-admin');
-const { startListeners } = require('./triggers');
+const { startListeners, runExtractRecovery } = require('./triggers');
 const { createApp } = require('./app');
 const { runPullOnce, isQuotaExhausted } = require('./crons');
 const { phoneKeyOf } = require('../functions/track');
@@ -753,6 +753,49 @@ console.log('13. Config report (/healthz/config)');
     'and it leaks no credential value, URL or address');
   ok(/no network probe/.test(String(r.checked)),
     'it says plainly that it has not proven anything reachable');
+}
+
+console.log('14. extract recovery re-queues only the safe failures');
+{
+  // The old fetch path left two shapes behind: 'failed' (fields all
+  // null by construction) and 'needs_review' with nothing read. Both
+  // must go through the fixed extractors WITHOUT a human pressing
+  // Re-run once per quote — and nothing the desk touched may be
+  // overwritten.
+  const mk = (d) => db.collection('hotelQuotes').add(d);
+  const fRef = await mk({
+    attachmentUrl: `https://drive.google.com/file/d/${'D'.repeat(28)}/view`,
+    extractStatus: 'failed', ticket: { airline: null },
+    extractNote: 'attachment is text/html, not an image' });
+  const nrEmpty = await mk({ attachmentUrl: 'https://cdn.example/q.png',
+    extractStatus: 'needs_review',
+    ticket: { airline: null, flightNumber: '' } });
+  const nrTyped = await mk({ attachmentUrl: 'https://cdn.example/z.png',
+    extractStatus: 'needs_review', ticket: { airline: 'Airblue' } });
+  const noUrl = await mk({ extractStatus: 'failed' });
+  const doneRef = await mk({ attachmentUrl: 'https://cdn.example/d.png',
+    extractStatus: 'done', ticket: { airline: 'PIA' } });
+
+  const r1 = await runExtractRecovery(db, { log });
+  ok(r1.ran === true && r1.requeued >= 2,
+    `the sweep ran and re-queued the casualties (${r1.requeued})`);
+  await waitFor(async () =>
+    (await fRef.get()).data().extractStatus === 'done',
+    'a failed quote re-extracts through the listener, hands-free');
+  await waitFor(async () =>
+    (await nrEmpty.get()).data().extractStatus === 'done',
+    'an empty needs_review re-extracts too');
+  ok((await nrTyped.get()).data().extractStatus === 'needs_review' &&
+    (await nrTyped.get()).data().ticket.airline === 'Airblue',
+    'a needs_review the desk typed into is left strictly alone');
+  ok((await doneRef.get()).data().extractStatus === 'done' &&
+    (await doneRef.get()).data().ticket.airline === 'PIA',
+    'a done quote is untouched');
+  ok((await noUrl.get()).data().extractStatus === 'failed',
+    'a failure with no attachment stays failed — nothing to re-run');
+  const r2 = await runExtractRecovery(db, { log });
+  ok(r2.ran === false && r2.requeued === 0,
+    'the marker makes the sweep once-only across restarts');
 }
 
 listeners.stop();
