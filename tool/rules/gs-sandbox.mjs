@@ -524,6 +524,14 @@ export function loadGateway({ drive = {}, now = '2026-08-16 08:30:00' } = {}) {
       listVendorSheets_: listVendorSheets_, SERVICE_TABS: SERVICE_TABS,
       readLeadsSheet_: typeof readLeadsSheet_ === 'function'
         ? readLeadsSheet_ : null,
+      createCentralLeadsSheet_: typeof createCentralLeadsSheet_ === 'function'
+        ? createCentralLeadsSheet_ : null,
+      setCentralLeadsSheet_: typeof setCentralLeadsSheet_ === 'function'
+        ? setCentralLeadsSheet_ : null,
+      appendCentralLead_: typeof appendCentralLead_ === 'function'
+        ? appendCentralLead_ : null,
+      updateCentralLeads_: typeof updateCentralLeads_ === 'function'
+        ? updateCentralLeads_ : null,
       doPost: doPost,
       ALLOWED: typeof assertAllowedSheet_ === 'function'
         ? assertAllowedSheet_ : null,

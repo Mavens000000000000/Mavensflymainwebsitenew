@@ -19,9 +19,15 @@ import '../../data/request_number.dart';
 import 'request_intake.dart';
 
 class NewRequestDialog extends StatefulWidget {
-  const NewRequestDialog({super.key, this.initialService = 'flight'});
+  const NewRequestDialog(
+      {super.key, this.initialService = 'flight', this.campaigns = const []});
 
   final String initialService;
+
+  /// Published campaigns, as (slug, display name) — passed by the desk
+  /// so a campaign lead raised by hand rides the campaign's own vendor
+  /// routing instead of the plain service panel.
+  final List<(String, String)> campaigns;
 
   @override
   State<NewRequestDialog> createState() => _NewRequestDialogState();
@@ -31,6 +37,21 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
   late String _service = widget.initialService;
   final Map<String, TextEditingController> _fields = {};
   bool _saving = false;
+
+  // §9 of the Central Leads brief: the desk records WHO the customer is
+  // and WHERE the lead came from. These reach the request document and
+  // the internal Central Leads register only — the vendor row's
+  // allowlist (sheetRow in request-fanout.js) still strips them, so no
+  // supplier ever sees a customer.
+  final _customerName = TextEditingController();
+  final _customerPhone = TextEditingController();
+  final _customerEmail = TextEditingController();
+  String _source = 'desk';
+  String _campaignId = '';
+
+  /// §3 Lead destination: 'auto' = the register plus the normal vendor
+  /// fan-out; 'none' = the register ONLY, no vendor is contacted.
+  String _destination = 'auto';
 
   static const _serviceLabels = <String, String>{
     'hotel': 'Hotels',
@@ -56,6 +77,9 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
     for (final c in _fields.values) {
       c.dispose();
     }
+    _customerName.dispose();
+    _customerPhone.dispose();
+    _customerEmail.dispose();
     super.dispose();
   }
 
@@ -81,13 +105,26 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
         // pull, the comparison and the tracker treat this request
         // identically. `details` keeps the structured intake for the
         // admin; the composed strings are what reach the vendor sheet.
+        final campaignName = _campaignId.isEmpty
+            ? ''
+            : widget.campaigns
+                .where((c) => c.$1 == _campaignId)
+                .map((c) => c.$2)
+                .firstOrNull ?? _campaignId;
         await db.collection('hotelRequests').add({
           'service': _service,
           'number': number,
           'requestRef': number,
-          'customerName': '',
-          'phone': '',
-          'email': '',
+          // Internal only: the register and the desk see the customer;
+          // the vendor row's allowlist strips these before any sheet.
+          'customerName': _customerName.text.trim(),
+          'phone': _customerPhone.text.trim(),
+          'email': _customerEmail.text.trim(),
+          if (_campaignId.isNotEmpty) 'campaignId': _campaignId,
+          if (_campaignId.isNotEmpty) 'campaign': campaignName,
+          // §3 Lead destination — the fan-out reads routing.vendors:
+          // 'none' records the lead on the Central register and stops.
+          'routing': {'vendors': _destination},
           'country': destination,
           'city': destination,
           // `hotelName` is the SUBTYPE label for the services whose
@@ -107,7 +144,7 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
           // `details`; the desk was reading fields nobody wrote.
           ...composeTypedFields(_service, details),
           'details': details,
-          'source': 'desk',
+          'source': _source,
           'status': RequestStatus.newRequest.id,
           'timeline': [
             {'status': RequestStatus.newRequest.id, 'at': now.toIso8601String()},
@@ -124,8 +161,12 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('$number raised — it fans out to the '
-                '${_serviceLabels[_service]} suppliers now.')));
+            content: Text(_destination == 'none'
+                ? '$number recorded on the Central Leads register — '
+                    'no vendor was contacted.'
+                : '$number raised — it lands on the Central register '
+                    'and fans out to the '
+                    '${_serviceLabels[_service]} suppliers now.')));
       }
     } catch (e) {
       if (mounted) {
@@ -154,6 +195,84 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
               ],
               onChanged: (v) => setState(() => _service = v ?? _service),
             ),
+            if (widget.campaigns.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _campaignId,
+                decoration: const InputDecoration(
+                    labelText: 'Campaign (optional)',
+                    helperText: 'A campaign lead rides the campaign\'s '
+                        'own vendor routing, not the plain service panel',
+                    helperMaxLines: 2),
+                items: [
+                  const DropdownMenuItem(
+                      value: '', child: Text('— no campaign —')),
+                  for (final c in widget.campaigns)
+                    DropdownMenuItem(value: c.$1, child: Text(c.$2)),
+                ],
+                onChanged: (v) => setState(() => _campaignId = v ?? ''),
+              ),
+            ],
+            const SizedBox(height: 8),
+            TextField(
+                controller: _customerName,
+                decoration: const InputDecoration(
+                    labelText: 'Customer name', isDense: true)),
+            const SizedBox(height: 2),
+            Row(children: [
+              Expanded(
+                child: TextField(
+                    controller: _customerPhone,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                        labelText: 'Phone / WhatsApp', isDense: true)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                    controller: _customerEmail,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                        labelText: 'Email', isDense: true)),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _source,
+                  decoration:
+                      const InputDecoration(labelText: 'Lead source'),
+                  items: const [
+                    DropdownMenuItem(value: 'desk', child: Text('Desk')),
+                    DropdownMenuItem(
+                        value: 'whatsapp', child: Text('WhatsApp')),
+                    DropdownMenuItem(value: 'phone', child: Text('Phone')),
+                    DropdownMenuItem(
+                        value: 'walk-in', child: Text('Walk-in')),
+                  ],
+                  onChanged: (v) => setState(() => _source = v ?? 'desk'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _destination,
+                  decoration: const InputDecoration(
+                      labelText: 'Lead destination'),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'auto',
+                        child: Text('Register + vendors')),
+                    DropdownMenuItem(
+                        value: 'none',
+                        child: Text('Register only')),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _destination = v ?? 'auto'),
+                ),
+              ),
+            ]),
             const SizedBox(height: 8),
             for (final f in fields)
               Padding(
@@ -170,9 +289,9 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
-                'No customer details here, on purpose — the vendor sheet '
-                'carries the requirement, never the person. Keep the '
-                'customer in Leads & CRM.',
+                'Customer details stay INTERNAL: they reach the Central '
+                'Leads register and this desk only. Vendor sheets carry '
+                'the requirement, never the person.',
                 style: TextStyle(fontSize: 11.5),
               ),
             ),

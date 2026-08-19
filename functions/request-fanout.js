@@ -501,6 +501,12 @@ const GATEWAY_ACTION_POLICY = {
   // A campaign leads sheet can be thousands of rows; the payload is
   // big but the operation is a pure read, so retrying is safe.
   readLeadsSheet: { timeoutMs: 60000, retries: 2 },
+  // Central register writes: idempotent on Request Number, so retries
+  // can never mint a second row. The dedupe scan grows with the sheet.
+  appendCentralLead: { timeoutMs: 45000, retries: 3 },
+  updateCentralLeads: { timeoutMs: 60000, retries: 2 },
+  createCentralLeadsSheet: { timeoutMs: 90000, retries: 2 },
+  setCentralLeadsSheet: { timeoutMs: 45000, retries: 2 },
   readQuotes: { timeoutMs: 30000, retries: 3 },
   readBookings: { timeoutMs: 30000, retries: 3 },
   readRequest: { timeoutMs: 20000, retries: 3 },
@@ -944,6 +950,43 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     done: false, held: why, at: new Date(at).toISOString(),
     serviceKey: key, ...(extra || {}),
   });
+
+  // ── The master register FIRST, whatever the vendor gates decide ──────
+  // Every lead lands one row on "Mavens Fly — Central Leads" — held,
+  // central-only, pipeline-off, campaign, any service. Idempotent on the
+  // master Request Number, so retries and multi-destination sends never
+  // mint a second row (§11). A CRM inquiry that mirrors a procurement
+  // twin is skipped here for the same reason it is skipped from fan-out:
+  // the twin carries the same number with the RICH payload, and whichever
+  // row lands first owns it. Never blocking: a register failure is
+  // recorded on the request, not allowed to break the submission.
+  if (!(req.kind === "inquiry" && (data.requestRef || ""))) {
+    // eslint-disable-next-line global-require
+    const { appendCentralLead } = require("./central-leads");
+    const central = await appendCentralLead(settings, req, {
+      documents: Number((data.passports || {}).count || 0),
+    }, { postGateway });
+    if (!central.skipped) {
+      await db.collection(collection).doc(id).set({
+        centralLead: central.ok
+          ? { ok: true, at: new Date(at).toISOString() }
+          : { error: central.error, at: new Date(at).toISOString() },
+      }, { merge: true }).catch(() => {});
+    }
+  }
+
+  // ── Lead destination (§3): the desk chose "Central Leads only" ───────
+  // The register row above already landed; the request simply does not
+  // go to any vendor. Recorded as a completed outcome, not a hold — the
+  // operator asked for exactly this.
+  if (((data.routing || {}).vendors || "auto") === "none") {
+    return writeOutcome({
+      done: true, at: new Date(at).toISOString(), serviceKey: key,
+      vendors: [], delivered: 0, deliveryFailed: false,
+      skipped: "central register only (lead destination)",
+    });
+  }
+
   if (settings.pipelineEnabled === false) {
     return hold("pipeline off");
   }

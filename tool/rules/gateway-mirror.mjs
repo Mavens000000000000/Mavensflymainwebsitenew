@@ -52,6 +52,42 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
   };
 
   const actions = {
+    // ── Central Leads register (v20), mirrored minimally ──────────────
+    // One row per Request Number; appends refused for any sheet other
+    // than the registered one — same contract as the .gs.
+    createCentralLeadsSheet() {
+      state.central ??= { sheetId: 'CENTRAL-1', rows: new Map() };
+      return { ok: true, sheetId: state.central.sheetId,
+        url: `https://docs.google.com/spreadsheets/d/${state.central.sheetId}` };
+    },
+    setCentralLeadsSheet(p) {
+      state.central = { sheetId: String(p.sheetId),
+        rows: state.central?.rows ?? new Map() };
+      return { ok: true, sheetId: String(p.sheetId) };
+    },
+    appendCentralLead(p) {
+      if (!state.central || String(p.sheetId) !== state.central.sheetId) {
+        return { error: 'not the registered Central Leads sheet' };
+      }
+      const n = String((p.row || {})['Request Number'] || '');
+      if (!n) return { error: 'row has no Request Number' };
+      if (state.central.rows.has(n)) return { ok: true, duplicate: true };
+      state.central.rows.set(n, { ...(p.row || {}) });
+      return { ok: true, appended: true };
+    },
+    updateCentralLeads(p) {
+      if (!state.central || String(p.sheetId) !== state.central.sheetId) {
+        return { error: 'not the registered Central Leads sheet' };
+      }
+      let updated = 0, missing = 0;
+      for (const u of p.updates || []) {
+        const row = state.central.rows.get(String(u.number));
+        if (!row) { missing++; continue; }
+        Object.assign(row, u.values || {});
+        updated++;
+      }
+      return { ok: true, updated, missing };
+    },
     appendRequest(p) {
       assertAllowed(p.sheetId);
       const tab = ensureTab(sheetOf(p.sheetId), String(p.tab));

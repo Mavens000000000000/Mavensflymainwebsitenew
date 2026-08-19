@@ -1,4 +1,4 @@
-import 'dart:convert' show json;
+import 'dart:convert' show base64Decode, json;
 
 import 'dart:async';
 
@@ -38,8 +38,10 @@ import '../procurement/quote_comparison.dart';
 import 'admin_delivery.dart';
 import 'procurement_settings.dart';
 import '../../data/models/procurement.dart';
+import '../../data/models/marketing_page.dart' show MarketingPage;
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
+import 'admin_marketing.dart' show marketingPagesProvider;
 import 'admin_providers.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -386,6 +388,201 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
             ? 'Synced $total quotation${total == 1 ? '' : 's'} from all '
                 'vendor sheets.'
             : 'Synced $total. Issues: ${errors.join(' · ')}')));
+  }
+
+  /// "Mavens Fly — Central Leads": the INTERNAL master register.
+  ///
+  /// One Gateway-managed spreadsheet that receives a row for every lead
+  /// the business takes in — website, campaign, desk, imported — one
+  /// row per master Request Number. It carries the CUSTOMER, which is
+  /// exactly why it is not a vendor sheet and must never be shared with
+  /// one; the Gateway refuses central appends to any other sheet id.
+  Future<void> _showCentralLeads(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Consumer(builder: (context, ref, _) {
+        final settings =
+            ref.watch(integrationSettingsProvider).value ?? const {};
+        final sheetId =
+            (settings['centralLeadsSheetId'] as String?) ?? '';
+        final url = (settings['centralLeadsUrl'] as String?) ?? '';
+        final enabled = settings['centralLeadsEnabled'] != false;
+        final configured = sheetId.isNotEmpty;
+        return AlertDialog(
+          title: const Text('Central Leads register'),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'One internal master sheet — every lead, every '
+                    'service, every source, one row per request number. '
+                    'It contains customer details: NEVER share it with '
+                    'any supplier.',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  Icon(
+                      configured
+                          ? (enabled
+                              ? Icons.check_circle
+                              : Icons.pause_circle_outline)
+                          : Icons.radio_button_unchecked,
+                      size: 18,
+                      color: configured && enabled
+                          ? AppColors.success
+                          : AppColors.textTertiary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        configured
+                            ? (enabled
+                                ? 'Connected — new leads append '
+                                    'automatically; statuses refresh '
+                                    'every 5 minutes.'
+                                : 'Connected but PAUSED — nothing is '
+                                    'being appended.')
+                            : 'Not set up yet. Create the sheet (one '
+                                'click) or connect an existing one.',
+                        style: AppType.bodySmall().copyWith(
+                            color: AppColors.textPrimary)),
+                  ),
+                ]),
+                if (configured) ...[
+                  const SizedBox(height: 6),
+                  SelectableText(
+                      url.isEmpty
+                          ? 'https://docs.google.com/spreadsheets/d/$sheetId'
+                          : url,
+                      style: AppType.bodySmall().copyWith(fontSize: 11)),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (!configured)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.add_chart, size: 16),
+                      label: const Text('Create the sheet'),
+                      onPressed: () =>
+                          _centralAction(context, 'createCentralLeadsSheet',
+                              const {}, 'Central Leads sheet created'),
+                    ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.link, size: 16),
+                    label: Text(configured
+                        ? 'Connect a different sheet'
+                        : 'Connect existing sheet'),
+                    onPressed: () => _connectCentralSheet(context),
+                  ),
+                  if (configured) ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: const Text('Open sheet'),
+                      onPressed: () => openExternal(url.isEmpty
+                          ? 'https://docs.google.com/spreadsheets/d/$sheetId'
+                          : url),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.science_outlined, size: 16),
+                      label: const Text('Send test row'),
+                      onPressed: () => _centralAction(
+                          context,
+                          'appendCentralLead',
+                          {
+                            'sheetId': sheetId,
+                            'row': {
+                              'Request Number':
+                                  'TEST-${DateTime.now().millisecondsSinceEpoch}',
+                              'Date & Time': DateTime.now().toString(),
+                              'Customer Name': 'TEST ROW — safe to delete',
+                              'Service': 'test',
+                              'Source': 'desk test button',
+                              'Status': 'test',
+                            },
+                          },
+                          'Test row appended — open the sheet and '
+                          'confirm it is there'),
+                    ),
+                    OutlinedButton.icon(
+                      icon: Icon(
+                          enabled
+                              ? Icons.pause_outlined
+                              : Icons.play_arrow_outlined,
+                          size: 16),
+                      label: Text(enabled ? 'Pause' : 'Resume'),
+                      onPressed: () async {
+                        await ref.read(adminRepoProvider).saveSettings(
+                            'integrations',
+                            {'centralLeadsEnabled': !enabled});
+                      },
+                    ),
+                  ],
+                ]),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close')),
+          ],
+        );
+      }),
+    );
+  }
+
+  Future<void> _centralAction(BuildContext context, String action,
+      Map<String, dynamic> params, String successLine) async {
+    try {
+      final r = await adminGateway({'action': action, ...params});
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(r['duplicate'] == true
+              ? 'That row already exists (the register is idempotent).'
+              : successLine)));
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Failed: $e')));
+      }
+    }
+  }
+
+  Future<void> _connectCentralSheet(BuildContext context) async {
+    final url = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Connect existing sheet'),
+        content: SizedBox(
+          width: 460,
+          child: TextField(
+            controller: url,
+            decoration: const InputDecoration(
+                labelText: 'Google Sheet link',
+                hintText: 'https://docs.google.com/spreadsheets/d/…'),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Connect')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final id = SheetConnection.parseSheetId(url.text.trim());
+    if (id.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('That is not a Google Sheet link.')));
+      return;
+    }
+    await _centralAction(context, 'setCentralLeadsSheet', {'sheetId': id},
+        'Sheet connected as the Central Leads register.');
   }
 
   /// The audit brief's §13: a REAL health check, not static text. Every
@@ -1441,6 +1638,12 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               icon: const Icon(Icons.monitor_heart_outlined, size: 16),
               label: const Text('Diagnostics'),
             ),
+            // The internal master register — every lead, one row each.
+            OutlinedButton.icon(
+              onPressed: () => _showCentralLeads(context),
+              icon: const Icon(Icons.table_view_outlined, size: 16),
+              label: const Text('Central Leads'),
+            ),
             // The desk's two manuals, generated on demand so they can
             // never drift from what the buttons actually do without the
             // code diff showing it. The supplier guide contains nothing
@@ -1472,15 +1675,27 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               ),
             ),
             FilledButton.icon(
-              onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => NewRequestDialog(
-                      // 'campaign' is a VIEW, not a service — a new
-                      // request typed here is an ordinary one.
-                      initialService:
-                          (_service == 'all' || _service == 'campaign')
-                              ? 'flight'
-                              : _service)),
+              onPressed: () {
+                // Published campaigns, so a hand-raised campaign lead
+                // rides the campaign's own vendor routing (§4).
+                final campaigns = [
+                  for (final p
+                      in ref.read(marketingPagesProvider).value ??
+                          const <MarketingPage>[])
+                    if (p.status == 'published')
+                      (p.id, p.internalName.isEmpty ? p.id : p.internalName),
+                ];
+                showDialog<void>(
+                    context: context,
+                    builder: (_) => NewRequestDialog(
+                        // 'campaign' is a VIEW, not a service — a new
+                        // request typed here is an ordinary one.
+                        initialService:
+                            (_service == 'all' || _service == 'campaign')
+                                ? 'flight'
+                                : _service,
+                        campaigns: campaigns));
+              },
               icon: const Icon(Icons.add, size: 17),
               label: const Text('New request'),
             ),
@@ -2638,6 +2853,201 @@ Widget _sendToVendorsButton(String requestId) => Builder(
       ),
     );
 
+/// §5 + §6 of the Central Leads brief: the COMPLETE submission, and the
+/// customer's documents, openable — not a summary.
+///
+/// Reads the raw request document (the desk's model keeps typed fields,
+/// but a customer's submission can carry anything the form sent) and
+/// the `documents` subcollection (passport scans and attachments from
+/// the campaign form). Sections, not a wall: Customer, Request, every
+/// submitted field, then documents with working previews.
+Future<void> _showFullSubmission(
+    BuildContext context, HotelRequest r) async {
+  final db = FirebaseFirestore.instance;
+  final results = await Future.wait([
+    db.collection('hotelRequests').doc(r.id).get(),
+    db.collection('hotelRequests').doc(r.id).collection('documents').get(),
+  ]);
+  if (!context.mounted) return;
+  final raw = (results[0] as DocumentSnapshot).data()
+          as Map<String, dynamic>? ??
+      const {};
+  final docs = (results[1] as QuerySnapshot).docs;
+
+  const hidden = {
+    'fanout', 'timeline', 'routing', 'centralLead', 'passports',
+    'requestRef', 'number', 'details', 'formAnswers',
+  };
+  String show(dynamic v) {
+    final s = '$v';
+    if (s.startsWith('data:')) return '(attached file)';
+    return s.length > 500 ? '${s.substring(0, 500)}…' : s;
+  }
+
+  Widget section(String title, List<Widget> children) => children.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title.toUpperCase(),
+                  style: AppType.eyebrow(color: AppColors.ink500)
+                      .copyWith(fontSize: 10.5)),
+              const SizedBox(height: 6),
+              ...children,
+            ],
+          ),
+        );
+  Widget kv(String k, dynamic v) => ('$v'.trim().isEmpty)
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+                width: 150,
+                child: Text(k,
+                    style: AppType.bodySmall(
+                            color: AppColors.textTertiary)
+                        .copyWith(fontSize: 11.5))),
+            Expanded(
+                child: SelectableText(show(v),
+                    style: AppType.bodySmall().copyWith(
+                        fontSize: 12, color: AppColors.textPrimary))),
+          ]),
+        );
+
+  final answers =
+      Map<String, dynamic>.from(raw['formAnswers'] as Map? ?? const {});
+  final detailMap =
+      Map<String, dynamic>.from(raw['details'] as Map? ?? const {});
+  final shownKeys = <String>{
+    'customerName', 'name', 'phone', 'email', 'city', 'source',
+    'campaign', 'campaignId', 'service', 'status', 'createdAt',
+    ...hidden,
+  };
+
+  await showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      insetPadding: const EdgeInsets.all(AppSpace.lg),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 640),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+            Row(children: [
+              Expanded(
+                  child: Text('${r.number} — complete submission',
+                      style: AppType.h3().copyWith(fontSize: 16))),
+              IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close)),
+            ]),
+            const SizedBox(height: AppSpace.sm),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      section('Customer information', [
+                        kv('Name', raw['customerName'] ?? raw['name'] ?? ''),
+                        kv('Phone / WhatsApp', raw['phone'] ?? ''),
+                        kv('Email', raw['email'] ?? ''),
+                        kv('City', raw['city'] ?? ''),
+                        kv('Source', raw['source'] ?? ''),
+                        kv('Campaign',
+                            raw['campaign'] ?? raw['campaignId'] ?? ''),
+                      ]),
+                      section('Request', [
+                        kv('Request number', r.number),
+                        kv('Service', raw['service'] ?? ''),
+                        kv('Status', raw['status'] ?? ''),
+                        kv('Submitted', raw['createdAt'] ?? ''),
+                      ]),
+                      section('Everything submitted', [
+                        for (final e in raw.entries)
+                          if (!shownKeys.contains(e.key) &&
+                              e.value is! Map &&
+                              e.value is! List)
+                            kv(e.key, e.value),
+                        for (final e in detailMap.entries)
+                          kv(e.key, e.value),
+                        for (final e in answers.entries) kv(e.key, e.value),
+                      ]),
+                      section('Documents (${docs.length})', [
+                        if (docs.isEmpty)
+                          Text('None attached.',
+                              style: AppType.bodySmall()),
+                        for (final d in docs)
+                          _documentTile(context,
+                              Map<String, dynamic>.from(d.data() as Map)),
+                      ]),
+                    ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
+}
+
+/// One attached document: what it is, whose it is, when it arrived —
+/// and it OPENS. A reference that cannot be opened is a broken upload
+/// state with a polite face.
+Widget _documentTile(BuildContext context, Map<String, dynamic> d) {
+  final kind = (d['kind'] as String?) ?? 'document';
+  final traveller = (d['traveller'] as String?) ?? '';
+  final gender = (d['gender'] as String?) ?? '';
+  final name = (d['name'] as String?) ?? '';
+  final uploadedAt = (d['uploadedAt'] as String?) ?? '';
+  final dataUri = (d['dataUri'] as String?) ?? '';
+  final kb = ((d['bytes'] as num?) ?? 0) / 1024;
+  return ListTile(
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.badge_outlined, size: 20),
+    title: Text(
+        [
+          kind,
+          if (traveller.isNotEmpty) traveller,
+          if (gender.isNotEmpty) gender,
+        ].join(' · '),
+        style: AppType.bodySmall().copyWith(
+            fontSize: 12.5,
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600)),
+    subtitle: Text(
+        [
+          if (name.isNotEmpty) name,
+          if (kb > 0) '${kb.round()} KB',
+          if (uploadedAt.isNotEmpty) uploadedAt,
+        ].join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppType.bodySmall().copyWith(fontSize: 11)),
+    trailing: dataUri.startsWith('data:image')
+        ? TextButton(
+            onPressed: () {
+              final b64 = dataUri.substring(dataUri.indexOf(',') + 1);
+              showDialog<void>(
+                context: context,
+                builder: (context) => Dialog(
+                  child: InteractiveViewer(
+                    child: Image.memory(base64Decode(b64),
+                        fit: BoxFit.contain),
+                  ),
+                ),
+              );
+            },
+            child: const Text('Open'))
+        : Text('unsupported type',
+            style: AppType.bodySmall().copyWith(fontSize: 10.5)),
+  );
+}
+
 /// Deletes a request and everything that hangs off it — the tracking
 /// mirror, its quotes, and the fan-out ledger entry. Vendor sheets keep
 /// their rows (a supplier's sheet is their record; the Gateway updates
@@ -2816,6 +3226,18 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 '${r.phone}',
                 style: AppType.bodySmall().copyWith(fontSize: 12.5),
               ),
+              Row(children: [
+                // §5+§6 of the Central Leads brief: the summary line
+                // above is a digest — THIS is where the desk sees the
+                // request exactly as the customer submitted it, and
+                // every document they attached, openable.
+                TextButton.icon(
+                  onPressed: () => _showFullSubmission(context, r),
+                  icon: const Icon(Icons.description_outlined, size: 15),
+                  label: const Text('Complete submission & documents',
+                      style: TextStyle(fontSize: 12)),
+                ),
+              ]),
               const Divider(height: AppSpace.lg),
               Row(children: [
                 Text('Quotations (${quotes.length})',

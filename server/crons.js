@@ -111,6 +111,9 @@ function startCrons(db, { log }) {
   let lastPull = 0;
   let fastReminderGate = 0;
   let quoteFallbackGate = 0;
+  // Central Leads status refresher: "changed since" watermark, advanced
+  // only when the gateway confirmed the update landed.
+  let centralRefreshSince = new Date(Date.now() - 3600_000).toISOString();
   // Quota circuit breaker (live outage, 14 Aug 2026): when the Spark
   // plan's daily read quota is spent, EVERY tick fails with
   // RESOURCE_EXHAUSTED — and kept ticking anyway, burning whatever
@@ -203,11 +206,18 @@ function startCrons(db, { log }) {
       if (Date.now() < quotaHoldUntil) return;
       try {
         // eslint-disable-next-line global-require
-        const { runSheetSyncOnce } = require("./sheets-import");
+        const { runSheetSyncOnce, runCentralStatusRefresh } =
+          require("./sheets-import");
         // eslint-disable-next-line global-require
         const { postGateway } = require("../functions/request-fanout");
         const r = await runSheetSyncOnce(db, { postGateway, log });
         if (r.imported || r.errors) log.info("sheet sync", r);
+        // Central Leads register: keep Status / Last Updated columns
+        // honest. Bounded to what actually changed since the last pass.
+        const cr = await runCentralStatusRefresh(db,
+          { postGateway, sinceIso: centralRefreshSince });
+        centralRefreshSince = cr.nextSince;
+        if (cr.updated || cr.error) log.info("central refresh", cr);
       } catch (e) {
         if (isQuotaExhausted(e)) return quotaHold("sheet sync", e);
         log.error("sheet sync failed",

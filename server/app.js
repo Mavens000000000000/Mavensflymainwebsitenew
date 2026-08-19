@@ -62,6 +62,12 @@ const ADMIN_GATEWAY_ACTIONS = [
   // code, nothing written. Server-side so the same engine also runs on
   // the 5-minute cron with no browser open.
   "syncLeadSheet",
+  // The Central Leads register: create/adopt the master sheet, register
+  // an existing one, send a test row, refresh status columns. The
+  // Gateway refuses appends to any sheet other than the registered one,
+  // so none of these can point customer data at a vendor sheet.
+  "createCentralLeadsSheet", "setCentralLeadsSheet",
+  "appendCentralLead", "updateCentralLeads",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
   // §5: ask the selected supplier to hold a reservation. Server-side
@@ -1148,6 +1154,18 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           await db.doc("settings/integrations")
             .set({ sheetToken: String(params.newToken || "") },
               { merge: true });
+        }
+        // The register's identity is server state, not a browser field:
+        // the fan-out and the cron read it from settings, so it is
+        // stored the moment the Gateway confirms the sheet exists.
+        if ((action === "createCentralLeadsSheet" ||
+             action === "setCentralLeadsSheet") &&
+            r.ok && r.parsed && r.parsed.sheetId) {
+          await db.doc("settings/integrations").set({
+            centralLeadsSheetId: String(r.parsed.sheetId),
+            centralLeadsUrl: String(r.parsed.url || ""),
+            centralLeadsEnabled: true,
+          }, { merge: true });
         }
         log.info("admin gateway", { email, action, ok: r.ok,
           status: r.status });
