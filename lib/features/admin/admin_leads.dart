@@ -897,7 +897,11 @@ class _LeadTile extends ConsumerWidget {
               border: Border.all(color: _statusColor(lead.status)),
             ),
             child: Icon(
-              lead.source == 'google-sheet'
+              // Social-campaign leads (Meta's platform column, imported
+              // through the sheet sync) get the campaign icon too.
+              lead.source == 'google-sheet' ||
+                      lead.source == 'facebook' ||
+                      lead.source == 'instagram'
                   ? Icons.table_chart_outlined
                   : lead.kind == LeadKind.booking
                       ? Icons.event_available_outlined

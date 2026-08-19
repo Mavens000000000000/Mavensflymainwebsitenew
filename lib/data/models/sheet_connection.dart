@@ -33,6 +33,10 @@ class SheetConnection {
     this.lastError = '',
     this.importedCount = 0,
     this.createdAt,
+    this.lastImported = 0,
+    this.lastSkipped = 0,
+    this.lastUnusable = 0,
+    this.status = '',
   });
 
   final String id;
@@ -68,6 +72,17 @@ class SheetConnection {
   final String lastError;
   final int importedCount;
   final DateTime? createdAt;
+
+  /// Last-run outcome counters, written by the server importer.
+  final int lastImported;
+  final int lastSkipped;
+  final int lastUnusable;
+
+  /// '' (never validated) | 'connected' | 'error' — written by the
+  /// server importer after each real run. The UI derives its health
+  /// pill from this plus [lastError]; a connection is never shown as
+  /// connected merely because it was saved.
+  final String status;
 
   Map<String, dynamic> toMap() => {
         'name': name,
@@ -108,6 +123,10 @@ class SheetConnection {
         importedCount: (m['importedCount'] as num?)?.toInt() ?? 0,
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        lastImported: (m['lastImported'] as num?)?.toInt() ?? 0,
+        lastSkipped: (m['lastSkipped'] as num?)?.toInt() ?? 0,
+        lastUnusable: (m['lastUnusable'] as num?)?.toInt() ?? 0,
+        status: m['status'] as String? ?? '',
       );
 
   /// Extracts the spreadsheet ID from any Google Sheets URL.

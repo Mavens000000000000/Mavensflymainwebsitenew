@@ -62,17 +62,112 @@ class _AdminSheetsSectionState
     if (_syncing.contains(c.id)) return;
     setState(() => _syncing.add(c.id));
     try {
-      final result =
-          await ref.read(sheetsSyncProvider).syncConnection(c);
+      // The server runs the sync (same engine as its 5-minute cron):
+      // it reads the PRIVATE sheet through the Gateway and records the
+      // outcome on the connection. The in-browser importer survives
+      // only as a fallback for when the API is unreachable.
+      String line;
+      try {
+        final r = await ref
+            .read(sheetsSyncProvider)
+            .serverSyncConnection(c.id);
+        line = '"${c.name}": ${r['imported'] ?? 0} new lead(s) '
+            'imported, ${r['skipped'] ?? 0} already in CRM'
+            '${(r['unusable'] ?? 0) != 0 ? ', ${r['unusable']} row(s) had no name or phone' : ''}.';
+      } catch (serverError) {
+        final result =
+            await ref.read(sheetsSyncProvider).syncConnection(c);
+        line = result.ok
+            ? '"${c.name}": ${result.imported} new lead(s) imported, '
+                '${result.skipped} already in CRM (browser fallback — '
+                'API said: $serverError).'
+            : 'Sync failed: ${result.error}';
+      }
       if (!mounted || quiet) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(result.ok
-              ? '"${c.name}": ${result.imported} new lead(s) imported, '
-                  '${result.skipped} already in CRM.'
-              : 'Sync failed: ${result.error}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(line)));
     } finally {
       if (mounted) setState(() => _syncing.remove(c.id));
     }
+  }
+
+  /// "Test connection": the server computes the full sync — tab found,
+  /// columns mapped, rows counted, duplicates recognised — and writes
+  /// NOTHING. The result dialog is the proof a save alone never gives.
+  Future<void> _testConnection(SheetConnection c) async {
+    if (_syncing.contains(c.id)) return;
+    setState(() => _syncing.add(c.id));
+    Map<String, dynamic>? r;
+    Object? error;
+    try {
+      r = await ref
+          .read(sheetsSyncProvider)
+          .serverSyncConnection(c.id, dryRun: true);
+    } catch (e) {
+      error = e;
+    } finally {
+      if (mounted) setState(() => _syncing.remove(c.id));
+    }
+    if (!mounted) return;
+    final mapped = Map<String, dynamic>.from(
+        r?['mappedFields'] as Map? ?? const {});
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(error == null
+            ? 'Connection OK — ${c.name}'
+            : 'Connection test failed — ${c.name}'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: error != null
+                ? Text('$error', style: AppType.bodySmall())
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          'Tab: ${r!['tab'] ?? '(first tab)'} · '
+                          '${r['totalRows'] ?? 0} data row(s) · '
+                          '${r['imported'] ?? 0} would import now · '
+                          '${r['skipped'] ?? 0} already in CRM'
+                          '${(r['unusable'] ?? 0) != 0 ? ' · ${r['unusable']} unusable (no name/phone)' : ''}',
+                          style: AppType.bodySmall().copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600)),
+                      const SizedBox(height: AppSpace.sm),
+                      if ((r['truncated'] ?? false) == true)
+                        Text(
+                            'NOTE: the sheet is longer than the 5000-row '
+                            'read window — older rows beyond it are not '
+                            'imported.',
+                            style: AppType.bodySmall()
+                                .copyWith(color: AppColors.error)),
+                      Text('Column mapping in effect:',
+                          style: AppType.bodySmall()),
+                      const SizedBox(height: 4),
+                      if (mapped.isEmpty)
+                        Text('— none recognised; open Column mapping —',
+                            style: AppType.bodySmall()
+                                .copyWith(color: AppColors.error)),
+                      for (final e in mapped.entries)
+                        Text('  ${e.key}  ←  "${e.value}"',
+                            style: AppType.bodySmall()),
+                      const SizedBox(height: AppSpace.sm),
+                      Text(
+                          'Nothing was written — this test is read-only.',
+                          style: AppType.bodySmall()),
+                    ],
+                  ),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
+        ],
+      ),
+    );
   }
 
   @override
@@ -93,8 +188,9 @@ class _AdminSheetsSectionState
             SectionToolbar(
               title: 'Google Sheets Integration',
               subtitle:
-                  'Campaign sheets connected to Leads & CRM — new rows '
-                  'import automatically every 5 minutes.',
+                  'Campaign sheets connected to Leads & CRM — the server '
+                  'imports new rows every 5 minutes, even with this '
+                  'screen closed.',
               count: list.length,
               actions: [
                 if (isSuper)
@@ -191,16 +287,24 @@ class _AdminSheetsSectionState
           StatusPill(
               c.enabled ? (c.autoSync ? 'auto-sync' : 'manual') : 'off',
               c.enabled ? AppColors.success : AppColors.textTertiary),
-          if (hasError) ...[
-            const SizedBox(width: 6),
-            const StatusPill('sync error', AppColors.error),
-          ],
+          const SizedBox(width: 6),
+          // Health is a VERIFIED fact, not a saved form: CONNECTED only
+          // after a sync actually read the sheet and came back clean.
+          if (hasError)
+            const StatusPill('sync error', AppColors.error)
+          else if (c.lastSyncAt == null)
+            const StatusPill('never synced', AppColors.textTertiary)
+          else
+            const StatusPill('connected', AppColors.success),
         ]),
         subtitle: Text(
           [
             if (c.campaign.isNotEmpty) 'Campaign: ${c.campaign}',
             'Dept: ${Department.byId(c.dept).label}',
             '${c.importedCount} lead(s) imported',
+            if (c.lastSyncAt != null && !hasError)
+              'last run: ${c.lastImported} new, ${c.lastSkipped} known'
+                  '${c.lastUnusable != 0 ? ', ${c.lastUnusable} unusable' : ''}',
             c.lastSyncAt == null
                 ? 'never synced'
                 : 'last sync ${_fmt.format(c.lastSyncAt!)}',
@@ -211,6 +315,11 @@ class _AdminSheetsSectionState
           style: AppType.bodySmall().copyWith(fontSize: 11.5),
         ),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: 'Test connection (reads, writes nothing)',
+            onPressed: busy ? null : () => _testConnection(c),
+            icon: const Icon(Icons.network_check, size: 18),
+          ),
           IconButton(
             tooltip: 'Sync now',
             onPressed: busy ? null : () => _sync(c),

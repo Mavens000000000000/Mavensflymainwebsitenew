@@ -56,6 +56,12 @@ const ADMIN_GATEWAY_ACTIONS = [
   // work on link-shared sheets, and a list of customer names and phone
   // numbers must never be link-shared to make a sync error go away.
   "readLeadsSheet",
+  // The whole import in one job: read the sheet via the Gateway, map
+  // the columns, import new rows into the CRM, record honest counts on
+  // the connection. With dryRun:true it is "Test connection" — same
+  // code, nothing written. Server-side so the same engine also runs on
+  // the 5-minute cron with no browser open.
+  "syncLeadSheet",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
   // §5: ask the selected supplier to hold a reservation. Server-side
@@ -569,9 +575,15 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       let allowed = SUPER_ADMINS.includes(email);
       if (!allowed && email) {
         const staff = (await db.collection("staff").doc(email).get()).data();
+        const perms = (staff || {}).perms || {};
         allowed = !!staff && staff.enabled !== false &&
           (staff.role === "systemAdmin" ||
-            (staff.perms || {})["procurement.manage"] === true);
+            perms["procurement.manage"] === true ||
+            // The lead-sheet sync is CRM work, not procurement: a sales
+            // operator with lead-edit rights may press Sync now without
+            // being handed the vendor-management keys.
+            (String((req.body || {}).action) === "syncLeadSheet" &&
+              perms["crm.edit"] === true));
       }
       if (!allowed) {
         log.warn("admin gateway denied", { email });
@@ -1099,6 +1111,32 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
             : { status: "failed",
                 error: String(er.error || "email send failed")
                   .slice(0, 300) });
+          return;
+        }
+        if (action === "syncLeadSheet") {
+          // The full import (or, with dryRun, the connection test):
+          // orchestrated here rather than forwarded raw, because the
+          // Gateway only READS — mapping, dedupe and the CRM writes are
+          // this server's job, and the same engine runs on the cron.
+          // eslint-disable-next-line global-require
+          const { syncLeadSheet } = require("./sheets-import");
+          const connSnap = await db.collection("sheetConnections")
+            .doc(String(params.connectionId || "")).get();
+          if (!connSnap.exists) {
+            await finish({ status: "failed",
+              error: "no such sheet connection" });
+            return;
+          }
+          const result = await syncLeadSheet(db, settings,
+            { id: connSnap.id, ...connSnap.data() },
+            { postGateway, dryRun: params.dryRun === true });
+          log.info("syncLeadSheet", { email,
+            connection: connSnap.id, dryRun: params.dryRun === true,
+            ok: result.ok, imported: result.imported });
+          await finish(result.ok
+            ? { status: "done", result }
+            : { status: "failed",
+                error: String(result.error || "sync failed") });
           return;
         }
         const r = await postGateway(settings.gatewayUrl, {

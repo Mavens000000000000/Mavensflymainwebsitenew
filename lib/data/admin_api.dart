@@ -114,6 +114,8 @@ const Map<String, Duration> kGatewayWait = {
   'listVendorSheets': Duration(seconds: 90),
   // Server allows 60s×2 attempts for the campaign-leads read.
   'readLeadsSheet': Duration(minutes: 3),
+  // Read + map + import + stamps; a big first backfill takes a while.
+  'syncLeadSheet': Duration(minutes: 4),
 };
 
 /// Service key → the tab name on the vendor sheet, matching
