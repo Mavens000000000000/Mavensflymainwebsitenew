@@ -80,11 +80,13 @@ console.log('\n── 3. Uncertainty flags, never invents ──');
   const u = await extractTicket({ imageUrl: 'https://x', apiKey: '' });
   check('no API key is a NAMED unconfigured state',
     u.status === 'unconfigured' && u.note.includes('ANTHROPIC_API_KEY'));
+  // The BYTES decide the media type now — so the fixture must really
+  // be a PDF, not PNG bytes behind a pdf header (those extract fine).
   const pdf = await extractTicket({ imageUrl: 'https://x', apiKey: 'k',
     fetchImpl: async (url) => String(url).includes('anthropic')
       ? anthropicAnswer({})
       : { ok: true, headers: { get: () => 'application/pdf' },
-          arrayBuffer: async () => PNG } });
+          arrayBuffer: async () => Buffer.from('%PDF-1.4 stub') } });
   check('a non-image attachment goes to manual review',
     pdf.status === 'needs_review' && pdf.note.includes('not an image'));
 }

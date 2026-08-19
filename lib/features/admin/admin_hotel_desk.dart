@@ -3915,7 +3915,27 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               // and dropped on the way in, so a supplier who attached
               // their rate sheet had it silently discarded and the desk
               // compared rates without the document behind them.
-              if (q.attachmentUrl.isNotEmpty)
+              // The Gateway's marker for a screenshot pasted FLOATING
+              // over the sheet: nothing can read its bytes, so instead
+              // of a dead link the desk states the fix the supplier
+              // must make. Keep in step with FLOATING_IMAGE_MARKER in
+              // functions/drive-url.js.
+              if (q.attachmentUrl == 'floating-image')
+                Row(children: [
+                  const Icon(Icons.image_not_supported_outlined,
+                      size: 14, color: AppColors.error),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                        'Supplier pasted the screenshot FLOATING over '
+                        'the sheet — unreadable. Ask them to use '
+                        "Insert > Image > 'in cell' on the Attachment "
+                        'link cell, then sync again.',
+                        style: AppType.bodySmall(color: AppColors.error)
+                            .copyWith(fontSize: 11)),
+                  ),
+                ])
+              else if (q.attachmentUrl.isNotEmpty)
                 Row(children: [
                   TextButton.icon(
                     // The archived copy when we have one — a supplier's

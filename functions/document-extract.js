@@ -242,9 +242,18 @@ async function extractDocument({ url, serviceKey = "", fetchImpl = fetch,
         "(Admin → Email & AI Setup, or ANTHROPIC_API_KEY). The document " +
         "is filed on the request for manual reading." };
   }
+  // eslint-disable-next-line global-require
+  const { driveDirectUrl, sniffMediaType, FLOATING_IMAGE_MARKER,
+    HTML_NOTE, FLOATING_NOTE } = require("./drive-url");
+  if (url === FLOATING_IMAGE_MARKER) {
+    return { status: "failed", fields: empty, missing: required,
+      note: FLOATING_NOTE };
+  }
   let res;
   try {
-    res = await fetchImpl(url, { redirect: "follow" });
+    // Viewer link → direct-content endpoint; the bytes then decide the
+    // media type, because uc answers octet-stream more often than not.
+    res = await fetchImpl(driveDirectUrl(url), { redirect: "follow" });
   } catch (e) {
     return { status: "failed", fields: empty, missing: required,
       note: `document fetch failed: ${String(e.message || e).slice(0, 160)}` };
@@ -253,9 +262,9 @@ async function extractDocument({ url, serviceKey = "", fetchImpl = fetch,
     return { status: "failed", fields: empty, missing: required,
       note: `document fetch failed: ${res.status}` };
   }
-  const mediaType =
-    (res.headers.get("content-type") || "application/pdf").split(";")[0].trim();
   const bytes = Buffer.from(await res.arrayBuffer());
+  const mediaType = sniffMediaType(bytes,
+    res.headers.get("content-type") || "application/pdf");
   if (bytes.length > maxBytes) {
     return { status: "needs_review", fields: empty, missing: required,
       note: `document is ${Math.round(bytes.length / 1e6)}MB — too large ` +
@@ -266,8 +275,10 @@ async function extractDocument({ url, serviceKey = "", fetchImpl = fetch,
     // A Drive folder link, an HTML "sign in to view" page, a .docx: all
     // readable by a person, none of them by this.
     return { status: "needs_review", fields: empty, missing: required,
-      note: `document is ${mediaType}, which cannot be read automatically ` +
-        "— open it from the desk", mediaType };
+      note: mediaType === "text/html"
+        ? HTML_NOTE
+        : `document is ${mediaType}, which cannot be read automatically ` +
+          "— open it from the desk", mediaType };
   }
 
   let body;

@@ -95,21 +95,37 @@ async function extractTicket({ imageUrl, fetchImpl = fetch,
         "(Coolify -> Environment Variables). The screenshot is attached " +
         "for manual review." };
   }
-  // Drive links redirect; fetch the actual bytes.
-  const imgRes = await fetchImpl(imageUrl, { redirect: "follow" });
+  // eslint-disable-next-line global-require
+  const { driveDirectUrl, sniffMediaType, FLOATING_IMAGE_MARKER,
+    HTML_NOTE, FLOATING_NOTE } = require("./drive-url");
+  if (imageUrl === FLOATING_IMAGE_MARKER) {
+    // The Gateway saw a screenshot pasted OVER the grid — unreadable by
+    // any API. Failing with the reason beats failing with a mystery.
+    return { status: "failed", fields: sanitise({}),
+      missing: REQUIRED_FIELDS, note: FLOATING_NOTE };
+  }
+  // A Drive VIEWER link fetches as an HTML page, not the image — that
+  // is exactly what the Gateway's file.getUrl() stores. Normalise to
+  // the direct-content endpoint, then believe the BYTES over the
+  // content-type header.
+  const imgRes = await fetchImpl(driveDirectUrl(imageUrl),
+    { redirect: "follow" });
   if (!imgRes.ok) {
     return { status: "failed", fields: sanitise({}),
       missing: REQUIRED_FIELDS,
       note: `screenshot fetch failed: ${imgRes.status}` };
   }
+  const bytes = Buffer.from(await imgRes.arrayBuffer());
   const contentType =
-    (imgRes.headers.get("content-type") || "image/png").split(";")[0];
+    sniffMediaType(bytes, imgRes.headers.get("content-type") || "image/png");
   if (!contentType.startsWith("image/")) {
     return { status: "needs_review", fields: sanitise({}),
       missing: REQUIRED_FIELDS,
-      note: `attachment is ${contentType}, not an image — review manually` };
+      note: contentType === "text/html"
+        ? HTML_NOTE
+        : `attachment is ${contentType}, not an image — review manually` };
   }
-  const b64 = Buffer.from(await imgRes.arrayBuffer()).toString("base64");
+  const b64 = bytes.toString("base64");
 
   const res = await fetchImpl("https://api.anthropic.com/v1/messages", {
     method: "POST",
