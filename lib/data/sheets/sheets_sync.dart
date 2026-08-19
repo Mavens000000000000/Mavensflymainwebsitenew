@@ -59,6 +59,79 @@ final integrationSettingsProvider =
       .map((d) => d.data());
 });
 
+/// CRM field → header-synonym table, used when the admin never opened
+/// the mapping dialog. A Meta Lead Ads export names its columns
+/// full_name / phone_number / created_time / platform — none of which
+/// an exact-match mapping knows, so an unconfigured connection imported
+/// every lead as "Sheet lead". MUST stay in step with FIELD_SYNONYMS in
+/// server/sheets-import.js (the primary importer) —
+/// tool/rules/leadsync.test.mjs pins the two tables against each other.
+const Map<String, List<String>> kSheetFieldSynonyms = {
+  'name': ['full_name', 'full name', 'name', 'customer name', 'your name'],
+  'phone': [
+    'phone_number', 'phone number', 'phone', 'whatsapp', 'mobile',
+    'contact number', 'contact'
+  ],
+  'email': ['email', 'e-mail', 'email_address', 'mail'],
+  'city': ['city', 'city_name', 'your city', 'location'],
+  'service': [
+    'service', 'package', 'which_service', 'interested in', 'destination'
+  ],
+  'message': ['message', 'details', 'requirement', 'comments', 'notes'],
+  'createdAt': [
+    'created_time', 'created time', 'timestamp', 'created',
+    'submitted at', 'date'
+  ],
+};
+
+/// Columns that carry the platform's own stable lead id (Meta leadgen).
+const List<String> kSheetIdColumns = [
+  'id', 'lead_id', 'leadgen_id', 'lead id', 'leadgen id'
+];
+
+/// Guesses a field→header mapping from the header row. Exact synonym
+/// match beats contains-match; a column never serves two fields.
+Map<String, String> guessSheetMapping(List<String> headers) {
+  final lower =
+      headers.map((h) => h.trim().toLowerCase()).toList(growable: false);
+  final used = <int>{};
+  final mapping = <String, String>{};
+  for (final entry in kSheetFieldSynonyms.entries) {
+    var hit = -1;
+    for (final syn in entry.value) {
+      final exact =
+          lower.indexWhere((h) => h == syn);
+      if (exact != -1 && !used.contains(exact)) {
+        hit = exact;
+        break;
+      }
+    }
+    if (hit == -1) {
+      for (final syn in entry.value) {
+        final part = lower.indexWhere(
+            (h) => h.isNotEmpty && h.contains(syn));
+        if (part != -1 && !used.contains(part)) {
+          hit = part;
+          break;
+        }
+      }
+    }
+    if (hit != -1) {
+      mapping[entry.key] = headers[hit];
+      used.add(hit);
+    }
+  }
+  return mapping;
+}
+
+/// Meta's platform column → the CRM source label.
+String sheetSourceFromPlatform(String value) {
+  final v = value.toLowerCase();
+  if (v.contains('ig') || v.contains('insta')) return 'instagram';
+  if (v.contains('fb') || v.contains('face')) return 'facebook';
+  return '';
+}
+
 class SheetSyncResult {
   const SheetSyncResult({
     required this.imported,
@@ -129,6 +202,20 @@ class SheetsSyncService {
           'customer names and phone numbers. A private sheet imports '
           'through the Gateway once v19 is deployed.');
     }
+  }
+
+  /// Runs the WHOLE sync on the API server: gateway read, mapping,
+  /// dedupe, CRM writes, connection stamps — the same engine the
+  /// 5-minute server cron runs, so a manual "Sync now" and the
+  /// background sync can never disagree. With [dryRun] nothing is
+  /// written: that is the "Test connection" answer.
+  Future<Map<String, dynamic>> serverSyncConnection(String connectionId,
+      {bool dryRun = false}) async {
+    return adminGateway({
+      'action': 'syncLeadSheet',
+      'connectionId': connectionId,
+      if (dryRun) 'dryRun': true,
+    });
   }
 
   /// Reads the sheet through the Gateway (server-proxied). Works on a
@@ -219,13 +306,23 @@ class SheetsSyncService {
           d.data()['sheetRowKey'] as String
     };
 
-    // Column index per mapped CRM field.
+    // Column index per mapped CRM field. An explicit mapping wins;
+    // with none saved the synonym table guesses — same behaviour as
+    // the server importer, so the fallback files leads identically.
+    final mapping =
+        c.mapping.isNotEmpty ? c.mapping : guessSheetMapping(headers);
     int colOf(String field) {
-      final header = c.mapping[field];
+      final header = mapping[field];
       if (header == null || header.isEmpty) return -1;
       return headers.indexWhere(
           (h) => h.toLowerCase() == header.toLowerCase());
     }
+
+    final idCol = headers.indexWhere(
+        (h) => kSheetIdColumns.contains(h.trim().toLowerCase()));
+    final platformCol = headers.indexWhere((h) =>
+        h.trim().toLowerCase() == 'platform' ||
+        h.trim().toLowerCase() == 'source');
 
     final nameCol = colOf('name');
     final phoneCol = colOf('phone');
@@ -236,7 +333,7 @@ class SheetsSyncService {
     final createdCol = colOf('createdAt');
     final mappedCols = {
       nameCol, phoneCol, emailCol, cityCol, serviceCol, messageCol,
-      createdCol
+      createdCol, idCol, platformCol
     }..remove(-1);
 
     String cell(List<String> row, int i) =>
@@ -249,11 +346,18 @@ class SheetsSyncService {
 
     for (final row in dataRows) {
       if (row.every((v) => v.trim().isEmpty)) continue;
+      // The platform's own lead id is the stable key when present — a
+      // content hash turns into a "new lead" the moment a cell is
+      // edited. Both key namespaces are honoured on the skip check so
+      // rows imported by either importer are never duplicated.
+      final metaId = cell(row, idCol);
       final base = _fingerprint(row.join(''));
       final n = (duplicateCounter[base] ?? 0) + 1;
       duplicateCounter[base] = n;
-      final key = n == 1 ? base : '$base#$n';
-      if (seen.contains(key)) {
+      final legacyKey = n == 1 ? base : '$base#$n';
+      final key = metaId.isNotEmpty ? 'id:$metaId' : legacyKey;
+      if (seen.contains(key) ||
+          (metaId.isNotEmpty && seen.contains(legacyKey))) {
         skipped++;
         continue;
       }
@@ -294,7 +398,12 @@ class SheetsSyncService {
         'service': cell(row, serviceCol),
         'message': cell(row, messageCol),
         'campaign': c.campaign.isNotEmpty ? c.campaign : c.name,
-        'source': 'google-sheet',
+        // Meta's platform column names the real origin; the generic
+        // label is only for sheets that do not say.
+        'source': platformCol >= 0 &&
+                sheetSourceFromPlatform(cell(row, platformCol)).isNotEmpty
+            ? sheetSourceFromPlatform(cell(row, platformCol))
+            : 'google-sheet',
         'sheetSource': c.name,
         'sheetConnectionId': c.id,
         'sheetRowKey': key,

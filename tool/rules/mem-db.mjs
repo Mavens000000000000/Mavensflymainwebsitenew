@@ -88,5 +88,19 @@ export function memDb() {
     store,
     doc: (path) => { const [c, i] = path.split('/'); return docRef(c, i); },
     collection,
+    // WriteBatch, as far as this pipeline leans on it: queued set/delete
+    // applied on commit. (No atomicity simulation — nothing here tests
+    // mid-batch failure against the fake.)
+    batch() {
+      const ops = [];
+      return {
+        set(ref, d, opts) { ops.push(() => ref.set(d, opts)); return this; },
+        delete(ref) { ops.push(() => ref.delete()); return this; },
+        async commit() {
+          for (const op of ops) await op();
+          ops.length = 0;
+        },
+      };
+    },
   };
 }

@@ -1,0 +1,316 @@
+// Google Sheet → Leads & CRM import, SERVER-SIDE.
+//
+// ── WHY THIS LIVES ON THE SERVER ───────────────────────────────────────
+//
+// The importer used to run only in the admin's BROWSER: a Timer on the
+// Google Sheets screen synced every five minutes — while that screen
+// was open, in that one tab, on that one device. Close the laptop and
+// "auto-sync" silently stopped; the subtitle promising five-minute
+// imports was true only in the narrow sense a lawyer would accept.
+// A Meta campaign generates leads at 3am. The importer has to be where
+// the uptime is.
+//
+// The read itself goes through the Gateway (readLeadsSheet, v19+): the
+// Apps Script runs as the owner's Google account, so the campaign sheet
+// stays PRIVATE. No API key, no link-sharing, no CSV endpoint.
+//
+// ── FIELD MAPPING ──────────────────────────────────────────────────────
+//
+// A Meta Lead Ads CSV export names its columns full_name, phone_number,
+// created_time, platform … — none of which the CRM's mapping dialog
+// defaults guessed, so an unconfigured connection imported every lead
+// as "Sheet lead" with the real name buried in form answers. The
+// synonym table below resolves each CRM field against the actual
+// header row; an explicit mapping saved by the admin always wins, and
+// every unmapped column still lands as a custom form answer. A synonym
+// change here must be mirrored in guessSheetMapping in
+// lib/data/sheets/sheets_sync.dart (the browser fallback importer) —
+// tool/rules/leadsync.test.mjs pins the two tables against each other.
+"use strict";
+
+const FIELD_SYNONYMS = {
+  name: ["full_name", "full name", "name", "customer name", "your name"],
+  phone: ["phone_number", "phone number", "phone", "whatsapp", "mobile",
+    "contact number", "contact"],
+  email: ["email", "e-mail", "email_address", "mail"],
+  city: ["city", "city_name", "your city", "location"],
+  service: ["service", "package", "which_service", "interested in",
+    "destination"],
+  message: ["message", "details", "requirement", "comments", "notes"],
+  createdAt: ["created_time", "created time", "timestamp", "created",
+    "submitted at", "date"],
+};
+
+// Meta exports carry the leadgen id — stable per lead, unlike a content
+// hash, which turns into a "new lead" the moment someone edits a cell.
+const ID_COLUMNS = ["id", "lead_id", "leadgen_id", "lead id", "leadgen id"];
+
+// Meta's platform column says where the form was filled. The CRM shows
+// this as the lead's source instead of a generic "google-sheet".
+const PLATFORM_COLUMNS = ["platform", "source"];
+
+function sourceFromPlatform(value) {
+  const v = String(value || "").toLowerCase();
+  if (v.includes("ig") || v.includes("insta")) return "instagram";
+  if (v.includes("fb") || v.includes("face")) return "facebook";
+  return "";
+}
+
+/** Column index per CRM field: the saved mapping wins, synonyms fill
+ *  the gaps, and no column serves two fields. */
+function resolveColumns(headers, savedMapping) {
+  const lower = headers.map((h) => String(h || "").trim().toLowerCase());
+  const used = new Set();
+  const cols = {};
+  const saved = savedMapping || {};
+  for (const field of Object.keys(FIELD_SYNONYMS)) {
+    const savedHeader = String(saved[field] || "").toLowerCase();
+    if (savedHeader) {
+      const i = lower.indexOf(savedHeader);
+      if (i !== -1 && !used.has(i)) { cols[field] = i; used.add(i); }
+      continue; // an explicit mapping is never overridden by a guess
+    }
+    let hit = -1;
+    for (const syn of FIELD_SYNONYMS[field]) {
+      // exact beats contains: "email" must not grab "email_opt_in"
+      const exact = lower.findIndex((h, i) => !used.has(i) && h === syn);
+      if (exact !== -1) { hit = exact; break; }
+    }
+    if (hit === -1) {
+      for (const syn of FIELD_SYNONYMS[field]) {
+        const part = lower.findIndex(
+          (h, i) => !used.has(i) && h !== "" && h.includes(syn));
+        if (part !== -1) { hit = part; break; }
+      }
+    }
+    if (hit !== -1) { cols[field] = hit; used.add(hit); }
+  }
+  const idCol = lower.findIndex((h) => ID_COLUMNS.includes(h));
+  const platformCol = lower.findIndex((h) => PLATFORM_COLUMNS.includes(h));
+  return { cols, used, idCol, platformCol };
+}
+
+/** The browser importer's row fingerprint, ported verbatim so re-syncing
+ *  a sheet the OLD client already imported does not duplicate its rows.
+ *  (Dart-on-web ran this exact arithmetic in JS doubles; running the
+ *  same expressions here reproduces the same keys.) */
+function fingerprint(s) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    h1 = ((h1 ^ code) * 16777619) & 0x7FFFFFFF;
+    h2 = ((h2 + code) * 31 + code) & 0x7FFFFFFF;
+  }
+  return `${h1.toString(36)}-${h2.toString(36)}`;
+}
+
+/**
+ * Sync one connection: read the sheet through the Gateway, import every
+ * row the CRM has not seen, and record the truth (counts, error, time)
+ * on the connection document. With dryRun, everything is computed and
+ * NOTHING is written — the "Test connection" answer.
+ */
+async function syncLeadSheet(db, settings, conn,
+  { postGateway, dryRun = false, now = () => new Date() } = {}) {
+  const payload = {
+    token: settings.sheetToken || "",
+    action: "readLeadsSheet",
+    sheetId: conn.sheetId,
+  };
+  if (conn.tabName) payload.tab = conn.tabName;
+  else if (conn.gid) payload.gid = conn.gid;
+
+  const stamp = (patch) => dryRun ? Promise.resolve() :
+    db.collection("sheetConnections").doc(conn.id)
+      .set(patch, { merge: true });
+
+  let parsed;
+  try {
+    const r = await postGateway(settings.gatewayUrl, payload);
+    parsed = r.parsed;
+    if (!r.ok || !parsed || parsed.ok !== true) {
+      throw new Error((parsed && parsed.error) || r.body ||
+        "gateway unreachable");
+    }
+  } catch (e) {
+    const msg = String(e.message || e);
+    const friendly = msg.includes("unknown action")
+      ? "the live Gateway is older than v19 and cannot read lead " +
+        "sheets — open the Apps Script, Manage deployments, edit the " +
+        "ACTIVE deployment, Version: New version, Deploy"
+      : msg.slice(0, 300);
+    await stamp({
+      lastSyncAt: now().toISOString(), lastError: friendly,
+      status: "error",
+    });
+    return { ok: false, error: friendly, imported: 0, skipped: 0 };
+  }
+
+  const rows = parsed.rows || [];
+  if (rows.length === 0) {
+    await stamp({
+      lastSyncAt: now().toISOString(), lastError: "",
+      status: "connected", headers: [], lastImported: 0, lastSkipped: 0,
+    });
+    return { ok: true, imported: 0, skipped: 0, unusable: 0,
+      totalRows: 0, headers: [], tab: parsed.tab || "" };
+  }
+
+  const headers = rows[0].map((h) => String(h || "").trim());
+  const dataRows = rows.slice(1);
+  const { cols, used, idCol, platformCol } =
+    resolveColumns(headers, conn.mapping);
+  const cell = (row, i) =>
+    i >= 0 && i < row.length ? String(row[i] ?? "").trim() : "";
+
+  // Keys of rows already imported for this connection. Both key
+  // namespaces are honoured: `id:` (stable Meta lead id, this importer)
+  // and the bare content fingerprint (the legacy browser importer) — so
+  // switching importers never re-imports a lead.
+  const existing = await db.collection("inquiries")
+    .where("sheetConnectionId", "==", conn.id).get();
+  const seen = new Set();
+  for (const d of existing.docs) {
+    const k = d.data().sheetRowKey;
+    if (typeof k === "string") seen.add(k);
+  }
+
+  let imported = 0, skipped = 0, unusable = 0;
+  const duplicateCounter = new Map();
+  const preview = [];
+  let batch = dryRun ? null : db.batch();
+  let pending = 0;
+
+  for (const row of dataRows) {
+    if (row.every((v) => String(v ?? "").trim() === "")) continue;
+    const metaId = cell(row, idCol);
+    // U+0001 as the join separator, exactly like the browser importer:
+    // it is what stops ["ab","c"] and ["a","bc"] hashing identically,
+    // and every legacy key was minted with it.
+    const base = fingerprint(row.join("\u0001"));
+    const n = (duplicateCounter.get(base) || 0) + 1;
+    duplicateCounter.set(base, n);
+    const legacyKey = n === 1 ? base : `${base}#${n}`;
+    const key = metaId ? `id:${metaId}` : legacyKey;
+    if (seen.has(key) || (metaId && seen.has(legacyKey))) {
+      skipped++;
+      continue;
+    }
+    seen.add(key);
+
+    const name = cell(row, cols.name ?? -1);
+    const phone = cell(row, cols.phone ?? -1);
+    if (name === "" && phone === "") {
+      unusable++; // nothing to contact — counted, never silently eaten
+      continue;
+    }
+    const answers = {};
+    for (let i = 0; i < headers.length; i++) {
+      if (!used.has(i) && i !== idCol && i !== platformCol &&
+          headers[i] !== "" && cell(row, i) !== "") {
+        answers[headers[i]] = cell(row, i);
+      }
+    }
+    const createdRaw = cell(row, cols.createdAt ?? -1);
+    const createdMs = Date.parse(createdRaw);
+    const createdAt = Number.isFinite(createdMs)
+      ? new Date(createdMs).toISOString() : now().toISOString();
+    const doc = {
+      // Bulk-written: the vendor fan-out's onCreate trigger must skip
+      // these — 300 historical Meta rows are a backfill, not 300 new
+      // procurement requests (see the browser importer for the full
+      // incident description).
+      fanout: { done: true, skipped: "bulk import" },
+      name: name === "" ? "Sheet lead" : name,
+      phone,
+      email: cell(row, cols.email ?? -1),
+      city: cell(row, cols.city ?? -1),
+      service: cell(row, cols.service ?? -1),
+      message: cell(row, cols.message ?? -1),
+      campaign: conn.campaign || conn.name || "",
+      source: sourceFromPlatform(cell(row, platformCol)) || "google-sheet",
+      sheetSource: conn.name || "",
+      sheetConnectionId: conn.id,
+      sheetRowKey: key,
+      formAnswers: answers,
+      dept: conn.dept || "sales",
+      status: "new",
+      handled: false,
+      paymentStatus: "pending",
+      docsStatus: "pending",
+      createdAt,
+      importedAt: now().toISOString(),
+    };
+    if (dryRun) {
+      if (preview.length < 3) preview.push({ name: doc.name,
+        phone: doc.phone, source: doc.source, createdAt });
+    } else {
+      batch.set(db.collection("inquiries").doc(), doc);
+      pending++;
+      if (pending >= 400) {
+        await batch.commit();
+        batch = db.batch();
+        pending = 0;
+      }
+    }
+    imported++;
+  }
+  if (!dryRun && pending > 0) await batch.commit();
+
+  const mappedFields = {};
+  for (const [f, i] of Object.entries(cols)) mappedFields[f] = headers[i];
+
+  if (!dryRun) {
+    await stamp({
+      lastSyncAt: now().toISOString(), lastError: "",
+      status: "connected", headers,
+      lastImported: imported, lastSkipped: skipped,
+      lastUnusable: unusable,
+      importedCount: (conn.importedCount || 0) + imported,
+    });
+    if (imported > 0) {
+      await db.collection("notifications").add({
+        title: `${imported} new lead(s) from "${conn.name}"`,
+        body: conn.campaign ? `Campaign: ${conn.campaign}`
+          : "Google Sheet sync",
+        type: "sheet", dept: conn.dept || "sales",
+        toEmail: "", byEmail: "server",
+        at: now().toISOString(), readBy: [],
+      });
+    }
+  }
+
+  return { ok: true, imported, skipped, unusable,
+    totalRows: dataRows.length, headers, mappedFields,
+    tab: parsed.tab || "", truncated: parsed.truncated === true,
+    ...(dryRun ? { dryRun: true, preview } : {}) };
+}
+
+/** One pass over every enabled auto-sync connection. Per-connection
+ *  errors are recorded on that connection and never stop the others. */
+async function runSheetSyncOnce(db, { postGateway, log }) {
+  const settings =
+    (await db.doc("settings/integrations").get()).data() || {};
+  if (!settings.gatewayUrl) return { ran: 0, imported: 0, errors: 0 };
+  const snap = await db.collection("sheetConnections").get();
+  let ran = 0, imported = 0, errors = 0;
+  for (const d of snap.docs) {
+    const conn = { id: d.id, ...d.data() };
+    if (conn.enabled === false || conn.autoSync === false) continue;
+    ran++;
+    try {
+      const r = await syncLeadSheet(db, settings, conn, { postGateway });
+      if (r.ok) imported += r.imported;
+      else errors++;
+    } catch (e) {
+      errors++;
+      log.error("sheet sync failed", { connection: conn.id,
+        error: String(e).slice(0, 300) });
+    }
+  }
+  return { ran, imported, errors };
+}
+
+module.exports = { syncLeadSheet, runSheetSyncOnce, resolveColumns,
+  fingerprint, sourceFromPlatform, FIELD_SYNONYMS };

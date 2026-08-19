@@ -190,6 +190,30 @@ function startCrons(db, { log }) {
           { error: String(e).slice(0, 400) });
       }
     }),
+    // Campaign lead sheets → Leads & CRM, every 5 minutes, HERE — not
+    // in the browser. The old importer was a Timer on the admin's
+    // Google Sheets screen: close that tab and "auto-sync" silently
+    // stopped, which is how a Meta campaign's 3am leads sat unimported
+    // until someone opened the console. Minute 2 offset keeps it off
+    // the vendor-pull tick. One settings read when idle; the module
+    // returns without touching Firestore further when no Gateway URL is
+    // configured. Logged only when something happened — an import, or
+    // an error — so a quiet night is a quiet log.
+    cron.schedule("2-59/5 * * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      try {
+        // eslint-disable-next-line global-require
+        const { runSheetSyncOnce } = require("./sheets-import");
+        // eslint-disable-next-line global-require
+        const { postGateway } = require("../functions/request-fanout");
+        const r = await runSheetSyncOnce(db, { postGateway, log });
+        if (r.imported || r.errors) log.info("sheet sync", r);
+      } catch (e) {
+        if (isQuotaExhausted(e)) return quotaHold("sheet sync", e);
+        log.error("sheet sync failed",
+          { error: String(e).slice(0, 400) });
+      }
+    }),
     // Meta's verdict on a WhatsApp template changes on Meta's clock,
     // not ours: a template approved in June can be rejected in August
     // and the only symptom is that suppliers stop replying. Nobody is
