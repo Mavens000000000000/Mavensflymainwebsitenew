@@ -593,18 +593,24 @@ class _CampaignPageViewState extends State<CampaignPageView> {
                   // the backend routes on it so this promo's requests
                   // reach only the suppliers the admin picked for it.
                   campaignId: widget.slug,
-                  // The campaign's whole pitch is "send your passport
-                  // before the window opens and your file is prepared
-                  // first" — so the form itself takes the passports,
-                  // one optional slot per selected traveller, each
-                  // with its small gender heading. Staff-only storage;
-                  // suppliers never see them.
-                  collectPassports: true,
+                  // Passport slots follow the campaign's own switch
+                  // (Show passport section in the editor) — a future
+                  // campaign that does not want passports turns it off
+                  // there, no code change. When on: one optional slot
+                  // per selected traveller, each with its small gender
+                  // heading. Staff-only storage; suppliers never see
+                  // them.
+                  collectPassports: cfg.showPassport,
                   // Count the conversion. Without this the campaign's
                   // lead total and conversion rate in the admin stay
                   // at zero no matter how well the page performs.
                   onSubmitted: (_) => _track('lead'),
-                  lockedAirline: 'Saudia',
+                  // The carrier the form locks to comes from the same
+                  // CMS field the hero wordmark uses — a Qatar or PIA
+                  // campaign types its airline once and both agree.
+                  lockedAirline: s('airlineName').isEmpty
+                      ? 'Saudia'
+                      : s('airlineName'),
                   title: s('formTitle').isEmpty
                       ? 'Plan Your Trip — We Handle the Fare'
                       : s('formTitle'),

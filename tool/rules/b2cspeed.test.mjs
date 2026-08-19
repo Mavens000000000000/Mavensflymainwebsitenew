@@ -127,6 +127,34 @@ console.log('\n3. the promo route prerenders the campaign, not the homepage');
   check('campaign content is fetched from the LIVE CMS doc',
     /firestore\.googleapis\.com/.test(PROMO) &&
     /marketingPages\/\$\{slug\}/.test(PROMO));
+
+  // Every FUTURE campaign, not just the Saudi promo: the editor
+  // maintains a public slugs-only _index doc, the build reads it, and
+  // any published campaign gets its prerendered page without touching
+  // this repo. The seed list survives as a belt for pages that predate
+  // the index.
+  check('slugs are discovered from the public _index, not only hardcoded',
+    /fetchDoc\('_index'\)/.test(PROMO) &&
+    /await allSlugs\(\)/.test(PROMO));
+  check('index slugs are validated slug-shaped before use',
+    /\^\[a-z0-9\]\[a-z0-9-\]\{1,80\}\$/.test(PROMO),
+    'the index is staff-writable; a typo must not become a path');
+  const MKT = read('lib/features/admin/admin_marketing.dart');
+  check('saving ANY campaign registers its slug in the index',
+    /doc\('_index'\)/.test(MKT) &&
+    /FieldValue\.arrayUnion\(\[slug\]\)/.test(MKT));
+  check('the _index doc never renders as a portfolio row',
+    /d\.id != '_index'/.test(MKT));
+  check('the snapshot parachute supports many campaigns (keyed map)',
+    /snap\[slug\] && snap\[slug\]\.fields/.test(PROMO));
+
+  // The campaign PAGE is generic too: passports and the locked airline
+  // come from the campaign's own CMS fields, not from code.
+  const CAMPSCR = read('lib/features/marketing/campaign_screen.dart');
+  check('passport slots follow the campaign switch, not a hardcoded true',
+    /collectPassports: cfg\.showPassport,/.test(CAMPSCR));
+  check("the form's locked airline comes from the CMS airline field",
+    /lockedAirline: s\('airlineName'\)\.isEmpty/.test(CAMPSCR));
   check('a committed snapshot is the parachute, loudly',
     existsSync(`${ROOT}/tool/seo/promo-snapshot.json`) &&
     /LIVE FETCH FAILED/.test(PROMO),
@@ -291,8 +319,8 @@ console.log('\n7. the promo form is second, and passports stay private');
   check('the form is the second section, before the fare showcase',
     formAt !== -1 && fareAt !== -1 && formAt < fareAt,
     `form at ${formAt}, fare at ${fareAt}`);
-  check('the campaign form collects passports',
-    /collectPassports: true,/.test(CAMP));
+  check('the campaign form collects passports (per the CMS switch)',
+    /collectPassports: cfg\.showPassport,/.test(CAMP));
 
   const FORM = read('lib/features/flights/flight_inquiry_section.dart');
   check('the ordinary flights form does NOT — the flag defaults off',
