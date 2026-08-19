@@ -179,6 +179,7 @@ async function syncLeadSheet(db, settings, conn,
   let imported = 0, skipped = 0, unusable = 0;
   const duplicateCounter = new Map();
   const preview = [];
+  const centralQueue = [];
   let batch = dryRun ? null : db.batch();
   let pending = 0;
 
@@ -246,7 +247,9 @@ async function syncLeadSheet(db, settings, conn,
       if (preview.length < 3) preview.push({ name: doc.name,
         phone: doc.phone, source: doc.source, createdAt });
     } else {
-      batch.set(db.collection("inquiries").doc(), doc);
+      const ref = db.collection("inquiries").doc();
+      batch.set(ref, doc);
+      centralQueue.push({ id: ref.id, doc });
       pending++;
       if (pending >= 400) {
         await batch.commit();
@@ -257,6 +260,55 @@ async function syncLeadSheet(db, settings, conn,
     imported++;
   }
   if (!dryRun && pending > 0) await batch.commit();
+
+  // ── The master register (§8): imported leads land there too ─────────
+  // These docs carry fanout.done, so the vendor fan-out (where website
+  // leads pick up their central row) never sees them. Appended here
+  // instead — idempotent on the register's Request Number, best-effort,
+  // and never allowed to fail the import that already committed.
+  if (!dryRun &&
+      settings.centralLeadsSheetId && settings.centralLeadsEnabled !== false) {
+    // Heal earlier register failures too: `existing` was already read
+    // for dedupe, so docs that never got their centralLead stamp cost
+    // nothing extra to find. Bounded, and the append is idempotent.
+    let retries = 0;
+    for (const d of existing.docs) {
+      const data = d.data();
+      if ((data.centralLead || {}).ok === true) continue;
+      if (retries >= 50) break;
+      retries++;
+      centralQueue.push({ id: d.id, doc: data });
+    }
+  }
+  if (!dryRun && centralQueue.length &&
+      settings.centralLeadsSheetId && settings.centralLeadsEnabled !== false) {
+    // eslint-disable-next-line global-require
+    const { appendCentralLead } = require("../functions/central-leads");
+    for (const { id, doc } of centralQueue) {
+      const req = {
+        // An imported lead has no MF-REQ number; its CRM document id is
+        // its stable register identity.
+        number: `CRM-${id}`,
+        at: doc.importedAt,
+        customer: { name: doc.name, phone: doc.phone, email: doc.email,
+          city: doc.city },
+        service: doc.service || "campaign lead",
+        title: doc.campaign, source: doc.source, campaign: doc.campaign,
+        campaignId: "", details: doc,
+      };
+      const r = await appendCentralLead(settings, req, { documents: 0 },
+        { postGateway });
+      if (r.error) {
+        // One warning per pass is enough; the cron retries next tick
+        // and the append is idempotent.
+        await stamp({ lastCentralError: r.error });
+        break;
+      }
+      await db.collection("inquiries").doc(id).set({
+        centralLead: { ok: true, at: now().toISOString() },
+      }, { merge: true });
+    }
+  }
 
   const mappedFields = {};
   for (const [f, i] of Object.entries(cols)) mappedFields[f] = headers[i];
@@ -312,5 +364,51 @@ async function runSheetSyncOnce(db, { postGateway, log }) {
   return { ran, imported, errors };
 }
 
+/**
+ * Refresh the register's status columns from the public status mirror.
+ *
+ * hotelRequestStatus/{number} is written on every status transition, so
+ * a bounded "changed since the last pass" query keeps the Central Leads
+ * sheet's Status and Last Updated columns honest without ever scanning
+ * a collection that only grows (the read-amplification lesson of
+ * 14 Aug). The update touches ONLY the status columns — the gateway
+ * enforces that — so the team's Internal Remarks are never overwritten.
+ */
+async function runCentralStatusRefresh(db, { postGateway, sinceIso }) {
+  const settings =
+    (await db.doc("settings/integrations").get()).data() || {};
+  if (!settings.gatewayUrl || !settings.centralLeadsSheetId ||
+      settings.centralLeadsEnabled === false) {
+    return { updated: 0, nextSince: sinceIso };
+  }
+  const since = sinceIso || new Date(Date.now() - 3600_000).toISOString();
+  const snap = await db.collection("hotelRequestStatus")
+    .where("updatedAt", ">", since).limit(100).get();
+  if (snap.empty) return { updated: 0, nextSince: since };
+  const { pktDisplay } = require("../functions/central-leads");
+  let newest = since;
+  const updates = [];
+  for (const d of snap.docs) {
+    const m = d.data();
+    if (String(m.updatedAt || "") > newest) newest = String(m.updatedAt);
+    updates.push({ number: d.id, values: {
+      "Status": String(m.status || ""),
+      "Last Updated": pktDisplay(m.updatedAt || new Date().toISOString()),
+    } });
+  }
+  const r = await postGateway(settings.gatewayUrl, {
+    token: settings.sheetToken || "", action: "updateCentralLeads",
+    sheetId: settings.centralLeadsSheetId, updates,
+  });
+  const ok = r.ok && r.parsed && r.parsed.ok === true;
+  // On failure the gate does NOT advance — the same rows retry next
+  // tick rather than silently falling out of the window.
+  return { updated: ok ? (r.parsed.updated || 0) : 0,
+    nextSince: ok ? newest : since,
+    ...(ok ? {} : { error: String((r.parsed && r.parsed.error) ||
+      r.body || "gateway unreachable").slice(0, 200) }) };
+}
+
 module.exports = { syncLeadSheet, runSheetSyncOnce, resolveColumns,
-  fingerprint, sourceFromPlatform, FIELD_SYNONYMS };
+  fingerprint, sourceFromPlatform, FIELD_SYNONYMS,
+  runCentralStatusRefresh };

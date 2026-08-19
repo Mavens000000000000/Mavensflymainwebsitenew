@@ -2119,6 +2119,161 @@ function readLeadsSheet_(p) {
   };
 }
 
+// ── "Mavens Fly — Central Leads": the INTERNAL master register ─────────
+//
+// One spreadsheet, one row per master Request Number, every service and
+// every source. Unlike vendor sheets it CARRIES the customer — which is
+// exactly why appendCentralLead_ refuses any sheetId other than the one
+// registered in CENTRAL_SHEET_ID: a mis-pasted vendor sheet id must
+// never receive the customer book. Never share this sheet with any
+// supplier. The column list mirrors CENTRAL_COLUMNS in
+// functions/central-leads.js — tool/rules/centrallead.test.mjs pins the
+// two against each other.
+var CENTRAL_COLUMNS = [
+  "Request Number", "Date & Time", "Customer Name", "Phone", "Email",
+  "Customer City", "Service", "Service Detail", "Source", "Campaign",
+  "Origin", "Destination", "Country", "Travel Date", "Return Date",
+  "Check-in", "Check-out", "Adults", "Children", "Infants",
+  "Requirements", "Notes", "Documents", "Status", "Assigned Department",
+  "Assigned To", "Quotation Status", "Booking Status", "Payment Status",
+  "Last Updated", "Internal Remarks",
+];
+
+// What updateCentralLeads_ may rewrite. Internal Remarks above all is
+// the team's column: machine writes stop at append.
+var CENTRAL_STATUS_COLUMNS = ["Status", "Assigned Department",
+  "Assigned To", "Quotation Status", "Booking Status", "Payment Status",
+  "Last Updated"];
+
+/** The Leads tab, with headers, created/repaired as needed. */
+function centralLeadsTab_(ss) {
+  pinSheetLocale_(ss);
+  var sheet = ss.getSheetByName("Leads");
+  if (!sheet) sheet = ss.insertSheet("Leads", 0);
+  // A fresh sheet is 26 columns; 31 headers into 26 columns is the
+  // out-of-bounds throw the v14 migration hit in Swedish. Grow first.
+  if (sheet.getMaxColumns() < CENTRAL_COLUMNS.length) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(),
+      CENTRAL_COLUMNS.length - sheet.getMaxColumns());
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, CENTRAL_COLUMNS.length)
+      .setValues([CENTRAL_COLUMNS]).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn())
+    .getValues()[0].map(String);
+  if (headers.indexOf("Request Number") === -1) {
+    throw new Error("the Leads tab has no 'Request Number' column — " +
+      "this is not a Central Leads sheet");
+  }
+  return { sheet: sheet, headers: headers };
+}
+
+/** Create (or adopt, idempotently) the Central Leads spreadsheet. */
+function createCentralLeadsSheet_(p) {
+  var existing = props_().getProperty("CENTRAL_SHEET_ID");
+  if (existing) {
+    try {
+      var ssOld = SpreadsheetApp.openById(existing);
+      centralLeadsTab_(ssOld);
+      return { ok: true, sheetId: existing, adopted: true,
+        url: "https://docs.google.com/spreadsheets/d/" + existing };
+    } catch (err) { /* stale registration — fall through and recreate */ }
+  }
+  var ss = SpreadsheetApp.create("Mavens Fly — Central Leads");
+  var file = DriveApp.getFileById(ss.getId());
+  // Lives in "MavensFLY Procurement", BESIDE the Vendors folder — never
+  // inside it: nothing in the vendor pipeline may ever treat this as a
+  // vendor sheet.
+  vendorsFolder_(); // ensures the Procurement folder exists
+  var procIt =
+    DriveApp.getRootFolder().getFoldersByName("MavensFLY Procurement");
+  file.moveTo(procIt.hasNext() ? procIt.next()
+    : DriveApp.getRootFolder());
+  centralLeadsTab_(ss);
+  var first = ss.getSheets()[0];
+  if (first && first.getName() === "Sheet1") ss.deleteSheet(first);
+  props_().setProperty("CENTRAL_SHEET_ID", ss.getId());
+  return { ok: true, sheetId: ss.getId(), created: true,
+    url: "https://docs.google.com/spreadsheets/d/" + ss.getId() };
+}
+
+/** Register an EXISTING spreadsheet as the central register. */
+function setCentralLeadsSheet_(p) {
+  var ss = SpreadsheetApp.openById(String(p.sheetId));
+  centralLeadsTab_(ss);
+  props_().setProperty("CENTRAL_SHEET_ID", ss.getId());
+  return { ok: true, sheetId: ss.getId(),
+    url: "https://docs.google.com/spreadsheets/d/" + ss.getId() };
+}
+
+function assertCentralSheet_(sheetId) {
+  var registered = props_().getProperty("CENTRAL_SHEET_ID") || "";
+  if (!registered || String(sheetId) !== registered) {
+    throw new Error("not the registered Central Leads sheet — run " +
+      "createCentralLeadsSheet or setCentralLeadsSheet first");
+  }
+}
+
+function centralRowIndex_(tab, number) {
+  var col = tab.headers.indexOf("Request Number") + 1;
+  var last = tab.sheet.getLastRow();
+  if (last < 2) return -1;
+  var values = tab.sheet.getRange(2, col, last - 1, 1).getValues();
+  for (var i = 0; i < values.length; i++) {
+    if (String(values[i][0]) === String(number)) return i + 2;
+  }
+  return -1;
+}
+
+/** One row per master Request Number, idempotent — §11 of the brief. */
+function appendCentralLead_(p) {
+  assertCentralSheet_(p.sheetId);
+  var row = p.row || {};
+  var number = String(row["Request Number"] || "");
+  if (!number) throw new Error("row has no Request Number");
+  var tab = centralLeadsTab_(SpreadsheetApp.openById(String(p.sheetId)));
+  if (centralRowIndex_(tab, number) !== -1) {
+    return { ok: true, duplicate: true };
+  }
+  // Laid onto the sheet's OWN headers by name, so a column added later
+  // cannot silently shift every value one cell left.
+  var line = tab.headers.map(function (h) {
+    var v = row[h];
+    return v === undefined || v === null ? "" : String(v);
+  });
+  tab.sheet.getRange(tab.sheet.getLastRow() + 1, 1, 1, line.length)
+    .setValues([line]);
+  return { ok: true, appended: true };
+}
+
+/** Refresh status columns for existing rows. Only the columns in
+ *  CENTRAL_STATUS_COLUMNS — Internal Remarks and the request facts are
+ *  never machine-rewritten. */
+function updateCentralLeads_(p) {
+  assertCentralSheet_(p.sheetId);
+  var updates = p.updates || [];
+  var tab = centralLeadsTab_(SpreadsheetApp.openById(String(p.sheetId)));
+  var updated = 0, missing = 0;
+  for (var i = 0; i < updates.length; i++) {
+    var u = updates[i] || {};
+    var rowIdx = centralRowIndex_(tab, u.number);
+    if (rowIdx === -1) { missing++; continue; }
+    var values = u.values || {};
+    for (var c = 0; c < CENTRAL_STATUS_COLUMNS.length; c++) {
+      var colName = CENTRAL_STATUS_COLUMNS[c];
+      if (!(colName in values)) continue;
+      var colIdx = tab.headers.indexOf(colName) + 1;
+      if (colIdx < 1) continue;
+      tab.sheet.getRange(rowIdx, colIdx)
+        .setValue(String(values[colName] === null ? "" : values[colName]));
+    }
+    updated++;
+  }
+  return { ok: true, updated: updated, missing: missing };
+}
+
 function doPost(e) {
   var payload;
   try { payload = JSON.parse((e && e.postData && e.postData.contents) || "{}"); }
@@ -2148,6 +2303,12 @@ function doPost(e) {
       case "allowSheet": return reply_(allowSheet_(payload));
       case "rotateToken": return reply_(rotateToken_(payload));
       case "readLeadsSheet": return reply_(readLeadsSheet_(payload));
+      case "createCentralLeadsSheet":
+        return reply_(createCentralLeadsSheet_(payload));
+      case "setCentralLeadsSheet":
+        return reply_(setCentralLeadsSheet_(payload));
+      case "appendCentralLead": return reply_(appendCentralLead_(payload));
+      case "updateCentralLeads": return reply_(updateCentralLeads_(payload));
       default: return reply_({ error: "unknown action: " + action });
     }
   } catch (err) {
@@ -2212,6 +2373,15 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v20 = the Central Leads register (2026-08-19): one INTERNAL master
+  //      spreadsheet ("Mavens Fly — Central Leads"), one row per master
+  //      Request Number, every service and every source — created or
+  //      adopted by createCentralLeadsSheet/setCentralLeadsSheet,
+  //      appended by appendCentralLead (idempotent on Request Number),
+  //      status columns refreshed by updateCentralLeads. It carries the
+  //      customer — which is why appends are refused for any sheetId
+  //      other than the registered CENTRAL_SHEET_ID, and why this sheet
+  //      must never be shared with a supplier.
   // v19 = private lead sheets stay private (2026-08-18): readLeadsSheet
   //      reads a Meta-campaign leads sheet through the Gateway (which
   //      runs as the owner) instead of the browser's legacy CSV fetch,
@@ -2288,7 +2458,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 19 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 20 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

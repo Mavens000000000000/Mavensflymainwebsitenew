@@ -127,9 +127,11 @@ console.log('\n5. version and wiring across the stack');
 
 {
   const GS = read('tool/sheets/mavensfly-gateway.gs');
-  check('the gateway announces v19',
-    /version: 19/.test(GS),
-    'the health check version is how the owner confirms the deploy took');
+  const gsVersion =
+    Number(/version: (\d+)/.exec(GS)?.[1] ?? 0);
+  check('the gateway announces v19 or later',
+    gsVersion >= 19, `version: ${gsVersion}`,
+  );
   check('the changelog names the reason',
     /v19 = private lead sheets stay private/.test(GS));
   check('readLeadsSheet never calls the vendor-folder guard',

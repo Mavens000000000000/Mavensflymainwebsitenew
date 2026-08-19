@@ -116,6 +116,11 @@ const Map<String, Duration> kGatewayWait = {
   'readLeadsSheet': Duration(minutes: 3),
   // Read + map + import + stamps; a big first backfill takes a while.
   'syncLeadSheet': Duration(minutes: 4),
+  // Central Leads register actions (server allows 45-90s each).
+  'createCentralLeadsSheet': Duration(minutes: 3),
+  'setCentralLeadsSheet': Duration(seconds: 90),
+  'appendCentralLead': Duration(seconds: 90),
+  'updateCentralLeads': Duration(minutes: 2),
 };
 
 /// Service key → the tab name on the vendor sheet, matching
