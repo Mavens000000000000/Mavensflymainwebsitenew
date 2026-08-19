@@ -282,16 +282,42 @@ class _FlightInquirySectionState
             ),
           ]),
           const SizedBox(height: 4),
+          // Short on purpose: on a phone the old six-line paragraph
+          // pushed the first slot below the fold. One line of benefit,
+          // one live line tying the slots to the counters (the answer
+          // to "where do I add an infant"), one line of privacy.
           Text(
-            'One per traveller ($n selected above). Attaching now lets '
-            'our team prepare your file before booking opens — names and '
-            'segments ready, first in line. Photos are downscaled on '
-            'your device and visible ONLY to the MavensFly team; they '
-            'are never shared with any supplier.',
+            'Attach now and our team prepares your booking file in '
+            'advance — first in line when seats open.',
             style: AppType.bodySmall().copyWith(fontSize: 12.5),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$_adults Adult${_adults == 1 ? '' : 's'}'
+            '${_children > 0 ? ' · $_children Child${_children == 1 ? '' : 'ren'}' : ''}'
+            '${_infants > 0 ? ' · $_infants Infant${_infants == 1 ? '' : 's'}' : ''}'
+            ' — one slot each. Add travellers above to add slots.',
+            style: AppType.bodySmall(
+                    color: widget.ctaColor ?? AppColors.ink800)
+                .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: AppSpace.sm),
           for (var i = 0; i < n; i++) _passportSlot(i),
+          const SizedBox(height: 2),
+          Row(children: [
+            const Icon(Icons.lock_outline,
+                size: 12, color: AppColors.textTertiary),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                'Compressed on your device · visible only to the '
+                'MavensFly team · never shared with any supplier.',
+                maxLines: 2,
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 10.5),
+              ),
+            ),
+          ]),
         ],
       ),
     );
@@ -992,10 +1018,102 @@ class _FlightInquirySectionState
               ),
             ),
           const SizedBox(height: AppSpace.md),
-          // Passengers + class.
+          // Passengers + class + passport slots.
           LayoutBuilder(builder: (context, c) {
             final compact = c.maxWidth < 760;
-            final children = [
+            final classField = _labeled(
+              Icons.airline_seat_recline_extra_outlined,
+              'TRAVEL CLASS',
+              DropdownButtonFormField<String>(
+                initialValue: _travelClass,
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(
+                      value: 'Economy', child: Text('Economy')),
+                  DropdownMenuItem(
+                      value: 'Premium Economy',
+                      child: Text('Premium Economy')),
+                  DropdownMenuItem(
+                      value: 'Business', child: Text('Business')),
+                  DropdownMenuItem(
+                      value: 'First', child: Text('First')),
+                ],
+                onChanged: (v) =>
+                    setState(() => _travelClass = v ?? 'Economy'),
+                decoration: _dec(null),
+              ),
+            );
+            if (compact) {
+              // ── PHONE LAYOUT, WHERE THE CAMPAIGN TRAFFIC IS ─────────
+              //
+              // Four stacked full-width grey boxes (three steppers plus
+              // the class dropdown) pushed the passport slots a whole
+              // screen away from the counters that create them — the
+              // owner's own words on seeing 1 adult + 1 infant: "where
+              // is open of infant child". One card now holds all three
+              // counters as slim rows, the passport panel sits DIRECTLY
+              // beneath it so adding an infant visibly adds a slot, and
+              // the class picker follows.
+              return Column(children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpace.md, AppSpace.sm + 4, AppSpace.md, 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.ink50,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.ink200),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        const Icon(Icons.group_outlined,
+                            size: 14, color: AppColors.ink500),
+                        const SizedBox(width: 6),
+                        Text('TRAVELLERS',
+                            style: AppType.eyebrow(
+                                    color: AppColors.ink800)
+                                .copyWith(fontSize: 10.5)),
+                      ]),
+                      _StepperLine(
+                          label: 'Adults',
+                          icon: Icons.person_outline,
+                          value: _adults,
+                          min: 1,
+                          onChanged: (v) =>
+                              setState(() => _adults = v)),
+                      const Divider(
+                          height: 1, color: AppColors.ink100),
+                      _StepperLine(
+                          label: 'Children',
+                          icon: Icons.child_care_outlined,
+                          value: _children,
+                          onChanged: (v) =>
+                              setState(() => _children = v)),
+                      const Divider(
+                          height: 1, color: AppColors.ink100),
+                      _StepperLine(
+                          label: 'Infants',
+                          icon: Icons.baby_changing_station_outlined,
+                          value: _infants,
+                          onChanged: (v) =>
+                              setState(() => _infants = v)),
+                    ],
+                  ),
+                ),
+                if (widget.collectPassports) ...[
+                  const SizedBox(height: AppSpace.sm + 4),
+                  _passportPanel(),
+                ],
+                const SizedBox(height: AppSpace.sm + 4),
+                classField,
+              ]);
+            }
+            // Top-aligned: a field that grows an error message must
+            // not drag its neighbours' baselines down with it. The
+            // segment card's own Flex already does this — matching it.
+            final wide = [
               _Stepper(
                   label: 'Adults',
                   icon: Icons.person_outline,
@@ -1012,55 +1130,24 @@ class _FlightInquirySectionState
                   icon: Icons.baby_changing_station_outlined,
                   value: _infants,
                   onChanged: (v) => setState(() => _infants = v)),
-              _labeled(
-                Icons.airline_seat_recline_extra_outlined,
-                'TRAVEL CLASS',
-                DropdownButtonFormField<String>(
-                  initialValue: _travelClass,
-                  isExpanded: true,
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'Economy', child: Text('Economy')),
-                    DropdownMenuItem(
-                        value: 'Premium Economy',
-                        child: Text('Premium Economy')),
-                    DropdownMenuItem(
-                        value: 'Business', child: Text('Business')),
-                    DropdownMenuItem(
-                        value: 'First', child: Text('First')),
-                  ],
-                  onChanged: (v) =>
-                      setState(() => _travelClass = v ?? 'Economy'),
-                  decoration: _dec(null),
-                ),
-              ),
+              classField,
             ];
-            if (compact) {
-              return Column(children: [
-                for (final w in children)
-                  Padding(
-                      padding:
-                          const EdgeInsets.only(bottom: AppSpace.sm + 4),
-                      child: w),
-              ]);
-            }
-            // Top-aligned: a field that grows an error message must
-            // not drag its neighbours' baselines down with it. The
-            // segment card's own Flex already does this — matching it.
-            return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-              for (final w in children) ...[
-                Expanded(child: w),
-                if (w != children.last)
-                  const SizedBox(width: AppSpace.md),
+            return Column(children: [
+              Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final w in wide) ...[
+                      Expanded(child: w),
+                      if (w != wide.last)
+                        const SizedBox(width: AppSpace.md),
+                    ],
+                  ]),
+              if (widget.collectPassports) ...[
+                const SizedBox(height: AppSpace.md),
+                _passportPanel(),
               ],
             ]);
           }),
-          if (widget.collectPassports) ...[
-            const SizedBox(height: AppSpace.md),
-            _passportPanel(),
-          ],
           const SizedBox(height: AppSpace.md),
           // Contact details.
           LayoutBuilder(builder: (context, c) {
@@ -1616,6 +1703,83 @@ class _AirlinePickerDialogState extends State<_AirlinePickerDialog> {
         ),
       ),
     );
+  }
+}
+
+/// One slim traveller row for the phone layout: label left, − n + right.
+/// Same 44px touch targets and the same accessibility labels as
+/// [_Stepper] — only the geometry differs, so a screen-reader user
+/// hears identical controls on every screen size.
+class _StepperLine extends StatelessWidget {
+  const _StepperLine(
+      {required this.label,
+      required this.icon,
+      required this.value,
+      required this.onChanged,
+      this.min = 0});
+
+  final String label;
+  final IconData icon;
+  final int value;
+  final int min;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget btn(IconData i, String action, VoidCallback? onTap) => Semantics(
+          button: true,
+          enabled: onTap != null,
+          label: '$action one ${label.toLowerCase()}',
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                    border: Border.all(color: AppColors.ink100),
+                  ),
+                  child: Icon(i,
+                      size: 15,
+                      color: onTap == null
+                          ? AppColors.ink300
+                          : AppColors.ink800),
+                ),
+              ),
+            ),
+          ),
+        );
+    return Row(children: [
+      Icon(icon, size: 15, color: AppColors.ink500),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(label,
+            style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink800)),
+      ),
+      btn(Icons.remove, 'Remove',
+          value > min ? () => onChanged(value - 1) : null),
+      SizedBox(
+        width: 26,
+        child: Semantics(
+          label: '$value ${label.toLowerCase()}',
+          excludeSemantics: true,
+          child: Text('$value',
+              textAlign: TextAlign.center,
+              style: AppType.h3().copyWith(fontSize: 16)),
+        ),
+      ),
+      btn(Icons.add, 'Add', value < 9 ? () => onChanged(value + 1) : null),
+    ]);
   }
 }
 

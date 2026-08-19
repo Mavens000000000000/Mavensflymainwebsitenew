@@ -61,6 +61,47 @@ void main() {
     expect(find.text('Attach passport'), findsNWidgets(4));
   });
 
+  testWidgets(
+      'PHONE layout: travellers card sits right above the slots, and '
+      'adding an infant visibly adds its slot', (tester) async {
+    // 390px — the width of the owner's own screenshots. The complaint
+    // was literal: "where is open of infant child" — the counters were
+    // a screen away from the slots they control.
+    tester.view.physicalSize = const Size(390, 3400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+        _host(const FlightInquirySection(collectPassports: true)));
+    await tester.pumpAndSettle();
+
+    // The compact TRAVELLERS card exists, with all three counters.
+    expect(find.text('TRAVELLERS'), findsOneWidget);
+    expect(find.text('Adults'), findsOneWidget);
+    expect(find.text('Children'), findsOneWidget);
+    expect(find.text('Infants'), findsOneWidget);
+
+    // The passport panel comes BEFORE the travel class picker in the
+    // vertical order — counters, slots, then class.
+    final panelY = tester
+        .getTopLeft(find.text('ATTACH PASSPORTS — OPTIONAL'))
+        .dy;
+    final travellersY = tester.getTopLeft(find.text('TRAVELLERS')).dy;
+    final classY = tester.getTopLeft(find.text('TRAVEL CLASS')).dy;
+    expect(travellersY < panelY, isTrue,
+        reason: 'counters must sit directly above the slots they create');
+    expect(panelY < classY, isTrue,
+        reason: 'the class picker must not separate counters from slots');
+
+    // Tapping + on Infants grows a typed slot, at phone width.
+    await tester.tap(find.bySemanticsLabel('Add one infants'));
+    await tester.pumpAndSettle();
+    expect(find.text('PASSENGER 2 · INFANT'), findsOneWidget);
+
+    // And none of it overflows a 390px phone.
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the ordinary flights form has NO passport slots',
       (tester) async {
     tester.view.physicalSize = const Size(1200, 3000);
