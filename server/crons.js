@@ -114,6 +114,7 @@ function startCrons(db, { log }) {
   // Central Leads status refresher: "changed since" watermark, advanced
   // only when the gateway confirmed the update landed.
   let centralRefreshSince = new Date(Date.now() - 3600_000).toISOString();
+  let sheetSyncRunning = false;
   // Quota circuit breaker (live outage, 14 Aug 2026): when the Spark
   // plan's daily read quota is spent, EVERY tick fails with
   // RESOURCE_EXHAUSTED — and kept ticking anyway, burning whatever
@@ -204,6 +205,13 @@ function startCrons(db, { log }) {
     // an error — so a quiet night is a quiet log.
     cron.schedule("2-59/5 * * * *", async () => {
       if (Date.now() < quotaHoldUntil) return;
+      // node-cron does not await async callbacks: a pass that outruns
+      // five minutes (gateway retries alone can take 90s per call, and
+      // the central heal loop appends serially) would overlap the next
+      // tick — two concurrent imports racing the same dedupe scan.
+      // Same in-flight pattern as healthRefreshing in app.js.
+      if (sheetSyncRunning) return;
+      sheetSyncRunning = true;
       try {
         // eslint-disable-next-line global-require
         const { runSheetSyncOnce, runCentralStatusRefresh } =
@@ -219,9 +227,13 @@ function startCrons(db, { log }) {
         centralRefreshSince = cr.nextSince;
         if (cr.updated || cr.error) log.info("central refresh", cr);
       } catch (e) {
-        if (isQuotaExhausted(e)) return quotaHold("sheet sync", e);
-        log.error("sheet sync failed",
-          { error: String(e).slice(0, 400) });
+        if (isQuotaExhausted(e)) { quotaHold("sheet sync", e); }
+        else {
+          log.error("sheet sync failed",
+            { error: String(e).slice(0, 400) });
+        }
+      } finally {
+        sheetSyncRunning = false;
       }
     }),
     // Meta's verdict on a WhatsApp template changes on Meta's clock,

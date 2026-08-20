@@ -615,8 +615,22 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
 
 /// Shows a voucher's attached document (image preview; other types show
 /// the file name).
-void _viewAttachment(BuildContext context, FinTxn txn) {
-  final data = txn.attachmentData ?? '';
+///
+/// New vouchers keep the bytes in finTxns/{id}/blob/main so the finance
+/// STREAM stays light (an inline 600KB receipt was re-downloaded on
+/// every snapshot of every screen that watches vouchers); legacy
+/// vouchers still carry the data inline and render exactly as before.
+Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
+  var data = txn.attachmentData ?? '';
+  if (data.isEmpty && txn.attachmentName.isNotEmpty) {
+    try {
+      final blob = await FirebaseFirestore.instance
+          .doc('finTxns/${txn.id}/blob/main')
+          .get();
+      data = (blob.data()?['data'] as String?) ?? '';
+    } catch (_) {/* falls through to the name-only card */}
+  }
+  if (!context.mounted) return;
   final isImage = data.startsWith('data:image');
   showDialog<void>(
     context: context,
@@ -716,7 +730,8 @@ class _VoucherTile extends ConsumerWidget {
                         .copyWith(fontSize: 8.5, letterSpacing: 1)),
               ),
             ),
-          if (txn.attachmentData != null)
+          if (txn.attachmentData != null ||
+              txn.attachmentName.isNotEmpty)
             IconButton(
               iconSize: 16,
               tooltip: 'View attachment (${txn.attachmentName})',
@@ -1162,10 +1177,31 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       attachmentName: _attachmentName,
     );
     try {
-      await ref.read(adminRepoProvider).saveDoc(
-          'finTxns', null, txn.toMap(),
-          logAs: '${type.label} $refNo — ${_rs(amount)}');
+      // The attachment bytes live in a SUBDOCUMENT, not on the voucher:
+      // every screen that watches finTxns re-downloads the whole stream
+      // on each snapshot, and one inline 600KB receipt image was paid
+      // for again and again by screens that never render it. The name
+      // stays on the voucher (the paperclip needs it); the bytes are
+      // fetched only when someone opens them.
+      final map = txn.toMap()..['attachmentData'] = null;
+      final db = FirebaseFirestore.instance;
+      final created = await db.collection('finTxns').add(map);
+      if (_attachmentData != null) {
+        await created.collection('blob').doc('main').set(
+            {'data': _attachmentData, 'name': _attachmentName});
+      }
+      await ref.read(adminRepoProvider).logChange(
+          action: 'voucher',
+          summary: '${type.label} $refNo — ${_rs(amount)}');
       if (context.mounted) Navigator.pop(context);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text(e.toString().contains('permission-denied')
+                ? 'Posting this voucher needs finance posting rights.'
+                : 'Voucher failed: $e')));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

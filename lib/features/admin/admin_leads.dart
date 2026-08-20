@@ -120,13 +120,11 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           for (final l in leads)
             if (_selected.contains(_key(l))) l
         ];
-        return Column(children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+        // The header (toolbar, KPIs, filters) is item 0 of one
+        // virtualized list; each lead tile is built only when scrolled
+        // into view. The old SingleChildScrollView built every tile
+        // eagerly — and "Load older" made that WORSE with each press.
+        final headerChildren = <Widget>[
                   SectionToolbar(
                     title: 'Leads & CRM',
                     subtitle: _isOverseer(me)
@@ -175,63 +173,79 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   const SizedBox(height: AppSpace.md),
                   _filters(all, me),
                   const SizedBox(height: AppSpace.md),
-                  if (leads.isEmpty)
-                    const SizedBox(
-                      height: 320,
-                      child: EmptyState(
-                        icon: Icons.people_alt_outlined,
-                        title: 'No leads match the filters',
-                        message:
-                            'New website inquiries, bookings, Google '
-                            'Sheet campaign leads and manual entries '
-                            'all land here automatically.',
-                      ),
-                    )
-                  else ...[
+                  if (leads.isNotEmpty) ...[
                     _selectAllRow(leads),
                     const SizedBox(height: AppSpace.xs),
-                    for (final l in leads)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                            bottom: AppSpace.sm),
-                        child: _LeadTile(
-                          lead: l,
-                          selected: _selected.contains(_key(l)),
-                          showSelect: _isOverseer(me),
-                          onSelect: (v) => setState(() {
-                            if (v) {
-                              _selected.add(_key(l));
-                            } else {
-                              _selected.remove(_key(l));
-                            }
-                          }),
-                        ),
-                      ),
-                    // The list is a WINDOW over the newest leads, not
-                    // the archive — that bound is what made this screen
-                    // open fast again (see leadsWindowProvider). When
-                    // the window is full there may be older leads
-                    // beyond it, so say so and offer the next page;
-                    // when it is not full, everything is already here
-                    // and the button would be a lie.
-                    if (all.length >= ref.watch(leadsWindowProvider))
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: AppSpace.sm),
-                          child: OutlinedButton.icon(
-                            onPressed: () => ref
-                                .read(leadsWindowProvider.notifier)
-                                .widen(),
-                            icon: const Icon(Icons.history, size: 16),
-                            label: Text(
-                                'Load older leads (showing newest '
-                                '${all.length})'),
-                          ),
-                        ),
-                      ),
                   ],
-                ],
-              ),
+        ];
+        final canWiden = all.length >= ref.watch(leadsWindowProvider);
+        return Column(children: [
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              itemCount: 1 + (leads.isEmpty ? 1 : leads.length + 1),
+              itemBuilder: (context, i) {
+                if (i == 0) {
+                  return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: headerChildren);
+                }
+                if (leads.isEmpty) {
+                  return const SizedBox(
+                    height: 320,
+                    child: EmptyState(
+                      icon: Icons.people_alt_outlined,
+                      title: 'No leads match the filters',
+                      message:
+                          'New website inquiries, bookings, Google '
+                          'Sheet campaign leads and manual entries '
+                          'all land here automatically.',
+                    ),
+                  );
+                }
+                if (i == leads.length + 1) {
+                  // The list is a WINDOW over the newest leads, not
+                  // the archive (see leadsWindowProvider). A full
+                  // window may hide older leads, so say so and offer
+                  // the next page; a part-filled one already has
+                  // everything and the button would be a lie.
+                  return canWiden
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                                top: AppSpace.sm),
+                            child: OutlinedButton.icon(
+                              onPressed: () => ref
+                                  .read(leadsWindowProvider.notifier)
+                                  .widen(),
+                              icon:
+                                  const Icon(Icons.history, size: 16),
+                              label: Text(
+                                  'Load older leads (showing newest '
+                                  '${all.length})'),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink();
+                }
+                final l = leads[i - 1];
+                return Padding(
+                  padding:
+                      const EdgeInsets.only(bottom: AppSpace.sm),
+                  child: _LeadTile(
+                    lead: l,
+                    selected: _selected.contains(_key(l)),
+                    showSelect: _isOverseer(me),
+                    onSelect: (v) => setState(() {
+                      if (v) {
+                        _selected.add(_key(l));
+                      } else {
+                        _selected.remove(_key(l));
+                      }
+                    }),
+                  ),
+                );
+              },
             ),
           ),
           if (selectedLeads.isNotEmpty)

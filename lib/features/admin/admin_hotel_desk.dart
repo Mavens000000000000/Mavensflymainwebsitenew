@@ -111,13 +111,27 @@ final marginPolicyProvider = StreamProvider<MarginPolicy>((ref) {
 
 final hotelQuotesProvider = StreamProvider<List<VendorQuote>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  // Ordered NEWEST-first: limit() alone takes Firestore's document-id
+  // order, so once the collection outgrew the cap this window would
+  // have quietly become an arbitrary 2000 — old quotes in, this week's
+  // out. respondedAt is written by rowToQuote on every import.
   return FirebaseFirestore.instance
       .collection('hotelQuotes')
+      .orderBy('respondedAt', descending: true)
       .limit(2000)
       .snapshots()
       .map((s) => [
             for (final d in s.docs) VendorQuote.fromMap(d.id, d.data())
           ]);
+});
+
+/// Desk metrics as a derived provider: recomputed when the REQUESTS or
+/// QUOTES change, not on every keystroke of the search box (the KPI
+/// Builder used to re-run the whole computation inside build()).
+final deskMetricsProvider = Provider<DeskMetrics>((ref) {
+  final requests = ref.watch(hotelRequestsProvider).value ?? const [];
+  final quotes = ref.watch(hotelQuotesProvider).value ?? const [];
+  return deskMetrics(requests: requests, quotes: quotes);
 });
 
 String _rs(int v) => 'PKR ${NumberFormat('#,##0').format(v)}';
@@ -327,6 +341,22 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   String _service = 'all';
   String _search = '';
   bool _syncing = false;
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  // 250ms of quiet before re-filtering 400 requests — a keystroke used
+  // to rebuild the whole desk per character (leads-screen pattern).
+  void _setSearch(String v) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _search = v.trim().toLowerCase());
+    });
+  }
 
   static const _services = [
     ('all', 'All desks', Icons.grid_view_rounded),
@@ -1724,7 +1754,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
           // time a write fails halfway, and a dashboard that is quietly
           // wrong is worse than one that is missing — it gets trusted.
           Builder(builder: (context) {
-            final m = deskMetrics(requests: requests, quotes: quotes);
+            final m = ref.watch(deskMetricsProvider);
             String pct(double? v) =>
                 v == null ? '—' : '${(v * 100).round()}%';
             return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm,
@@ -1789,8 +1819,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   SizedBox(
                     width: 220,
                     child: TextField(
-                      onChanged: (v) => setState(
-                          () => _search = v.trim().toLowerCase()),
+                      onChanged: _setSearch,
                       decoration: const InputDecoration(
                         hintText: 'Search number, name, hotel…',
                         prefixIcon: Icon(Icons.search, size: 18),

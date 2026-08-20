@@ -114,9 +114,23 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // One listener per collection covers what used to be three functions
   // (distribute_*, refanout_*, and for hotelRequests also
   // emailCustomerOnApproval), because they all watch the same documents.
+  // The lead collections (inquiries/bookings) grow with campaign
+  // lifetime, and every restart re-delivered the FULL initial snapshot
+  // of both — thousands of documents billed to re-establish "nothing to
+  // do" (their fan-outs are long done). A rolling window bounds that:
+  // new documents always carry a fresh createdAt, and an OLD lead
+  // edited beyond the window has fanout.done anyway. hotelRequests is
+  // deliberately NOT windowed — the desk legitimately approves and
+  // confirms requests weeks old, and those transitions must be seen.
+  const leadCutoffIso =
+    new Date(Date.now() - 60 * 24 * 3600_000).toISOString();
   for (const collection of SOURCES) {
+    const base = collection === "hotelRequests"
+      ? db.collection(collection)
+      : db.collection(collection)
+          .where("createdAt", ">", leadCutoffIso);
     unsubs.push(
-      db.collection(collection).onSnapshot((snap) => {
+      base.onSnapshot((snap) => {
         for (const change of snap.docChanges()) {
           const doc = change.doc;
           const data = doc.data() || {};
@@ -241,7 +255,20 @@ function startListeners(db, { messaging = null, FieldValue, log,
             // matter of not wasting their time. A vendor holding space
             // for a booking that is never coming loses money on our
             // behalf, so "lost" is said immediately, to everyone asked.
-            if (justSelected) {
+            // Restart guard: on boot the initial snapshot delivers
+            // every request as "added" with no previous state, so every
+            // request that EVER had a selection looked freshly
+            // selected — and each deploy re-WhatsApped suppliers about
+            // outcomes from days ago. vendorOutcome is the durable
+            // record of what was already announced: same quote id (or,
+            // for legacy stamps without one, any outcome seen during a
+            // boot replay) means the suppliers were already told.
+            const outcome = data.vendorOutcome || {};
+            const alreadyAnnounced = outcome.selectedQuoteId
+              ? outcome.selectedQuoteId === String(data.selectedQuoteId)
+              : (before.selectedQuoteId === undefined &&
+                  !!data.vendorOutcome);
+            if (justSelected && !alreadyAnnounced) {
               withGuard(`vendorstatus:${doc.id}`, () =>
                 announceQuoteSelection(db, doc.id, data, { log })
                   .catch((e) => log.error("vendor status announce failed",

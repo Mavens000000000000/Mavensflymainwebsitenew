@@ -314,20 +314,31 @@ final leadNotesProvider =
           .toList(growable: false));
 });
 
+/// Invoices & receipts window — same design as [leadsWindowProvider]:
+/// the stream downloads the newest N, "Load older" widens it. The
+/// stream used to snapshot the ENTIRE collection and sort client-side;
+/// invoices grow monotonically (every mark-paid adds a receipt too), so
+/// the screen's cost grew with the lifetime of the business.
+class InvoicesWindow extends Notifier<int> {
+  @override
+  int build() => 250;
+  void widen() => state += 250;
+}
+
+final invoicesWindowProvider =
+    NotifierProvider<InvoicesWindow, int>(InvoicesWindow.new);
+
 /// Invoices & receipts (staff-only per rules), newest first.
 final invoicesProvider = StreamProvider<List<InvoiceDoc>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  final window = ref.watch(invoicesWindowProvider);
   return FirebaseFirestore.instance
       .collection('invoices')
+      .orderBy('createdAt', descending: true)
+      .limit(window)
       .snapshots()
-      .map((s) {
-    final items = s.docs
-        .map((d) => InvoiceDoc.fromMap(d.id, d.data()))
-        .toList();
-    items.sort((a, b) => (b.createdAt ?? DateTime(2000))
-        .compareTo(a.createdAt ?? DateTime(2000)));
-    return List<InvoiceDoc>.unmodifiable(items);
-  });
+      .map((s) => List<InvoiceDoc>.unmodifiable(
+          s.docs.map((d) => InvoiceDoc.fromMap(d.id, d.data()))));
 });
 
 /// Team activity feed (newest first, capped).

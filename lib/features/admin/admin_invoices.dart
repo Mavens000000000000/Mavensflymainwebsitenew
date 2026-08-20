@@ -5,6 +5,7 @@
 /// PDF, edit and status actions.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -65,6 +66,22 @@ class _AdminInvoicesSectionState
   String _status = 'all'; // all | unpaid | partial | paid
   String _party = 'all'; // all | b2c | b2b
   String _search = '';
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  // A keystroke used to rebuild and re-filter the whole list per
+  // character; 250ms of quiet first (the leads screen's pattern).
+  void _setSearch(String v) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _search = v);
+    });
+  }
 
   Future<void> _exportList(List<InvoiceDoc> list, {required bool csv}) {
     const headers = [
@@ -138,9 +155,11 @@ class _AdminInvoicesSectionState
         final collectedTotal = all
             .where((d) => d.kind == 'receipt')
             .fold(0, (s, d) => s + d.totalPkr);
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: Column(
+        // Virtualized: the header is item 0 and each document tile is
+        // built only when scrolled into view. The old
+        // SingleChildScrollView built EVERY tile eagerly — hundreds of
+        // documents, re-done on every keystroke of the search box.
+        final header = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SectionToolbar(
@@ -186,13 +205,13 @@ class _AdminInvoicesSectionState
                   StatCard(
                       label: 'Invoices',
                       value: '${invoices.length}',
+                      caption: all.length >= 250
+                          ? 'within the loaded window'
+                          : null,
                       icon: Icons.request_quote_outlined),
-                  StatCard(
-                      label: 'B2B documents',
-                      value:
-                          '${all.where((d) => d.isB2b).length}',
-                      icon: Icons.support_agent_outlined,
-                      color: AppColors.ink500),
+                  // (B2B documents KPI removed — B2C only. Historical
+                  // B2B documents still render and still match the
+                  // Party filter.)
                 ],
               ),
               const SizedBox(height: AppSpace.md),
@@ -203,7 +222,7 @@ class _AdminInvoicesSectionState
                 children: [
                   ToolbarSearch(
                     hint: 'Search number / name / phone…',
-                    onChanged: (v) => setState(() => _search = v),
+                    onChanged: _setSearch,
                   ),
                   FilterDropdown<String>(
                     label: 'Type',
@@ -239,32 +258,57 @@ class _AdminInvoicesSectionState
                 ],
               ),
               const SizedBox(height: AppSpace.md),
-              if (docs.isEmpty)
-                SizedBox(
-                  height: 300,
-                  child: EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'No documents yet',
-                    message:
-                        'Create your first B2C or B2B invoice — '
-                        'receipts are issued automatically when '
-                        'payments are recorded.',
-                    action: FilledButton.icon(
-                      onPressed: () => _newDocument(context),
-                      icon: const Icon(Icons.add),
-                      label: const Text('New Invoice'),
-                    ),
-                  ),
-                )
-              else
-                for (final d in docs)
-                  Padding(
-                    padding:
-                        const EdgeInsets.only(bottom: AppSpace.sm),
-                    child: _InvoiceTile(doc: d),
-                  ),
             ],
-          ),
+          );
+        final window = ref.read(invoicesWindowProvider);
+        final canWiden = all.length >= window;
+        return ListView.builder(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          itemCount: docs.isEmpty ? 2 : 1 + docs.length + 1,
+          itemBuilder: (context, i) {
+            if (i == 0) return header;
+            if (docs.isEmpty) {
+              return SizedBox(
+                height: 300,
+                child: EmptyState(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'No documents yet',
+                  message: 'Create your first invoice — receipts are '
+                      'issued automatically when payments are '
+                      'recorded.',
+                  action: FilledButton.icon(
+                    onPressed: () => _newDocument(context),
+                    icon: const Icon(Icons.add),
+                    label: const Text('New Invoice'),
+                  ),
+                ),
+              );
+            }
+            if (i == docs.length + 1) {
+              // The window's honest edge: reach further back on demand
+              // instead of downloading the archive up front.
+              return canWiden
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: AppSpace.md),
+                        child: OutlinedButton.icon(
+                          onPressed: () => ref
+                              .read(invoicesWindowProvider.notifier)
+                              .widen(),
+                          icon: const Icon(Icons.history, size: 16),
+                          label: Text(
+                              'Load older (showing newest $window)'),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: _InvoiceTile(doc: docs[i - 1]),
+            );
+          },
         );
       },
     );
