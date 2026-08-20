@@ -34,13 +34,15 @@
  *    One attempt per doc per process; restarts and the hourly flush are
  *    the retry schedule.
  *
- * Read cost, stated honestly: the request-collection listeners take the
- * whole collection in their initial snapshot (Firestore cannot query
- * "field is absent", and `fanout.done` lives in a map). At this
- * business's volume — a handful of requests a day — that is pennies of
- * reads per restart. If volume ever grows, add a `where("createdAt",
- * ">", cutoff)` window; fanOut's own 6-hour backfill rule already makes
- * that safe.
+ * Read cost: every request-collection listener is WINDOWED (leads 60
+ * days, hotelRequests a year), so a restart's initial snapshot is
+ * bounded instead of replaying the whole history. The desk buttons that
+ * must work on a request of any age — row repair, resend, retry
+ * customer delivery — ride three tiny equality listeners on their flags,
+ * whose snapshots are empty except in the seconds between a press and
+ * its processing. fanOut's own 6-hour backfill rule keeps the window
+ * safe for fan-out; the durable once-stamps (customerNotified,
+ * vendorOutcome, vendorWon) keep it safe for the announcements.
  */
 
 const { SOURCES, fanOut, repairRequestRows } =
@@ -124,11 +126,56 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // confirms requests weeks old, and those transitions must be seen.
   const leadCutoffIso =
     new Date(Date.now() - 60 * 24 * 3600_000).toISOString();
+  // hotelRequests gets a YEAR — the desk legitimately approves and
+  // confirms requests weeks old, and a year is far beyond any request
+  // that is still being worked. What survives beyond the window are the
+  // DESK BUTTONS: rowRepair, fanoutRetry and notifyCustomerRetry each
+  // get their own equality listener, whose snapshots are almost always
+  // empty (the flags are deleted the moment they are processed), so a
+  // repair or resend pressed on a request of ANY age is still seen.
+  // The one thing that goes quiet beyond the window is the AUTOMATIC
+  // approval email on a >1-year-old request — and the desk's "Retry
+  // customer delivery" button is the recovery for exactly that.
+  const requestCutoffIso =
+    new Date(Date.now() - 365 * 24 * 3600_000).toISOString();
+  // A doc inside the window that carries a flag is delivered by TWO of
+  // these listeners. The guard key alone only stops CONCURRENT double
+  // handling, so each flag sighting is deduped on the document's
+  // updateTime: both listeners see the same revision, the first one
+  // wins, and a later re-press (a new revision) processes again.
+  const flagSeen = new Set();
+  const seenFlag = (flag, collection, doc) => {
+    const rev = doc.updateTime && doc.updateTime.toMillis
+      ? doc.updateTime.toMillis() : "";
+    const key = `${flag}:${collection}:${doc.id}:${rev}`;
+    if (flagSeen.has(key)) return true;
+    flagSeen.add(key);
+    return false;
+  };
   for (const collection of SOURCES) {
-    const base = collection === "hotelRequests"
-      ? db.collection(collection)
-      : db.collection(collection)
-          .where("createdAt", ">", leadCutoffIso);
+    // `primary: false` marks the flag listeners: a processed flag makes
+    // the doc LEAVE that query as a "removed" event while the document
+    // itself still exists, and that event must not clear the in-memory
+    // selection state the primary listener maintains.
+    const queries = collection === "hotelRequests"
+      ? [
+          { primary: true,
+            base: db.collection(collection)
+              .where("createdAt", ">", requestCutoffIso) },
+          { primary: false,
+            base: db.collection(collection)
+              .where("rowRepair", "==", true) },
+          { primary: false,
+            base: db.collection(collection)
+              .where("fanoutRetry", "==", true) },
+          { primary: false,
+            base: db.collection(collection)
+              .where("notifyCustomerRetry", "==", true) },
+        ]
+      : [{ primary: true,
+          base: db.collection(collection)
+            .where("createdAt", ">", leadCutoffIso) }];
+    for (const { primary, base } of queries) {
     unsubs.push(
       base.onSnapshot((snap) => {
         for (const change of snap.docChanges()) {
@@ -136,7 +183,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
           const data = doc.data() || {};
 
           if (change.type === "removed") {
-            prevSelected.delete(doc.id);
+            if (primary) prevSelected.delete(doc.id);
             continue;
           }
 
@@ -145,6 +192,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
           // every supplier, which to correct a mislabelled cell is worse
           // than the mislabelled cell.
           if (data.rowRepair === true) {
+            if (seenFlag("rowrepair", collection, doc)) continue;
             withGuard(`rowrepair:${collection}:${doc.id}`, async () => {
               await doc.ref
                 .update({ rowRepair: FieldValue.delete() })
@@ -164,7 +212,11 @@ function startListeners(db, { messaging = null, FieldValue, log,
             continue;
           }
 
-          if (data.fanoutRetry === true) {
+          if (data.fanoutRetry === true &&
+              seenFlag("refanout", collection, doc)) {
+            // Another of the overlapping listeners already handled this
+            // exact revision of the flag — see flagSeen above.
+          } else if (data.fanoutRetry === true) {
             // Resend on demand. Same code path as the refanout_* functions:
             // clear the flag FIRST so a failure inside fanOut cannot loop,
             // then re-run the SAME fan-out with the guard stripped. The
@@ -223,6 +275,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
             // once-stamps and re-runs BOTH channels. Flag cleared first
             // so a crash mid-retry cannot loop.
             if (data.notifyCustomerRetry === true) {
+              if (seenFlag("notify-retry", collection, doc)) continue;
               withGuard(`notify-retry:${doc.id}`, async () => {
                 await doc.ref.update({
                   notifyCustomerRetry: FieldValue.delete(),
@@ -362,6 +415,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
         }
       }, (e) => log.error("request listener error", { collection, error: String(e) }))
     );
+    }
   }
 
   // ── hotelQuotes with a screenshot → AI ticket extraction ───────────────

@@ -94,6 +94,32 @@ const ADMIN_GATEWAY_ACTIONS = [
   "previewWaVariables",
 ];
 
+/**
+ * Actions serialized per target. Two overlapping `Sync tabs` presses
+ * used to race one sheet — Apps Script has no transaction, so the
+ * second repaint interleaved with the first mid-write. The map names a
+ * lock key per action: same key = one at a time; the second press gets
+ * an immediate 409 naming the job already running, which the admin's
+ * job watcher renders inline. In-memory is enough: this server is one
+ * process, and the lock guards operator double-presses, not a fleet.
+ */
+const SERIALIZED_GATEWAY_ACTIONS = {
+  createVendorSheet: (p) => `sheet:${p.vendorId || p.sheetId || "new"}`,
+  syncVendorTabs: (p) => `sheet:${p.sheetId || p.vendorId || "?"}`,
+  reshareVendorSheet: (p) => `sheet:${p.sheetId || p.vendorId || "?"}`,
+  makeSheetPrivate: (p) => `sheet:${p.sheetId || "?"}`,
+  revokeVendorAccess: (p) => `sheet:${p.sheetId || p.vendorId || "?"}`,
+  allowSheet: (p) => `sheet:${p.sheetId || "?"}`,
+  // The token flips on BOTH ends in one request; two concurrent
+  // rotations is how the two ends end up holding different tokens.
+  rotateToken: () => "token",
+  createCentralLeadsSheet: () => "central",
+  setCentralLeadsSheet: () => "central",
+  // Same connection synced from the button while a previous button
+  // press still runs = two imports racing one dedupe scan.
+  syncLeadSheet: (p) => `leads:${p.connectionId || "?"}`,
+};
+
 /** Server-side actions that work without a Sheet Gateway configured. */
 const NON_GATEWAY_ACTIONS = [
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
@@ -111,6 +137,10 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb" }));
+
+  // Lock key -> running jobId, for SERIALIZED_GATEWAY_ACTIONS. Held
+  // per app instance so test rigs stay independent.
+  const runningGatewayJobs = new Map();
 
   // The Cloud Function ran with `cors: true` (any origin). The tracker
   // is public by design — what protects the data is that the caller
@@ -619,6 +649,20 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         return;
       }
 
+      // ── Per-target serialization ─────────────────────────────────────
+      // See SERIALIZED_GATEWAY_ACTIONS: a second mutating press on the
+      // same sheet answers 409 instead of racing the one in flight.
+      const lockKeyOf = SERIALIZED_GATEWAY_ACTIONS[String(action)];
+      const lockKey = lockKeyOf ? lockKeyOf(params) : null;
+      if (lockKey && runningGatewayJobs.has(lockKey)) {
+        res.status(409).json({
+          error: "that job is already running for this target — " +
+            "let it finish first",
+          jobId: runningGatewayJobs.get(lockKey),
+        });
+        return;
+      }
+
       // ── Async job (DEFECT C) ──────────────────────────────────────────
       // Apps Script legitimately takes 14-18s (syncVendorTabs repaints a
       // whole sheet); the proxy in front of this route gave up first and
@@ -632,6 +676,7 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         action: String(action), by: email, status: "running",
         at: new Date().toISOString(),
       });
+      if (lockKey) runningGatewayJobs.set(lockKey, jobRef.id);
       res.status(202).json({ ok: true, jobId: jobRef.id });
 
       const finish = (result) => jobRef.set({
@@ -1182,6 +1227,13 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
                 "gateway unreachable" });
       } catch (e) {
         await finish({ status: "failed", error: String(e).slice(0, 300) });
+      } finally {
+        // Only the run that HOLDS the lock may release it: jobs on
+        // different targets never share a key, and a 409'd press never
+        // reaches this code.
+        if (lockKey && runningGatewayJobs.get(lockKey) === jobRef.id) {
+          runningGatewayJobs.delete(lockKey);
+        }
       }
     } catch (e) {
       next(e);

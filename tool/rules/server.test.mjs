@@ -345,7 +345,7 @@ sheet.rows[rowIdx] = {
   vendorResponseDate: new Date().toISOString(), vendorNotes: 'incl. breakfast',
 };
 await runPullOnce(db, { log });
-await runPullOnce(db, { log }); // second run must change nothing
+const secondPull = await runPullOnce(db, { log }); // must change nothing
 {
   const quotes = await db.collection('hotelQuotes').get();
   const forReq = quotes.docs.filter((d) => d.id === `v1_${REF}`);
@@ -353,7 +353,16 @@ await runPullOnce(db, { log }); // second run must change nothing
   const q = forReq[0] && forReq[0].data();
   ok(q && Number(q.rate) === 55000, 'the typed rate arrived');
   const pulls = await db.collection('vendorPulls').get();
-  ok(pulls.size >= 2, 'each pull recorded where the owner can see it');
+  ok(pulls.size >= 1,
+    'a pull that found something is recorded where the owner can see it');
+  // The identical re-pull short-circuits on the row hash: the legacy
+  // reader hands back every row every time, and re-processing them was
+  // a quote get+set per row per pull, forever, for rows nobody touched.
+  ok((secondPull.vendors || []).some(
+    (v) => v.vendor === 'v1' && v.result === 'unchanged'),
+    'an identical legacy re-pull short-circuits on the row hash');
+  ok(pulls.size === 1,
+    'and a nothing-happened pull writes no audit document');
   const reqNow = (await reqRef.get()).data();
   ok(reqNow.status === 'QUOTATIONS_RECEIVED' || reqNow.status === 'PARTIAL_RESPONSE',
     `request advanced on quotes (now: ${reqNow.status})`);
@@ -796,6 +805,157 @@ console.log('14. extract recovery re-queues only the safe failures');
   const r2 = await runExtractRecovery(db, { log });
   ok(r2.ran === false && r2.requeued === 0,
     'the marker makes the sweep once-only across restarts');
+}
+
+console.log('15. windowed listeners: desk buttons work at ANY age');
+{
+  // The 9x sections re-pointed settings/integrations at their fake
+  // gateways with their own token. This section exercises the legacy
+  // delivery path against vendorSrv, which authorises tok-server-test —
+  // restore the seed settings (set WITHOUT merge drops gatewayUrl).
+  await db.doc('settings/integrations').set({
+    sheetToken: 'tok-server-test',
+    notifyVendors: false,
+    emailCustomers: false,
+  });
+  // A request created two years ago sits outside the primary listener's
+  // 365-day window. The desk's resend must still work — that is what
+  // the dedicated flag listeners exist for, and "resend silently dead
+  // for old requests" is the exact failure the audit warned a naive
+  // recency filter would ship.
+  const OLDREF = 'MF-REQ-20240501-0001';
+  const attemptsBefore = sheet.postAttempts;
+  const oldReq = await db.collection('hotelRequests').add({
+    service: 'hotel', number: OLDREF, requestRef: OLDREF,
+    city: 'Makkah', hotelName: 'Two-year-old request',
+    checkIn: '2024-06-01', checkOut: '2024-06-05',
+    status: 'SENT_TO_VENDORS',
+    createdAt: new Date(Date.now() - 730 * 24 * 3600_000).toISOString(),
+    fanout: { done: true, delivered: 1 },
+  });
+  await sleep(1500);
+  ok(sheet.postAttempts === attemptsBefore,
+    'an out-of-window request is not replayed by the primary listener');
+  await oldReq.update({ fanoutRetry: true });
+  await waitFor(async () => {
+    const d = (await oldReq.get()).data();
+    return d.fanoutRetry === undefined ? d : null;
+  }, 'resend flag on a 2-year-old request is still seen and cleared');
+  await waitFor(() =>
+    sheet.rows.some((r) => r.requestId === OLDREF) ? true : null,
+    'and the resend actually reached the vendor sheet');
+  // The updateTime dedupe must never eat a REAL second press: a new
+  // flag write is a new revision, so it processes again.
+  const rowsAfterFirst = sheet.postAttempts;
+  await oldReq.update({ fanoutRetry: true });
+  await waitFor(async () => {
+    const d = (await oldReq.get()).data();
+    return d.fanoutRetry === undefined && sheet.postAttempts > rowsAfterFirst
+      ? d : null;
+  }, 'a second press is a new revision and still resends');
+}
+
+console.log('16. permanently-failing vendor messages retire, not loop');
+// Listeners off: the live vendorMessages listener would race this
+// section's flush calls — its own "Twilio not configured" failure
+// writes sent:false over the flush's retirement, nondeterministically.
+// The flush is a cron concern; it is exercised here in isolation.
+listeners.stop();
+{
+  const { flushDeferredMessages, MAX_DELIVERY_ATTEMPTS } =
+    require('../functions/message-flush');
+  const sends = [];
+  const flushDeps = {
+    sendWhatsApp: async (sid, tok, from, to, body) => {
+      sends.push(body);
+      return { ok: false, status: 400, code: 63016,
+        message: 'window closed' };
+    },
+    twilioConfig: async () => ({ sid: 's', token: 't', from: 'w:+1' }),
+  };
+  const past = new Date(Date.now() - 3600_000).toISOString();
+  const doomed = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'doomed', sent: false,
+    sendAfter: past, attempts: MAX_DELIVERY_ATTEMPTS,
+    error: 'window closed',
+  });
+  const failing = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'keeps failing', sent: false,
+    sendAfter: past,
+  });
+  const r1 = await flushDeferredMessages(db, flushDeps);
+  const d1 = (await doomed.get()).data();
+  ok(d1.sent === true && typeof d1.gaveUpAt === 'string' &&
+     /gave up after/.test(d1.error) && /window closed/.test(d1.error),
+    'a message at the attempt cap is retired with its last error kept');
+  ok(!sends.includes('doomed') && r1.abandoned >= 1,
+    'and no further send was attempted for it');
+  ok((await failing.get()).data().attempts === 1,
+    'a failed attempt is counted on the document');
+  for (let i = 0; i < MAX_DELIVERY_ATTEMPTS; i++) {
+    await flushDeferredMessages(db, flushDeps);
+  }
+  const d2 = (await failing.get()).data();
+  ok(d2.sent === true && typeof d2.gaveUpAt === 'string',
+    `after ${MAX_DELIVERY_ATTEMPTS} failures the flusher retires it too`);
+  const sendsAtRetire = sends.filter((b) => b === 'keeps failing').length;
+  await flushDeferredMessages(db, flushDeps);
+  ok(sends.filter((b) => b === 'keeps failing').length === sendsAtRetire,
+    'a retired message is invisible to every later flush');
+}
+
+console.log('17. mutating gateway jobs are serialized per sheet');
+{
+  // A slow gateway (1.2s) + two Sync-tabs presses on the SAME sheet:
+  // the first runs, the second answers 409 naming the running job. A
+  // DIFFERENT sheet is untouched by the lock, and once the job ends
+  // the same sheet accepts the next press.
+  const slowGw2 = http.createServer((req, res) => {
+    setTimeout(() => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, synced: 3 }));
+    }, 1200);
+  });
+  await new Promise((r) => slowGw2.listen(0, '127.0.0.1', r));
+  await db.doc('settings/integrations').set({
+    gatewayUrl: `http://127.0.0.1:${slowGw2.address().port}/exec`,
+    sheetToken: 'TEST-TOKEN',
+  }, { merge: true });
+  const lockedApp = createApp(db, { log, auth: {
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+  } });
+  const lSrv = await new Promise((r) => {
+    const s = lockedApp.listen(0, '127.0.0.1', () => r(s));
+  });
+  const lBase = `http://127.0.0.1:${lSrv.address().port}`;
+  const press = (sheetId) => fetch(`${lBase}/admin/gateway`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer x' },
+    body: JSON.stringify({ action: 'syncVendorTabs', sheetId }),
+  });
+  const first = await press('sheet-A');
+  const firstBody = await first.json();
+  ok(first.status === 202 && !!firstBody.jobId,
+    'the first Sync tabs press starts a job');
+  const second = await press('sheet-A');
+  const secondBody = await second.json();
+  ok(second.status === 409 && secondBody.jobId === firstBody.jobId,
+    'the second press on the SAME sheet answers 409 with the running job');
+  const other = await press('sheet-B');
+  ok(other.status === 202,
+    'a different sheet is not blocked by sheet-A’s job');
+  let job = null;
+  for (let i = 0; i < 40 && (!job || job.status === 'running'); i++) {
+    await sleep(250);
+    job = (await db.doc(`gatewayJobs/${firstBody.jobId}`).get()).data();
+  }
+  ok(job && job.status === 'done', 'the locked job still finishes');
+  const third = await press('sheet-A');
+  ok(third.status === 202,
+    'and the lock releases: the next press on sheet-A runs');
+  lSrv.close();
+  slowGw2.close();
 }
 
 listeners.stop();

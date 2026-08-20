@@ -99,9 +99,20 @@ async function queueReminders(db, now) {
   }
   const schedule = scheduleFrom(settings);
 
+  // By STATUS, not by recency. The old query read the 200 newest
+  // requests every hour regardless of state — 4,800 reads a day to
+  // rediscover that most of them were long closed, and a desk with 200+
+  // newer closed requests would silently stop chasing an older open
+  // one. `in` is equality-like, served by the automatic single-field
+  // index (see tool/rules/indexes.test.mjs), so this deliberately has
+  // NO orderBy: adding one would be the first query in the system to
+  // require a composite index, and an undeployed index turns this cron
+  // into an hourly FAILED_PRECONDITION that every emulator rig hides.
+  // Open requests number in the dozens; order among them doesn't matter
+  // because every due reminder is queued idempotently anyway.
   const reqSnap = await db
     .collection("hotelRequests")
-    .orderBy("createdAt", "desc")
+    .where("status", "in", OPEN_STATUSES)
     .limit(200)
     .get();
 
@@ -109,6 +120,9 @@ async function queueReminders(db, now) {
   for (const doc of reqSnap.docs) {
     if (queued.length >= MAX_PER_RUN) break;
     const r = doc.data() || {};
+    // Kept although the query already filters: the fake db in
+    // reminders.test.mjs may hand back anything, and a second guard on
+    // who gets a WhatsApp costs nothing.
     if (!OPEN_STATUSES.includes(r.status || "")) continue;
 
     const ref = String(r.requestRef || r.number || "").trim();
