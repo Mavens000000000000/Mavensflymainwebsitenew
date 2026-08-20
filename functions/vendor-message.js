@@ -30,8 +30,13 @@ async function deliverVendorMessage(db, m, ref, deps) {
   // hourly flush sends it then. Sending it now would defeat the whole
   // point of the queue.
   if (m.sendAfter && Date.parse(m.sendAfter) > now()) return "deferred";
+  // Every real failure counts an attempt; the hourly flush reads the
+  // counter and gives up after MAX_DELIVERY_ATTEMPTS (message-flush.js).
+  // Without it, a permanently failing message was retried forever.
+  const attempts = Number(m.attempts || 0) + 1;
   const fail = async (why) => {
-    await ref.update({ sent: false, error: String(why).slice(0, 300) })
+    await ref.update({ sent: false, attempts,
+      error: String(why).slice(0, 300) })
       .catch(() => {});
     return `failed: ${String(why).slice(0, 80)}`;
   };
@@ -63,6 +68,7 @@ async function deliverVendorMessage(db, m, ref, deps) {
     const r = await sendWhatsApp(sid, token, from, to, body);
     await ref.update({
       sent: !!r.ok,
+      attempts,
       deliveredAt: new Date().toISOString(),
       ...(r.ok ? { error: "" } : { error: twilioErrorLine(r) }),
     });

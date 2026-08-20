@@ -590,6 +590,41 @@ const lastBackfill =
   { at: "", asked: 0, answered: 0, backfilled: 0, error: "" };
 const backfillDiag = () => ({ ...lastBackfill });
 
+/**
+ * Vendors pulled concurrently. The pull used to run suppliers strictly
+ * one at a time, so one slow sheet stretched the whole cycle — a vendor
+ * whose Apps Script took 90 seconds delayed every other supplier's
+ * quotes by 90 seconds. Three at once takes the slow sheet off the
+ * critical path without stampeding Apps Script, which throttles
+ * aggressive parallel callers with its transient HTML error page.
+ */
+const PULL_CONCURRENCY = 3;
+
+/** Bounded-concurrency map; results land at their item's index. */
+async function mapLimit(items, n, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, () => worker()));
+  return out;
+}
+
+/** Small stable hash for the legacy row-change short-circuit. */
+function fingerprint(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
 async function pullQuotes(db, fetchImpl) {
   lastBackfill.at = new Date().toISOString();
   lastBackfill.asked = 0;
@@ -660,43 +695,52 @@ async function pullQuotes(db, fetchImpl) {
   // fan-out stamps; `requestRef` is the fallback for older documents
   // that carried only that. Both are single-field equality queries, so
   // both use the automatic index — no composite to deploy.
+  // The cache stores PROMISES, not values: with vendors pulled
+  // concurrently, two of them resolving the same reference at the same
+  // moment must share one lookup — and, more importantly, one OBJECT,
+  // because the auto-send guard mutates the resolved request in memory
+  // and the second vendor has to see that mutation.
   const requestCache = new Map();
   const requests = {
-    async resolve(ref) {
+    resolve(ref) {
       const key = String(ref || "").trim().toUpperCase();
-      if (!key) return null;
-      if (requestCache.has(key)) return requestCache.get(key);
-      let found = null;
-      for (const field of ["number", "requestRef"]) {
-        const snap = count(`pull:request-by-${field}`, await db
-          .collection("hotelRequests")
-          .where(field, "==", key)
-          .limit(1)
-          .get()
-          .catch(() => null));
-        if (snap && !snap.empty) {
-          const d = snap.docs[0];
-          found = { id: d.id, ...(d.data() || {}) };
-          break;
-        }
+      if (!key) return Promise.resolve(null);
+      if (!requestCache.has(key)) {
+        requestCache.set(key, (async () => {
+          for (const field of ["number", "requestRef"]) {
+            const snap = count(`pull:request-by-${field}`, await db
+              .collection("hotelRequests")
+              .where(field, "==", key)
+              .limit(1)
+              .get()
+              .catch(() => null));
+            if (snap && !snap.empty) {
+              const d = snap.docs[0];
+              return { id: d.id, ...(d.data() || {}) };
+            }
+          }
+          return null;
+        })());
       }
-      requestCache.set(key, found);
-      return found;
+      return requestCache.get(key);
     },
-    /** Already-resolved entries, for the end-of-pass advance. */
-    get cached() { return requestCache; },
   };
 
-  const report = [];
+  // Report entries land by vendor index so the report reads in the same
+  // order whether the pull ran serially or three-at-a-time.
+  const report = new Array(vendors.length);
   /** Requests that gained a quote this run, resolved once at the end. */
   const touched = new Map();
+  /** Usable auto-send quotes seen this pass; judged after it. */
+  const autoSendCandidates = [];
 
-  for (const v of vendors) {
+  await mapLimit(vendors, PULL_CONCURRENCY, async (v, vIdx) => {
     const gatewayMode = !!(v.sheetId && settings.gatewayUrl);
     const url = v.sheetWebhookUrl || "";
     if (!gatewayMode && !url) {
-      report.push({ vendor: v.id, name: v.name || "", result: "not configured" });
-      continue;
+      report[vIdx] =
+        { vendor: v.id, name: v.name || "", result: "not configured" };
+      return;
     }
     try {
       let rows;
@@ -718,6 +762,32 @@ async function pullQuotes(db, fetchImpl) {
         }
       } else {
         rows = await fetchRows(fetchImpl, url, token);
+      }
+      // Legacy row-change short-circuit. Gateway mode already excludes
+      // pulled rows sheet-side; the legacy reader hands back EVERY row
+      // on every pull and each one costs a request lookup plus a quote
+      // get+set — re-billed every cycle for rows nobody touched. If the
+      // fetched rows are byte-identical to the last full pass, skip the
+      // ingest. Time-bounded to 6 hours because two stamps are computed
+      // at ingest time and must keep moving even on a frozen sheet:
+      // quote expiry (`stale`) and the auto-send window.
+      let rowsMarkToStamp = null;
+      if (!usedGateway) {
+        const mark =
+          rows.length + ":" + fingerprint(JSON.stringify(rows));
+        const markFresh = v.rowsMarkAt &&
+          Date.now() - Date.parse(v.rowsMarkAt) < 6 * 3600_000;
+        if (mark === v.rowsMark && markFresh) {
+          await db.collection(collection).doc(v.id).update({
+            lastSyncAt: new Date().toISOString(),
+            lastError: "",
+            tokenOk: true,
+          }).catch(() => {});
+          report[vIdx] = { vendor: v.id, name: v.name || "",
+            result: "unchanged", rows: rows.length };
+          return;
+        }
+        rowsMarkToStamp = mark;
       }
       let written = 0;
       let unmatched = 0;
@@ -860,58 +930,25 @@ async function pullQuotes(db, fetchImpl) {
             .catch(() => {});
         }
 
-        // ── Auto-send (admin-armed per service, §11's explicit
-        // auto-approval workflow) ─────────────────────────────────────
-        // The FIRST usable quote is approved and delivered without a
-        // desk click: selecting it here triggers the SAME
-        // selection listener the manual approve uses — branded email +
-        // WhatsApp with the proforma PDF, selling price only.
-        //
-        // Guards, in order of importance:
-        //  - a request that already has a selection (or was auto-sent
-        //    once) is never touched again — one auto-send, ever;
-        //  - a quote with no margin applied is NEVER sent: quoting a
-        //    customer at vendor cost is a pricing error, so the skip is
-        //    stamped on the request where the desk can see and fix it.
+        // ── Auto-send candidates (admin-armed per service, §11) ──────
+        // The decision is taken AFTER the whole pass, not here: vendors
+        // now run concurrently, and "the first usable quote" must mean
+        // the same quote no matter how the workers interleave. The
+        // static conditions are checked here; the one-shot guards are
+        // judged in the post-pass phase below, in (vendor, row) order —
+        // exactly the winner the old one-vendor-at-a-time loop chose.
         if (entry && entry.autoSendQuote === true &&
-            quote.available && Number(quote.rate) > 0 &&
-            !request.selectedQuoteId && !request.autoQuoteSentAt &&
-            !request.autoQuoteSkipped) {
-          const selling = Number(quote.customerRatePkr) || 0;
-          const cost = Number(quote.ratePkr) || 0;
-          if (selling <= cost) {
-            await db.collection("hotelRequests").doc(request.id).set({
-              autoQuoteSkipped: "auto-send held — no margin configured " +
-                "for this service. Set Margin % in the Services " +
-                "registry, then approve manually or clear this note.",
-            }, { merge: true }).catch(() => {});
-          } else {
-            const quoteId = `${v.id}_${ref}`;
-            await quoteRef.set({ status: "approved" }, { merge: true })
-              .catch(() => {});
-            await db.collection("hotelRequests").doc(request.id).set({
-              selectedQuoteId: quoteId,
-              status: "RATE_SELECTED",
-              costPkr: cost,
-              marginPkr: selling - cost,
-              sellingPkr: selling,
-              marginSource: "auto-send (service margin %)",
-              autoQuoteSentAt: new Date().toISOString(),
-            }, { merge: true }).catch(() => {});
-            await db.collection("hotelRequestStatus").doc(ref).set({
-              status: "RATE_SELECTED",
-              tentativeRatePkr: selling,
-              updatedAt: new Date().toISOString(),
-            }, { merge: true }).catch(() => {});
-            request.selectedQuoteId = quoteId;
-            request.status = "RATE_SELECTED";
-          }
+            quote.available && Number(quote.rate) > 0) {
+          autoSendCandidates.push({
+            ref, vIdx, seq: written, vendorId: v.id,
+            quote, quoteRef, request,
+          });
         }
 
         // Which waiting status this request lands on is decided after the
-        // whole run, not here — see advanceRequest. Vendor B's rows are
-        // read later in this same loop, so a decision taken while looping
-        // vendor A is stale before it is written.
+        // whole run, not here — see advanceRequest. Vendor B's rows may
+        // be in flight in a concurrent worker, so a decision taken while
+        // processing vendor A is stale before it is written.
         touched.set(ref, request);
       }
       // Deliberately does NOT touch `quotesCount`.
@@ -1081,9 +1118,14 @@ async function pullQuotes(db, fetchImpl) {
           lastSyncAt: new Date().toISOString(),
           lastError: "",
           tokenOk: true,
+          // The row hash a legacy sheet's next pull compares against.
+          ...(rowsMarkToStamp
+            ? { rowsMark: rowsMarkToStamp,
+                rowsMarkAt: new Date().toISOString() }
+            : {}),
         })
         .catch(() => {});
-      report.push({
+      report[vIdx] = {
         vendor: v.id,
         name: v.name || "",
         result: "ok",
@@ -1092,7 +1134,7 @@ async function pullQuotes(db, fetchImpl) {
         rows: rows.length,
         ...(bookings ? { bookings } : {}),
         ...(backfilled ? { attachmentsBackfilled: backfilled } : {}),
-      });
+      };
     } catch (e) {
       const message = String(e.message || e).slice(0, 300);
       // A transport-level miss (status 0: abort, timeout, connection
@@ -1114,8 +1156,60 @@ async function pullQuotes(db, fetchImpl) {
               lastTransientAt: new Date().toISOString() }
           : { lastSyncAt: new Date().toISOString(), lastError: message })
         .catch(() => {});
-      report.push({ vendor: v.id, name: v.name || "",
-        result: transient ? `transient: ${message}` : `failed: ${message}` });
+      report[vIdx] = { vendor: v.id, name: v.name || "",
+        result: transient ? `transient: ${message}` : `failed: ${message}` };
+    }
+  });
+
+  // ── Auto-send (admin-armed per service, §11's explicit auto-approval
+  // workflow) ──────────────────────────────────────────────────────────
+  // The FIRST usable quote is approved and delivered without a desk
+  // click: selecting it triggers the SAME selection listener the manual
+  // approve uses — branded email + WhatsApp with the proforma PDF,
+  // selling price only.
+  //
+  // Guards, in order of importance:
+  //  - a request that already has a selection (or was auto-sent once,
+  //    or holds a margin skip) is never touched again — one auto-send,
+  //    ever;
+  //  - a quote with no margin applied is NEVER sent: quoting a
+  //    customer at vendor cost is a pricing error, so the skip is
+  //    stamped on the request where the desk can see and fix it, and
+  //    it blocks every later candidate exactly as the serial loop did.
+  autoSendCandidates.sort((a, b) => a.vIdx - b.vIdx || a.seq - b.seq);
+  for (const c of autoSendCandidates) {
+    const { ref, vendorId, quote, quoteRef, request } = c;
+    if (request.selectedQuoteId || request.autoQuoteSentAt ||
+        request.autoQuoteSkipped) continue;
+    const selling = Number(quote.customerRatePkr) || 0;
+    const cost = Number(quote.ratePkr) || 0;
+    if (selling <= cost) {
+      await db.collection("hotelRequests").doc(request.id).set({
+        autoQuoteSkipped: "auto-send held — no margin configured " +
+          "for this service. Set Margin % in the Services " +
+          "registry, then approve manually or clear this note.",
+      }, { merge: true }).catch(() => {});
+      request.autoQuoteSkipped = true;
+    } else {
+      const quoteId = `${vendorId}_${ref}`;
+      await quoteRef.set({ status: "approved" }, { merge: true })
+        .catch(() => {});
+      await db.collection("hotelRequests").doc(request.id).set({
+        selectedQuoteId: quoteId,
+        status: "RATE_SELECTED",
+        costPkr: cost,
+        marginPkr: selling - cost,
+        sellingPkr: selling,
+        marginSource: "auto-send (service margin %)",
+        autoQuoteSentAt: new Date().toISOString(),
+      }, { merge: true }).catch(() => {});
+      await db.collection("hotelRequestStatus").doc(ref).set({
+        status: "RATE_SELECTED",
+        tentativeRatePkr: selling,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true }).catch(() => {});
+      request.selectedQuoteId = quoteId;
+      request.status = "RATE_SELECTED";
     }
   }
 

@@ -16,16 +16,48 @@
 const { normalizePhone, twilioErrorLine } = require("./twilio");
 
 /**
+ * How many delivery attempts a queued message gets before the queue
+ * gives up on it. Five hourly attempts is five hours of a number being
+ * wrong or a template being rejected — nothing about attempt six is
+ * going to differ, and a message retried forever kept a permanently
+ * failing document in every future flush scan for the life of the
+ * database (audit: "permanently-failed vendor messages are retried
+ * forever").
+ */
+const MAX_DELIVERY_ATTEMPTS = 5;
+
+/**
+ * Stops the queue from ever considering this message again.
+ *
+ * `sent: true` is what does it — both the listener and this flush query
+ * on `sent == false`, so flipping it is the only way out of the scan
+ * without a schema change. `gaveUpAt` plus the preserved error keep the
+ * document honest: the desk's comms log shows a red row with the real
+ * reason, not a fake delivery.
+ */
+async function giveUp(doc, msg) {
+  await doc.ref.update({
+    sent: true,
+    gaveUpAt: new Date().toISOString(),
+    error: `gave up after ${MAX_DELIVERY_ATTEMPTS} attempts — last: ` +
+      String(msg.error || "unknown").slice(0, 200),
+  }).catch(() => {});
+}
+
+/**
  * @param db    Firestore
  * @param deps  { sendWhatsApp, twilioConfig, now } (now defaults to Date.now)
- * @returns { released, internal } counts of attempted sends
+ * @returns { released, internal, abandoned } counts
  */
 async function flushDeferredMessages(db, deps) {
   const { sendWhatsApp, twilioConfig, now = Date.now } = deps;
   const { sid, token, from } = await twilioConfig(db);
-  if (!sid || !token || !from) return { released: 0, internal: 0 };
+  if (!sid || !token || !from) {
+    return { released: 0, internal: 0, abandoned: 0 };
+  }
 
   let released = 0;
+  let abandoned = 0;
   const nowMs = now();
   const held = await db
     .collection("vendorMessages")
@@ -35,13 +67,21 @@ async function flushDeferredMessages(db, deps) {
     const msg = doc.data() || {};
     if (msg.sendAfter && Date.parse(msg.sendAfter) > nowMs) continue;
     if (!msg.sendAfter) continue; // create-path territory
+    if (Number(msg.attempts || 0) >= MAX_DELIVERY_ATTEMPTS) {
+      await giveUp(doc, msg);
+      abandoned++;
+      continue;
+    }
+    const attempts = Number(msg.attempts || 0) + 1;
     let v = await db.collection("vendors").doc(msg.vendorId).get();
     if (!v.exists) {
       v = await db.collection("hotelVendors").doc(msg.vendorId).get();
     }
     const to = normalizePhone((v.data() || {}).phone);
     if (!to) {
-      await doc.ref.update({ sent: false, error: "no number" });
+      // Counts as an attempt: a vendor with no number is exactly the
+      // permanent failure the give-up exists for.
+      await doc.ref.update({ sent: false, error: "no number", attempts });
       continue;
     }
     // A queued message that was resolved to an approved template at
@@ -54,6 +94,7 @@ async function flushDeferredMessages(db, deps) {
     released++;
     await doc.ref.update({
       sent: !!r.ok,
+      attempts,
       deliveredAt: new Date().toISOString(),
       ...(r.ok ? { error: "" } : { error: twilioErrorLine(r) }),
     });
@@ -66,21 +107,28 @@ async function flushDeferredMessages(db, deps) {
     .get();
   for (const doc of internalSnap.docs) {
     const msg = doc.data() || {};
+    if (Number(msg.attempts || 0) >= MAX_DELIVERY_ATTEMPTS) {
+      await giveUp(doc, msg);
+      abandoned++;
+      continue;
+    }
+    const attempts = Number(msg.attempts || 0) + 1;
     const to = normalizePhone(msg.to);
     if (!to) {
-      await doc.ref.update({ sent: false, error: "bad number" });
+      await doc.ref.update({ sent: false, error: "bad number", attempts });
       continue;
     }
     const r = await sendWhatsApp(sid, token, from, to, msg.body || "");
     internal++;
     await doc.ref.update({
       sent: !!r.ok,
+      attempts,
       deliveredAt: new Date().toISOString(),
       ...(r.ok ? { error: "" } : { error: twilioErrorLine(r) }),
     });
   }
 
-  return { released, internal };
+  return { released, internal, abandoned };
 }
 
-module.exports = { flushDeferredMessages };
+module.exports = { flushDeferredMessages, MAX_DELIVERY_ATTEMPTS };

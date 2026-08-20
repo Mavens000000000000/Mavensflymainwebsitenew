@@ -43,10 +43,16 @@ function makeDb({ settings = {}, requests = [], fanouts = {}, quotes = {},
       }),
     }),
     collection: (name) => ({
-      orderBy: () => ({
+      // The real query is where('status','in',OPEN_STATUSES).limit(N);
+      // the fake applies the filter for real so a test request with a
+      // closed status is dropped by the same mechanism production uses.
+      where: (field, op, values) => ({
         limit: () => ({
           get: async () => ({
-            docs: requests.map((r) => ({ id: r.id, data: () => r })),
+            docs: requests
+              .filter((r) => op !== 'in' ||
+                (Array.isArray(values) && values.includes(r[field])))
+              .map((r) => ({ id: r.id, data: () => r })),
           }),
         }),
       }),

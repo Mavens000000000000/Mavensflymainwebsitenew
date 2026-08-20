@@ -122,10 +122,16 @@ const settings = {
 const db = {
   doc: (path) => ({ get: async () => ({ data: () => settings[path] || {} }) }),
   collection: (name) => ({
-    where: (field, _op, value) => {
+    where: (field, op, value) => {
+      // `in` matches like production: value is the ARRAY of accepted
+      // states (the reminder scan filters by status this way).
+      const match = (d) => !field ? true
+        : op === 'in'
+          ? Array.isArray(value) && value.includes(d[field])
+          : d[field] === value;
       const run = async (max) => {
         const docs = Object.entries(store[name] || {})
-          .filter(([, d]) => (field ? d[field] === value : true))
+          .filter(([, d]) => match(d))
           .map(([id, d]) => ({ id, data: () => d }))
           .slice(0, max ?? Infinity);
         return { docs, empty: docs.length === 0 };
