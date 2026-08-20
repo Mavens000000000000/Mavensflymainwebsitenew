@@ -111,6 +111,12 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                 actions: [
                   if (isSuper &&
                       users.any((u) =>
+                          // NOT perms.isEmpty: an account deliberately
+                          // configured to hold NOTHING (permsConfigured
+                          // + empty map — how a departing employee is
+                          // parked) must never be silently re-granted
+                          // its department's defaults.
+                          !u.permsConfigured &&
                           u.perms.isEmpty &&
                           u.department != Department.superAdmin))
                     OutlinedButton.icon(
@@ -309,7 +315,9 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
   ) async {
     final pending = users
         .where((u) =>
-            u.perms.isEmpty && u.department != Department.superAdmin)
+            !u.permsConfigured &&
+            u.perms.isEmpty &&
+            u.department != Department.superAdmin)
         .toList();
     if (pending.isEmpty) return;
 

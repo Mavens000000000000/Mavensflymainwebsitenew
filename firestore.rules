@@ -97,11 +97,37 @@ service cloud.firestore {
     }
 
     // ── Public storefront content (CMS) ──────────────────────────────────
-    // Anyone reads; the internal team writes.
-    match /packages/{id} { allow read: if true; allow write: if isStaff(); }
-    match /categories/{id} { allow read: if true; allow write: if isStaff(); }
-    match /services/{id} { allow read: if true; allow write: if isStaff(); }
-    match /rates/{id} { allow read: if true; allow write: if isStaff(); }
+    // Anyone reads. Writes are gated on the permission the console
+    // already gates the SCREEN on — bare isStaff() here meant an HR or
+    // accounts login could rewrite the public price list through the
+    // API while their sidebar showed no such screen. Each gate mirrors
+    // its screen's own predicate so nav and enforcement agree.
+    function isServiceDept() {
+      return isStaff()
+        && myStaff().get('department', '') in
+            ['visas', 'hotels', 'ticketing', 'transport'];
+    }
+    function canEditContent() {
+      return isSuperAdmin() || hasPerm('content.edit');
+    }
+    match /packages/{id} {
+      allow read: if true;
+      allow create, update: if hasPerm('packages.edit')
+        || hasPerm('packages.create');
+      allow delete: if hasPerm('packages.delete');
+    }
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || isServiceDept();
+    }
+    match /services/{id} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || isServiceDept();
+    }
+    match /rates/{id} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || isServiceDept();
+    }
     // Reviews: anyone may SUBMIT one, but it always lands disabled
     // (enabled=false) with a strict field shape — the team approves it
     // in the admin CMS before it appears on the site.
@@ -116,17 +142,29 @@ service cloud.firestore {
             && request.resource.data.name.size() <= 80
             && request.resource.data.quote is string
             && request.resource.data.quote.size() <= 1200);
-      allow update, delete: if isStaff();
+      allow update, delete: if canEditContent();
     }
-    match /faqs/{id} { allow read: if true; allow write: if isStaff(); }
-    match /offers/{id} { allow read: if true; allow write: if isStaff(); }
-    match /posts/{id} { allow read: if true; allow write: if isStaff(); }
-    match /botRules/{id} { allow read: if true; allow write: if isStaff(); }
-    match /airlines/{id} { allow read: if true; allow write: if isStaff(); }
-    match /visas/{id} { allow read: if true; allow write: if isStaff(); }
+    match /faqs/{id} { allow read: if true; allow write: if canEditContent(); }
+    match /offers/{id} { allow read: if true; allow write: if canEditContent(); }
+    match /posts/{id} { allow read: if true; allow write: if canEditContent(); }
+    match /botRules/{id} {
+      allow read: if true;
+      allow write: if canEditContent();
+    }
+    match /airlines/{id} {
+      allow read: if true;
+      allow write: if canEditContent();
+    }
+    // Visa CMS content — the visa department's own module (the console
+    // gates the screen on the same predicate).
+    match /visas/{id} {
+      allow read: if true;
+      allow write: if isSuperAdmin()
+        || (isStaff() && myStaff().get('department', '') == 'visas');
+    }
     match /docRequirements/{id} {
       allow read: if true;
-      allow write: if isStaff();
+      allow write: if canEditContent();
     }
     // Group ticket inventory — public storefront reads, staff manage.
     match /groupTickets/{id} {
@@ -275,8 +313,15 @@ service cloud.firestore {
     // writes the truthful outcome here (Apps Script can take 15s+ and
     // the proxy in front of the API times out first). Staff watch the
     // document; only the server (Admin SDK) ever writes one.
+    // Job results can carry whatever the action returned — a
+    // readLeadsSheet result is customer rows. Readable by the person
+    // who ran the job and by procurement (whose own actions these
+    // overwhelmingly are), not by every enabled account in the company.
     match /gatewayJobs/{id} {
-      allow read: if isStaff();
+      allow read: if isSuperAdmin()
+        || hasPerm('procurement.view')
+        || (request.auth != null
+            && resource.data.get('by', '') == request.auth.token.email);
       allow write: if false;
     }
 
@@ -356,8 +401,18 @@ service cloud.firestore {
     }
 
     // ── Integrations & notifications ─────────────────────────────────────
+    // Lead-sheet connections: configuration is sheets.manage; a manual
+    // "Sync now" stamps lastSync fields and needs only sheets.sync.
+    // Bare isStaff() write meant any account could repoint the lead
+    // importer at an arbitrary spreadsheet.
     match /sheetConnections/{id} {
-      allow read, write: if isStaff();
+      allow read: if isStaff();
+      allow create, delete: if hasPerm('sheets.manage');
+      // crm.edit also passes: the Leads screen's "Sync now" stamps
+      // lastSync fields as part of importing, and sales holds crm.edit,
+      // not the sheets keys.
+      allow update: if hasPerm('sheets.manage') || hasPerm('sheets.sync')
+        || hasPerm('crm.edit');
     }
     match /notifications/{id} {
       allow read, create, update: if isStaff(); // update = read receipts
@@ -414,8 +469,37 @@ service cloud.firestore {
       allow read, create, update: if isAccounts();
       allow delete: if isSuperAdmin();
     }
+    // Segregation of duties for postings. `approved` is the control on
+    // a voucher and `voided` is its reversal; letting any accounts
+    // member write them made the approve/post split in Finance Users
+    // client-side decoration. Who may approve mirrors finPermsProvider
+    // EXACTLY, fail-open bridge included: an accounts member with no
+    // financeUsers record acts with full authority until the admin
+    // creates a record for them — the same deliberate bridge the perms
+    // system uses, so nobody is locked out the day this deploys. Once a
+    // record exists, its admin flag / approve permission governs.
+    function financeUserPath() {
+      return /databases/$(database)/documents/financeUsers/$(request.auth.token.email);
+    }
+    function canApprovePosting() {
+      return isSuperAdmin()
+        || (isAccounts()
+            && (!exists(financeUserPath())
+                || get(financeUserPath()).data.get('admin', false) == true
+                || get(financeUserPath()).data.get('perms', {})
+                     .get('approve', false) == true));
+    }
     match /finTxns/{id} {
-      allow read, create, update: if isAccounts();
+      allow read: if isAccounts();
+      allow create: if isAccounts()
+        && (canApprovePosting()
+            || request.resource.data.get('approved', true) == false);
+      allow update: if isAccounts()
+        && (canApprovePosting()
+            || (request.resource.data.get('approved', false)
+                  == resource.data.get('approved', false)
+                && request.resource.data.get('voided', false)
+                  == resource.data.get('voided', false)));
       allow delete: if isSuperAdmin(); // normal flow voids, never deletes
     }
     match /bookingFiles/{id} {
@@ -509,15 +593,25 @@ service cloud.firestore {
         allow update, delete: if isSuperAdmin();
       }
       // Customer-uploaded booking documents (passport/CNIC/photo scans).
+      // Read-gated on bookings.view, NOT bare isStaff — an HR or
+      // marketing account has no business pulling a customer's ID
+      // images, and the equivalent hotelRequests subcollection already
+      // gates on procurement.view.
       match /documents/{docId} {
         allow create: if true;
-        allow read: if isStaff();
+        allow read: if hasPerm('bookings.view');
         allow update, delete: if isSuperAdmin();
       }
     }
+    // Payment records: created by the public booking flow, worked by
+    // the people who handle money or bookings — not readable by every
+    // enabled account (they carry customer names and amounts).
     match /payments/{id} {
       allow create: if true;
-      allow read, update: if isStaff();
+      allow read: if hasPerm('invoices.view') || hasPerm('bookings.view')
+        || isAccounts();
+      allow update: if hasPerm('invoices.edit') || hasPerm('bookings.update')
+        || isAccounts();
       allow delete: if isSuperAdmin();
     }
 
@@ -526,15 +620,46 @@ service cloud.firestore {
     // Delegated administration: System Admins manage everyone;
     // Department Admins holding users.create manage their own
     // department and can never mint a System Admin (no escalation).
+    // Delegated administration, with the constraints that make it safe:
+    //
+    //  - `.get(...)` everywhere, never raw indexing — `perms['users.create']`
+    //    THROWS (denies) whenever the key is absent, which buried real
+    //    denials in evaluation-error noise and made the granular keys
+    //    (users.edit, users.suspend) unenforceable.
+    //  - A deptAdmin can never write their OWN document. Without this,
+    //    anyone holding users.create could regrant themselves any
+    //    permission in their department's vocabulary.
+    //  - Grant-subset: a deptAdmin can only grant permissions they
+    //    themselves hold. This was checked in the console's chip filter
+    //    and nowhere else — UI decoration on the API.
+    //  - users.create governs CREATE; users.edit governs UPDATE; a
+    //    suspend-only change (enabled + nothing else) passes on
+    //    users.suspend, so the "park this account" action doesn't need
+    //    full edit rights.
+    function deptAdminOk(email) {
+      return isStaff()
+        && myStaff().get('role', '') == 'deptAdmin'
+        && request.auth.token.email != email
+        && request.resource.data.get('department', '')
+            == myStaff().get('department', '')
+        && request.resource.data.get('role', 'staff') != 'systemAdmin'
+        && request.resource.data.get('perms', {}).keys()
+            .hasOnly(myStaff().get('perms', {}).keys());
+    }
     match /staff/{email} {
       allow read: if isStaff();
-      allow create, update: if isSuperAdmin()
-        || (isStaff() && myStaff().role == 'systemAdmin')
-        || (isStaff()
-            && myStaff().role == 'deptAdmin'
-            && myStaff().perms['users.create'] == true
-            && request.resource.data.department == myStaff().department
-            && request.resource.data.role != 'systemAdmin')
+      allow create: if isSuperAdmin()
+        || (isStaff() && myStaff().get('role', '') == 'systemAdmin')
+        || (deptAdminOk(email)
+            && myStaff().get('perms', {}).get('users.create', false) == true);
+      allow update: if isSuperAdmin()
+        || (isStaff() && myStaff().get('role', '') == 'systemAdmin')
+        || (deptAdminOk(email)
+            && (myStaff().get('perms', {}).get('users.edit', false) == true
+                || (myStaff().get('perms', {})
+                      .get('users.suspend', false) == true
+                    && request.resource.data.diff(resource.data)
+                        .affectedKeys().hasOnly(['enabled']))))
         // Self-service: first-login password-change flag only.
         || (request.auth != null
             && request.auth.token.email == email

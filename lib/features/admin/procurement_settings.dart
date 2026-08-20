@@ -175,13 +175,13 @@ final _groups = <_Group>[
 /// on the desk's own state — a hub that reached into another widget's
 /// privates to open them would be worse than one extra parameter.
 Future<void> showProcurementSettings(
-  BuildContext context,
-  WidgetRef ref, {
+  BuildContext deskContext,
+  WidgetRef deskRef, {
   required VoidCallback onMargins,
   required VoidCallback onSheetCodes,
 }) {
   return showDialog<void>(
-    context: context,
+    context: deskContext,
     builder: (context) => AlertDialog(
       title: const Text('Procurement settings'),
       content: SizedBox(
@@ -206,7 +206,13 @@ Future<void> showProcurementSettings(
                           color: AppColors.textSecondary)),
                   const SizedBox(height: AppSpace.md),
                   for (final g in _groups) ...[
-                    _groupTile(context, ref, g),
+                    // The DESK's context and ref, not the dialog's: the
+                    // Open button pops this dialog first, and a target
+                    // dialog opened on the popped context during its
+                    // close animation silently never appears (the
+                    // ~150ms race behind "the button does nothing").
+                    // onMargins/onSheetCodes already work this way.
+                    _groupTile(context, deskContext, deskRef, g),
                     const SizedBox(height: AppSpace.sm),
                   ],
                   _simpleTile(
@@ -268,7 +274,9 @@ Future<void> showProcurementSettings(
   );
 }
 
-Widget _groupTile(BuildContext context, WidgetRef ref, _Group g) => Container(
+Widget _groupTile(BuildContext context, BuildContext deskContext,
+        WidgetRef deskRef, _Group g) =>
+    Container(
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
         color: AppColors.paper,
@@ -288,7 +296,7 @@ Widget _groupTile(BuildContext context, WidgetRef ref, _Group g) => Container(
                 visualDensity: VisualDensity.compact),
             onPressed: () {
               Navigator.pop(context);
-              g.open(context, ref);
+              g.open(deskContext, deskRef);
             },
             child: const Text('Open', style: TextStyle(fontSize: 12)),
           ),

@@ -337,6 +337,63 @@ Future<bool> confirmDialog(BuildContext context,
   return ok ?? false;
 }
 
+/// Runs a write with honest feedback: success is quiet, a permission
+/// denial names the missing right in plain words, and any other
+/// failure surfaces instead of dying as an unhandled async exception.
+/// Returns whether the write went through, so callers can skip their
+/// optimistic follow-ups when it did not.
+Future<bool> runGuarded(
+  BuildContext context,
+  Future<void> Function() op, {
+  String? denied,
+  String? success,
+}) async {
+  try {
+    await op();
+    if (success != null && context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(success)));
+    }
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      final isDenied = e.toString().contains('permission-denied');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: AppColors.error,
+        content: Text(isDenied
+            ? (denied ??
+                'Your account does not have permission for this action. '
+                'Ask an admin to grant it under User Management.')
+            : 'Failed: $e'),
+      ));
+    }
+    return false;
+  }
+}
+
+/// Small "i" affordance for features whose behaviour is not obvious
+/// from the label alone. Hover (or long-press) explains; it never
+/// blocks the action it sits beside.
+class InfoHint extends StatelessWidget {
+  const InfoHint(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: message,
+      waitDuration: const Duration(milliseconds: 250),
+      constraints: const BoxConstraints(maxWidth: 340),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 4),
+        child: Icon(Icons.info_outline,
+            size: 15, color: AppColors.textTertiary),
+      ),
+    );
+  }
+}
+
 /// Label/value pair used in detail dialogs.
 class DetailRow extends StatelessWidget {
   const DetailRow(this.label, this.value, {super.key});

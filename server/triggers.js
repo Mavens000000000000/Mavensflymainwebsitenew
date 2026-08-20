@@ -45,7 +45,8 @@
 
 const { SOURCES, fanOut, repairRequestRows } =
   require("../functions/request-fanout");
-const { announceQuoteSelection } = require("../functions/quote-outcome");
+const { announceQuoteSelection, announceCustomerConfirmed } =
+  require("../functions/quote-outcome");
 const { notifyCustomer, notifyCustomerWhatsApp } =
   require("../functions/customer-email");
 const { extractTicket } = require("../functions/ticket-extract");
@@ -244,6 +245,22 @@ function startListeners(db, { messaging = null, FieldValue, log,
               withGuard(`vendorstatus:${doc.id}`, () =>
                 announceQuoteSelection(db, doc.id, data, { log })
                   .catch((e) => log.error("vendor status announce failed",
+                    { id: doc.id, error: String(e).slice(0, 300) })));
+            }
+
+            // The desk's "Move to: Confirmed" chip — tell the WINNING
+            // supplier the customer confirmed. The function existed and
+            // was exported; nothing ever called it, so the sheet said
+            // QUOTATION WON — CONFIRMED only in the template registry.
+            // `vendorWon` is the durable once-marker the announce
+            // itself stamps, so a restart can never re-ping a supplier
+            // who was already told.
+            if (String(data.status || "") === "CONFIRMED" &&
+                !data.vendorWon &&
+                (data.vendorOutcome || {}).selectedVendor) {
+              withGuard(`vendorwon:${doc.id}`, () =>
+                announceCustomerConfirmed(db, doc.id, data, { log })
+                  .catch((e) => log.error("vendor won announce failed",
                     { id: doc.id, error: String(e).slice(0, 300) })));
             }
 

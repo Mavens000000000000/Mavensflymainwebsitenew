@@ -9,6 +9,7 @@ import '../../core/design/typography.dart';
 import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 /// Website content manager: reviews, FAQs, offers, posts, hero text,
 /// footer/contact and SEO — everything editable, nothing hardcoded.
@@ -340,8 +341,23 @@ class _CrudList<T> extends ConsumerWidget {
                                 ),
                                 IconButton(
                                   iconSize: 16,
-                                  onPressed: () => repo.deleteDoc(
-                                      collection, idOf(item)),
+                                  // Customer-facing content: one
+                                  // misclick must not silently remove
+                                  // a live review, FAQ or offer.
+                                  onPressed: () async {
+                                    final sure = await confirmDialog(
+                                        context,
+                                        title: 'Delete this item?',
+                                        message:
+                                            'It disappears from the '
+                                            'public website '
+                                            'immediately. There is no '
+                                            'undo.');
+                                    if (sure) {
+                                      repo.deleteDoc(
+                                          collection, idOf(item));
+                                    }
+                                  },
                                   icon: const Icon(
                                       Icons.delete_outline,
                                       color: AppColors.error),

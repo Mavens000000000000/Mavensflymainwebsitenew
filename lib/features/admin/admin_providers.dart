@@ -252,14 +252,39 @@ Lead _leadFromBooking(String id, Map<String, dynamic> m) => Lead(
       raw: m,
     );
 
+/// True when an error is Firestore telling us the RULES said no — the
+/// caller lacks a permission, which for a joined pipeline means "show
+/// them the half they may read", never "show them an error page".
+bool _isPermissionDenied(Object? e) =>
+    e.toString().contains('permission-denied');
+
 /// Unified, newest-first lead pipeline (inquiries + bookings).
+///
+/// The two halves are permission-gated SEPARATELY server-side
+/// (inquiries on crm.view, bookings on bookings.view), and several
+/// legitimate permission sets hold one without the other — accounts
+/// reads leads but not bookings, for instance. A denied half therefore
+/// degrades to an empty slice instead of erroring the whole pipeline;
+/// any OTHER error (network, outage) still surfaces with the retry.
 final leadsProvider = Provider<AsyncValue<List<Lead>>>((ref) {
   final inq = ref.watch(_rawInquiriesProvider);
   final book = ref.watch(_rawBookingsProvider);
-  if (inq.isLoading || book.isLoading) return const AsyncValue.loading();
-  final error = inq.error ?? book.error;
+  final inqDenied = inq.hasError && _isPermissionDenied(inq.error);
+  final bookDenied = book.hasError && _isPermissionDenied(book.error);
+  if ((inq.isLoading && !inqDenied) || (book.isLoading && !bookDenied)) {
+    return const AsyncValue.loading();
+  }
+  final error = (inqDenied ? null : inq.error) ??
+      (bookDenied ? null : book.error);
   if (error != null) {
     return AsyncValue.error(error, StackTrace.current);
+  }
+  if (inqDenied && bookDenied) {
+    // Both halves refused: this user genuinely may not read leads.
+    return AsyncValue.error(
+        'permission-denied: your account has neither leads (crm.view) '
+        'nor bookings (bookings.view) access.',
+        StackTrace.current);
   }
   final leads = <Lead>[
     for (final (id, m)
@@ -861,7 +886,30 @@ class AdminRepo {
         .where('voucher', isEqualTo: voucher.name)
         .limit(1)
         .get();
-    if (dup.docs.isNotEmpty) return;
+    if (dup.docs.isNotEmpty) {
+      // The voucher exists — but the DOCUMENT may have changed since it
+      // was posted. Returning unconditionally meant editing an
+      // invoice's amount left the ledger carrying the old figure
+      // forever, silently. Amount (and party, for statements) follow
+      // the document; a voided voucher is left alone — voiding was a
+      // human decision this must not undo.
+      final d = dup.docs.first;
+      final existing = d.data();
+      if (existing['voided'] == true) return;
+      final updates = <String, Object?>{};
+      if ((existing['amountPkr'] as num? ?? 0).toInt() != amountPkr) {
+        updates['amountPkr'] = amountPkr;
+      }
+      if (partyId != null && existing['partyId'] != partyId) {
+        updates['partyId'] = partyId;
+      }
+      if (updates.isNotEmpty) {
+        await d.reference.update(updates);
+        await _log('finance',
+            'AUTO voucher $refNo re-synced to its document (amount)');
+      }
+      return;
+    }
     final debitId = debitAccountId != null
         ? await _ensureSeededAccount(debitAccountId)
         : await _ensureAccount(debitAccount, debitType,
@@ -999,6 +1047,54 @@ class AdminRepo {
     return vouchers;
   }
 
+  /// Cancels an invoice WITHOUT destroying the record (§7: the B2C
+  /// money path needs a refund/credit route, and deletion is not one).
+  /// Status becomes 'cancelled', its 'AUTO ·' vouchers are VOIDED (the
+  /// audit trail stays; balances drop), and when money had already
+  /// been received, a refund voucher is posted: Dr the department's
+  /// sales (the income reverses), Cr Bank & Cash, on the customer's
+  /// party so their statement shows the money going back.
+  Future<void> cancelInvoiceDoc(InvoiceDoc doc,
+      {bool refund = false, int refundPkr = 0}) async {
+    final txns = await _db
+        .collection('finTxns')
+        .where('refNo', isGreaterThanOrEqualTo: doc.number)
+        .where('refNo', isLessThan: '${doc.number}\uf8ff')
+        .get();
+    final batch = _db.batch();
+    var voided = 0;
+    for (final t in txns.docs) {
+      final desc = (t.data()['description'] as String?) ?? '';
+      if (!desc.startsWith('AUTO ·')) continue; // hand entries stay
+      if (t.data()['voided'] == true) continue;
+      batch.update(t.reference, {'voided': true});
+      voided++;
+    }
+    batch.update(_db.collection('invoices').doc(doc.id),
+        {'status': 'cancelled'});
+    await batch.commit();
+    if (refund && refundPkr > 0) {
+      final partyId = await partyIdFor(
+          name: doc.customerName, phone: doc.phone);
+      await autoPost(
+        voucher: VoucherType.payment,
+        refNo: '${doc.number}-REFUND',
+        amountPkr: refundPkr,
+        debitAccount: 'Sales Refunds',
+        debitType: AccountType.income,
+        debitGroup: 'Refunds',
+        creditAccountId: kCashId,
+        description: 'Refund — ${doc.number} ${doc.customerName}',
+        partyId: partyId,
+      );
+    }
+    await _log(
+        'cancel',
+        'Invoice ${doc.number} cancelled ($voided voucher'
+        '${voided == 1 ? '' : 's'} voided'
+        '${refund && refundPkr > 0 ? ', refund posted' : ''})');
+  }
+
   /// Marks an invoice paid and issues its numbered receipt.
   Future<InvoiceDoc> markInvoicePaid(
       InvoiceDoc invoice, String method) async {
@@ -1067,10 +1163,9 @@ class AdminRepo {
     return receipt;
   }
 
-  Future<void> deleteInvoice(String id) async {
-    await _db.collection('invoices').doc(id).delete();
-    await _log('delete', 'Invoice $id removed');
-  }
+  // (deleteInvoice(id) was removed: it deleted the document but left
+  // its 'AUTO ·' vouchers orphaned in the ledger. deleteInvoiceDoc is
+  // the one delete path — document and vouchers go together.)
 
   // ── Staff ───────────────────────────────────────────────────────────────
   Future<void> saveStaff(StaffMember s) async {
@@ -1085,8 +1180,23 @@ class AdminRepo {
   }
 
   // ── Settings ────────────────────────────────────────────────────────────
+  /// Settings writes are Super-Admin-only in firestore.rules. Every
+  /// dialog that can reach this is visible to more people than that, so
+  /// a denial must come back as a sentence a person can act on — the
+  /// silent version of this failure is a manager who "saved" a pipeline
+  /// switch that never changed.
   Future<void> saveSettings(String doc, Map<String, Object?> data) async {
-    await _db.doc('settings/$doc').set(data, SetOptions(merge: true));
+    try {
+      await _db.doc('settings/$doc').set(data, SetOptions(merge: true));
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw StateError(
+            'permission-denied: system settings can only be changed by '
+            'the Super Admin account. You are signed in as '
+            '${_me?.email ?? 'an unknown user'} — nothing was saved.');
+      }
+      rethrow;
+    }
     await _log('settings', 'settings/$doc updated');
   }
 

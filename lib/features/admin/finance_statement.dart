@@ -56,7 +56,9 @@ class StatementBody extends ConsumerStatefulWidget {
 }
 
 class _StatementBodyState extends ConsumerState<StatementBody> {
-  String _type = 'agent';
+  // 'customer' first: the business is B2C (owner decision, Aug 2026).
+  // 'agent' remains selectable so historical agent statements render.
+  String _type = 'customer';
   String? _partyId;
   DateTimeRange? _range;
   bool _visasOnly = true;
@@ -72,7 +74,17 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         end: DateTime.now(),
       );
 
-  bool _inScope(FinTxn t) => !_visasOnly || t.dept == 'visas';
+  // Settlement vouchers (receipts/payments/journal) are stamped with no
+  // dept — money in settles the whole party, not one department — so a
+  // departmental scope must keep them or every statement shows sales
+  // with none of the customer's payments against them.
+  bool _inScope(FinTxn t) =>
+      !_visasOnly ||
+      t.dept == 'visas' ||
+      (t.dept == null &&
+          (t.voucher == VoucherType.receipt ||
+              t.voucher == VoucherType.payment ||
+              t.voucher == VoucherType.journal));
 
   @override
   void initState() {

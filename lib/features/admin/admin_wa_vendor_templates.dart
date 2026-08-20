@@ -844,6 +844,21 @@ class _AdminVendorWaTemplatesState
                       tooltip: 'Delete',
                       icon: const Icon(Icons.delete_outline, size: 16),
                       onPressed: () async {
+                        // Deleting an enabled template removes its
+                        // (service, event) coverage: the next vendor
+                        // send falls back to free-form text, which
+                        // Meta silently drops outside the 24h window.
+                        // Say so before it happens.
+                        final sure = await confirmDialog(context,
+                            title: 'Delete this template?',
+                            message:
+                                '"${t['service'] ?? ''} · ${t['event'] ?? ''}" '
+                                'loses its approved template — sends '
+                                'for that event fall back to free-form '
+                                'text, which WhatsApp drops outside '
+                                'the 24-hour window. Consider '
+                                'disabling it instead.');
+                        if (!sure) return;
                         await FirebaseFirestore.instance
                             .collection('vendorWaTemplates')
                             .doc(t['id'] as String)

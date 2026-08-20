@@ -1597,17 +1597,12 @@ class _PartyStatementDialog extends ConsumerWidget {
         ['—', 'Opening balance', '', _n.format(party.openingPkr)],
     ];
     for (final t in mine) {
-      final signed = party.isReceivable
-          ? (t.voucher == VoucherType.sale
-              ? t.amountPkr
-              : t.voucher == VoucherType.receipt
-                  ? -t.amountPkr
-                  : 0)
-          : (t.voucher == VoucherType.bill
-              ? t.amountPkr
-              : t.voucher == VoucherType.payment
-                  ? -t.amountPkr
-                  : 0);
+      // The ONE signed-amount definition (finance_providers) — the
+      // inline switch this replaced returned 0 for journal adjustments
+      // against AR/AP (refunds, write-offs), so this dialog's running
+      // balance disagreed with partyBalance on exactly the parties
+      // that needed looking at.
+      final signed = partySignedAmount(party, t);
       running += signed;
       rows.add([
         _d(t.date),
@@ -1719,15 +1714,18 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   /// from Service Costing when the package has one, and optionally
   /// posts the sale voucher — the automatic accounting link.
   Future<void> _newFromBooking(BuildContext context) async {
+    // Ordered NEWEST first at the query — without orderBy, Firestore's
+    // default document-id order made this an arbitrary 100 once the
+    // collection grew past it, and the picker quietly stopped showing
+    // recent bookings.
     final snap = await FirebaseFirestore.instance
         .collection('bookings')
+        .orderBy('createdAt', descending: true)
         .limit(100)
         .get();
     final bookings = snap.docs
         .map((d) => Booking.fromMap(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => (b.createdAt ?? DateTime(2000))
-          .compareTo(a.createdAt ?? DateTime(2000)));
+        .toList(growable: false);
     if (!context.mounted) return;
     if (bookings.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -1832,6 +1830,11 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
           '${now.month.toString().padLeft(2, '0')}'
           '${now.day.toString().padLeft(2, '0')}-'
           '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+      // The receivable belongs to a NAMED customer — without partyId
+      // the sale sat in the AR control account and no statement, aging
+      // or balance ever showed who owed it.
+      final partyId = await repo.partyIdFor(
+          name: b.customerName, phone: b.phone, type: 'customer');
       await repo.saveDoc(
           'finTxns',
           null,
@@ -1842,6 +1845,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             creditAccountId: salesAccountFor(b.dept),
             amountPkr: sell,
             dept: b.dept,
+            partyId: partyId,
+            approved: ref.read(finPermsProvider).can('approve'),
             description:
                 '${b.packageTitle} · ${b.travelers} travelers · '
                 'booking ${b.id.substring(0, 8)}',
