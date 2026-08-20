@@ -926,6 +926,15 @@ console.log('\n== Test 12: attachment pasted AFTER the pull still arrives ==');
   check('the fixed in-cell image replaces the marker and re-queues',
     String(v2.attachmentUrl).includes('FIXED-IN-CELL') &&
     v2.extractStatus === '');
+
+  // The /healthz diagnostic: counts and error class only.
+  const { backfillDiag } = require('../../functions/vendor-pull.js');
+  const diag = backfillDiag();
+  check('the backfill diagnostic reports the last pull, PII-free',
+    diag.at !== '' && diag.backfilled >= 1 &&
+    !JSON.stringify(diag).includes('MF-REQ') &&
+    !JSON.stringify(diag).includes('avenue'),
+    JSON.stringify(diag));
 }
 
 gw.close();

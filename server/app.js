@@ -307,9 +307,15 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     const booting = Date.now() - started < 90000;
     const degraded = reason !== undefined;
     const shouldFail = degraded && !unfixableByRestart && !booting;
+    // The late-attachment backfill's last outcome — counts and an error
+    // class only, never a vendor name, url or request id. Public on
+    // purpose: "did the backfill run, and did the gateway answer" must
+    // be checkable without desk credentials.
+    const { backfillDiag } = require("../functions/vendor-pull");
     res.status(shouldFail ? 503 : 200).json({
       ok: !degraded,
       uptimeSec: Math.round((Date.now() - started) / 1000),
+      attachmentBackfill: backfillDiag(),
       ...(degraded && unfixableByRestart
         ? { restartWillNotHelp: true } : {}),
       ...healthCache.body,
