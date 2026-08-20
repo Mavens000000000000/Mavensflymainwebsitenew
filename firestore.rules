@@ -248,7 +248,10 @@ service cloud.firestore {
     // Public hotel directory content (no personal data).
     match /hotels/{id} {
       allow read: if true;
-      allow write: if isStaff();
+      // Storefront hotel directory: service departments and the super
+      // admin, like its sibling CMS collections — bare isStaff() let
+      // an HR or accounts login rewrite the public hotel pages.
+      allow write: if isSuperAdmin() || isServiceDept();
     }
     // Suppliers. `sheetWebhookUrl` on these documents is a BEARER
     // CREDENTIAL — whoever holds it can append rows to that vendor's
@@ -594,8 +597,14 @@ service cloud.firestore {
       allow read: if hasPerm('bookings.view') || ownsEmail();
       allow update: if hasPerm('bookings.update');
       allow delete: if isSuperAdmin();
+      // Notes ride BOTH surfaces: bookings are also leads (the CRM
+      // merges inquiries+bookings), so a sales account with crm.edit
+      // must keep writing notes on booking-kind leads — gating on
+      // bookings.* alone would silently kill the leads screen's notes
+      // for half the pipeline.
       match /notes/{noteId} {
-        allow read, create: if isStaff();
+        allow read: if hasPerm('bookings.view') || hasPerm('crm.view');
+        allow create: if hasPerm('bookings.update') || hasPerm('crm.edit');
         allow update, delete: if isSuperAdmin();
       }
       // Customer-uploaded booking documents (passport/CNIC/photo scans).
@@ -660,7 +669,13 @@ service cloud.firestore {
             && myStaff().get('perms', {}).get('users.create', false) == true);
       allow update: if isSuperAdmin()
         || (isStaff() && myStaff().get('role', '') == 'systemAdmin')
+        // The EXISTING doc must already be in the admin's department:
+        // deptAdminOk validates only the INCOMING doc, so without this
+        // pin a dept admin could pull another department's account
+        // into their own by writing their department into the update.
         || (deptAdminOk(email)
+            && resource.data.get('department', '')
+                == myStaff().get('department', '')
             && (myStaff().get('perms', {}).get('users.edit', false) == true
                 || (myStaff().get('perms', {})
                       .get('users.suspend', false) == true

@@ -502,6 +502,77 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
     assertSucceeds(getDoc(doc(owner, 'gatewayJobs/job-leads'))));
 }
 
+// ── A deptAdmin cannot annex another department's people ───────────────
+{
+  console.log('\n— cross-department staff hijack —');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'staff/victim@mavensfly.dev'), {
+      email: 'victim@mavensfly.dev', department: 'visas',
+      enabled: true, role: 'staff',
+      perms: { 'visas.view': true }, permsConfigured: true,
+    });
+  });
+  const da = as('deptadmin@mavensfly.dev');
+  // The old rule validated only the INCOMING document, so writing your
+  // own department into the update passed every check — a sales admin
+  // could pull a visas account into sales and re-perm it.
+  await check('updating an out-of-department doc is refused even when '
+    + 'the update writes your own department into it', () =>
+    assertFails(setDoc(doc(da, 'staff/victim@mavensfly.dev'), {
+      email: 'victim@mavensfly.dev', department: 'sales',
+      enabled: true, role: 'staff',
+      perms: { 'crm.view': true }, permsConfigured: true,
+    })));
+}
+
+// ── Booking notes are not an all-staff feed ────────────────────────────
+{
+  console.log('\n— booking notes scoping —');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'bookings/bk1'), {
+      name: 'Customer X', phone: '0300', status: 'fresh',
+    });
+    await setDoc(doc(db, 'bookings/bk1/notes/n1'), {
+      text: 'called the customer', byEmail: 'sales@mavensfly.dev',
+    });
+    // junior@ was suspended by the delegation section above; the
+    // crm.view-only role needs its own live account here.
+    await setDoc(doc(db, 'staff/reader@mavensfly.dev'), {
+      email: 'reader@mavensfly.dev', department: 'sales',
+      enabled: true, role: 'staff',
+      perms: { 'crm.view': true }, permsConfigured: true,
+    });
+  });
+  const hr = as('hr@mavensfly.dev');
+  const reader = as('reader@mavensfly.dev');
+  const da = as('deptadmin@mavensfly.dev');
+  await check('an HR account cannot read booking notes', () =>
+    assertFails(getDoc(doc(hr, 'bookings/bk1/notes/n1'))));
+  await check('a crm.view holder reads them — bookings are also leads',
+    () => assertSucceeds(getDoc(doc(reader, 'bookings/bk1/notes/n1'))));
+  await check('crm.view alone cannot WRITE a note', () =>
+    assertFails(setDoc(doc(reader, 'bookings/bk1/notes/n2'),
+      { text: 'sneaky', byEmail: 'reader@mavensfly.dev' })));
+  await check('crm.edit writes one', () =>
+    assertSucceeds(setDoc(doc(da, 'bookings/bk1/notes/n3'),
+      { text: 'follow up Monday', byEmail: 'deptadmin@mavensfly.dev' })));
+}
+
+// ── Storefront hotel directory is service-department territory ─────────
+{
+  console.log('\n— hotel directory writes —');
+  const hr = as('hr@mavensfly.dev');
+  const visa = as('visa@mavensfly.dev');
+  await check('an HR account cannot rewrite the hotel pages', () =>
+    assertFails(setDoc(doc(hr, 'hotels/h1'),
+      { name: 'Fake Hotel', city: 'Makkah' })));
+  await check('a service department can', () =>
+    assertSucceeds(setDoc(doc(visa, 'hotels/h1'),
+      { name: 'Anjum Hotel', city: 'Makkah' })));
+}
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

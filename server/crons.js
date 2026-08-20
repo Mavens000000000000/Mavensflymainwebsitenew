@@ -218,12 +218,16 @@ function startCrons(db, { log }) {
           require("./sheets-import");
         // eslint-disable-next-line global-require
         const { postGateway } = require("../functions/request-fanout");
-        const r = await runSheetSyncOnce(db, { postGateway, log });
+        // ONE settings read shared by both passes on this tick.
+        const settings = count("cron:sheet-sync-settings",
+          await db.doc("settings/integrations").get()).data() || {};
+        const r = await runSheetSyncOnce(db,
+          { postGateway, log, settings });
         if (r.imported || r.errors) log.info("sheet sync", r);
         // Central Leads register: keep Status / Last Updated columns
         // honest. Bounded to what actually changed since the last pass.
         const cr = await runCentralStatusRefresh(db,
-          { postGateway, sinceIso: centralRefreshSince });
+          { postGateway, sinceIso: centralRefreshSince, settings });
         centralRefreshSince = cr.nextSince;
         if (cr.updated || cr.error) log.info("central refresh", cr);
       } catch (e) {

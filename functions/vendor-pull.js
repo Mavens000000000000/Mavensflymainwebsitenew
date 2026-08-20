@@ -547,15 +547,25 @@ async function advanceRequest(db, ref, request) {
   // cannot tell "everybody answered" from "we never asked anybody", and
   // the honest reading is that the quotes in hand are all there are.
   let next = "QUOTATIONS_RECEIVED";
-  for (const vendorId of asked) {
-    const q = await db
-      .collection("hotelQuotes")
-      .doc(`${vendorId}_${ref}`)
-      .get()
-      .catch(() => null);
-    if (!q || !q.exists) {
+  const quoteRefs = asked.map((vendorId) =>
+    db.collection("hotelQuotes").doc(`${vendorId}_${ref}`));
+  if (quoteRefs.length && typeof db.getAll === "function") {
+    // One RPC for every asked vendor instead of a sequential get per
+    // vendor. Only EXISTENCE is asked, and an unreadable answer must
+    // read as "cannot claim everyone answered", exactly like the old
+    // per-get catch.
+    const snaps = await db.getAll(...quoteRefs).catch(() => null);
+    if (!snaps || snaps.some((s) => !s || !s.exists)) {
       next = "PARTIAL_RESPONSE";
-      break;
+    }
+  } else {
+    // Test fakes have no getAll; the sequential path stays for them.
+    for (const qr of quoteRefs) {
+      const q = await qr.get().catch(() => null);
+      if (!q || !q.exists) {
+        next = "PARTIAL_RESPONSE";
+        break;
+      }
     }
   }
   if (next === status) return null;

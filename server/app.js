@@ -136,11 +136,25 @@ const NON_GATEWAY_ACTIONS = [
 function createApp(db, { log, auth = null, FieldValue = null }) {
   const app = express();
   app.disable("x-powered-by");
+  // One proxy hop (Coolify's Traefik) sits in front of this app, so
+  // req.ip must come from X-Forwarded-For's last untrusted entry or
+  // every visitor shares the proxy's address — which would make the
+  // per-IP throttle below one global bucket.
+  app.set("trust proxy", 1);
   app.use(express.json({ limit: "64kb" }));
 
   // Lock key -> running jobId, for SERIALIZED_GATEWAY_ACTIONS. Held
   // per app instance so test rigs stay independent.
   const runningGatewayJobs = new Map();
+
+  // /campaign/track support: the slug -> docRef resolution cached 60s
+  // (misses included), because the query fired on EVERY public promo
+  // page view, WhatsApp click and lead — one billed query per hit on
+  // an open endpoint. And a per-IP minute bucket, because an open
+  // write endpoint with no throttle lets one curl loop inflate the
+  // campaign counters and burn the daily quota.
+  const trackSlugCache = new Map(); // slug -> { ref, at }
+  const trackBuckets = new Map();   // ip -> { n, at }
 
   // The Cloud Function ran with `cors: true` (any origin). The tracker
   // is public by design — what protects the data is that the caller
@@ -185,6 +199,13 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     aiExtraction: "off" } };
   let emailProof = { at: 0, fp: "", ok: false, verifiedAt: null,
     reason: "" };
+  // The two secret documents, cached five minutes. The 30-second
+  // refresh cadence re-read them ~5,800 times a day to rediscover
+  // credentials that change a few times a year. A credential change or
+  // a config outage now surfaces within five minutes instead of
+  // thirty seconds — the 503-on-unreachable behaviour is unchanged,
+  // only its detection latency.
+  let configCache = { at: 0, smtp: null, anthropic: null };
   let healthRefreshing = false;
   /// Epoch ms the config store first became unreachable; 0 when healthy.
   let configDownSince = 0;
@@ -207,21 +228,28 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     const attempts = 3;
     try {
       let c;
-      let lastErr;
-      for (let i = 0; i < attempts; i += 1) {
-        try {
-          c = await within(4000, smtpCreds(db));
-          lastErr = null;
-          break;
-        } catch (e) {
-          lastErr = e;
-          // 0.5s, 1s — bounded, so healthz still answers promptly.
-          await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+      let a;
+      if (Date.now() - configCache.at < 300000 && configCache.smtp) {
+        c = configCache.smtp;
+        a = configCache.anthropic || {};
+      } else {
+        let lastErr;
+        for (let i = 0; i < attempts; i += 1) {
+          try {
+            c = await within(4000, smtpCreds(db));
+            lastErr = null;
+            break;
+          } catch (e) {
+            lastErr = e;
+            // 0.5s, 1s — bounded, so healthz still answers promptly.
+            await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+          }
         }
+        if (lastErr) throw lastErr;
+        a = (await within(4000, db.doc("secrets/anthropic").get()))
+          .data() || {};
+        configCache = { at: Date.now(), smtp: c, anthropic: a };
       }
-      if (lastErr) throw lastErr;
-      const a = (await within(4000, db.doc("secrets/anthropic").get()))
-        .data() || {};
       if (a.apiKey) ai = "configured";
       if (c.host && c.user && c.pass) {
         const fp = JSON.stringify([c.host, c.port, c.user, c.pass]);
@@ -546,28 +574,32 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         res.status(404).json({ error: "not found" });
         return;
       }
-      let ticket = null;
-      let selectedQuote = null;
-      try {
-        const q = await db.collection("hotelQuotes")
-          .doc(String(data.selectedQuoteId || "")).get();
-        selectedQuote = q.data() || null;
-        ticket = (selectedQuote || {}).ticket || null;
-      } catch { /* renders without the flight table */ }
-      let payment = null;
-      try {
-        payment = (await db.doc("settings/payment").get()).data() || null;
-      } catch { /* renders without the payment block */ }
-      let branding = null;
-      try {
-        branding = (await db.doc("settings/docs").get()).data() || null;
-      } catch { /* built-in wording */ }
-      let registry = null;
-      try {
-        // eslint-disable-next-line global-require
-        const { loadRegistry } = require("../functions/service-registry.js");
-        registry = await loadRegistry(db);
-      } catch { /* hardcoded labels */ }
+      // The four supporting reads are independent of each other, so
+      // they run in parallel — the route used to make five sequential
+      // round trips before the first PDF byte. Each keeps its own
+      // graceful degradation: a missing source renders without that
+      // block, never a broken document.
+      // eslint-disable-next-line global-require
+      const { loadRegistry } = require("../functions/service-registry.js");
+      // doc("") throws SYNCHRONOUSLY — before a .catch can attach — so
+      // a request with no selection must not build that ref at all.
+      const selectedId = String(data.selectedQuoteId || "");
+      const [selectedQuote, payment, branding, registry] =
+        await Promise.all([
+          selectedId
+            ? db.collection("hotelQuotes").doc(selectedId).get()
+                .then((q) => q.data() || null)
+                .catch(() => null)   /* renders without the flight table */
+            : Promise.resolve(null),
+          db.doc("settings/payment").get()
+            .then((d) => d.data() || null)
+            .catch(() => null),      /* renders without the payment block */
+          db.doc("settings/docs").get()
+            .then((d) => d.data() || null)
+            .catch(() => null),      /* built-in wording */
+          loadRegistry(db).catch(() => null), /* hardcoded labels */
+        ]);
+      const ticket = (selectedQuote || {}).ticket || null;
       // eslint-disable-next-line global-require
       const { buildQuotationPdf } = require("../functions/quote-pdf");
       const pdf = await buildQuotationPdf(data, rate, ticket,
@@ -618,14 +650,23 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       if (!allowed && email) {
         const staff = (await db.collection("staff").doc(email).get()).data();
         const perms = (staff || {}).perms || {};
+        const act = String((req.body || {}).action);
+        // Each action family needs ITS OWN key. procurement.manage is
+        // the vendor-management permission, and it used to open EVERY
+        // whitelisted action — including readLeadsSheet, which returns
+        // campaign leads rows (customer names and phone numbers). The
+        // CRM-side actions are CRM work: crm.edit opens them, and only
+        // them; the vendor-sheet actions stay on procurement.manage.
+        const crmActions = [
+          "syncLeadSheet", "readLeadsSheet",
+          "createCentralLeadsSheet", "setCentralLeadsSheet",
+          "appendCentralLead", "updateCentralLeads",
+        ];
         allowed = !!staff && staff.enabled !== false &&
           (staff.role === "systemAdmin" ||
-            perms["procurement.manage"] === true ||
-            // The lead-sheet sync is CRM work, not procurement: a sales
-            // operator with lead-edit rights may press Sync now without
-            // being handed the vendor-management keys.
-            (String((req.body || {}).action) === "syncLeadSheet" &&
-              perms["crm.edit"] === true));
+            (crmActions.includes(act)
+              ? perms["crm.edit"] === true
+              : perms["procurement.manage"] === true));
       }
       if (!allowed) {
         log.warn("admin gateway denied", { email });
@@ -1205,6 +1246,20 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           await db.doc("settings/integrations")
             .set({ sheetToken: String(params.newToken || "") },
               { merge: true });
+          // Every supplier endpoint re-proves itself against the NEW
+          // token: tokenOk flips false HERE, server-side, and the next
+          // successful pull flips it back per vendor. The client used
+          // to own this flagging and skipped it whenever the operator
+          // closed the rotate dialog before the sweep finished.
+          try {
+            for (const colName of ["vendors", "hotelVendors"]) {
+              const vs = await db.collection(colName)
+                .where("enabled", "==", true).get();
+              for (const d of vs.docs) {
+                await d.ref.update({ tokenOk: false }).catch(() => {});
+              }
+            }
+          } catch { /* best-effort — the rotation itself stands */ }
         }
         // The register's identity is server state, not a browser field:
         // the fan-out and the cron read it from settings, so it is
@@ -1255,9 +1310,34 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         res.status(400).json({ error: "slug and type required" });
         return;
       }
-      const snap = await db.collection("marketingPages")
-        .where("slug", "==", slug).limit(1).get();
-      if (snap.empty) {
+      // 60 events a minute per IP is far above any human browsing a
+      // promo page; a curl loop hits the wall in one second. The map
+      // is cleared, not pruned, at 5,000 entries — losing every bucket
+      // once in a while merely lets everyone start a fresh minute.
+      const nowMs = Date.now();
+      const ip = String(req.ip || "");
+      const bucket = trackBuckets.get(ip) || { n: 0, at: nowMs };
+      if (nowMs - bucket.at > 60000) { bucket.n = 0; bucket.at = nowMs; }
+      bucket.n++;
+      if (trackBuckets.size > 5000) trackBuckets.clear();
+      trackBuckets.set(ip, bucket);
+      if (bucket.n > 60) {
+        res.status(429).json({ error: "too many events" });
+        return;
+      }
+      // Slug -> docRef, cached 60s with misses included: a busy page
+      // costs ONE query a minute instead of one per view, and a bad
+      // slug hammered in a loop bills one query a minute, not one per
+      // attempt. The increment below stays per-hit and atomic.
+      let hit = trackSlugCache.get(slug);
+      if (!hit || nowMs - hit.at > 60000) {
+        const snap = await db.collection("marketingPages")
+          .where("slug", "==", slug).limit(1).get();
+        if (trackSlugCache.size > 500) trackSlugCache.clear();
+        hit = { ref: snap.empty ? null : snap.docs[0].ref, at: nowMs };
+        trackSlugCache.set(slug, hit);
+      }
+      if (!hit.ref) {
         // No campaign doc yet (seeded-default period): count nothing,
         // fail nothing — the page must never care.
         res.json({ ok: true, counted: false });
@@ -1268,11 +1348,15 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       // them, and this endpoint fires on EVERY promo page view.
       // Injected like startListeners' FieldValue; the test rig's fake
       // db has no sentinel support, so it keeps the read-modify-write.
-      await snap.docs[0].ref.update({
-        [field]: FieldValue
-            ? FieldValue.increment(1)
-            : (Number(snap.docs[0].data()[field]) || 0) + 1,
-      }).catch(() => {});
+      if (FieldValue) {
+        await hit.ref.update({ [field]: FieldValue.increment(1) })
+          .catch(() => {});
+      } else {
+        const cur = (await hit.ref.get()).data() || {};
+        await hit.ref.update({
+          [field]: (Number(cur[field]) || 0) + 1,
+        }).catch(() => {});
+      }
       res.json({ ok: true, counted: true });
     } catch (e) {
       next(e);

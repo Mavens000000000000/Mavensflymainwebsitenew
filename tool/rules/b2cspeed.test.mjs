@@ -259,7 +259,7 @@ console.log('\n5. the server stops paying for nothing');
     /vendorsOnce \?\?= await db\.collection\("vendors"\)/.test(FAN));
   const APP = read('server/app.js');
   check('campaign counters increment atomically when the sentinel exists',
-    /FieldValue\s*\n?\s*\? FieldValue\.increment\(1\)/.test(APP));
+    /if \(FieldValue\) \{[\s\S]{0,200}?FieldValue\.increment\(1\)/.test(APP));
   check('and the sentinel is injected from index.js',
     /FieldValue: admin\.firestore\.FieldValue,\s*\n\s*\}\)\.listen/.test(
       read('server/index.js')));
