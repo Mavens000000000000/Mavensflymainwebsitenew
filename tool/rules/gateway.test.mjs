@@ -875,6 +875,59 @@ console.log('\n== §9/§10: payment received → issued ==');
     docs.some((d) => d.id === 'avenue_MF-REQ-20260814-BOOK_issued'));
 }
 
+console.log('\n== Test 12: attachment pasted AFTER the pull still arrives ==');
+{
+  // "Pulled at" gates the quote read — so the screenshot a supplier
+  // pastes after ticking Submitted used to leave the desk on
+  // "Supplier attachment — not filed yet" forever.
+  const sheet = gw.state.drive.get(SHEET);
+  const qRef = db.doc('hotelQuotes/avenue_MF-REQ-20260812-HOTEL');
+  check('the trap is real: the pulled quote holds no attachment',
+    ((await qRef.get()).data() || {}).attachmentUrl === '');
+  // The stuck desk state the owner reported.
+  await qRef.set({ extractStatus: 'failed' }, { merge: true });
+  const row = sheet.tabs.get('Hotels').rows
+    .find((r) => r['Request ID'] === 'MF-REQ-20260812-HOTEL');
+  row['Attachment link'] =
+    'https://drive.google.com/file/d/LATE-SCREENSHOT-000000001/view';
+  const rep = await pullQuotes(db, fetch);
+  const q1 = (await qRef.get()).data();
+  check('the next scheduled pull backfills the late screenshot',
+    String(q1.attachmentUrl).includes('LATE-SCREENSHOT'), q1.attachmentUrl);
+  check('and re-queues extraction, so the desk heals hands-free',
+    q1.extractStatus === '');
+  check('the pull report counts it',
+    (rep.vendors || []).some((v) => v.attachmentsBackfilled >= 1),
+    JSON.stringify(rep.vendors));
+
+  // A floating screenshot on an already-pulled row: the marker must
+  // reach the desk (so it can show the supplier instruction), then
+  // stay quiet until something actually changes.
+  const vRef = db.doc('hotelQuotes/avenue_MF-REQ-20260812-VISA');
+  const vrow = sheet.tabs.get('Visas').rows
+    .find((r) => r['Request ID'] === 'MF-REQ-20260812-VISA');
+  vrow.__floatingImage = true;
+  await pullQuotes(db, fetch);
+  const v1 = (await vRef.get()).data();
+  check('a floating screenshot on a pulled row reaches the desk as the marker',
+    v1.attachmentUrl === 'floating-image');
+  check('with extraction queued so the red instruction appears',
+    v1.extractStatus === '');
+  // The extractor marks it failed; nothing changed on the sheet.
+  await vRef.set({ extractStatus: 'failed' }, { merge: true });
+  await pullQuotes(db, fetch);
+  check('an unchanged floating marker is NOT re-queued every quarter-hour',
+    (await vRef.get()).data().extractStatus === 'failed');
+  // The supplier follows the instruction and re-inserts in-cell.
+  vrow['Attachment link'] =
+    'https://drive.google.com/file/d/FIXED-IN-CELL-000000001/view';
+  await pullQuotes(db, fetch);
+  const v2 = (await vRef.get()).data();
+  check('the fixed in-cell image replaces the marker and re-queues',
+    String(v2.attachmentUrl).includes('FIXED-IN-CELL') &&
+    v2.extractStatus === '');
+}
+
 gw.close();
 console.log(`\ngateway rig: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

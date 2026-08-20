@@ -508,6 +508,9 @@ const GATEWAY_ACTION_POLICY = {
   createCentralLeadsSheet: { timeoutMs: 90000, retries: 2 },
   setCentralLeadsSheet: { timeoutMs: 45000, retries: 2 },
   readQuotes: { timeoutMs: 30000, retries: 3 },
+  // Re-reads the attachment cell of named rows; filing an in-cell
+  // image to Drive is the slow part, and repeats reuse the filed copy.
+  readQuoteAttachments: { timeoutMs: 45000, retries: 2 },
   readBookings: { timeoutMs: 30000, retries: 3 },
   readRequest: { timeoutMs: 20000, retries: 3 },
 };

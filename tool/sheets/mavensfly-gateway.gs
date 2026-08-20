@@ -1377,9 +1377,15 @@ function extractCellImage_(sheet, row, col, requestId, tabName) {
   try {
     var v = sheet.getRange(row, col).getValue();
     if (!v || typeof v.getContentUrl !== "function") return "";
+    var name = requestId + " - " + tabName + " screenshot.png";
+    var folder = attachmentsFolder_();
+    // Filed on an earlier pass? Reuse it. The attachment backfill
+    // re-visits already-pulled rows, and without this every visit
+    // would mint another copy of the same screenshot into Drive.
+    var existing = folder.getFilesByName(name);
+    if (existing.hasNext()) return existing.next().getUrl();
     var blob = UrlFetchApp.fetch(v.getContentUrl()).getBlob();
-    var file = attachmentsFolder_().createFile(blob)
-      .setName(requestId + " - " + tabName + " screenshot.png");
+    var file = folder.createFile(blob).setName(name);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     return file.getUrl();
   } catch (err) {
@@ -1444,6 +1450,57 @@ function readQuotes_(p) {
     }
   });
   return { ok: true, quotes: out };
+}
+
+/**
+ * Late attachments. "Pulled at" gates readQuotes_ — deliberately, so a
+ * row is collected once — but a vendor who fills the fares, ticks
+ * Submitted, and only THEN pastes the screenshot leaves a quote on the
+ * desk with no attachment forever ("Supplier attachment — not filed
+ * yet"). This action re-reads JUST the attachment cell of the specific
+ * rows the server still holds empty, regardless of the pulled stamp:
+ * typed URL, hyperlink over text, in-cell image (filed to Drive,
+ * reused by name on repeat visits), or the floating-image marker.
+ */
+function readQuoteAttachments_(p) {
+  assertAllowedSheet_(p.sheetId);
+  var wanted = {};
+  (p.requestIds || []).slice(0, 50).forEach(function (id) {
+    var k = String(id || "").trim().toUpperCase();
+    if (k) wanted[k] = true;
+  });
+  var ss = SpreadsheetApp.openById(p.sheetId);
+  var out = [];
+  Object.keys(SERVICE_TABS).forEach(function (tabName) {
+    var sheet = ss.getSheetByName(tabName);
+    if (!sheet) return;
+    var map = headerMap_(sheet);
+    if (!map["Request ID"] || !map["Attachment link"]) return;
+    var last = sheet.getLastRow();
+    if (last < 2) return;
+    var values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn())
+      .getValues();
+    for (var r = 0; r < values.length; r++) {
+      var id = String(values[r][map["Request ID"] - 1] || "")
+        .trim().toUpperCase();
+      if (!wanted[id]) continue;
+      var url = String(values[r][map["Attachment link"] - 1] || "").trim();
+      if (!url) {
+        try {
+          var rt = sheet.getRange(r + 2, map["Attachment link"])
+            .getRichTextValue();
+          if (rt && rt.getLinkUrl()) url = String(rt.getLinkUrl());
+        } catch (err) { /* older runtime: fall through to the image */ }
+      }
+      if (!url) {
+        url = extractCellImage_(
+          sheet, r + 2, map["Attachment link"], id, tabName);
+      }
+      if (!url && floatingImageNear_(sheet, r + 2)) url = "floating-image";
+      if (url) out.push({ requestId: id, tab: tabName, url: url });
+    }
+  });
+  return { ok: true, attachments: out };
 }
 
 /**
@@ -2311,6 +2368,8 @@ function doPost(e) {
       case "readRequest": return reply_(readRequest_(payload));
       case "sendEmail": return reply_(sendEmail_(payload));
       case "readQuotes": return reply_(readQuotes_(payload));
+      case "readQuoteAttachments":
+        return reply_(readQuoteAttachments_(payload));
       case "markPulled": return reply_(markPulled_(payload));
       case "readBookings": return reply_(readBookings_(payload));
       case "markBookingPulled": return reply_(markBookingPulled_(payload));
@@ -2397,6 +2456,12 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v21 = late attachments (2026-08-20): readQuoteAttachments re-reads
+  //      just the Attachment cell of named, already-pulled rows, so a
+  //      screenshot the vendor pastes AFTER submitting still reaches
+  //      the desk; floating detection is exact-row (no neighbour
+  //      blame); filed cell images are reused by name, never
+  //      duplicated.
   // v20 = the Central Leads register (2026-08-19): one INTERNAL master
   //      spreadsheet ("Mavens Fly — Central Leads"), one row per master
   //      Request Number, every service and every source — created or
@@ -2482,7 +2547,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 20 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 21 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

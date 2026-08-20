@@ -179,6 +179,27 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
       }
       return { ok: true, quotes: out };
     },
+    // Late attachments — re-read JUST the attachment cell of named
+    // rows, pulled or not. Mirrors readQuoteAttachments_ in the .gs;
+    // a row with __floatingImage set models a screenshot pasted OVER
+    // the grid (only detectable, never readable).
+    readQuoteAttachments(p) {
+      assertAllowed(p.sheetId);
+      const wanted = new Set((p.requestIds || []).slice(0, 50)
+        .map((id) => String(id || '').trim().toUpperCase())
+        .filter(Boolean));
+      const out = [];
+      for (const [tabName, tab] of sheetOf(p.sheetId).tabs) {
+        for (const r of tab.rows) {
+          const id = String(r['Request ID'] || '').trim().toUpperCase();
+          if (!wanted.has(id)) continue;
+          let url = String(r['Attachment link'] || '').trim();
+          if (!url && r.__floatingImage) url = 'floating-image';
+          if (url) out.push({ requestId: id, tab: tabName, url });
+        }
+      }
+      return { ok: true, attachments: out };
+    },
     // §6 — booking documents, collected on their OWN unpulled marker.
     // The booking arrives days after the quote, on a row whose "Pulled
     // at" was stamped long ago; sharing the marker would either
