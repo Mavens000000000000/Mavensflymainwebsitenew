@@ -1455,8 +1455,15 @@ async function escalateToBackups(db, nowMs) {
   if (settings.pipelineEnabled === false) return { escalated: 0 };
   const registry = await loadRegistry(db);
 
+  // By STATUS, same shape as queueReminders: the sweep only ever acts
+  // on requests still waiting on suppliers, and reading the newest 100
+  // regardless of state was 2,400 reads a day spent rediscovering that
+  // most were closed. `in` is equality-like — automatic index, no
+  // composite to deploy — and the in-loop status check below stays as
+  // the second guard.
   const snap = await db.collection("hotelRequests")
-    .orderBy("createdAt", "desc").limit(100).get();
+    .where("status", "in", ["SENT_TO_VENDORS", "WAITING_FOR_RESPONSE"])
+    .limit(100).get();
   let escalated = 0;
   // The enabled-vendor list does not change mid-run, but it was being
   // re-read INSIDE the loop below — up to a hundred identical reads

@@ -345,9 +345,11 @@ function startListeners(db, { messaging = null, FieldValue, log,
             }
 
             withGuard(`email:${doc.id}`, async () => {
+              let emailVerdict = "";
               try {
                 const verdict = await notifyCustomer(
                   db, fetchImpl, doc.id, before, data);
+                emailVerdict = verdict;
                 if (verdict !== "no selection change" &&
                     verdict !== "already notified") {
                   await doc.ref
@@ -400,6 +402,11 @@ function startListeners(db, { messaging = null, FieldValue, log,
                 // exactly the reviewed ticket fields the email carries.
                 // No vendor identity, no cost, no margin: those fields
                 // do not exist on the ticket map by construction.
+                // Skipped on boot replays ("already notified"): the
+                // mirror was copied when the approval really happened,
+                // and re-copying it on every restart was a quote read
+                // plus a status write per approved request per boot.
+                if (emailVerdict !== "already notified") {
                 try {
                   const qd = (await db.collection("hotelQuotes")
                     .doc(String(data.selectedQuoteId)).get()).data() || {};
@@ -409,6 +416,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
                       .set({ ticket: qd.ticket }, { merge: true });
                   }
                 } catch { /* the tracker extra never blocks approval */ }
+                }
               }
             });
           }

@@ -367,8 +367,12 @@ async function syncLeadSheet(db, settings, conn,
 
 /** One pass over every enabled auto-sync connection. Per-connection
  *  errors are recorded on that connection and never stop the others. */
-async function runSheetSyncOnce(db, { postGateway, log }) {
-  const settings =
+async function runSheetSyncOnce(db, { postGateway, log,
+  settings: settingsIn = null }) {
+  // The cron passes one settings snapshot into both this and
+  // runCentralStatusRefresh — the tick used to read the same document
+  // twice, 576 reads a day to hold one unchanged configuration.
+  const settings = settingsIn ||
     (await db.doc("settings/integrations").get()).data() || {};
   if (!settings.gatewayUrl) return { ran: 0, imported: 0, errors: 0 };
   const snap = await db.collection("sheetConnections").get();
@@ -400,8 +404,9 @@ async function runSheetSyncOnce(db, { postGateway, log }) {
  * 14 Aug). The update touches ONLY the status columns — the gateway
  * enforces that — so the team's Internal Remarks are never overwritten.
  */
-async function runCentralStatusRefresh(db, { postGateway, sinceIso }) {
-  const settings =
+async function runCentralStatusRefresh(db, { postGateway, sinceIso,
+  settings: settingsIn = null }) {
+  const settings = settingsIn ||
     (await db.doc("settings/integrations").get()).data() || {};
   if (!settings.gatewayUrl || !settings.centralLeadsSheetId ||
       settings.centralLeadsEnabled === false) {
