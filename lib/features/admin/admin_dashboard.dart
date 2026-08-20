@@ -8,7 +8,6 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
 import 'firestore_health.dart';
 import '../../data/models/cms_models.dart';
-import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/notifications.dart';
 import 'admin_content_cms.dart';
@@ -160,20 +159,13 @@ final _sections = <_Section>[
   _Section(Icons.point_of_sale_outlined, 'Posting Center',
       () => const PostingCenterScreen(), _accountsDept,
       group: 'ACCOUNTING'),
+  // One Vouchers entry, not four: the register carries its own type
+  // filter (All / Journal / Receipt / Payment / …), so the three pinned
+  // duplicates bought nothing except a 20-item ACCOUNTING group. The
+  // VouchersScreen(only:) constructor stays for anything that wants a
+  // pinned register — only the duplicate sidebar buttons are gone.
   _Section(Icons.receipt_outlined, 'Vouchers',
       () => const VouchersScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
-  _Section(Icons.edit_note_outlined, 'Journal Entries',
-      () => const VouchersScreen(only: VoucherType.journal),
-      _accountsDept,
-      group: 'ACCOUNTING'),
-  _Section(Icons.call_received, 'Receipt Vouchers',
-      () => const VouchersScreen(only: VoucherType.receipt),
-      _accountsDept,
-      group: 'ACCOUNTING'),
-  _Section(Icons.call_made, 'Payment Vouchers',
-      () => const VouchersScreen(only: VoucherType.payment),
-      _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.account_balance_outlined, 'Bank & Cash',
       () => const BankCashScreen(), _accountsDept,
@@ -624,7 +616,7 @@ class _TopBar extends ConsumerWidget {
 /// Premium dark sidebar: brand at top, gradient-pill selection, staff
 /// identity at the bottom. Used full-height on desktop, as a drawer on
 /// tablets/phones.
-class _SideNav extends StatelessWidget {
+class _SideNav extends StatefulWidget {
   const _SideNav(
       {required this.me,
       required this.sections,
@@ -635,6 +627,22 @@ class _SideNav extends StatelessWidget {
   final List<_Section> sections;
   final int selected;
   final ValueChanged<int> onSelect;
+
+  @override
+  State<_SideNav> createState() => _SideNavState();
+}
+
+class _SideNavState extends State<_SideNav> {
+  /// Collapsed group names, session-local. The console opens with every
+  /// group expanded — exactly the old rail — and collapsing is an
+  /// opt-in tidy for accounts that hold many modules. Selection is an
+  /// index into the sections list, so hiding rows never moves it.
+  final Set<String> _collapsed = {};
+
+  StaffMember get me => widget.me;
+  List<_Section> get sections => widget.sections;
+  int get selected => widget.selected;
+  ValueChanged<int> get onSelect => widget.onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -686,30 +694,48 @@ class _SideNav extends StatelessWidget {
                     if (sections[i].group.isNotEmpty &&
                         (i == 0 ||
                             sections[i - 1].group != sections[i].group))
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                            AppSpace.md, AppSpace.md, AppSpace.md, 6),
-                        child: Row(children: [
-                          Text(sections[i].group,
-                              style: AppType.eyebrow(
-                                      color: const Color(0xFF6E8FB5))
-                                  .copyWith(
-                                      fontSize: 9, letterSpacing: 2)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Container(
-                                height: 1,
-                                color: Colors.white
-                                    .withValues(alpha: .07)),
-                          ),
-                        ]),
+                      InkWell(
+                        onTap: () => setState(() {
+                          final g = sections[i].group;
+                          if (!_collapsed.remove(g)) _collapsed.add(g);
+                        }),
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.sm),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                              AppSpace.md, AppSpace.md, AppSpace.sm, 6),
+                          child: Row(children: [
+                            Text(sections[i].group,
+                                style: AppType.eyebrow(
+                                        color: const Color(0xFF6E8FB5))
+                                    .copyWith(
+                                        fontSize: 9, letterSpacing: 2)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Container(
+                                  height: 1,
+                                  color: Colors.white
+                                      .withValues(alpha: .07)),
+                            ),
+                            Icon(
+                                _collapsed.contains(sections[i].group)
+                                    ? Icons.expand_more
+                                    : Icons.expand_less,
+                                size: 14,
+                                color: const Color(0xFF6E8FB5)),
+                          ]),
+                        ),
                       ),
-                    _NavItem(
-                      icon: sections[i].icon,
-                      label: sections[i].label,
-                      selected: i == selected,
-                      onTap: () => onSelect(i),
-                    ),
+                    // A collapsed group hides its rows — except the one
+                    // you are ON, so the rail always shows where you are.
+                    if (!_collapsed.contains(sections[i].group) ||
+                        i == selected)
+                      _NavItem(
+                        icon: sections[i].icon,
+                        label: sections[i].label,
+                        selected: i == selected,
+                        onTap: () => onSelect(i),
+                      ),
                   ],
                 ],
               ),

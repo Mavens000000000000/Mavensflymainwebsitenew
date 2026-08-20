@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
@@ -120,50 +121,127 @@ class SectionToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Flexible(
-                    child: Text(title,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.h2())),
-                if (count != null) ...[
-                  const SizedBox(width: AppSpace.sm + 2),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 9, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.gold100,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text('$count',
-                        style: AppType.h3(color: AppColors.gold700)
-                            .copyWith(fontSize: 12)),
-                  ),
-                ],
-              ]),
-              if (subtitle != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(subtitle!,
-                      style: AppType.bodySmall(
-                          color: AppColors.textTertiary)),
-                ),
-            ],
+        Row(children: [
+          Flexible(
+              child: Text(title,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.h2())),
+          if (count != null) ...[
+            const SizedBox(width: AppSpace.sm + 2),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.gold100,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: Text('$count',
+                  style: AppType.h3(color: AppColors.gold700)
+                      .copyWith(fontSize: 12)),
+            ),
+          ],
+        ]),
+        if (subtitle != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(subtitle!,
+                style: AppType.bodySmall(color: AppColors.textTertiary)),
           ),
-        ),
-        Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.sm,
-            children: actions),
       ],
     );
+    // A Row hands non-flex children unbounded width, so a Wrap inside
+    // one can never wrap — four action buttons overflowed every
+    // toolbar below ~640px. Narrow layouts stack title above actions,
+    // where the Wrap finally has a real width to wrap within.
+    return LayoutBuilder(builder: (context, constraints) {
+      final narrow = constraints.maxWidth < 640;
+      final actionsWrap = Wrap(
+          spacing: AppSpace.sm, runSpacing: AppSpace.sm,
+          children: actions);
+      if (narrow) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            titleBlock,
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.sm),
+              actionsWrap,
+            ],
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: titleBlock),
+          Flexible(child: actionsWrap),
+        ],
+      );
+    });
   }
+}
+
+/// One consistent loading/error treatment for a provider-backed screen:
+/// spinner while loading, plain-words error + Retry on failure, and the
+/// builder only ever runs with real data. The finance module shipped
+/// seventeen screens with neither state — a slow connection rendered
+/// every ledger as convincingly empty books.
+class AsyncSection<T> extends StatelessWidget {
+  const AsyncSection({
+    super.key,
+    required this.value,
+    required this.builder,
+    this.onRetry,
+    this.what = 'this section',
+  });
+
+  final AsyncValue<T> value;
+  final Widget Function(T data) builder;
+  final VoidCallback? onRetry;
+  final String what;
+
+  @override
+  Widget build(BuildContext context) {
+    return value.when(
+      loading: () =>
+          const Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
+      error: (e, _) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off_outlined,
+                size: 36, color: AppColors.textTertiary),
+            const SizedBox(height: AppSpace.md),
+            Text('Could not load $what', style: AppType.h3()),
+            const SizedBox(height: 4),
+            Text(
+                e.toString().contains('permission-denied')
+                    ? 'Your account does not have access to this data. '
+                        'Ask an admin to grant it under User Management.'
+                    : 'A connection problem, not lost data. $e',
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall()),
+            if (onRetry != null) ...[
+              const SizedBox(height: AppSpace.md),
+              FilledButton(
+                  onPressed: onRetry, child: const Text('Try again')),
+            ],
+          ]),
+        ),
+      ),
+      data: builder,
+    );
+  }
+}
+
+/// A dialog width that respects the viewport: the ideal width on
+/// desktop, never wider than the screen minus a margin on phones.
+double dialogWidth(BuildContext context, double ideal) {
+  final w = MediaQuery.sizeOf(context).width;
+  return ideal.clamp(0, (w - 48).clamp(280, ideal)).toDouble();
 }
 
 /// Bordered dropdown filter used across list toolbars.

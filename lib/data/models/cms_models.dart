@@ -743,6 +743,14 @@ class Lead {
   String get assignedTo => raw['assignedTo'] as String? ?? '';
   String get paymentStatus =>
       raw['paymentStatus'] as String? ?? 'pending';
+
+  /// The chase list: the deal is WON and the money has not arrived.
+  /// A fresh or quoted lead has not been asked to pay yet. Three
+  /// screens each counted "payment pending" their own way (the leads
+  /// list even excluded won deals — the only ones that can owe), so
+  /// the number changed depending on which screen you trusted.
+  bool get paymentPending =>
+      status == LeadStatus.won && paymentStatus != 'received';
   String get docsStatus => raw['docsStatus'] as String? ?? 'pending';
 
   /// Google Sheet the lead was imported from ('' = not sheet-imported).

@@ -10,6 +10,7 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 /// Party account statements — agent (B2B) and customer (B2C), scoped
 /// to Visa services by default per the owner's directive. Available to
@@ -99,10 +100,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return AsyncSection<List<FinTxn>>(
+          value: txnsAsync,
+          what: 'party statements',
+          onRetry: () => ref.invalidate(finTxnsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
     final parties = (ref.watch(partiesProvider).value ?? const [])
         .where((p) => p.enabled && p.type == _type)
         .toList(growable: false);
-    final txns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+    final txns = txnsAsync.value!;
     final party = widget.fixedParty ??
         parties.where((p) => p.id == _partyId).firstOrNull;
     final range = _effectiveRange;
@@ -312,6 +321,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               selected: _visasOnly,
               onSelected: (v) => setState(() => _visasOnly = v),
             ),
+            const InfoHint(
+                'Scopes the statement to visa-department vouchers. '
+                'Receipts, payments and journals with no department '
+                'stay included either way — money received settles '
+                'the whole account, not one department, and dropping '
+                'them would show sales with none of the payments '
+                'against them.'),
           ],
         ),
         const SizedBox(height: AppSpace.md),

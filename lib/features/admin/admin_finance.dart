@@ -16,6 +16,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'finance_statement.dart';
+import 'widgets/admin_ui.dart';
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -198,7 +199,19 @@ class _OverviewTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(finAccountsProvider).value ?? const [];
-    final txns = ref.watch(finTxnsProvider).value ?? const [];
+    // The ledger stream is the dashboard: while it loads (or if this
+    // account cannot read it) every card would render as zero books —
+    // indistinguishable from an empty business. Say "loading" and
+    // "no access" in words instead.
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return AsyncSection<List<FinTxn>>(
+          value: txnsAsync,
+          what: 'the finance dashboard',
+          onRetry: () => ref.invalidate(finTxnsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final txns = txnsAsync.value!;
     final parties = ref.watch(partiesProvider).value ?? const [];
     final files = ref.watch(bookingFilesProvider).value ?? const [];
 
@@ -412,7 +425,15 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
-    final txns = ref.watch(finTxnsProvider).value ?? const [];
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return AsyncSection<List<FinTxn>>(
+          value: txnsAsync,
+          what: 'the voucher register',
+          onRetry: () => ref.invalidate(finTxnsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final txns = txnsAsync.value!;
     final accounts = ref.watch(finAccountsProvider).value ?? const [];
     final parties = ref.watch(partiesProvider).value ?? const [];
     final byId = {for (final a in accounts) a.id: a};

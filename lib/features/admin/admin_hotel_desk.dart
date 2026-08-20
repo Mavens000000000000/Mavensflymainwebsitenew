@@ -358,17 +358,43 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     });
   }
 
-  static const _services = [
-    ('all', 'All desks', Icons.grid_view_rounded),
-    ('hotel', 'Hotels', Icons.hotel_outlined),
-    ('transport', 'Transport', Icons.airport_shuttle_outlined),
-    ('flight', 'Air Tickets', Icons.flight_takeoff),
-    // Campaign demand, separated from service demand. A promo request
-    // routed to two hand-picked suppliers must not be read with the
-    // same "why is nobody quoting?" instincts as a normal request sent
-    // to the whole panel — and the desk had no way to tell them apart.
-    ('campaign', 'Campaigns', Icons.campaign_outlined),
-  ];
+  static const _serviceIcons = <String, IconData>{
+    'hotel': Icons.hotel_outlined,
+    'transport': Icons.airport_shuttle_outlined,
+    'flight': Icons.flight_takeoff,
+    'umrah': Icons.mosque_outlined,
+    'hajj': Icons.flag_outlined,
+    'visa': Icons.approval_outlined,
+    'tour': Icons.card_travel,
+    'groupTicket': Icons.airplane_ticket_outlined,
+    'groundHandling': Icons.support_agent,
+  };
+
+  /// The desk chips come from the service REGISTRY, not a hardcoded
+  /// three: the intake accepts every ServiceCategory, so an umrah or
+  /// visa request used to land on the board with no chip that could
+  /// filter to it — present but unfindable. Core desks always show;
+  /// the rest appear the moment a request of that service exists (or
+  /// while it is the active filter, so the chip cannot vanish under
+  /// your selection when the list refreshes).
+  List<(String, String, IconData)> _serviceChips(
+      List<HotelRequest> requests) {
+    final present = {for (final r in requests) r.service};
+    const core = {'hotel', 'transport', 'flight'};
+    return [
+      ('all', 'All desks', Icons.grid_view_rounded),
+      for (final c in ServiceCategory.values)
+        if (core.contains(c.id) ||
+            present.contains(c.id) ||
+            _service == c.id)
+          (c.id, c.label, _serviceIcons[c.id] ?? Icons.category_outlined),
+      // Campaign demand, separated from service demand. A promo request
+      // routed to two hand-picked suppliers must not be read with the
+      // same "why is nobody quoting?" instincts as a normal request sent
+      // to the whole panel — and the desk had no way to tell them apart.
+      ('campaign', 'Campaigns', Icons.campaign_outlined),
+    ];
+  }
 
   static const _filters = [
     ('open', 'Open'),
@@ -1636,7 +1662,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               runSpacing: AppSpace.sm,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-            for (final (key, label, icon) in _services)
+            for (final (key, label, icon) in _serviceChips(requests))
               ChoiceChip(
                 avatar: Icon(icon, size: 15),
                 label: Text(label,
@@ -1778,9 +1804,21 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   // not quantities, and rendering them in the same tile
                   // shape as "3 confirmed" invites them being read as
                   // one.
-                  _stat('Reply rate', pct(m.responseRate)),
+                  // "Availability rate", because that is what the number
+                  // IS (available quotes ÷ all quotes). "Reply rate"
+                  // made a desk with honest "not available" answers
+                  // read like suppliers were ignoring it.
+                  _stat('Availability rate', pct(m.responseRate),
+                      hint: 'Of the quotes that came back, how many '
+                          'said AVAILABLE. A supplier answering "not '
+                          'available" has still replied — this is '
+                          'about stock, not responsiveness.'),
                   _stat('Typical reply',
-                      humanDuration(m.medianResponse)),
+                      humanDuration(m.medianResponse),
+                      hint: 'Median time from sending a request to a '
+                          'supplier\'s quote landing. Median, not '
+                          'average — one three-week straggler does '
+                          'not move it.'),
                   if (m.hasQuotes)
                     _stat('Quote range',
                         '${_rs(m.lowestQuotePkr)} – '
@@ -2258,7 +2296,8 @@ List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
     ];
 
 /// A tile whose value is not a count — a rate, a duration, a range.
-Widget _stat(String label, String value) => Container(
+Widget _stat(String label, String value, {String? hint}) {
+  final tile = Container(
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.md, vertical: AppSpace.sm),
       decoration: BoxDecoration(
@@ -2277,6 +2316,13 @@ Widget _stat(String label, String value) => Container(
         ],
       ),
     );
+  if (hint == null) return tile;
+  return Tooltip(
+      message: hint,
+      waitDuration: const Duration(milliseconds: 250),
+      constraints: const BoxConstraints(maxWidth: 340),
+      child: tile);
+}
 
 /// A small named-state pill for the request card's trailing row.
 Widget _deskPill(String label, Color color) => Container(
