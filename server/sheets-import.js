@@ -164,12 +164,36 @@ async function syncLeadSheet(db, settings, conn,
   const cell = (row, i) =>
     i >= 0 && i < row.length ? String(row[i] ?? "").trim() : "";
 
+  // ── Unchanged-sheet fast path ────────────────────────────────────────
+  // The cron calls this every 5 minutes for every connection, and the
+  // dedupe scan below reads EVERY imported inquiry each time — a cost
+  // that grew with campaign lifetime while, most ticks, the sheet had
+  // not changed at all. Row count + a fingerprint of the last data row
+  // detects "nothing new" without a single Firestore read; any append,
+  // edit or reorder changes the mark and the full pass runs as before.
+  // A recorded central-register failure also forces the full pass, so
+  // the healing sweep still gets its retry.
+  const lastDataRow = [...dataRows].reverse()
+    .find((r) => r.some((v) => String(v ?? "").trim() !== ""));
+  const sheetMark = `${dataRows.length}:` +
+    (lastDataRow ? fingerprint(lastDataRow.join("\u0001")) : "empty");
+  if (!dryRun && conn.sheetMark === sheetMark &&
+      !(conn.lastCentralError || "")) {
+    return { ok: true, imported: 0, skipped: 0, unusable: 0,
+      totalRows: dataRows.length, headers, mappedFields: {},
+      tab: parsed.tab || "", truncated: parsed.truncated === true,
+      unchanged: true };
+  }
+
   // Keys of rows already imported for this connection. Both key
   // namespaces are honoured: `id:` (stable Meta lead id, this importer)
   // and the bare content fingerprint (the legacy browser importer) — so
   // switching importers never re-imports a lead.
-  const existing = await db.collection("inquiries")
-    .where("sheetConnectionId", "==", conn.id).get();
+  // eslint-disable-next-line global-require
+  const { count } = require("../functions/read-meter.js");
+  const existing = count("sheetsync:dedupe",
+    await db.collection("inquiries")
+      .where("sheetConnectionId", "==", conn.id).get());
   const seen = new Set();
   for (const d of existing.docs) {
     const k = d.data().sheetRowKey;
@@ -320,6 +344,8 @@ async function syncLeadSheet(db, settings, conn,
       lastImported: imported, lastSkipped: skipped,
       lastUnusable: unusable,
       importedCount: (conn.importedCount || 0) + imported,
+      // The unchanged-sheet mark for the next tick's fast path.
+      sheetMark,
     });
     if (imported > 0) {
       await db.collection("notifications").add({

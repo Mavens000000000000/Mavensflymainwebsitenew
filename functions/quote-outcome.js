@@ -108,6 +108,10 @@ async function announceQuoteSelection(db, requestId, request, { log } = {}) {
     vendorOutcome: {
       at: new Date().toISOString(),
       selectedVendor: winnerVendorId,
+      // WHICH selection this announcement was for — the restart guard
+      // in server/triggers.js compares it so a boot replay never
+      // re-WhatsApps every supplier about last week's outcome.
+      selectedQuoteId: String(request.selectedQuoteId || ""),
       results,
     },
   }).catch(() => {});

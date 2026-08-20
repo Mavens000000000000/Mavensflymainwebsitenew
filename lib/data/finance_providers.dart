@@ -32,6 +32,13 @@ final partiesProvider = StreamProvider<List<Party>>((ref) => _col(
     'parties', Party.fromMap,
     sort: (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
 
+/// DELIBERATELY unbounded (audited Aug 2026): trial balance, P&L,
+/// party balances and aging are all-time computations — windowing this
+/// stream would make every report silently wrong. What made the stream
+/// heavy was never the voucher COUNT but the inline base64 attachments;
+/// those now live in finTxns/{id}/blob/main (fetched on view), so the
+/// stream carries light rows only. Revisit with opening-balance
+/// snapshots if voucher volume ever outgrows small-office scale.
 final finTxnsProvider = StreamProvider<List<FinTxn>>((ref) => _col(
     'finTxns', FinTxn.fromMap,
     sort: (a, b) => b.date.compareTo(a.date)));

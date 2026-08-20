@@ -490,6 +490,12 @@ service cloud.firestore {
                      .get('approve', false) == true));
     }
     match /finTxns/{id} {
+      // Attachment bytes for a voucher — split off the parent so the
+      // voucher stream stays light. Same audience as the voucher.
+      match /blob/{blobId} {
+        allow read, create: if isAccounts();
+        allow update, delete: if isFinanceAdmin();
+      }
       allow read: if isAccounts();
       allow create: if isAccounts()
         && (canApprovePosting()

@@ -984,18 +984,29 @@ async function pullQuotes(db, fetchImpl) {
         try {
           const needy = [];
           const seenNeedy = new Set();
+          // Convergence bound: only quotes synced in the last 14 days
+          // are re-asked. Without it, every unfixable old quote (dead
+          // link, never-attached screenshot) was re-queried on every
+          // pull forever — 4 Firestore queries + a gateway scan per
+          // vendor per 5 minutes, growing with history. A vendor who
+          // fixes an OLDER row still heals it: the fix re-syncs the
+          // row, which refreshes syncedAt back into the window.
+          const staleCutoff =
+            new Date(Date.now() - 14 * 24 * 3600_000).toISOString();
           const consider = (d) => {
             const q = d.data() || {};
             if (q.archivedUrl || !q.requestNumber) return;
+            if (String(q.syncedAt || "") < staleCutoff) return;
             if (seenNeedy.has(d.id)) return;
             seenNeedy.add(d.id);
             needy.push(d);
           };
           for (const emptyMark of ["", "floating-image"]) {
-            const snap = await db.collection("hotelQuotes")
-              .where("vendorId", "==", v.id)
-              .where("attachmentUrl", "==", emptyMark)
-              .limit(25).get();
+            const snap = count("pull:attachment-backfill",
+              await db.collection("hotelQuotes")
+                .where("vendorId", "==", v.id)
+                .where("attachmentUrl", "==", emptyMark)
+                .limit(25).get());
             snap.docs.forEach(consider);
           }
           // Quotes whose extraction FAILED on a url that was never
@@ -1009,10 +1020,11 @@ async function pullQuotes(db, fetchImpl) {
           const untyped = (m) => !m || Object.values(m).every(
             (x) => x === null || x === undefined || x === "");
           for (const st of ["failed", "needs_review"]) {
-            const snap = await db.collection("hotelQuotes")
-              .where("vendorId", "==", v.id)
-              .where("extractStatus", "==", st)
-              .limit(25).get();
+            const snap = count("pull:attachment-backfill",
+              await db.collection("hotelQuotes")
+                .where("vendorId", "==", v.id)
+                .where("extractStatus", "==", st)
+                .limit(25).get());
             for (const d of snap.docs) {
               const q = d.data() || {};
               if (st === "needs_review" && !untyped(q.ticket)) continue;
