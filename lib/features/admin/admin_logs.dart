@@ -255,7 +255,16 @@ class _OutboxList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.watch(notificationOutboxProvider).value ?? const [];
+    // A DENIED read must not wear the empty state's clothes: for a
+    // systemAdmin without the outbox read this tab rendered "no
+    // notifications delivered yet" — an all-clear that was actually
+    // a locked door.
+    final rowsAsync = ref.watch(notificationOutboxProvider);
+    if (rowsAsync.hasError && !rowsAsync.hasValue) {
+      return _emptyNote('Your account cannot read this ledger — it is '
+          'restricted to the Super Admin.');
+    }
+    final rows = rowsAsync.value ?? const [];
     bool anyFailed(Map<String, dynamic> r) {
       final wa = r['whatsapp'] as List? ?? const [];
       return wa.any((x) => x is Map && x['ok'] != true);
@@ -321,7 +330,13 @@ class _InternalQueueList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.watch(internalQueueProvider).value ?? const [];
+    // Same as the notifications tab: denied is not empty.
+    final rowsAsync = ref.watch(internalQueueProvider);
+    if (rowsAsync.hasError && !rowsAsync.hasValue) {
+      return _emptyNote('Your account cannot read this ledger — it is '
+          'restricted to the Super Admin.');
+    }
+    final rows = rowsAsync.value ?? const [];
     final shown = failedOnly
         ? rows
             .where((r) =>

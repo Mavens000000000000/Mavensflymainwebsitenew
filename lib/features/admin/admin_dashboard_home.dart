@@ -42,10 +42,14 @@ class AdminDashboardHome extends ConsumerWidget {
         final todayStart = DateTime(now.year, now.month, now.day);
         int count(LeadStatus s) =>
             scoped.where((l) => l.status == s).length;
+        // wonAt when stamped (writes since Aug 2026), createdAt as the
+        // legacy fallback — counting by creation date meant a July
+        // lead won in August was never in any month's wins.
         final wonThisMonth = scoped
             .where((l) =>
                 l.status == LeadStatus.won &&
-                (l.createdAt ?? DateTime(2000)).isAfter(monthStart))
+                (l.wonAt ?? l.createdAt ?? DateTime(2000))
+                    .isAfter(monthStart))
             .length;
         final leadsToday = scoped
             .where((l) =>
@@ -463,8 +467,29 @@ class AdminDashboardHome extends ConsumerWidget {
                       title: 'Daily work report',
                       child: activity.when(
                         loading: () => const LinearProgressIndicator(),
-                        error: (e, _) => Text('$e'),
-                        data: (allItems) {
+                        error: (e, _) => Text(
+                            e.toString().contains('permission-denied')
+                                ? 'Your account cannot read the '
+                                    'activity feed.'
+                                : 'Could not load the activity feed — '
+                                    'a connection problem, not lost '
+                                    'data.',
+                            style: AppType.bodySmall()),
+                        data: (allActivity) {
+                          // Scoped like the lead KPIs above: the feed
+                          // carries customer names and amounts from
+                          // EVERY department, and a visa operator has
+                          // no business reading accounts' day.
+                          final allItems = (me != null &&
+                                  me.department !=
+                                      Department.superAdmin &&
+                                  me.department != Department.accounts)
+                              ? allActivity
+                                  .where((a) =>
+                                      a.dept == me.department.id ||
+                                      a.dept.isEmpty)
+                                  .toList(growable: false)
+                              : allActivity;
                           final today = allItems
                               .where((a) =>
                                   a.at != null &&

@@ -744,6 +744,11 @@ class Lead {
   String get paymentStatus =>
       raw['paymentStatus'] as String? ?? 'pending';
 
+  /// When the deal was actually won — stamped on the status
+  /// transition since Aug 2026; null for wins recorded before that.
+  DateTime? get wonAt =>
+      DateTime.tryParse(raw['wonAt'] as String? ?? '');
+
   /// The chase list: the deal is WON and the money has not arrived.
   /// A fresh or quoted lead has not been asked to pay yet. Three
   /// screens each counted "payment pending" their own way (the leads

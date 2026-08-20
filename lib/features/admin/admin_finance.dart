@@ -106,7 +106,16 @@ class BankCashScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final perms = ref.watch(finPermsProvider);
     final accounts = ref.watch(finAccountsProvider).value ?? const [];
-    final txns = ref.watch(finTxnsProvider).value ?? const [];
+    // Loading/denied must not render "Total Rs 0" over real balances.
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return AsyncSection<List<FinTxn>>(
+          value: txnsAsync,
+          what: 'bank & cash',
+          onRetry: () => ref.invalidate(finTxnsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final txns = txnsAsync.value!;
     final cashAccounts =
         accounts.where((a) => a.isCash && a.enabled).toList();
     final total = cashAccounts.fold(
@@ -1251,8 +1260,17 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
+    // Loading/denied must not render every party at a zero balance.
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return AsyncSection<List<FinTxn>>(
+          value: txnsAsync,
+          what: 'the party ledgers',
+          onRetry: () => ref.invalidate(finTxnsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final txns = txnsAsync.value!;
     final parties = ref.watch(partiesProvider).value ?? const [];
-    final txns = ref.watch(finTxnsProvider).value ?? const [];
     var shown = parties
         .where((p) => p.type == _type && p.enabled)
         .toList(growable: false);
@@ -1398,7 +1416,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               ),
                               IconButton(
                                 iconSize: 16,
-                                tooltip: 'Visa statement (PDF)',
+                                tooltip: 'Account statement (PDF)',
                                 onPressed: () =>
                                     showPartyStatementDialog(
                                         context, p),
@@ -1641,8 +1659,11 @@ class _PartyStatementDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final txns = ref.watch(finTxnsProvider).value ?? const [];
+    // `&& t.approved`, matching partyBalance: unapproved vouchers were
+    // listed in the rows and the running balance while the header
+    // balance excluded them — the dialog disagreed with its own title.
     final mine = txns
-        .where((t) => !t.voided && t.partyId == party.id)
+        .where((t) => !t.voided && t.approved && t.partyId == party.id)
         .toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     final aging = partyAging(party, txns, DateTime.now());
@@ -2339,7 +2360,16 @@ class _AccountsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final accounts = ref.watch(finAccountsProvider).value ?? const [];
-    final txns = ref.watch(finTxnsProvider).value ?? const [];
+    // Loading/denied must not render the chart at all-zero balances.
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return AsyncSection<List<FinTxn>>(
+          value: txnsAsync,
+          what: 'the chart of accounts',
+          onRetry: () => ref.invalidate(finTxnsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final txns = txnsAsync.value!;
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
@@ -2490,6 +2520,13 @@ class _AccountsTab extends ConsumerWidget {
                       name: name.text.trim(),
                       type: type,
                       group: group.text.trim(),
+                      // Fields the dialog does not SHOW ride through
+                      // unchanged — rebuilding from the visible fields
+                      // alone silently wiped parentId/currency/notes
+                      // back to defaults on every edit.
+                      parentId: existing?.parentId ?? '',
+                      currency: existing?.currency ?? 'PKR',
+                      notes: existing?.notes ?? '',
                       openingPkr: int.tryParse(opening.text
                               .replaceAll(',', '')
                               .trim()) ??
@@ -2519,9 +2556,12 @@ class _LedgerDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final txns = ref.watch(finTxnsProvider).value ?? const [];
+    // `&& t.approved`, matching accountDisplayBalance — see the party
+    // ledger above for the same disagreement this prevents.
     final mine = txns
         .where((t) =>
             !t.voided &&
+            t.approved &&
             (t.debitAccountId == account.id ||
                 t.creditAccountId == account.id))
         .toList()

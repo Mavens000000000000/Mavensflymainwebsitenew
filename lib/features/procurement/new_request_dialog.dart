@@ -92,13 +92,17 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
     }
     setState(() => _saving = true);
     final now = DateTime.now();
-    final number = FirebaseBootstrap.initialized
-        ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
-        : offlineRequestNumber(now: now);
     final destination = composeDestination(_service, details);
     final serviceType = composeServiceType(_service, details);
     final requirements = composeRequirements(_service, details);
     try {
+      // Inside the try: the number allocation is a Firestore
+      // transaction, and a failure here (offline, rules) used to be
+      // the ONE await outside the catch — the dialog wedged at
+      // "Saving…" forever with no error and no way out.
+      final number = FirebaseBootstrap.initialized
+          ? await nextRequestNumber(FirebaseFirestore.instance, now: now)
+          : offlineRequestNumber(now: now);
       if (FirebaseBootstrap.initialized) {
         final db = FirebaseFirestore.instance;
         // The same shape every public form writes, so the fan-out, the

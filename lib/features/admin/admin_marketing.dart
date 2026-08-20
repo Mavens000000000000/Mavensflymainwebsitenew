@@ -73,7 +73,18 @@ class _AdminMarketingSectionState
 
   @override
   Widget build(BuildContext context) {
-    final pages = ref.watch(marketingPagesProvider).value ?? const [];
+    // Loading must not wear the empty state's clothes: while the CMS
+    // stream connects, this screen used to show "No campaigns yet"
+    // with a seed button — on the screen that controls LIVE ad pages.
+    final pagesAsync = ref.watch(marketingPagesProvider);
+    if (!pagesAsync.hasValue) {
+      return AsyncSection<List<MarketingPage>>(
+          value: pagesAsync,
+          what: 'the campaign list',
+          onRetry: () => ref.invalidate(marketingPagesProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final pages = pagesAsync.value!;
     _routingBySlug = ref.watch(campaignRoutingProvider).value ?? const {};
     final visible = [
       for (final p in pages)
@@ -229,7 +240,24 @@ class _AdminMarketingSectionState
               tooltip: 'Publish (copies draft to the live page)',
               icon: const Icon(Icons.publish_outlined,
                   size: 18, color: AppColors.success),
-              onPressed: () => _setStatus(p, 'published', publish: true),
+              // Publishing puts a fare on a PAID-ADS landing page —
+              // one unconfirmed click was too little ceremony for the
+              // highest-stakes action on this screen. The confirm
+              // names what goes live so a wrong fare is caught here.
+              onPressed: () async {
+                final go = await confirmDialog(
+                  context,
+                  title: 'Publish /promo/${p.slug}?',
+                  message: 'The draft goes live for everyone the '
+                      'moment you confirm. Campaign: '
+                      '${p.internalName.isEmpty ? p.slug : p.internalName}'
+                      '${p.startAt != null ? ' · from ${p.startAt!.toLocal().toString().substring(0, 10)}' : ''}'
+                      '${p.endAt != null ? ' · until ${p.endAt!.toLocal().toString().substring(0, 10)}' : ''}.',
+                  confirmLabel: 'Publish',
+                  destructive: false,
+                );
+                if (go) await _setStatus(p, 'published', publish: true);
+              },
             ),
           if (p.status == 'published')
             IconButton(
@@ -707,12 +735,38 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
             }
       ],
     };
+    // The schedule fields fail LOUDLY on a typo: tryParse turned
+    // "2026-13-40" into null, which silently meant "no start date" —
+    // a campaign that was supposed to wait went live immediately.
+    final startText = _start.text.trim();
+    final endText = _end.text.trim();
+    final startAt = DateTime.tryParse(startText);
+    final endAt = DateTime.tryParse(endText);
+    String? scheduleProblem;
+    if (startText.isNotEmpty && startAt == null) {
+      scheduleProblem = 'The start date "$startText" is not a date — '
+          'use YYYY-MM-DD HH:MM.';
+    } else if (endText.isNotEmpty && endAt == null) {
+      scheduleProblem = 'The end date "$endText" is not a date — '
+          'use YYYY-MM-DD HH:MM.';
+    } else if (startAt != null &&
+        endAt != null &&
+        !endAt.isAfter(startAt)) {
+      scheduleProblem =
+          'The end date is not after the start date — the page would '
+          'never be live.';
+    }
+    if (scheduleProblem != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(scheduleProblem)));
+      return;
+    }
     final page = MarketingPage(
       slug: slug,
       internalName: _name.text.trim(),
       status: widget.existing?.status ?? 'draft',
-      startAt: DateTime.tryParse(_start.text.trim()),
-      endAt: DateTime.tryParse(_end.text.trim()),
+      startAt: startAt,
+      endAt: endAt,
       draft: draft,
       published: widget.existing?.published ?? const {},
       campaign: _collectCampaign(),

@@ -771,6 +771,15 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                               const SnackBar(
                                   content: Text('Saved — live now.')));
                         }
+                      } catch (e) {
+                        // Without this, a denied save vanished into
+                        // the void and the operator assumed it took.
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content:
+                                      Text('Nothing was saved: $e')));
+                        }
                       } finally {
                         if (mounted) setState(() => _saving = false);
                       }
@@ -1028,6 +1037,13 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                                   content: Text(
                                       'Saved — applies to all new '
                                       'PDFs.')));
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content:
+                                      Text('Nothing was saved: $e')));
                         }
                       } finally {
                         if (mounted) setState(() => _saving = false);

@@ -582,8 +582,20 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                if (name.text.trim().isEmpty ||
-                    phone.text.trim().length < 7) {
+                // Say WHY nothing happened: the silent return read as
+                // a dead button, and operators pressed it repeatedly.
+                if (name.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Enter the customer\'s name '
+                              'before adding the lead.')));
+                  return;
+                }
+                if (phone.text.trim().length < 7) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Enter a real phone number — '
+                              'at least 7 digits.')));
                   return;
                 }
                 await ref.read(adminRepoProvider).createManualLead(
@@ -718,9 +730,9 @@ class _BulkBar extends ConsumerWidget {
               ),
             );
             if (s == null) return;
-            for (final l in leads) {
-              await repo.setLeadStatus(l, s);
-            }
+            // One batch, one summary ping — the per-lead loop made
+            // four writes and a phone notification per selected lead.
+            await repo.bulkSetLeadStatus(leads, s);
             onDone();
           },
         ),

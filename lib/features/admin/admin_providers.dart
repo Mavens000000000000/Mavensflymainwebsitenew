@@ -553,6 +553,11 @@ class AdminRepo {
       lead.kind == LeadKind.booking ? 'crmStatus' : 'status': status.id,
       if (lead.kind == LeadKind.inquiry)
         'handled': status == LeadStatus.won || status == LeadStatus.lost,
+      // When the win actually happened — the dashboard's "Won this
+      // month" used createdAt, so a July lead won in August was never
+      // counted in ANY month's wins.
+      if (status == LeadStatus.won)
+        'wonAt': DateTime.now().toUtc().toIso8601String(),
     });
     await _leadHistory(lead, 'Status → ${status.label}');
     await _log('status', '${lead.name} → ${status.label}');
@@ -565,6 +570,52 @@ class AdminRepo {
         body: lead.service.isNotEmpty ? lead.service : lead.summary,
         type: 'status',
         dept: lead.dept,
+        byEmail: _me?.email ?? '',
+      );
+    }
+  }
+
+  /// Bulk status change: ONE batch for the updates and history notes,
+  /// ONE summary notification — the selection-bar loop used to make
+  /// four writes and a notification per lead, so "Set status" on
+  /// thirty leads was 120 writes and thirty phone pings.
+  Future<void> bulkSetLeadStatus(
+      List<Lead> leads, LeadStatus status) async {
+    if (leads.isEmpty) return;
+    final batch = _db.batch();
+    final wonStamp = DateTime.now().toUtc().toIso8601String();
+    for (final lead in leads) {
+      batch.update(_db.collection(lead.collection).doc(lead.id), {
+        lead.kind == LeadKind.booking ? 'crmStatus' : 'status':
+            status.id,
+        if (lead.kind == LeadKind.inquiry)
+          'handled':
+              status == LeadStatus.won || status == LeadStatus.lost,
+        if (status == LeadStatus.won) 'wonAt': wonStamp,
+      });
+      batch.set(
+        _db
+            .collection(lead.collection)
+            .doc(lead.id)
+            .collection('notes')
+            .doc(),
+        LeadNote(
+                text: 'Status → ${status.label}',
+                byEmail: _me?.email ?? 'system')
+            .toMap(),
+      );
+    }
+    await batch.commit();
+    await _log('status',
+        '${leads.length} lead(s) → ${status.label}');
+    if (status == LeadStatus.won || status == LeadStatus.lost) {
+      await pushNotification(
+        title: '${leads.length} lead(s) '
+            '${status == LeadStatus.won ? 'CONVERTED' : 'lost'}',
+        body: leads.take(4).map((l) => l.name).join(', ') +
+            (leads.length > 4 ? '…' : ''),
+        type: 'status',
+        dept: leads.first.dept,
         byEmail: _me?.email ?? '',
       );
     }
@@ -617,7 +668,21 @@ class AdminRepo {
     var batch = _db.batch();
     var pending = 0;
     for (final d in docs) {
-      batch.set(_db.collection('inquiries').doc(), {
+      // Deterministic id from the row's identity: re-importing the
+      // same file (the natural retry after an unclear outcome) lands
+      // on the SAME documents instead of duplicating every lead. Zero
+      // reads — dedupe by construction.
+      final key = [
+        d['name'], d['phone'], d['service'], d['campaign'], d['message']
+      ].map((v) => '${v ?? ''}').join('');
+      var h = 0x811c9dc5;
+      for (final c in key.codeUnits) {
+        h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF;
+      }
+      batch.set(
+          _db.collection('inquiries')
+              .doc('excel_${h.toRadixString(36)}_'
+                  '${key.length.toRadixString(36)}'), {
         ...d,
         // Same reason as the sheet importer: the Cloud Function fans every
         // new `inquiries` document out to every matching vendor, and its

@@ -158,7 +158,14 @@ List<int> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
   } else {
     payments += -p.openingPkr;
   }
-  final mine = txns.where((t) => _live(t) && t.partyId == p.id).toList()
+  // Vouchers dated AFTER the as-of date do not exist for this report:
+  // without the cutoff a future-dated charge aged negative days and
+  // landed in the 0–30 bucket, and a future payment settled charges
+  // that were genuinely outstanding on the statement date.
+  final mine = txns
+      .where((t) =>
+          _live(t) && t.partyId == p.id && !t.date.isAfter(asOf))
+      .toList()
     ..sort((a, b) => a.date.compareTo(b.date));
   for (final t in mine) {
     final signed = _partySigned(p, t);

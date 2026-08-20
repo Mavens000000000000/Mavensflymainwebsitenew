@@ -188,7 +188,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 tooltip: 'Export CSV',
                 icon: const Icon(Icons.table_view_outlined, size: 20),
                 onPressed: () => exportCsv(
-                  'statement-${party.name}',
+                  // Slugged + .csv, like every other exportCsv caller:
+                  // the raw party name produced extensionless files
+                  // with spaces that some viewers refuse to open.
+                  'statement-${party.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}.csv',
                   const [
                     'Date', 'Voucher', 'Ref', 'Details', //
                     'Debit', 'Credit', 'Balance'
@@ -269,11 +272,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           children: [
             if (widget.fixedParty == null) ...[
               SegmentedButton<String>(
+                // Customers first: the business is B2C, and the daily
+                // screen must not open on the historical agent book.
                 segments: const [
                   ButtonSegment(
-                      value: 'agent', label: Text('B2B Agents')),
-                  ButtonSegment(
                       value: 'customer', label: Text('Customers')),
+                  ButtonSegment(
+                      value: 'agent', label: Text('B2B Agents')),
                 ],
                 selected: {_type},
                 onSelectionChanged: (s) => setState(() {
