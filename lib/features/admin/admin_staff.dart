@@ -257,11 +257,28 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
               icon: const Icon(Icons.lock_reset_outlined, size: 18),
               onPressed: () async {
                 final messenger = ScaffoldMessenger.of(context);
-                await FirebaseAuth.instance
-                    .sendPasswordResetEmail(email: u.email);
-                messenger.showSnackBar(SnackBar(
-                    content: Text(
-                        'Password-reset email sent to ${u.email}.')));
+                // Success is claimed only on success: the old handler
+                // showed "sent" unconditionally, so a network failure
+                // or an unknown address read as a delivered email and
+                // the operator stopped investigating.
+                try {
+                  await FirebaseAuth.instance
+                      .sendPasswordResetEmail(email: u.email);
+                  messenger.showSnackBar(SnackBar(
+                      content: Text(
+                          'Password-reset email sent to ${u.email}.')));
+                } on FirebaseAuthException catch (e) {
+                  messenger.showSnackBar(SnackBar(
+                      content: Text(e.code == 'user-not-found'
+                          ? '${u.email} has no login yet — create the '
+                              'user first.'
+                          : 'Could not send the reset email: '
+                              '${e.message ?? e.code}')));
+                } catch (e) {
+                  messenger.showSnackBar(SnackBar(
+                      content:
+                          Text('Could not send the reset email: $e')));
+                }
               },
             ),
           if (isSuper || staffCan(me, 'users.suspend'))
@@ -612,10 +629,19 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                         const InputDecoration(labelText: 'Role'),
                     items: [
                       for (final r in StaffRole.values)
-                        // Only system admins can mint system admins.
-                        if (r != StaffRole.systemAdmin || isSystemAdmin)
+                        // Only system admins can mint system admins —
+                        // but when the EDITED user already is one, the
+                        // item must exist (disabled below) or the
+                        // dropdown asserts on a value not in its items
+                        // and the editor crashes on open.
+                        if (r != StaffRole.systemAdmin ||
+                            isSystemAdmin ||
+                            _role == StaffRole.systemAdmin.id)
                           DropdownMenuItem(
-                              value: r.id, child: Text(r.label)),
+                              value: r.id,
+                              enabled: r != StaffRole.systemAdmin ||
+                                  isSystemAdmin,
+                              child: Text(r.label)),
                     ],
                     onChanged: (v) =>
                         setState(() => _role = v ?? 'staff'),

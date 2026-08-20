@@ -403,6 +403,9 @@ class _AdminPackagesSectionState
   void _edit(BuildContext context, TravelPackage? existing) {
     showDialog<void>(
       context: context,
+      // A 60-field editor must not be dismissed by a stray click
+      // outside it — Cancel and Save are the two exits.
+      barrierDismissible: false,
       builder: (_) => _PackageEditor(existing: existing),
     );
   }
@@ -662,7 +665,34 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
             child: const Text('Cancel')),
         FilledButton(
           onPressed: () async {
-            if (_title.text.trim().isEmpty) return;
+            // Say why nothing happened, and stop a typo'd price from
+            // publishing a PKR 0 package to the public site.
+            if (_title.text.trim().isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content:
+                      Text('Give the package a title before saving.')));
+              return;
+            }
+            final priceParsed =
+                int.tryParse(_price.text.replaceAll(',', '').trim());
+            if (_price.text.trim().isNotEmpty && priceParsed == null) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('The price is not a number — digits '
+                      'only, e.g. 185000.')));
+              return;
+            }
+            if ((priceParsed ?? 0) == 0) {
+              final go = await confirmDialog(
+                context,
+                title: 'Save with no price?',
+                message: 'The public page will show this package at '
+                    'PKR 0. Continue only if that is intended.',
+                confirmLabel: 'Save at PKR 0',
+                destructive: false,
+              );
+              if (!go) return;
+            }
+            if (!context.mounted) return;
             final pkg = TravelPackage(
               id: e?.id ?? '',
               category: _category,

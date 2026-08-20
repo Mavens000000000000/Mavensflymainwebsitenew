@@ -50,7 +50,9 @@ check('an untouched switch is NOT written back on save',
 {
   // A NEW vendor has no prior value to preserve, so it must still be
   // written — otherwise every vendor is created without the flag.
-  const save = /final doc = vendor\.toMap\(\);[\s\S]{0,600}?saveDoc\(/.exec(DESK);
+  // 1200, not 600: the double-press guard added between the map build
+  // and the save is part of the same block this asserts on.
+  const save = /final doc = vendor\.toMap\(\);[\s\S]{0,1200}?saveDoc\(/.exec(DESK);
   check('a NEW vendor still writes enabled',
     save && /widget\.existing != null/.test(save[0]),
     'the removal must be conditional on editing an existing vendor');

@@ -105,12 +105,26 @@ class _AdminWhatsAppTemplatesState
             count: kNotificationEvents.length,
             actions: [
               OutlinedButton.icon(
-                onPressed: () => setState(() {
-                  for (final e in kNotificationEvents) {
-                    _controllers[e.id]!.text = e.defaultTemplate;
-                    _enabled[e.id] = true;
-                  }
-                }),
+                onPressed: () async {
+                  // One click used to wipe every edited template with
+                  // no confirm and no undo — the edits only survive if
+                  // the operator remembered NOT to press Save after.
+                  final go = await confirmDialog(
+                    context,
+                    title: 'Reset all templates?',
+                    message: 'Every template below reverts to its '
+                        'default wording. Your edits are lost when you '
+                        'save afterwards. This cannot be undone.',
+                    confirmLabel: 'Reset all',
+                  );
+                  if (!go) return;
+                  setState(() {
+                    for (final e in kNotificationEvents) {
+                      _controllers[e.id]!.text = e.defaultTemplate;
+                      _enabled[e.id] = true;
+                    }
+                  });
+                },
                 icon: const Icon(Icons.restart_alt, size: 16),
                 label: const Text('Reset all to defaults'),
               ),

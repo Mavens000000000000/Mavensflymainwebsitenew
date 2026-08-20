@@ -1601,7 +1601,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   await repo.saveSettings('currencyRates', {
                     for (final e in fxRows.entries)
                       if ((num.tryParse(e.value.text.trim()) ?? 0) > 0)
-                        e.key: num.parse(e.value.text.trim()),
+                        e.key: num.parse(e.value.text.trim())
+                      // Blanked = REMOVED. saveSettings merges, so a
+                      // cleared field used to resurrect the old stored
+                      // rate on reopen — the admin had no way to
+                      // delete a currency at all.
+                      else
+                        e.key: FieldValue.delete(),
                   });
                   }, success: 'Margins and rates saved.');
                   if (ok && context.mounted) Navigator.pop(context);
@@ -1898,6 +1904,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     ),
                   ],
                 ]),
+                // The board streams the newest 400. When the snapshot
+                // actually hits that cap, say so — otherwise an older
+                // still-open request silently vanishing from search
+                // reads as data loss.
+                if (requests.length >= 400)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                        'Showing the latest 400 requests — older ones '
+                        'are not on this board or in its search.',
+                        style: AppType.bodySmall(
+                            color: AppColors.textTertiary)),
+                  ),
                 const SizedBox(height: AppSpace.sm),
                 Expanded(
                   child: visible.isEmpty
@@ -2091,13 +2110,39 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                         icon: const Icon(
                                             Icons.notifications_active_outlined,
                                             size: 18),
-                                        onPressed: () =>
-                                            FirebaseFirestore.instance
-                                                .collection('hotelRequests')
+                                        // Awaited with feedback: the
+                                        // fire-and-forget version gave
+                                        // no sign anything was queued,
+                                        // so a failed write read as a
+                                        // dead button.
+                                        onPressed: () async {
+                                          final messenger =
+                                              ScaffoldMessenger.of(
+                                                  context);
+                                          try {
+                                            await FirebaseFirestore
+                                                .instance
+                                                .collection(
+                                                    'hotelRequests')
                                                 .doc(r.id)
                                                 .update({
                                               'notifyCustomerRetry': true
-                                            }),
+                                            }).timeout(const Duration(
+                                                    seconds: 10));
+                                            messenger.showSnackBar(
+                                                const SnackBar(
+                                                    content: Text(
+                                                        'Queued — the server '
+                                                        'retries both channels '
+                                                        'now.')));
+                                          } catch (e) {
+                                            messenger.showSnackBar(
+                                                SnackBar(
+                                                    content: Text(
+                                                        'Could not queue the '
+                                                        'retry: $e')));
+                                          }
+                                        },
                                       ),
                                     const SizedBox(width: 4),
                                   ],
@@ -5420,6 +5465,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   late final _sheetId =
       TextEditingController(text: widget.existing?.sheetId ?? '');
   bool _gwBusy = false;
+  bool _saveBusy = false;
 
   /// What the in-progress line says we are doing. "Working…" tells an
   /// operator nothing; "Syncing tabs on 1aS_ktjh…" tells them which
@@ -5590,10 +5636,24 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     if (widget.existing != null && !_enabledTouched) {
       doc.remove('enabled');
     }
-    await ref.read(adminRepoProvider).saveDoc(
-        'vendors', widget.existing?.id, doc,
-        logAs: 'Hotel vendor ${vendor.name}');
-    if (mounted) Navigator.pop(context);
+    // Double-press guard + a named failure: two rapid Saves on a NEW
+    // vendor called saveDoc twice with a null id — two vendor
+    // documents, each with sheet credentials, both fanned out to.
+    if (_saveBusy) return;
+    setState(() => _saveBusy = true);
+    try {
+      await ref.read(adminRepoProvider).saveDoc(
+          'vendors', widget.existing?.id, doc,
+          logAs: 'Hotel vendor ${vendor.name}');
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Nothing was saved: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saveBusy = false);
+    }
   }
 
   /// The sheet id as the dialog currently knows it: the explicit field
@@ -6995,6 +7055,7 @@ class _HotelDialog extends ConsumerStatefulWidget {
 }
 
 class _HotelDialogState extends ConsumerState<_HotelDialog> {
+  bool _saveBusy = false;
   late final _name = TextEditingController(text: widget.existing?.name);
   late final _country =
       TextEditingController(text: widget.existing?.country ?? 'Saudi Arabia');
@@ -7047,10 +7108,23 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
       enabled: _enabled,
       order: widget.existing?.order ?? 0,
     );
-    await ref.read(adminRepoProvider).saveDoc(
-        'hotels', widget.existing?.id, hotel.toMap(),
-        logAs: 'Hotel ${hotel.name}');
-    if (mounted) Navigator.pop(context);
+    // Same double-press guard as the vendor dialog: two rapid Saves on
+    // a new hotel wrote two directory entries.
+    if (_saveBusy) return;
+    setState(() => _saveBusy = true);
+    try {
+      await ref.read(adminRepoProvider).saveDoc(
+          'hotels', widget.existing?.id, hotel.toMap(),
+          logAs: 'Hotel ${hotel.name}');
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Nothing was saved: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saveBusy = false);
+    }
   }
 
   @override

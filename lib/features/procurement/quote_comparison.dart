@@ -209,9 +209,6 @@ List<QuoteInsight> compareQuotes(
           if (isForeign)
             'Quoted in ${q.currency.trim().toUpperCase()} — not ranked '
                 'against the PKR quotes; convert before comparing',
-          if (isForeign)
-            'Quoted in ${q.currency.trim().toUpperCase()} — not ranked '
-                'against the PKR quotes; convert before comparing',
           if (!q.available) 'Supplier says not available',
           // A supplier who filled the adult fare and left the child or
             // infant fare blank has not finished quoting. The sheet

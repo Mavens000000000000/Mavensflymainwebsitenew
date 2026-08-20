@@ -14,7 +14,11 @@ Future<void> exportCsv(
     headers.map(cell).join(','),
     for (final row in rows) row.map(cell).join(','),
   ].join('\r\n');
-  return downloadTextFile(filename, content, 'text/csv');
+  // The extension decides what a double-click opens, and several
+  // callers passed a bare name — guaranteed here, once, instead of at
+  // every call site.
+  final name = filename.endsWith('.csv') ? filename : '$filename.csv';
+  return downloadTextFile(name, content, 'text/csv');
 }
 
 /// Branded PDF table → opens the browser print/save dialog.

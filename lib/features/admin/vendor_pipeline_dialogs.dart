@@ -250,8 +250,22 @@ Future<void> showServiceRegistryDialog(
                         .text
                         .trim(),
                   },
+              }).then((_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Services registry saved.')));
+                  Navigator.pop(context);
+                }
+              }).catchError((e) {
+                // Same rule as the pipeline dialog: a failed save must
+                // not close the dialog and look like a landed one.
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      backgroundColor: AppColors.error,
+                      content: Text('Nothing was saved: $e')));
+                }
               });
-              if (context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),
@@ -1124,8 +1138,20 @@ Future<void> showNotificationPipelinesDialog(
                     'reminderMinutes': state[key]!['reminderMinutes'],
                     'pipelineUpdatedAt': stamp,
                   },
+              }).then((_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Pipelines saved.')));
+                  Navigator.pop(context);
+                }
+              }).catchError((e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      backgroundColor: AppColors.error,
+                      content: Text('Nothing was saved: $e')));
+                }
               });
-              if (context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),

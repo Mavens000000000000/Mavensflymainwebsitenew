@@ -7,6 +7,7 @@ import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/cms_providers.dart';
 import '../../data/content/content_models.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 /// Visas manager — Super Admin + Visa department. Every visa's rates
 /// (day-based tiers), requirements, cover photo, processing info and
@@ -17,7 +18,18 @@ class AdminVisasScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final visas = ref.watch(visaProductsProvider).value ?? const [];
+    // Loading, error and empty each say what they ARE — the bare
+    // `.value ?? []` rendered all three as a blank screen, which on
+    // the screen that prices visas read as "all the visas are gone".
+    final visasAsync = ref.watch(visaProductsProvider);
+    if (!visasAsync.hasValue) {
+      return AsyncSection<List<VisaCountry>>(
+          value: visasAsync,
+          what: 'the visa list',
+          onRetry: () => ref.invalidate(visaProductsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final visas = visasAsync.value!;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
@@ -42,6 +54,13 @@ class AdminVisasScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: AppSpace.lg),
+          if (visas.isEmpty)
+            const EmptyState(
+              icon: Icons.approval_outlined,
+              title: 'No visas configured yet',
+              message: 'Press New Visa to add the first country — '
+                  'rates, day tiers, requirements and cover photo.',
+            ),
           for (final v in visas)
             Card(
               margin: const EdgeInsets.only(bottom: AppSpace.sm + 2),
