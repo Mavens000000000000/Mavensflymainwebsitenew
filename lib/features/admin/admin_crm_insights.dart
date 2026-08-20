@@ -46,7 +46,7 @@ class _Perf {
     if (l.createdAt != null && !l.createdAt!.isBefore(today0)) today++;
     if (l.paymentStatus == 'received') {
       paymentReceived++;
-    } else if (l.status != LeadStatus.lost) {
+    } else if (l.paymentPending) {
       paymentPending++;
     }
   }

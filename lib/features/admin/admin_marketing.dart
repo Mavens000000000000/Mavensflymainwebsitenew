@@ -1249,6 +1249,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
             value: _noindex,
             onChanged: (v) => setState(() => _noindex = v),
             title: const Text('No-index (hide from search engines)'),
+            subtitle: const Text(
+                'The page stays live and reachable by its link — it '
+                'only asks search engines not to list it. Use for '
+                'ad-only landing pages.',
+                style: TextStyle(fontSize: 11.5)),
           ),
         ]),
       ),

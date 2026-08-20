@@ -4,8 +4,13 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart';
+import '../../data/models/permissions.dart';
+import '../../data/models/procurement.dart';
 import '../../data/seed_frontend_data.dart';
+import 'admin_hotel_desk.dart';
 import 'admin_providers.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
@@ -46,11 +51,8 @@ class AdminDashboardHome extends ConsumerWidget {
             .where((l) =>
                 (l.createdAt ?? DateTime(2000)).isAfter(todayStart))
             .length;
-        final paymentPending = scoped
-            .where((l) =>
-                l.status == LeadStatus.won &&
-                l.paymentStatus != 'received')
-            .length;
+        final paymentPending =
+            scoped.where((l) => l.paymentPending).length;
 
         // Staff-wise performance from lead assignments.
         final byStaff = <String, ({int total, int won, int open})>{};
@@ -320,6 +322,24 @@ class AdminDashboardHome extends ConsumerWidget {
                   ],
                 );
               }),
+              // Department pulses. Gated on the SAME checks the sidebar
+              // uses, and the gate sits OUTSIDE the widget: a panel that
+              // is never built never subscribes to streams this login
+              // cannot read (procurement/finance rules would reject the
+              // reads and the console would log permission errors on
+              // every dashboard visit).
+              if (me != null && staffCan(me, 'procurement.view')) ...[
+                const SizedBox(height: AppSpace.xl),
+                const _ProcurementPulse(),
+              ],
+              if (me != null &&
+                  (isSuper ||
+                      me.role == StaffRole.systemAdmin.id ||
+                      (me.department == Department.accounts &&
+                          staffCan(me, 'accounts.view')))) ...[
+                const SizedBox(height: AppSpace.xl),
+                const _AccountsPulse(),
+              ],
               const SizedBox(height: AppSpace.xl),
               // Staff & campaign performance — the Main Admin's view of
               // who is handling what and which marketing pays off.
@@ -582,6 +602,174 @@ class _KpiCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Responsive KPI row — the same column math as the Leads Pulse, shared
+/// by the department pulses so every card row breaks at the same widths.
+class _KpiWrap extends StatelessWidget {
+  const _KpiWrap({required this.cards});
+
+  final List<({String label, String value, Color color, IconData icon})>
+      cards;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 1000 ? 5 : 2;
+      final width =
+          ((constraints.maxWidth - (columns - 1) * AppSpace.md) / columns)
+              .clamp(0.0, double.infinity);
+      return Wrap(
+        spacing: AppSpace.md,
+        runSpacing: AppSpace.md,
+        children: [
+          for (final c in cards)
+            SizedBox(
+              width: width,
+              child: _KpiCard(
+                  label: c.label,
+                  value: c.value,
+                  color: c.color,
+                  icon: c.icon),
+            ),
+        ],
+      );
+    });
+  }
+}
+
+/// Procurement at a glance for procurement.view holders: what arrived,
+/// what suppliers owe, what is ready to book and what awaits payment —
+/// the four questions the desk opens with, answered before it opens.
+class _ProcurementPulse extends ConsumerWidget {
+  const _ProcurementPulse();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = ref.watch(deskMetricsProvider);
+    final needBooking = (m.byStatus[RequestStatus.rateSelected] ?? 0) +
+        (m.byStatus[RequestStatus.awaitingCustomer] ?? 0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _GroupHeader(
+            icon: Icons.hotel_outlined, title: 'Procurement Pulse'),
+        const SizedBox(height: AppSpace.md),
+        _KpiWrap(cards: [
+          (
+            label: 'New requests',
+            value: '${m.byStatus[RequestStatus.newRequest] ?? 0}',
+            color: AppColors.gold600,
+            icon: Icons.fiber_new_outlined
+          ),
+          (
+            label: 'Awaiting vendors',
+            value: '${m.awaitingVendors}',
+            color: AppColors.ink500,
+            icon: Icons.hourglass_top_outlined
+          ),
+          (
+            label: 'Need booking',
+            value: '$needBooking',
+            color: AppColors.gold700,
+            icon: Icons.event_available_outlined
+          ),
+          (
+            label: 'Payment pending',
+            value: '${m.byStatus[RequestStatus.paymentPending] ?? 0}',
+            color: AppColors.error,
+            icon: Icons.paid_outlined
+          ),
+          (
+            label: 'Availability rate',
+            value: m.responseRate == null
+                ? '—'
+                : '${(m.responseRate! * 100).round()}%',
+            color: AppColors.success,
+            icon: Icons.percent_outlined
+          ),
+        ]),
+      ],
+    );
+  }
+}
+
+/// Today's money for accounts/super logins: sales and receipts booked
+/// today, what customers still owe, and what is in the till — from the
+/// same ledger stream the finance screens use, so the numbers agree.
+class _AccountsPulse extends ConsumerWidget {
+  const _AccountsPulse();
+
+  static final _pk = NumberFormat('#,##0');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    const header = _GroupHeader(
+        icon: Icons.account_balance_outlined, title: 'Accounts Pulse');
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          const SizedBox(height: AppSpace.md),
+          Text(
+              txnsAsync.hasError
+                  ? 'Could not load the books — open the Finance '
+                      'Dashboard for details.'
+                  : 'Loading the books…',
+              style: AppType.bodySmall()),
+        ],
+      );
+    }
+    final txns = txnsAsync.value!;
+    final parties = ref.watch(partiesProvider).value ?? const [];
+    final accounts = ref.watch(finAccountsProvider).value ?? const [];
+    final now = DateTime.now();
+    final today0 = DateTime(now.year, now.month, now.day);
+    int sumToday(VoucherType t) => txns
+        .where((x) => x.voucher == t && !x.date.isBefore(today0))
+        .fold(0, (s, x) => s + x.amountPkr);
+    final receivable = parties
+        .where((p) => p.isReceivable && p.enabled)
+        .fold(0, (s, p) => s + partyBalance(p, txns));
+    final cash = accounts
+        .where((a) => a.isCash && a.enabled)
+        .fold(0, (s, a) => s + accountDisplayBalance(a, txns));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        header,
+        const SizedBox(height: AppSpace.md),
+        _KpiWrap(cards: [
+          (
+            label: 'Sales today (PKR)',
+            value: _pk.format(sumToday(VoucherType.sale)),
+            color: AppColors.gold700,
+            icon: Icons.point_of_sale_outlined
+          ),
+          (
+            label: 'Received today (PKR)',
+            value: _pk.format(sumToday(VoucherType.receipt)),
+            color: AppColors.success,
+            icon: Icons.call_received
+          ),
+          (
+            label: 'Outstanding (PKR)',
+            value: _pk.format(receivable),
+            color: AppColors.error,
+            icon: Icons.pending_actions_outlined
+          ),
+          (
+            label: 'Bank & cash (PKR)',
+            value: _pk.format(cash),
+            color: AppColors.ink500,
+            icon: Icons.account_balance_wallet_outlined
+          ),
+        ]),
+      ],
     );
   }
 }

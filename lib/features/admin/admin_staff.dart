@@ -119,13 +119,27 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                           !u.permsConfigured &&
                           u.perms.isEmpty &&
                           u.department != Department.superAdmin))
-                    OutlinedButton.icon(
-                      onPressed: () => _applyDepartmentDefaults(
-                          context, ref, users),
-                      icon: const Icon(Icons.shield_outlined, size: 16),
-                      label: Text('Apply department defaults ('
-                          '${users.where((u) => u.perms.isEmpty && u.department != Department.superAdmin).length})'),
-                    ),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _applyDepartmentDefaults(
+                            context, ref, users),
+                        icon:
+                            const Icon(Icons.shield_outlined, size: 16),
+                        // Same filter as the dialog's pending list —
+                        // the label used to count deliberately-emptied
+                        // accounts the action would then skip, so the
+                        // number on the button never matched the list.
+                        label: Text('Apply department defaults ('
+                            '${users.where((u) => !u.permsConfigured && u.perms.isEmpty && u.department != Department.superAdmin).length})'),
+                      ),
+                      const InfoHint(
+                          'Accounts with no permission map are treated '
+                          'as they were before permissions existed — '
+                          'effectively unrestricted. This stamps each '
+                          'one with the standard set for its '
+                          'department. Accounts an admin deliberately '
+                          'emptied are left alone.'),
+                    ]),
                   // kDebugMode: this button creates eleven real logins
                   // sharing one password that is written down in the
                   // repository, and docs/OWNER-TODO.md Task 0 asks the

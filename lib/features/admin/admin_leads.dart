@@ -300,8 +300,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             color: AppColors.textTertiary),
         StatCard(
             label: 'Payment pending',
-            value:
-                '${open.where((l) => l.paymentStatus != 'received').length}',
+            value: '${scoped.where((l) => l.paymentPending).length}',
             icon: Icons.hourglass_bottom_outlined,
             color: AppColors.ink500),
       ],
