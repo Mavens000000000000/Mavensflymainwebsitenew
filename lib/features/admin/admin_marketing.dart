@@ -259,17 +259,40 @@ class _AdminMarketingSectionState
 
   Future<void> _setStatus(MarketingPage p, String status,
       {bool publish = false}) async {
+    // Same server-ack hardening _save got after the 14 Aug incident: a
+    // status flip is the HIGHEST-stakes write on this screen (Publish
+    // puts a fare on a paid-ads landing page; Pause takes it off), and
+    // it was a bare set() whose success snackbar fired whether or not
+    // the write survived.
     final ref = FirebaseFirestore.instance
         .collection('marketingPages')
         .doc(p.id);
-    await ref.set({
-      'status': status,
-      if (publish)
-        'published': p.draft.isEmpty && p.slug == 'saudi-promo-tickets'
-            ? saudiPromoSeed
-            : p.draft,
-      'updatedAt': DateTime.now().toUtc().toIso8601String(),
-    }, SetOptions(merge: true));
+    try {
+      await ref.set({
+        'status': status,
+        if (publish)
+          'published': p.draft.isEmpty && p.slug == 'saudi-promo-tickets'
+              ? saudiPromoSeed
+              : p.draft,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      }, SetOptions(merge: true)).timeout(const Duration(seconds: 10));
+      final echo = await ref
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 10));
+      if ((echo.data()?['status'] ?? '') != status) {
+        throw StateError('the server still shows '
+            '"${echo.data()?['status']}" — the write did not land');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content:
+                Text('${p.slug} → $status FAILED — the live page is '
+                    'unchanged. $e')));
+      }
+      return;
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(publish
@@ -280,22 +303,78 @@ class _AdminMarketingSectionState
   }
 
   Future<void> _duplicate(MarketingPage p) async {
-    final slug = '${p.slug}-copy-${DateTime.now().millisecondsSinceEpoch % 10000}';
-    await FirebaseFirestore.instance
-        .collection('marketingPages')
-        .doc(slug)
-        .set(MarketingPage(
-          slug: slug,
-          internalName: '${p.internalName} (copy)',
-          status: 'draft',
-          draft: p.draft.isEmpty ? p.published : p.draft,
-          campaign: p.campaign,
-          seo: p.seo,
-        ).toMap());
+    // Ask for the new slug UP FRONT. The old flow minted
+    // '<slug>-copy-NNNN' and told the operator to "rename its slug in
+    // Edit" — where the slug field is deliberately locked for existing
+    // documents. A dead-end instruction, and campaigns went live on
+    // junk urls.
+    final controller = TextEditingController(text: '${p.slug}-2');
+    final slug = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Duplicate campaign'),
+        content: SizedBox(
+          width: 380,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'New page URL (slug)',
+              helperText: 'Lowercase letters, numbers and dashes — '
+                  'this becomes /promo/<slug> in the ad link.',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(
+                  context, controller.text.trim().toLowerCase()),
+              child: const Text('Duplicate')),
+        ],
+      ),
+    );
+    if (slug == null || slug.isEmpty || !mounted) return;
+    if (!RegExp(r'^[a-z0-9-]{3,60}$').hasMatch(slug)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('Slug must be 3-60 lowercase letters, numbers '
+              'or dashes.')));
+      return;
+    }
+    final db = FirebaseFirestore.instance;
+    final target = db.collection('marketingPages').doc(slug);
+    if ((await target.get()).exists) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text('"$slug" already exists — pick another slug '
+                'so the live campaign is not overwritten.')));
+      }
+      return;
+    }
+    final batch = db.batch()
+      ..set(
+          target,
+          MarketingPage(
+            slug: slug,
+            internalName: '${p.internalName} (copy)',
+            status: 'draft',
+            draft: p.draft.isEmpty ? p.published : p.draft,
+            campaign: p.campaign,
+            seo: p.seo,
+          ).toMap())
+      ..set(db.collection('marketingPages').doc('_index'), {
+        'slugs': FieldValue.arrayUnion([slug]),
+      }, SetOptions(merge: true));
+    await batch.commit();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Duplicated as $slug (draft) — rename its slug '
-              'in Edit before publishing.')));
+          content:
+              Text('Duplicated as $slug (draft) — edit and publish '
+                  'when ready.')));
     }
   }
 
@@ -314,8 +393,14 @@ class _AdminMarketingSectionState
   }
 
   void _edit(BuildContext context, MarketingPage? existing) {
+    // NOT barrier-dismissible: this is a ~60-field editor, and one
+    // click on the dim background used to discard everything typed
+    // since open — while the save path went to elaborate lengths to
+    // never lose a keystroke. Escape/Cancel still close it (the editor
+    // itself asks about unsaved changes).
     showDialog<void>(
         context: context,
+        barrierDismissible: false,
         builder: (_) => _CampaignEditor(existing: existing));
   }
 }
@@ -653,13 +738,31 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     try {
       final db = FirebaseFirestore.instance;
       final ref = db.collection('marketingPages').doc(slug);
+      // Creating: refuse a slug that already exists. merge:true would
+      // silently splice a "new" draft over the LIVE campaign at that
+      // url — forcing its status back to draft and unpublishing it.
+      if (widget.existing == null && (await ref.get()).exists) {
+        throw StateError('a campaign with the url "$slug" already '
+            'exists — open it from the list to edit it, or choose a '
+            'different slug');
+      }
       // ONE atomic commit for the public page and its private routing.
       // Routing cannot live on the page document — that document is
       // world-readable by slug — but the two must still land or fail
       // together, or a campaign could go live pointing at suppliers it
       // never saved (or vice versa).
+      // The /campaign/track endpoint increments views/waClicks/leads on
+      // the server. A save must never write back the STALE values this
+      // dialog opened with — with merge:true, absent keys keep the live
+      // counters. Only a brand-new page writes its zeros.
+      final pageMap = page.toMap();
+      if (widget.existing != null) {
+        pageMap.remove('views');
+        pageMap.remove('waClicks');
+        pageMap.remove('leads');
+      }
       final batch = db.batch()
-        ..set(ref, page.toMap(), SetOptions(merge: true))
+        ..set(ref, pageMap, SetOptions(merge: true))
         ..set(db.collection('campaignRouting').doc(slug),
             _routing.toMap(), SetOptions(merge: true))
         // The public slugs-only pointer the build-time prerenderer

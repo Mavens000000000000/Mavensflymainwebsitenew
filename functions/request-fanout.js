@@ -963,7 +963,25 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   // the twin carries the same number with the RICH payload, and whichever
   // row lands first owns it. Never blocking: a register failure is
   // recorded on the request, not allowed to break the submission.
-  if (!(req.kind === "inquiry" && (data.requestRef || ""))) {
+  // "Has a requestRef" is not the same as "has a twin". Manual desk
+  // leads and Excel imports stamp a reference onto the inquiry with no
+  // hotelRequests document behind it — skipping those on the ref alone
+  // is how manually-recorded leads (WhatsApp walk-ins, §7 of the
+  // charter) never reached the register. Skip ONLY when the twin
+  // actually exists; if the existence check itself fails, append —
+  // the register is idempotent on the Request Number, so the worst
+  // case of appending twice is no row at all, while the worst case of
+  // skipping wrongly is a lead the company never sees.
+  let mirrorsTwin = false;
+  if (req.kind === "inquiry" && (data.requestRef || "")) {
+    try {
+      const twin = await db.collection("hotelRequests")
+        .where("number", "==", String(data.requestRef))
+        .limit(1).get();
+      mirrorsTwin = !twin.empty;
+    } catch { mirrorsTwin = false; }
+  }
+  if (!mirrorsTwin) {
     // eslint-disable-next-line global-require
     const { appendCentralLead } = require("./central-leads");
     const central = await appendCentralLead(settings, req, {

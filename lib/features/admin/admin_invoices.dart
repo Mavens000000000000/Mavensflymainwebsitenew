@@ -578,14 +578,50 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                   bankDetails: bank, docSettings: settings);
             },
           ),
+        // §7: cancel + refund is a first-class B2C money path — voids
+        // the ledger vouchers (audit trail stays) instead of deleting,
+        // and returns received money through a proper refund posting.
+        if (!isReceipt && doc.status != 'cancelled')
+          TextButton.icon(
+            icon: const Icon(Icons.block_outlined,
+                size: 15, color: AppColors.error),
+            label: const Text('Cancel invoice',
+                style: TextStyle(color: AppColors.error)),
+            onPressed: () async {
+              final refundable = doc.paidPkr > 0;
+              final ok = await confirmDialog(context,
+                  title: 'Cancel ${doc.number}?',
+                  message: refundable
+                      ? 'Its ledger vouchers are voided and a refund '
+                          'of Rs ${doc.paidPkr} is posted back to '
+                          '${doc.customerName} (Sales Refunds → '
+                          'Cash).'
+                      : 'Its ledger vouchers are voided. The document '
+                          'stays on file marked CANCELLED.',
+                  confirmLabel: 'Cancel invoice');
+              if (!ok || !context.mounted) return;
+              final done = await runGuarded(
+                  context,
+                  () => repo.cancelInvoiceDoc(doc,
+                      refund: refundable, refundPkr: doc.paidPkr),
+                  success: '${doc.number} cancelled'
+                      '${refundable ? ' — refund posted' : ''}.');
+              if (done && context.mounted) Navigator.pop(context);
+            },
+          ),
         if (me?.department == Department.superAdmin)
           TextButton(
             onPressed: () async {
               final ok = await confirmDialog(context,
                   title: 'Delete ${doc.number}?',
-                  message: 'This permanently removes the document.');
+                  message: 'This permanently removes the document AND '
+                      'its auto-posted ledger vouchers.');
               if (!ok) return;
-              await repo.deleteInvoice(doc.id);
+              // deleteInvoiceDoc, same as the list tile: it sweeps the
+              // 'AUTO ·' vouchers with the document. The old
+              // deleteInvoice(id) here removed only the document and
+              // left orphaned vouchers inflating the ledger.
+              await repo.deleteInvoiceDoc(doc);
               if (context.mounted) Navigator.pop(context);
             },
             child: const Text('Delete',

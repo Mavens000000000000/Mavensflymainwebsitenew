@@ -11,6 +11,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/models/travel_package.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 /// SaaS-layer accounting screens: service costing (backend costs hidden
 /// from departments), tax & charges, document branding, and finance
@@ -116,18 +117,15 @@ class PostingCenterScreen extends ConsumerWidget {
         [
           (
             Icons.person_outline,
-            'Customer Receipt (B2C)',
-            'Payment received from a retail customer.',
+            'Customer Receipt',
+            'Payment received from a customer.',
             () => showVoucherDialog(context, VoucherType.receipt,
                 partyType: 'customer')
           ),
-          (
-            Icons.support_agent_outlined,
-            'Agent Receipt (B2B)',
-            'Payment received from a sub-agent.',
-            () => showVoucherDialog(context, VoucherType.receipt,
-                partyType: 'agent')
-          ),
+          // No Agent Receipt tile: the business is B2C only (owner
+          // decision, Aug 2026). Historical agent vouchers keep
+          // rendering in ledgers and statements — removing the tile
+          // removes the workflow, not the records.
         ]
       ),
       (
@@ -725,11 +723,26 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                       IconButton(
                         iconSize: 16,
                         onPressed: () async {
+                          // Live pricing configuration: a misclick must
+                          // not silently change what customers are
+                          // charged.
+                          final name =
+                              (charges[i]['name'] ?? '').toString();
+                          final sure = await confirmDialog(context,
+                              title: 'Remove charge?',
+                              message:
+                                  '"$name" will stop being applied to '
+                                  'new invoices immediately.',
+                              confirmLabel: 'Remove');
+                          if (!sure || !context.mounted) return;
                           charges.removeAt(i);
-                          await ref
-                              .read(adminRepoProvider)
-                              .saveSettings(
-                                  'pricing', {'charges': charges});
+                          await runGuarded(
+                              context,
+                              () => ref
+                                  .read(adminRepoProvider)
+                                  .saveSettings('pricing',
+                                      {'charges': charges}),
+                              success: 'Charge removed.');
                         },
                         icon: const Icon(Icons.delete_outline,
                             color: AppColors.error),
@@ -812,10 +825,13 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
               } else {
                 charges[index] = entry;
               }
-              await ref
-                  .read(adminRepoProvider)
-                  .saveSettings('pricing', {'charges': charges});
-              if (context.mounted) Navigator.pop(context);
+              final ok = await runGuarded(
+                  context,
+                  () => ref
+                      .read(adminRepoProvider)
+                      .saveSettings('pricing', {'charges': charges}),
+                  success: 'Charges saved.');
+              if (ok && context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),

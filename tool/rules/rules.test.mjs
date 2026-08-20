@@ -27,6 +27,11 @@ const env = await initializeTestEnvironment({
   },
 });
 
+// The emulator keeps data across suite runs; a doc left by the previous
+// run turns this suite's creates into denied updates (m1 was the first
+// casualty). Every run starts from an empty database.
+await env.clearFirestore();
+
 let pass = 0, fail = 0;
 const check = async (name, fn) => {
   try { await fn(); console.log(`  ok    ${name}`); pass++; }
@@ -324,6 +329,177 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
       { mode: 'manualVendors', vendorIds: ['v1'], serviceKey: 'flight' })));
   await check('the owner can list the portfolio', () =>
     assertSucceeds(getDocs(collection(owner, 'marketingPages'))));
+}
+
+// ── The audit hardening (Aug 2026): departments stay in their lane ─────
+{
+  console.log('\n— department lanes: documents, payments, CMS writes —');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    // A configured HR account: users.* only — the department with no
+    // business reason to hold customer data.
+    await setDoc(doc(db, 'staff/hr@mavensfly.dev'), {
+      email: 'hr@mavensfly.dev', department: 'hr', enabled: true,
+      role: 'staff',
+      perms: { 'users.view': true, 'users.create': true },
+      permsConfigured: true,
+    });
+    // A configured VISAS department member.
+    await setDoc(doc(db, 'staff/visa@mavensfly.dev'), {
+      email: 'visa@mavensfly.dev', department: 'visas', enabled: true,
+      role: 'staff',
+      perms: { 'crm.view': true, 'bookings.view': true },
+      permsConfigured: true,
+    });
+    await setDoc(doc(db, 'bookings/bk1'), {
+      customerName: 'B', phone: '0300', createdAt: '2026-08-20',
+    });
+    await setDoc(doc(db, 'bookings/bk1/documents/passport1'), {
+      name: 'passport.jpg', b64: 'x',
+    });
+    await setDoc(doc(db, 'payments/pay1'), {
+      name: 'B', amountPkr: 5000,
+    });
+    await setDoc(doc(db, 'faqs/f1'), { q: 'x', a: 'y' });
+    await setDoc(doc(db, 'rates/r1'), { label: 'Umrah visa', pkr: 1 });
+    await setDoc(doc(db, 'visas/saudi'), { country: 'Saudi Arabia' });
+  });
+  const hr = as('hr@mavensfly.dev');
+  const visa = as('visa@mavensfly.dev');
+  const asif = as('asif@mavensfly.dev');
+  const owner = as('m.mukhtar.ali445@gmail.com');
+
+  await check('HR cannot open a customer passport scan', () =>
+    assertFails(getDoc(doc(hr, 'bookings/bk1/documents/passport1'))));
+  await check('a bookings.view holder still can', () =>
+    assertSucceeds(getDoc(doc(visa, 'bookings/bk1/documents/passport1'))));
+  await check('HR cannot read payment records', () =>
+    assertFails(getDoc(doc(hr, 'payments/pay1'))));
+  await check('accounts reads payments', () =>
+    assertSucceeds(getDoc(doc(asif, 'payments/pay1'))));
+  await check('HR cannot rewrite public website FAQs', () =>
+    assertFails(setDoc(doc(hr, 'faqs/f1'), { q: 'hacked', a: '' })));
+  await check('HR cannot rewrite the public price list', () =>
+    assertFails(setDoc(doc(hr, 'rates/r1'), { pkr: 1 })));
+  await check('a service department CAN maintain rates', () =>
+    assertSucceeds(setDoc(doc(visa, 'rates/r1'),
+      { label: 'Umrah visa', pkr: 2 })));
+  await check('the visa department maintains visa content', () =>
+    assertSucceeds(setDoc(doc(visa, 'visas/saudi'),
+      { country: 'Saudi Arabia', note: 'updated' })));
+  await check('HR cannot touch visa content', () =>
+    assertFails(setDoc(doc(hr, 'visas/saudi'), { country: 'X' })));
+  await check('the owner still writes everything', () =>
+    assertSucceeds(setDoc(doc(owner, 'faqs/f1'), { q: 'x', a: 'y' })));
+}
+
+// ── Finance segregation of duties, with the fail-open bridge ───────────
+{
+  console.log('\n— finance approval control —');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    // A governed poster: financeUsers record exists, approve NOT held.
+    await setDoc(doc(db, 'staff/poster@mavensfly.dev'), {
+      email: 'poster@mavensfly.dev', department: 'accounts',
+      enabled: true, role: 'staff',
+      perms: { 'accounts.view': true, 'accounts.post': true },
+      permsConfigured: true,
+    });
+    await setDoc(doc(db, 'financeUsers/poster@mavensfly.dev'), {
+      email: 'poster@mavensfly.dev', admin: false,
+      perms: { view: true, post: true, journal: true },
+    });
+    await setDoc(doc(db, 'finTxns/t1'), {
+      voucher: 'sale', amountPkr: 1000, approved: false,
+      refNo: 'MF-T1',
+    });
+  });
+  const poster = as('poster@mavensfly.dev');
+  // asif has NO financeUsers record: the deliberate fail-open bridge —
+  // full authority until governance is configured for them.
+  const asif = as('asif@mavensfly.dev');
+
+  await check('an ungoverned accounts member still posts approved (bridge)',
+    () => assertSucceeds(setDoc(doc(asif, 'finTxns/t-bridge'),
+      { voucher: 'sale', amountPkr: 500, approved: true, refNo: 'B1' })));
+  await check('a governed poster CANNOT post straight to approved', () =>
+    assertFails(setDoc(doc(poster, 'finTxns/t-sneak'),
+      { voucher: 'sale', amountPkr: 500, approved: true, refNo: 'S1' })));
+  await check('the same poster files it unapproved instead', () =>
+    assertSucceeds(setDoc(doc(poster, 'finTxns/t-honest'),
+      { voucher: 'sale', amountPkr: 500, approved: false, refNo: 'H1' })));
+  await check('a governed poster cannot flip approved on an entry', () =>
+    assertFails(updateDoc(doc(poster, 'finTxns/t1'),
+      { approved: true })));
+  await check('nor quietly void one', () =>
+    assertFails(updateDoc(doc(poster, 'finTxns/t1'), { voided: true })));
+  await check('but may fix a typo in the description', () =>
+    assertSucceeds(updateDoc(doc(poster, 'finTxns/t1'),
+      { description: 'corrected narration' })));
+}
+
+// ── Delegated staff administration cannot self-escalate ────────────────
+{
+  console.log('\n— staff delegation limits —');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'staff/deptadmin@mavensfly.dev'), {
+      email: 'deptadmin@mavensfly.dev', department: 'sales',
+      enabled: true, role: 'deptAdmin',
+      perms: {
+        'users.view': true, 'users.create': true, 'users.edit': true,
+        'users.suspend': true, 'crm.view': true, 'crm.edit': true,
+      },
+      permsConfigured: true,
+    });
+    await setDoc(doc(db, 'staff/junior@mavensfly.dev'), {
+      email: 'junior@mavensfly.dev', department: 'sales',
+      enabled: true, role: 'staff',
+      perms: { 'crm.view': true }, permsConfigured: true,
+    });
+  });
+  const da = as('deptadmin@mavensfly.dev');
+
+  await check('a deptAdmin creates staff in their own department', () =>
+    assertSucceeds(setDoc(doc(da, 'staff/new@mavensfly.dev'), {
+      email: 'new@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'staff', perms: { 'crm.view': true }, permsConfigured: true,
+    })));
+  await check('a deptAdmin can only grant permissions they HOLD', () =>
+    assertFails(setDoc(doc(da, 'staff/new2@mavensfly.dev'), {
+      email: 'new2@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'staff', perms: { 'accounts.view': true },
+      permsConfigured: true,
+    })));
+  await check('a deptAdmin can NEVER edit their own document', () =>
+    assertFails(updateDoc(doc(da, 'staff/deptadmin@mavensfly.dev'),
+      { perms: { 'users.view': true, 'crm.delete': true } })));
+  await check('suspend-only works on users.suspend', () =>
+    assertSucceeds(updateDoc(doc(da, 'staff/junior@mavensfly.dev'),
+      { enabled: false })));
+  await check('a deptAdmin still cannot mint a systemAdmin', () =>
+    assertFails(setDoc(doc(da, 'staff/boss@mavensfly.dev'), {
+      email: 'boss@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'systemAdmin', perms: {}, permsConfigured: true,
+    })));
+}
+
+// ── Gateway job results are not an all-staff feed ──────────────────────
+{
+  console.log('\n— gateway job result scoping —');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'gatewayJobs/job-leads'), {
+      action: 'readLeadsSheet', by: 'marketing@mavensfly.dev',
+      result: { rows: [{ name: 'customer', phone: '0300' }] },
+    });
+  });
+  const hr = as('hr@mavensfly.dev');
+  const owner = as('m.mukhtar.ali445@gmail.com');
+  await check('HR cannot read another user\'s gateway job result', () =>
+    assertFails(getDoc(doc(hr, 'gatewayJobs/job-leads'))));
+  await check('the owner reads any job', () =>
+    assertSucceeds(getDoc(doc(owner, 'gatewayJobs/job-leads'))));
 }
 
 await env.cleanup();

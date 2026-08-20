@@ -83,16 +83,18 @@ class FanoutRecord {
 
 final fanoutRecordsProvider = StreamProvider<List<FanoutRecord>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  // Ordered at the query: limit() alone returns document-id order, so
+  // past 200 records this screen froze on an arbitrary slice while
+  // calling itself "delivery health". 'at' is server-written on every
+  // fan-out record.
   return FirebaseFirestore.instance
       .collection('requestFanout')
+      .orderBy('at', descending: true)
       .limit(200)
       .snapshots()
-      .map((s) {
-    final items = [
-      for (final d in s.docs) FanoutRecord.fromMap(d.id, d.data())
-    ]..sort((a, b) => (b.at ?? DateTime(2000)).compareTo(a.at ?? DateTime(2000)));
-    return items;
-  });
+      .map((s) => [
+            for (final d in s.docs) FanoutRecord.fromMap(d.id, d.data())
+          ]);
 });
 
 /// One scheduled pull: which suppliers answered, how many rows came
@@ -122,16 +124,16 @@ class PullRecord {
 
 final vendorPullsProvider = StreamProvider<List<PullRecord>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  // Same ordering fix as fanoutRecordsProvider — and 40 is all the
+  // screen shows, so 300 was 260 documents downloaded to be thrown
+  // away on every snapshot.
   return FirebaseFirestore.instance
       .collection('vendorPulls')
-      .limit(300)
+      .orderBy('at', descending: true)
+      .limit(40)
       .snapshots()
-      .map((s) {
-    final items = [for (final d in s.docs) PullRecord.fromMap(d.data())]
-      ..sort((a, b) =>
-          (b.at ?? DateTime(2000)).compareTo(a.at ?? DateTime(2000)));
-    return items.take(40).toList();
-  });
+      .map((s) =>
+          [for (final d in s.docs) PullRecord.fromMap(d.data())]);
 });
 
 /// A tolerant date format: these come from the server as ISO strings.

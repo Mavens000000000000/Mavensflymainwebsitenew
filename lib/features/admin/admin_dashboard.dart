@@ -80,10 +80,21 @@ bool _serviceDepts(StaffMember m) =>
     m.department == Department.transport;
 bool _visaDept(StaffMember m) =>
     _superOnly(m) || m.department == Department.visas;
+/// User Management: anyone who HOLDS users.view, resolved through
+/// staffCan so department defaults count. The old check required
+/// role==deptAdmin AND a raw map read — which hid the section from an
+/// HR account whose ONLY module this is, while the server would have
+/// allowed every read it needed.
 bool _userAdmins(StaffMember m) =>
+    _superOnly(m) || staffCan(m, 'users.view');
+
+/// The Accounting group: permission AND department, because that is
+/// what the server enforces (fin* rules check department == accounts).
+/// Showing 18 finance screens to a sales user holding accounts.view
+/// rendered every ledger as silently-empty books — worse than absent.
+bool _accountsDept(StaffMember m) =>
     _superOnly(m) ||
-    (m.role == StaffRole.deptAdmin.id &&
-        (m.perms['users.view'] ?? false));
+    (m.department == Department.accounts && staffCan(m, 'accounts.view'));
 
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
@@ -121,16 +132,16 @@ final _sections = <_Section>[
       group: 'OPERATIONS'),
   // ── Accounting: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',
-      () => const FinanceDashboardScreen(), _perm('accounts.view'),
+      () => const FinanceDashboardScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.account_tree_outlined, 'Chart of Accounts',
-      () => const ChartOfAccountsScreen(), _perm('accounts.view'),
+      () => const ChartOfAccountsScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.edit_note_outlined, 'Journal Entry',
-      () => const JournalEntryScreen(), _perm('accounts.view'),
+      () => const JournalEntryScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.fact_check_outlined, 'Bank Reconciliation',
-      () => const BankReconcileScreen(), _perm('accounts.view'),
+      () => const BankReconcileScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   // There is deliberately no 'Agents' ledger entry here: the business
   // is B2C only (owner decision, Aug 2026). The Party model still
@@ -138,52 +149,52 @@ final _sections = <_Section>[
   // rendering in statements — removing the menu removes the workflow,
   // not the records.
   _Section(Icons.person_outline, 'Customers',
-      () => const FinPartiesScreen(type: 'customer'), _perm('accounts.view'),
+      () => const FinPartiesScreen(type: 'customer'), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.storefront_outlined, 'Vendors',
-      () => const FinPartiesScreen(type: 'vendor'), _perm('accounts.view'),
+      () => const FinPartiesScreen(type: 'vendor'), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.description_outlined, 'Statements',
-      () => const PartyStatementsScreen(), _perm('accounts.view'),
+      () => const PartyStatementsScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.point_of_sale_outlined, 'Posting Center',
-      () => const PostingCenterScreen(), _perm('accounts.view'),
+      () => const PostingCenterScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.receipt_outlined, 'Vouchers',
-      () => const VouchersScreen(), _perm('accounts.view'),
+      () => const VouchersScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.edit_note_outlined, 'Journal Entries',
       () => const VouchersScreen(only: VoucherType.journal),
-      _perm('accounts.view'),
+      _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.call_received, 'Receipt Vouchers',
       () => const VouchersScreen(only: VoucherType.receipt),
-      _perm('accounts.view'),
+      _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.call_made, 'Payment Vouchers',
       () => const VouchersScreen(only: VoucherType.payment),
-      _perm('accounts.view'),
+      _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.account_balance_outlined, 'Bank & Cash',
-      () => const BankCashScreen(), _perm('accounts.view'),
+      () => const BankCashScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.folder_open_outlined, 'File Costing',
-      () => const FileCostingScreen(), _perm('accounts.view'),
+      () => const FileCostingScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.price_change_outlined, 'Service Costing',
-      () => const ServiceCostingScreen(), _perm('accounts.view'),
+      () => const ServiceCostingScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.assessment_outlined, 'Reports & Statements',
-      () => const FinanceReportsScreen(), _perm('accounts.view'),
+      () => const FinanceReportsScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.percent_outlined, 'Tax & Charges',
-      () => const TaxChargesScreen(), _perm('accounts.view'),
+      () => const TaxChargesScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.branding_watermark_outlined, 'Document Branding',
-      () => const DocBrandingScreen(), _perm('accounts.view'),
+      () => const DocBrandingScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   _Section(Icons.manage_accounts_outlined, 'Finance Users',
-      () => const FinanceUsersScreen(), _perm('accounts.view'),
+      () => const FinanceUsersScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   // ── Site management ──
   _Section(Icons.article_outlined, 'Website Content',

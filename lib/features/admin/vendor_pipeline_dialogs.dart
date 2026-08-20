@@ -762,6 +762,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                   (settings?['sheetToken'] as String? ?? '').trim();
               final storedGw =
                   (settings?['gatewayUrl'] as String? ?? '').trim();
+              try {
               await ref.read(adminRepoProvider).saveSettings('integrations', {
                 'sheetToken': token.text.trim().isEmpty
                     ? storedToken
@@ -804,7 +805,21 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                       double.parse(part.trim()),
                 ],
               });
-              if (context.mounted) Navigator.pop(context);
+              } catch (e) {
+                // The dialog stays open with everything typed: a save
+                // that failed must not LOOK like a save that landed.
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      backgroundColor: AppColors.error,
+                      content: Text('$e')));
+                }
+                return;
+              }
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Vendor pipeline settings saved.')));
+                Navigator.pop(context);
+              }
             },
             child: const Text('Save'),
           ),

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -83,11 +84,21 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       final clearingId = await _clearingAccountId(accounts);
       final refNo = 'JV-${DateFormat('yyMMdd').format(_date)}-'
           '${DateTime.now().millisecondsSinceEpoch % 9000 + 1000}';
-      final repo = ref.read(adminRepoProvider);
+      // One WriteBatch: every line of a compound entry lands or none
+      // does. The old per-line awaits could die halfway and leave the
+      // Journal Clearing account permanently unbalanced — the exact
+      // corruption the clearing design exists to prevent.
+      //
+      // approved comes from the poster's OWN finance permission: a
+      // poster without approve rights files the entry for review
+      // instead of straight into the reports (and firestore.rules now
+      // refuses the shortcut server-side too).
+      final canApprove = ref.read(finPermsProvider).can('approve');
+      final db = FirebaseFirestore.instance;
+      final batch = db.batch();
       for (final l in _lines) {
-        await repo.saveDoc(
-            'finTxns',
-            null,
+        batch.set(
+            db.collection('finTxns').doc(),
             FinTxn(
               voucher: VoucherType.journal,
               date: _date,
@@ -97,10 +108,24 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               description:
                   '${_description.text.trim()} (compound $refNo)',
               refNo: refNo,
-            ).toMap(),
-            logAs: 'Journal line $refNo ${_rs(l.value)}');
+              approved: canApprove,
+            ).toMap());
       }
+      await batch.commit();
+      await ref.read(adminRepoProvider).logChange(
+          action: 'journal',
+          summary: 'Compound journal $refNo posted '
+              '(${_lines.length} lines${canApprove ? '' : ', awaiting approval'})');
       setState(() => _savedRef = refNo);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text(e.toString().contains('permission-denied')
+                ? 'Posting needs finance posting rights — ask your '
+                    'Accounts Admin (Finance Users).'
+                : 'Journal failed — nothing was posted: $e')));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -119,6 +144,24 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The Finance Users matrix has a 'journal' permission; this screen
+    // never consulted it — the matrix was decoration here.
+    final perms = ref.watch(finPermsProvider);
+    if (!perms.can('journal') && !perms.can('post')) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.lock_outline,
+              size: 40, color: AppColors.textTertiary),
+          const SizedBox(height: AppSpace.md),
+          Text('Journal posting is restricted', style: AppType.h3()),
+          const SizedBox(height: 4),
+          Text(
+              'Ask your Accounts Admin for the "journal" permission '
+              'in Finance Users.',
+              style: AppType.bodySmall()),
+        ]),
+      );
+    }
     final accounts = (ref.watch(finAccountsProvider).value ?? const [])
         .where((a) => a.enabled && a.name != 'Journal Clearing')
         .toList(growable: false);

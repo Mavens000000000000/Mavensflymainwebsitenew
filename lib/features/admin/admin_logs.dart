@@ -35,17 +35,19 @@ Stream<List<Map<String, dynamic>>> _tail(String collection,
   if (!FirebaseBootstrap.initialized) {
     return Stream.value(const []);
   }
+  // ORDERED at the query. limit() with no orderBy returns Firestore's
+  // document-id order — random auto-ids — so once a ledger passed 300
+  // docs this screen showed a frozen arbitrary slice and called it
+  // "the latest". The 'at'/'deliveredAt' fields are server-written ISO
+  // strings on all four ledgers, so descending order is newest-first.
   return FirebaseFirestore.instance
       .collection(collection)
-      .limit(300)
+      .orderBy(orderField, descending: true)
+      .limit(120)
       .snapshots()
-      .map((s) {
-    final items = [
-      for (final d in s.docs) {'id': d.id, ...d.data()}
-    ]..sort((a, b) => ('${b[orderField] ?? ''}')
-        .compareTo('${a[orderField] ?? ''}'));
-    return items.take(120).toList();
-  });
+      .map((s) => [
+            for (final d in s.docs) {'id': d.id, ...d.data()}
+          ]);
 }
 
 final emailLogProvider =

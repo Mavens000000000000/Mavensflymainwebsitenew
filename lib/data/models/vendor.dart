@@ -29,6 +29,7 @@ class Vendor {
     this.id = '',
     this.service = 'hotel',
     this.services = const [],
+    this.servicesFieldPresent = false,
     required this.name,
     this.contact = '',
     this.phone = '',
@@ -76,6 +77,12 @@ class Vendor {
   /// duplicate vendor records to express that, and duplicate records mean
   /// duplicate WhatsApps to the same person.
   final List<String> services;
+
+  /// Whether the document CARRIES a `services` field at all. Absent
+  /// (legacy record) means general-purpose match-all in the fan-out;
+  /// present-but-empty means the admin unticked every service. A plain
+  /// list cannot express the difference, and it is load-bearing.
+  final bool servicesFieldPresent;
 
   /// Set to false when the shared sheet token is rotated; flipped back
   /// to true by the next successful sync from this vendor's endpoint —
@@ -232,6 +239,11 @@ class Vendor {
           for (final s in (m['services'] as List? ?? const []))
             if (s is String && s.trim().isNotEmpty) s.trim(),
         ],
+        // Absent field vs empty list carry OPPOSITE meanings in the
+        // fan-out (legacy match-all vs admin-unticked-everything); a
+        // plain List can't tell them apart, so the distinction rides
+        // along explicitly.
+        servicesFieldPresent: m.containsKey('services'),
         name: m['name'] as String? ?? '',
         contact: m['contact'] as String? ?? '',
         phone: m['phone'] as String? ?? '',

@@ -43,6 +43,7 @@ import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_marketing.dart' show marketingPagesProvider;
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// HOTEL DESK — enterprise procurement dashboard.
@@ -1522,6 +1523,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 onPressed: () async {
                   final v = double.tryParse(value.text.trim()) ?? 0;
                   final repo = ref.read(adminRepoProvider);
+                  final ok = await runGuarded(context, () async {
                   await repo.saveSettings('margins', {
                     'default': {
                       'kind': kind.id,
@@ -1545,7 +1547,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       if ((num.tryParse(e.value.text.trim()) ?? 0) > 0)
                         e.key: num.parse(e.value.text.trim()),
                   });
-                  if (context.mounted) Navigator.pop(context);
+                  }, success: 'Margins and rates saved.');
+                  if (ok && context.mounted) Navigator.pop(context);
                 },
                 child: const Text('Save'),
               ),
@@ -2267,12 +2270,22 @@ Widget _deskPill(String label, Color color) => Container(
 Future<void> showResendDialog(
     BuildContext context, WidgetRef ref, HotelRequest r) async {
   final vendors = ref.read(vendorsProvider).value ?? const <Vendor>[];
-  final matched = vendors
-      .where((v) =>
-          v.enabled &&
-          v.includeInFanout &&
-          (v.services.contains(r.service) || v.service == r.service))
-      .toList();
+  // MIRRORS functions/request-fanout.js selectVendors: a vendor whose
+  // document predates the service chips (no `services` field, no
+  // legacy `service`) is general-purpose and receives EVERYTHING; an
+  // admin who unticked every chip (empty array PRESENT) matches
+  // nothing. The old contains() check silently hid every legacy
+  // match-all supplier from this preview while the server still sent
+  // to them — the dialog and the fan-out disagreed about who gets hit.
+  final matched = vendors.where((v) {
+    if (!v.enabled || !v.includeInFanout) return false;
+    if (v.servicesFieldPresent && v.services.isEmpty) return false;
+    final list = v.services.isNotEmpty
+        ? v.services
+        : (v.service.isEmpty ? const <String>[] : [v.service]);
+    if (list.isEmpty) return true; // legacy match-all
+    return list.contains(r.service);
+  }).toList();
   await showDialog<void>(
     context: context,
     builder: (dialogContext) =>
@@ -3400,14 +3413,31 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         label: Text(s.label,
                             style: const TextStyle(fontSize: 11)),
                         onPressed: () async {
-                          await advanceHotelRequest(r, s,
-                              audit: ref.read(adminRepoProvider));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(SnackBar(
-                                    content: Text(
-                                        '${r.number} → ${s.label}')));
+                          // Cancelled is destructive-by-effect: it
+                          // writes straight to the customer's public
+                          // tracker and appends to the timeline. One
+                          // stray tap must not do that silently.
+                          if (s == RequestStatus.cancelled) {
+                            final sure = await confirmDialog(context,
+                                title: 'Cancel ${r.number}?',
+                                message:
+                                    'The customer\'s tracker will '
+                                    'immediately show CANCELLED. This '
+                                    'does not notify vendors — release '
+                                    'any held space separately.',
+                                confirmLabel: 'Cancel request');
+                            if (!sure) return;
                           }
+                          if (!context.mounted) return;
+                          await runGuarded(
+                            context,
+                            () => advanceHotelRequest(r, s,
+                                audit: ref.read(adminRepoProvider)),
+                            success: '${r.number} → ${s.label}',
+                            denied:
+                                'Moving a request needs the '
+                                'procurement.manage permission.',
+                          );
                         },
                       ),
                   ]),
@@ -4219,91 +4249,118 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // "do not auto-select the cheapest" is only real if
                     // the person is told when they are not choosing it.
                     final ok = await _confirmApproval(context, q, insight);
-                    if (!ok) return;
-                    final db = FirebaseFirestore.instance;
-                    await db
-                        .collection('hotelQuotes')
-                        .doc(q.id)
-                        .update({'status': 'approved'});
-                    // Losing quotes are marked rejected automatically.
-                    final others = await db
-                        .collection('hotelQuotes')
-                        .where('requestNumber',
-                            isEqualTo: q.requestNumber)
-                        .get();
-                    for (final d in others.docs) {
-                      if (d.id != q.id) {
-                        await d.reference
-                            .update({'status': 'rejected'});
-                      }
-                    }
-                    await db
-                        .collection('vendors')
-                        .doc(q.vendorId)
-                        .update({
-                      'acceptedCount': FieldValue.increment(1)
-                    });
-                    // Approval publishes the TENTATIVE rate to the
-                    // customer's tracker; Book Now stays locked until
-                    // the final rate is confirmed.
-                    // The customer's tracker gets the SELLING price.
-                    //
-                    // It used to get `q.rate` — the supplier's own cost —
-                    // so a customer saw the wholesale figure with no
-                    // margin on it before anyone had quoted them, and any
-                    // later charge looked like a markup added after the
-                    // fact. cost and margin stay on the request document,
-                    // which is staff-only; only sellingPkr crosses into
-                    // the public mirror.
+                    if (!ok || !context.mounted) return;
+                    // The most consequential chain on the desk used to
+                    // be seven sequential unguarded writes: a failure
+                    // halfway left two approved suppliers, or approved
+                    // a quote and silently skipped the vendor bill —
+                    // and nobody was told either way.
+                    final messenger = ScaffoldMessenger.of(context);
+                    messenger.showSnackBar(const SnackBar(
+                        content: Text('Approving…'),
+                        duration: Duration(seconds: 30)));
+                    // The customer's tracker gets the SELLING price
+                    // (cost and margin stay on the staff-only request
+                    // document; only sellingPkr crosses the mirror).
                     final priced = insight?.quotation ??
                         applyMargin(q.rate, const MarginRule());
-                    await advanceHotelRequest(
-                        r, RequestStatus.rateSelected,
-                        note: '${q.vendorName} approved — cost '
-                            '${_rs(priced.costPkr)}, selling '
-                            '${_rs(priced.sellingPkr)}',
-                        selectedQuoteId: q.id,
-                        mirrorExtra: {
-                          'tentativeRatePkr': priced.sellingPkr
-                        },
-                        audit: ref.read(adminRepoProvider));
-                    // Kept where the desk and the ledger can see them,
-                    // and nowhere a customer can.
-                    await db
-                        .collection('hotelRequests')
-                        .doc(r.id)
-                        .update({
-                      'costPkr': priced.costPkr,
-                      'marginPkr': priced.marginPkr,
-                      'sellingPkr': priced.sellingPkr,
-                      'marginSource': priced.rule.source,
-                    }).catchError((_) {});
-                    // Procurement → Finance: the approved quote IS the
-                    // vendor bill. Cost of sales goes to the SEEDED
-                    // per-department cos_* account (what the P&L
-                    // groups on); the credit stays on a per-vendor
-                    // payable so each supplier has their own ledger.
-                    final dept = switch (r.service) {
-                      'transport' => 'transport',
-                      'flight' || 'groupTicket' => 'ticketing',
-                      'umrah' || 'hajj' => 'umrah',
-                      'visa' => 'visas',
-                      'tour' => 'tours',
-                      _ => 'hotels',
-                    };
-                    await ref.read(adminRepoProvider).autoPost(
-                          voucher: VoucherType.bill,
-                          refNo: q.requestNumber,
-                          amountPkr: q.rate,
-                          debitAccountId: cosAccountFor(dept),
-                          creditAccount: 'Payable – ${q.vendorName}',
-                          creditType: AccountType.liability,
-                          creditGroup: 'Payables',
-                          description:
-                              '${q.vendorName} — ${q.requestNumber} '
-                              '(${r.city})',
-                          dept: dept,
-                        );
+                    try {
+                      final db = FirebaseFirestore.instance;
+                      // Winner and every loser flip in ONE batch, with
+                      // the vendor tally: all of it lands or none does.
+                      // set-merge on the vendor doc — a legacy supplier
+                      // missing from `vendors` must not fail the batch
+                      // (plain update() throwing here is what used to
+                      // kill the rest of the chain unseen).
+                      final others = await db
+                          .collection('hotelQuotes')
+                          .where('requestNumber',
+                              isEqualTo: q.requestNumber)
+                          .get();
+                      final batch = db.batch();
+                      batch.update(
+                          db.collection('hotelQuotes').doc(q.id),
+                          {'status': 'approved'});
+                      for (final d in others.docs) {
+                        if (d.id != q.id) {
+                          batch.update(
+                              d.reference, {'status': 'rejected'});
+                        }
+                      }
+                      batch.set(
+                          db.collection('vendors').doc(q.vendorId),
+                          {'acceptedCount': FieldValue.increment(1)},
+                          SetOptions(merge: true));
+                      await batch.commit();
+                      // Approval publishes the TENTATIVE rate to the
+                      // customer's tracker; Book Now stays locked until
+                      // the final rate is confirmed.
+                      await advanceHotelRequest(
+                          r, RequestStatus.rateSelected,
+                          note: '${q.vendorName} approved — cost '
+                              '${_rs(priced.costPkr)}, selling '
+                              '${_rs(priced.sellingPkr)}',
+                          selectedQuoteId: q.id,
+                          mirrorExtra: {
+                            'tentativeRatePkr': priced.sellingPkr
+                          },
+                          audit: ref.read(adminRepoProvider));
+                      // Kept where the desk and the ledger can see
+                      // them, and nowhere a customer can.
+                      await db
+                          .collection('hotelRequests')
+                          .doc(r.id)
+                          .update({
+                        'costPkr': priced.costPkr,
+                        'marginPkr': priced.marginPkr,
+                        'sellingPkr': priced.sellingPkr,
+                        'marginSource': priced.rule.source,
+                      }).catchError((_) {});
+                      // Procurement → Finance: the approved quote IS
+                      // the vendor bill. Cost of sales goes to the
+                      // SEEDED per-department cos_* account; the credit
+                      // stays on a per-vendor payable.
+                      final dept = switch (r.service) {
+                        'transport' => 'transport',
+                        'flight' || 'groupTicket' => 'ticketing',
+                        'umrah' || 'hajj' => 'umrah',
+                        'visa' => 'visas',
+                        'tour' => 'tours',
+                        _ => 'hotels',
+                      };
+                      await ref.read(adminRepoProvider).autoPost(
+                            voucher: VoucherType.bill,
+                            refNo: q.requestNumber,
+                            amountPkr: q.rate,
+                            debitAccountId: cosAccountFor(dept),
+                            creditAccount:
+                                'Payable – ${q.vendorName}',
+                            creditType: AccountType.liability,
+                            creditGroup: 'Payables',
+                            description:
+                                '${q.vendorName} — ${q.requestNumber} '
+                                '(${r.city})',
+                            dept: dept,
+                          );
+                      messenger.hideCurrentSnackBar();
+                      messenger.showSnackBar(SnackBar(
+                          content: Text(
+                              '${q.vendorName} approved — selling '
+                              '${_rs(priced.sellingPkr)} published to '
+                              'the customer tracker, vendor bill '
+                              'posted.')));
+                    } catch (e) {
+                      messenger.hideCurrentSnackBar();
+                      messenger.showSnackBar(SnackBar(
+                          backgroundColor: AppColors.error,
+                          content: Text(e
+                                  .toString()
+                                  .contains('permission-denied')
+                              ? 'Approving needs the procurement.manage '
+                                  'permission — nothing was changed.'
+                              : 'Approve failed midway: $e — check the '
+                                  'quote status before retrying.')));
+                    }
                   }
                 : null,
             style: FilledButton.styleFrom(

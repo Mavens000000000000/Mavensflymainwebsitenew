@@ -23,6 +23,7 @@ import '../../core/utils/export/import_preview.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/inquiry.dart';
+import '../../data/models/permissions.dart';
 import 'admin_invoices.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
@@ -134,31 +135,39 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         : '${me?.department.label ?? ''} pipeline',
                     count: leads.length,
                     actions: [
-                      OutlinedButton.icon(
-                        onPressed: () => _import(context),
-                        icon: const Icon(Icons.upload_file_outlined,
-                            size: 16),
-                        label: const Text('Import Excel'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => _export(leads, pdf: false),
-                        icon: const Icon(Icons.grid_on, size: 16),
-                        label: const Text('Excel'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => _export(leads, pdf: true),
-                        icon: const Icon(
-                            Icons.picture_as_pdf_outlined,
-                            size: 16),
-                        label: const Text('PDF'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: () => _newManualLead(context, me),
-                        icon: const Icon(
-                            Icons.person_add_alt_outlined,
-                            size: 18),
-                        label: const Text('New Lead'),
-                      ),
+                      // Actions the user's PERMISSIONS actually allow —
+                      // showing a crm.view-only account an Import
+                      // button whose write the server will deny is a
+                      // broken button, not a feature.
+                      if (staffCan(me, 'crm.import'))
+                        OutlinedButton.icon(
+                          onPressed: () => _import(context),
+                          icon: const Icon(Icons.upload_file_outlined,
+                              size: 16),
+                          label: const Text('Import Excel'),
+                        ),
+                      if (staffCan(me, 'crm.export')) ...[
+                        OutlinedButton.icon(
+                          onPressed: () => _export(leads, pdf: false),
+                          icon: const Icon(Icons.grid_on, size: 16),
+                          label: const Text('Excel'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _export(leads, pdf: true),
+                          icon: const Icon(
+                              Icons.picture_as_pdf_outlined,
+                              size: 16),
+                          label: const Text('PDF'),
+                        ),
+                      ],
+                      if (staffCan(me, 'crm.create'))
+                        FilledButton.icon(
+                          onPressed: () => _newManualLead(context, me),
+                          icon: const Icon(
+                              Icons.person_add_alt_outlined,
+                              size: 18),
+                          label: const Text('New Lead'),
+                        ),
                     ],
                   ),
                   const SizedBox(height: AppSpace.md),
@@ -985,15 +994,25 @@ class _LeadTile extends ConsumerWidget {
                 },
               ),
             IconButton(
-              tooltip: 'Call',
+              tooltip: 'Call ${lead.phone}',
               icon: const Icon(Icons.call,
                   size: 18, color: AppColors.ink600),
-              onPressed: openPhone,
+              // Dial THE LEAD. `openPhone` (the storefront helper) dials
+              // the company's own number — every press rang the office
+              // and, via the storefront's lead capture, filed a junk
+              // lead. Same digit handling as the WhatsApp button.
+              onPressed: lead.phone.trim().isEmpty
+                  ? null
+                  : () => openExternal(
+                      'tel:${lead.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
             ),
             PopupMenuButton<LeadStatus>(
               tooltip: 'Set status',
               icon: const Icon(Icons.flag_outlined, size: 18),
-              onSelected: (s) => repo.setLeadStatus(lead, s),
+              onSelected: (s) => runGuarded(
+                  context, () => repo.setLeadStatus(lead, s),
+                  denied: 'Changing a lead status needs the '
+                      '"Edit / update status" (crm.edit) permission.'),
               itemBuilder: (_) => [
                 for (final s in LeadStatus.values)
                   PopupMenuItem(value: s, child: Text(s.label)),
@@ -1083,7 +1102,12 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                             value: s, child: Text('Status: ${s.label}')),
                     ],
                     onChanged: (s) {
-                      if (s != null) repo.setLeadStatus(lead, s);
+                      if (s != null) {
+                        runGuarded(context,
+                            () => repo.setLeadStatus(lead, s),
+                            denied: 'Changing a lead status needs the '
+                                'crm.edit permission.');
+                      }
                       Navigator.pop(context);
                     },
                   ),

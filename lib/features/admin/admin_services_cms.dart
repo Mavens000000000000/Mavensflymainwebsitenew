@@ -10,6 +10,7 @@ import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/seed_frontend_data.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 /// Category → Service → Rate options manager.
 /// Example: Umrah Visa → Saudi Umrah Visa → 10/15/28/90-day/1-year rates.
@@ -573,10 +574,22 @@ class _EntityColumn<T> extends ConsumerWidget {
                             IconButton(
                               tooltip: 'Delete',
                               iconSize: 15,
-                              onPressed: () => repo.deleteDoc(
-                                  collection, id,
-                                  logAs:
-                                      '$collection "${labelOf(item)}" deleted'),
+                              onPressed: () async {
+                                final sure = await confirmDialog(
+                                    context,
+                                    title:
+                                        'Delete "${labelOf(item)}"?',
+                                    message:
+                                        'This service/rate disappears '
+                                        'from the public website '
+                                        'immediately. There is no '
+                                        'undo.');
+                                if (sure) {
+                                  repo.deleteDoc(collection, id,
+                                      logAs:
+                                          '$collection "${labelOf(item)}" deleted');
+                                }
+                              },
                               icon: const Icon(Icons.delete_outline,
                                   color: AppColors.error),
                             ),
