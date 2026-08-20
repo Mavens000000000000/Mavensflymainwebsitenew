@@ -584,7 +584,18 @@ async function advanceRequest(db, ref, request) {
  * Returns a per-vendor report. Nothing throws: one supplier whose sheet
  * is down must not stop the other eleven.
  */
+/** The last pull's attachment-backfill outcome, for /healthz — counts
+ *  and an error CLASS only, never a vendor name, url or request id. */
+const lastBackfill =
+  { at: "", asked: 0, answered: 0, backfilled: 0, error: "" };
+const backfillDiag = () => ({ ...lastBackfill });
+
 async function pullQuotes(db, fetchImpl) {
+  lastBackfill.at = new Date().toISOString();
+  lastBackfill.asked = 0;
+  lastBackfill.answered = 0;
+  lastBackfill.backfilled = 0;
+  lastBackfill.error = "";
   const settings = count("pull:settings",
     await db.doc("settings/integrations").get()).data() || {};
   const token = settings.sheetToken || "";
@@ -982,15 +993,21 @@ async function pullQuotes(db, fetchImpl) {
               if (!q.archivedUrl && q.requestNumber) needy.push(d);
             }
           }
+          lastBackfill.at = new Date().toISOString();
+          lastBackfill.asked += needy.length;
           if (needy.length) {
             const r = await postGateway(settings.gatewayUrl, {
               token, action: "readQuoteAttachments", sheetId: v.sheetId,
               requestIds: needy.slice(0, 50)
                 .map((d) => d.data().requestNumber),
             });
-            if (r.ok) {
+            if (!r.ok) {
+              lastBackfill.error =
+                `gateway ${r.status}: ${String(r.body).slice(0, 80)}`;
+            } else {
               const got = new Map((r.parsed.attachments || []).map((a) =>
                 [String(a.requestId).toUpperCase(), String(a.url)]));
+              lastBackfill.answered += got.size;
               for (const d of needy) {
                 const q = d.data() || {};
                 const found =
@@ -1003,10 +1020,17 @@ async function pullQuotes(db, fetchImpl) {
                   { attachmentUrl: found, extractStatus: "" },
                   { merge: true });
                 backfilled++;
+                lastBackfill.backfilled++;
               }
             }
           }
-        } catch { /* best-effort; the pull result stands */ }
+        } catch (e) {
+          // Best-effort — the pull result stands — but never invisible:
+          // the class of failure is carried on /healthz (no PII).
+          lastBackfill.error = String(e && e.message || e).slice(0, 120);
+          console.error("attachment backfill failed",
+            v.id, String(e).slice(0, 300));
+        }
       }
 
       await db
@@ -1067,7 +1091,7 @@ async function pullQuotes(db, fetchImpl) {
 }
 
 module.exports = {
-  pullQuotes, rowToQuote, isAvailable, toAmount, MAX_ROWS,
+  pullQuotes, rowToQuote, isAvailable, toAmount, MAX_ROWS, backfillDiag,
   archiveAttachment, attachmentName, advanceRequest, ADVANCEABLE,
   ingestBookings, gatewayReadBookings,
 };
