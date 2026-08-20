@@ -983,14 +983,40 @@ async function pullQuotes(db, fetchImpl) {
       if (usedGateway) {
         try {
           const needy = [];
+          const seenNeedy = new Set();
+          const consider = (d) => {
+            const q = d.data() || {};
+            if (q.archivedUrl || !q.requestNumber) return;
+            if (seenNeedy.has(d.id)) return;
+            seenNeedy.add(d.id);
+            needy.push(d);
+          };
           for (const emptyMark of ["", "floating-image"]) {
             const snap = await db.collection("hotelQuotes")
               .where("vendorId", "==", v.id)
               .where("attachmentUrl", "==", emptyMark)
               .limit(25).get();
+            snap.docs.forEach(consider);
+          }
+          // Quotes whose extraction FAILED on a url that was never
+          // archived: the v19-era gateway answered a transient content
+          // url instead of filing the image, and those links died.
+          // v21 files the in-cell image to Drive and answers the
+          // durable link — different from the stored one, so the
+          // change-guard below re-queues exactly once and then holds.
+          // needs_review is included only while its fields are still
+          // empty; a quote the desk typed into is never re-queued.
+          const untyped = (m) => !m || Object.values(m).every(
+            (x) => x === null || x === undefined || x === "");
+          for (const st of ["failed", "needs_review"]) {
+            const snap = await db.collection("hotelQuotes")
+              .where("vendorId", "==", v.id)
+              .where("extractStatus", "==", st)
+              .limit(25).get();
             for (const d of snap.docs) {
               const q = d.data() || {};
-              if (!q.archivedUrl && q.requestNumber) needy.push(d);
+              if (st === "needs_review" && !untyped(q.ticket)) continue;
+              consider(d);
             }
           }
           lastBackfill.at = new Date().toISOString();
