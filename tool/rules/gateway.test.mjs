@@ -927,11 +927,48 @@ console.log('\n== Test 12: attachment pasted AFTER the pull still arrives ==');
     String(v2.attachmentUrl).includes('FIXED-IN-CELL') &&
     v2.extractStatus === '');
 
+  // The stale-dead-url casualty (the live 20 Aug case): the v19-era
+  // gateway answered a TRANSIENT content url instead of filing the
+  // image, the link died, extraction failed — and the quote holds a
+  // non-empty url, so the empty-attachment sweep never saw it. The
+  // failed-status sweep must fetch the durable link the v21 gateway
+  // now files, and hold once the answer stops changing.
+  const fRef = db.doc('hotelQuotes/avenue_MF-REQ-20260812-FLIGHT');
+  await fRef.set({
+    attachmentUrl: 'https://lh3.googleusercontent.com/dead-transient-x1',
+    extractStatus: 'failed',
+    ticket: { airline: null },
+  }, { merge: true });
+  const frow = sheet.tabs.get('Air Tickets').rows
+    .find((r) => r['Request ID'] === 'MF-REQ-20260812-FLIGHT');
+  frow['Attachment link'] =
+    'https://drive.google.com/file/d/DURABLE-FILED-0000001/view';
+  await pullQuotes(db, fetch);
+  const f1 = (await fRef.get()).data();
+  check('a dead-url failed quote gets the durable link and re-queues',
+    String(f1.attachmentUrl).includes('DURABLE-FILED') &&
+    f1.extractStatus === '', `${f1.attachmentUrl} ${f1.extractStatus}`);
+  await fRef.set({ extractStatus: 'failed' }, { merge: true });
+  await pullQuotes(db, fetch);
+  check('an unchanged answer does NOT re-queue a failure forever',
+    (await fRef.get()).data().extractStatus === 'failed');
+  // A needs_review quote the desk typed into is never touched.
+  const tRef = db.doc('hotelQuotes/avenue_MF-REQ-20260812-VISA');
+  await tRef.set({
+    attachmentUrl: 'https://lh3.googleusercontent.com/dead-transient-x2',
+    extractStatus: 'needs_review', ticket: { airline: 'Airblue' },
+  }, { merge: true });
+  await pullQuotes(db, fetch);
+  const t1 = (await tRef.get()).data();
+  check('a desk-typed needs_review keeps its url and status',
+    t1.attachmentUrl.includes('dead-transient-x2') &&
+    t1.extractStatus === 'needs_review');
+
   // The /healthz diagnostic: counts and error class only.
   const { backfillDiag } = require('../../functions/vendor-pull.js');
   const diag = backfillDiag();
   check('the backfill diagnostic reports the last pull, PII-free',
-    diag.at !== '' && diag.backfilled >= 1 &&
+    diag.at !== '' && diag.asked >= 1 &&
     !JSON.stringify(diag).includes('MF-REQ') &&
     !JSON.stringify(diag).includes('avenue'),
     JSON.stringify(diag));
