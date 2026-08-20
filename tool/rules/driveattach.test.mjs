@@ -211,5 +211,56 @@ console.log('\n6. wiring: extractors, gateway and desk agree on the marker');
     /q\.extractNote/.test(DESK));
 }
 
+console.log('\n7. the Gateway re-reads attachment cells of PULLED rows');
+
+{
+  // "Pulled at" gates readQuotes — a screenshot pasted after the pull
+  // used to be invisible forever. readQuoteAttachments answers for the
+  // named rows regardless of the stamp.
+  const headers = ['Request ID', 'Submitted', 'Pulled at',
+    'Attachment link'];
+  const rig = loadGateway({ drive: { V1: { 'Air Tickets': [
+    headers,
+    ['MF-REQ-9', true, '2026-08-19 20:00',
+      'https://drive.google.com/file/d/LATE00000000000000000001/view'],
+    ['MF-REQ-8', true, '2026-08-19 20:00', ''],
+    ['MF-REQ-7', true, '2026-08-19 20:00', 'https://x/ignored.png'],
+  ] } } });
+  rig.ss('V1').getSheetByName('Air Tickets').floatingImages =
+    [{ row: 3 }]; // floating over MF-REQ-8's row
+  rig.env.PropertiesService.getScriptProperties()
+    .setProperty('SHARED_TOKEN', 'T');
+  const res = rig.gw.doPost({ postData: { contents: JSON.stringify({
+    token: 'T', action: 'readQuoteAttachments', sheetId: 'V1',
+    requestIds: ['MF-REQ-9', 'mf-req-8'] }) } });
+  const body = JSON.parse(res.getContent());
+  const of = (id) => (body.attachments || [])
+    .find((a) => a.requestId === id);
+  check('a pulled row with a typed link answers despite the stamp',
+    body.ok === true &&
+      String(of('MF-REQ-9')?.url).includes('LATE00000000'),
+    JSON.stringify(body).slice(0, 200));
+  check('request ids match case-insensitively',
+    of('MF-REQ-8') !== undefined);
+  check('an empty cell under a floating screenshot answers the marker',
+    of('MF-REQ-8')?.url === 'floating-image');
+  check('rows nobody asked about are not returned',
+    of('MF-REQ-7') === undefined);
+}
+
+console.log('\n8. wiring: the pull backfills through the new action');
+
+{
+  check('vendor-pull asks the gateway for late attachments',
+    /readQuoteAttachments/.test(read('functions/vendor-pull.js')));
+  check('with a declared action policy',
+    /readQuoteAttachments: \{/.test(read('functions/request-fanout.js')));
+  check('and the gateway dispatches it',
+    /case "readQuoteAttachments"/.test(
+      read('tool/sheets/mavensfly-gateway.gs')));
+  check('filed cell images are reused by name, never duplicated',
+    /getFilesByName\(name\)/.test(read('tool/sheets/mavensfly-gateway.gs')));
+}
+
 console.log(`\ndriveattach: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

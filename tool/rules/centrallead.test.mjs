@@ -242,7 +242,8 @@ console.log('\nC. contracts and wiring cannot drift');
   const gsCols = JSON.stringify(gsList.match(/"([^"]+)"/g)
     ?.map((s) => s.slice(1, -1)) ?? []);
   check('the JS and .gs column contracts are IDENTICAL', jsCols === gsCols);
-  check('the gateway announces v20', /version: 20/.test(GS));
+  check('the gateway announces v20 or later',
+    Number((GS.match(/version: (\d+)/) || [])[1]) >= 20);
   check('the .gs refuses appends to unregistered sheets',
     /assertCentralSheet_/.test(GS));
 

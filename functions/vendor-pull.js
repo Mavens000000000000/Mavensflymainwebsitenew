@@ -957,6 +957,58 @@ async function pullQuotes(db, fetchImpl) {
           }).catch(() => {});
         }
       }
+      // ── Late attachments, same pass ────────────────────────────────
+      // "Pulled at" gates the quote read, so a screenshot the vendor
+      // pastes AFTER submitting never re-surfaces on its own — the desk
+      // shows "Supplier attachment — not filed yet" forever. Ask the
+      // Gateway for JUST the attachment cell of the quotes this vendor
+      // answered that we still hold empty (including ones stuck on the
+      // floating-image marker, in case the supplier re-inserted the
+      // image properly), and re-queue extraction when one appears.
+      // Best-effort like the bookings block: an older Gateway answers
+      // "unknown action" until the owner re-publishes v21, and that
+      // must not fail the pull that already succeeded.
+      let backfilled = 0;
+      if (usedGateway) {
+        try {
+          const needy = [];
+          for (const emptyMark of ["", "floating-image"]) {
+            const snap = await db.collection("hotelQuotes")
+              .where("vendorId", "==", v.id)
+              .where("attachmentUrl", "==", emptyMark)
+              .limit(25).get();
+            for (const d of snap.docs) {
+              const q = d.data() || {};
+              if (!q.archivedUrl && q.requestNumber) needy.push(d);
+            }
+          }
+          if (needy.length) {
+            const r = await postGateway(settings.gatewayUrl, {
+              token, action: "readQuoteAttachments", sheetId: v.sheetId,
+              requestIds: needy.slice(0, 50)
+                .map((d) => d.data().requestNumber),
+            });
+            if (r.ok) {
+              const got = new Map((r.parsed.attachments || []).map((a) =>
+                [String(a.requestId).toUpperCase(), String(a.url)]));
+              for (const d of needy) {
+                const q = d.data() || {};
+                const found =
+                  got.get(String(q.requestNumber).toUpperCase()) || "";
+                // Only a CHANGE re-queues: writing the same floating
+                // marker back every quarter-hour would re-run the
+                // extractor forever on an image nobody has fixed yet.
+                if (!found || found === q.attachmentUrl) continue;
+                await d.ref.set(
+                  { attachmentUrl: found, extractStatus: "" },
+                  { merge: true });
+                backfilled++;
+              }
+            }
+          }
+        } catch { /* best-effort; the pull result stands */ }
+      }
+
       await db
         .collection(collection)
         .doc(v.id)
@@ -977,6 +1029,7 @@ async function pullQuotes(db, fetchImpl) {
         unmatched,
         rows: rows.length,
         ...(bookings ? { bookings } : {}),
+        ...(backfilled ? { attachmentsBackfilled: backfilled } : {}),
       });
     } catch (e) {
       const message = String(e.message || e).slice(0, 300);
