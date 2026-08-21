@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
+import '../../data/models/cms_models.dart' show Post;
 import '../../core/design/typography.dart';
 import '../../core/widgets/hover_lift.dart';
 import '../../core/widgets/page_header.dart';
@@ -48,7 +49,7 @@ class NewsListScreen extends ConsumerWidget {
                           const EdgeInsets.only(bottom: AppSpace.md),
                       child: HoverLift(
                         goldBorderOnHover: true,
-                        onTap: () => context.go('/news/${p.id}'),
+                        onTap: () => context.go('/news/${p.slug}'),
                         child: Padding(
                           padding: const EdgeInsets.all(AppSpace.lg),
                           child: Row(
@@ -104,9 +105,14 @@ class NewsDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final post = (ref.watch(postsProvider).value ?? const [])
-        .where((p) => p.id == postId)
-        .firstOrNull;
+    // The path segment may be a SLUG (what the site publishes and what
+    // is prerendered) or a raw document ID (what every link written
+    // before slugs existed carries, including ones already shared on
+    // WhatsApp). Both resolve, and they will keep doing so: an id in a
+    // customer's chat history is not something to break for tidiness.
+    final posts = ref.watch(postsProvider).value ?? const <Post>[];
+    final post = posts.where((p) => p.slug == postId).firstOrNull ??
+        posts.where((p) => p.id == postId).firstOrNull;
     if (post == null) {
       return const Padding(
         padding: EdgeInsets.all(64),

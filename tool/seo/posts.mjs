@@ -36,6 +36,39 @@
 // every post so none of them is an orphan.
 import { decodeFields, idOf, listDocs } from './firestore-rest.mjs';
 
+/// Title → URL words. Must produce the same string as `slugifyTitle` in
+/// lib/data/models/cms_models.dart — the prerenderer names the file with
+/// this and the app resolves a link with that, and a disagreement is a
+/// 404 on a page that exists. tool/rules/newsslug.test.mjs runs the same
+/// fixtures through both.
+export function slugifyTitle(title) {
+  return String(title ?? '')
+    .toLowerCase()
+    .replace(/['\u2019]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .split('-')
+    .filter(Boolean)
+    .slice(0, 8)
+    .join('-');
+}
+
+/// The published path for a post: words, then six characters of the
+/// document id.
+///
+/// The id is in there so the slug is unique BY CONSTRUCTION. A
+/// title-only slug needs a collision rule, and that rule has to be
+/// identical in Dart and JavaScript — including the ORDER the posts are
+/// read in, which the two clients have no reason to agree on. Appending
+/// the id removes the rule and the ordering question together.
+export function slugForPost(post) {
+  const words = slugifyTitle(post?.title);
+  const id = String(post?.id ?? '');
+  const tail = id.length <= 6 ? id : id.slice(0, 6);
+  if (!tail) return words;
+  return words ? `${words}-${tail}` : tail;
+}
+
 const esc = (s) =>
   String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -159,7 +192,17 @@ export async function postRoutes({ takenTitles = [], takenDescs = [],
     // worse and exactly the scaled-content pattern to stay away from.
     const desc = unique(clamp(p.paras.join(' '), MAX_DESC), month, descs,
       MAX_DESC);
-    const path = `/news/${p.id}`;
+    // /news/{words}-{id6} rather than /news/{raw firestore id}.
+    //
+    // ONE HTML page per post, at the slug. The id URL is deliberately
+    // NOT prerendered as a second page: two pages carrying the same
+    // title is exactly what check_meta hard-fails on, and nginx here
+    // has no redirect layer to collapse them with. Old /news/{id} links
+    // keep working because the SPA still resolves an id — they fall
+    // through to the app exactly as they do today, so nothing that is
+    // already in the wild breaks; it simply does not get the
+    // prerendered head that the slug URL now has.
+    const path = `/news/${slugForPost(p)}`;
     const body = [
       p.publishedAt
         ? `<p><time datetime="${esc(p.publishedAt)}">` +

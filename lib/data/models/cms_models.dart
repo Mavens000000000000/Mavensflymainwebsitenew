@@ -534,6 +534,22 @@ class Offer {
       );
 }
 
+/// Title → URL words. Lowercase, ASCII letters/digits, single dashes.
+///
+/// Must produce the same string as `slugifyTitle` in tool/seo/posts.mjs
+/// — the app resolves a link with this and the prerenderer names the
+/// file with that, and a disagreement is a 404 on a page that exists.
+/// The fixtures in tool/rules/newsslug.test.mjs run both.
+String slugifyTitle(String title) => title
+    .toLowerCase()
+    .replaceAll(RegExp(r"['\u2019]"), '')
+    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+    .replaceAll(RegExp(r'^-+|-+$'), '')
+    .split('-')
+    .where((w) => w.isNotEmpty)
+    .take(8)
+    .join('-');
+
 class Post {
   const Post({
     this.id = '',
@@ -550,6 +566,33 @@ class Post {
   final String? imageUrl;
   final DateTime? publishedAt;
   final bool enabled;
+
+  /// The words-and-id URL this post is published at.
+  ///
+  /// ── WHY THE ID IS STILL IN IT ──────────────────────────────────────
+  ///
+  /// A slug derived from the title ALONE has to answer "what if two
+  /// posts are called the same thing?", and the answer has to be
+  /// identical in Dart (the app resolving a link) and in JavaScript (the
+  /// prerenderer naming a file). Any disambiguation rule — a counter, a
+  /// date suffix, first-one-wins — needs both sides to agree on the
+  /// ORDER of the posts to produce the same answer, and they read the
+  /// collection through different clients.
+  ///
+  /// Appending the document id makes the slug unique by construction, so
+  /// there is no collision rule to keep in step and no ordering to
+  /// agree on. tool/rules/newsslug.test.mjs runs the same fixtures
+  /// through both implementations.
+  ///
+  /// Six characters of the id: enough that a clash needs the same six
+  /// leading characters AND the same title, and short enough that the
+  /// URL still reads as words.
+  String get slug {
+    final words = slugifyTitle(title);
+    final tail = id.length <= 6 ? id : id.substring(0, 6);
+    if (tail.isEmpty) return words;
+    return words.isEmpty ? tail : '$words-$tail';
+  }
 
   Map<String, dynamic> toMap() => {
         'title': title,
