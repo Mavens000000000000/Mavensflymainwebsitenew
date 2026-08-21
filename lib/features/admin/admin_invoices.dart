@@ -614,7 +614,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
             doc.totalPkr - doc.paidPkr > 0)
           FilledButton.icon(
             icon: const Icon(Icons.task_alt, size: 16),
-            label: const Text('Mark paid → receipt'),
+            label: const Text('Mark paid › receipt'),
             onPressed: () async {
               // Captured BEFORE the await: reaching back through a
               // context after the dialog has closed is how a result
@@ -655,11 +655,20 @@ class _InvoiceDetailDialog extends ConsumerWidget {
               final refundable = doc.paidPkr > 0;
               final ok = await confirmDialog(context,
                   title: 'Cancel ${doc.number}?',
+                  // The accounts named here must be the accounts the
+                  // posting actually uses. This said "Sales Refunds →
+                  // Cash" long after the entry stopped touching Sales
+                  // Refunds: debiting it as well as voiding the sale
+                  // voucher would reverse the revenue TWICE, so the
+                  // refund debits the RECEIVABLE instead. An accountant
+                  // reading the old wording went looking for a Sales
+                  // Refunds line that does not exist, and came away
+                  // with the wrong idea of what a cancellation does.
                   message: refundable
                       ? 'Its ledger vouchers are voided and a refund '
                           'of Rs ${doc.paidPkr} is posted back to '
-                          '${doc.customerName} (Sales Refunds → '
-                          'Cash).'
+                          '${doc.customerName} (Accounts Receivable › '
+                          'Cash in Hand), dated today.'
                       : 'Its ledger vouchers are voided. The document '
                           'stays on file marked CANCELLED.',
                   confirmLabel: 'Cancel invoice');

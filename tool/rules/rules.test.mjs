@@ -597,6 +597,56 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
       email: 'boss@mavensfly.dev', department: 'sales', enabled: true,
       role: 'systemAdmin', perms: {}, permsConfigured: true,
     })));
+
+  // ── Granting NOTHING used to grant EVERYTHING ──────────────────────
+  //
+  // deptAdminOk's subset rail is `perms.keys().hasOnly(mine)`, and
+  // hasOnly on an EMPTY map is vacuously true. hasPerm() then treats an
+  // account with no perms and no permsConfigured as legacy and returns
+  // true for every permission. So a department admin could mint a
+  // second account they control, omit perms entirely, register that
+  // email in Firebase Auth, and read pilgrim passport scans, payments,
+  // invoices and vendor webhook credentials — with the console still
+  // showing them a bare departmental sidebar.
+  //
+  // Every pre-existing case above happens to pass permsConfigured,
+  // which is exactly why this survived: the hole was only reachable by
+  // OMITTING a field no test omitted.
+  await check('a deptAdmin cannot mint an account with NO permission '
+    + 'map — granting nothing would grant everything', () =>
+    assertFails(setDoc(doc(da, 'staff/ghost@mavensfly.dev'), {
+      email: 'ghost@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'staff',
+    })));
+  await check('nor one that carries an empty map without the marker',
+    () => assertFails(setDoc(doc(da, 'staff/ghost2@mavensfly.dev'), {
+      email: 'ghost2@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'staff', perms: {},
+    })));
+  await check('an explicitly locked-down account IS still allowed — '
+    + 'parking a departing employee must keep working', () =>
+    assertSucceeds(setDoc(doc(da, 'staff/parked@mavensfly.dev'), {
+      email: 'parked@mavensfly.dev', department: 'sales', enabled: true,
+      role: 'staff', perms: {}, permsConfigured: true,
+    })));
+
+  // The same escalation by the back door, and the regression the
+  // obvious one-line fix would have caused.
+  await check('nor may an UPDATE strip an account back to the legacy '
+    + 'state', () =>
+    assertFails(updateDoc(doc(da, 'staff/junior@mavensfly.dev'),
+      { perms: {}, permsConfigured: false })));
+  await check('but suspending a LEGACY account still works — those '
+    + 'documents genuinely have no marker to offer', async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'staff/oldtimer@mavensfly.dev'), {
+          email: 'oldtimer@mavensfly.dev', department: 'sales',
+          enabled: true, role: 'staff',
+        });
+      });
+      await assertSucceeds(updateDoc(
+        doc(da, 'staff/oldtimer@mavensfly.dev'), { enabled: false }));
+    });
 }
 
 // ── Gateway job results are not an all-staff feed ──────────────────────

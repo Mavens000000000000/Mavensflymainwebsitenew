@@ -66,7 +66,7 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('refundable', 'Refundable?', hint: 'yes / no'),
   ],
   'transport': [
-    IntakeField('route', 'City / route', hint: 'Jeddah → Makkah'),
+    IntakeField('route', 'City / route', hint: 'Jeddah › Makkah'),
     IntakeField('vehicleType', 'Vehicle', hint: 'HiAce'),
     IntakeField('dates', 'Date(s)', hint: '2026-09-01'),
     IntakeField('pickupTime', 'Pickup time', hint: '09:30'),
@@ -145,7 +145,7 @@ const Map<String, List<IntakeField>> intakeFields = {
   ],
   'groupTicket': [
     IntakeField('airline', 'Airline', hint: 'Saudia'),
-    IntakeField('route', 'Route', hint: 'LHE → JED'),
+    IntakeField('route', 'Route', hint: 'LHE › JED'),
     IntakeField('travelDate', 'Travel date', date: true),
     IntakeField('seatsNeeded', 'Seats needed', hint: '35'),
     IntakeField('returnDate', 'Return date', date: true),
@@ -170,7 +170,7 @@ String composeDestination(String service, Map<String, String> d) {
   switch (service) {
     case 'flight':
       final o = _clean(d['origin']), t = _clean(d['destination']);
-      return o.isNotEmpty && t.isNotEmpty ? '$o → $t' : (t.isNotEmpty ? t : o);
+      return o.isNotEmpty && t.isNotEmpty ? '$o › $t' : (t.isNotEmpty ? t : o);
     case 'transport':
     case 'groupTicket':
       return _clean(d['route']);
@@ -240,7 +240,7 @@ String requestSummaryLine({
   String? dates() {
     if (checkIn == null) return null;
     if (checkOut == null || checkOut == checkIn) return f(checkIn);
-    return '${f(checkIn)} → ${f(checkOut)}';
+    return '${f(checkIn)} › ${f(checkOut)}';
   }
 
   final pax = (adults ?? 0) + (children ?? 0);

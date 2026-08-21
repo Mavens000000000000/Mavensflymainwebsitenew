@@ -109,8 +109,30 @@ function cmapOf(file) {
 
 const fonts = readdirSync(FONT_DIR).filter((f) => f.endsWith('.ttf'));
 if (!fonts.length) { console.error('no fonts found in assets/google_fonts'); process.exit(1); }
-const covered = new Set();
-for (const f of fonts) for (const cp of cmapOf(join(FONT_DIR, f))) covered.add(cp);
+// INTERSECT, do not union.
+//
+// Every Text renders in exactly ONE family. Folding Montserrat and
+// Nunito into one set asks "is this character in SOME bundled font",
+// when the question is "is it in the font that will actually draw it".
+//
+// U+2192 is in all five Montserrat faces and none of the five Nunito
+// ones — so the union covered it, and this checker, written after a
+// screenshot showed "22 Aug ▯ 26 Aug" caused by exactly that gap,
+// could never fail on it. It reported success for two years on the one
+// character it exists for.
+//
+// Intersecting is stricter than the truth for a string whose style is
+// known to be Montserrat, and that is the right way round: a false
+// failure is fixed by changing one character, a false pass ships tofu
+// to a customer.
+let coveredOrNull = null;
+for (const f of fonts) {
+  const s = cmapOf(join(FONT_DIR, f));
+  coveredOrNull = coveredOrNull === null
+    ? s
+    : new Set([...coveredOrNull].filter((c) => s.has(c)));
+}
+const covered = coveredOrNull ?? new Set();
 
 function* dart(dir) {
   for (const e of readdirSync(dir)) {
@@ -118,6 +140,22 @@ function* dart(dir) {
     if (s.isDirectory()) yield* dart(p);
     else if (e.endsWith('.dart')) yield p;
   }
+}
+
+/** Everything before an unquoted `//`. Quote-aware, escape-aware. */
+function stripTrailingComment(line) {
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === '\\') { i++; continue; }
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; continue; }
+    if (c === '/' && line[i + 1] === '/') return line.slice(0, i);
+  }
+  return line;
 }
 
 const missing = new Map();
@@ -130,10 +168,23 @@ const NOT_RENDERED_HERE = ['lib/data/models/notification_templates.dart'];
 for (const file of dart(LIB)) {
   if (NOT_RENDERED_HERE.some((n) => relative(ROOT, file) === n)) continue;
   const text = readFileSync(file, 'utf8');
-  for (const line of text.split('\n')) {
+  for (const raw of text.split('\n')) {
     // Comments are never rendered — and the file banners are drawn with
     // U+2500 box characters, which no text font carries.
-    if (/^\s*(\/\/|\/\*|\*)/.test(line)) continue;
+    if (/^\s*(\/\/|\/\*|\*)/.test(raw)) continue;
+    // A TRAILING comment is not rendered either, and the whole-line test
+    // above misses it: `final String? relatedNumber; // receipt → its
+    // invoice number` is code plus prose, and the prose was being
+    // policed. Left unfixed, the guard demands that doc comments be
+    // mangled to keep the build green — which is how a guard gets
+    // switched off.
+    //
+    // Cut at the first `//` that is NOT inside a string, so the `//` in
+    // an https:// literal does not truncate the line and hide real
+    // characters after it.
+    const line = stripTrailingComment(raw);
+    // debugPrint goes to a developer console, never to a Text widget.
+    if (/\bdebugPrint\(/.test(line)) continue;
     for (const ch of line) {
       const cp = ch.codePointAt(0);
       if (cp < 128 || delegated(cp) || covered.has(cp)) continue;

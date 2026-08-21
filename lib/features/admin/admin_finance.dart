@@ -551,7 +551,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             IconButton(
               tooltip: _range == null
                   ? 'Filter by date range'
-                  : '${_d(_range!.start)} → ${_d(_range!.end)} (tap to '
+                  : '${_d(_range!.start)} – ${_d(_range!.end)} (tap to '
                       'change, long-press to clear)',
               onPressed: () async {
                 final r = await showDateRangePicker(
@@ -731,7 +731,7 @@ class _VoucherTile extends ConsumerWidget {
             ?partyName,
             if (txn.description.isNotEmpty) txn.description,
             if (partyName == null && txn.description.isEmpty)
-              '$debit ← $credit',
+              '$debit ‹ $credit',
           ].join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -3201,7 +3201,7 @@ class _ReportsTab extends ConsumerWidget {
     ];
     _showReport(
         context,
-        'Profit & Loss (${_d(range.$1)} → ${_d(range.$2)})',
+        'Profit & Loss (${_d(range.$1)} – ${_d(range.$2)})',
         const ['', 'PKR'],
         rows,
         note: 'Net profit: ${_rs(pnl.netProfit)}');
@@ -3240,7 +3240,7 @@ class _ReportsTab extends ConsumerWidget {
     _showReport(
         context,
         '${bankOnly ? 'Bank' : 'Cash'} Book '
-        '(${_d(range.$1)} → ${_d(range.$2)})',
+        '(${_d(range.$1)} – ${_d(range.$2)})',
         const ['Date', 'Account', 'Voucher', 'In', 'Out'],
         rows,
         note: 'Net movement: ${_rs(inflow - outflow)}');
@@ -3293,7 +3293,7 @@ class _ReportsTab extends ConsumerWidget {
     _showReport(
         context,
         '${byMonth ? 'Monthly' : 'Daily'} Sales '
-        '(${_d(range.$1)} → ${_d(range.$2)})',
+        '(${_d(range.$1)} – ${_d(range.$2)})',
         [byMonth ? 'Month' : 'Date', 'Vouchers', 'Sales PKR'],
         rows,
         note: 'Total sales: ${_rs(total)}');
@@ -3387,7 +3387,7 @@ class _ReportsTab extends ConsumerWidget {
     ];
     _showReport(
         context,
-        'B2B vs B2C Sales (${_d(range.$1)} → ${_d(range.$2)})',
+        'B2B vs B2C Sales (${_d(range.$1)} – ${_d(range.$2)})',
         const ['Channel', 'Vouchers', 'Sales PKR', 'Share'],
         rows,
         note: 'Total sales: ${_rs(total)}');
@@ -3475,7 +3475,7 @@ class _ReportsTab extends ConsumerWidget {
     ];
     _showReport(
         context,
-        'Sales by Department (${_d(range.$1)} → ${_d(range.$2)})',
+        'Sales by Department (${_d(range.$1)} – ${_d(range.$2)})',
         const ['Department', 'Sales PKR', 'Share'],
         rows);
   }

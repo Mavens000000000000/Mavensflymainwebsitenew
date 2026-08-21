@@ -1057,7 +1057,7 @@ class _LeadTile extends ConsumerWidget {
             [
               lead.phone,
               if (lead.city.isNotEmpty) lead.city,
-              if (lead.assignedTo.isNotEmpty) '→ ${lead.assignedTo}',
+              if (lead.assignedTo.isNotEmpty) '› ${lead.assignedTo}',
               if (lead.summary.isNotEmpty) lead.summary,
             ].join(' · '),
             maxLines: 1,
@@ -1349,7 +1349,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                           ? 'pending'
                           : 'received';
                       repo.setLeadFields(lead, {'paymentStatus': next},
-                          logAs: 'Payment → $next');
+                          logAs: 'Payment › $next');
                       Navigator.pop(context);
                     },
                   ),
@@ -1370,7 +1370,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                           ? 'pending'
                           : 'received';
                       repo.setLeadFields(lead, {'docsStatus': next},
-                          logAs: 'Documents → $next');
+                          logAs: 'Documents › $next');
                       Navigator.pop(context);
                     },
                   ),

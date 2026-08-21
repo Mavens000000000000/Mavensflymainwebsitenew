@@ -532,7 +532,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                               'vendor sheet keeps rejecting the server '
                               'until its SHARED_TOKEN is updated by '
                               'hand.\n\nAfter saving:\n'
-                              '1. Open each vendor sheet → Extensions → '
+                              '1. Open each vendor sheet › Extensions › '
                               'Apps Script\n'
                               '2. Replace SHARED_TOKEN with the new '
                               'value and save\n'

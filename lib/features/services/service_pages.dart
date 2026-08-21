@@ -251,7 +251,7 @@ class _RouteCard extends StatelessWidget {
       goldBorderOnHover: true,
       onTap: () => openWhatsApp(
           message: 'Assalam o Alaikum! Please quote '
-              '${route.from} → ${route.to} for my dates.'),
+              '${route.from} › ${route.to} for my dates.'),
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(

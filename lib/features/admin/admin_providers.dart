@@ -524,7 +524,7 @@ class AdminRepo {
     }
     await logChange(
       action: 'migration',
-      summary: 'hotelVendors → vendors',
+      summary: 'hotelVendors › vendors',
       field: 'vendors',
       from: '${legacy.docs.length} in hotelVendors',
       to: '$copied copied, $skipped already present',
@@ -615,8 +615,8 @@ class AdminRepo {
       if (status == LeadStatus.won)
         'wonAt': DateTime.now().toUtc().toIso8601String(),
     });
-    await _leadHistory(lead, 'Status → ${status.label}');
-    await _log('status', '${lead.name} → ${status.label}');
+    await _leadHistory(lead, 'Status › ${status.label}');
+    await _log('status', '${lead.name} › ${status.label}');
     // Outcome changes matter beyond the department — notify.
     if (status == LeadStatus.won || status == LeadStatus.lost) {
       await pushNotification(
@@ -656,14 +656,14 @@ class AdminRepo {
             .collection('notes')
             .doc(),
         LeadNote(
-                text: 'Status → ${status.label}',
+                text: 'Status › ${status.label}',
                 byEmail: _me?.email ?? 'system')
             .toMap(),
       );
     }
     await batch.commit();
     await _log('status',
-        '${leads.length} lead(s) → ${status.label}');
+        '${leads.length} lead(s) › ${status.label}');
     if (status == LeadStatus.won || status == LeadStatus.lost) {
       await pushNotification(
         title: '${leads.length} lead(s) '
@@ -684,7 +684,7 @@ class AdminRepo {
         .update({'dept': dept});
     await _leadHistory(
         lead, 'Assigned to ${Department.byId(dept).label}');
-    await _log('assign', '${lead.name} → $dept department');
+    await _log('assign', '${lead.name} › $dept department');
   }
 
   Future<void> setFollowUp(Lead lead, DateTime? at) async {
@@ -795,8 +795,8 @@ class AdminRepo {
     await _log(
         'assign',
         '${leads.length} lead(s) assigned'
-        '${dept != null ? ' → ${Department.byId(dept).label}' : ''}'
-        '${staffEmail != null && staffEmail.isNotEmpty ? ' → $staffEmail' : ''}');
+        '${dept != null ? ' › ${Department.byId(dept).label}' : ''}'
+        '${staffEmail != null && staffEmail.isNotEmpty ? ' › $staffEmail' : ''}');
     await pushNotification(
       title: '${leads.length} lead(s) assigned to you'
           '${dept != null ? 'r department' : ''}',
@@ -1316,6 +1316,33 @@ class AdminRepo {
     return failures;
   }
 
+  /// How much of an invoice has been settled by its numbered RECEIPT,
+  /// as opposed to the advance handed over when it was raised.
+  ///
+  /// markInvoicePaid mints a receipt document numbered by swapping INV
+  /// for RCP in the invoice's own number, and posts a receipt voucher
+  /// under that reference. Voided vouchers are excluded: a receipt
+  /// somebody reversed did not settle anything.
+  ///
+  /// Returns 0 on any read failure — the caller then posts the advance
+  /// exactly as it did before this existed, which is the behaviour that
+  /// was correct for every invoice that has never been marked paid.
+  Future<int> _settledByReceipt(String invoiceNumber) async {
+    try {
+      final rcp = await _db
+          .collection('finTxns')
+          .where('refNo', isEqualTo: invoiceNumber.replaceFirst('INV', 'RCP'))
+          .where('voucher', isEqualTo: VoucherType.receipt.name)
+          .get();
+      return rcp.docs
+          .where((d) => d.data()['voided'] != true)
+          .fold<int>(
+              0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0).toInt());
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<void> _postInvoiceLedger(InvoiceDoc doc,
       {String? invoiceId}) async {
     // Auto-post the sale: receivable up, service revenue up — against
@@ -1401,12 +1428,41 @@ class AdminRepo {
       // voucher too, or cash stays understated and the receivable
       // overstated by every advance ever collected (audit finding A2).
       final (cashName, _) = _cashAccountFor(doc.paymentMethod ?? '');
-      if (doc.paidPkr > 0) {
+      // ── The advance is paidPkr MINUS what a receipt already settled ──
+      //
+      // `paidPkr` means "advance taken at invoicing" until
+      // markInvoicePaid overwrites it with the grand total; from then on
+      // it means "total received so far", while the -ADV voucher it
+      // describes still stands at the original advance.
+      //
+      // Posting the raw field after that point re-posts the WHOLE
+      // invoice as an advance, on top of the RCP receipt that already
+      // recorded the same cash — so a paid invoice re-saved for a typo
+      // doubled Cash in Hand and drove the customer's receivable
+      // negative, their statement then claiming the agency owed the
+      // pilgrim the full invoice back. Nothing on screen said so, and
+      // autoPost could not dedupe it because -ADV and RCP-… are
+      // different references.
+      //
+      // The bulk trigger was worse: applyTaxSplitMigration calls this
+      // method for every invoice in its plan, and planTaxSplit does not
+      // exclude paid ones. One press of "Re-post them" would have minted
+      // a duplicate full-total receipt for every already-paid taxed
+      // invoice at once.
+      //
+      // Subtracting the settlement restores the original meaning in all
+      // three shapes: paid-in-full-at-invoicing (no RCP, so unchanged),
+      // advance-then-marked-paid (total − balance = the real advance),
+      // and unpaid-then-marked-paid (total − total = 0, so the else
+      // branch retracts instead of posting).
+      final settledPkr = await _settledByReceipt(doc.number);
+      final advancePkr = doc.advanceGiven(settledPkr);
+      if (advancePkr > 0) {
         await autoPost(
           invoiceId: invoiceId,
           voucher: VoucherType.receipt,
           refNo: '${doc.number}-ADV',
-          amountPkr: doc.paidPkr,
+          amountPkr: advancePkr,
           debitAccountId: cashName == 'Bank Account' ? kBankId : kCashId,
           creditAccountId: kAccountsReceivableId,
           description:
@@ -1530,6 +1586,11 @@ class AdminRepo {
       // Debiting AR clears exactly that, and the revenue reversal is
       // already accounted for by voiding the sale voucher. Debiting
       // 'Sales Refunds' as well would reverse the revenue TWICE.
+      // check_vouchers: -REFUND is terminal — it is posted once, during
+      // cancellation, and _postInvoiceLedger refuses to post anything
+      // for an invoice whose status is 'cancelled'. There is no second
+      // save that could re-sync it and therefore no drop-to-zero edit
+      // to guard against, unlike -ADV and -TAX.
       await autoPost(
         invoiceId: doc.id,
         voucher: VoucherType.payment,
@@ -1692,7 +1753,7 @@ class AdminRepo {
   // ── Staff ───────────────────────────────────────────────────────────────
   Future<void> saveStaff(StaffMember s) async {
     await _db.doc('staff/${s.email}').set(s.toMap());
-    await _log('staff', '${s.email} → ${s.department.label}'
+    await _log('staff', '${s.email} › ${s.department.label}'
         '${s.enabled ? '' : ' (disabled)'}');
   }
 

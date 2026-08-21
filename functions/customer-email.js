@@ -165,12 +165,20 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   let viewToken = "";
   try {
     // eslint-disable-next-line global-require
-    const { mintViewToken, injectMarkers } = require("./quote-view");
+    const { mintViewToken, injectMarkers, ensurePdfKey } =
+      require("./quote-view");
     viewToken = String(after.quoteViewToken || "") || mintViewToken();
+    // MINT it, do not snapshot it. `after.pdfKey` is empty on a first
+    // approval — the only other minting site is the WhatsApp cover
+    // note, which server/triggers.js defers while a quoteFallback timer
+    // exists, and this function arms that timer two lines below. The
+    // empty string then failed the /q/v handler's `&& r.pdfKey` and
+    // every "View your quotation (PDF)" link served the expired page.
+    const pdfKey = await ensurePdfKey(db, requestId, after);
     await db.collection("quoteViews").doc(viewToken).set({
       requestId, reference: after.number || after.requestRef || requestId,
       sentAt: new Date().toISOString(),
-      pdfKey: String(after.pdfKey || ""),
+      pdfKey,
     }, { merge: true });
     if (!after.quoteViewToken) {
       await db.collection("hotelRequests").doc(requestId)
@@ -276,13 +284,9 @@ async function notifyCustomerWhatsApp(db, requestId, data,
   let mediaUrl = null;
   try {
     // eslint-disable-next-line global-require
-    const crypto = require("node:crypto");
-    let pdfKey = String(data.pdfKey || "");
-    if (!pdfKey) {
-      pdfKey = crypto.randomBytes(16).toString("hex");
-      await db.collection("hotelRequests").doc(requestId)
-        .update({ pdfKey }).catch(() => {});
-    }
+    const { ensurePdfKey } = require("./quote-view");
+    const pdfKey = await ensurePdfKey(db, requestId, data);
+    if (!pdfKey) throw new Error("no pdf key");
     const base = (process.env.API_PUBLIC_URL ||
       "https://api.mavensflytravel.com").replace(/\/$/, "");
     mediaUrl = `${base}/quote-pdf/${encodeURIComponent(requestId)}` +

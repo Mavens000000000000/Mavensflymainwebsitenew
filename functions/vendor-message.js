@@ -65,7 +65,28 @@ async function deliverVendorMessage(db, m, ref, deps) {
       .filter((l) => l !== "")
       .join("\n");
 
-    const r = await sendWhatsApp(sid, token, from, to, body);
+    // The approved template rides on the DOCUMENT, and both consumers
+    // of that document must honour it. message-flush.js does; this
+    // path did not, so it silently sent free-form.
+    //
+    // That matters because a queued message is by definition being sent
+    // outside the 24-hour window, where Meta drops a business-initiated
+    // free-form message without telling anybody. Twilio still returns
+    // 201, `sent: true` was written below, and the desk's comms log
+    // showed a green delivery for a message the supplier never saw —
+    // so nobody chased the quote that was never asked for.
+    //
+    // Reachable through the listener in server/triggers.js: a "deferred"
+    // verdict is deliberately NOT added to `attempted`, so the same
+    // document comes back round once sendAfter has passed.
+    //
+    // A message with no contentSid — an ordinary re-quote raised inside
+    // the window — passes `{}` and behaves exactly as before.
+    const r = await sendWhatsApp(sid, token, from, to, body,
+      m.contentSid
+        ? { contentSid: m.contentSid,
+            contentVariables: m.contentVariables || undefined }
+        : {});
     await ref.update({
       sent: !!r.ok,
       attempts,

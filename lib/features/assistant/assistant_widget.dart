@@ -169,7 +169,7 @@ class _AssistantBubbleState extends ConsumerState<AssistantBubble> {
       final rows = flightRoutes
           .take(4)
           .map((f) =>
-              '• ${f.from} → ${f.to} from ${formatPkr(f.fromPkr)} (${f.airlineHint})')
+              '• ${f.from} › ${f.to} from ${formatPkr(f.fromPkr)} (${f.airlineHint})')
           .join('\n');
       return _Msg(
         'Return airfares (indicative):\n$rows',

@@ -25,7 +25,7 @@ void main() {
       'pax': '2',
       'children': '1',
     };
-    expect(composeDestination('flight', d), 'Lahore → Jeddah');
+    expect(composeDestination('flight', d), 'Lahore › Jeddah');
     expect(composeServiceType('flight', d), 'Return · Economy');
     final req = composeRequirements('flight', d);
     expect(req, contains('From: Lahore'));

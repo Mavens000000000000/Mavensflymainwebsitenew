@@ -96,7 +96,7 @@ void main() {
         );
 
     test('the exact live request now reads correctly', () {
-      expect(hotel(), 'Makkah · Swissotel Al Maqam · 20 Sep → 27 Sep · '
+      expect(hotel(), 'Makkah · Swissotel Al Maqam · 20 Sep › 27 Sep · '
           '2 rooms · 5 guests');
     });
 
@@ -127,19 +127,19 @@ void main() {
 
     test('flight speaks pax, never rooms', () {
       final s = requestSummaryLine(
-          service: 'flight', city: 'Lahore → Jeddah', subtitle: 'Economy',
+          service: 'flight', city: 'Lahore › Jeddah', subtitle: 'Economy',
           checkIn: DateTime(2026, 9, 15), checkOut: DateTime(2026, 9, 25),
           adults: 2, children: 1);
-      expect(s, 'Lahore → Jeddah · Economy · 15 Sep → 25 Sep · 3 pax');
+      expect(s, 'Lahore › Jeddah · Economy · 15 Sep › 25 Sep · 3 pax');
       expect(s.contains('room'), isFalse);
     });
 
     test('group tickets speak pax', () {
       final s = requestSummaryLine(
-          service: 'groupTicket', city: 'Lahore → Jeddah',
+          service: 'groupTicket', city: 'Lahore › Jeddah',
           subtitle: 'Saudia · Group net', checkIn: DateTime(2026, 9, 15),
           adults: 40);
-      expect(s, 'Lahore → Jeddah · Saudia · Group net · 15 Sep · 40 pax');
+      expect(s, 'Lahore › Jeddah · Saudia · Group net · 15 Sep · 40 pax');
     });
 
     test('transport speaks pax', () {
@@ -262,7 +262,7 @@ void main() {
           adults: 4,
           children: 1,
         ),
-        'Makkah · Swissotel Al Maqam · 20 Sep → 27 Sep · 2 rooms · 5 guests',
+        'Makkah · Swissotel Al Maqam · 20 Sep › 27 Sep · 2 rooms · 5 guests',
       );
     });
 
@@ -274,7 +274,7 @@ void main() {
         adults: 4,
         children: 1,
       );
-      expect(s, 'Makkah · 20 Sep → 27 Sep · 2 rooms · 5 guests');
+      expect(s, 'Makkah · 20 Sep › 27 Sep · 2 rooms · 5 guests');
       expect(s.contains('BB'), isFalse);
     });
 

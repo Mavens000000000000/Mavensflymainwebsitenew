@@ -966,7 +966,7 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
                           padding: const EdgeInsets.only(top: 2),
                           child: Text(
                               '${(_result!['ticket'] as Map)['fromAirport']}'
-                              ' → '
+                              ' › '
                               '${(_result!['ticket'] as Map)['toAirport']}',
                               style: AppType.body().copyWith(
                                   fontWeight: FontWeight.w700)),

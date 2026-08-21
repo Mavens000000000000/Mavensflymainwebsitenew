@@ -316,7 +316,7 @@ class _AdminMarketingSectionState
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             backgroundColor: AppColors.error,
             content:
-                Text('${p.slug} → $status FAILED — the live page is '
+                Text('${p.slug} › $status FAILED — the live page is '
                     'unchanged. $e')));
       }
       return;
@@ -326,7 +326,7 @@ class _AdminMarketingSectionState
           content: Text(publish
               ? '${p.slug} published — the live page now shows the '
                   'draft content.'
-              : '${p.slug} → $status.')));
+              : '${p.slug} › $status.')));
     }
   }
 
@@ -993,7 +993,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               1,
               'Leave empty and this is generated from Booking OPENS / '
                   'CLOSES, in PKT, and follows the campaign through '
-                  'opens → open → closing soon → closed on its own. '
+                  'opens › open › closing soon › closed on its own. '
                   'Fill it in only to say something the dates cannot.'
             ),
             (
