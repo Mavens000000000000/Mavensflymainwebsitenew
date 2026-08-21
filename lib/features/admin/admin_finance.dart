@@ -10,7 +10,9 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
+import '../../data/import_dedupe.dart';
 import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
@@ -1291,11 +1293,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       VoucherType.transfer => (_debitId!, _creditId!),
       VoucherType.journal => (_debitId!, _creditId!),
     };
-    final now = DateTime.now();
-    final refNo = 'MF-VCH-'
-        '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
-        '${now.day.toString().padLeft(2, '0')}-'
-        '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    // The suffix used to be `ms % 10000` — a clock that wraps every ten
+    // seconds, so two vouchers posted ten seconds apart shared a
+    // reference and no report could tell them apart.
+    final refNo = docNumber('MF-VCH');
     final perms = ref.read(finPermsProvider);
     final txn = FinTxn(
       voucher: type,
@@ -1629,13 +1630,41 @@ extension on _PartiesTabState {
     );
     if (confirmed != true) return;
     final repo = ref.read(adminRepoProvider);
+    final existing = await FirebaseFirestore.instance
+        .collection('parties')
+        .get();
+    // Match the way the posting centre matches (Wave 4): normalised
+    // phone first, then normalised name. A re-import used to duplicate
+    // every party INCLUDING its openingPkr, so total receivables rose by
+    // the entire opening set — a number nobody would question because
+    // the party list simply looked longer.
+    final seenPhone = <String>{};
+    final seenName = <String>{};
+    for (final d in existing.docs) {
+      final p = Party.fromMap(d.id, d.data());
+      if (p.phoneKey.isNotEmpty) seenPhone.add(p.phoneKey);
+      if (p.nameKey.isNotEmpty) seenName.add(p.nameKey);
+    }
+    final tally = ImportTally();
     for (final p in parties) {
+      final dup = (p.phoneKey.isNotEmpty && seenPhone.contains(p.phoneKey)) ||
+          (p.phoneKey.isEmpty && seenName.contains(p.nameKey));
+      if (dup) {
+        // Skipped, not updated: a party a human has since corrected must
+        // not be overwritten by an older sheet, and openingPkr must
+        // never be applied twice.
+        tally.alreadyIn++;
+        continue;
+      }
+      if (p.phoneKey.isNotEmpty) seenPhone.add(p.phoneKey);
+      if (p.nameKey.isNotEmpty) seenName.add(p.nameKey);
       await repo.saveDoc('parties', null, p.toMap(),
           logAs: '${p.type} "${p.name}" imported');
+      tally.posted++;
     }
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${parties.length} imported.')));
+          SnackBar(content: Text(tally.summary)));
     }
   }
 }
@@ -2007,10 +2036,21 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   Future<void> _importBooking(
       Booking b, List<ServiceCost> costs, bool postSale) async {
     final repo = ref.read(adminRepoProvider);
+    final db = FirebaseFirestore.instance;
     final now = DateTime.now();
-    final fileNo = 'MF-FILE-${now.year % 100}'
-        '${now.month.toString().padLeft(2, '0')}-'
-        '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    // Keyed on the BOOKING, not the clock. `millisecondsSinceEpoch %
+    // 10000` gave the same booking a different file number every time it
+    // was imported, so nothing could recognise it and importing twice
+    // made two files and two sale vouchers.
+    final fileNo = stableImportRef('MF-FILE', [b.id]);
+    if (await docExists(db, 'bookingFiles', 'fileNo', fileNo)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Booking already imported as $fileNo — '
+                'nothing was posted again.')));
+      }
+      return;
+    }
     final match = costs
         .where((c) =>
             c.linkedType == 'package' && c.linkedId == b.packageId)
@@ -2036,10 +2076,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         logAs: 'File $fileNo from booking');
     if (postSale && sell > 0) {
       await seedDefaultAccounts();
-      final refNo = 'MF-VCH-${now.year % 100}'
-          '${now.month.toString().padLeft(2, '0')}'
-          '${now.day.toString().padLeft(2, '0')}-'
-          '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+      final refNo = stableImportRef('MF-VCH-BK', [b.id]);
+      if (await ledgerRefExists(db, refNo, VoucherType.sale)) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('File $fileNo created; its sale voucher '
+                  '$refNo was already posted.')));
+        }
+        return;
+      }
       // The receivable belongs to a NAMED customer — without partyId
       // the sale sat in the AR control account and no statement, aging
       // or balance ever showed who owed it.
@@ -2457,11 +2502,11 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
   Future<void> _save() async {
     if (_customer.text.trim().isEmpty) return;
     setState(() => _saving = true);
-    final now = DateTime.now();
-    final fileNo = widget.existing?.fileNo ??
-        'MF-FILE-${now.year % 100}'
-            '${now.month.toString().padLeft(2, '0')}-'
-            '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    // Was `MF-FILE-YYMM-<ms % 10000>`: no day in the date part and a
+    // ten-second wrap in the suffix, so the same file number came round
+    // again and again all month — on the number staff read down the
+    // phone.
+    final fileNo = widget.existing?.fileNo ?? docNumber('MF-FILE');
     final file = BookingFile(
       fileNo: fileNo,
       customerName: _customer.text.trim(),

@@ -6,7 +6,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +17,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -28,20 +28,12 @@ import 'widgets/admin_ui.dart';
 
 final _fmt = DateFormat('d MMM y');
 
-String newInvoiceNumber({bool b2b = false}) {
-  final now = DateTime.now();
-  // Seconds-of-day + a random digit: unique unless two invoices are
-  // minted in the same second AND draw the same digit. The old 4-digit
-  // pure-random suffix collided silently — and a colliding number is
-  // poisonous, because auto-posting dedupes on (refNo, voucher) and
-  // quietly skips the second invoice's sale voucher.
-  final secs = now.hour * 3600 + now.minute * 60 + now.second;
-  final suffix = '${secs.toString().padLeft(5, '0')}'
-      '${math.Random().nextInt(10)}';
-  return 'MF-INV${b2b ? '-B2B' : ''}-'
-      '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
-      '${now.day.toString().padLeft(2, '0')}-$suffix';
-}
+// Seconds-of-day + a random digit, and the same scheme now mints the
+// voucher, journal and file numbers too — see `docNumber`. Identical
+// output to the hand-rolled version this replaced, so numbers already
+// issued on PDFs keep their exact shape.
+String newInvoiceNumber({bool b2b = false}) =>
+    docNumber('MF-INV${b2b ? '-B2B' : ''}');
 
 Color _docColor(InvoiceDoc d) => d.kind == 'receipt'
     ? AppColors.success

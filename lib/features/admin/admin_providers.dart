@@ -1352,11 +1352,65 @@ class AdminRepo {
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
         .where('refNo', isLessThan: '${doc.number}\uf8ff')
         .get();
+    // ── The refund goes FIRST ─────────────────────────────────────────
+    //
+    // It used to run AFTER the batch. If it threw, AR and revenue had
+    // already dropped correctly but the customer's cash was still
+    // sitting in the Cash account with no offsetting entry — and the
+    // Cancel button hides once status == 'cancelled', so the refund
+    // could never be retried through the UI. Same shape as the
+    // mark-paid ordering: everything before the irreversible-looking
+    // state change is idempotent (autoPost dedupes on refNo + voucher),
+    // so a failure leaves the invoice cancellable and a retry finishes
+    // the job.
+    if (refund && refundPkr > 0) {
+      final partyId = await partyIdFor(
+          name: doc.customerName, phone: doc.phone);
+      // ── Dr ACCOUNTS RECEIVABLE, not 'Sales Refunds' ─────────────────
+      //
+      // The old entry was Dr 'Sales Refunds' Cr Cash. Neither leg
+      // touches AR, so `_partySigned` scored it zero and the refund was
+      // invisible in the party balance, the aging, the statement lines
+      // and the statement PDF — while the comment above it claimed the
+      // opposite.
+      //
+      // Worse than invisible, it was WRONG. The customer had paid, so a
+      // receipt had already credited AR; cancelling voids the SALE
+      // voucher (this invoice's own AUTO entries) but not that receipt,
+      // which carries the RCP number. AR was therefore left NEGATIVE by
+      // the full amount — the statement saying we still owed the
+      // customer money we had just handed back — permanently.
+      //
+      // Debiting AR clears exactly that, and the revenue reversal is
+      // already accounted for by voiding the sale voucher. Debiting
+      // 'Sales Refunds' as well would reverse the revenue TWICE.
+      await autoPost(
+        voucher: VoucherType.payment,
+        refNo: '${doc.number}-REFUND',
+        amountPkr: refundPkr,
+        debitAccountId: kAccountsReceivableId,
+        creditAccountId: kCashId,
+        description: 'Refund — ${doc.number} ${doc.customerName}',
+        dept: doc.dept,
+        partyId: partyId,
+        // Deliberately NOT `doc.createdAt`. Every other auto voucher
+        // takes its document's date, but a refund is its own event:
+        // the cash leaves the drawer the day the invoice is cancelled,
+        // not the day it was raised. Back-dating it would move a cash
+        // outflow into a period that has already been read and reported
+        // — which is the very thing `date:` exists to prevent.
+      );
+    }
     final batch = _db.batch();
     var voided = 0;
     for (final t in txns.docs) {
       final desc = (t.data()['description'] as String?) ?? '';
       if (!desc.startsWith('AUTO ·')) continue; // hand entries stay
+      // The refund just posted is an AUTO entry under this invoice's
+      // own number prefix. Voiding it here would undo it in the same
+      // breath — it was read BEFORE the refund posted, so it is not in
+      // `txns`, and this guard says why that must stay true.
+      if (desc.contains('Refund —')) continue;
       if (t.data()['voided'] == true) continue;
       batch.update(t.reference, {'voided': true});
       voided++;
@@ -1364,21 +1418,6 @@ class AdminRepo {
     batch.update(_db.collection('invoices').doc(doc.id),
         {'status': 'cancelled'});
     await batch.commit();
-    if (refund && refundPkr > 0) {
-      final partyId = await partyIdFor(
-          name: doc.customerName, phone: doc.phone);
-      await autoPost(
-        voucher: VoucherType.payment,
-        refNo: '${doc.number}-REFUND',
-        amountPkr: refundPkr,
-        debitAccount: 'Sales Refunds',
-        debitType: AccountType.income,
-        debitGroup: 'Refunds',
-        creditAccountId: kCashId,
-        description: 'Refund — ${doc.number} ${doc.customerName}',
-        partyId: partyId,
-      );
-    }
     await _log(
         'cancel',
         'Invoice ${doc.number} cancelled ($voided voucher'
