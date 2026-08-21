@@ -739,7 +739,26 @@ service cloud.firestore {
       allow create: if isSuperAdmin()
         || (isStaff() && myStaff().get('role', '') == 'systemAdmin')
         || (deptAdminOk(email)
-            && myStaff().get('perms', {}).get('users.create', false) == true);
+            && myStaff().get('perms', {}).get('users.create', false) == true
+            // ── GRANTING NOTHING GRANTED EVERYTHING ──────────────────
+            //
+            // deptAdminOk's subset rail is
+            // `perms.keys().hasOnly(mine)`, and hasOnly on an EMPTY map
+            // is vacuously true. hasPerm() then treats an account with
+            // no perms and no permsConfigured as legacy and returns
+            // true for EVERY permission. So a department admin could
+            // create a second account they control, omit perms
+            // entirely, sign that email up in Firebase Auth, and read
+            // pilgrim passport scans, payments, invoices and vendor
+            // webhook credentials — while the console kept showing a
+            // bare departmental sidebar, because the Dart side falls
+            // back to department defaults.
+            //
+            // A deptAdmin-minted account must therefore be explicitly
+            // configured. The console already writes permsConfigured on
+            // every save and on "apply department defaults", so nothing
+            // legitimate is affected.
+            && request.resource.data.get('permsConfigured', false) == true);
       allow update: if isSuperAdmin()
         || (isStaff() && myStaff().get('role', '') == 'systemAdmin')
         // The EXISTING doc must already be in the admin's department:
@@ -749,6 +768,20 @@ service cloud.firestore {
         || (deptAdminOk(email)
             && resource.data.get('department', '')
                 == myStaff().get('department', '')
+            // The same escalation by the back door: PATCHing an
+            // existing restricted account to `perms: {}` with no
+            // permsConfigured drops it into the legacy branch of
+            // hasPerm() and hands it everything.
+            //
+            // Guarded on the DIFF rather than on the result, because
+            // requiring the marker unconditionally would deny a
+            // legitimate suspend of an account written before
+            // permsConfigured existed — those documents genuinely do
+            // not carry it, and flipping `enabled` must keep working.
+            && (!request.resource.data.diff(resource.data).affectedKeys()
+                  .hasAny(['perms', 'permsConfigured'])
+                || request.resource.data.get('permsConfigured', false)
+                    == true)
             && (myStaff().get('perms', {}).get('users.edit', false) == true
                 || (myStaff().get('perms', {})
                       .get('users.suspend', false) == true
