@@ -609,9 +609,33 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     const r = await recordQuoteView(db, String(req.params.token || ""), {
       kind: "view", userAgent: req.get("user-agent") || "",
     }).catch(() => ({ ok: false }));
-    if (r && r.ok && r.requestId && r.pdfKey) {
+    // ── HEAL A LINK THAT WAS SENT WITH NO KEY ──────────────────────
+    //
+    // Every quotation emailed before the mint was shared wrote
+    // `pdfKey: ""` into quoteViews, so this test failed and the
+    // customer got the expired-link page for a quotation that exists.
+    // Those links are already in inboxes and cannot be recalled, so
+    // resolve the key from the request itself rather than apologising.
+    //
+    // Minting here grants nothing: the caller has already presented an
+    // unguessable 128-bit view token, which is the same bar the PDF
+    // route holds. `ensurePdfKey` is mint-once, so a healed link and
+    // the WhatsApp cover note keep pointing at the same key.
+    let pdfKey = r && r.pdfKey ? String(r.pdfKey) : "";
+    if (r && r.ok && r.requestId && !pdfKey) {
+      // eslint-disable-next-line global-require
+      const { ensurePdfKey } = require("../functions/quote-view");
+      pdfKey = await ensurePdfKey(db, r.requestId, null).catch(() => "");
+      if (pdfKey) {
+        await db.collection("quoteViews")
+          .doc(String(req.params.token || "").replace(/\.(gif|png)$/i, ""))
+          .set({ pdfKey }, { merge: true })
+          .catch(() => {});
+      }
+    }
+    if (r && r.ok && r.requestId && pdfKey) {
       res.redirect(302, `/quote-pdf/${encodeURIComponent(r.requestId)}` +
-        `?k=${encodeURIComponent(r.pdfKey)}`);
+        `?k=${encodeURIComponent(pdfKey)}`);
       return;
     }
     // An unknown or expired token: say so like a person would, and give

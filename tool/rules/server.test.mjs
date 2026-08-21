@@ -726,6 +726,80 @@ console.log('11. §11 quotation read-markers (/q/o, /q/v)');
     'an expired link explains itself and gives a number to call');
   ok(!/Error|stack|at Object/.test(deadBody),
     'and never leaks a stack trace to a customer');
+
+  // ── A LINK SENT WITH NO KEY MUST STILL WORK ──────────────────────
+  //
+  // The block above hand-seeds `pdfKey: 'kkk…'`, which is exactly why
+  // it never caught this: every quotation EMAIL wrote `pdfKey: ""`,
+  // because the only minting site was the WhatsApp cover note and
+  // server/triggers.js defers that path while a quoteFallback timer
+  // exists — a timer notifyCustomer arms itself. So the handler's
+  // `&& r.pdfKey` failed and the customer got the expired page for a
+  // quotation that exists.
+  //
+  // Worse than a dead link: recordQuoteView had already stamped
+  // viewedAt, so the fallback saw a "read" quotation, logged "opened
+  // (viewed the PDF)" and cancelled the chase WhatsApp that carried
+  // the real document. Dead link, then silence.
+  //
+  // Those links are in inboxes already and cannot be recalled, so the
+  // handler resolves the key from the request instead of apologising.
+  const empty = 'd'.repeat(32);
+  // The request the link belongs to. It always exists in life — a
+  // quotation came from one — and it matters here because /quote-pdf
+  // authorises against the REQUEST's pdfKey, not the view token's.
+  await db.collection('hotelRequests').doc('req-nokey').set({
+    number: 'MF-REQ-NOKEY', service: 'hotel', status: 'quoted',
+  });
+  await db.collection('quoteViews').doc(empty).set({
+    requestId: 'req-nokey', reference: 'MF-REQ-NOKEY',
+    sentAt: new Date(Date.now() - 10 * 60000).toISOString(),
+    pdfKey: '',
+  });
+  const healed = await fetch(`${base}/q/v/${empty}`, { redirect: 'manual' });
+  const loc = String(healed.headers.get('location') || '');
+  ok(healed.status === 302 && loc.startsWith('/quote-pdf/req-nokey?k='),
+    'a quotation link sent with NO key still reaches the PDF');
+  const mintedKey = loc.split('k=')[1] || '';
+  ok(/^[a-f0-9]{32}$/.test(mintedKey),
+    'and the key it resolved is a real 128-bit one');
+  const back = (await db.collection('quoteViews').doc(empty).get()).data();
+  ok(back.pdfKey === mintedKey,
+    'the key is written back, so the link is healed for good rather '
+    + 'than re-minted on every click');
+  const onRequest =
+    (await db.collection('hotelRequests').doc('req-nokey').get()).data();
+  ok(onRequest && onRequest.pdfKey === mintedKey,
+    'and it matches the request, so the WhatsApp cover note and the '
+    + 'emailed link point at the SAME key');
+
+  // Mint-once, checked by asking twice.
+  const again = await fetch(`${base}/q/v/${empty}`, { redirect: 'manual' });
+  ok(String(again.headers.get('location') || '').endsWith(mintedKey),
+    'a second click does not mint a second key');
+
+  // The heal must not become a way in: a token nobody issued still 404s
+  // even though the handler now mints.
+  const forged = await fetch(`${base}/q/v/${'9'.repeat(32)}`,
+    { redirect: 'manual' });
+  ok(forged.status === 404,
+    'an unissued token is still refused — the heal resolves a key, it '
+    + 'does not authorise one');
+
+  // And a token whose REQUEST is gone must not heal either. Minting a
+  // key that exists nowhere but the redirect would move the dead end
+  // one hop along — /quote-pdf authorises against the request's own
+  // pdfKey — and turn an honest "expired" into a confusing failure
+  // deeper in.
+  const orphan = 'c'.repeat(32);
+  await db.collection('quoteViews').doc(orphan).set({
+    requestId: 'req-deleted', reference: 'MF-REQ-GONE',
+    sentAt: new Date().toISOString(), pdfKey: '',
+  });
+  const gone = await fetch(`${base}/q/v/${orphan}`, { redirect: 'manual' });
+  ok(gone.status === 404,
+    'a link whose request no longer exists says expired rather than '
+    + 'redirecting to a PDF that cannot authorise');
 }
 
 console.log('12. P1 read meter (/healthz/reads)');

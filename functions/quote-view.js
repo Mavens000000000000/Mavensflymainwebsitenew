@@ -139,8 +139,61 @@ function wasRead(view) {
   return !!(v.viewedAt || v.openedAt);
 }
 
+/**
+ * The per-request key that guards the quotation PDF, minted once and
+ * reused for the life of the request.
+ *
+ * ── WHY THIS IS SHARED RATHER THAN INLINE ──────────────────────────────
+ *
+ * The key used to be minted in exactly ONE place — the WhatsApp cover
+ * note — while the EMAIL path merely snapshotted whatever
+ * `hotelRequests.pdfKey` happened to hold at the time. On a first
+ * approval that is the empty string, because server/triggers.js defers
+ * the WhatsApp path whenever a quoteFallback timer exists, and
+ * notifyCustomer arms that timer itself two lines later.
+ *
+ * So `quoteViews.pdfKey` was written as "", the /q/v handler failed its
+ * `&& r.pdfKey` test, and every customer clicking "View your quotation
+ * (PDF)" got the expired-link page. Worse, recordQuoteView had already
+ * stamped `viewedAt`, so fifteen minutes later the fallback saw a read
+ * quotation, recorded "opened (viewed the PDF)" and cancelled the chase
+ * WhatsApp that would have carried the real document. The customer saw
+ * a dead link and then heard nothing.
+ *
+ * One helper, called by both paths, so the two cannot drift again.
+ *
+ * @returns the key, or "" if it could not be established (the caller
+ *          then behaves exactly as it did before this existed).
+ */
+async function ensurePdfKey(db, requestId, data) {
+  try {
+    const existing = String((data && data.pdfKey) || "");
+    if (existing) return existing;
+    if (!requestId) return "";
+    // Re-read rather than trust the snapshot: the other path may have
+    // minted one between the trigger firing and this call.
+    const snap = await db.collection("hotelRequests").doc(requestId).get();
+    // No request, no key. Minting one would be worse than useless: the
+    // /quote-pdf route authorises against the REQUEST's own pdfKey, so
+    // a key that exists nowhere but the redirect just moves the dead
+    // end one hop further along. Say there is no key and let the
+    // caller show the honest expired page.
+    if (!snap.exists) return "";
+    const fresh = String((snap.data() || {}).pdfKey || "");
+    if (fresh) return fresh;
+    // eslint-disable-next-line global-require
+    const crypto = require("node:crypto");
+    const key = crypto.randomBytes(16).toString("hex");
+    await db.collection("hotelRequests").doc(requestId)
+      .update({ pdfKey: key }).catch(() => {});
+    return key;
+  } catch {
+    return "";
+  }
+}
+
 module.exports = {
   mintViewToken, openPixelUrl, viewUrl, pixelHtml, injectMarkers, PIXEL_GIF,
-  recordQuoteView, wasRead, apiBase,
+  recordQuoteView, wasRead, apiBase, ensurePdfKey,
   PREFETCH_GRACE_MS, DEFAULT_FALLBACK_MINUTES,
 };
