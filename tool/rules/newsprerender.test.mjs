@@ -1,6 +1,6 @@
 // §16 — editorial work reaches crawlers, and cannot break the deploy.
 //
-// /news/:id renders from Firestore in the app and was prerendered
+// /news/:slug renders from Firestore in the app and was prerendered
 // NOWHERE. Googlebot renders JavaScript eventually and grudgingly;
 // GPTBot, OAI-SearchBot, PerplexityBot and ClaudeBot run none at all —
 // and robots.txt already welcomes all four. So every visa-policy note
@@ -13,7 +13,7 @@
 // good rules, and all reachable by someone typing into a CMS box at 9pm.
 // This rig asserts the generated routes against those exact rules.
 import { createRequire } from 'node:module';
-import { postRoutes } from '../seo/posts.mjs';
+import { postRoutes, slugForPost } from '../seo/posts.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -51,8 +51,17 @@ console.log('\n── 1. A published post becomes a real page ──');
   });
   check('one post, one route', routes.length === 1);
   const r = routes[0];
-  check('at the URL the app already links to — no slug migration, no '
-    + 'redirect layer nginx does not have', r.path === '/news/abc123');
+  // Wave 11b: the path is the SLUG, and the app resolves it. The
+  // prerenderer emits the canonical slug page only — no id page, so no
+  // duplicate title for check_meta to fail on and no redirect layer
+  // nginx does not have. This assertion is the JavaScript half of that
+  // promise; newsslug.test.mjs and test/news_slug_test.dart hold the
+  // two languages to one slug rule.
+  check('the page is written at the slug the app resolves',
+    r.path === '/news/saudi-arabia-drops-the-umrah-visa-fee-for-abc123',
+    r.path);
+  check('and never at the bare document id — that page does not exist',
+    !routes.some((x) => x.path === '/news/abc123'));
   check('the headline is the H1',
     r.h1 === 'Saudi Arabia drops the Umrah visa fee for children');
   check('every paragraph of the body is on the page',
@@ -75,7 +84,7 @@ console.log('\n── 1. A published post becomes a real page ──');
   check('and NO invented author — the CMS has no byline field',
     !('author' in ld));
   check('the index gains a link to it, so it is not an orphan',
-    indexLinks.includes('href="/news/abc123"'));
+    indexLinks.includes(`href="${r.path}"`), indexLinks);
 }
 
 console.log('\n── 2. Nothing unpublished, nothing half-written ──');
@@ -91,14 +100,20 @@ console.log('\n── 2. Nothing unpublished, nothing half-written ──');
       doc('legacy', { title: 'From before the flag', body: 'Still live.' }),
     ]),
   });
+  // Asserted against the slug each post WOULD have had. Checking for
+  // `/news/draft1` would pass whether the post were suppressed or
+  // published, because a published draft1 is written at
+  // `/news/not-ready-draft1` — a test that cannot fail is not a test.
+  const would = (id, title) => `/news/${slugForPost({ id, title })}`;
   check('a disabled post gets no page',
-    !routes.some((r) => r.path === '/news/draft1'));
+    !routes.some((r) => r.path === would('draft1', 'Not ready')));
   check('a post with no body gets no page',
-    !routes.some((r) => r.path === '/news/empty1'));
+    !routes.some((r) => r.path === would('empty1', 'Headline only')));
   check('a post with no headline gets no page',
-    !routes.some((r) => r.path === '/news/nohead'));
+    !routes.some((r) => r.path.endsWith('nohead')));
   check('but a post from before `enabled` existed is still published',
-    routes.some((r) => r.path === '/news/legacy'));
+    routes.some((r) => r.path === would('legacy', 'From before the flag')),
+    JSON.stringify(routes.map((r) => r.path)));
 }
 
 console.log('\n── 3. Newest first, and stable across builds ──');

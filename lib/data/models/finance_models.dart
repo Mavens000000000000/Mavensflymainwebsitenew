@@ -218,8 +218,12 @@ class FinTxn {
     required this.amountPkr,
     this.partyId,
     this.dept,
+    this.invoiceId,
     this.description = '',
     this.refNo = '',
+    this.currency = 'PKR',
+    this.fxRate = 1,
+    this.amountFx = 0,
     this.createdBy = '',
     this.createdAt,
     this.voided = false,
@@ -237,8 +241,58 @@ class FinTxn {
   final int amountPkr;
   final String? partyId;
   final String? dept;
+
+  /// The invoice document this voucher was auto-posted FOR, when there
+  /// is one.
+  ///
+  /// `refNo` carries the invoice NUMBER (MF-INV-…), which is what a
+  /// human quotes — but a Firestore rule cannot look a document up by a
+  /// field, only by path, and invoices are keyed by an auto-generated
+  /// id. So the number alone left the server unable to check anything
+  /// about the invoice a voucher claims to belong to. With the id here,
+  /// firestore.rules refuses a voucher whose `dept` disagrees with its
+  /// invoice's — the drift Wave 9 fixed in the client, now closed on the
+  /// server too.
+  ///
+  /// Null on hand-posted vouchers and on every entry written before this
+  /// existed; the rule only checks when it is present.
+  final String? invoiceId;
   final String description;
   final String refNo;
+
+  /// The currency the DOCUMENT behind this voucher was actually issued
+  /// in. 'PKR' on everything the agency raises itself.
+  ///
+  /// A Makkah hotel bills in SAR and an airline consolidator sometimes
+  /// in USD. Until now the only number on a voucher was [amountPkr], so
+  /// whoever posted the bill converted in their head and the rate they
+  /// used was recorded NOWHERE. Months later nobody can reconcile the
+  /// supplier's SAR statement against the PKR ledger, and nobody can
+  /// say whether a difference is a rate move or a missing payment.
+  ///
+  /// [amountPkr] stays the single authoritative number: every report,
+  /// balance, statement and P&L reads it and only it. These three
+  /// fields RECORD what was converted from, they do not replace it.
+  final String currency;
+
+  /// Units of [currency] per PKR 1 — no. Per ONE unit of [currency],
+  /// how many rupees. SAR 1 = PKR 75 is `fxRate: 75`. Always 1 for PKR.
+  final double fxRate;
+
+  /// The amount in [currency], before conversion. Zero on a PKR
+  /// voucher, where [amountPkr] already says everything.
+  final int amountFx;
+
+  /// True when this voucher records a conversion worth reading.
+  bool get isForeign => currency != 'PKR' && amountFx > 0;
+
+  /// What [amountFx] at [fxRate] SHOULD come to, in whole rupees.
+  ///
+  /// A voucher whose [amountPkr] does not match this within a rupee of
+  /// rounding is describing two different transactions, and the
+  /// firestore rule refuses to store one.
+  int get impliedPkr => (amountFx * fxRate).round();
+
   final String createdBy;
   final DateTime? createdAt;
 
@@ -265,8 +319,16 @@ class FinTxn {
         'amountPkr': amountPkr,
         'partyId': partyId,
         'dept': dept,
+        if (invoiceId != null && invoiceId!.isNotEmpty)
+          'invoiceId': invoiceId,
         'description': description,
         'refNo': refNo,
+        // Written only when there is something to say. A PKR voucher
+        // keeps the shape it has always had, so nothing that reads
+        // finTxns has to learn three new keys to stay correct.
+        if (currency != 'PKR') 'currency': currency,
+        if (currency != 'PKR') 'fxRate': fxRate,
+        if (currency != 'PKR') 'amountFx': amountFx,
         'createdBy': createdBy,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
@@ -287,8 +349,12 @@ class FinTxn {
         amountPkr: (m['amountPkr'] as num?)?.toInt() ?? 0,
         partyId: m['partyId'] as String?,
         dept: m['dept'] as String?,
+        invoiceId: m['invoiceId'] as String?,
         description: m['description'] as String? ?? '',
         refNo: m['refNo'] as String? ?? '',
+        currency: m['currency'] as String? ?? 'PKR',
+        fxRate: (m['fxRate'] as num?)?.toDouble() ?? 1,
+        amountFx: (m['amountFx'] as num?)?.toInt() ?? 0,
         createdBy: m['createdBy'] as String? ?? '',
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),

@@ -39,7 +39,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check deploy credentials exist
         id: creds
@@ -71,8 +71,12 @@ jobs:
         run: |
           flutter pub get
           flutter build web --release --no-web-resources-cdn
+          # Same stamp the Dockerfile writes for the Coolify image, so
+          # "which commit is this?" has one answer and one filename on
+          # both surfaces.
+          printf '%s\n' "$GITHUB_SHA" > build/web/version.txt
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 20
 
@@ -243,29 +247,50 @@ jobs:
           Hosting has the new build; the custom domain does not."
           fi
 
-      # Did the PUBLIC site actually take the build? Hosting succeeding
-      # says nothing about the domain customers use. This never fails the
-      # run — a slow Coolify build is normal — but it refuses to let a
-      # stale public site pass unremarked.
+      # Did the PUBLIC site actually take the build?
+      #
+      # Hosting succeeding says nothing about the domain customers use:
+      # on 14 Aug 2026 six merges landed on Firebase Hosting while
+      # mavensflytravel.com served a container from 25 minutes earlier,
+      # with nothing anywhere saying so. That is why this step exists.
+      #
+      # It used to answer the question with main.dart.js's Last-Modified
+      # header, which is the file's mtime inside a Docker layer, not the
+      # moment the site went live. On 21 Aug it reported the site STALE
+      # for a deploy the site had in fact taken — confirmed by diffing
+      # the served bundle against the build. A check that is wrong every
+      # time is one nobody reads, which loses the protection the 14 Aug
+      # incident bought.
+      #
+      # The image now states its own commit (Dockerfile writes
+      # version.txt from the SOURCE_COMMIT build arg), so this compares
+      # SHAs and can tell the three cases apart: took it, has not taken
+      # it yet, and the stamp is not wired at all. Never fails the run —
+      # a slow Coolify build is normal — but it no longer cries wolf.
       - name: Verify the public site took the new build
         continue-on-error: true
         run: |
-          started=$(date -u +%s)
-          url="https://mavensflytravel.com/main.dart.js"
+          url="https://mavensflytravel.com/version.txt"
           for i in $(seq 1 10); do
             sleep 30
-            lm=$(curl -sSI -m 15 "$url" | tr -d '\r' \
-              | grep -i '^last-modified:' | cut -d' ' -f2-)
-            [ -z "$lm" ] && continue
-            built=$(date -u -d "$lm" +%s 2>/dev/null || echo 0)
-            if [ "$built" -ge "$((started - 900))" ]; then
-              echo "Public site is serving a fresh build ($lm)."
-              exit 0
-            fi
+            live=$(curl -sS -m 15 "$url" 2>/dev/null | tr -d "\r\n" | head -c 64)
+            case "$live" in
+              "$GITHUB_SHA")
+                echo "Public site is serving $GITHUB_SHA."
+                exit 0 ;;
+              unknown)
+                echo "::warning title=Version stamp not wired::The image \
+          serves version.txt=unknown, so Coolify is not passing the \
+          SOURCE_COMMIT build argument. This step cannot tell whether \
+          mavensflytravel.com took the build. Set SOURCE_COMMIT in the \
+          Coolify application's build arguments."
+                exit 0 ;;
+            esac
           done
           echo "::warning title=Public site is STALE::mavensflytravel.com \
-          is still serving a build from $lm after five minutes. Firebase \
-          Hosting has the new code. Check the website application's \
+          is serving ${live:-<no version.txt>} five minutes after \
+          $GITHUB_SHA deployed. Firebase Hosting has the new code; the \
+          custom domain does not. Check the website application's \
           deployments in Coolify."
 
       # Cloud Functions no longer deploy from here. The backend runs as a

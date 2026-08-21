@@ -413,6 +413,14 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
       voucher: 'sale', amountPkr: 1000, approved: false,
       refNo: 'MF-T1',
     });
+    // Two invoices in different departments, for the dept-agreement
+    // rule below.
+    await setDoc(doc(db, 'invoices/inv-umrah'), {
+      number: 'MF-INV-260821-000001', dept: 'umrah', totalPkr: 300000,
+    });
+    await setDoc(doc(db, 'invoices/inv-ticketing'), {
+      number: 'MF-INV-260821-000002', dept: 'ticketing', totalPkr: 90000,
+    });
   });
   const poster = as('poster@mavensfly.dev');
   // asif has NO financeUsers record: the deliberate fail-open bridge —
@@ -436,6 +444,113 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
   await check('but may fix a typo in the description', () =>
     assertSucceeds(updateDoc(doc(poster, 'finTxns/t1'),
       { description: 'corrected narration' })));
+
+  // ── A voucher's department must agree with its invoice's ───────────
+  //
+  // Wave 9 made the client re-sync dept onto the voucher when an
+  // invoice changes department. The server could not check it: refNo
+  // carries the invoice NUMBER, and a rule cannot look a document up by
+  // a field — only by path. FinTxn.invoiceId supplies the path.
+  await check('a voucher may claim an invoice in the SAME department',
+    () => assertSucceeds(setDoc(doc(asif, 'finTxns/t-agree'), {
+      voucher: 'sale', amountPkr: 300000, approved: true,
+      refNo: 'MF-INV-260821-000001', dept: 'umrah',
+      invoiceId: 'inv-umrah',
+    })));
+  await check('but NOT one in a different department', () =>
+    assertFails(setDoc(doc(asif, 'finTxns/t-drift'), {
+      voucher: 'sale', amountPkr: 300000, approved: true,
+      refNo: 'MF-INV-260821-000001', dept: 'ticketing',
+      invoiceId: 'inv-umrah',
+    })));
+  await check('nor may an update drift it out of agreement', () =>
+    assertFails(updateDoc(doc(asif, 'finTxns/t-agree'),
+      { dept: 'ticketing' })));
+  await check('moving BOTH together is how a department change lands',
+    async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'invoices/inv-umrah'), {
+          number: 'MF-INV-260821-000001', dept: 'ticketing',
+          totalPkr: 300000,
+        });
+      });
+      await assertSucceeds(updateDoc(doc(asif, 'finTxns/t-agree'),
+        { dept: 'ticketing' }));
+    });
+  // History has no invoiceId and must keep writing.
+  await check('a voucher with no invoiceId is left alone', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/t-handposted'), {
+      voucher: 'journal', amountPkr: 5000, approved: true,
+      refNo: 'JV-260821-000001', dept: 'umrah',
+    })));
+  await check('and so is one whose invoice no longer exists', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/t-orphan'), {
+      voucher: 'sale', amountPkr: 1000, approved: true,
+      refNo: 'MF-INV-OLD', dept: 'umrah', invoiceId: 'inv-deleted',
+    })));
+
+  // ── A foreign-currency voucher must agree with itself ──────────────
+  //
+  // amountPkr is the number the books are kept in; currency / fxRate /
+  // amountFx record what it was converted from. If those two halves
+  // disagree the ledger and the supplier's own statement describe
+  // different transactions, and the place that surfaces is a
+  // reconciliation nobody can close.
+  await check('a SAR bill that converts correctly is accepted', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/fx-ok'), {
+      voucher: 'bill', amountPkr: 900000, approved: true,
+      refNo: 'MF-BILL-SAR-1', dept: 'hotels',
+      currency: 'SAR', fxRate: 75, amountFx: 12000,
+    })));
+  await check('one that does NOT is refused — SAR 12,000 at 75 is not '
+    + 'PKR 500', () =>
+    assertFails(setDoc(doc(asif, 'finTxns/fx-bad'), {
+      voucher: 'bill', amountPkr: 500, approved: true,
+      refNo: 'MF-BILL-SAR-2', dept: 'hotels',
+      currency: 'SAR', fxRate: 75, amountFx: 12000,
+    })));
+  await check('a rupee of rounding is allowed, because amountPkr is a '
+    + 'whole number and a real rate is not', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/fx-round'), {
+      voucher: 'bill', amountPkr: 139175, approved: true,
+      refNo: 'MF-BILL-USD-1', dept: 'ticketing',
+      currency: 'USD', fxRate: 278.35, amountFx: 500,
+    })));
+  await check('but not a rupee more than a rupee', () =>
+    assertFails(setDoc(doc(asif, 'finTxns/fx-drift'), {
+      voucher: 'bill', amountPkr: 139180, approved: true,
+      refNo: 'MF-BILL-USD-2', dept: 'ticketing',
+      currency: 'USD', fxRate: 278.35, amountFx: 500,
+    })));
+  await check('a currency label with no amount behind it is refused — '
+    + 'it claims a conversion and records none', () =>
+    assertFails(setDoc(doc(asif, 'finTxns/fx-empty'), {
+      voucher: 'bill', amountPkr: 900000, approved: true,
+      refNo: 'MF-BILL-SAR-3', dept: 'hotels', currency: 'SAR',
+    })));
+  await check('and a zero rate cannot stand in for one', () =>
+    assertFails(setDoc(doc(asif, 'finTxns/fx-zero'), {
+      voucher: 'bill', amountPkr: 900000, approved: true,
+      refNo: 'MF-BILL-SAR-4', dept: 'hotels',
+      currency: 'SAR', fxRate: 0, amountFx: 12000,
+    })));
+  await check('an explicit PKR voucher skips the check entirely', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/fx-pkr'), {
+      voucher: 'bill', amountPkr: 900000, approved: true,
+      refNo: 'MF-BILL-PKR-1', dept: 'hotels', currency: 'PKR',
+    })));
+  await check('and so does every voucher ever written before this — '
+    + 'no currency key, nothing to check', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/fx-legacy'), {
+      voucher: 'bill', amountPkr: 900000, approved: true,
+      refNo: 'MF-BILL-OLD-1', dept: 'hotels',
+    })));
+  await check('an UPDATE cannot drift a good voucher out of agreement',
+    () => assertFails(updateDoc(doc(asif, 'finTxns/fx-ok'),
+      { amountPkr: 500 })));
+  await check('correcting BOTH halves together is how a rate is fixed',
+    () => assertSucceeds(updateDoc(doc(asif, 'finTxns/fx-ok'),
+      { amountPkr: 912000, fxRate: 76 })));
 }
 
 // ── Delegated staff administration cannot self-escalate ────────────────

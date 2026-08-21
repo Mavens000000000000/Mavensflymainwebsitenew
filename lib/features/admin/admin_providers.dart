@@ -11,6 +11,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/models/inquiry.dart';
 import '../../data/models/marketing_page.dart';
 import '../../data/models/travel_package.dart';
+import '../../data/tax_split.dart';
 
 const kSuperAdminEmails = [
   'm.mukhtar.ali445@gmail.com',
@@ -1034,6 +1035,13 @@ class AdminRepo {
     String description = '',
     String? dept,
     String? partyId,
+
+    /// The invoice document this voucher belongs to, when it has one.
+    /// firestore.rules refuses a voucher whose dept disagrees with that
+    /// invoice's — see FinTxn.invoiceId for why the number alone could
+    /// not carry this.
+    String? invoiceId,
+
     /// The date the voucher belongs to — the DOCUMENT's date, not the
     /// moment somebody pressed Save. An invoice raised today for a
     /// service delivered last month posted into today's period, so a
@@ -1088,6 +1096,7 @@ class AdminRepo {
       }
       set('partyId', partyId);
       set('dept', dept);
+      set('invoiceId', invoiceId);
       set('debitAccountId', debitId);
       set('creditAccountId', creditId);
       set('description', 'AUTO · $description');
@@ -1109,6 +1118,7 @@ class AdminRepo {
           amountPkr: amountPkr,
           partyId: partyId,
           dept: dept,
+          invoiceId: invoiceId,
           description: 'AUTO · $description',
           refNo: refNo,
           createdBy: _me?.email ?? 'auto-post',
@@ -1184,7 +1194,7 @@ class AdminRepo {
       id = (await col.add(doc.toMap())).id;
     }
     try {
-      await _postInvoiceLedger(doc);
+      await _postInvoiceLedger(doc, invoiceId: id);
     } catch (e) {
       final why = _deniedLedgerReason(e);
       // Best-effort flag; never let stamping the failure become a
@@ -1221,7 +1231,93 @@ class AdminRepo {
         '$e';
   }
 
-  Future<void> _postInvoiceLedger(InvoiceDoc doc) async {
+  // ── The Wave 12 tax-split migration ─────────────────────────────────
+  //
+  // Invoices raised before the split still carry one sale voucher at
+  // the full total and no tax voucher. Two ledger shapes at once is
+  // worse than either, so there is a migration — with a dry run first,
+  // because this moves money between accounts on documents that have
+  // already been read and reported on.
+  //
+  // Nothing here deletes. The repair is to call the ordinary posting
+  // path again: autoPost dedupes on (refNo, voucher), so it re-syncs
+  // the sale voucher down to revenue and adds the -TAX journal. Running
+  // it twice finds everything already correct and writes nothing.
+
+  /// Reads the ledger and works out what the migration would do.
+  /// Writes nothing.
+  ///
+  /// This reads every invoice and every live voucher, which is a real
+  /// cost on a quota that has been exhausted before. It is deliberate:
+  /// the question "which invoices still post tax as revenue" cannot be
+  /// answered from an index, and this runs only when a person presses
+  /// a button, twice in the life of the business — once to look, once
+  /// to fix.
+  Future<TaxSplitPlan> planTaxSplitMigration() async {
+    final invoices = await _db.collection('invoices').get();
+    final txns = await _db
+        .collection('finTxns')
+        .where('voided', isEqualTo: false)
+        .get();
+
+    final postedSale = <String, int>{};
+    final hasTax = <String>{};
+    for (final d in txns.docs) {
+      final m = d.data();
+      final ref = m['refNo'] as String? ?? '';
+      if (ref.isEmpty) continue;
+      if (m['voucher'] == VoucherType.sale.name) {
+        postedSale[ref] = (m['amountPkr'] as num? ?? 0).toInt();
+      } else if (ref.endsWith('-TAX')) {
+        hasTax.add(ref.substring(0, ref.length - 4));
+      }
+    }
+    return planTaxSplit(
+      invoices.docs.map((d) => InvoiceDoc.fromMap(d.id, d.data())),
+      postedSalePkr: postedSale,
+      hasTaxVoucher: hasTax,
+    );
+  }
+
+  /// Applies a plan produced by [planTaxSplitMigration].
+  ///
+  /// Re-reads each invoice rather than trusting the plan's copy, so a
+  /// document edited between the dry run and the Apply is posted as it
+  /// now stands and not as it was when somebody last looked at it.
+  /// Returns the numbers that failed, with the reason, rather than
+  /// aborting the whole run on the first one.
+  Future<List<({String number, String error})>> applyTaxSplitMigration(
+      TaxSplitPlan plan) async {
+    final failures = <({String number, String error})>[];
+    var done = 0;
+    for (final step in plan.steps) {
+      try {
+        final snap =
+            await _db.collection('invoices').doc(step.invoiceId).get();
+        final data = snap.data();
+        if (data == null) {
+          failures.add((number: step.number,
+              error: 'the invoice no longer exists'));
+          continue;
+        }
+        await _postInvoiceLedger(InvoiceDoc.fromMap(snap.id, data),
+            invoiceId: snap.id);
+        done++;
+      } catch (e) {
+        failures.add((number: step.number, error: '$e'));
+      }
+    }
+    await _log(
+        'finance',
+        'Tax-split migration: $done of ${plan.count} invoice'
+        '${plan.count == 1 ? '' : 's'} re-posted, PKR '
+        '${plan.revenueMovedPkr} moved from Sales to Taxes Payable'
+        '${failures.isEmpty ? '' : ', ${failures.length} failed'}');
+    return failures;
+  }
+
+  Future<void> _postInvoiceLedger(InvoiceDoc doc,
+      {String? invoiceId}) async {
     // Auto-post the sale: receivable up, service revenue up — against
     // the SEEDED chart ids ('ar', 'sales_<dept>') and the resolved
     // party, so the statement, balance and aging engines (which match
@@ -1234,10 +1330,18 @@ class AdminRepo {
           phone: doc.phone,
           email: doc.email,
           type: doc.isB2b ? 'agent' : 'customer');
+      // The sale is posted at REVENUE, not at the total. `taxPkr` is a
+      // government fee collected on the agency's behalf and owed
+      // onward; it was never the agency's income. Crediting the whole
+      // total to sales_<dept> overstated revenue by every rupee of tax
+      // ever charged, showed no liability for it anywhere on the
+      // balance sheet, and made dept-wise profit and the P&L wrong by
+      // the same amount. The tax rides on its own voucher below.
       final sale = await autoPost(
+        invoiceId: invoiceId,
         voucher: VoucherType.sale,
         refNo: doc.number,
-        amountPkr: doc.totalPkr,
+        amountPkr: doc.revenuePkr,
         debitAccountId: kAccountsReceivableId,
         creditAccountId: salesAccountFor(doc.dept),
         description: 'Invoice ${doc.number} — ${doc.customerName}',
@@ -1252,12 +1356,54 @@ class AdminRepo {
             'put it there. Un-void it in Vouchers, or cancel this '
             'invoice and raise a new one.');
       }
+      // The other half of the split: the customer owes the tax too, so
+      // the receivable is debited again and the credit goes to the
+      // liability. Together the two vouchers debit AR by exactly
+      // doc.totalPkr, so the customer's balance, statement and aging
+      // are unchanged — only WHERE the money was credited moves.
+      //
+      // Same refNo family as -ADV, which is what makes it idempotent:
+      // autoPost dedupes on (refNo, voucher), so re-saving the invoice
+      // re-syncs this voucher rather than posting a second one.
+      if (doc.taxPkr > 0) {
+        await autoPost(
+          invoiceId: invoiceId,
+          // A JOURNAL, not a sale. Every "sales" report — the
+          // dashboard's Sales Today tile, salesByPeriod, Sales by
+          // Department — selects on `voucher == sale` and sums
+          // amountPkr, so posting the tax leg as a sale would put the
+          // tax straight back into the revenue figures the split exists
+          // to take it out of, while ALSO showing it as a liability.
+          // Debit receivable, credit liability, no revenue: that is a
+          // journal entry, and calling it one is what keeps the reports
+          // honest.
+          voucher: VoucherType.journal,
+          refNo: '${doc.number}-TAX',
+          amountPkr: doc.taxPkr,
+          debitAccountId: kAccountsReceivableId,
+          creditAccountId: kTaxesPayableId,
+          description: 'Tax on ${doc.number} — ${doc.customerName}',
+          dept: doc.dept,
+          partyId: partyId,
+          date: doc.createdAt,
+        );
+      } else {
+        // Editing tax down to zero must retract the voucher, or the
+        // liability stands forever against an invoice that no longer
+        // charges it. This is the -ADV bug (an advance edited to zero
+        // left its receipt posted, overstating cash) arriving in a new
+        // place; it is written out here rather than discovered again.
+        await _voidAutoVoucher('${doc.number}-TAX', VoucherType.journal,
+            'tax on ${doc.number} reduced to zero');
+      }
+
       // An advance taken at invoicing is REAL CASH: post its receipt
       // voucher too, or cash stays understated and the receivable
       // overstated by every advance ever collected (audit finding A2).
       final (cashName, _) = _cashAccountFor(doc.paymentMethod ?? '');
       if (doc.paidPkr > 0) {
         await autoPost(
+          invoiceId: invoiceId,
           voucher: VoucherType.receipt,
           refNo: '${doc.number}-ADV',
           amountPkr: doc.paidPkr,
@@ -1385,6 +1531,7 @@ class AdminRepo {
       // already accounted for by voiding the sale voucher. Debiting
       // 'Sales Refunds' as well would reverse the revenue TWICE.
       await autoPost(
+        invoiceId: doc.id,
         voucher: VoucherType.payment,
         refNo: '${doc.number}-REFUND',
         amountPkr: refundPkr,
@@ -1501,6 +1648,7 @@ class AdminRepo {
         email: invoice.email,
         type: invoice.isB2b ? 'agent' : 'customer');
     await autoPost(
+      invoiceId: invoice.id,
       voucher: VoucherType.receipt,
       refNo: receipt.number,
       amountPkr: remaining,

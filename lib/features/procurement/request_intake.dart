@@ -104,6 +104,12 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('minaCategory', 'Mina / Arafat category',
         hint: 'Standard / VIP'),
     IntakeField('maktabPref', 'Maktab preference'),
+    // Hajj carried a YEAR and no date. `year` reads as "2027" and parses
+    // as nothing, so a Hajj request fell out of every date view and
+    // reached the supplier with no departure at all — the same hole
+    // Umrah had before `travelDate` was added beside `travelMonth`.
+    IntakeField('travelDate', 'Departure date (if fixed)',
+        hint: '2027-05-20', date: true),
     IntakeField('pax', 'Pilgrims'),
   ],
   'visa': [
@@ -114,6 +120,13 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('entryType', 'Entry type', hint: 'single / multiple'),
     IntakeField('durationRequested', 'Duration', hint: '30 days'),
     IntakeField('urgency', 'Urgency', hint: 'normal / urgent'),
+    // A visa has a deadline, and the deadline is the travel date. The
+    // form collected `urgency` ("urgent") and `durationRequested`
+    // ("30 days") and never asked WHEN — so the one fact that decides
+    // whether a normal application is enough never reached the embassy
+    // desk or the supplier.
+    IntakeField('travelDate', 'Travel date', hint: '2026-09-01',
+        date: true),
     IntakeField('documentsReady', 'Documents ready?', hint: 'yes / no'),
   ],
   'tour': [
@@ -338,6 +351,13 @@ Map<String, dynamic> composeTypedFields(
       putInt('adults', d['pax'] ?? d['adults']);
       putInt('children', d['children']);
     case 'visa':
+      // A visa has a deadline and the deadline is the travel date, but
+      // the branch stored no date at all — so a visa request had
+      // hasCheckIn false and dropped out of every date sort, reminder
+      // and SLA view, exactly as Umrah and Hajj did before their own
+      // `travelDate` fields. `urgency` said "urgent" and nothing said
+      // by when.
+      putDate('checkIn', d['travelDate']);
       // `applicants` is a key no form produces — harmless only because
       // of the `??`. The intake key is `pax`.
       putInt('adults', d['pax']);

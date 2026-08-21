@@ -24,6 +24,7 @@ import '../../data/booking_document.dart';
 import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/cms_models.dart' show Department;
+import '../../data/models/permissions.dart' show staffCan;
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/margin.dart';
@@ -3743,6 +3744,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   Widget _voucherRow(HotelRequest r) {
     final issued = r.voucherNumber.trim();
     final busy = _voucherBusy == r.id;
+    final me = ref.watch(staffSelfProvider).value;
     return Row(children: [
       Icon(issued.isEmpty ? Icons.receipt_long_outlined : Icons.receipt_long,
           size: 15),
@@ -3760,13 +3762,22 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             width: 15, height: 15,
             child: CircularProgressIndicator(strokeWidth: 2))
       else
-        TextButton.icon(
-          onPressed: () => _issueVoucher(r),
-          icon: Icon(
-              issued.isEmpty ? Icons.post_add : Icons.open_in_new, size: 15),
-          label: Text(issued.isEmpty ? 'Issue voucher' : 'Open voucher',
-              style: const TextStyle(fontSize: 12)),
-        ),
+        // The server accepts vouchers.issue OR procurement.manage; the
+        // button asks the same question, so a staffer without either
+        // does not press something that can only refuse them. Opening
+        // an already-issued voucher needs neither — the link carries
+        // its own key.
+        if (issued.isNotEmpty ||
+            staffCan(me, 'vouchers.issue') ||
+            staffCan(me, 'procurement.manage'))
+          TextButton.icon(
+            onPressed: () => _issueVoucher(r),
+            icon: Icon(
+                issued.isEmpty ? Icons.post_add : Icons.open_in_new,
+                size: 15),
+            label: Text(issued.isEmpty ? 'Issue voucher' : 'Open voucher',
+                style: const TextStyle(fontSize: 12)),
+          ),
     ]);
   }
 

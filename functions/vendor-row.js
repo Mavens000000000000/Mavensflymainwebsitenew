@@ -222,6 +222,8 @@ const BUILDERS = {
   }),
   hajj: (d) => ({
     "Season / Year": pick(d, "year"),
+    "Travel dates": pick(d, "travelDate", "dates")
+      || dateCell(pick(d, "checkIn")),
     "Package tier": pick(d, "packageTier"),
     "Pax": num(d.pax) || num(d.adults),
     "Nights Makkah": num(d.makkahNights),
@@ -232,6 +234,8 @@ const BUILDERS = {
   }),
   visa: (d) => ({
     "Country": pick(d, "country"),
+    "Travel date": pick(d, "travelDate", "dates")
+      || dateCell(pick(d, "departDate", "checkIn")),
     "Visa type": pick(d, "visaType"),
     "Applicant nationality": pick(d, "nationality"),
     "Pax": num(d.pax) || num(d.adults),

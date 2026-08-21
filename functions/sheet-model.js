@@ -51,13 +51,15 @@ const SERVICE_TABS = {
   },
   hajj: {
     tab: "Hajj",
-    columns: ["Season / Year", "Package tier", "Pax", "Nights Makkah",
+    columns: ["Season / Year", "Travel dates", "Package tier", "Pax",
+      "Nights Makkah",
       "Nights Madinah", "Mina/Arafat category", "Hotel category",
       "Maktab preference"],
   },
   visa: {
     tab: "Visas",
-    columns: ["Country", "Visa type", "Applicant nationality", "Pax",
+    columns: ["Country", "Travel date", "Visa type",
+      "Applicant nationality", "Pax",
       "Entry type", "Stay duration", "Processing speed", "Documents ready?"],
   },
   tour: {

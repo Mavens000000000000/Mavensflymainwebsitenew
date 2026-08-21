@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { BASE, TODAY, routes, NAV, FOOTER } from './routes.mjs';
 import { promoRoutes } from './promo.mjs';
 import { postRoutes } from './posts.mjs';
+import { applyOverrides, fetchOverrides } from './overrides.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const buildDir = join(root, 'build', 'web');
@@ -171,7 +172,21 @@ const withNewsIndex = news.indexLinks
     ? { ...r, body: r.body + '\n' + news.indexLinks }
     : r)
   : routes;
-const allRoutes = [...withNewsIndex, ...promos, ...news.routes];
+const assembled = [...withNewsIndex, ...promos, ...news.routes];
+
+// Per-route title/description overrides from the console, applied last
+// so they can reach a campaign or a post as well as a static page. An
+// override that would break check_meta (too long, colliding) is clamped
+// or dropped rather than allowed to fail the deploy — see overrides.mjs.
+const overridden = applyOverrides(assembled, await fetchOverrides());
+const allRoutes = overridden.routes;
+if (overridden.applied.length) {
+  console.log(`seo: ${overridden.applied.length} route(s) overridden `
+    + `from the console — ${overridden.applied.join(', ')}`);
+}
+for (const s of overridden.skipped) {
+  console.warn(`seo: override for ${s.path} NOT applied — ${s.why}`);
+}
 
 let count = 0;
 for (const route of allRoutes) {

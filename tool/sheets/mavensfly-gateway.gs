@@ -55,11 +55,21 @@ var SERVICE_TABS = {
   "Umrah": ["Departure city", "Travel dates", "Nights Makkah",
     "Nights Madinah", "Hotel category", "Adults", "Children",
     "Visa needed?", "Transport needed?", "Meal plan"],
-  "Hajj": ["Season / Year", "Package tier", "Pax", "Nights Makkah",
-    "Nights Madinah", "Mina/Arafat category", "Hotel category",
-    "Maktab preference"],
-  "Visas": ["Country", "Visa type", "Applicant nationality", "Pax",
-    "Entry type", "Stay duration", "Processing speed", "Documents ready?"],
+  // "Travel dates" / "Travel date" added Aug 2026. Hajj carried a YEAR
+  // and no date; a visa carried an URGENCY and no date. Both reached the
+  // supplier with no departure at all — the hole Umrah had before its
+  // travelDate field. Existing sheets need the migration action to widen
+  // these two tabs. A sheet that has not been migrated keeps working and
+  // simply drops the new cell: appendRequest_ places values BY HEADER
+  // NAME ("by-name only; unknown keys are dropped, not shifted"), so a
+  // missing column costs one value and never slides the rest of the row
+  // one place left — which is the failure that would matter.
+  "Hajj": ["Season / Year", "Travel dates", "Package tier", "Pax",
+    "Nights Makkah", "Nights Madinah", "Mina/Arafat category",
+    "Hotel category", "Maktab preference"],
+  "Visas": ["Country", "Travel date", "Visa type",
+    "Applicant nationality", "Pax", "Entry type", "Stay duration",
+    "Processing speed", "Documents ready?"],
   "Tours": ["Destination(s)", "Package or custom", "Nights",
     "Travel dates", "Adults",
     "Children", "Hotel category", "Meals", "Transfers", "Sightseeing",
@@ -624,7 +634,7 @@ function verifyLayout_(ss) {
  * A tab records the version it was last painted with, and a tab already
  * painted with the current one is left alone. See ensureTab_.
  */
-var FORMAT_VERSION = 1;
+var FORMAT_VERSION = 2;
 
 /**
  * Ensures a service tab exists with headers, dropdowns, protections,
@@ -2532,6 +2542,14 @@ function doGet(e) {
   //      and one tab's failure no longer aborts the rest; the stranded
   //      column rescue falls back instead of throwing; money columns
   //      get thousands separators and lose their stray dropdowns.
+  // v12 = a departure date on Hajj and Visas (2026-08-21): "Travel
+  //      dates" on the Hajj tab and "Travel date" on the Visas tab.
+  //      Hajj sent a SEASON ("2027") and a visa sent an URGENCY
+  //      ("urgent"); neither parses as a date, so both services fell out
+  //      of every date sort, reminder and SLA view a supplier works
+  //      from. FORMAT_VERSION goes to 2, so the migration action
+  //      repaints these two tabs. Not migrating is safe and lossy: the
+  //      row still lands, minus the new cell.
   // v11 = per-passenger rates (2026-08-16): Rate becomes Adult rate and
   //      gains Child rate / Infant rate plus a Gateway-computed, locked
   //      "Total quoted"; headers are now placed in registry order rather
@@ -2547,7 +2565,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 21 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 22 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

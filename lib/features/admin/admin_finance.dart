@@ -865,6 +865,16 @@ class _VoucherDialog extends ConsumerStatefulWidget {
 class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   final _amount = TextEditingController();
   final _desc = TextEditingController();
+  // A supplier bill from a Makkah hotel arrives in SAR; a consolidator
+  // sometimes invoices in USD. Until now the only number a voucher held
+  // was the rupee amount, so the rate used to get there lived in
+  // somebody's head and no reconciliation against the supplier's own
+  // statement was possible. These two are optional and default to
+  // hidden: the overwhelming majority of vouchers are PKR and must not
+  // grow two more boxes to fill in.
+  final _fxAmount = TextEditingController();
+  final _fxRate = TextEditingController();
+  String _currency = 'PKR';
   DateTime _date = DateTime.now();
   String? _partyId;
   late String _dept = widget.initialDept ?? 'umrah';
@@ -1172,6 +1182,60 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     labelText: 'Amount (PKR) *', prefixText: 'Rs '),
               ),
               const SizedBox(height: AppSpace.md),
+              // The books are kept in rupees and nothing here changes
+              // that: the PKR amount above stays the number every
+              // report, balance and statement reads. Choosing a
+              // currency RECORDS what it was converted from.
+              DropdownButtonFormField<String>(
+                initialValue: _currency,
+                decoration: const InputDecoration(
+                    labelText: 'Billed in',
+                    helperText: 'The books stay in PKR — this records '
+                        'what the supplier actually invoiced'),
+                items: const [
+                  DropdownMenuItem(value: 'PKR', child: Text('PKR only')),
+                  DropdownMenuItem(value: 'SAR', child: Text('SAR — '
+                      'Saudi Riyal')),
+                  DropdownMenuItem(value: 'USD', child: Text('USD — '
+                      'US Dollar')),
+                  DropdownMenuItem(value: 'AED', child: Text('AED — '
+                      'UAE Dirham')),
+                ],
+                onChanged: (v) => setState(() => _currency = v ?? 'PKR'),
+              ),
+              if (_currency != 'PKR') ...[
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _fxAmount,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(_syncFxToPkr),
+                      decoration: InputDecoration(
+                          labelText: 'Amount ($_currency) *'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: TextField(
+                      controller: _fxRate,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(_syncFxToPkr),
+                      decoration: InputDecoration(
+                          labelText: 'Rate (PKR per 1 $_currency) *'),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  _fxNote(),
+                  style: AppType.bodySmall(
+                      color: _fxAgrees()
+                          ? AppColors.textTertiary
+                          : AppColors.error),
+                ),
+              ],
+              const SizedBox(height: AppSpace.md),
               TextField(
                 controller: _desc,
                 maxLines: 2,
@@ -1255,6 +1319,51 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     );
   }
 
+  int? get _fxAmountValue =>
+      int.tryParse(_fxAmount.text.replaceAll(',', '').trim()) ??
+      double.tryParse(_fxAmount.text.replaceAll(',', '').trim())?.round();
+
+  double? get _fxRateValue =>
+      double.tryParse(_fxRate.text.replaceAll(',', '').trim());
+
+  /// Fills the PKR box from the foreign amount and the rate.
+  ///
+  /// Typing a rupee figure by hand that disagrees with the conversion is
+  /// exactly what firestore.rules refuses, so the form does the
+  /// multiplication rather than leaving a person to be caught by a
+  /// permission error they cannot read.
+  void _syncFxToPkr() {
+    final fx = _fxAmountValue;
+    final rate = _fxRateValue;
+    if (fx == null || rate == null || fx <= 0 || rate <= 0) return;
+    _amount.text = '${(fx * rate).round()}';
+  }
+
+  bool _fxAgrees() {
+    if (_currency == 'PKR') return true;
+    final fx = _fxAmountValue;
+    final rate = _fxRateValue;
+    final pkr = int.tryParse(_amount.text.replaceAll(',', '').trim());
+    if (fx == null || rate == null || pkr == null) return false;
+    if (fx <= 0 || rate <= 0) return false;
+    return ((fx * rate).round() - pkr).abs() <= 1;
+  }
+
+  String _fxNote() {
+    final fx = _fxAmountValue;
+    final rate = _fxRateValue;
+    if (fx == null || rate == null || fx <= 0 || rate <= 0) {
+      return 'Enter the invoiced amount and the rate — the PKR figure '
+          'above is filled in for you.';
+    }
+    final implied = (fx * rate).round();
+    return _fxAgrees()
+        ? '$_currency $fx × $rate = ${_rs(implied)} — posted to the '
+            'ledger in rupees.'
+        : 'That comes to ${_rs(implied)}, but the PKR box says '
+            '${_amount.text}. They must agree.';
+  }
+
   Future<void> _save(BuildContext context) async {
     // Accept what an accountant actually types. `int.tryParse` returned
     // null for "12,500.50" and the dialog answered "Enter a valid
@@ -1280,6 +1389,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     } else if (type == VoucherType.journal &&
         (_debitId == null || _creditId == null || _debitId == _creditId)) {
       error = 'Pick two different accounts.';
+    } else if (!_fxAgrees()) {
+      // Caught here so the message names the arithmetic. Left to the
+      // server it arrives as "permission-denied", which tells an
+      // accountant nothing about what to change.
+      error = 'The $_currency amount and rate do not come to the PKR '
+          'figure. Fix one of the three.';
     }
     if (error != null) {
       ScaffoldMessenger.of(context)
@@ -1315,6 +1430,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
           : null,
       description: _desc.text.trim(),
       refNo: refNo,
+      currency: _currency,
+      fxRate: _currency == 'PKR' ? 1 : (_fxRateValue ?? 1),
+      amountFx: _currency == 'PKR' ? 0 : (_fxAmountValue ?? 0),
       createdBy: perms.email,
       approved: perms.can('approve'),
       attachmentData: _attachmentData,

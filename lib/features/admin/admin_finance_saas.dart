@@ -8,6 +8,7 @@ import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/travel_package.dart';
+import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
@@ -794,6 +795,8 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
               icon: const Icon(Icons.save_outlined),
               label: Text(_saving ? 'Saving…' : 'Save'),
             ),
+            const SizedBox(height: AppSpace.xl),
+            const _TaxSplitCard(),
           ],
         ),
       ),
@@ -1059,6 +1062,186 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
               icon: const Icon(Icons.save_outlined),
               label: Text(_saving ? 'Saving…' : 'Save'),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// The tax-split migration
+// ---------------------------------------------------------------------------
+
+/// Moves tax out of revenue on invoices raised before it was split.
+///
+/// ── WHY IT LIVES HERE AND NOT IN THE SIDEBAR ───────────────────────────
+///
+/// This is a ONE-TIME repair. Giving it its own nav entry would leave a
+/// permanent button that does nothing for the rest of the company's
+/// life, which is how a console gets crowded. Tax & Charges is where an
+/// accountant already goes to think about tax, so it is where the fix
+/// for a tax posting belongs — and once every invoice is split, the
+/// card says so and offers nothing to press.
+class _TaxSplitCard extends ConsumerStatefulWidget {
+  const _TaxSplitCard();
+
+  @override
+  ConsumerState<_TaxSplitCard> createState() => _TaxSplitCardState();
+}
+
+class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
+  TaxSplitPlan? _plan;
+  bool _busy = false;
+  String? _error;
+  String? _done;
+
+  Future<void> _dryRun() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _done = null;
+    });
+    try {
+      final plan =
+          await ref.read(adminRepoProvider).planTaxSplitMigration();
+      if (mounted) setState(() => _plan = plan);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _apply() async {
+    final plan = _plan;
+    if (plan == null || plan.isEmpty) return;
+    final sure = await confirmDialog(context,
+        title: 'Move ${_rs(plan.revenueMovedPkr)} out of Sales?',
+        message: '${plan.count} invoice'
+            '${plan.count == 1 ? '' : 's'} will be re-posted. Sales '
+            'drops by ${_rs(plan.revenueMovedPkr)} and Taxes Payable '
+            'rises by the same amount. No customer balance, statement '
+            'or aging figure changes, and nothing is deleted — the '
+            'existing vouchers are corrected in place and a tax '
+            'voucher is added beside each one.',
+        confirmLabel: 'Re-post ${plan.count}');
+    if (!sure || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final failures =
+          await ref.read(adminRepoProvider).applyTaxSplitMigration(plan);
+      if (!mounted) return;
+      setState(() {
+        _done = failures.isEmpty
+            ? '${plan.count} invoice${plan.count == 1 ? '' : 's'} '
+                're-posted. ${_rs(plan.revenueMovedPkr)} moved from '
+                'Sales to Taxes Payable.'
+            : '${plan.count - failures.length} of ${plan.count} '
+                're-posted. Failed: '
+                '${failures.map((f) => '${f.number} (${f.error})')
+                    .join('; ')}';
+        _plan = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = _plan;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tax posting repair', style: AppType.h3()),
+            const SizedBox(height: 4),
+            Text(
+                'Tax charged on an invoice is a government fee the '
+                'agency collects and owes onward — never its income. '
+                'Invoices raised before August 2026 credited the whole '
+                'total to Sales, so revenue reads high by every rupee '
+                'of tax ever charged and Taxes Payable shows nothing. '
+                'New invoices already post the two separately; this '
+                'repairs the older ones.',
+                style: AppType.bodySmall()),
+            const SizedBox(height: AppSpace.md),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.md),
+                child: Text('Nothing was changed: $_error',
+                    style: AppType.bodySmall(color: AppColors.error)),
+              ),
+            if (_done != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.md),
+                child: Text(_done!,
+                    style: AppType.bodySmall(color: AppColors.success)),
+              ),
+            if (plan != null) ...[
+              if (plan.isEmpty)
+                Text(
+                    'Nothing to repair. ${plan.alreadyCorrect} '
+                    'invoice${plan.alreadyCorrect == 1 ? '' : 's'} '
+                    'already split, ${plan.noTax} with no tax on them.',
+                    style: AppType.bodySmall(color: AppColors.success))
+              else ...[
+                Text('${plan.count} invoice'
+                    '${plan.count == 1 ? '' : 's'} to re-post',
+                    style: AppType.h3().copyWith(fontSize: 14)),
+                const SizedBox(height: 4),
+                Text(
+                    '${_rs(plan.revenueMovedPkr)} moves out of Sales; '
+                    '${_rs(plan.taxPostedPkr)} appears as Taxes '
+                    'Payable. ${plan.alreadyCorrect} already split, '
+                    '${plan.noTax} carry no tax.',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: AppSpace.sm),
+                for (final e in plan.byDept.entries)
+                  Text('  ${e.key} — ${_rs(e.value)}',
+                      style: AppType.bodySmall()),
+              ],
+              if (plan.skipped.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.sm),
+                // Named rather than silently dropped: a skipped invoice
+                // is a fact about the ledger somebody should see, not
+                // tidiness.
+                Text('Left alone:',
+                    style: AppType.bodySmall(
+                        color: AppColors.textTertiary)),
+                for (final sk in plan.skipped)
+                  Text('  ${sk.number} — ${sk.why}',
+                      style: AppType.bodySmall(
+                          color: AppColors.textTertiary)),
+              ],
+              const SizedBox(height: AppSpace.md),
+            ],
+            Row(children: [
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _dryRun,
+                icon: const Icon(Icons.fact_check_outlined, size: 16),
+                label: Text(_busy && plan == null
+                    ? 'Checking…'
+                    : 'Check what would change'),
+              ),
+              if (plan != null && !plan.isEmpty) ...[
+                const SizedBox(width: AppSpace.md),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _apply,
+                  icon: const Icon(Icons.playlist_add_check, size: 16),
+                  label: Text(_busy ? 'Re-posting…' : 'Re-post them'),
+                ),
+              ],
+            ]),
           ],
         ),
       ),

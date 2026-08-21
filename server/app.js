@@ -520,6 +520,31 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
    * throws for an auth reason, and never says WHICH part failed to the
    * caller.
    */
+  /**
+   * Any ONE of these permissions opens the door.
+   *
+   * Exists so a permission can be introduced without taking away the
+   * one that used to work. The customer service voucher was gated on
+   * `procurement.manage` — a procurement key doing a delivery job — so
+   * a Ticketing staffer could not issue a voucher for their own booking
+   * while anyone who could manage procurement could issue one for
+   * anything. `vouchers.issue` names the action; `procurement.manage`
+   * stays accepted so nobody who could do it yesterday cannot today.
+   */
+  async function requireStaffAny(req, permissions) {
+    let last = { ok: false, status: 403, error: "not authorised" };
+    for (const permission of permissions) {
+      // eslint-disable-next-line no-await-in-loop
+      const gate = await requireStaff(req, permission);
+      if (gate.ok) return gate;
+      // A missing or invalid token is the honest answer whichever
+      // permission was asked for; only 403 is worth retrying.
+      if (gate.status !== 403) return gate;
+      last = gate;
+    }
+    return last;
+  }
+
   async function requireStaff(req, permission) {
     if (!auth) return { ok: false, status: 503, error: "auth unavailable" };
     const header = String((req.headers || {}).authorization || "");
@@ -687,7 +712,8 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
    */
   app.post("/admin/voucher/:id", async (req, res, next) => {
     try {
-      const gate = await requireStaff(req, "procurement.manage");
+      const gate = await requireStaffAny(req,
+        ["vouchers.issue", "procurement.manage"]);
       if (!gate.ok) {
         res.status(gate.status).json({ error: gate.error });
         return;
