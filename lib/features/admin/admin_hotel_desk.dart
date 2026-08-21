@@ -3424,10 +3424,19 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ),
               ]),
               const Divider(height: AppSpace.lg),
-              Row(children: [
+              // A Row with a Spacer between a title-plus-dropdown and
+              // two long-labelled buttons ("Copy for vendor sheets"):
+              // the Spacer cannot go negative, so below about 900px the
+              // right-hand buttons clipped off the panel entirely. Same
+              // correction as the desk header above — the toolbar wraps
+              // instead of overflowing.
+              Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                 Text('Quotations (${quotes.length})',
                     style: AppType.h3().copyWith(fontSize: 15)),
-                const SizedBox(width: AppSpace.md),
                 DropdownButton<String>(
                   value: _sort,
                   underline: const SizedBox.shrink(),
@@ -3443,7 +3452,6 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   onChanged: (v) =>
                       setState(() => _sort = v ?? 'price'),
                 ),
-                const Spacer(),
                 TextButton.icon(
                   onPressed: () => showResendDialog(context, ref, r),
                   icon: const Icon(Icons.send_outlined, size: 15),
@@ -4245,26 +4253,37 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 ])
               else if (q.attachmentUrl.isNotEmpty)
                 Row(children: [
-                  TextButton.icon(
-                    // The archived copy when we have one — a supplier's
-                    // own link is the thing that stops resolving.
-                    onPressed: () => openExternal(
-                        q.archivedUrl.isNotEmpty
-                            ? q.archivedUrl
-                            : q.attachmentUrl),
-                    style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact),
-                    icon: Icon(
-                        q.archivedUrl.isNotEmpty
-                            ? Icons.cloud_done_outlined
-                            : Icons.attachment,
-                        size: 14),
-                    label: Text(
-                        q.archivedUrl.isNotEmpty
-                            ? 'Attachment (filed in Drive)'
-                            : 'Supplier attachment',
-                        style: const TextStyle(fontSize: 11.5)),
+                  // Flexible, so the label gives way before the remove
+                  // control on the far right does. Nothing in this Row
+                  // could shrink, so in a narrow quote card the Spacer
+                  // pushed that control off the card — and it is the
+                  // one that takes a vendor-branded screenshot out
+                  // before approval can mirror it to the customer.
+                  Flexible(
+                    child: TextButton.icon(
+                      // The archived copy when we have one — a
+                      // supplier's own link is the thing that stops
+                      // resolving.
+                      onPressed: () => openExternal(
+                          q.archivedUrl.isNotEmpty
+                              ? q.archivedUrl
+                              : q.attachmentUrl),
+                      style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact),
+                      icon: Icon(
+                          q.archivedUrl.isNotEmpty
+                              ? Icons.cloud_done_outlined
+                              : Icons.attachment,
+                          size: 14),
+                      label: Text(
+                          q.archivedUrl.isNotEmpty
+                              ? 'Attachment (filed in Drive)'
+                              : 'Supplier attachment',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5)),
+                    ),
                   ),
                   if (q.archivedUrl.isEmpty) ...[
                     const SizedBox(width: 6),

@@ -1012,7 +1012,15 @@ Future<void> showNotificationPipelinesDialog(
                                   color: AppColors.textTertiary)
                               .copyWith(fontSize: 11)),
                     ),
-                  Row(children: [
+                  // Two fixed-width fields (190 + 150) plus a gap need
+                  // 356px before the Test button is even asked for —
+                  // more than a phone-clamped dialog has. It wraps now
+                  // rather than overflowing inside its own dialog.
+                  Wrap(
+                      spacing: AppSpace.md,
+                      runSpacing: AppSpace.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                     SizedBox(
                       width: 190,
                       child: DropdownButtonFormField<int>(
@@ -1034,7 +1042,6 @@ Future<void> showNotificationPipelinesDialog(
                             state[e.key]!['reminderMinutes'] = v ?? 5),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.md),
                     SizedBox(
                       width: 150,
                       child: TextFormField(
@@ -1052,7 +1059,6 @@ Future<void> showNotificationPipelinesDialog(
                         },
                       ),
                     ),
-                    const Spacer(),
                     if (liveTemplate(e.key, 'newRequest') != null)
                       TextButton.icon(
                         icon: const Icon(Icons.send_outlined, size: 14),

@@ -2162,7 +2162,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
-          Row(children: [
+          // Three segments, a Spacer, a margin readout that grows with
+          // the numbers, and two labelled buttons. Nothing here could
+          // give way, so the wider the file margins got the further
+          // "New File" pushed off the right of the screen.
+          Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(value: 'all', label: Text('All')),
@@ -2173,19 +2181,16 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               onSelectionChanged: (s) =>
                   setState(() => _status = s.first),
             ),
-            const Spacer(),
             Text(
                 'Sell ${_rs(sell)} · Cost ${_rs(cost)} · '
                 'Margin ${_rs(sell - cost)}',
                 style: AppType.bodySmall(color: AppColors.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(width: AppSpace.md),
             OutlinedButton.icon(
               onPressed: () => _newFromBooking(context),
               icon: const Icon(Icons.download_outlined, size: 16),
               label: const Text('From Booking'),
             ),
-            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: () => showDialog<void>(
                   context: context,
