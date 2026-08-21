@@ -735,6 +735,14 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
     String? prefillItem}) {
   final me = ref.read(staffSelfProvider).value;
   final isB2b = (existing?.partyType ?? partyType) == 'b2b';
+  // Minted ONCE per dialog, not once per press. The number used to be
+  // generated inside onPressed, so a failed save (see saveInvoice)
+  // followed by a retry minted a second number and `col.add` created a
+  // second DOCUMENT — the invoice list filled with near-duplicates of
+  // one sale. Holding both the number and the id here makes every
+  // retry an update of the same invoice.
+  final docNumber = existing?.number ?? newInvoiceNumber(b2b: isB2b);
+  var savedId = existing?.id;
   final name =
       TextEditingController(text: existing?.customerName ?? prefillName);
   final agency = TextEditingController(text: existing?.agencyName);
@@ -1043,8 +1051,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               setLocal(() => saving = true);
               final paidAmount = int.tryParse(paid.text) ?? 0;
               final draft = InvoiceDoc(
-                number: existing?.number ??
-                    newInvoiceNumber(b2b: isB2b),
+                number: docNumber,
                 partyType: isB2b ? 'b2b' : 'b2c',
                 customerName: name.text.trim(),
                 agencyName: agency.text.trim(),
@@ -1078,13 +1085,34 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       {...draft.toMap(), 'status': 'paid'})
                   : draft;
               try {
-                await ref
+                final saved = await ref
                     .read(adminRepoProvider)
-                    .saveInvoice(doc, existingId: existing?.id);
-                if (context.mounted) Navigator.pop(context);
-              } catch (_) {
-                // Save failed — re-arm the button so it can be retried.
+                    .saveInvoice(doc, existingId: savedId);
+                savedId = saved.id;
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  backgroundColor: saved.ledgerPosted
+                      ? AppColors.success
+                      : AppColors.error,
+                  duration: Duration(
+                      seconds: saved.ledgerPosted ? 3 : 10),
+                  content: Text(saved.ledgerPosted
+                      ? 'Invoice $docNumber saved and posted to the '
+                          'ledger.'
+                      : 'Invoice $docNumber SAVED, but NOT posted to '
+                          'the ledger. ${saved.reason}'),
+                ));
+              } catch (e) {
+                // The document itself did not save. Re-arm the button —
+                // and say so, rather than leaving the operator to guess
+                // from a button that quietly became pressable again.
                 setLocal(() => saving = false);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  backgroundColor: AppColors.error,
+                  content: Text('Invoice not saved: $e'),
+                ));
               }
             },
             child: Text(saving ? 'Saving…' : 'Save invoice'),
