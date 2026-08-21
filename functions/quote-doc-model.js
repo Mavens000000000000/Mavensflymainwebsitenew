@@ -52,7 +52,15 @@ function pax(request) {
   const d = { ...(request.details || {}), ...request };
   const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0
     ? Number(v) : 0);
-  return { adults: n(d.adults), children: n(d.children),
+  // `adults` OR `pax` — the same fallback the sheet builders have always
+  // had (vendor-row.js: `num(d.adults) || num(d.pax)`), which this model
+  // never got. The desk intake writes `pax` for hotel ("Guests"), umrah
+  // ("Pilgrims"), tour ("Travellers"), visa ("Applicants") and flight
+  // ("Passengers"); only the public flight form writes `adults`. Reading
+  // `adults` alone printed "Guests = 2 Children" for a 6-adult, 2-child
+  // hotel request, and dropped the Passengers row from every desk-raised
+  // flight quotation entirely.
+  return { adults: n(d.adults) || n(d.pax), children: n(d.children),
     infants: n(d.infants) };
 }
 
@@ -101,9 +109,13 @@ function ticketSegments(ticket) {
 function composeFlight(req, pairs, t, q) {
   const sections = [];
   const p = pax(req);
-  const route = splitRoute(pairs["Route (From → To)"] || req.city);
+  const routeText = pairs["Route (From → To)"] || req.city;
+  const route = splitRoute(routeText);
   sections.push({ title: "Trip summary", kind: "kv", rows: kv([
-    ["Route", pairs["Route (From → To)"] || req.city],
+    // A value with no arrow in it is a destination, not a route. The
+    // fallback to `req.city` is what a single-city request leaves here,
+    // and labelling "Jeddah" as a Route reads as a missing origin.
+    [route ? "Route" : "Destination", routeText],
     ["Trip type", pairs["Trip type"]],
     ["Departure", t && t.departDate ? "" : pairs["Depart date"]],
     ["Return", t && t.returnDepartDate ? "" : pairs["Return date"]],
@@ -272,6 +284,17 @@ function composeVisa(req, pairs, t, q) {
   ];
 }
 
+/** The package tier as the operator typed it, never the hotel category
+ *  echoed back. Empty when the only value available is already rendered
+ *  as "Hotel category" two rows below. */
+function umrahTier(req, pairs) {
+  const d = { ...(req.details || {}), ...req };
+  const typed = clip(d.packageTier || "", 60);
+  if (typed) return typed;
+  const sheet = pairs["Package tier"] || "";
+  return sheet && sheet !== pairs["Hotel category"] ? sheet : "";
+}
+
 function composeUmrah(req, pairs, t, q) {
   const mk = Number(pairs["Nights Makkah"]) || 0;
   const md = Number(pairs["Nights Madinah"]) || 0;
@@ -279,7 +302,12 @@ function composeUmrah(req, pairs, t, q) {
     { title: "Package overview", kind: "kv", rows: kv([
       ["Departure city", pairs["Departure city"]],
       ["Travel dates", pairs["Travel dates"] || pairs["Season / Year"]],
-      ["Package tier", pairs["Package tier"] || pairs["Hotel category"]],
+      // The Umrah sheet tab has no "Package tier" column — its builder
+      // folds packageTier into "Hotel category" (vendor-row.js). Falling
+      // back to that column printed the SAME value twice on one page and
+      // lost the tier the operator actually typed. Read the intake field
+      // directly; fall back only when it differs from the category.
+      ["Package tier", umrahTier(req, pairs)],
       ["Travellers", paxLine(pax(req)) || pairs["Pax"]],
     ]) },
     { title: "Makkah & Madinah stay", kind: "kv", rows: kv([

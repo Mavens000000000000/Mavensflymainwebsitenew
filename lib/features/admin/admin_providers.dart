@@ -363,6 +363,23 @@ final brandingProvider = StreamProvider<Map<String, dynamic>?>((ref) {
       .map((d) => d.data());
 });
 
+/// The outcome of saving an invoice: the document ALWAYS lands, the
+/// ledger may not. Callers must tell the operator which happened —
+/// "saved" and "saved and posted" are different facts about money.
+class InvoiceSaveResult {
+  const InvoiceSaveResult({
+    required this.id,
+    required this.ledgerPosted,
+    this.reason = '',
+  });
+
+  final String id;
+  final bool ledgerPosted;
+
+  /// Plain-words explanation when [ledgerPosted] is false.
+  final String reason;
+}
+
 class AdminRepo {
   AdminRepo(this._me);
 
@@ -1021,13 +1038,68 @@ class AdminRepo {
       };
 
   // ── Invoices & receipts ────────────────────────────────────────────────
-  Future<void> saveInvoice(InvoiceDoc doc, {String? existingId}) async {
+  /// Saves the invoice document, then posts its ledger vouchers.
+  ///
+  /// These are TWO writes under TWO DIFFERENT PERMISSIONS, and every
+  /// selling department has the first without the second: `/invoices`
+  /// is gated on `invoices.create` (sales, umrah, tours, visas, hotels,
+  /// ticketing, groupTickets all hold it) while `/finTxns` is gated on
+  /// `isAccounts()` — department equals accounts. So a Ticketing user
+  /// raising an invoice wrote the document, then hit permission-denied
+  /// on the voucher, and the exception travelled up into a bare
+  /// `catch (_)` in the editor that only re-armed the Save button. No
+  /// message. The operator pressed Save again, a FRESH number was
+  /// minted, and a SECOND invoice document appeared — while revenue,
+  /// receivables, the customer statement and the P&L stayed short by
+  /// the whole amount, with an invoice list that looked healthy.
+  ///
+  /// The document write is never rolled back — an invoice the customer
+  /// has been given must not vanish. Instead the ledger outcome is
+  /// REPORTED, and a failure is stamped on the document so it can be
+  /// found and posted later.
+  Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
+      {String? existingId}) async {
     final col = _db.collection('invoices');
+    final String id;
     if (existingId != null && existingId.isNotEmpty) {
       await col.doc(existingId).set(doc.toMap());
+      id = existingId;
     } else {
-      await col.add(doc.toMap());
+      id = (await col.add(doc.toMap())).id;
     }
+    try {
+      await _postInvoiceLedger(doc);
+    } catch (e) {
+      final why = _deniedLedgerReason(e);
+      // Best-effort flag; never let stamping the failure become a
+      // second failure that hides the first.
+      await col.doc(id).set({
+        'ledgerPending': true,
+        'ledgerError': why,
+      }, SetOptions(merge: true)).catchError((_) {});
+      await _announceInvoice(doc).catchError((_) {});
+      return InvoiceSaveResult(id: id, ledgerPosted: false, reason: why);
+    }
+    // Posted (or nothing to post) — clear any earlier failure flag.
+    await col.doc(id).set({
+      'ledgerPending': false,
+      'ledgerError': '',
+    }, SetOptions(merge: true)).catchError((_) {});
+    await _announceInvoice(doc).catchError((_) {});
+    return InvoiceSaveResult(id: id, ledgerPosted: true);
+  }
+
+  /// Plain words for a ledger write the rules refused, so the operator
+  /// is told what to do rather than shown a Firebase exception.
+  String _deniedLedgerReason(Object e) =>
+      e.toString().contains('permission-denied')
+          ? 'Your account can raise invoices but cannot post to the '
+              'ledger — only the Accounts department can. The invoice '
+              'is saved; ask Accounts to post it.'
+          : 'The invoice is saved, but its ledger entries did not post: '
+              '$e';
+
+  Future<void> _postInvoiceLedger(InvoiceDoc doc) async {
     // Auto-post the sale: receivable up, service revenue up — against
     // the SEEDED chart ids ('ar', 'sales_<dept>') and the resolved
     // party, so the statement, balance and aging engines (which match
@@ -1068,13 +1140,15 @@ class AdminRepo {
         );
       }
     }
+  }
+
+  Future<void> _announceInvoice(InvoiceDoc doc) async {
+    final what = doc.kind == 'receipt' ? 'Receipt' : 'Invoice';
     await _log('invoice',
-        '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
-        '— ${doc.customerName} (PKR ${doc.totalPkr})');
+        '$what ${doc.number} — ${doc.customerName} '
+        '(PKR ${doc.totalPkr})');
     await pushNotification(
-      title:
-          '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
-          'created',
+      title: '$what ${doc.number} created',
       body: '${doc.customerName} · PKR ${doc.totalPkr}',
       type: 'invoice',
       dept: 'accounts',
