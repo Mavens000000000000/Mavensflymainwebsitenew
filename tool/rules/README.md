@@ -75,8 +75,43 @@ but never re-sends — only exists against real snapshot semantics:
 
 ```sh
 npx firebase-tools emulators:exec --only firestore \
-  --project mavensfly-server-test "node tool/rules/server.test.mjs"
+  --project mavensfly-rig "node tool/rules/server.test.mjs"
 ```
+
+### Running them all at once, twice, without restarting anything
+
+```sh
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
+  node --test --test-concurrency=1 tool/rules/*.test.mjs
+```
+
+That used to be a coin toss. Three suites shared the project
+`mavensfly-server-test`, so the last of them inherited everything the
+first two wrote — and `server.test.mjs`, which asserts on counts,
+markers and once-only sweeps, is exquisitely sensitive to that. It
+failed as a late suite in a batch three separate times, and three
+separate times the diagnosis was identical: restart the JVM, run it
+alone, watch it pass 100/100. Every green batch in this project's
+history was bought by killing and restarting the emulator first.
+
+`fresh.mjs` ends that. Each emulator-backed rig now takes its project id
+from its own filename and CLEARS that project before its first
+assertion, so a suite is as isolated inside a batch as it is alone, and
+a re-run inside one long-lived emulator is as clean as a fresh process.
+
+Measured on one emulator started once and never restarted:
+
+```
+run 1   # tests 45   # pass 45   # fail 0
+run 2   # tests 45   # pass 45   # fail 0
+```
+
+The second run is the one that matters — before this it was guaranteed
+to fail, because it began with a full batch of leftovers on top of a
+full batch of leftovers.
+
+Safe under `--test-concurrency=1`, which is how these run and why: the
+suites bind ports and drive real listeners.
 
 ### One thing the log will show you
 
