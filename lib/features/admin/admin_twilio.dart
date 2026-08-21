@@ -251,7 +251,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                           AppType.eyebrow(color: AppColors.gold600)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
-                      'From console.twilio.com → dashboard. They are '
+                      'From console.twilio.com › dashboard. They are '
                       'stored in a write-only vault readable only by '
                       'the delivery server — never by any browser.',
                       style: AppType.bodySmall()),
@@ -281,7 +281,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                           : 'Production: your Meta-approved business '
                               'number (whatsapp:+9230…). Sandbox '
                               'testing: the Twilio sandbox number from '
-                              'Console → Try WhatsApp.',
+                              'Console › Try WhatsApp.',
                       helperMaxLines: 3,
                     ),
                   ),
@@ -320,16 +320,16 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                         'and verify your email + phone.',
                     'Console dashboard shows the Account SID and Auth '
                         'Token — paste them above.',
-                    'TESTING: Console → Messaging → Try it out → Send '
+                    'TESTING: Console › Messaging › Try it out › Send '
                         'a WhatsApp message. Every receiving number '
                         '(including the CEO number) sends the shown '
                         '"join …" code to +1 415 523 8886 once.',
-                    'PRODUCTION: Console → Messaging → Senders → '
-                        'WhatsApp senders → register your business '
+                    'PRODUCTION: Console › Messaging › Senders › '
+                        'WhatsApp senders › register your business '
                         'number (Meta approves in 1–3 days), then '
                         'update the sender field above.',
                     'One-time prerequisite: the Firebase project must '
-                        'be on the Blaze plan (Firebase console → '
+                        'be on the Blaze plan (Firebase console › '
                         'Usage & billing) so the delivery function '
                         'runs. It deploys automatically with the next '
                         'code push once Blaze is on.',
@@ -359,8 +359,8 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                     ),
                   const SizedBox(height: AppSpace.xs),
                   Text(
-                      'Message wording per event: MANAGE → WhatsApp '
-                      'Templates. Channel on/off switches: Settings → '
+                      'Message wording per event: MANAGE › WhatsApp '
+                      'Templates. Channel on/off switches: Settings › '
                       'WhatsApp & Push Notifications.',
                       style: AppType.bodySmall(
                           color: AppColors.textTertiary)),

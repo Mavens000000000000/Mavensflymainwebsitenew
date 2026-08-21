@@ -161,7 +161,7 @@ class PostingCenterScreen extends ConsumerWidget {
         [
           (
             Icons.swap_horiz,
-            'Bank ↔ Cash Transfer',
+            'Bank / Cash Transfer',
             'Move money between your cash/bank accounts.',
             () => showVoucherDialog(context, VoucherType.transfer)
           ),
@@ -939,7 +939,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 'Applied to every invoice, receipt, statement, report '
                 'and customer quotation PDF — including the quotation '
                 'the server emails and WhatsApps automatically. The '
-                'company logo is taken from Settings → Branding. Leave '
+                'company logo is taken from Settings › Branding. Leave '
                 'a field empty to use the built-in default.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.lg),

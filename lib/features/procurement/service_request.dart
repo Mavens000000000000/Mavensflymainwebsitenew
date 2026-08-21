@@ -85,7 +85,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
   String get _summary =>
       '${_isFlight ? 'Air ticket' : 'Transport'} request'
       '${_doneNumber == null ? '' : ' $_doneNumber'}:\n'
-      '• Route: ${_from.text.trim()} → ${_to.text.trim()}\n'
+      '• Route: ${_from.text.trim()} › ${_to.text.trim()}\n'
       '• Date: ${DateFormat('d MMM yyyy').format(_date)}\n'
       '• Travelers: $_pax\n'
       '• ${_isFlight ? 'Cabin' : 'Vehicle'}: $_option\n'
@@ -106,7 +106,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
     // The FAST path (shared helper): number + the one procurement write
     // awaited, the tracking mirror deferred — confirmation in about a
     // second, per the performance brief.
-    final route = '${_from.text.trim()} → ${_to.text.trim()}';
+    final route = '${_from.text.trim()} › ${_to.text.trim()}';
     final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
     String number;
     try {
@@ -542,7 +542,7 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
                   const ['Field', 'Detail'],
                   [
                     ['Request ID', _doneNumber!],
-                    ['Route', '${_from.text.trim()} → ${_to.text.trim()}'],
+                    ['Route', '${_from.text.trim()} › ${_to.text.trim()}'],
                     ['Date', DateFormat('d MMM yyyy').format(_date)],
                     ['Travelers', '$_pax'],
                     [_isFlight ? 'Cabin / fare' : 'Vehicle', _option],

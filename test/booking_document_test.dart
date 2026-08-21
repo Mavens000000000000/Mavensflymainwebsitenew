@@ -21,7 +21,7 @@ void main() {
         'cabin': 'Economy',
         'confirmationNumber': null,
       }),
-      'Saudia · SV705 · LHE → JED · 2026-09-15 · PNR XY7QZ2 · Economy',
+      'Saudia · SV705 · LHE › JED · 2026-09-15 · PNR XY7QZ2 · Economy',
     );
   });
 
@@ -35,7 +35,7 @@ void main() {
         'nights': 5,
         'confirmationNumber': 'HTL-9',
       }),
-      'Swissotel · Makkah · 2026-09-15 → 2026-09-20 · 5 nights · #HTL-9',
+      'Swissotel · Makkah · 2026-09-15 – 2026-09-20 · 5 nights · #HTL-9',
     );
   });
 

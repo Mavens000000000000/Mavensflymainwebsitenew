@@ -30,7 +30,7 @@ String summariseBookingDocument(String service, Map<String, dynamic> f) {
       add(str('flightNumber'));
       final from = str('fromAirport');
       final to = str('toAirport');
-      if (from != null && to != null) add('$from → $to');
+      if (from != null && to != null) add('$from › $to');
       add(str('departDate'));
       final pnr = str('pnr');
       if (pnr != null) add('PNR $pnr');
@@ -40,7 +40,7 @@ String summariseBookingDocument(String service, Map<String, dynamic> f) {
       add(str('city'));
       final ci = str('checkIn');
       final co = str('checkOut');
-      if (ci != null && co != null) add('$ci → $co');
+      if (ci != null && co != null) add('$ci – $co');
       final n = f['nights'];
       if (n != null) add('$n nights');
       add(str('roomType'));

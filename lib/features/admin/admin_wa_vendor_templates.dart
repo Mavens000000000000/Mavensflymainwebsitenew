@@ -358,7 +358,7 @@ class _AdminVendorWaTemplatesState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                    'The SID comes from Twilio Console → Content '
+                    'The SID comes from Twilio Console › Content '
                     'Template Builder, after Meta approves the '
                     'template. Build the template body on the standard '
                     'variables: {{1}} request number · {{2}} service · '
@@ -702,7 +702,7 @@ class _AdminVendorWaTemplatesState
                 padding: const EdgeInsets.all(AppSpace.lg),
                 child: Text(
                     'Nothing registered yet. Approve a template in '
-                    'Twilio Console → Content Template Builder, then '
+                    'Twilio Console › Content Template Builder, then '
                     'press "Register template" and paste its HX… SID.',
                     style: AppType.bodySmall(
                         color: AppColors.textSecondary)),

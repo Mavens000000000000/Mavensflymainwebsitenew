@@ -243,7 +243,7 @@ Future<void> printInternalCostingPdf({
       kv('Details',
           [r.city, r.hotelName].where((s) => s.trim().isNotEmpty).join(' · ')),
       kv('Dates',
-          '${_date.format(r.checkIn)} → ${_date.format(r.checkOut)}'),
+          '${_date.format(r.checkIn)} – ${_date.format(r.checkOut)}'),
       kv('Party',
           '${r.adults} adult${r.adults == 1 ? '' : 's'}'
           '${r.children > 0 ? ' · ${r.children} child'

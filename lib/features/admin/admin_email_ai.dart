@@ -98,7 +98,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
       return;
     }
     if (pass.isEmpty) {
-      _snack('Enter the mailbox password (Hostinger hPanel → Emails → '
+      _snack('Enter the mailbox password (Hostinger hPanel › Emails › '
           'Mailboxes).');
       return;
     }
@@ -136,7 +136,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
     final key = _apiKey.text.trim();
     if (!key.startsWith('sk-ant-')) {
       _snack('An Anthropic API key starts with "sk-ant-" — create one at '
-          'console.anthropic.com → API Keys.');
+          'console.anthropic.com › API Keys.');
       return;
     }
     setState(() => _savingAi = true);
@@ -272,7 +272,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                       'Customer quotations send from this mailbox. The '
                       'password is stored in a write-only vault readable '
                       'only by the delivery server — never by any '
-                      'browser. Hostinger: hPanel → Emails → Mailboxes '
+                      'browser. Hostinger: hPanel › Emails › Mailboxes '
                       '» Change password if you do not know it.',
                       style: AppType.bodySmall()),
                   const SizedBox(height: AppSpace.md),
@@ -369,7 +369,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                   Text(
                       'Reads vendor ticket screenshots on the '
                       'Procurement Desk into editable flight details. '
-                      'Create a key at console.anthropic.com → API Keys '
+                      'Create a key at console.anthropic.com › API Keys '
                       '(billing must be enabled). The key is stored in '
                       'the same write-only vault.',
                       style: AppType.bodySmall()),
@@ -418,7 +418,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                       '3. Legacy master-sheet webhook — old setups '
                       'only.\n\n'
                       'Every attempt (any channel, success or failure) '
-                      'is recorded in Admin → System Logs → Email.',
+                      'is recorded in Admin › System Logs › Email.',
                       style: AppType.bodySmall()),
                 ],
               ),

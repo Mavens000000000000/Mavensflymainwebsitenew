@@ -159,8 +159,17 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       }
       // As of the statement's own period end — a Jan–Mar statement
       // must not print today's buckets under a Jan–Mar heading.
+      //
+      // The SAME instant the lines stop at, not `range.end`.
+      // showDateRangePicker returns midnight, and partyAging cuts on
+      // `!t.date.isAfter(asOf)`, so a payment timestamped any time on
+      // the closing day was in the lines and absent from the buckets.
+      // The statement then printed "Closing balance Rs 0" beside an
+      // aging strip showing the same customer 80,000 overdue — one
+      // document contradicting itself, handed to the customer. Month
+      // end is exactly when payments land.
       aging = partyAging(party, txns.where(_inScope).toList(),
-          range.end);
+          rangeEnd.subtract(const Duration(milliseconds: 1)));
     }
     final closing = lines.isEmpty ? opening : lines.last.balance;
     final totalDebit = lines.fold<int>(0, (a, l) => a + l.debit);
@@ -320,7 +329,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               },
               icon: const Icon(Icons.date_range, size: 16),
               label: Text(
-                  '${_d.format(range.start)} → ${_d.format(range.end)}'),
+                  '${_d.format(range.start)} › ${_d.format(range.end)}'),
             ),
             FilterChip(
               label: const Text('Visas only'),

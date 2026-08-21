@@ -815,8 +815,27 @@ class _AccountsPulse extends ConsumerWidget {
     final accounts = ref.watch(finAccountsProvider).value ?? const [];
     final now = DateTime.now();
     final today0 = DateTime(now.year, now.month, now.day);
+    final today1 = today0.add(const Duration(days: 1));
+    // isLiveTxn, and an UPPER bound.
+    //
+    // This filtered on voucher type and date only, so it counted what
+    // every other number on this screen excludes. Cancel a PKR 250,000
+    // Umrah invoice and its sale voucher is VOIDED — the P&L, Sales by
+    // Department and salesByPeriod all drop it, while this tile went on
+    // reading "Sales today: Rs 250,000", sitting beside Outstanding and
+    // Bank & cash which both filter properly, under a comment promising
+    // the numbers agree. A finance sub-user without approve rights
+    // writes approved:false vouchers that are excluded everywhere else
+    // and appeared here at once.
+    //
+    // The missing upper bound counted a future-dated voucher in "today"
+    // every day until its date finally arrived.
     int sumToday(VoucherType t) => txns
-        .where((x) => x.voucher == t && !x.date.isBefore(today0))
+        .where((x) =>
+            x.voucher == t &&
+            isLiveTxn(x) &&
+            !x.date.isBefore(today0) &&
+            x.date.isBefore(today1))
         .fold(0, (s, x) => s + x.amountPkr);
     final receivable = parties
         .where((p) => p.isReceivable && p.enabled)

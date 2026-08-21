@@ -209,7 +209,7 @@ class _EmailLogList extends ConsumerWidget {
       return _emptyNote(failedOnly
           ? 'No failed emails on record. 🎉'
           : 'No emails attempted yet. Quotation emails land here the '
-              'moment the desk approves a quote (Settings → integrations '
+              'moment the desk approves a quote (Settings › integrations '
               'must have "Email customers" on).');
     }
     return ListView(children: [

@@ -56,7 +56,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                   Text('Services & Rates', style: AppType.h2()),
                   const SizedBox(height: 4),
                   Text(
-                      'Categories → services → rate options. Everything '
+                      'Categories › services › rate options. Everything '
                       'here shows live on the public site (Services '
                       'pages).',
                       style: AppType.bodySmall()),

@@ -92,7 +92,7 @@ Future<int> seedFrontendData() async {
     category('flights', 'Air Tickets', 'Return airfares',
         'flight', 'ticketing', 1);
     for (final f in flightRoutes) {
-      final id = service('flights', '${f.from} → ${f.to}',
+      final id = service('flights', '${f.from} › ${f.to}',
           f.airlineHint);
       rate(id, 'Return fare from', f.fromPkr,
           f.tag == null ? '' : f.tag!);

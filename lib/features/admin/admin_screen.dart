@@ -100,7 +100,7 @@ class _AdminLoginState extends State<_AdminLogin> {
       case 'operation-not-allowed':
         // Configuration fault, not a user error — name the exact switch.
         return 'Email sign-in is switched off for this project. Enable it '
-            'in Firebase Console → Authentication → Sign-in method → '
+            'in Firebase Console › Authentication › Sign-in method › '
             'Email/Password.';
       default:
         return e.message ?? e.code;

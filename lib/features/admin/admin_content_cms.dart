@@ -167,6 +167,23 @@ class _BotTabState extends ConsumerState<_BotTab> {
                                 'greeting': _greeting.text.trim(),
                                 'fallback': _fallback.text.trim(),
                               });
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text('Saved — live now.')));
+                              }
+                            } catch (e) {
+                              // Quieter than the other two: this one had
+                              // no success message either, so a denied
+                              // save and a good one were indistinguishable
+                              // from the outside.
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(
+                                        backgroundColor: AppColors.error,
+                                        content:
+                                            Text('Nothing was saved: $e')));
+                              }
                             } finally {
                               if (mounted) {
                                 setState(() => _saving = false);
@@ -185,7 +202,7 @@ class _BotTabState extends ConsumerState<_BotTab> {
           const SizedBox(height: 4),
           Text(
               'If a visitor\'s message contains any keyword, the bot sends '
-              'your reply. Example — keywords: "ramadan, ramzan" → reply '
+              'your reply. Example — keywords: "ramadan, ramzan" › reply '
               'with your Ramadan offer.',
               style: AppType.bodySmall()),
           SizedBox(
@@ -846,6 +863,28 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
                               const SnackBar(
                                   content: Text('Saved — live now.')));
                         }
+                      } catch (e) {
+                        // saveSettings turns permission-denied into a
+                        // StateError worded for exactly this screen,
+                        // and an async onPressed throws it into the
+                        // zone where NOTHING renders it — there is no
+                        // runZonedGuarded anywhere in lib/.
+                        //
+                        // This screen is gated on content.edit, but
+                        // settings/{id} is super-admin only in
+                        // firestore.rules. So a marketing hire pressed
+                        // Save, watched "Saving…" flip back to "Save",
+                        // got no message either way, and the site kept
+                        // serving the old value. The same widget in
+                        // admin_finance_saas.dart has carried this
+                        // catch for months — "a denied save vanished
+                        // into the void and the operator assumed it
+                        // took"; these copies never got it.
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                              backgroundColor: AppColors.error,
+                              content: Text('Nothing was saved: $e')));
+                        }
                       } finally {
                         if (mounted) setState(() => _saving = false);
                       }
@@ -907,7 +946,7 @@ class _OffersTab extends ConsumerWidget {
       collection: 'offers',
       itemsOf: (r) => r.watch(offersProvider),
       labelOf: (o) => '${o.badge} — ${o.title}',
-      detailOf: (o) => '${o.detail} → ${o.targetPath}',
+      detailOf: (o) => '${o.detail} › ${o.targetPath}',
       enabledOf: (o) => o.enabled,
       idOf: (o) => o.id,
       onEdit: (context, ref, existing) {
@@ -1068,6 +1107,28 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
                           ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                   content: Text('Saved — live now.')));
+                        }
+                      } catch (e) {
+                        // saveSettings turns permission-denied into a
+                        // StateError worded for exactly this screen,
+                        // and an async onPressed throws it into the
+                        // zone where NOTHING renders it — there is no
+                        // runZonedGuarded anywhere in lib/.
+                        //
+                        // This screen is gated on content.edit, but
+                        // settings/{id} is super-admin only in
+                        // firestore.rules. So a marketing hire pressed
+                        // Save, watched "Saving…" flip back to "Save",
+                        // got no message either way, and the site kept
+                        // serving the old value. The same widget in
+                        // admin_finance_saas.dart has carried this
+                        // catch for months — "a denied save vanished
+                        // into the void and the operator assumed it
+                        // took"; these copies never got it.
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                              backgroundColor: AppColors.error,
+                              content: Text('Nothing was saved: $e')));
                         }
                       } finally {
                         if (mounted) setState(() => _saving = false);

@@ -151,7 +151,7 @@ class _AdminSheetsSectionState
                             style: AppType.bodySmall()
                                 .copyWith(color: AppColors.error)),
                       for (final e in mapped.entries)
-                        Text('  ${e.key}  ←  "${e.value}"',
+                        Text('  ${e.key}  ‹  "${e.value}"',
                             style: AppType.bodySmall()),
                       const SizedBox(height: AppSpace.sm),
                       Text(

@@ -78,7 +78,13 @@ final docSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
 // ---------------------------------------------------------------------------
 
 /// True when a voucher counts toward balances and reports.
-bool _live(FinTxn t) => !t.voided && t.approved;
+///
+/// PUBLIC deliberately. This is the single definition of "counts", and
+/// the dashboard's Accounts Pulse had quietly grown a second one that
+/// omitted it — so a cancelled invoice's voided sale voucher stayed in
+/// "Sales today" while dropping out of the P&L, Sales by Department and
+/// every balance on the same screen.
+bool isLiveTxn(FinTxn t) => !t.voided && t.approved;
 
 /// Raw ledger balance of an account: opening + Σdebits − Σcredits,
 /// expressed debit-positive. Voided/unapproved vouchers never count.
@@ -89,7 +95,7 @@ int accountLedgerBalance(FinAccount a, List<FinTxn> txns) {
   };
   var bal = openingSigned;
   for (final t in txns) {
-    if (!_live(t)) continue;
+    if (!isLiveTxn(t)) continue;
     if (t.debitAccountId == a.id) bal += t.amountPkr;
     if (t.creditAccountId == a.id) bal -= t.amountPkr;
   }
@@ -113,7 +119,7 @@ int accountDisplayBalance(FinAccount a, List<FinTxn> txns) {
 int partyBalance(Party p, List<FinTxn> txns) {
   var bal = p.openingPkr;
   for (final t in txns) {
-    if (!_live(t) || t.partyId != p.id) continue;
+    if (!isLiveTxn(t) || t.partyId != p.id) continue;
     bal += _partySigned(p, t);
   }
   return bal;
@@ -164,7 +170,7 @@ List<int> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
   // that were genuinely outstanding on the statement date.
   final mine = txns
       .where((t) =>
-          _live(t) && t.partyId == p.id && !t.date.isAfter(asOf))
+          isLiveTxn(t) && t.partyId == p.id && !t.date.isAfter(asOf))
       .toList()
     ..sort((a, b) => a.date.compareTo(b.date));
   for (final t in mine) {
@@ -238,7 +244,7 @@ PnlResult profitAndLoss(List<FinAccount> accounts, List<FinTxn> txns,
     }
     var movement = 0;
     for (final t in txns) {
-      if (!_live(t) || t.date.isBefore(from) || t.date.isAfter(to)) {
+      if (!isLiveTxn(t) || t.date.isBefore(from) || t.date.isAfter(to)) {
         continue;
       }
       if (t.debitAccountId == a.id) movement += t.amountPkr;
@@ -266,7 +272,7 @@ List<({FinTxn txn, FinAccount account, int signed})> cashBook(
   };
   final rows = <({FinTxn txn, FinAccount account, int signed})>[];
   for (final t in txns) {
-    if (!_live(t) || t.date.isBefore(from) || t.date.isAfter(to)) continue;
+    if (!isLiveTxn(t) || t.date.isBefore(from) || t.date.isAfter(to)) continue;
     final dr = cashAccounts[t.debitAccountId];
     final cr = cashAccounts[t.creditAccountId];
     if (dr != null) rows.add((txn: t, account: dr, signed: t.amountPkr));
@@ -323,7 +329,7 @@ List<({String period, int amount, int count})> salesByPeriod(
     {bool byMonth = false, String? dept}) {
   final buckets = <String, ({int amount, int count})>{};
   for (final t in txns) {
-    if (!_live(t) ||
+    if (!isLiveTxn(t) ||
         t.voucher != VoucherType.sale ||
         t.date.isBefore(from) ||
         t.date.isAfter(to)) {

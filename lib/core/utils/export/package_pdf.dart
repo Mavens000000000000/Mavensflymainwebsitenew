@@ -246,7 +246,7 @@ Future<void> printBookingPdf({
                 _fact('Travelers', '$travelers'),
                 if (checkIn != null && checkOut != null)
                   _fact('Travel window',
-                      '${d.format(checkIn)} → ${d.format(checkOut)}'),
+                      '${d.format(checkIn)} – ${d.format(checkOut)}'),
                 _fact('Payment method', paymentMethod),
                 _fact('Total payable',
                     'PKR ${_money.format(totalPkr)} (indicative)'),

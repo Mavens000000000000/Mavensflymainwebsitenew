@@ -267,7 +267,7 @@ Future<Map<String, dynamic>?> mfDocSettings() async {
           (await FirebaseFirestore.instance.doc('settings/docs').get())
               .data();
     }
-  } catch (_) {/* keep the previous cache (or null → defaults) */}
+  } catch (_) {/* keep the previous cache (or null -> defaults) */}
   return _docSettingsCache;
 }
 

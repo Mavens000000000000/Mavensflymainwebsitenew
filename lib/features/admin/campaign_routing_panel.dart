@@ -159,7 +159,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
             style: AppType.bodySmall(color: AppColors.ink500)),
         const SizedBox(height: 6),
         if (vendors.isEmpty)
-          Text('No vendors found. Add them in Procurement Desk → Vendors.',
+          Text('No vendors found. Add them in Procurement Desk › Vendors.',
               style: AppType.bodySmall(color: AppColors.error))
         else
           Container(

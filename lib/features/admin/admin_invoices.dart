@@ -614,7 +614,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
             doc.totalPkr - doc.paidPkr > 0)
           FilledButton.icon(
             icon: const Icon(Icons.task_alt, size: 16),
-            label: const Text('Mark paid → receipt'),
+            label: const Text('Mark paid › receipt'),
             onPressed: () async {
               // Captured BEFORE the await: reaching back through a
               // context after the dialog has closed is how a result
@@ -667,7 +667,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                   message: refundable
                       ? 'Its ledger vouchers are voided and a refund '
                           'of Rs ${doc.paidPkr} is posted back to '
-                          '${doc.customerName} (Accounts Receivable → '
+                          '${doc.customerName} (Accounts Receivable › '
                           'Cash in Hand), dated today.'
                       : 'Its ledger vouchers are voided. The document '
                           'stays on file marked CANCELLED.',

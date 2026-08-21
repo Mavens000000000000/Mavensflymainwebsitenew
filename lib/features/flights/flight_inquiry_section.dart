@@ -224,7 +224,7 @@ class _FlightInquirySectionState
       _TripType.multiCity => 'Multi-City',
     });
     for (final (i, s) in _segments.indexed) {
-      b.writeln('${i + 1}) ${s.from.text.trim()} → ${s.to.text.trim()}'
+      b.writeln('${i + 1}) ${s.from.text.trim()} › ${s.to.text.trim()}'
           ' — ${_fmt(s.date)}');
     }
     if (_trip == _TripType.roundTrip) {
@@ -568,7 +568,7 @@ class _FlightInquirySectionState
     final now = DateTime.now();
     final first = _segments.first;
     final route = _segments
-        .map((s) => '${s.from.text.trim()} → ${s.to.text.trim()}')
+        .map((s) => '${s.from.text.trim()} › ${s.to.text.trim()}')
         .join(' · ');
     final digits = _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
     try {

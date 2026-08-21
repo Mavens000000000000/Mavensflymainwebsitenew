@@ -196,7 +196,7 @@ class AdminDeliveryTab extends ConsumerWidget {
         const SizedBox(height: AppSpace.md),
         if (pulls.isEmpty)
           _empty('No pulls recorded yet. The server pulls on the '
-              'schedule set in Vendor pipeline → Pull every.')
+              'schedule set in Vendor pipeline › Pull every.')
         else
           for (final p in pulls) _pullTile(p),
       ],

@@ -179,7 +179,7 @@ Future<void> advanceHotelRequest(
   }, SetOptions(merge: true));
   await audit?.logChange(
     action: 'status',
-    summary: note.isEmpty ? '${r.number} → ${to.label}' : note,
+    summary: note.isEmpty ? '${r.number} › ${to.label}' : note,
     requestRef: r.number,
     field: 'status',
     from: r.status.label,
@@ -1005,7 +1005,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 : 'PUBLIC LINK on ${exposed.length} of ${sheets.length}. '
                     'Supplier rates are readable by anyone holding the '
                     'URL. Press "Make private" on the vendor, or in '
-                    'Drive: Share → General access → Restricted. Named '
+                    'Drive: Share › General access › Restricted. Named '
                     'vendors keep their access either way.\n'
                     '${exposed.map((s) {
                     final e = (s['exposure'] as Map?) ?? const {};
@@ -1408,8 +1408,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         'Added to whatever a supplier quotes, to produce '
                         'the price the customer is shown. The supplier '
                         'never sees it and neither does the customer. '
-                        'Most specific wins: supplier deal → service '
-                        'rate → house default.',
+                        'Most specific wins: supplier deal › service '
+                        'rate › house default.',
                         style: AppType.bodySmall()),
                     const SizedBox(height: AppSpace.md),
                     Text('HOUSE DEFAULT',
@@ -1510,7 +1510,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         },
                       ),
                     const SizedBox(height: AppSpace.lg),
-                    Text('CURRENCY → PKR (foreign supplier quotes)',
+                    Text('CURRENCY › PKR (foreign supplier quotes)',
                         style: AppType.eyebrow(color: AppColors.gold600)),
                     const SizedBox(height: 2),
                     Text(
@@ -2881,7 +2881,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
               for (final m in messages)
                 line(
                     m['sent'] == true,
-                    '${m['kind'] ?? 'message'} → vendor '
+                    '${m['kind'] ?? 'message'} › vendor '
                     '${m['vendorId'] ?? ''}'
                     '${m['sent'] == true ? ' — delivered' : m['sendAfter'] != null && m['deliveredAt'] == null ? ' — queued' : ' — failed'}',
                     m['error']?.toString() ?? ''),
@@ -3403,7 +3403,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               Text(
                 '${r.hotelName.isEmpty ? 'Best available' : r.hotelName} · '
                 '${r.city} · '
-                '${DateFormat('d MMM').format(r.checkIn)} → '
+                '${DateFormat('d MMM').format(r.checkIn)} – '
                 '${DateFormat('d MMM yyyy').format(r.checkOut)} '
                 '(${r.nights} nights) · ${r.rooms} rooms · '
                 '${r.adults}A${r.children > 0 ? ' ${r.children}C' : ''}'
@@ -3614,7 +3614,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                             context,
                             () => advanceHotelRequest(r, s,
                                 audit: ref.read(adminRepoProvider)),
-                            success: '${r.number} → ${s.label}',
+                            success: '${r.number} › ${s.label}',
                             denied:
                                 'Moving a request needs the '
                                 'procurement.manage permission.',
@@ -3725,7 +3725,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                               '${(b['extractMissing'] as List).join(', ')})'
                           : ''}',
                 'unconfigured' =>
-                  'Not read — no AI key configured (Admin → Email & AI Setup)',
+                  'Not read — no AI key configured (Admin › Email & AI Setup)',
                 _ => 'Could not be read automatically — open it above',
               },
               style: AppType.bodySmall()
@@ -4714,7 +4714,7 @@ String _ticketSummary(Map<String, dynamic> t) {
   add(t['flightNumber']);
   if ('${t['fromAirport'] ?? ''}'.isNotEmpty &&
       '${t['toAirport'] ?? ''}'.isNotEmpty) {
-    add('${t['fromAirport']} → ${t['toAirport']}');
+    add('${t['fromAirport']} › ${t['toAirport']}');
   }
   add(t['departDate']);
   if (t['stops'] == 0) add('direct');
@@ -5990,17 +5990,17 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         }
         final ops = (t['ops'] as List?) ?? const [];
         out.add('${t['tab']}  '
-            '(width ${t['widthNow']} → needs ${t['widthNeeded']})');
+            '(width ${t['widthNow']} › needs ${t['widthNeeded']})');
         if (ops.isEmpty) {
           out.add('  nothing to do — already in registry order');
         } else {
           for (final o in ops.whereType<Map>()) {
             out.add(switch (o['op']) {
               'rename' => '  rename col ${o['at']}: '
-                  '${o['from']} → ${o['to']}',
+                  '${o['from']} › ${o['to']}',
               'insert' => '  insert "${o['name']}" at col ${o['at']}',
               'move' => '  move "${o['name']}" '
-                  '${o['from']} → ${o['to']}',
+                  '${o['from']} › ${o['to']}',
               _ => '  ${o['op']} ${o['name'] ?? ''}',
             });
           }
@@ -6054,7 +6054,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
       setState(() {
         _gwResult = 'Could not change sharing: '
             '${e.toString().replaceFirst('Exception: ', '')}\n'
-            'Do it in Drive: Share → General access → Restricted.';
+            'Do it in Drive: Share › General access › Restricted.';
         _gwResultOk = false;
       });
     } finally {
@@ -6842,7 +6842,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             decoration: const InputDecoration(
                 labelText: 'Tell us when this vendor quotes',
                 helperText: 'WhatsApp to the internal number set in '
-                    'Google Sheets → Vendor pipeline. "Default" follows '
+                    'Google Sheets › Vendor pipeline. "Default" follows '
                     'the global switch there.'),
             items: const [
               DropdownMenuItem(

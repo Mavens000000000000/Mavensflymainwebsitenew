@@ -524,7 +524,7 @@ class AdminRepo {
     }
     await logChange(
       action: 'migration',
-      summary: 'hotelVendors → vendors',
+      summary: 'hotelVendors › vendors',
       field: 'vendors',
       from: '${legacy.docs.length} in hotelVendors',
       to: '$copied copied, $skipped already present',
@@ -615,8 +615,8 @@ class AdminRepo {
       if (status == LeadStatus.won)
         'wonAt': DateTime.now().toUtc().toIso8601String(),
     });
-    await _leadHistory(lead, 'Status → ${status.label}');
-    await _log('status', '${lead.name} → ${status.label}');
+    await _leadHistory(lead, 'Status › ${status.label}');
+    await _log('status', '${lead.name} › ${status.label}');
     // Outcome changes matter beyond the department — notify.
     if (status == LeadStatus.won || status == LeadStatus.lost) {
       await pushNotification(
@@ -656,14 +656,14 @@ class AdminRepo {
             .collection('notes')
             .doc(),
         LeadNote(
-                text: 'Status → ${status.label}',
+                text: 'Status › ${status.label}',
                 byEmail: _me?.email ?? 'system')
             .toMap(),
       );
     }
     await batch.commit();
     await _log('status',
-        '${leads.length} lead(s) → ${status.label}');
+        '${leads.length} lead(s) › ${status.label}');
     if (status == LeadStatus.won || status == LeadStatus.lost) {
       await pushNotification(
         title: '${leads.length} lead(s) '
@@ -684,7 +684,7 @@ class AdminRepo {
         .update({'dept': dept});
     await _leadHistory(
         lead, 'Assigned to ${Department.byId(dept).label}');
-    await _log('assign', '${lead.name} → $dept department');
+    await _log('assign', '${lead.name} › $dept department');
   }
 
   Future<void> setFollowUp(Lead lead, DateTime? at) async {
@@ -795,8 +795,8 @@ class AdminRepo {
     await _log(
         'assign',
         '${leads.length} lead(s) assigned'
-        '${dept != null ? ' → ${Department.byId(dept).label}' : ''}'
-        '${staffEmail != null && staffEmail.isNotEmpty ? ' → $staffEmail' : ''}');
+        '${dept != null ? ' › ${Department.byId(dept).label}' : ''}'
+        '${staffEmail != null && staffEmail.isNotEmpty ? ' › $staffEmail' : ''}');
     await pushNotification(
       title: '${leads.length} lead(s) assigned to you'
           '${dept != null ? 'r department' : ''}',
@@ -1753,7 +1753,7 @@ class AdminRepo {
   // ── Staff ───────────────────────────────────────────────────────────────
   Future<void> saveStaff(StaffMember s) async {
     await _db.doc('staff/${s.email}').set(s.toMap());
-    await _log('staff', '${s.email} → ${s.department.label}'
+    await _log('staff', '${s.email} › ${s.department.label}'
         '${s.enabled ? '' : ' (disabled)'}');
   }
 
