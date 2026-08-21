@@ -144,6 +144,16 @@ service cloud.firestore {
             && request.resource.data.quote.size() <= 1200);
       allow update, delete: if canEditContent();
     }
+    // Per-route title/description overrides, read at BUILD time by the
+    // prerenderer over the public REST API — same anonymous read the
+    // browser gets, so `read: true` is what makes the feature work at
+    // all. Writing is content editing, and `canEditContent()` already
+    // honours content.edit, so a marketing hire no longer needs super
+    // admin to fix a title.
+    match /seoOverrides/{path} {
+      allow read: if true;
+      allow write: if canEditContent();
+    }
     match /faqs/{id} { allow read: if true; allow write: if canEditContent(); }
     match /offers/{id} { allow read: if true; allow write: if canEditContent(); }
     match /posts/{id} { allow read: if true; allow write: if canEditContent(); }
