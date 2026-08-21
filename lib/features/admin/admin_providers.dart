@@ -1316,6 +1316,33 @@ class AdminRepo {
     return failures;
   }
 
+  /// How much of an invoice has been settled by its numbered RECEIPT,
+  /// as opposed to the advance handed over when it was raised.
+  ///
+  /// markInvoicePaid mints a receipt document numbered by swapping INV
+  /// for RCP in the invoice's own number, and posts a receipt voucher
+  /// under that reference. Voided vouchers are excluded: a receipt
+  /// somebody reversed did not settle anything.
+  ///
+  /// Returns 0 on any read failure — the caller then posts the advance
+  /// exactly as it did before this existed, which is the behaviour that
+  /// was correct for every invoice that has never been marked paid.
+  Future<int> _settledByReceipt(String invoiceNumber) async {
+    try {
+      final rcp = await _db
+          .collection('finTxns')
+          .where('refNo', isEqualTo: invoiceNumber.replaceFirst('INV', 'RCP'))
+          .where('voucher', isEqualTo: VoucherType.receipt.name)
+          .get();
+      return rcp.docs
+          .where((d) => d.data()['voided'] != true)
+          .fold<int>(
+              0, (a, d) => a + (d.data()['amountPkr'] as num? ?? 0).toInt());
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<void> _postInvoiceLedger(InvoiceDoc doc,
       {String? invoiceId}) async {
     // Auto-post the sale: receivable up, service revenue up — against
@@ -1401,12 +1428,41 @@ class AdminRepo {
       // voucher too, or cash stays understated and the receivable
       // overstated by every advance ever collected (audit finding A2).
       final (cashName, _) = _cashAccountFor(doc.paymentMethod ?? '');
-      if (doc.paidPkr > 0) {
+      // ── The advance is paidPkr MINUS what a receipt already settled ──
+      //
+      // `paidPkr` means "advance taken at invoicing" until
+      // markInvoicePaid overwrites it with the grand total; from then on
+      // it means "total received so far", while the -ADV voucher it
+      // describes still stands at the original advance.
+      //
+      // Posting the raw field after that point re-posts the WHOLE
+      // invoice as an advance, on top of the RCP receipt that already
+      // recorded the same cash — so a paid invoice re-saved for a typo
+      // doubled Cash in Hand and drove the customer's receivable
+      // negative, their statement then claiming the agency owed the
+      // pilgrim the full invoice back. Nothing on screen said so, and
+      // autoPost could not dedupe it because -ADV and RCP-… are
+      // different references.
+      //
+      // The bulk trigger was worse: applyTaxSplitMigration calls this
+      // method for every invoice in its plan, and planTaxSplit does not
+      // exclude paid ones. One press of "Re-post them" would have minted
+      // a duplicate full-total receipt for every already-paid taxed
+      // invoice at once.
+      //
+      // Subtracting the settlement restores the original meaning in all
+      // three shapes: paid-in-full-at-invoicing (no RCP, so unchanged),
+      // advance-then-marked-paid (total − balance = the real advance),
+      // and unpaid-then-marked-paid (total − total = 0, so the else
+      // branch retracts instead of posting).
+      final settledPkr = await _settledByReceipt(doc.number);
+      final advancePkr = doc.advanceGiven(settledPkr);
+      if (advancePkr > 0) {
         await autoPost(
           invoiceId: invoiceId,
           voucher: VoucherType.receipt,
           refNo: '${doc.number}-ADV',
-          amountPkr: doc.paidPkr,
+          amountPkr: advancePkr,
           debitAccountId: cashName == 'Bank Account' ? kBankId : kCashId,
           creditAccountId: kAccountsReceivableId,
           description:

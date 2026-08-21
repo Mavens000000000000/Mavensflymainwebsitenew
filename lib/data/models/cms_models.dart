@@ -737,6 +737,32 @@ class InvoiceDoc {
 
   int get balancePkr => totalPkr - paidPkr;
 
+  /// How much the customer actually handed over AT INVOICING, given how
+  /// much has since been settled by a numbered receipt.
+  ///
+  /// ── WHY THIS IS NOT JUST `paidPkr` ─────────────────────────────────
+  ///
+  /// `paidPkr` carries two incompatible meanings over an invoice's life.
+  /// The editor writes it as "advance taken at invoicing", and the
+  /// ledger backs that reading with a `<number>-ADV` receipt voucher.
+  /// But `markInvoicePaid` posts a SEPARATE `RCP-…` receipt for the
+  /// balance and then overwrites `paidPkr` with the grand total — from
+  /// that moment the field means "total received so far", and the -ADV
+  /// voucher it is supposed to describe no longer matches it.
+  ///
+  /// Posting from the raw field after that point re-posts the whole
+  /// invoice as an advance, on top of the RCP receipt that already
+  /// recorded the same money: cash doubled, and the customer's
+  /// receivable driven negative so their statement says the agency owes
+  /// THEM. Subtracting what a receipt has already settled restores the
+  /// original meaning in every case — including the ordinary one, where
+  /// nothing has been settled and this returns `paidPkr` unchanged.
+  ///
+  /// Clamped at zero: a hand-edited invoice whose receipts exceed its
+  /// paid figure should post no advance, not a negative one.
+  int advanceGiven(int settledPkr) =>
+      (paidPkr - settledPkr).clamp(0, paidPkr);
+
   Map<String, dynamic> toMap() => {
         'number': number,
         'kind': kind,
