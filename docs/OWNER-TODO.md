@@ -280,6 +280,82 @@ From now on the build refuses to ship if the two ever disagree again.
 
 ---
 
+## 🟡 Task 9 — Hajj and Visa: add the departure-date column (5 minutes)
+
+**Deployed 21 August 2026. Until you do this, Hajj and Visa requests
+reach your suppliers with no travel date on the row.**
+
+Hajj requests carried a *season* ("2027") and visa requests carried an
+*urgency* ("urgent"). Neither is a date, so neither service had one at
+all — they dropped out of every date sort, every reminder and every
+deadline view, and the supplier saw no departure. For a visa this is the
+sharper of the two, because the deadline **is** the travel date: the form
+asked how urgent it was without ever asking by when.
+
+The desk now collects it. Your sheets need one new column each to
+receive it:
+
+1. Open the **Gateway** Apps Script (the central one, not a vendor
+   sheet): **Extensions → Apps Script**.
+2. Select everything, delete it, paste `tool/sheets/mavensfly-gateway.gs`.
+3. **Deploy → Manage deployments** → pencil icon → *Version:* **New
+   version** → **Deploy**. Keep the same deployment so the URL does not
+   change.
+4. In the admin, run the **sheet migration** action. It adds *"Travel
+   dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
+
+You can confirm it took: the Gateway health check reports **version 22**
+(it was 21).
+
+**If you deploy and forget:** nothing breaks and nothing is lost from the
+existing columns. The row still arrives — it just arrives without the new
+cell, because the script places every value by its **column heading**
+rather than by position. A missing heading costs that one value and
+cannot shift the rest of the row sideways.
+
+**This is a different script from Task 6.** Task 6 is the *vendor sheet*
+script (`mavensfly-sheet-endpoint.gs`); this is the *Gateway*
+(`mavensfly-gateway.gs`). Doing one does not do the other.
+
+---
+
+## 🔴 Task 10 — Move the tax out of your sales figures (5 minutes)
+
+**Deployed 21 August 2026. Your revenue is currently reported HIGHER than
+it really is, by every rupee of tax you have ever charged.**
+
+When an invoice charges tax, that money is a government fee you collect
+and owe onward — it was never your income. The old posting credited the
+whole invoice total, tax included, to **Sales**. So:
+
+- revenue, department-wise profit and the P&L all read high;
+- nothing on the balance sheet showed what you owe onward — the
+  **Taxes Payable** account existed from day one and had never once been
+  used.
+
+New invoices already post the two separately. This repairs the older
+ones:
+
+1. **Accounting → Tax & Charges**, scroll to **Tax posting repair**.
+2. Press **Check what would change**. *Nothing is written yet.* It shows
+   how many invoices are affected, how much moves out of Sales, and the
+   breakdown per department.
+3. **Read that number.** If it is not roughly the tax you expect to have
+   charged, stop and tell me rather than pressing on.
+4. Press **Re-post them**.
+
+**Your customers are not affected at all.** Every customer still owes
+exactly what they owed — no balance, statement, invoice or ageing figure
+changes by a rupee. Only the account the money was credited to moves.
+
+**Nothing is deleted**, and pressing it twice is safe: the second run
+finds everything already correct and writes nothing. It also tells you
+what it deliberately left alone and why — a cancelled invoice, for
+instance, is skipped, because re-posting one would undo a cancellation
+somebody meant.
+
+---
+
 ## 🔁 Ongoing (light, weekly)
 - 1 Google Business Profile post/week (Task 2b).
 - Ask every booked customer for a Google review.

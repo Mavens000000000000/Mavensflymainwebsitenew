@@ -1530,6 +1530,11 @@ class AdminRepo {
       // Debiting AR clears exactly that, and the revenue reversal is
       // already accounted for by voiding the sale voucher. Debiting
       // 'Sales Refunds' as well would reverse the revenue TWICE.
+      // check_vouchers: -REFUND is terminal — it is posted once, during
+      // cancellation, and _postInvoiceLedger refuses to post anything
+      // for an invoice whose status is 'cancelled'. There is no second
+      // save that could re-sync it and therefore no drop-to-zero edit
+      // to guard against, unlike -ADV and -TAX.
       await autoPost(
         invoiceId: doc.id,
         voucher: VoucherType.payment,

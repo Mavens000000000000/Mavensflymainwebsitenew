@@ -130,6 +130,17 @@ jobs:
       - name: Intake fields, vendor columns and sheet headers agree
         run: node tool/build/check_intake.mjs
 
+      # An invoice's advance and its tax each post a companion voucher
+      # under a suffixed reference, behind an `if (… > 0)` guard. Edit
+      # the figure down to ZERO and that branch stops running: the
+      # voucher posted earlier is never re-synced and never voided, so
+      # it stands forever against a document that no longer claims it.
+      # Silent, and wrong in the direction that flatters the books. It
+      # happened once with -ADV (cash overstated by every advance later
+      # removed); this guard is why it cannot happen a third time.
+      - name: Every companion voucher can retract itself
+        run: node tool/build/check_vouchers.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 
