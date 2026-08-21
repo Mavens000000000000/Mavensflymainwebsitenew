@@ -23,6 +23,7 @@ const log = require("./log");
 const { createApp } = require("./app");
 const {
   startListeners, runExtractRecovery, runCostingPrivacySweep,
+  runPartyKeySweep,
 } = require("./triggers");
 const { startCrons } = require("./crons");
 
@@ -101,6 +102,10 @@ function main() {
   }).catch((e) => log.error("costing privacy sweep failed", {
     error: String(e),
   }));
+  // And give every existing party the match keys, so the customer
+  // dropdown stops growing a near-duplicate on every mistyped phone.
+  runPartyKeySweep(db, { log }).catch(
+    (e) => log.error("party key sweep failed", { error: String(e) }));
 
   const port = Number(process.env.PORT || 8080);
   const auth = cred ? admin.auth() : null;

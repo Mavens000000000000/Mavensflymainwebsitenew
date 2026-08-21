@@ -920,7 +920,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     context: context,
                     initialDate: _date,
                     firstDate: DateTime(2020),
-                    lastDate: DateTime.now().add(const Duration(days: 1)),
+                    // A deposit taken now against a departure next month
+                    // is routinely dated forward. `now + 1 day` made that
+                    // impossible to enter at all.
+                    lastDate: DateTime(DateTime.now().year + 2),
                   );
                   if (d != null) setState(() => _date = d);
                 },
@@ -931,17 +934,103 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               if (_needsCustomer || _needsVendor) ...[
                 Row(children: [
                   Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _partyId,
-                      decoration: InputDecoration(
+                    // SEARCH, not a scroll.
+                    //
+                    // This was a DropdownButtonFormField over the whole
+                    // `parties` collection: no type-ahead, no filtering,
+                    // just every customer in the company in one menu.
+                    // And because partyIdFor mints a new party whenever
+                    // a phone or name does not match EXACTLY, that menu
+                    // is largely machine-made near-duplicates nobody
+                    // typed. Hence "strange existing lists".
+                    child: Autocomplete<Party>(
+                      key: ValueKey(_partyId ?? 'none'),
+                      initialValue: TextEditingValue(
+                          text: partyList
+                                  .where((p) => p.id == _partyId)
+                                  .map((p) => p.name)
+                                  .firstOrNull ??
+                              ''),
+                      displayStringForOption: (p) => p.name,
+                      optionsBuilder: (v) {
+                        final q = Party.normaliseName(v.text);
+                        if (q.isEmpty) return partyList.take(12);
+                        // Match the name the operator can see AND the
+                        // phone they may be reading off a message.
+                        final digits =
+                            v.text.replaceAll(RegExp(r'[^0-9]'), '');
+                        return partyList.where((p) {
+                          if (p.nameKey.contains(q)) return true;
+                          return digits.length >= 4 &&
+                              p.phoneKey.contains(digits);
+                        }).take(30);
+                      },
+                      onSelected: (p) => setState(() => _partyId = p.id),
+                      fieldViewBuilder:
+                          (context, ctl, focus, onSubmit) => TextField(
+                        controller: ctl,
+                        focusNode: focus,
+                        decoration: InputDecoration(
                           labelText:
-                              _needsCustomer ? 'Customer *' : 'Vendor *'),
-                      items: [
-                        for (final p in partyList)
-                          DropdownMenuItem(
-                              value: p.id, child: Text(p.name)),
-                      ],
-                      onChanged: (v) => setState(() => _partyId = v),
+                              _needsCustomer ? 'Customer *' : 'Vendor *',
+                          hintText: 'Type a name or phone number',
+                          isDense: true,
+                          suffixIcon: _partyId == null
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Clear',
+                                  icon: const Icon(Icons.close, size: 16),
+                                  onPressed: () {
+                                    ctl.clear();
+                                    setState(() => _partyId = null);
+                                  },
+                                ),
+                        ),
+                        // Typing past a selection clears it, so the
+                        // posted voucher can never carry a party the
+                        // operator has visibly moved away from.
+                        onChanged: (t) {
+                          if (_partyId == null) return;
+                          final sel = partyList
+                              .where((p) => p.id == _partyId)
+                              .map((p) => p.name)
+                              .firstOrNull;
+                          if (sel != null && t != sel) {
+                            setState(() => _partyId = null);
+                          }
+                        },
+                      ),
+                      optionsViewBuilder: (context, onSelected, options) =>
+                          Align(
+                        alignment: Alignment.topLeft,
+                        child: Material(
+                          elevation: 3,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                                maxHeight: 280, maxWidth: 420),
+                            child: ListView(
+                              shrinkWrap: true,
+                              padding: EdgeInsets.zero,
+                              children: [
+                                for (final p in options)
+                                  ListTile(
+                                    dense: true,
+                                    title: Text(p.name,
+                                        style: AppType.bodySmall().copyWith(
+                                            color: AppColors.textPrimary)),
+                                    subtitle: p.phone.isEmpty
+                                        ? null
+                                        : Text(p.phone,
+                                            style: AppType.bodySmall()),
+                                    onTap: () => onSelected(p),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
@@ -949,9 +1038,18 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     tooltip: _needsCustomer
                         ? 'New customer'
                         : 'New vendor',
-                    onPressed: () => showPartyDialog(context, ref, null,
-                        forceType:
-                            _needsCustomer ? 'customer' : 'vendor'),
+                    // Awaited, and the result SELECTED. Previously this
+                    // was fire-and-forget against a void function, so a
+                    // customer created here was not the customer the
+                    // voucher posted against.
+                    onPressed: () async {
+                      final id = await showPartyDialog(context, ref, null,
+                          forceType:
+                              _needsCustomer ? 'customer' : 'vendor');
+                      if (id != null && id.isNotEmpty) {
+                        setState(() => _partyId = id);
+                      }
+                    },
                     icon: const Icon(Icons.person_add_alt_outlined),
                   ),
                 ]),
@@ -1149,10 +1247,18 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   }
 
   Future<void> _save(BuildContext context) async {
-    final amount = int.tryParse(_amount.text.replaceAll(',', '').trim());
+    // Accept what an accountant actually types. `int.tryParse` returned
+    // null for "12,500.50" and the dialog answered "Enter a valid
+    // amount" — true, but not a clue. Rupees are posted whole, so a
+    // decimal is rounded rather than refused.
+    final typed = _amount.text.replaceAll(',', '').trim();
+    final amount = int.tryParse(typed) ??
+        double.tryParse(typed)?.round();
     String? error;
     if (amount == null || amount <= 0) {
-      error = 'Enter a valid amount.';
+      error = typed.isEmpty
+          ? 'Enter an amount.'
+          : 'Enter an amount in rupees — "$typed" is not a number.';
     } else if ((_needsCustomer || _needsVendor) && _partyId == null) {
       error = _needsCustomer
           ? 'Select the customer.'
@@ -1533,9 +1639,19 @@ extension on _PartiesTabState {
 }
 
 /// Add/edit a customer, agent or vendor master record.
-void showPartyDialog(BuildContext context, WidgetRef ref, Party? existing,
-    {required String forceType}) {
-  final name = TextEditingController(text: existing?.name);
+/// Returns the party's document id — the NEW one when a party was
+/// created, so the caller can select it.
+///
+/// It used to be `void` over `showDialog<void>`, and the posting
+/// dialog's "New customer" button did not await it. So after typing a
+/// customer in, `_partyId` was still null: the operator had to dismiss,
+/// then hunt the name they had just created in an unsearchable dropdown
+/// of every party in the company. That is half of "search or create",
+/// built and then disconnected.
+Future<String?> showPartyDialog(
+    BuildContext context, WidgetRef ref, Party? existing,
+    {required String forceType, String? prefillName}) {
+  final name = TextEditingController(text: existing?.name ?? prefillName);
   final phone = TextEditingController(text: existing?.phone);
   final email = TextEditingController(text: existing?.email);
   final address = TextEditingController(text: existing?.address);
@@ -1544,7 +1660,7 @@ void showPartyDialog(BuildContext context, WidgetRef ref, Party? existing,
   final opening =
       TextEditingController(text: '${existing?.openingPkr ?? 0}');
   final typeLabel = Party.labelFor(forceType);
-  showDialog<void>(
+  return showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(existing == null
@@ -1624,24 +1740,38 @@ void showPartyDialog(BuildContext context, WidgetRef ref, Party? existing,
         FilledButton(
           onPressed: () async {
             if (name.text.trim().isEmpty) return;
-            await ref.read(adminRepoProvider).saveDoc(
-                'parties',
-                existing?.id,
-                Party(
-                  name: name.text.trim(),
-                  type: forceType,
-                  phone: phone.text.trim(),
-                  email: email.text.trim(),
-                  address: address.text.trim(),
-                  cnic: cnic.text.trim(),
-                  note: note.text.trim(),
-                  openingPkr: int.tryParse(
-                          opening.text.replaceAll(',', '').trim()) ??
-                      0,
-                  enabled: existing?.enabled ?? true,
-                ).toMap(),
-                logAs: '$forceType "${name.text.trim()}"');
-            if (context.mounted) Navigator.pop(context);
+            final repo = ref.read(adminRepoProvider);
+            final map = Party(
+              name: name.text.trim(),
+              type: forceType,
+              phone: phone.text.trim(),
+              email: email.text.trim(),
+              address: address.text.trim(),
+              cnic: cnic.text.trim(),
+              note: note.text.trim(),
+              openingPkr:
+                  int.tryParse(opening.text.replaceAll(',', '').trim()) ?? 0,
+              enabled: existing?.enabled ?? true,
+            ).toMap();
+            final label = '$forceType "${name.text.trim()}"';
+            String? id = existing?.id;
+            try {
+              if (id == null || id.isEmpty) {
+                id = await repo.addDoc('parties', map, logAs: label);
+              } else {
+                await repo.saveDoc('parties', id, map, logAs: label);
+              }
+            } catch (e) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                backgroundColor: AppColors.error,
+                content: Text('Could not save $typeLabel: $e'),
+              ));
+              return;
+            }
+            // Hand the id back so a caller that opened this to create a
+            // customer mid-posting can select the one it just made.
+            if (context.mounted) Navigator.pop(context, id);
           },
           child: const Text('Save'),
         ),

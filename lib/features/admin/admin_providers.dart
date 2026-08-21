@@ -918,8 +918,23 @@ class AdminRepo {
   }
 
   /// The party this document belongs to, resolved by phone first (the
-  /// stable key in Pakistan) then by exact name, created when new — so
-  /// every auto-posted voucher lands on a statement.
+  /// stable key in Pakistan) then by name, created when new — so every
+  /// auto-posted voucher lands on a statement.
+  ///
+  /// Matching is on NORMALISED keys, not raw strings. It used to be
+  /// `where('phone', isEqualTo: phone.trim())` and
+  /// `where('name', isEqualTo: n)`, so "0300-1234567" and "03001234567"
+  /// resolved to two different customers, and so did "Ahmed Khan" and
+  /// "ahmed khan" — and the miss did not fail, it CREATED one. Every
+  /// invoice save, every mark-paid, every booking import and every CSV
+  /// row ran through here, which is how the posting screen's customer
+  /// dropdown filled with machine-made near-duplicates the accountant
+  /// never typed and cannot tell apart.
+  ///
+  /// Raw `phone` and `name` are still stored and still displayed; only
+  /// the MATCH is normalised. Legacy documents written before the keys
+  /// existed are backfilled by runPartyKeySweep on boot, and the raw
+  /// fallbacks below cover the window before that runs.
   Future<String?> partyIdFor(
       {required String name,
       String phone = '',
@@ -929,16 +944,26 @@ class AdminRepo {
     if (n.isEmpty) return null;
     try {
       final col = _db.collection('parties');
-      if (phone.trim().isNotEmpty) {
-        final byPhone = await col
+      final pk = Party.normalisePhone(phone);
+      final nk = Party.normaliseName(n);
+      // A phone is the strongest identity we hold; a name is not unique.
+      if (pk.isNotEmpty) {
+        final byKey =
+            await col.where('phoneKey', isEqualTo: pk).limit(1).get();
+        if (byKey.docs.isNotEmpty) return byKey.docs.first.id;
+        final byRaw = await col
             .where('phone', isEqualTo: phone.trim())
             .limit(1)
             .get();
-        if (byPhone.docs.isNotEmpty) return byPhone.docs.first.id;
+        if (byRaw.docs.isNotEmpty) return byRaw.docs.first.id;
       }
-      final byName =
-          await col.where('name', isEqualTo: n).limit(1).get();
-      if (byName.docs.isNotEmpty) return byName.docs.first.id;
+      if (nk.isNotEmpty) {
+        final byKey =
+            await col.where('nameKey', isEqualTo: nk).limit(1).get();
+        if (byKey.docs.isNotEmpty) return byKey.docs.first.id;
+        final byRaw = await col.where('name', isEqualTo: n).limit(1).get();
+        if (byRaw.docs.isNotEmpty) return byRaw.docs.first.id;
+      }
       final doc = await col.add(Party(
               name: n, type: type, phone: phone.trim(), email: email.trim())
           .toMap());

@@ -713,6 +713,80 @@ async function runCostingPrivacySweep(db, { FieldValue, log }) {
   return { moved, ok: true };
 }
 
+/** Digits only, last 10 — mirrors Party.normalisePhone in Dart. */
+function normalisePhone(raw) {
+  const digits = String(raw || "").replace(/[^0-9]/g, "");
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+/** Case-folded, whitespace-collapsed — mirrors Party.normaliseName. */
+function normaliseName(raw) {
+  return String(raw || "").toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Backfills the match keys every existing party is missing.
+ *
+ * `partyIdFor` now resolves a customer by `phoneKey` / `nameKey`
+ * instead of by exact string, which is what stops "0300-1234567" and
+ * "03001234567" becoming two people. Parties written before those keys
+ * existed carry neither, so without this they would never match and the
+ * duplicate-minting would simply continue against them.
+ *
+ * This ADDS keys. It does not merge, rename, or delete anything: two
+ * customers that turn out to share a key stay two documents, and the
+ * matcher will settle on whichever it finds first. Merging party
+ * records moves money between statements and is a decision for a human,
+ * not a boot sweep — the count of collisions is logged so the owner can
+ * see whether there is anything to merge at all.
+ *
+ * Self-terminating: it selects parties whose `nameKey` is missing.
+ */
+async function runPartyKeySweep(db, { log }) {
+  let keyed = 0;
+  const seen = new Map();
+  try {
+    for (let pass = 0; pass < 20; pass++) {
+      const snap = await db.collection("parties")
+        .where("nameKey", "==", null).limit(200).get()
+        .catch(() => null);
+      // `== null` matches only documents where the field is explicitly
+      // null, not where it is absent — so fall back to a bounded scan.
+      const docs = snap && !snap.empty
+        ? snap.docs
+        : (await db.collection("parties").limit(500).get()).docs
+          .filter((d) => !(d.data() || {}).nameKey);
+      if (!docs.length) break;
+      for (const doc of docs) {
+        const d = doc.data() || {};
+        const nameKey = normaliseName(d.name);
+        const phoneKey = normalisePhone(d.phone);
+        await doc.ref.set({ nameKey, phoneKey }, { merge: true });
+        const k = phoneKey || nameKey;
+        if (k) seen.set(k, (seen.get(k) || 0) + 1);
+        keyed++;
+      }
+      if (docs.length < 200) break;
+    }
+  } catch (e) {
+    log.error("party key sweep failed", { error: String(e), keyed });
+    return { keyed, collisions: 0, ok: false };
+  }
+  let collisions = 0;
+  for (const n of seen.values()) if (n > 1) collisions += n - 1;
+  if (keyed) {
+    log.info("party key sweep", {
+      keyed,
+      // Not merged — reported. A human decides whether two statements
+      // are the same customer.
+      duplicatesFound: collisions,
+    });
+  }
+  return { keyed, collisions, ok: true };
+}
+
 module.exports = {
   startListeners, runExtractRecovery, runCostingPrivacySweep,
+  runPartyKeySweep,
 };

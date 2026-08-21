@@ -118,6 +118,36 @@ class Party {
   bool get isCustomer => type == 'customer';
   bool get isAgent => type == 'agent';
 
+  /// The keys a party is MATCHED on, so the same person is found again
+  /// rather than created again.
+  ///
+  /// `partyIdFor` used to match `phone` and `name` by exact string
+  /// equality, so "0300-1234567" and "03001234567" were two customers,
+  /// and so were "Ahmed Khan" and "ahmed khan". Every invoice save,
+  /// every mark-paid, every booking import and every CSV row fed that
+  /// — which is why the posting screen's customer list filled with
+  /// machine-made near-duplicates nobody typed.
+  String get phoneKey => normalisePhone(phone);
+  String get nameKey => normaliseName(name);
+
+  /// Digits only, last 10 — the stable part of a Pakistani number
+  /// however it was written: +92 300 1234567, 0300-1234567, 03001234567
+  /// all reduce to the same key. Shorter values are kept whole rather
+  /// than padded, so a genuinely short number still matches itself.
+  static String normalisePhone(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    return digits.length > 10
+        ? digits.substring(digits.length - 10)
+        : digits;
+  }
+
+  /// Case-folded, whitespace-collapsed, punctuation-free.
+  static String normaliseName(String raw) => raw
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
   /// Customers and agents sit on the receivable side; vendors on payable.
   bool get isReceivable => type != 'vendor';
 
@@ -132,6 +162,10 @@ class Party {
         'type': type,
         'phone': phone,
         'email': email,
+        // Written on every save so the matcher can query them. Existing
+        // parties are backfilled by runPartyKeySweep on boot.
+        'phoneKey': phoneKey,
+        'nameKey': nameKey,
         'address': address,
         'cnic': cnic,
         'note': note,

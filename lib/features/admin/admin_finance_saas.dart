@@ -73,6 +73,7 @@ class PostingCenterScreen extends ConsumerWidget {
             'Ticketing Sale',
             'Air ticket sold — receivable up, ticketing sales up.',
             () => showVoucherDialog(context, VoucherType.sale,
+              partyType: 'customer',
                 dept: 'ticketing')
           ),
           (
@@ -80,27 +81,31 @@ class PostingCenterScreen extends ConsumerWidget {
             'Visa Sale',
             'Visa service sold (Umrah / visit / any country).',
             () =>
-                showVoucherDialog(context, VoucherType.sale, dept: 'visas')
+                showVoucherDialog(context, VoucherType.sale,
+              partyType: 'customer', dept: 'visas')
           ),
           (
             Icons.mosque_outlined,
             'Umrah Package Sale',
             'Umrah package sold to a customer or group.',
             () =>
-                showVoucherDialog(context, VoucherType.sale, dept: 'umrah')
+                showVoucherDialog(context, VoucherType.sale,
+              partyType: 'customer', dept: 'umrah')
           ),
           (
             Icons.hotel_outlined,
             'Hotel Sale',
             'Hotel booking sold.',
             () =>
-                showVoucherDialog(context, VoucherType.sale, dept: 'hotels')
+                showVoucherDialog(context, VoucherType.sale,
+              partyType: 'customer', dept: 'hotels')
           ),
           (
             Icons.directions_bus_outlined,
             'Transport Sale',
             'Transport / transfer service sold.',
             () => showVoucherDialog(context, VoucherType.sale,
+              partyType: 'customer',
                 dept: 'transport')
           ),
           (
@@ -108,7 +113,8 @@ class PostingCenterScreen extends ConsumerWidget {
             'Tour Sale',
             'International tour sold.',
             () =>
-                showVoucherDialog(context, VoucherType.sale, dept: 'tours')
+                showVoucherDialog(context, VoucherType.sale,
+              partyType: 'customer', dept: 'tours')
           ),
         ]
       ),
