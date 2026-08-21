@@ -73,6 +73,7 @@ class HotelRequest {
     this.waStatus = const {},
     this.vendorBooking = const {},
     this.issuedDocument = const {},
+    this.voucherNumber = '',
     this.createdAt,
   });
 
@@ -186,6 +187,15 @@ class HotelRequest {
   /// reservation is what was held, this is what was bought — and losing
   /// the first when the second arrives loses the audit trail.
   final Map<String, dynamic> issuedDocument;
+
+  /// §14 — the customer-facing service voucher's own reference,
+  /// `MF-VOU-YYYYMMDD-NNNN`, empty until one has been issued.
+  ///
+  /// Allocated and stored by the API (server/app.js `/admin/voucher/:id`)
+  /// so a reprint carries the same number the customer was given; the
+  /// console only reads it. Deliberately not `MF-VCH-`, which is the
+  /// accounting voucher register.
+  final String voucherNumber;
   final DateTime? createdAt;
 
   int get nights => checkOut.difference(checkIn).inDays.clamp(1, 90);
@@ -282,6 +292,7 @@ class HotelRequest {
             m['vendorBooking'] as Map? ?? const {}),
         issuedDocument: Map<String, dynamic>.from(
             m['issuedDocument'] as Map? ?? const {}),
+        voucherNumber: m['voucherNumber'] as String? ?? '',
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
       );

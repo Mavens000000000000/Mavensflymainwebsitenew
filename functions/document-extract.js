@@ -54,37 +54,47 @@ const COMMON_FIELDS = ["documentType", "confirmationNumber", "issuedOn",
 const DOC_SCHEMAS = {
   flight: {
     label: "airline e-ticket or booking confirmation",
-    fields: ["airline", "flightNumber", "pnr", "fromAirport", "toAirport",
+    fields: ["airline", "flightNumber", "pnr", "eTicketNumbers",
+      "fromAirport", "toAirport",
       "departDate", "departTime", "arriveDate", "arriveTime", "duration",
       "stops", "stopCities", "returnFlightNumber", "returnDepartDate",
       "returnDepartTime", "cabin", "baggage", "passengerType",
       "fareSeen", "taxesSeen", "ticketStatus"],
     required: ["airline", "pnr", "fromAirport", "toAirport", "departDate"],
     numeric: ["stops"],
+    verbatim: ["eTicketNumbers"],
   },
   hotel: {
     label: "hotel booking voucher or confirmation",
-    fields: ["hotelName", "city", "checkIn", "checkOut", "nights",
+    fields: ["hotelName", "hotelAddress", "hotelPhone", "city", "checkIn",
+      "checkOut", "checkInTime", "checkOutTime", "nights",
       "roomType", "mealPlan", "occupancy", "rooms", "rateSeen",
       "taxesSeen", "cancellationPolicy", "cancellationDeadline"],
     required: ["hotelName", "checkIn", "checkOut", "confirmationNumber"],
     numeric: ["nights", "rooms"],
+    // A traveller standing at the wrong Ibis in Makkah at midnight needs
+    // the property's own line, not ours. See VERBATIM_FIELDS.
+    verbatim: ["hotelPhone"],
   },
   transport: {
     label: "ground-transport booking or voucher",
     fields: ["vehicle", "vehicleCapacity", "route", "pickupPoint",
-      "dropoffPoint", "serviceDate", "pickupTime", "passengerCount",
-      "serviceType", "rateSeen", "driverContactPresent"],
+      "dropoffPoint", "serviceDate", "pickupTime", "dropoffTime",
+      "driverName", "driverPhone", "passengerCount",
+      "serviceType", "rateSeen"],
     required: ["vehicle", "route", "serviceDate"],
     numeric: ["vehicleCapacity", "passengerCount"],
+    verbatim: ["driverPhone"],
   },
   visa: {
     label: "visa grant, approval or application receipt",
-    fields: ["country", "visaType", "applicantNationality", "entryType",
-      "stayDuration", "validFrom", "validUntil", "processingTime",
-      "applicationStatus", "feeSeen"],
+    fields: ["country", "visaType", "visaNumber", "applicantNationality",
+      "entryType", "stayDuration", "validFrom", "validUntil",
+      "appointmentDate", "appointmentTime", "biometricCentre",
+      "processingTime", "applicationStatus", "feeSeen"],
     required: ["country", "visaType", "confirmationNumber"],
     numeric: [],
+    verbatim: ["visaNumber"],
   },
   umrah: {
     label: "Umrah package confirmation",
@@ -129,6 +139,25 @@ function fieldsFor(serviceKey) {
   return [...COMMON_FIELDS, ...schemaFor(serviceKey).fields];
 }
 
+/** The one sentence that un-forbids the two phone numbers a traveller
+ *  standing in a foreign airport actually needs. Absent for every service
+ *  that has no such field, so no prompt gains a licence it cannot use. */
+function contactException(serviceKey) {
+  const labels = {
+    driverPhone: "the assigned driver's mobile number",
+    hotelPhone: "the hotel property's own reception number",
+  };
+  const allowed = (schemaFor(serviceKey).verbatim || [])
+    .filter((k) => labels[k]);
+  if (allowed.length === 0) return "";
+  return `
+- EXCEPTION to the rule above, for these fields only: ` +
+    `${allowed.map((k) => `"${k}" (${labels[k]})`).join(", ")}. ` +
+    `Fill them from the document when printed. This is service contact
+  the traveller is meant to use on the day, not the supplier's sales or
+  office contact — which stays forbidden everywhere.`;
+}
+
 function buildPrompt(serviceKey) {
   const s = schemaFor(serviceKey);
   return `You are reading a ${s.label} that a travel supplier sent to a
@@ -148,7 +177,7 @@ Rules — these are absolute:
   the document for reference only — never a calculation, never converted.
 - "passengerNames" is the travelling passengers exactly as printed, joined
   by "; ". Do NOT include any phone number, email address, passport
-  number or address, in this or any other field.
+  number or address, in this or any other field.${contactException(serviceKey)}
 - IGNORE the supplier's own branding, logo, agent name, office address
   and contact details. They are not booking data and must not appear in
   any field, including notes.
@@ -161,6 +190,29 @@ function clip(v, n = 160) {
   if (v === null || v === undefined) return null;
   const s = String(v).trim();
   return s === "" || s.toLowerCase() === "null" ? null : s.slice(0, n);
+}
+
+/**
+ * Fields exempt from the contact heuristic below, for every service.
+ *
+ * `stripContact` nulls any value carrying a run of ten or more digits,
+ * on the theory that a booking reference is short and alphanumeric while
+ * a phone number is long and numeric. That theory is wrong about
+ * reference numbers themselves: a ten-digit hotel confirmation number or
+ * a six-to-thirteen-digit airline record was being deleted by the very
+ * function meant to protect it — and `confirmationNumber` is REQUIRED for
+ * hotel and visa, so the extraction was then flagged needs_review for a
+ * field that was legible on the page all along.
+ *
+ * Per-service additions live in each schema's `verbatim` list. Nothing
+ * else is exempt, and `passengerNames` keeps its own separate exemption
+ * because a name is not a number at all.
+ */
+const VERBATIM_FIELDS = new Set(["confirmationNumber"]);
+
+function verbatimFor(serviceKey) {
+  return new Set([...VERBATIM_FIELDS,
+    ...(schemaFor(serviceKey).verbatim || [])]);
 }
 
 /** Contact details never belong in a booking record. The prompt says so;
@@ -181,6 +233,7 @@ function stripContact(s) {
 function sanitiseDocument(serviceKey, raw) {
   const s = schemaFor(serviceKey);
   const numeric = new Set(s.numeric || []);
+  const verbatim = verbatimFor(serviceKey);
   const out = {};
   for (const k of fieldsFor(serviceKey)) {
     if (numeric.has(k)) {
@@ -191,8 +244,9 @@ function sanitiseDocument(serviceKey, raw) {
     const v = clip(raw && raw[k],
       k === "notes" || k === "cancellationPolicy" ? 300 : 160);
     // passengerNames is the one place a person's name legitimately
-    // lives; everywhere else a contact-shaped value is a leak.
-    out[k] = k === "passengerNames" ? v : stripContact(v);
+    // lives; the verbatim list is where a long number legitimately
+    // lives. Everywhere else a contact-shaped value is a leak.
+    out[k] = (k === "passengerNames" || verbatim.has(k)) ? v : stripContact(v);
   }
   return out;
 }

@@ -1,10 +1,10 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import 'csv_download_stub.dart'
     if (dart.library.js_interop) 'csv_download_web.dart';
 import 'pdf_branding.dart';
+import 'pdf_deliver.dart';
 
 /// Excel-compatible CSV download.
 Future<void> exportCsv(
@@ -114,5 +114,5 @@ Future<void> exportPdf(
       ),
     ),
   );
-  await Printing.layoutPdf(onLayout: (_) => doc.save(), name: title);
+  await deliverPdf(await doc.save(), title);
 }

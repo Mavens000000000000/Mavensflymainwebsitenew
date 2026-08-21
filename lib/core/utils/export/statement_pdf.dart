@@ -3,12 +3,10 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
-import 'pdf_open_stub.dart'
-    if (dart.library.js_interop) 'pdf_open_web.dart';
+import 'pdf_deliver.dart';
 
 /// One line of a party account statement (already signed/aggregated by
 /// the caller; this file only renders).
@@ -41,10 +39,10 @@ final _n = NumberFormat('#,##0', 'en_PK');
 String _rs(int v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
 String _d(DateTime d) => DateFormat('dd MMM yyyy').format(d);
 
-/// Renders and opens the browser print/save dialog for a professional
-/// party account statement (agent or customer), typically scoped to
-/// Visa services per the owner's directive.
-Future<void> printPartyStatementPdf({
+/// Renders a professional party account statement (agent or customer),
+/// typically scoped to Visa services per the owner's directive, and saves it
+/// straight to disk.
+Future<void> downloadPartyStatementPdf({
   required Party party,
   required DateTime from,
   required DateTime to,
@@ -63,9 +61,7 @@ Future<void> printPartyStatementPdf({
       lines: lines,
       aging: aging,
       docSettings: docSettings);
-  await Printing.layoutPdf(
-      onLayout: (_) async => bytes,
-      name: 'statement-${party.name.replaceAll(' ', '-')}.pdf');
+  await deliverPdf(bytes, 'statement-${party.name}');
 }
 
 /// Opens the statement in a SEPARATE browser tab (browser PDF viewer)
@@ -89,8 +85,7 @@ Future<void> openPartyStatementPdfInTab({
       lines: lines,
       aging: aging,
       docSettings: docSettings);
-  await openPdfInNewTab(
-      bytes, 'statement-${party.name.replaceAll(' ', '-')}.pdf');
+  await previewPdf(bytes, 'statement-${party.name}');
 }
 
 Future<Uint8List> buildPartyStatementPdfBytes({

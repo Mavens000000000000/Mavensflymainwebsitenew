@@ -10,6 +10,7 @@ import 'core/debug_flags.dart';
 import 'core/i18n/app_lang.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/app_messenger.dart';
 import 'data/firebase/firebase_bootstrap.dart';
 
 Future<void> main() async {
@@ -79,6 +80,7 @@ class MavensFlyApp extends ConsumerWidget {
     return MaterialApp.router(
       title: AppConstants.companyName,
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: rootMessengerKey,
       theme: AppTheme.light,
       routerConfig: appRouter,
       locale: Locale(lang.name),

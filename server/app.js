@@ -503,6 +503,52 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
   app.post("/trackRequest", track);
 
   /**
+   * "Is this request from a staff member who may do X?"
+   *
+   * Server-side authorisation for staff actions, checked against
+   * `staff/{email}` with the Admin SDK — deliberately not through
+   * Firestore rules, so a new staff action ships the moment the API
+   * deploys rather than waiting on a rules publish.
+   *
+   * Mirrors the check `/admin/gateway` performs inline (a super admin,
+   * or an enabled staff member who is either a systemAdmin or holds the
+   * named permission). Written as a helper because the next staff route
+   * after that one — this wave's voucher issue — must not be a
+   * copy-paste of an authorisation block: the copy is what drifts.
+   *
+   * Returns `{ok:true, email}` or `{ok:false, status, error}`; never
+   * throws for an auth reason, and never says WHICH part failed to the
+   * caller.
+   */
+  async function requireStaff(req, permission) {
+    if (!auth) return { ok: false, status: 503, error: "auth unavailable" };
+    const header = String((req.headers || {}).authorization || "");
+    const idToken = header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!idToken) {
+      return { ok: false, status: 401, error: "sign in required" };
+    }
+    let email = "";
+    try {
+      const decoded = await auth.verifyIdToken(idToken);
+      email = String(decoded.email || "").toLowerCase();
+    } catch {
+      return { ok: false, status: 401, error: "invalid token" };
+    }
+    if (SUPER_ADMINS.includes(email)) return { ok: true, email };
+    const staff = email
+      ? (await db.collection("staff").doc(email).get()).data()
+      : null;
+    const ok = !!staff && staff.enabled !== false &&
+      (staff.role === "systemAdmin" ||
+        ((staff.perms || {})[permission] === true));
+    if (!ok) {
+      log.warn("staff action denied", { email, permission });
+      return { ok: false, status: 403, error: "not authorised" };
+    }
+    return { ok: true, email };
+  }
+
+  /**
    * The customer quotation as a PDF document. Twilio fetches this URL
    * to attach the proforma to the customer's WhatsApp; the customer's
    * own link (from the email) opens the same document.
@@ -600,13 +646,142 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           loadRegistry(db).catch(() => null), /* hardcoded labels */
         ]);
       const ticket = (selectedQuote || {}).ticket || null;
+      // §25 — the quotation's own reference. Allocated once and stored;
+      // the revision bumps only when the priced offer actually changes,
+      // so Twilio's fetch, the customer's open and their forward are
+      // three renders of ONE numbered document. A counter that cannot
+      // be reached falls back to the request number and the page renders
+      // exactly as it did before this existed.
+      // eslint-disable-next-line global-require
+      const { stampQuotation } = require("../functions/quotation-number.js");
+      const stamp = await stampQuotation(db, req.params.id, data, rate,
+        { log });
       // eslint-disable-next-line global-require
       const { buildQuotationPdf } = require("../functions/quote-pdf");
       const pdf = await buildQuotationPdf(data, rate, ticket,
-        { quote: selectedQuote, payment, branding, registry });
+        { quote: selectedQuote, payment, branding, registry,
+          quotationLabel: stamp.revision ? stamp.label : "" });
       res.set("Content-Type", "application/pdf");
       res.set("Content-Disposition", "inline; filename=" +
-        `"MavensFly-quotation-${String(data.number || "quote")
+        `"MavensFly-quotation-${String(stamp.label || data.number || "quote")
+          .replace(/[^A-Za-z0-9-]/g, "")}.pdf"`);
+      res.send(pdf);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * §14 — issue a customer-facing SERVICE VOUCHER for a request.
+   *
+   * A staff action, so it authenticates the way `/admin/gateway` does:
+   * a Firebase ID token in the Authorization header, checked server-side
+   * against `staff/{email}` — NOT against Firestore rules, which is why
+   * this ships without waiting on a rules deployment.
+   *
+   * Idempotent by design. The voucher number is allocated exactly once
+   * and stored on the request; every press after the first returns the
+   * same number and the same link. A voucher that changes its own
+   * reference between the email and the hotel desk is worse than no
+   * voucher.
+   */
+  app.post("/admin/voucher/:id", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "procurement.manage");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const id = String(req.params.id || "");
+      const ref = db.collection("hotelRequests").doc(id);
+      const snap = await ref.get();
+      const data = snap.data();
+      if (!data) {
+        res.status(404).json({ error: "request not found" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { voucherBlockers } = require("../functions/voucher-model.js");
+      const blockers = voucherBlockers(data);
+      if (blockers.length) {
+        // 409, not 400: the request is fine, the BOOKING is not ready.
+        // The desk gets the list to fix, not "bad request".
+        res.status(409).json({ error: "voucher not ready", blockers });
+        return;
+      }
+      let number = String(data.voucherNumber || "");
+      let key = String(data.voucherKey || "");
+      if (!number || !key) {
+        // eslint-disable-next-line global-require
+        const { nextVoucherNumber } =
+          require("../functions/doc-number.js");
+        // eslint-disable-next-line global-require
+        const crypto = require("crypto");
+        number = number || await nextVoucherNumber(db);
+        // Its OWN key, not the quotation's. A quotation link that leaks
+        // must not also hand over the traveller's booking references.
+        key = key || crypto.randomBytes(16).toString("hex");
+        await ref.update({
+          voucherNumber: number,
+          voucherKey: key,
+          voucherIssuedAt: new Date().toISOString(),
+          voucherIssuedBy: gate.email,
+        });
+        log.info("voucher issued", { id, number, by: gate.email });
+      }
+      res.json({ ok: true, number,
+        url: `/voucher-pdf/${encodeURIComponent(id)}` +
+          `?k=${encodeURIComponent(key)}` });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * §14 — the voucher itself.
+   *
+   * Same delivery rail as the quotation: an unguessable 128-bit key on
+   * the request, so the link works in an email, in a WhatsApp media
+   * fetch and on a phone with no login, and nowhere else. Deliberately
+   * separate from `pdfKey` — see above.
+   *
+   * `Cache-Control: private` and an ETag because this document is
+   * fetched three times for every one that is read: Twilio pulls the
+   * media, the customer opens it, then they forward it.
+   */
+  app.get("/voucher-pdf/:id", async (req, res, next) => {
+    try {
+      const snap = await db.collection("hotelRequests")
+        .doc(String(req.params.id || "")).get();
+      const data = snap.data();
+      const key = String((req.query && req.query.k) || "");
+      if (!data || !data.voucherKey || !key ||
+          key !== String(data.voucherKey)) {
+        res.status(404).json({ error: "not found" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { buildVoucherModel } = require("../functions/voucher-model.js");
+      // eslint-disable-next-line global-require
+      const { loadRegistry } = require("../functions/service-registry.js");
+      const [branding, registry] = await Promise.all([
+        db.doc("settings/docs").get().then((d) => d.data() || null)
+          .catch(() => null),
+        loadRegistry(db).catch(() => null),
+      ]);
+      const model = buildVoucherModel(data, { registry, branding });
+      if (!model.issuable) {
+        res.status(409).json({ error: "voucher not ready",
+          blockers: model.blockers });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { buildVoucherPdf } = require("../functions/voucher-pdf.js");
+      const pdf = await buildVoucherPdf(model, { branding: branding || {} });
+      res.set("Content-Type", "application/pdf");
+      res.set("Cache-Control", "private, max-age=300");
+      res.set("Content-Disposition", "inline; filename=" +
+        `"MavensFly-voucher-${String(model.number || "voucher")
           .replace(/[^A-Za-z0-9-]/g, "")}.pdf"`);
       res.send(pdf);
     } catch (e) {

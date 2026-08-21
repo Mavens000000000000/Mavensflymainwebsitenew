@@ -3645,6 +3645,20 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             padding: const EdgeInsets.only(left: 24, top: 2),
             child: Text(summary, style: AppType.bodySmall()),
           ),
+        // §14 — the one action this card never had. Everything the
+        // customer's voucher needs is already on this request: the
+        // supplier's own confirmation, read by §7, plus the request's
+        // customer and reference. Until now the desk retyped all of it
+        // into a WhatsApp message.
+        //
+        // Only on an ISSUED document. A held reservation can still be
+        // released, and a traveller holding a voucher for one has been
+        // told something that is not true yet.
+        if (isIssued)
+          Padding(
+            padding: const EdgeInsets.only(left: 24, top: 4),
+            child: _voucherRow(r),
+          ),
         // The status is never implied by the presence of fields. A
         // half-read voucher whose "needs review" is hidden gets treated
         // as a whole one, and that is how a wrong date reaches a ticket.
@@ -3669,6 +3683,98 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ),
       ]),
     );
+  }
+
+  /// The voucher control: issue it, or open the one already issued.
+  ///
+  /// Reads the stored number rather than a local flag, so a voucher
+  /// issued by a colleague on another screen shows here as issued the
+  /// moment the request document updates.
+  Widget _voucherRow(HotelRequest r) {
+    final issued = r.voucherNumber.trim();
+    final busy = _voucherBusy == r.id;
+    return Row(children: [
+      Icon(issued.isEmpty ? Icons.receipt_long_outlined : Icons.receipt_long,
+          size: 15),
+      const SizedBox(width: AppSpace.xs),
+      Expanded(
+        child: Text(
+          issued.isEmpty
+              ? 'No customer voucher issued yet'
+              : 'Voucher $issued',
+          style: AppType.bodySmall(),
+        ),
+      ),
+      if (busy)
+        const SizedBox(
+            width: 15, height: 15,
+            child: CircularProgressIndicator(strokeWidth: 2))
+      else
+        TextButton.icon(
+          onPressed: () => _issueVoucher(r),
+          icon: Icon(
+              issued.isEmpty ? Icons.post_add : Icons.open_in_new, size: 15),
+          label: Text(issued.isEmpty ? 'Issue voucher' : 'Open voucher',
+              style: const TextStyle(fontSize: 12)),
+        ),
+    ]);
+  }
+
+  /// Which request's voucher call is in flight. One at a time is enough:
+  /// the desk presses one button, and a spinner on every card would be a
+  /// lie about what is happening.
+  String _voucherBusy = '';
+
+  /// Issues the voucher (or re-fetches the existing link) and opens it.
+  ///
+  /// Idempotent on the server, so pressing this twice is not two
+  /// vouchers — it is the same number and the same link, which is the
+  /// only behaviour that makes "Open voucher" safe to press.
+  ///
+  /// The not-ready case is NOT an error dialog. The booking is fine; it
+  /// is simply not far enough along, and the desk needs the list of what
+  /// to fix rather than the word "failed".
+  Future<void> _issueVoucher(HotelRequest r) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _voucherBusy = r.id);
+    try {
+      final link = await issueVoucher(r.id);
+      openExternal(link.url);
+      messenger.showSnackBar(SnackBar(
+          content: Text('Voucher ${link.number} for ${r.number}')));
+    } on VoucherNotReady catch (e) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dctx) => AlertDialog(
+          title: Text('${r.number} is not ready for a voucher'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('A voucher states what a traveller has been promised, '
+                  'so it is only issued once the booking behind it exists:',
+                  style: AppType.bodySmall()),
+              const SizedBox(height: AppSpace.sm),
+              for (final b in e.blockers)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('- $b', style: AppType.bodySmall()),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dctx),
+                child: const Text('Close')),
+          ],
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _voucherBusy = '');
+    }
   }
 
   /// §5 and §9 — the two asks made of the SELECTED supplier after their

@@ -24,11 +24,11 @@ library;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../../data/models/hotel_procurement.dart';
 import '../../../features/procurement/quote_comparison.dart';
 import 'pdf_branding.dart';
+import 'pdf_deliver.dart';
 
 final _money = NumberFormat('#,##0', 'en_PK');
 final _date = DateFormat('d MMM y');
@@ -357,7 +357,6 @@ Future<void> printInternalCostingPdf({
     ],
   ));
 
-  await Printing.layoutPdf(
-      onLayout: (_) => doc.save(),
-      name: 'MavensFly-internal-costing-${r.number}');
+  await deliverPdf(
+      await doc.save(), 'MavensFly-internal-costing-${r.number}');
 }

@@ -24,7 +24,7 @@ import '../../../data/models/travel_package.dart';
 /// a widget tree — so the whole change is contained in this file plus
 /// four import lines.
 abstract final class LazyPdf {
-  /// Branded PDF table → the browser's print/save dialog.
+  /// Branded PDF table, saved straight to the user's downloads.
   static Future<void> exportPdf(
     BuildContext context,
     String title,
@@ -33,20 +33,20 @@ abstract final class LazyPdf {
     String? note,
     bool signature = false,
   }) async {
-    final messenger = _notify(context);
-    await ex.loadLibrary();
-    await ex.exportPdf(title, headers, rows,
-        note: note, signature: signature);
-    messenger?.hideCurrentSnackBar();
+    await _run(context, () async {
+      await ex.loadLibrary();
+      await ex.exportPdf(title, headers, rows,
+          note: note, signature: signature);
+    });
   }
 
   /// The package quotation sheet.
   static Future<void> printPackagePdf(
       BuildContext context, TravelPackage package) async {
-    final messenger = _notify(context);
-    await pkg.loadLibrary();
-    await pkg.printPackagePdf(package);
-    messenger?.hideCurrentSnackBar();
+    await _run(context, () async {
+      await pkg.loadLibrary();
+      await pkg.printPackagePdf(package);
+    });
   }
 
   /// The booking confirmation sheet.
@@ -60,30 +60,45 @@ abstract final class LazyPdf {
     DateTime? checkOut,
     required String paymentMethod,
   }) async {
-    final messenger = _notify(context);
-    await pkg.loadLibrary();
-    await pkg.printBookingPdf(
-      reference: reference,
-      package: package,
-      travelers: travelers,
-      totalPkr: totalPkr,
-      checkIn: checkIn,
-      checkOut: checkOut,
-      paymentMethod: paymentMethod,
-    );
-    messenger?.hideCurrentSnackBar();
+    await _run(context, () async {
+      await pkg.loadLibrary();
+      await pkg.printBookingPdf(
+        reference: reference,
+        package: package,
+        travelers: travelers,
+        totalPkr: totalPkr,
+        checkIn: checkIn,
+        checkOut: checkOut,
+        paymentMethod: paymentMethod,
+      );
+    });
   }
 
   /// A press that silently does nothing for a second reads as a broken
-  /// button, and on a slow connection the part file is not instant. The
-  /// message is cleared as soon as the document hands over to the print
-  /// dialog, which has its own visible state from then on.
-  static ScaffoldMessengerState? _notify(BuildContext context) {
+  /// button, and on a slow connection the deferred part file is not instant.
+  ///
+  /// `deliverPdf` replaces "Preparing…" with "Saved …" the moment the file
+  /// lands, so the happy path needs nothing here. The failure path does: a
+  /// `loadLibrary()` that cannot reach the part file used to leave
+  /// "Preparing the PDF…" sitting there for its full twenty seconds and then
+  /// vanish, with no document and no explanation.
+  static Future<void> _run(
+      BuildContext context, Future<void> Function() body) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(const SnackBar(
       content: Text('Preparing the PDF…'),
       duration: Duration(seconds: 20),
     ));
-    return messenger;
+    try {
+      await body();
+    } catch (e) {
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Could not build the PDF. $e'),
+          duration: const Duration(seconds: 6),
+        ));
+    }
   }
+
 }
