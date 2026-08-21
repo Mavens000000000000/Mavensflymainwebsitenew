@@ -193,7 +193,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       );
     }
 
-    return ListView(children: [
+    // Journal Entry had no page padding either — the one screen in the
+    // console where a human types a compound double-entry by hand, with
+    // its first field hard against the navigation rail. A ListView takes
+    // its padding directly, so this costs no nesting.
+    return ListView(padding: const EdgeInsets.all(AppSpace.lg), children: [
       Text('Compound Journal Entry',
           style: AppType.h2().copyWith(fontSize: 24)),
       const SizedBox(height: 4),

@@ -236,12 +236,15 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
                           'back. This cannot be undone.',
                       confirmLabel: 'Reset',
                     );
-                    if (!sure) return;
+                    if (!sure || !context.mounted) return;
                     // Removes the override; built-in defaults return.
-                    await ref.read(adminRepoProvider).deleteDoc(
-                        'visas', v!.slug,
-                        logAs: 'visa ${v!.country}');
-                    if (context.mounted) Navigator.pop(context);
+                    final reset = await runGuarded(
+                        context,
+                        () => ref.read(adminRepoProvider).deleteDoc(
+                            'visas', v!.slug,
+                            logAs: 'visa ${v!.country}'),
+                        success: '${v!.country} reset to defaults.');
+                    if (reset && context.mounted) Navigator.pop(context);
                   },
             child: const Text('Reset to defaults',
                 style: TextStyle(color: AppColors.error)),

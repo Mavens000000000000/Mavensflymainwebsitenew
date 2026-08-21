@@ -810,10 +810,15 @@ class _VoucherTile extends ConsumerWidget {
                         child: const Text('Cancel')),
                     FilledButton(
                       onPressed: () async {
-                        await ref.read(adminRepoProvider).saveDoc(
-                            'finTxns', txn.id, {'voided': true},
-                            logAs: 'Voucher ${txn.refNo} voided');
-                        if (context.mounted) Navigator.pop(context);
+                        final voided = await runGuarded(
+                            context,
+                            () => ref.read(adminRepoProvider).saveDoc(
+                                'finTxns', txn.id, {'voided': true},
+                                logAs: 'Voucher ${txn.refNo} voided'),
+                            success: 'Voucher ${txn.refNo} voided.');
+                        if (voided && context.mounted) {
+                          Navigator.pop(context);
+                        }
                       },
                       child: const Text('Void'),
                     ),
@@ -1658,13 +1663,25 @@ extension on _PartiesTabState {
       }
       if (p.phoneKey.isNotEmpty) seenPhone.add(p.phoneKey);
       if (p.nameKey.isNotEmpty) seenName.add(p.nameKey);
-      await repo.saveDoc('parties', null, p.toMap(),
-          logAs: '${p.type} "${p.name}" imported');
-      tally.posted++;
+      try {
+        await repo.saveDoc('parties', null, p.toMap(),
+            logAs: '${p.type} "${p.name}" imported');
+        tally.posted++;
+      } catch (e) {
+        // One bad row used to abort the whole run where it stood: the
+        // parties before it were in, the ones after were not, and the
+        // only thing on screen was the dialog closing. The run finishes
+        // and names what it could not take.
+        tally.errors.add('"${p.name}": $e');
+      }
     }
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tally.summary)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor:
+              tally.errors.isEmpty ? null : AppColors.error,
+          content: Text(tally.errors.isEmpty
+              ? tally.summary
+              : '${tally.summary} — ${tally.errors.first}')));
     }
   }
 }
@@ -2072,43 +2089,58 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       ],
       notes: 'Imported from website booking ${b.id.substring(0, 8)}',
     );
-    await repo.saveDoc('bookingFiles', null, file.toMap(),
-        logAs: 'File $fileNo from booking');
-    if (postSale && sell > 0) {
-      await seedDefaultAccounts();
-      final refNo = stableImportRef('MF-VCH-BK', [b.id]);
-      if (await ledgerRefExists(db, refNo, VoucherType.sale)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text('File $fileNo created; its sale voucher '
-                  '$refNo was already posted.')));
+    // The file and its sale voucher are two writes. If the second one
+    // threw, the file existed with no voucher behind it and nothing on
+    // screen said so — the operator saw the dialog close and moved on.
+    try {
+      await repo.saveDoc('bookingFiles', null, file.toMap(),
+          logAs: 'File $fileNo from booking');
+      if (postSale && sell > 0) {
+        await seedDefaultAccounts();
+        final refNo = stableImportRef('MF-VCH-BK', [b.id]);
+        if (await ledgerRefExists(db, refNo, VoucherType.sale)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('File $fileNo created; its sale voucher '
+                    '$refNo was already posted.')));
+          }
+          return;
         }
-        return;
+        // The receivable belongs to a NAMED customer — without partyId
+        // the sale sat in the AR control account and no statement, aging
+        // or balance ever showed who owed it.
+        final partyId = await repo.partyIdFor(
+            name: b.customerName, phone: b.phone, type: 'customer');
+        await repo.saveDoc(
+            'finTxns',
+            null,
+            FinTxn(
+              voucher: VoucherType.sale,
+              date: now,
+              debitAccountId: kAccountsReceivableId,
+              creditAccountId: salesAccountFor(b.dept),
+              amountPkr: sell,
+              dept: b.dept,
+              partyId: partyId,
+              approved: ref.read(finPermsProvider).can('approve'),
+              description:
+                  '${b.packageTitle} · ${b.travelers} travelers · '
+                  'booking ${b.id.substring(0, 8)}',
+              refNo: refNo,
+              createdBy: ref.read(finPermsProvider).email,
+            ).toMap(),
+            logAs: 'Sale $refNo from booking');
       }
-      // The receivable belongs to a NAMED customer — without partyId
-      // the sale sat in the AR control account and no statement, aging
-      // or balance ever showed who owed it.
-      final partyId = await repo.partyIdFor(
-          name: b.customerName, phone: b.phone, type: 'customer');
-      await repo.saveDoc(
-          'finTxns',
-          null,
-          FinTxn(
-            voucher: VoucherType.sale,
-            date: now,
-            debitAccountId: kAccountsReceivableId,
-            creditAccountId: salesAccountFor(b.dept),
-            amountPkr: sell,
-            dept: b.dept,
-            partyId: partyId,
-            approved: ref.read(finPermsProvider).can('approve'),
-            description:
-                '${b.packageTitle} · ${b.travelers} travelers · '
-                'booking ${b.id.substring(0, 8)}',
-            refNo: refNo,
-            createdBy: ref.read(finPermsProvider).email,
-          ).toMap(),
-          logAs: 'Sale $refNo from booking');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text(e.toString().contains('permission-denied')
+                ? 'Importing a booking needs finance posting rights — '
+                    'ask your Accounts Admin (Finance Users).'
+                : 'Import failed: $e')));
+      }
+      return;
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -2479,11 +2511,14 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                     'reversed and will no longer have a file to point '
                     'at. This cannot be undone.',
               );
-              if (!sure) return;
-              await ref.read(adminRepoProvider).deleteDoc(
-                  'bookingFiles', widget.existing!.id,
-                  logAs: 'File ${widget.existing!.fileNo} deleted');
-              if (context.mounted) Navigator.pop(context);
+              if (!sure || !context.mounted) return;
+              final gone = await runGuarded(
+                  context,
+                  () => ref.read(adminRepoProvider).deleteDoc(
+                      'bookingFiles', widget.existing!.id,
+                      logAs: 'File ${widget.existing!.fileNo} deleted'),
+                  success: 'File ${widget.existing!.fileNo} deleted.');
+              if (gone && context.mounted) Navigator.pop(context);
             },
             child: const Text('Delete',
                 style: TextStyle(color: AppColors.error)),
@@ -2704,7 +2739,9 @@ class _AccountsTab extends ConsumerWidget {
             FilledButton(
               onPressed: () async {
                 if (name.text.trim().isEmpty) return;
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'finAccounts',
                     existing?.id,
                     FinAccount(
@@ -2726,8 +2763,9 @@ class _AccountsTab extends ConsumerWidget {
                       order: existing?.order ?? 99,
                       enabled: existing?.enabled ?? true,
                     ).toMap(),
-                    logAs: 'Account "${name.text.trim()}"');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Account "${name.text.trim()}"'),
+                    success: 'Account saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),

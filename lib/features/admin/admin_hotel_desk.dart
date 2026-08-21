@@ -1666,567 +1666,575 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
 
     return DefaultTabController(
       length: 4,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Title on its own line, toolbar in a Wrap. The old layout was
-          // one Row with the title Expanded next to four chips and five
-          // buttons: on any screen narrower than their combined width
-          // the title collapsed to a one-letter-wide column of text and
-          // the right-most buttons clipped off screen.
-          Text('Procurement Desk',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppType.h2().copyWith(fontSize: 24)),
-          const SizedBox(height: AppSpace.sm),
-          Wrap(
-              spacing: AppSpace.sm,
-              runSpacing: AppSpace.sm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-            for (final (key, label, icon) in _serviceChips(requests))
-              ChoiceChip(
-                avatar: Icon(icon, size: 15),
-                label: Text(label,
-                    style: const TextStyle(fontSize: 12)),
-                selected: _service == key,
-                onSelected: (_) => setState(() => _service = key),
-              ),
-            // P5 — ONE door, not five.
-            //
-            // This toolbar grew a button per panel: Margins, Vendor
-            // pipeline, Sheet codes, Services registry, Pipelines. Five
-            // peers with no grouping, and nothing on screen saying which
-            // one holds the switch you came for — so the answer was to
-            // open all of them in turn. The hub says what each panel
-            // owns before it opens, and carries the glossary that stops
-            // the desk, the sheet and the supplier meaning different
-            // things by the same word.
-            OutlinedButton.icon(
-              onPressed: () => showProcurementSettings(
-                context,
-                ref,
-                onMargins: () => _editMargins(context),
-                onSheetCodes: () => _showSheetCodes(context),
-              ),
-              icon: const Icon(Icons.tune, size: 16),
-              label: const Text('Settings'),
-            ),
-            // The audit's answer to "is any of this actually working":
-            // every integration asked live, in one place.
-            OutlinedButton.icon(
-              onPressed: () => _showDiagnostics(context),
-              icon: const Icon(Icons.monitor_heart_outlined, size: 16),
-              label: const Text('Diagnostics'),
-            ),
-            // The internal master register — every lead, one row each.
-            OutlinedButton.icon(
-              onPressed: () => _showCentralLeads(context),
-              icon: const Icon(Icons.table_view_outlined, size: 16),
-              label: const Text('Central Leads'),
-            ),
-            // The desk's two manuals, generated on demand so they can
-            // never drift from what the buttons actually do without the
-            // code diff showing it. The supplier guide contains nothing
-            // internal — it is written to be sent outside.
-            MenuAnchor(
-              menuChildren: [
-                MenuItemButton(
-                  leadingIcon:
-                      const Icon(Icons.admin_panel_settings_outlined,
-                          size: 16),
-                  onPressed: printAdminGuidebook,
-                  child: const Text('Staff guide (PDF)',
-                      style: TextStyle(fontSize: 13)),
-                ),
-                MenuItemButton(
-                  leadingIcon:
-                      const Icon(Icons.storefront_outlined, size: 16),
-                  onPressed: printVendorGuidebook,
-                  child: const Text('Supplier guide (PDF)',
-                      style: TextStyle(fontSize: 13)),
-                ),
-              ],
-              builder: (context, controller, _) => OutlinedButton.icon(
-                onPressed: () => controller.isOpen
-                    ? controller.close()
-                    : controller.open(),
-                icon: const Icon(Icons.menu_book_outlined, size: 16),
-                label: const Text('Guides'),
-              ),
-            ),
-            FilledButton.icon(
-              onPressed: () {
-                // Published campaigns, so a hand-raised campaign lead
-                // rides the campaign's own vendor routing (§4).
-                final campaigns = [
-                  for (final p
-                      in ref.read(marketingPagesProvider).value ??
-                          const <MarketingPage>[])
-                    if (p.status == 'published')
-                      (p.id, p.internalName.isEmpty ? p.id : p.internalName),
-                ];
-                showDialog<void>(
-                    context: context,
-                    builder: (_) => NewRequestDialog(
-                        // 'campaign' is a VIEW, not a service — a new
-                        // request typed here is an ordinary one.
-                        initialService:
-                            (_service == 'all' || _service == 'campaign')
-                                ? 'flight'
-                                : _service,
-                        campaigns: campaigns));
-              },
-              icon: const Icon(Icons.add, size: 17),
-              label: const Text('New request'),
-            ),
-            FilledButton.icon(
-              onPressed: _syncing ? null : _syncAll,
-              style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.ink800),
-              icon: _syncing
-                  ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.sync, size: 17),
-              label: const Text('Sync all vendor sheets'),
-            ),
-          ]),
-          const SizedBox(height: AppSpace.md),
-          // ── The board (§20) ───────────────────────────────────
-          //
-          // Computed from the requests and quotes already on screen,
-          // never stored. A counter somebody increments drifts the first
-          // time a write fails halfway, and a dashboard that is quietly
-          // wrong is worse than one that is missing — it gets trusted.
-          Builder(builder: (context) {
-            final m = ref.watch(deskMetricsProvider);
-            String pct(double? v) =>
-                v == null ? '—' : '${(v * 100).round()}%';
-            return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm,
+      // The desk had no page padding at all: its title, its chips and
+      // every row of its queue sat hard against the navigation rail,
+      // while every other console screen breathes at AppSpace.lg. It
+      // was the widest screen in the console and the only one that
+      // looked unfinished.
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Title on its own line, toolbar in a Wrap. The old layout was
+            // one Row with the title Expanded next to four chips and five
+            // buttons: on any screen narrower than their combined width
+            // the title collapsed to a one-letter-wide column of text and
+            // the right-most buttons clipped off screen.
+            Text('Procurement Desk',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.h2().copyWith(fontSize: 24)),
+            const SizedBox(height: AppSpace.sm),
+            Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  _kpi('Today',
-                      requests.where((r) => isToday(r.createdAt)).length),
-                  _kpi('Awaiting vendors', m.awaitingVendors),
-                  _kpi('Quotes in', m.quotesReceived),
-                  _kpi('Available', m.available),
-                  _kpi('Not available', m.notAvailable),
-                  _kpi('Under review',
-                      m.byStatus[RequestStatus.underReview] ?? 0),
-                  _kpi('Awaiting customer',
-                      m.byStatus[RequestStatus.awaitingCustomer] ?? 0),
-                  _kpi('Confirmed',
-                      m.byStatus[RequestStatus.confirmed] ?? 0),
-                  _kpi('Cancelled',
-                      m.byStatus[RequestStatus.cancelled] ?? 0),
-                  _kpi('Vendors', vendors.where((v) => v.enabled).length),
-                  // Text rather than counts: a rate and a duration are
-                  // not quantities, and rendering them in the same tile
-                  // shape as "3 confirmed" invites them being read as
-                  // one.
-                  // "Availability rate", because that is what the number
-                  // IS (available quotes ÷ all quotes). "Reply rate"
-                  // made a desk with honest "not available" answers
-                  // read like suppliers were ignoring it.
-                  _stat('Availability rate', pct(m.responseRate),
-                      hint: 'Of the quotes that came back, how many '
-                          'said AVAILABLE. A supplier answering "not '
-                          'available" has still replied — this is '
-                          'about stock, not responsiveness.'),
-                  _stat('Typical reply',
-                      humanDuration(m.medianResponse),
-                      hint: 'Median time from sending a request to a '
-                          'supplier\'s quote landing. Median, not '
-                          'average — one three-week straggler does '
-                          'not move it.'),
-                  if (m.hasQuotes)
-                    _stat('Quote range',
-                        '${_rs(m.lowestQuotePkr)} – '
-                        '${_rs(m.highestQuotePkr)}'),
-                ]);
-          }),
-          const SizedBox(height: AppSpace.md),
-          const TabBar(
-            isScrollable: true,
-            labelColor: AppColors.ink900,
-            indicatorColor: AppColors.gold500,
-            tabs: [
-              Tab(text: 'REQUESTS'),
-              Tab(text: 'VENDORS'),
-              Tab(text: 'DELIVERY'),
-              Tab(text: 'HOTELS'),
-            ],
-          ),
-          const SizedBox(height: AppSpace.md),
-          Expanded(
-            child: TabBarView(children: [
-              // ── Requests pipeline ─────────────────────────────────
-              Column(children: [
-                Row(children: [
-                  for (final (key, label) in _filters)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(label),
-                        selected: _filter == key,
-                        onSelected: (_) =>
-                            setState(() => _filter = key),
-                      ),
-                    ),
-                  const Spacer(),
-                  SizedBox(
-                    width: 220,
-                    child: TextField(
-                      onChanged: _setSearch,
-                      decoration: const InputDecoration(
-                        hintText: 'Search number, name, hotel…',
-                        prefixIcon: Icon(Icons.search, size: 18),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  // Exports follow the FILTER and the SEARCH, not the
-                  // whole collection. "Everything open for Makkah this
-                  // week" is the thing anyone actually needs to send
-                  // someone, and an export that silently ignores the
-                  // filters above it produces a file nobody trusts twice.
-                  if (visible.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: 'Export these ${visible.length} to CSV',
-                      onPressed: () => exportCsv(
-                        'mavensfly-requests',
-                        _requestHeaders,
-                        [for (final r in visible) _requestRow(r, quotes)],
-                      ),
-                      icon: const Icon(Icons.table_view_outlined,
-                          size: 19),
-                    ),
-                    IconButton(
-                      tooltip: 'Export these ${visible.length} to PDF',
-                      onPressed: () => exportPdf(
-                        'Procurement requests',
-                        _requestHeaders,
-                        [for (final r in visible) _requestRow(r, quotes)],
-                        note: 'Filter: ${_filter.toUpperCase()}'
-                            '${_service == 'all' ? '' : ' · desk: $_service'}'
-                            '${_search.isEmpty ? '' : ' · search: "$_search"'}'
-                            ' · ${visible.length} request(s).',
-                      ),
-                      icon: const Icon(Icons.picture_as_pdf_outlined,
-                          size: 19),
-                    ),
-                  ],
-                ]),
-                // The board streams the newest 400. When the snapshot
-                // actually hits that cap, say so — otherwise an older
-                // still-open request silently vanishing from search
-                // reads as data loss.
-                if (requests.length >= 400)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                        'Showing the latest 400 requests — older ones '
-                        'are not on this board or in its search.',
-                        style: AppType.bodySmall(
-                            color: AppColors.textTertiary)),
-                  ),
-                const SizedBox(height: AppSpace.sm),
-                Expanded(
-                  child: visible.isEmpty
-                      ? Center(
-                          child: Text('No requests here yet.',
-                              style: AppType.body()))
-                      : ListView.separated(
-                          itemCount: visible.length,
-                          separatorBuilder: (_, _) =>
-                              const Divider(height: 1),
-                          itemBuilder: (context, i) {
-                            final r = visible[i];
-                            final rQuotes = quotes
-                                .where((q) =>
-                                    q.requestNumber == r.number)
-                                .length;
-                            return ListTile(
-                              onTap: () => showDialog<void>(
-                                context: context,
-                                builder: (_) => _RequestDialog(
-                                    requestId: r.id),
-                              ),
-                              leading: CircleAvatar(
-                                backgroundColor: AppColors.ink50,
-                                child: const Icon(Icons.hotel_outlined,
-                                    size: 18,
-                                    color: AppColors.ink700),
-                              ),
-                              title: Text(
-                                  '${r.number} · ${r.customerName}',
-                                  style: AppType.h3()
-                                      .copyWith(fontSize: 14.5)),
-                              subtitle: Text(
-                                '${_requestSummary(r)}'
-                                ' · $rQuotes quote${rQuotes == 1 ? '' : 's'}',
-                                style: AppType.bodySmall()
-                                    .copyWith(fontSize: 12),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // The fan-out ran and NO supplier's
-                                  // sheet accepted the row. Without this
-                                  // the card reads "0 quotes" — silence —
-                                  // when the truth is "nothing was ever
-                                  // delivered", which is actionable.
-                                  // The quotes were always one tap away
-                                  // (the card opens the comparison), and
-                                  // nobody could tell. Say it, loudly,
-                                  // the moment there is one to see.
-                                  if (rQuotes > 0)
-                                    Padding(
-                                      padding:
-                                          const EdgeInsets.only(right: 6),
-                                      child: ActionChip(
-                                        avatar: const Icon(
-                                            Icons.request_quote_outlined,
-                                            size: 15,
-                                            color: AppColors.success),
-                                        label: Text(
-                                            rQuotes == 1
-                                                ? 'View quote'
-                                                : 'View $rQuotes quotes',
-                                            style: const TextStyle(
-                                                fontSize: 11.5)),
-                                        onPressed: () => showDialog<void>(
-                                          context: context,
-                                          builder: (_) => _RequestDialog(
-                                              requestId: r.id),
-                                        ),
-                                      ),
-                                    ),
-                                  // A hole in the pipeline must never
-                                  // look like "waiting": each of these
-                                  // is a distinct, named state with the
-                                  // fix one click away.
-                                  if (r.fanoutNoVendor) ...[
-                                    Tooltip(
-                                      message: 'The fan-out ran and not '
-                                          'one configured vendor matched '
-                                          'this service. Add or tick a '
-                                          'vendor, then send.',
-                                      child: _deskPill('NO VENDOR MATCHED',
-                                          AppColors.gold700),
-                                    ),
-                                    _sendToVendorsButton(r.id),
-                                    const SizedBox(width: 4),
-                                  ] else if (r.fanoutHeld.isNotEmpty) ...[
-                                    Tooltip(
-                                      message: r.fanoutHeld ==
-                                              'missing required fields'
-                                          ? 'Held — missing: '
-                                              '${r.fanoutMissing.join(', ')}. '
-                                              'Fill them, then send.'
-                                          : 'Held: ${r.fanoutHeld}.',
-                                      child: _deskPill(
-                                          r.fanoutHeld == 'pipeline off'
-                                              ? 'PIPELINE OFF'
-                                              : 'HELD',
-                                          AppColors.ink500),
-                                    ),
-                                    if (r.fanoutHeld != 'pipeline off')
-                                      _sendToVendorsButton(r.id),
-                                    const SizedBox(width: 4),
-                                  ],
-                                  if (r.fanoutFailed &&
-                                      r.fanoutDelivered == 0) ...[
-                                    Tooltip(
-                                      message: 'The fan-out ran but no '
-                                          'supplier sheet accepted the '
-                                          'row. Fix the endpoint or '
-                                          'token, then resend.',
-                                      child: Container(
-                                        padding: const EdgeInsets
-                                            .symmetric(
-                                            horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.error
-                                              .withValues(alpha: 0.1),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          border: Border.all(
-                                              color: AppColors.error
-                                                  .withValues(
-                                                      alpha: 0.5)),
-                                        ),
-                                        child: Text('DELIVERY FAILED',
-                                            style: AppType.eyebrow(
-                                                    color:
-                                                        AppColors.error)
-                                                .copyWith(fontSize: 9.5)),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                  ],
-                                  // Available on a DELIVERED request:
-                                  // the row is there and a cell in it is
-                                  // wrong, which is not a delivery
-                                  // problem and must not be treated as
-                                  // one.
-                                  if (r.fanoutDelivered > 0)
-                                    _repairRowButton(r.id),
-                                  // Customer-delivery truth (email /
-                                  // WhatsApp), written by the server on
-                                  // approval. Red pill + one Retry that
-                                  // re-runs BOTH channels — a quotation
-                                  // that silently never reached the
-                                  // customer is not a state this desk
-                                  // can be in.
-                                  if (r.emailStatus.isNotEmpty ||
-                                      r.waStatus.isNotEmpty) ...[
-                                    if (r.emailStatus.isNotEmpty)
-                                      Tooltip(
-                                        message: r.emailStatus['ok'] == true
-                                            ? 'Quotation emailed via '
-                                                '${r.emailStatus['via']}'
-                                            : 'Email failed: '
-                                                '${r.emailStatus['error']}',
-                                        child: _deskPill(
-                                            r.emailStatus['ok'] == true
-                                                ? 'EMAILED'
-                                                : 'EMAIL FAILED',
-                                            r.emailStatus['ok'] == true
-                                                ? AppColors.success
-                                                : AppColors.error),
-                                      ),
-                                    if (r.waStatus.isNotEmpty) ...[
-                                      const SizedBox(width: 4),
-                                      Tooltip(
-                                        message: r.waStatus['ok'] == true
-                                            ? 'Quotation sent on WhatsApp'
-                                            : 'WhatsApp failed: '
-                                                '${r.waStatus['error']}',
-                                        child: _deskPill(
-                                            r.waStatus['ok'] == true
-                                                ? 'WHATSAPP OK'
-                                                : 'WHATSAPP FAILED',
-                                            r.waStatus['ok'] == true
-                                                ? AppColors.success
-                                                : AppColors.error),
-                                      ),
-                                    ],
-                                    if (r.emailStatus['ok'] != true ||
-                                        (r.waStatus.isNotEmpty &&
-                                            r.waStatus['ok'] != true))
-                                      IconButton(
-                                        tooltip:
-                                            'Retry customer email + WhatsApp',
-                                        visualDensity:
-                                            VisualDensity.compact,
-                                        icon: const Icon(
-                                            Icons.notifications_active_outlined,
-                                            size: 18),
-                                        // Awaited with feedback: the
-                                        // fire-and-forget version gave
-                                        // no sign anything was queued,
-                                        // so a failed write read as a
-                                        // dead button.
-                                        onPressed: () async {
-                                          final messenger =
-                                              ScaffoldMessenger.of(
-                                                  context);
-                                          try {
-                                            await FirebaseFirestore
-                                                .instance
-                                                .collection(
-                                                    'hotelRequests')
-                                                .doc(r.id)
-                                                .update({
-                                              'notifyCustomerRetry': true
-                                            }).timeout(const Duration(
-                                                    seconds: 10));
-                                            messenger.showSnackBar(
-                                                const SnackBar(
-                                                    content: Text(
-                                                        'Queued — the server '
-                                                        'retries both channels '
-                                                        'now.')));
-                                          } catch (e) {
-                                            messenger.showSnackBar(
-                                                SnackBar(
-                                                    content: Text(
-                                                        'Could not queue the '
-                                                        'retry: $e')));
-                                          }
-                                        },
-                                      ),
-                                    const SizedBox(width: 4),
-                                  ],
-                                  _statusPill(r.status),
-                                  // The per-request delivery control
-                                  // (DEFECT 4): on EVERY row, not only
-                                  // held/failed ones — the global sync
-                                  // is a pull, and repairing one row
-                                  // must not require hitting every
-                                  // vendor with everything.
-                                  IconButton(
-                                    tooltip: r.fanoutDone &&
-                                            r.fanoutDelivered > 0
-                                        ? 'Re-send to vendors'
-                                        : 'Send to vendors',
-                                    icon: Icon(
-                                        r.fanoutDone &&
-                                                r.fanoutDelivered > 0
-                                            ? Icons.outgoing_mail
-                                            : Icons.send_outlined,
-                                        size: 18),
-                                    onPressed: () =>
-                                        showResendDialog(context, ref, r),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Internal costing sheet '
-                                        '(PDF) — supplier costs & '
-                                        'margins. Never send to a '
-                                        'customer',
-                                    icon: const Icon(
-                                        Icons.calculate_outlined,
-                                        size: 18),
-                                    onPressed: () =>
-                                        _internalCostingPdf(r),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Communications log — every '
-                                        'sheet, WhatsApp and email touch '
-                                        'for this request',
-                                    icon: const Icon(Icons.history,
-                                        size: 18),
-                                    onPressed: () =>
-                                        showCommsLogDialog(context, r),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Delete request',
-                                    icon: const Icon(Icons.delete_outline,
-                                        size: 18,
-                                        color: AppColors.textTertiary),
-                                    onPressed: () =>
-                                        _confirmDeleteRequest(context, r),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
+              for (final (key, label, icon) in _serviceChips(requests))
+                ChoiceChip(
+                  avatar: Icon(icon, size: 15),
+                  label: Text(label,
+                      style: const TextStyle(fontSize: 12)),
+                  selected: _service == key,
+                  onSelected: (_) => setState(() => _service = key),
                 ),
-              ]),
-              // ── Vendors ───────────────────────────────────────────
-              _VendorsTab(requests: requests, desk: _service),
-              // ── Did any of it actually arrive ─────────────────────
-              const AdminDeliveryTab(),
-              // ── Hotel directory content ───────────────────────────
-              const _HotelsTab(),
+              // P5 — ONE door, not five.
+              //
+              // This toolbar grew a button per panel: Margins, Vendor
+              // pipeline, Sheet codes, Services registry, Pipelines. Five
+              // peers with no grouping, and nothing on screen saying which
+              // one holds the switch you came for — so the answer was to
+              // open all of them in turn. The hub says what each panel
+              // owns before it opens, and carries the glossary that stops
+              // the desk, the sheet and the supplier meaning different
+              // things by the same word.
+              OutlinedButton.icon(
+                onPressed: () => showProcurementSettings(
+                  context,
+                  ref,
+                  onMargins: () => _editMargins(context),
+                  onSheetCodes: () => _showSheetCodes(context),
+                ),
+                icon: const Icon(Icons.tune, size: 16),
+                label: const Text('Settings'),
+              ),
+              // The audit's answer to "is any of this actually working":
+              // every integration asked live, in one place.
+              OutlinedButton.icon(
+                onPressed: () => _showDiagnostics(context),
+                icon: const Icon(Icons.monitor_heart_outlined, size: 16),
+                label: const Text('Diagnostics'),
+              ),
+              // The internal master register — every lead, one row each.
+              OutlinedButton.icon(
+                onPressed: () => _showCentralLeads(context),
+                icon: const Icon(Icons.table_view_outlined, size: 16),
+                label: const Text('Central Leads'),
+              ),
+              // The desk's two manuals, generated on demand so they can
+              // never drift from what the buttons actually do without the
+              // code diff showing it. The supplier guide contains nothing
+              // internal — it is written to be sent outside.
+              MenuAnchor(
+                menuChildren: [
+                  MenuItemButton(
+                    leadingIcon:
+                        const Icon(Icons.admin_panel_settings_outlined,
+                            size: 16),
+                    onPressed: printAdminGuidebook,
+                    child: const Text('Staff guide (PDF)',
+                        style: TextStyle(fontSize: 13)),
+                  ),
+                  MenuItemButton(
+                    leadingIcon:
+                        const Icon(Icons.storefront_outlined, size: 16),
+                    onPressed: printVendorGuidebook,
+                    child: const Text('Supplier guide (PDF)',
+                        style: TextStyle(fontSize: 13)),
+                  ),
+                ],
+                builder: (context, controller, _) => OutlinedButton.icon(
+                  onPressed: () => controller.isOpen
+                      ? controller.close()
+                      : controller.open(),
+                  icon: const Icon(Icons.menu_book_outlined, size: 16),
+                  label: const Text('Guides'),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () {
+                  // Published campaigns, so a hand-raised campaign lead
+                  // rides the campaign's own vendor routing (§4).
+                  final campaigns = [
+                    for (final p
+                        in ref.read(marketingPagesProvider).value ??
+                            const <MarketingPage>[])
+                      if (p.status == 'published')
+                        (p.id, p.internalName.isEmpty ? p.id : p.internalName),
+                  ];
+                  showDialog<void>(
+                      context: context,
+                      builder: (_) => NewRequestDialog(
+                          // 'campaign' is a VIEW, not a service — a new
+                          // request typed here is an ordinary one.
+                          initialService:
+                              (_service == 'all' || _service == 'campaign')
+                                  ? 'flight'
+                                  : _service,
+                          campaigns: campaigns));
+                },
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('New request'),
+              ),
+              FilledButton.icon(
+                onPressed: _syncing ? null : _syncAll,
+                style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.ink800),
+                icon: _syncing
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.sync, size: 17),
+                label: const Text('Sync all vendor sheets'),
+              ),
             ]),
-          ),
-        ],
+            const SizedBox(height: AppSpace.md),
+            // ── The board (§20) ───────────────────────────────────
+            //
+            // Computed from the requests and quotes already on screen,
+            // never stored. A counter somebody increments drifts the first
+            // time a write fails halfway, and a dashboard that is quietly
+            // wrong is worse than one that is missing — it gets trusted.
+            Builder(builder: (context) {
+              final m = ref.watch(deskMetricsProvider);
+              String pct(double? v) =>
+                  v == null ? '—' : '${(v * 100).round()}%';
+              return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm,
+                  children: [
+                    _kpi('Today',
+                        requests.where((r) => isToday(r.createdAt)).length),
+                    _kpi('Awaiting vendors', m.awaitingVendors),
+                    _kpi('Quotes in', m.quotesReceived),
+                    _kpi('Available', m.available),
+                    _kpi('Not available', m.notAvailable),
+                    _kpi('Under review',
+                        m.byStatus[RequestStatus.underReview] ?? 0),
+                    _kpi('Awaiting customer',
+                        m.byStatus[RequestStatus.awaitingCustomer] ?? 0),
+                    _kpi('Confirmed',
+                        m.byStatus[RequestStatus.confirmed] ?? 0),
+                    _kpi('Cancelled',
+                        m.byStatus[RequestStatus.cancelled] ?? 0),
+                    _kpi('Vendors', vendors.where((v) => v.enabled).length),
+                    // Text rather than counts: a rate and a duration are
+                    // not quantities, and rendering them in the same tile
+                    // shape as "3 confirmed" invites them being read as
+                    // one.
+                    // "Availability rate", because that is what the number
+                    // IS (available quotes ÷ all quotes). "Reply rate"
+                    // made a desk with honest "not available" answers
+                    // read like suppliers were ignoring it.
+                    _stat('Availability rate', pct(m.responseRate),
+                        hint: 'Of the quotes that came back, how many '
+                            'said AVAILABLE. A supplier answering "not '
+                            'available" has still replied — this is '
+                            'about stock, not responsiveness.'),
+                    _stat('Typical reply',
+                        humanDuration(m.medianResponse),
+                        hint: 'Median time from sending a request to a '
+                            'supplier\'s quote landing. Median, not '
+                            'average — one three-week straggler does '
+                            'not move it.'),
+                    if (m.hasQuotes)
+                      _stat('Quote range',
+                          '${_rs(m.lowestQuotePkr)} – '
+                          '${_rs(m.highestQuotePkr)}'),
+                  ]);
+            }),
+            const SizedBox(height: AppSpace.md),
+            const TabBar(
+              isScrollable: true,
+              labelColor: AppColors.ink900,
+              indicatorColor: AppColors.gold500,
+              tabs: [
+                Tab(text: 'REQUESTS'),
+                Tab(text: 'VENDORS'),
+                Tab(text: 'DELIVERY'),
+                Tab(text: 'HOTELS'),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+            Expanded(
+              child: TabBarView(children: [
+                // ── Requests pipeline ─────────────────────────────────
+                Column(children: [
+                  Row(children: [
+                    for (final (key, label) in _filters)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(label),
+                          selected: _filter == key,
+                          onSelected: (_) =>
+                              setState(() => _filter = key),
+                        ),
+                      ),
+                    const Spacer(),
+                    SizedBox(
+                      width: 220,
+                      child: TextField(
+                        onChanged: _setSearch,
+                        decoration: const InputDecoration(
+                          hintText: 'Search number, name, hotel…',
+                          prefixIcon: Icon(Icons.search, size: 18),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    // Exports follow the FILTER and the SEARCH, not the
+                    // whole collection. "Everything open for Makkah this
+                    // week" is the thing anyone actually needs to send
+                    // someone, and an export that silently ignores the
+                    // filters above it produces a file nobody trusts twice.
+                    if (visible.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'Export these ${visible.length} to CSV',
+                        onPressed: () => exportCsv(
+                          'mavensfly-requests',
+                          _requestHeaders,
+                          [for (final r in visible) _requestRow(r, quotes)],
+                        ),
+                        icon: const Icon(Icons.table_view_outlined,
+                            size: 19),
+                      ),
+                      IconButton(
+                        tooltip: 'Export these ${visible.length} to PDF',
+                        onPressed: () => exportPdf(
+                          'Procurement requests',
+                          _requestHeaders,
+                          [for (final r in visible) _requestRow(r, quotes)],
+                          note: 'Filter: ${_filter.toUpperCase()}'
+                              '${_service == 'all' ? '' : ' · desk: $_service'}'
+                              '${_search.isEmpty ? '' : ' · search: "$_search"'}'
+                              ' · ${visible.length} request(s).',
+                        ),
+                        icon: const Icon(Icons.picture_as_pdf_outlined,
+                            size: 19),
+                      ),
+                    ],
+                  ]),
+                  // The board streams the newest 400. When the snapshot
+                  // actually hits that cap, say so — otherwise an older
+                  // still-open request silently vanishing from search
+                  // reads as data loss.
+                  if (requests.length >= 400)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                          'Showing the latest 400 requests — older ones '
+                          'are not on this board or in its search.',
+                          style: AppType.bodySmall(
+                              color: AppColors.textTertiary)),
+                    ),
+                  const SizedBox(height: AppSpace.sm),
+                  Expanded(
+                    child: visible.isEmpty
+                        ? Center(
+                            child: Text('No requests here yet.',
+                                style: AppType.body()))
+                        : ListView.separated(
+                            itemCount: visible.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, i) {
+                              final r = visible[i];
+                              final rQuotes = quotes
+                                  .where((q) =>
+                                      q.requestNumber == r.number)
+                                  .length;
+                              return ListTile(
+                                onTap: () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) => _RequestDialog(
+                                      requestId: r.id),
+                                ),
+                                leading: CircleAvatar(
+                                  backgroundColor: AppColors.ink50,
+                                  child: const Icon(Icons.hotel_outlined,
+                                      size: 18,
+                                      color: AppColors.ink700),
+                                ),
+                                title: Text(
+                                    '${r.number} · ${r.customerName}',
+                                    style: AppType.h3()
+                                        .copyWith(fontSize: 14.5)),
+                                subtitle: Text(
+                                  '${_requestSummary(r)}'
+                                  ' · $rQuotes quote${rQuotes == 1 ? '' : 's'}',
+                                  style: AppType.bodySmall()
+                                      .copyWith(fontSize: 12),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // The fan-out ran and NO supplier's
+                                    // sheet accepted the row. Without this
+                                    // the card reads "0 quotes" — silence —
+                                    // when the truth is "nothing was ever
+                                    // delivered", which is actionable.
+                                    // The quotes were always one tap away
+                                    // (the card opens the comparison), and
+                                    // nobody could tell. Say it, loudly,
+                                    // the moment there is one to see.
+                                    if (rQuotes > 0)
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(right: 6),
+                                        child: ActionChip(
+                                          avatar: const Icon(
+                                              Icons.request_quote_outlined,
+                                              size: 15,
+                                              color: AppColors.success),
+                                          label: Text(
+                                              rQuotes == 1
+                                                  ? 'View quote'
+                                                  : 'View $rQuotes quotes',
+                                              style: const TextStyle(
+                                                  fontSize: 11.5)),
+                                          onPressed: () => showDialog<void>(
+                                            context: context,
+                                            builder: (_) => _RequestDialog(
+                                                requestId: r.id),
+                                          ),
+                                        ),
+                                      ),
+                                    // A hole in the pipeline must never
+                                    // look like "waiting": each of these
+                                    // is a distinct, named state with the
+                                    // fix one click away.
+                                    if (r.fanoutNoVendor) ...[
+                                      Tooltip(
+                                        message: 'The fan-out ran and not '
+                                            'one configured vendor matched '
+                                            'this service. Add or tick a '
+                                            'vendor, then send.',
+                                        child: _deskPill('NO VENDOR MATCHED',
+                                            AppColors.gold700),
+                                      ),
+                                      _sendToVendorsButton(r.id),
+                                      const SizedBox(width: 4),
+                                    ] else if (r.fanoutHeld.isNotEmpty) ...[
+                                      Tooltip(
+                                        message: r.fanoutHeld ==
+                                                'missing required fields'
+                                            ? 'Held — missing: '
+                                                '${r.fanoutMissing.join(', ')}. '
+                                                'Fill them, then send.'
+                                            : 'Held: ${r.fanoutHeld}.',
+                                        child: _deskPill(
+                                            r.fanoutHeld == 'pipeline off'
+                                                ? 'PIPELINE OFF'
+                                                : 'HELD',
+                                            AppColors.ink500),
+                                      ),
+                                      if (r.fanoutHeld != 'pipeline off')
+                                        _sendToVendorsButton(r.id),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    if (r.fanoutFailed &&
+                                        r.fanoutDelivered == 0) ...[
+                                      Tooltip(
+                                        message: 'The fan-out ran but no '
+                                            'supplier sheet accepted the '
+                                            'row. Fix the endpoint or '
+                                            'token, then resend.',
+                                        child: Container(
+                                          padding: const EdgeInsets
+                                              .symmetric(
+                                              horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.error
+                                                .withValues(alpha: 0.1),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                                color: AppColors.error
+                                                    .withValues(
+                                                        alpha: 0.5)),
+                                          ),
+                                          child: Text('DELIVERY FAILED',
+                                              style: AppType.eyebrow(
+                                                      color:
+                                                          AppColors.error)
+                                                  .copyWith(fontSize: 9.5)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    // Available on a DELIVERED request:
+                                    // the row is there and a cell in it is
+                                    // wrong, which is not a delivery
+                                    // problem and must not be treated as
+                                    // one.
+                                    if (r.fanoutDelivered > 0)
+                                      _repairRowButton(r.id),
+                                    // Customer-delivery truth (email /
+                                    // WhatsApp), written by the server on
+                                    // approval. Red pill + one Retry that
+                                    // re-runs BOTH channels — a quotation
+                                    // that silently never reached the
+                                    // customer is not a state this desk
+                                    // can be in.
+                                    if (r.emailStatus.isNotEmpty ||
+                                        r.waStatus.isNotEmpty) ...[
+                                      if (r.emailStatus.isNotEmpty)
+                                        Tooltip(
+                                          message: r.emailStatus['ok'] == true
+                                              ? 'Quotation emailed via '
+                                                  '${r.emailStatus['via']}'
+                                              : 'Email failed: '
+                                                  '${r.emailStatus['error']}',
+                                          child: _deskPill(
+                                              r.emailStatus['ok'] == true
+                                                  ? 'EMAILED'
+                                                  : 'EMAIL FAILED',
+                                              r.emailStatus['ok'] == true
+                                                  ? AppColors.success
+                                                  : AppColors.error),
+                                        ),
+                                      if (r.waStatus.isNotEmpty) ...[
+                                        const SizedBox(width: 4),
+                                        Tooltip(
+                                          message: r.waStatus['ok'] == true
+                                              ? 'Quotation sent on WhatsApp'
+                                              : 'WhatsApp failed: '
+                                                  '${r.waStatus['error']}',
+                                          child: _deskPill(
+                                              r.waStatus['ok'] == true
+                                                  ? 'WHATSAPP OK'
+                                                  : 'WHATSAPP FAILED',
+                                              r.waStatus['ok'] == true
+                                                  ? AppColors.success
+                                                  : AppColors.error),
+                                        ),
+                                      ],
+                                      if (r.emailStatus['ok'] != true ||
+                                          (r.waStatus.isNotEmpty &&
+                                              r.waStatus['ok'] != true))
+                                        IconButton(
+                                          tooltip:
+                                              'Retry customer email + WhatsApp',
+                                          visualDensity:
+                                              VisualDensity.compact,
+                                          icon: const Icon(
+                                              Icons.notifications_active_outlined,
+                                              size: 18),
+                                          // Awaited with feedback: the
+                                          // fire-and-forget version gave
+                                          // no sign anything was queued,
+                                          // so a failed write read as a
+                                          // dead button.
+                                          onPressed: () async {
+                                            final messenger =
+                                                ScaffoldMessenger.of(
+                                                    context);
+                                            try {
+                                              await FirebaseFirestore
+                                                  .instance
+                                                  .collection(
+                                                      'hotelRequests')
+                                                  .doc(r.id)
+                                                  .update({
+                                                'notifyCustomerRetry': true
+                                              }).timeout(const Duration(
+                                                      seconds: 10));
+                                              messenger.showSnackBar(
+                                                  const SnackBar(
+                                                      content: Text(
+                                                          'Queued — the server '
+                                                          'retries both channels '
+                                                          'now.')));
+                                            } catch (e) {
+                                              messenger.showSnackBar(
+                                                  SnackBar(
+                                                      content: Text(
+                                                          'Could not queue the '
+                                                          'retry: $e')));
+                                            }
+                                          },
+                                        ),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    _statusPill(r.status),
+                                    // The per-request delivery control
+                                    // (DEFECT 4): on EVERY row, not only
+                                    // held/failed ones — the global sync
+                                    // is a pull, and repairing one row
+                                    // must not require hitting every
+                                    // vendor with everything.
+                                    IconButton(
+                                      tooltip: r.fanoutDone &&
+                                              r.fanoutDelivered > 0
+                                          ? 'Re-send to vendors'
+                                          : 'Send to vendors',
+                                      icon: Icon(
+                                          r.fanoutDone &&
+                                                  r.fanoutDelivered > 0
+                                              ? Icons.outgoing_mail
+                                              : Icons.send_outlined,
+                                          size: 18),
+                                      onPressed: () =>
+                                          showResendDialog(context, ref, r),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Internal costing sheet '
+                                          '(PDF) — supplier costs & '
+                                          'margins. Never send to a '
+                                          'customer',
+                                      icon: const Icon(
+                                          Icons.calculate_outlined,
+                                          size: 18),
+                                      onPressed: () =>
+                                          _internalCostingPdf(r),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Communications log — every '
+                                          'sheet, WhatsApp and email touch '
+                                          'for this request',
+                                      icon: const Icon(Icons.history,
+                                          size: 18),
+                                      onPressed: () =>
+                                          showCommsLogDialog(context, r),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Delete request',
+                                      icon: const Icon(Icons.delete_outline,
+                                          size: 18,
+                                          color: AppColors.textTertiary),
+                                      onPressed: () =>
+                                          _confirmDeleteRequest(context, r),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ]),
+                // ── Vendors ───────────────────────────────────────────
+                _VendorsTab(requests: requests, desk: _service),
+                // ── Did any of it actually arrive ─────────────────────
+                const AdminDeliveryTab(),
+                // ── Hotel directory content ───────────────────────────
+                const _HotelsTab(),
+              ]),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -4685,15 +4693,20 @@ String _ticketSummary(Map<String, dynamic> t) {
 }
 
 Widget _extractBadge(VendorQuote q) {
-  final (label, color) = switch (q.extractStatus) {
-    'done' => ('AI EXTRACTED', AppColors.success),
-    'reviewed' => ('REVIEWED', AppColors.success),
-    'needs_review' => ('NEEDS REVIEW', AppColors.gold700),
-    'failed' => ('EXTRACT FAILED', AppColors.error),
-    'unconfigured' => ('AI OFF', AppColors.textTertiary),
-    'removed' => ('MEDIA REMOVED', AppColors.textTertiary),
-    _ => ('PROCESSING', AppColors.textTertiary),
+  // NEEDS REVIEW was gold700 — a blue, one step from the blue that
+  // means "raised, untouched", so the one badge asking for a person
+  // looked like every other badge. It takes `warning` now, the token
+  // added for exactly this and until now used by nothing.
+  final (label, tone) = switch (q.extractStatus) {
+    'done' => ('AI EXTRACTED', StatusTone.good),
+    'reviewed' => ('REVIEWED', StatusTone.good),
+    'needs_review' => ('NEEDS REVIEW', StatusTone.needsReview),
+    'failed' => ('EXTRACT FAILED', StatusTone.bad),
+    'unconfigured' => ('AI OFF', StatusTone.idle),
+    'removed' => ('MEDIA REMOVED', StatusTone.idle),
+    _ => ('PROCESSING', StatusTone.idle),
   };
+  final color = tone.color;
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(

@@ -400,8 +400,15 @@ Future<void> _formDialog(
             child: const Text('Cancel')),
         FilledButton(
           onPressed: () async {
-            await onSave();
-            if (context.mounted) Navigator.pop(context);
+            // The dialog used to close whatever happened. A save the
+            // rules refused looked exactly like a save that worked —
+            // the form vanished, the list did not change, and the
+            // operator's own typing was gone with it. It closes on
+            // success now, and stays open with the reason on failure so
+            // the text can be saved again once access is granted.
+            final saved = await runGuarded(context, onSave,
+                success: 'Saved.');
+            if (saved && context.mounted) Navigator.pop(context);
           },
           child: const Text('Save'),
         ),
@@ -518,7 +525,9 @@ class _ReviewsTab extends ConsumerWidget {
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'reviews',
                     existing?.id,
                     Review(
@@ -534,8 +543,9 @@ class _ReviewsTab extends ConsumerWidget {
                           ? null
                           : video.text.trim(),
                     ).toMap(),
-                    logAs: 'Review by ${name.text.trim()}');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Review by ${name.text.trim()}'),
+                    success: 'Review saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),
@@ -648,7 +658,9 @@ class _AirlinesTab extends ConsumerWidget {
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'airlines',
                     existing?.id,
                     Airline(
@@ -658,8 +670,9 @@ class _AirlinesTab extends ConsumerWidget {
                       enabled: existing?.enabled ?? true,
                       logoData: logoData,
                     ).toMap(),
-                    logAs: 'Airline "${name.text.trim()}"');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Airline "${name.text.trim()}"'),
+                    success: 'Airline saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),
@@ -727,7 +740,9 @@ class _DocRequirementsTab extends ConsumerWidget {
                     child: const Text('Cancel')),
                 FilledButton(
                   onPressed: () async {
-                    await ref.read(adminRepoProvider).saveDoc(
+                    final saved = await runGuarded(
+                        context,
+                        () => ref.read(adminRepoProvider).saveDoc(
                         'docRequirements',
                         existing?.id,
                         DocRequirement(
@@ -739,8 +754,9 @@ class _DocRequirementsTab extends ConsumerWidget {
                           enabled: existing?.enabled ?? true,
                         ).toMap(),
                         logAs:
-                            'Booking document "${title.text.trim()}"');
-                    if (context.mounted) Navigator.pop(context);
+                            'Booking document "${title.text.trim()}"'),
+                        success: 'Booking document saved.');
+                    if (saved && context.mounted) Navigator.pop(context);
                   },
                   child: const Text('Save'),
                 ),

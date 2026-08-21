@@ -31,13 +31,17 @@ import 'widgets/admin_ui.dart';
 final _fmt = DateFormat('d MMM, h:mm a');
 String _when(DateTime? dt) => dt == null ? '—' : _fmt.format(dt);
 
+// What the status MEANS; the tone owns the colour (widgets/admin_ui).
+// `quoted` was ink800 here and `partial` was ink500 on the invoices
+// board — one meaning, two blues.
 Color _statusColor(LeadStatus s) => switch (s) {
-      LeadStatus.fresh => AppColors.gold600,
-      LeadStatus.contacted => AppColors.ink500,
-      LeadStatus.quoted => AppColors.ink800,
-      LeadStatus.won => AppColors.success,
-      LeadStatus.lost => AppColors.error,
-    };
+      LeadStatus.fresh => StatusTone.waiting,
+      LeadStatus.contacted => StatusTone.working,
+      LeadStatus.quoted => StatusTone.working,
+      LeadStatus.won => StatusTone.good,
+      LeadStatus.lost => StatusTone.bad,
+    }
+        .color;
 
 bool _isOverseer(StaffMember? me) =>
     me != null &&
@@ -658,19 +662,24 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                               'at least 7 digits.')));
                   return;
                 }
-                await ref.read(adminRepoProvider).createManualLead(
-                    Inquiry(
-                      name: name.text.trim(),
-                      phone: phone.text.trim(),
-                      email: email.text.trim(),
-                      city: city.text.trim(),
-                      service: service.text.trim(),
-                      campaign: campaign.text.trim(),
-                      source: source,
-                      message: message.text.trim(),
-                      dept: dept,
-                    ).toMap());
-                if (context.mounted) Navigator.pop(context);
+                // The whole form's typing lives in this dialog. It
+                // must not close on a save that did not happen.
+                final added = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).createManualLead(
+                        Inquiry(
+                          name: name.text.trim(),
+                          phone: phone.text.trim(),
+                          email: email.text.trim(),
+                          city: city.text.trim(),
+                          service: service.text.trim(),
+                          campaign: campaign.text.trim(),
+                          source: source,
+                          message: message.text.trim(),
+                          dept: dept,
+                        ).toMap()),
+                    success: '${name.text.trim()} added to the CRM.');
+                if (added && context.mounted) Navigator.pop(context);
               },
               child: const Text('Add Lead'),
             ),
@@ -759,8 +768,15 @@ class _BulkBar extends ConsumerWidget {
           label: 'Assign department',
           onTap: () async {
             final dept = await _pickDept(context);
-            if (dept == null) return;
-            await repo.bulkAssignLeads(leads, dept: dept);
+            if (dept == null || !context.mounted) return;
+            // A bulk action that the rules refuse used to close the
+            // selection bar and change nothing — on a screen where the
+            // operator had just ticked twenty leads.
+            await runGuarded(
+                context, () => repo.bulkAssignLeads(leads, dept: dept),
+                success: '${leads.length} lead'
+                    '${leads.length == 1 ? '' : 's'} moved to '
+                    '$dept.');
             onDone();
           },
         ),
@@ -771,8 +787,12 @@ class _BulkBar extends ConsumerWidget {
           label: 'Assign staff',
           onTap: () async {
             final email = await _pickStaff(context, staff);
-            if (email == null) return;
-            await repo.bulkAssignLeads(leads, staffEmail: email);
+            if (email == null || !context.mounted) return;
+            await runGuarded(
+                context,
+                () => repo.bulkAssignLeads(leads, staffEmail: email),
+                success: '${leads.length} lead'
+                    '${leads.length == 1 ? '' : 's'} assigned to $email.');
             onDone();
           },
         ),
@@ -795,10 +815,13 @@ class _BulkBar extends ConsumerWidget {
                 ],
               ),
             );
-            if (s == null) return;
+            if (s == null || !context.mounted) return;
             // One batch, one summary ping — the per-lead loop made
             // four writes and a phone notification per selected lead.
-            await repo.bulkSetLeadStatus(leads, s);
+            await runGuarded(
+                context, () => repo.bulkSetLeadStatus(leads, s),
+                success: '${leads.length} lead'
+                    '${leads.length == 1 ? '' : 's'} set to ${s.label}.');
             onDone();
           },
         ),
@@ -1232,10 +1255,12 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                         initialDate: DateTime.now()
                             .add(const Duration(days: 1)),
                       );
-                      if (date != null) {
-                        await repo.setFollowUp(lead, date);
-                      }
-                      if (context.mounted) Navigator.pop(context);
+                      if (date == null || !context.mounted) return;
+                      final set = await runGuarded(
+                          context, () => repo.setFollowUp(lead, date),
+                          success: 'Follow-up set for '
+                              '${dayOf(date)}.');
+                      if (set && context.mounted) Navigator.pop(context);
                     },
                   ),
                   OutlinedButton.icon(
@@ -1412,8 +1437,13 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 FilledButton(
                   onPressed: () async {
                     if (_note.text.trim().isEmpty) return;
-                    await repo.addNote(lead, _note.text.trim());
-                    _note.clear();
+                    // The box used to empty itself whatever happened,
+                    // so a refused note looked filed and the typing was
+                    // gone. It clears only once the note is in.
+                    final added = await runGuarded(
+                        context,
+                        () => repo.addNote(lead, _note.text.trim()));
+                    if (added) _note.clear();
                   },
                   child: const Text('Add'),
                 ),
@@ -1461,9 +1491,13 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                   message:
                       'This permanently removes "${lead.name}" and its '
                       'history.');
-              if (!ok) return;
-              await repo.deleteLead(lead);
-              if (context.mounted) Navigator.pop(context);
+              if (!ok || !context.mounted) return;
+              // Closing the panel is the confirmation that it worked,
+              // so it must not close when it did not.
+              final gone = await runGuarded(
+                  context, () => repo.deleteLead(lead),
+                  success: '"${lead.name}" deleted.');
+              if (gone && context.mounted) Navigator.pop(context);
             },
             child: const Text('Delete',
                 style: TextStyle(color: AppColors.error)),

@@ -310,7 +310,10 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                         'The account loses all access immediately. '
                         'The Firebase Auth login should also be '
                         'removed from the Firebase console.');
-                if (ok) await repo.deleteStaff(u.email);
+                if (!ok || !mounted) return;
+                await runGuarded(
+                    context, () => repo.deleteStaff(u.email),
+                    success: '${u.email} removed.');
               },
             ),
         ]),

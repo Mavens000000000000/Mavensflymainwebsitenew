@@ -114,6 +114,12 @@ const PAIRS = [
   ['white', 'ink800', 'text', 'label on the rail at its darkest'],
   ['success', 'successTint', 'text', 'a WON/PAID pill on its own tint'],
   ['error', 'errorTint', 'text', 'a failed/lost pill on its own tint'],
+  // StatusTone.needsReview took `warning` when the hotel desk's NEEDS
+  // REVIEW badge stopped borrowing a blue. The badge paints the token
+  // on its own 10% wash, so that pairing is held here like the other
+  // two — it is the only place in the console where 8.5px type sits on
+  // a tint of its own colour.
+  ['warning', 'warningTint', 'text', 'a NEEDS REVIEW badge on its own tint'],
 ];
 
 // Grounds and foregrounds that are not tokens in their own right.
@@ -122,6 +128,7 @@ const LITERAL = {
   // The 9% tints StatusPill paints under a status label, over white.
   successTint: null, // computed below from success
   errorTint: null,
+  warningTint: null,
 };
 
 /** c over white at `a` alpha — what a `withValues(alpha:)` tint becomes. */
@@ -151,6 +158,9 @@ for (const [name, kind] of FOREGROUNDS) {
 // Pairs — a foreground against the ONE ground it is painted on.
 LITERAL.successTint = over(hex('success'), 0.09);
 LITERAL.errorTint = over(hex('error'), 0.09);
+// The extract badge washes at 10%, not the pill's 9% — the darker of
+// the two grounds, so this is the honest number.
+LITERAL.warningTint = over(hex('warning'), 0.10);
 const resolve = (name) =>
   LITERAL[name] !== undefined ? LITERAL[name] : hex(name);
 

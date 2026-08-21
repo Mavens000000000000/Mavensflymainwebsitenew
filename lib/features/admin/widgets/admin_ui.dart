@@ -82,9 +82,57 @@ class StatCard extends StatelessWidget {
   }
 }
 
+/// What a status MEANS, so that every screen colours it the same way.
+///
+/// Four screens each kept their own status→colour switch. They mostly
+/// agreed, and the places they did not were the ones that mattered:
+/// "needs review" on the hotel desk was gold700 while "fresh" on the
+/// leads board was gold600 — two different blues for two different
+/// meanings that a glance reads as one. And `AppColors.warning`, added
+/// precisely so that "awaiting a human" would stop borrowing a colour
+/// that means something else, was defined and then never used by
+/// anything.
+///
+/// A screen maps its own vocabulary onto a tone; the tone owns the
+/// colour. A new status is then a one-line decision about MEANING, not
+/// a fresh guess at a token.
+enum StatusTone {
+  /// Raised, and nobody has touched it yet.
+  waiting,
+
+  /// Somebody is working on it — moving, but not finished.
+  working,
+
+  /// Stopped, and waiting on a person to decide something.
+  needsReview,
+
+  /// Finished the way it was supposed to finish.
+  good,
+
+  /// Finished the way it was not supposed to finish.
+  bad,
+
+  /// Closed, cancelled, switched off — not a result, just over.
+  idle;
+
+  Color get color => switch (this) {
+        StatusTone.waiting => AppColors.gold600,
+        StatusTone.working => AppColors.ink500,
+        StatusTone.needsReview => AppColors.warning,
+        StatusTone.good => AppColors.success,
+        StatusTone.bad => AppColors.error,
+        StatusTone.idle => AppColors.textTertiary,
+      };
+}
+
 /// Compact colored status pill.
 class StatusPill extends StatelessWidget {
   const StatusPill(this.text, this.color, {super.key});
+
+  /// The same pill, coloured by what the status means rather than by a
+  /// token the call site picked.
+  StatusPill.tone(this.text, StatusTone tone, {super.key})
+      : color = tone.color;
 
   final String text;
   final Color color;

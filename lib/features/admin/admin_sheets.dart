@@ -363,11 +363,13 @@ class _AdminSheetsSectionState
                   message:
                       'Leads already imported from "${c.name}" stay in '
                       'the CRM. Only the connection is removed.');
-              if (ok) {
-                await ref.read(adminRepoProvider).deleteDoc(
-                    'sheetConnections', c.id,
-                    logAs: 'Sheet connection "${c.name}" removed');
-              }
+              if (!ok || !mounted) return;
+              await runGuarded(
+                  context,
+                  () => ref.read(adminRepoProvider).deleteDoc(
+                      'sheetConnections', c.id,
+                      logAs: 'Sheet connection "${c.name}" removed'),
+                  success: '"${c.name}" disconnected.');
             },
             icon: const Icon(Icons.delete_outline,
                 size: 18, color: AppColors.error),
@@ -416,10 +418,13 @@ class _AdminSheetsSectionState
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
-              await ref.read(adminRepoProvider).saveSettings(
+              final saved = await runGuarded(
+                  context,
+                  () => ref.read(adminRepoProvider).saveSettings(
                   'integrations',
-                  {'googleSheetsApiKey': key.text.trim()});
-              if (context.mounted) Navigator.pop(context);
+                  {'googleSheetsApiKey': key.text.trim()}),
+                  success: 'Google Sheets API key saved.');
+              if (saved && context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),
@@ -553,11 +558,14 @@ class _AdminSheetsSectionState
                   lastSyncAt: existing?.lastSyncAt,
                   createdAt: existing?.createdAt,
                 ).toMap();
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'sheetConnections', existing?.id, data,
                     logAs:
-                        'Sheet connection "${name.text.trim()}" saved');
-                if (context.mounted) Navigator.pop(context);
+                        'Sheet connection "${name.text.trim()}" saved'),
+                    success: 'Sheet connection saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save connection'),
             ),
@@ -682,12 +690,15 @@ class _AdminSheetsSectionState
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'sheetConnections',
                     c.id,
                     {'mapping': mapping, 'headers': headers},
-                    logAs: 'Sheet "${c.name}" mapping updated');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Sheet "${c.name}" mapping updated'),
+                    success: 'Column mapping saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save mapping'),
             ),

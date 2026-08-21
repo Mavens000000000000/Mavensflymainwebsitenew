@@ -278,7 +278,11 @@ class _AdminPackagesSectionState
                   message:
                       'The package is removed from the backend and '
                       'the website.');
-              if (ok) await repo.deletePackage(p.id);
+              if (!ok || !mounted) return;
+              // A denied delete used to close the confirm dialog and do
+              // nothing — no error, no row removed, no way to tell.
+              await runGuarded(context, () => repo.deletePackage(p.id),
+                  success: '"${p.title}" deleted.');
             },
           ),
         ]),

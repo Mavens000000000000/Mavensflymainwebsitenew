@@ -593,7 +593,9 @@ class _ServiceCostingScreenState
                               0,
                         ),
                   ];
-                  await ref.read(adminRepoProvider).saveDoc(
+                  final saved = await runGuarded(
+                      context,
+                      () => ref.read(adminRepoProvider).saveDoc(
                       'serviceCosts',
                       '${item.type}_${item.id}',
                       ServiceCost(
@@ -606,8 +608,9 @@ class _ServiceCostingScreenState
                         attachmentName: existing?.attachmentName ?? '',
                       ).toMap(),
                       logAs:
-                          'Costing "${item.label}" = ${_rs(totalOf())}');
-                  if (context.mounted) Navigator.pop(context);
+                          'Costing "${item.label}" = ${_rs(totalOf())}'),
+                      success: 'Costing saved.');
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
                 child: const Text('Save Costing'),
               ),
@@ -1283,7 +1286,9 @@ class FinanceUsersScreen extends ConsumerWidget {
               onPressed: () async {
                 final e = email.text.trim().toLowerCase();
                 if (e.isEmpty) return;
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'financeUsers',
                     e,
                     FinanceUser(
@@ -1293,8 +1298,9 @@ class FinanceUsersScreen extends ConsumerWidget {
                             perms: perms,
                             enabled: enabled)
                         .toMap(),
-                    logAs: 'Finance user $e updated');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Finance user $e updated'),
+                    success: 'Finance user saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),

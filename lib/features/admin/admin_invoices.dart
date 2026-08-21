@@ -35,14 +35,15 @@ final _fmt = DateFormat('d MMM y');
 String newInvoiceNumber({bool b2b = false}) =>
     docNumber('MF-INV${b2b ? '-B2B' : ''}');
 
-Color _docColor(InvoiceDoc d) => d.kind == 'receipt'
-    ? AppColors.success
-    : switch (d.status) {
-        'paid' => AppColors.success,
-        'partial' => AppColors.ink500,
-        'cancelled' => AppColors.textTertiary,
-        _ => AppColors.gold600,
-      };
+Color _docColor(InvoiceDoc d) => (d.kind == 'receipt'
+        ? StatusTone.good
+        : switch (d.status) {
+            'paid' => StatusTone.good,
+            'partial' => StatusTone.working,
+            'cancelled' => StatusTone.idle,
+            _ => StatusTone.waiting,
+          })
+    .color;
 
 class AdminInvoicesSection extends ConsumerStatefulWidget {
   const AdminInvoicesSection({super.key});

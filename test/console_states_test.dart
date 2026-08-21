@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mavensfly/core/design/tokens.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 
 Widget host(Widget child, {Size size = const Size(1280, 900)}) =>
@@ -120,6 +121,40 @@ void main() {
         (t) async {
       await t.pumpWidget(host(probe(380)));
       expect(measured, 380);
+    });
+  });
+
+  group('a status is coloured by what it means', () {
+    test('every tone is a different colour — no two meanings share one',
+        () {
+      final colours = {for (final t in StatusTone.values) t.color};
+      expect(colours, hasLength(StatusTone.values.length));
+    });
+
+    test('needs-review is the one that asks for a person, and stops '
+        'borrowing a blue', () {
+      // It was gold700 on the hotel desk: one step from gold600, which
+      // means "raised, nobody has touched it". Two meanings, one glance,
+      // no difference. `warning` was added in Wave 7 for exactly this
+      // and used by nothing until now.
+      expect(StatusTone.needsReview.color, AppColors.warning);
+      expect(StatusTone.needsReview.color, isNot(AppColors.gold700));
+      expect(StatusTone.needsReview.color, isNot(AppColors.gold600));
+    });
+
+    test('finished-well and finished-badly are the two the eye reads '
+        'first', () {
+      expect(StatusTone.good.color, AppColors.success);
+      expect(StatusTone.bad.color, AppColors.error);
+    });
+
+    test('over is not a result — it recedes', () {
+      expect(StatusTone.idle.color, AppColors.textTertiary);
+    });
+
+    test('the pill can take a tone directly', () {
+      expect(StatusPill.tone('WON', StatusTone.good).color,
+          AppColors.success);
     });
   });
 }
