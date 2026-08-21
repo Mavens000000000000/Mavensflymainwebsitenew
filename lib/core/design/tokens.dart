@@ -50,6 +50,24 @@ abstract final class AppColors {
   static const line = Color(0xFFC9D7E9); // hairlines — crisp, visibly blue
   static const lineOnDark = Color(0x2EFFFFFF);
 
+  /// The frame colour for DENSE, DATA-BEARING surfaces — the console's
+  /// cards, table hairlines, input borders and dividers.
+  ///
+  /// `line` measures 1.46:1 on white. WCAG 1.4.11 asks 3:1 of a boundary
+  /// a reader has to make out, and on a marketing page a hairline is
+  /// decoration that may whisper — but on a table of forty rows the
+  /// border IS the structure, and at 1.46 the console reads flat and
+  /// washed out however good the type is. (`line`'s own comment calls it
+  /// "crisp, visibly blue". It is neither.)
+  ///
+  /// Deliberately a SECOND token rather than a change to `line`: the
+  /// public site keeps the airy hairline it was designed with, and the
+  /// console gets a frame you can see. Same hue and family as ink300 —
+  /// two percent darker, which is invisible to the eye and the
+  /// difference between 2.94:1 and 3.05:1 on the console's own paper
+  /// ground, where a divider on the page (not inside a card) sits.
+  static const lineStrong = Color(0xFF6991B8); // 3.31 on white, 3.05 on paper
+
   // Text — tuned darker/brighter for stronger contrast. (Second pass,
   // owner feedback: light sections read "dim" — body and muted text
   // deepened again for crisp readability on every band.)
@@ -69,8 +87,60 @@ abstract final class AppColors {
 
   // Functional
   static const whatsapp = Color(0xFF1FAD53);
-  static const success = Color(0xFF1E8E5A);
+  // #1E8E5A measured 4.14:1 on white — under the 4.5:1 body text needs,
+  // and 3.72:1 on its own 9% tint, which is where it is actually used and
+  // where the type is 8.5px. The result was that WON, PAID and CONFIRMED
+  // read WEAKER than LOST, which is precisely backwards. Darkened on the
+  // same hue: 5.34:1 on white, 4.73:1 on the tint, and it reads no
+  // heavier — the same correction, for the same reason, that
+  // textTertiary already carries above.
+  // tool/build/check_contrast.mjs holds the line from here.
+  static const success = Color(0xFF1A7A4C);
   static const error = Color(0xFFB3442E);
+
+  /// The two states the palette had no colour for, so every screen that
+  /// needed one reached for a raw literal or reused `error` — which told
+  /// an operator that "awaiting approval" and "the save failed" were the
+  /// same kind of event.
+  static const warning = Color(0xFF8A5A00); // 5.93:1 on white
+  static const info = gold700; // 7.62:1 on white — already in the scale
+
+  // ── Console navigation rail ─────────────────────────────────────────
+  //
+  // The four colours that define the sidebar were raw Color(0x…) literals
+  // in admin_dashboard.dart with no token behind them, and three of the
+  // four were the ones failing contrast. They are tokens now, at ratios
+  // that pass, measured against the rail's own gradient.
+  //
+  // The rail paints inkGradient (ink950 → ink800 → ink500), so the LOWER
+  // group headers sit on the lightest end — which is the end that has to
+  // clear the bar. Every ratio below is stated against ink500, the worst
+  // case, not against the navy at the top.
+
+  /// Group headers ("OPERATIONS", "ACCOUNTING"). Was #6E8FB5 = 2.96:1 on
+  /// ink500 — failing both AA and AA-large, on 10px uppercase type.
+  static const navGroup = ink200; // 5.25:1 on ink500
+
+  /// Unselected item labels. Was #C9D9EC.
+  static const navItem = Color(0xFFDCE8F5); // 7.85:1 on ink500
+
+  /// Icons and secondary marks on the rail. Was #9DB6D4.
+  static const navIcon = Color(0xFFB9CFE6); // 6.14:1 on ink500
+
+  /// The selected item's fill. Was `goldGradient`, whose lightest stop is
+  /// gold400 (#3D99EC) — white on it measures 3.01:1, on the most-clicked
+  /// control in the console, at 12.5px w700, which is not "large text" by
+  /// any reading of 1.4.3.
+  ///
+  /// Same gradient, same direction, one stop darker at the light end: the
+  /// selection still reads as the brand's blue sweep and the label on it
+  /// is legible.
+  static const navSelected = gold600; // white on it: 5.95:1
+  static const navSelectedGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [gold600, gold700, ink500],
+  );
 
   /// Signature dark gradient — the logo's own navy→blue, exactly as on
   /// the original mavensflytravel.com (#102748 → #004577).
@@ -100,8 +170,15 @@ abstract final class AppColors {
 
 /// 4-pt spacing scale.
 abstract final class AppSpace {
+  // The gaps that were missing, and that the console therefore wrote by
+  // hand 74 times: `AppSpace.sm + 2` appearing throughout a codebase is
+  // the scale telling you it has no step there.
+  static const xxs = 2.0;
   static const xs = 4.0;
+  static const xs2 = 6.0;
   static const sm = 8.0;
+  static const sm2 = 10.0;
+  static const smd = 12.0;
   static const md = 16.0;
   static const lg = 24.0;
   static const xl = 32.0;
@@ -130,6 +207,10 @@ abstract final class AppSpace {
 /// softness, with a new `xxl` for the large full-bleed surfaces the
 /// reference rounds hardest.
 abstract final class AppRadius {
+  /// Dense controls — a pill, a chip, a tight inset field. The scale
+  /// bottomed out at 12, so the console reached past it for `circular(8)`
+  /// and `circular(6)` instead.
+  static const xs = 8.0;
   static const sm = 12.0;
   static const md = 16.0;
   static const lg = 24.0;
@@ -201,6 +282,21 @@ abstract final class AppMotion {
   /// Set to `true` to bring the motion back, all of it, in one place.
   static const bool ambient = false;
 
+  /// Interface feedback — the console's side of the same decision.
+  ///
+  /// [ambient] answers "should the MARKETING SITE move?", and the owner's
+  /// answer was no: drifting gradients and parallax on a landing page
+  /// read as lag on a Lahore mobile. But it is a global `const`, so it
+  /// silently governed the admin console too — every `AppMotion.fast`
+  /// there, including the sidebar's selection transition and every button
+  /// hover, collapsed to one millisecond.
+  ///
+  /// Those are not ambient motion. They are FEEDBACK: the 120ms that
+  /// tells a person their click landed on the thing they aimed at. A
+  /// landing-page decision should not have been making that call, and
+  /// this is the boolean that separates them.
+  static const bool ui = true;
+
   // A cut, not a quick transition. "Remove all animations" is not "make
   // the animations fast", so these collapse to less than one frame:
   // hover still lifts a card, focus still draws a ring, a tab still swaps
@@ -222,6 +318,15 @@ abstract final class AppMotion {
   static const base = ambient ? Duration(milliseconds: 240) : _cut;
   static const slow = ambient ? Duration(milliseconds: 420) : _cut;
   static const easeOut = Curves.easeOutCubic;
+
+  /// Console feedback durations. Short enough that nobody waits, long
+  /// enough that the eye follows what moved.
+  ///
+  /// Deliberately shorter than the site's — an operator crosses this
+  /// interface hundreds of times a day, and 240ms that delights a
+  /// first-time visitor is an obstacle by the fortieth click.
+  static const uiFast = ui ? Duration(milliseconds: 110) : _cut;
+  static const uiBase = ui ? Duration(milliseconds: 160) : _cut;
 
   /// True when the visitor has asked their system for less movement.
   ///

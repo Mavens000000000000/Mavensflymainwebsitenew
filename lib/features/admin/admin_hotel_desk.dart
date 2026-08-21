@@ -134,9 +134,12 @@ final deskMetricsProvider = Provider<DeskMetrics>((ref) {
   return deskMetrics(requests: requests, quotes: quotes);
 });
 
-String _rs(int v) => 'PKR ${NumberFormat('#,##0').format(v)}';
-String _dt(DateTime? d) =>
-    d == null ? '—' : DateFormat('d MMM, HH:mm').format(d);
+// The desk said "PKR 45,000" for the same rupee Finance called
+// "Rs 45,000" one click away, and neither parenthesised a negative.
+// One definition now (widgets/admin_ui.dart), aliased so the call sites
+// in this 7,000-line file are untouched.
+const _rs = rs;
+const _dt = momentOf;
 
 /// Advances a request's status, appends the timeline event, and keeps
 /// the customer-facing mirror in step. One choke point = no drift.

@@ -265,7 +265,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         const SizedBox(height: AppSpace.sm),
         // Controls row.
         Wrap(
-          spacing: AppSpace.sm + 2,
+          spacing: AppSpace.sm2,
           runSpacing: AppSpace.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -347,7 +347,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         else ...[
           // Summary chips.
           Wrap(
-            spacing: AppSpace.sm + 2,
+            spacing: AppSpace.sm2,
             runSpacing: AppSpace.sm,
             children: [
               _chip('Opening', 'Rs ${_rs(opening)}'),

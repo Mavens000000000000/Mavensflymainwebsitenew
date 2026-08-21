@@ -63,7 +63,7 @@ class AdminVisasScreen extends ConsumerWidget {
             ),
           for (final v in visas)
             Card(
-              margin: const EdgeInsets.only(bottom: AppSpace.sm + 2),
+              margin: const EdgeInsets.only(bottom: AppSpace.sm2),
               child: ListTile(
                 leading: Icon(
                     v.enabled
@@ -223,6 +223,20 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
             onPressed: _saving
                 ? null
                 : () async {
+                    // Was one click, no question, no undo — and it wipes
+                    // every day-tier and requirement typed for this
+                    // country, sitting next to Cancel and Save in the
+                    // same row of an edit dialog.
+                    final sure = await confirmDialog(
+                      context,
+                      title: 'Reset ${v!.country} to defaults?',
+                      message: 'Every price tier, processing time and '
+                          'document requirement typed for ${v!.country} '
+                          'is deleted and the built-in defaults come '
+                          'back. This cannot be undone.',
+                      confirmLabel: 'Reset',
+                    );
+                    if (!sure) return;
                     // Removes the override; built-in defaults return.
                     await ref.read(adminRepoProvider).deleteDoc(
                         'visas', v!.slug,

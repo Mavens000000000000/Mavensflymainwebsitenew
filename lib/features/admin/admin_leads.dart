@@ -672,7 +672,7 @@ class _BulkBar extends ConsumerWidget {
     final staff = ref.watch(staffListProvider).value ?? const [];
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.lg, vertical: AppSpace.sm + 2),
+          horizontal: AppSpace.lg, vertical: AppSpace.sm2),
       decoration: const BoxDecoration(
         gradient: AppColors.inkGradient,
         boxShadow: [

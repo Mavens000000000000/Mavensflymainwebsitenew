@@ -717,7 +717,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(top: AppSpace.sm),
-                    padding: const EdgeInsets.all(AppSpace.sm + 2),
+                    padding: const EdgeInsets.all(AppSpace.sm2),
                     decoration: BoxDecoration(
                       color: AppColors.gold100,
                       borderRadius: BorderRadius.circular(AppRadius.md),

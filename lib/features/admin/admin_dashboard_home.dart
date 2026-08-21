@@ -12,6 +12,7 @@ import '../../data/models/procurement.dart';
 import '../../data/seed_frontend_data.dart';
 import 'admin_hotel_desk.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
 
@@ -25,10 +26,20 @@ class AdminDashboardHome extends ConsumerWidget {
     final leadsAsync = ref.watch(leadsProvider);
     final activity = ref.watch(activityProvider);
 
-    return leadsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('$e')),
-      data: (all) {
+    // The console's FRONT DOOR. The dashboard is reachable by every
+    // login, so this `.when` is the first thing an HR account with only
+    // users.view meets — and its error branch used to render the raw
+    // FirebaseException string as the entire content of the page. A
+    // permission-denied read looked like a crash.
+    //
+    // AsyncSection already carries the right copy for exactly this case,
+    // including the permission-denied wording, and was written before
+    // this screen. It simply was not used here.
+    return AsyncSection<List<Lead>>(
+      value: leadsAsync,
+      what: 'your dashboard',
+      onRetry: () => ref.invalidate(leadsProvider),
+      builder: (all) {
         // Scope to my department unless super/accounts.
         final scoped = (me != null &&
                 me.department != Department.superAdmin &&
@@ -143,13 +154,13 @@ class AdminDashboardHome extends ConsumerWidget {
                   boxShadow: AppShadows.rest,
                 ),
                 child: Flex(
-                  direction: MediaQuery.sizeOf(context).width > 760
+                  direction: _paneWidth(context) > 760
                       ? Axis.horizontal
                       : Axis.vertical,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      flex: MediaQuery.sizeOf(context).width > 760
+                      flex: _paneWidth(context) > 760
                           ? 1
                           : 0,
                       child: Column(
@@ -267,7 +278,16 @@ class AdminDashboardHome extends ConsumerWidget {
                   icon: Icons.bolt_outlined, title: 'Leads Pulse'),
               const SizedBox(height: AppSpace.md),
               LayoutBuilder(builder: (context, constraints) {
-                final columns = constraints.maxWidth >= 1000 ? 5 : 2;
+                // Was `>= 1000 ? 5 : 2` — no three, no four. Five columns
+      // therefore needed a 1000px PANE, which behind a 248px rail means
+      // a 1296px window; on the 1280×800 laptop this console is mostly
+      // used on, that fell to TWO, so the dashboard showed five
+      // enormous half-width cards while the panels below it — measured
+      // against the WINDOW, not the pane, 296px apart — laid themselves
+      // out side by side. The two decisions disagreed because they were
+      // measuring different boxes.
+      final w = constraints.maxWidth;
+      final columns = w >= 1180 ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;
                 final width = ((constraints.maxWidth -
                             (columns - 1) * AppSpace.md) /
                         columns)
@@ -348,13 +368,13 @@ class AdminDashboardHome extends ConsumerWidget {
               // Staff & campaign performance — the Main Admin's view of
               // who is handling what and which marketing pays off.
               Flex(
-                direction: MediaQuery.sizeOf(context).width > 1000
+                direction: _paneWidth(context) > 1000
                     ? Axis.horizontal
                     : Axis.vertical,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    flex: MediaQuery.sizeOf(context).width > 1000 ? 1 : 0,
+                    flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: _Panel(
                       title: 'Staff performance',
                       child: byStaff.isEmpty
@@ -392,7 +412,7 @@ class AdminDashboardHome extends ConsumerWidget {
                   const SizedBox(
                       width: AppSpace.lg, height: AppSpace.lg),
                   Expanded(
-                    flex: MediaQuery.sizeOf(context).width > 1000 ? 1 : 0,
+                    flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: _Panel(
                       title: 'Campaign & source performance',
                       child: byCampaign.isEmpty
@@ -429,13 +449,13 @@ class AdminDashboardHome extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpace.xl),
               Flex(
-                direction: MediaQuery.sizeOf(context).width > 1000
+                direction: _paneWidth(context) > 1000
                     ? Axis.horizontal
                     : Axis.vertical,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    flex: MediaQuery.sizeOf(context).width > 1000 ? 1 : 0,
+                    flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: _Panel(
                       title: 'Follow-ups due',
                       child: dueFollowUps.isEmpty
@@ -462,7 +482,7 @@ class AdminDashboardHome extends ConsumerWidget {
                   const SizedBox(
                       width: AppSpace.lg, height: AppSpace.lg),
                   Expanded(
-                    flex: MediaQuery.sizeOf(context).width > 1000 ? 1 : 0,
+                    flex: _paneWidth(context) > 1000 ? 1 : 0,
                     child: _Panel(
                       title: 'Daily work report',
                       child: activity.when(
@@ -567,7 +587,7 @@ class _GroupHeader extends StatelessWidget {
             gradient: AppColors.inkGradient, shape: BoxShape.circle),
         child: Icon(icon, size: 15, color: AppColors.gold300),
       ),
-      const SizedBox(width: AppSpace.sm + 2),
+      const SizedBox(width: AppSpace.sm2),
       Text(title, style: AppType.h3().copyWith(fontSize: 17)),
     ]);
   }
@@ -633,6 +653,30 @@ class _KpiCard extends StatelessWidget {
 
 /// Responsive KPI row — the same column math as the Leads Pulse, shared
 /// by the department pulses so every card row breaks at the same widths.
+/// The width of the CONTENT PANE — which is not the width of the window.
+///
+/// The console's rail is 248px wide and it appears at a 980px window, so
+/// every layout decision on this page that read `MediaQuery.sizeOf` was
+/// measuring a box 248px larger than the one it was laying out into. On
+/// a 1280px laptop the panels below thought they had 1280 and actually
+/// had 1032; the KPI grid, which correctly used `constraints.maxWidth`,
+/// thought they had 1032 — and so the two halves of the same screen
+/// disagreed about how much room there was, which is why five enormous
+/// half-width cards could sit above two cramped side-by-side panels.
+///
+/// Reads the enclosing LayoutBuilder's constraints where the caller
+/// gives it one and falls back to the window otherwise, so it is never
+/// worse than what it replaced.
+double _paneWidth(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is RenderBox && box.hasSize && box.size.width > 0) {
+    return box.size.width;
+  }
+  final window = MediaQuery.sizeOf(context).width;
+  // The rail is only mounted above the dashboard's own breakpoint.
+  return window >= 980 ? window - 248 : window;
+}
+
 class _KpiWrap extends StatelessWidget {
   const _KpiWrap({required this.cards});
 
@@ -642,7 +686,16 @@ class _KpiWrap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 1000 ? 5 : 2;
+      // Was `>= 1000 ? 5 : 2` — no three, no four. Five columns
+      // therefore needed a 1000px PANE, which behind a 248px rail means
+      // a 1296px window; on the 1280×800 laptop this console is mostly
+      // used on, that fell to TWO, so the dashboard showed five
+      // enormous half-width cards while the panels below it — measured
+      // against the WINDOW, not the pane, 296px apart — laid themselves
+      // out side by side. The two decisions disagreed because they were
+      // measuring different boxes.
+      final w = constraints.maxWidth;
+      final columns = w >= 1180 ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;
       final width =
           ((constraints.maxWidth - (columns - 1) * AppSpace.md) / columns)
               .clamp(0.0, double.infinity);
@@ -702,7 +755,17 @@ class _ProcurementPulse extends ConsumerWidget {
             icon: Icons.event_available_outlined
           ),
           (
-            label: 'Payment pending',
+            // "Payment pending" appeared TWICE on this page with two
+            // different numbers: the CRM tile above counts LEADS that are
+            // won but unreceived; this one counts procurement REQUESTS
+            // sitting at RequestStatus.paymentPending. Same words, same
+            // screen, unrelated quantities — so one of them is always
+            // wrong to whoever reads it first.
+            //
+            // The strip is the procurement pipeline, so this one is
+            // renamed rather than removed: the desk genuinely needs it,
+            // and it can no longer be read as the CRM number.
+            label: 'Awaiting payment',
             value: '${m.byStatus[RequestStatus.paymentPending] ?? 0}',
             color: AppColors.error,
             icon: Icons.paid_outlined
@@ -726,8 +789,6 @@ class _ProcurementPulse extends ConsumerWidget {
 /// same ledger stream the finance screens use, so the numbers agree.
 class _AccountsPulse extends ConsumerWidget {
   const _AccountsPulse();
-
-  static final _pk = NumberFormat('#,##0');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -769,27 +830,33 @@ class _AccountsPulse extends ConsumerWidget {
         header,
         const SizedBox(height: AppSpace.md),
         _KpiWrap(cards: [
+          // The unit belongs ON the number, not pushed into a 9px
+          // uppercase label beside it. This screen printed a bare
+          // "45,000" while Finance, one click away, printed
+          // "Rs 45,000" for the same receivable — and only Finance
+          // parenthesised a negative, so an outstanding balance that
+          // had gone the other way read as a positive here.
           (
-            label: 'Sales today (PKR)',
-            value: _pk.format(sumToday(VoucherType.sale)),
+            label: 'Sales today',
+            value: rs(sumToday(VoucherType.sale)),
             color: AppColors.gold700,
             icon: Icons.point_of_sale_outlined
           ),
           (
-            label: 'Received today (PKR)',
-            value: _pk.format(sumToday(VoucherType.receipt)),
+            label: 'Received today',
+            value: rs(sumToday(VoucherType.receipt)),
             color: AppColors.success,
             icon: Icons.call_received
           ),
           (
-            label: 'Outstanding (PKR)',
-            value: _pk.format(receivable),
+            label: 'Outstanding',
+            value: rs(receivable),
             color: AppColors.error,
             icon: Icons.pending_actions_outlined
           ),
           (
-            label: 'Bank & cash (PKR)',
-            value: _pk.format(cash),
+            label: 'Bank & cash',
+            value: rs(cash),
             color: AppColors.ink500,
             icon: Icons.account_balance_wallet_outlined
           ),

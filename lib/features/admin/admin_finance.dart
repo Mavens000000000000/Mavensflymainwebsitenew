@@ -23,8 +23,10 @@ import 'widgets/admin_ui.dart';
 /// file costing and live reports (trial balance, P&L, cash book).
 
 final _n = NumberFormat('#,##0');
-String _rs(int v) =>
-    v < 0 ? '(Rs ${_n.format(-v)})' : 'Rs ${_n.format(v)}';
+// The shared one (widgets/admin_ui.dart). Kept as a local alias so the
+// hundred-odd call sites in this file stay as they are while there is
+// only ONE definition of what a rupee looks like in this product.
+const _rs = rs;
 final _dFmt = DateFormat('d MMM yy');
 String _d(DateTime? d) => d == null ? '—' : _dFmt.format(d);
 
@@ -2419,6 +2421,20 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
         if (widget.existing != null)
           TextButton(
             onPressed: () async {
+              // Was one click, no question, no undo — and a booking file
+              // carries its whole cost sheet with it. Finance VOIDS
+              // rather than deletes everywhere else in this screen,
+              // which is the right pattern; until a file can be voided
+              // too, it at least has to be asked about.
+              final sure = await confirmDialog(
+                context,
+                title: 'Delete file ${widget.existing!.fileNo}?',
+                message: 'The booking file and its entire cost sheet are '
+                    'deleted. Postings already made against it are not '
+                    'reversed and will no longer have a file to point '
+                    'at. This cannot be undone.',
+              );
+              if (!sure) return;
               await ref.read(adminRepoProvider).deleteDoc(
                   'bookingFiles', widget.existing!.id,
                   logAs: 'File ${widget.existing!.fileNo} deleted');

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -17,9 +16,8 @@ import 'widgets/admin_ui.dart';
 /// from departments), tax & charges, document branding, and finance
 /// sub-users with granular permissions.
 
-final _n = NumberFormat('#,##0');
-String _rs(int v) =>
-    v < 0 ? '(Rs ${_n.format(-v)})' : 'Rs ${_n.format(v)}';
+// See admin_finance.dart — one definition of a rupee, aliased locally.
+const _rs = rs;
 
 /// Guard shown when a non-admin opens an Accounts-Admin-only screen.
 class _AdminOnly extends StatelessWidget {
