@@ -355,13 +355,18 @@ const secondPull = await runPullOnce(db, { log }); // must change nothing
   const pulls = await db.collection('vendorPulls').get();
   ok(pulls.size >= 1,
     'a pull that found something is recorded where the owner can see it');
+  // Counted, not assumed: on an emulator carrying a previous run's data
+  // this collection is already non-empty, and asserting an ABSOLUTE size
+  // below turned that into a phantom regression. What the assertion is
+  // actually about is that the second pull adds NOTHING.
+  const pullsBefore = pulls.size;
   // The identical re-pull short-circuits on the row hash: the legacy
   // reader hands back every row every time, and re-processing them was
   // a quote get+set per row per pull, forever, for rows nobody touched.
   ok((secondPull.vendors || []).some(
     (v) => v.vendor === 'v1' && v.result === 'unchanged'),
     'an identical legacy re-pull short-circuits on the row hash');
-  ok(pulls.size === 1,
+  ok(pulls.size === pullsBefore,
     'and a nothing-happened pull writes no audit document');
   const reqNow = (await reqRef.get()).data();
   ok(reqNow.status === 'QUOTATIONS_RECEIVED' || reqNow.status === 'PARTIAL_RESPONSE',
@@ -785,6 +790,17 @@ console.log('14. extract recovery re-queues only the safe failures');
   const doneRef = await mk({ attachmentUrl: 'https://cdn.example/d.png',
     extractStatus: 'done', ticket: { airline: 'PIA' } });
 
+  // The sweep is deliberately ONCE-ONLY, keyed on a marker in
+  // settings/maintenance — so on an emulator carrying a previous run's
+  // data it correctly does nothing, and this section failed with
+  // "requeued 0" plus two listener timeouts behind it. That looked like
+  // a code regression three times before anyone recognised it. Clear
+  // the marker so the section tests the SWEEP rather than the state the
+  // emulator happens to be in; the once-only behaviour is asserted on
+  // its own at the end of this block.
+  await db.doc('settings/maintenance')
+    .set({ extractRecoveryV1At: FieldValue.delete() }, { merge: true })
+    .catch(() => {});
   const r1 = await runExtractRecovery(db, { log });
   ok(r1.ran === true && r1.requeued >= 2,
     `the sweep ran and re-queued the casualties (${r1.requeued})`);

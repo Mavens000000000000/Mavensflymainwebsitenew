@@ -22,14 +22,68 @@ void main() {
       'tripType': 'Return',
       'cabin': 'Economy',
       'departDate': '2026-09-01',
-      'pax': '2 adults',
+      'pax': '2',
+      'children': '1',
     };
     expect(composeDestination('flight', d), 'Lahore → Jeddah');
     expect(composeServiceType('flight', d), 'Return · Economy');
     final req = composeRequirements('flight', d);
     expect(req, contains('From: Lahore'));
-    expect(req, contains('Passengers: 2 adults'));
+    // "Passengers" became "Adults". The field is STORED as `adults`
+    // (composeTypedFields) and the vendor row prints it beside a
+    // separate Children column — so a label reading "Passengers", with
+    // a hint of "2 adults, 1 child", invited a TOTAL and produced
+    // Adults 2 + Children 1 = three people for a two-person booking.
+    // The label now says what the number means.
+    expect(req, contains('Adults: 2'));
+    expect(req, contains('Children: 1'));
     expect(composeTravelDate('flight', d), '2026-09-01');
+  });
+
+  test('umrah and hajj no longer lose their travel date', () {
+    // composeTypedFields read `travelDates` and `startDate`. Neither is
+    // an intake key for umrah (its keys are `travelMonth` and now
+    // `travelDate`), so the request stored NO checkIn at all: the desk
+    // card showed no dates and every date sort, SLA and reminder view
+    // was blind to it.
+    final umrah = composeTypedFields('umrah', {
+      'travelMonth': 'Ramadan 2026',
+      'travelDate': '2026-03-01',
+      'pax': '4',
+      'children': '2',
+    });
+    expect(umrah['checkIn'], '2026-03-01T00:00:00.000');
+    expect(umrah['adults'], 4);
+    expect(umrah['children'], 2);
+
+    // A soft month alone still stores no date — it is not one — but it
+    // is no longer the ONLY thing the operator can give.
+    final soft = composeTypedFields('umrah', {'travelMonth': 'Ramadan 2026'});
+    expect(soft.containsKey('checkIn'), isFalse);
+
+    // Tour's own key keeps working.
+    final tour = composeTypedFields('tour', {'startDate': '2026-05-04'});
+    expect(tour['checkIn'], '2026-05-04T00:00:00.000');
+  });
+
+  test('a visa applicant count comes from the key the form writes', () {
+    // `applicants` is a key no form produces; the intake key is `pax`.
+    final visa = composeTypedFields('visa', {'pax': '3'});
+    expect(visa['adults'], 3);
+  });
+
+  test('every field marked as a date is one the storage layer accepts', () {
+    // The dialog offers a calendar for `date: true` fields and warns on
+    // anything DateTime.tryParse would reject. If a field is marked a
+    // date, an ISO value must survive composeTypedFields.
+    for (final entry in intakeFields.entries) {
+      for (final f in entry.value.where((f) => f.date)) {
+        final out = composeTypedFields(entry.key, {f.key: '2026-09-01'});
+        expect(out.values, contains('2026-09-01T00:00:00.000'),
+            reason: '${entry.key}.${f.key} is marked a date but nothing '
+                'stores it');
+      }
+    }
   });
 
   test('a hotel composes the way the brief\'s example reads', () {
