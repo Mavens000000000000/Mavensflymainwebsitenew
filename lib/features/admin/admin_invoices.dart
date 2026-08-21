@@ -103,10 +103,11 @@ class _AdminInvoicesSectionState
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
     final invoicesAsync = ref.watch(invoicesProvider);
-    return invoicesAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Cannot load: $e')),
-      data: (all) {
+    return AsyncSection<List<InvoiceDoc>>(
+      value: invoicesAsync,
+      what: 'the invoices',
+      onRetry: () => ref.invalidate(invoicesProvider),
+      builder: (all) {
         var docs = all;
         // Department scoping (accounts/super see everything).
         if (me != null &&
@@ -497,7 +498,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
       ]),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, 560),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -823,7 +824,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               isB2b ? AppColors.ink500 : AppColors.gold600),
         ]),
         content: SizedBox(
-          width: 640,
+          width: dialogWidth(context, 640),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

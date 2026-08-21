@@ -909,7 +909,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     return AlertDialog(
       title: Text('New ${type.label}'),
       content: SizedBox(
-        width: 460,
+        width: dialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1698,7 +1698,7 @@ Future<String?> showPartyDialog(
           ? 'New $typeLabel'
           : 'Edit ${existing.name}'),
       content: SizedBox(
-        width: 460,
+        width: dialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1863,7 +1863,7 @@ class _PartyStatementDialog extends ConsumerWidget {
                     : AppColors.textTertiary)),
       ]),
       content: SizedBox(
-        width: 620,
+        width: dialogWidth(context, 620),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1979,7 +1979,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Create file from booking'),
           content: SizedBox(
-            width: 520,
+            width: dialogWidth(context, 520),
             height: 420,
             child: Column(children: [
               CheckboxListTile(
@@ -2314,7 +2314,7 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                     : AppColors.error)),
       ]),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, 560),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2647,7 +2647,7 @@ class _AccountsTab extends ConsumerWidget {
           title:
               Text(existing == null ? 'New Account' : 'Edit Account'),
           content: SizedBox(
-            width: 420,
+            width: dialogWidth(context, 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2792,7 +2792,7 @@ class _LedgerDialog extends ConsumerWidget {
             style: AppType.h3()),
       ]),
       content: SizedBox(
-        width: 640,
+        width: dialogWidth(context, 640),
         child: _ReportTable(
             headers: headers,
             rows: rows.isEmpty
@@ -3327,7 +3327,7 @@ class _ReportsTab extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: Text(title),
         content: SizedBox(
-          width: 640,
+          width: dialogWidth(context, 640),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

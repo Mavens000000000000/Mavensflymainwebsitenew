@@ -119,10 +119,15 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
     final leadsAsync = ref.watch(leadsProvider);
-    return leadsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Cannot load leads: $e')),
-      data: (all) {
+    // `Cannot load leads: [cloud_firestore/permission-denied] …` is
+    // not something a desk staffer can act on. AsyncSection says which
+    // section failed, distinguishes a locked door from a dropped
+    // connection, and offers Try again.
+    return AsyncSection<List<Lead>>(
+      value: leadsAsync,
+      what: 'the leads',
+      onRetry: () => ref.invalidate(leadsProvider),
+      builder: (all) {
         final scoped = _isOverseer(me)
             ? all
             : all
@@ -527,7 +532,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('New Lead'),
           content: SizedBox(
-            width: 500,
+            width: dialogWidth(context, 500),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1149,7 +1154,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
             AppColors.gold600),
       ]),
       content: SizedBox(
-        width: 600,
+        width: dialogWidth(context, 600),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1418,7 +1423,12 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 loading: () => const Padding(
                     padding: EdgeInsets.all(8),
                     child: LinearProgressIndicator()),
-                error: (e, _) => Text('$e'),
+                error: (e, _) => Text(
+                    e.toString().contains('permission-denied')
+                        ? 'Your account cannot read this lead\'s notes.'
+                        : 'Could not load the notes — a connection '
+                            'problem, not lost notes.',
+                    style: AppType.bodySmall(color: AppColors.error)),
                 data: (items) => Column(
                   children: [
                     for (final n in items)
@@ -1536,7 +1546,7 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
     builder: (context) => AlertDialog(
       title: const Text('Customer documents'),
       content: SizedBox(
-        width: 480,
+        width: dialogWidth(context, 480),
         child: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
           future: FirebaseFirestore.instance
               .collection('bookings')

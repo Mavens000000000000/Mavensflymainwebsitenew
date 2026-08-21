@@ -160,7 +160,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
     return AlertDialog(
       title: Text(v == null ? 'New Visa' : 'Edit ${v!.country}'),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, 560),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(

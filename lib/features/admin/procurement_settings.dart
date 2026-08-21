@@ -33,6 +33,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'vendor_pipeline_dialogs.dart';
+import 'widgets/admin_ui.dart';
 
 /// One settings group: what it owns, and what it cannot answer.
 class _Group {
@@ -185,7 +186,7 @@ Future<void> showProcurementSettings(
     builder: (context) => AlertDialog(
       title: const Text('Procurement settings'),
       content: SizedBox(
-        width: 620,
+        width: dialogWidth(context, 620),
         height: 560,
         child: DefaultTabController(
           length: 2,

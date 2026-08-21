@@ -190,7 +190,19 @@ class _EmailLogList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.watch(emailLogProvider).value ?? const [];
+    // Loading, denied and genuinely-empty are three different
+    // answers. Flattened to `?? const []` they all rendered the empty
+    // note — so a log a staff member cannot read said "nothing has
+    // happened", which is the most reassuring possible way to be wrong.
+    final rowsAsync = ref.watch(emailLogProvider);
+    if (!rowsAsync.hasValue) {
+      return AsyncSection<List<Map<String, dynamic>>>(
+          value: rowsAsync,
+          what: 'the email log',
+          onRetry: () => ref.invalidate(emailLogProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final rows = rowsAsync.value!;
     final shown =
         failedOnly ? rows.where((r) => r['ok'] != true).toList() : rows;
     if (shown.isEmpty) {
@@ -220,7 +232,19 @@ class _GatewayJobsList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.watch(gatewayJobsProvider).value ?? const [];
+    // Loading, denied and genuinely-empty are three different
+    // answers. Flattened to `?? const []` they all rendered the empty
+    // note — so a log a staff member cannot read said "nothing has
+    // happened", which is the most reassuring possible way to be wrong.
+    final rowsAsync = ref.watch(gatewayJobsProvider);
+    if (!rowsAsync.hasValue) {
+      return AsyncSection<List<Map<String, dynamic>>>(
+          value: rowsAsync,
+          what: 'the Gateway job log',
+          onRetry: () => ref.invalidate(gatewayJobsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final rows = rowsAsync.value!;
     final shown = failedOnly
         ? rows.where((r) => r['status'] == 'failed').toList()
         : rows;
@@ -257,14 +281,20 @@ class _OutboxList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // A DENIED read must not wear the empty state's clothes: for a
     // systemAdmin without the outbox read this tab rendered "no
-    // notifications delivered yet" — an all-clear that was actually
-    // a locked door.
+    // notifications delivered yet" — an all-clear that was actually a
+    // locked door. Loading, denied and genuinely-empty are three
+    // answers. Flattened to `?? const []` they all rendered the empty
+    // note — so a log a staff member cannot read said "nothing has
+    // happened", which is the most reassuring possible way to be wrong.
     final rowsAsync = ref.watch(notificationOutboxProvider);
-    if (rowsAsync.hasError && !rowsAsync.hasValue) {
-      return _emptyNote('Your account cannot read this ledger — it is '
-          'restricted to the Super Admin.');
+    if (!rowsAsync.hasValue) {
+      return AsyncSection<List<Map<String, dynamic>>>(
+          value: rowsAsync,
+          what: 'the notification ledger',
+          onRetry: () => ref.invalidate(notificationOutboxProvider),
+          builder: (_) => const SizedBox.shrink());
     }
-    final rows = rowsAsync.value ?? const [];
+    final rows = rowsAsync.value!;
     bool anyFailed(Map<String, dynamic> r) {
       final wa = r['whatsapp'] as List? ?? const [];
       return wa.any((x) => x is Map && x['ok'] != true);
@@ -331,12 +361,19 @@ class _InternalQueueList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Same as the notifications tab: denied is not empty.
+    // Loading, denied and genuinely-empty are three different
+    // answers. Flattened to `?? const []` they all rendered the empty
+    // note — so a log a staff member cannot read said "nothing has
+    // happened", which is the most reassuring possible way to be wrong.
     final rowsAsync = ref.watch(internalQueueProvider);
-    if (rowsAsync.hasError && !rowsAsync.hasValue) {
-      return _emptyNote('Your account cannot read this ledger — it is '
-          'restricted to the Super Admin.');
+    if (!rowsAsync.hasValue) {
+      return AsyncSection<List<Map<String, dynamic>>>(
+          value: rowsAsync,
+          what: 'the internal queue',
+          onRetry: () => ref.invalidate(internalQueueProvider),
+          builder: (_) => const SizedBox.shrink());
     }
-    final rows = rowsAsync.value ?? const [];
+    final rows = rowsAsync.value!;
     final shown = failedOnly
         ? rows
             .where((r) =>

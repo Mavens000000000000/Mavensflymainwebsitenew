@@ -51,10 +51,11 @@ class _AdminGroupTicketsSectionState
     final seesCost = me != null &&
         (me.department == Department.superAdmin ||
             me.department == Department.accounts);
-    return ticketsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Cannot load: $e')),
-      data: (all) {
+    return AsyncSection<List<GroupTicket>>(
+      value: ticketsAsync,
+      what: 'the group tickets',
+      onRetry: () => ref.invalidate(groupTicketsProvider),
+      builder: (all) {
         var tickets = all;
         if (_tripType != null) {
           tickets = tickets
@@ -582,7 +583,7 @@ class _GroupTicketEditorState
           ? 'New Group Ticket'
           : 'Edit Group Ticket'),
       content: SizedBox(
-        width: 680,
+        width: dialogWidth(context, 680),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

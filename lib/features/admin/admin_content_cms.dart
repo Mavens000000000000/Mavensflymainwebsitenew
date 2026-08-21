@@ -274,11 +274,10 @@ class _CrudList<T> extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.sm),
           Expanded(
-            child: items.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('$e')),
-              data: (list) => list.isEmpty
+            child: AsyncSection<List<T>>(
+              value: items,
+              what: 'the $collection list',
+              builder: (list) => list.isEmpty
                   ? Center(
                       child: Text(
                           'Nothing yet — the site shows its built-in '
@@ -377,7 +376,7 @@ Future<void> _formDialog(
     builder: (context) => AlertDialog(
       title: Text(title),
       content: SizedBox(
-        width: 480,
+        width: dialogWidth(context, 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -442,7 +441,7 @@ class _ReviewsTab extends ConsumerWidget {
         builder: (context, setDialogState) => AlertDialog(
           title: Text(existing == null ? 'New Review' : 'Edit Review'),
           content: SizedBox(
-            width: 480,
+            width: dialogWidth(context, 480),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -573,7 +572,7 @@ class _AirlinesTab extends ConsumerWidget {
         builder: (context, setDialogState) => AlertDialog(
           title: Text(existing == null ? 'New Airline' : 'Edit Airline'),
           content: SizedBox(
-            width: 440,
+            width: dialogWidth(context, 440),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -692,7 +691,7 @@ class _DocRequirementsTab extends ConsumerWidget {
                   ? 'New Required Document'
                   : 'Edit Required Document'),
               content: SizedBox(
-                width: 480,
+                width: dialogWidth(context, 480),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

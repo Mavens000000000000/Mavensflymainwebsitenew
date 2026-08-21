@@ -181,7 +181,7 @@ class _AdminVendorWaTemplatesState
           return AlertDialog(
         title: const Text('Template preview'),
         content: SizedBox(
-          width: 440,
+          width: dialogWidth(context, 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,7 +352,7 @@ class _AdminVendorWaTemplatesState
               ? 'Register template'
               : 'Edit template'),
           content: SizedBox(
-            width: 480,
+            width: dialogWidth(context, 480),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,8 +486,19 @@ class _AdminVendorWaTemplatesState
 
   @override
   Widget build(BuildContext context) {
-    final templates =
-        ref.watch(vendorWaTemplatesProvider).value ?? const [];
+    // Flattened to `?? const []`, every coverage check below returned
+    // false while the templates were still loading — so the panel
+    // opened by telling the owner that no service has a live vendor
+    // template, which is an alarm rather than an answer.
+    final templatesAsync = ref.watch(vendorWaTemplatesProvider);
+    if (!templatesAsync.hasValue) {
+      return AsyncSection<List<Map<String, dynamic>>>(
+          value: templatesAsync,
+          what: 'the WhatsApp templates',
+          onRetry: () => ref.invalidate(vendorWaTemplatesProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final templates = templatesAsync.value!;
     // Coverage: which (service, event) pairs resolve to a live
     // template. `newRequest` is the one the fan-out fires today.
     bool covered(String svc, String ev) => templates.any((t) =>

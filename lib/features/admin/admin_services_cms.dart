@@ -296,7 +296,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       builder: (context) => AlertDialog(
         title: Text(existing == null ? 'New Category' : 'Edit Category'),
         content: SizedBox(
-          width: 420,
+          width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: title,
@@ -360,7 +360,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       builder: (context) => AlertDialog(
         title: Text(existing == null ? 'New Service' : 'Edit Service'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: title,
@@ -419,7 +419,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       builder: (context) => AlertDialog(
         title: Text(existing == null ? 'New Rate' : 'Edit Rate'),
         content: SizedBox(
-          width: 420,
+          width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: label,

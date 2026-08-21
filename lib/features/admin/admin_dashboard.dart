@@ -542,7 +542,7 @@ class _TopBar extends ConsumerWidget {
           ),
         ]),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           height: 480,
           child: items.isEmpty
               ? Center(

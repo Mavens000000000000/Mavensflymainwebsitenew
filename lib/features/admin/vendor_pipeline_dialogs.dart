@@ -20,6 +20,7 @@ import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 String newSheetToken() {
   const chars =
@@ -97,7 +98,7 @@ Future<void> showServiceRegistryDialog(
       builder: (context, setLocal) => AlertDialog(
         title: const Text('Services registry'),
         content: SizedBox(
-          width: 640,
+          width: dialogWidth(context, 640),
           height: 520,
           child: ListView(children: [
             Text(
@@ -346,7 +347,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
       builder: (context, setLocal) => AlertDialog(
         title: const Text('Vendor pipeline'),
         content: SizedBox(
-          width: 520,
+          width: dialogWidth(context, 520),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -938,7 +939,7 @@ Future<void> showNotificationPipelinesDialog(
       builder: (context, setLocal) => AlertDialog(
         title: const Text('Vendor notification pipelines'),
         content: SizedBox(
-          width: 720,
+          width: dialogWidth(context, 720),
           height: 540,
           child: ListView(children: [
             Text(
@@ -1090,7 +1091,7 @@ Future<void> showNotificationPipelinesDialog(
                         builder: (context) => AlertDialog(
                           title: Text('${e.value} — sample message'),
                           content: SizedBox(
-                            width: 380,
+                            width: dialogWidth(context, 380),
                             child: Text(
                               '🧾 New request — MavensFly\n'
                               'Ref: MF-REQ-20260813-0001\n'

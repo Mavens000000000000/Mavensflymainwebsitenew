@@ -51,12 +51,11 @@ class _AdminPackagesSectionState
   @override
   Widget build(BuildContext context) {
     final packagesAsync = ref.watch(adminPackagesProvider);
-    return packagesAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(
-          child:
-              Text('Cannot load packages: $e', style: AppType.body())),
-      data: (all) {
+    return AsyncSection<List<TravelPackage>>(
+      value: packagesAsync,
+      what: 'the packages',
+      onRetry: () => ref.invalidate(adminPackagesProvider),
+      builder: (all) {
         final sorted = [...all]..sort((a, b) {
             final byOrder = a.order.compareTo(b.order);
             return byOrder != 0
@@ -480,7 +479,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
           ? 'New Package / Service'
           : 'Edit "${e!.title}"'),
       content: SizedBox(
-        width: 700,
+        width: dialogWidth(context, 700),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

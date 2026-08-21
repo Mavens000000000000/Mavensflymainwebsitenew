@@ -471,7 +471,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         return AlertDialog(
           title: const Text('Central Leads register'),
           content: SizedBox(
-            width: 520,
+            width: dialogWidth(context, 520),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -616,7 +616,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       builder: (context) => AlertDialog(
         title: const Text('Connect existing sheet'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: TextField(
             controller: url,
             decoration: const InputDecoration(
@@ -1040,7 +1040,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
           return AlertDialog(
             title: const Text('Diagnostics'),
             content: SizedBox(
-              width: 520,
+              width: dialogWidth(context, 520),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1158,7 +1158,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Sheet codes'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1397,7 +1397,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
           return AlertDialog(
             title: const Text('Margins & currency'),
             content: SizedBox(
-              width: 560,
+              width: dialogWidth(context, 560),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1626,7 +1626,20 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
 
   @override
   Widget build(BuildContext context) {
-    final requests = ref.watch(hotelRequestsProvider).value ?? const [];
+    // The desk queue is the subject of this screen, so it must not
+    // render an empty queue while it is still loading — "no requests"
+    // is the one answer a desk must never be told wrongly. Quotes and
+    // vendors below stay flattened on purpose: they decorate a row
+    // rather than decide whether the row exists.
+    final requestsAsync = ref.watch(hotelRequestsProvider);
+    if (!requestsAsync.hasValue) {
+      return AsyncSection<List<HotelRequest>>(
+          value: requestsAsync,
+          what: 'the desk queue',
+          onRetry: () => ref.invalidate(hotelRequestsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final requests = requestsAsync.value!;
     final quotes = ref.watch(hotelQuotesProvider).value ?? const [];
     final vendors = ref.watch(vendorsProvider).value ?? const [];
     final today = DateTime.now();
@@ -2566,7 +2579,7 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
             ? 'Re-send ${r.number} to vendors?'
             : 'Send ${r.number} to vendors'),
         content: SizedBox(
-          width: 440,
+          width: dialogWidth(context, 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2744,7 +2757,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
     builder: (context) => AlertDialog(
       title: Text('Communications — ${r.number}'),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, 560),
         height: 480,
         child: FutureBuilder<List<dynamic>>(
           future: Future.wait([
@@ -3303,10 +3316,28 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final r = (ref.watch(hotelRequestsProvider).value ?? const [])
+    // Loading, denied and deleted all rendered the same blank panel,
+    // so a desk staffer opening a request over a slow connection saw
+    // exactly what they would see if the request had been deleted.
+    final requestsAsync = ref.watch(hotelRequestsProvider);
+    if (!requestsAsync.hasValue) {
+      return AsyncSection<List<HotelRequest>>(
+          value: requestsAsync,
+          what: 'this request',
+          onRetry: () => ref.invalidate(hotelRequestsProvider),
+          builder: (_) => const SizedBox.shrink());
+    }
+    final r = requestsAsync.value!
         .where((x) => x.id == widget.requestId)
         .firstOrNull;
-    if (r == null) return const SizedBox.shrink();
+    if (r == null) {
+      return const EmptyState(
+        icon: Icons.search_off_outlined,
+        title: 'This request is no longer on the desk',
+        message: 'It was deleted, or it belongs to a department your '
+            'account cannot see. Go back to the queue to pick another.',
+      );
+    }
     final vendors = ref.watch(vendorsProvider).value ?? const [];
     final vendorById = {for (final v in vendors) v.id: v};
     var quotes = (ref.watch(hotelQuotesProvider).value ?? const [])
@@ -3979,7 +4010,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               _ => 'Reopen this quote',
             }),
             content: SizedBox(
-              width: 460,
+              width: dialogWidth(context, 460),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -4714,7 +4745,7 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
     builder: (dialogContext) => AlertDialog(
       title: Text('Ticket details — ${q.requestNumber}'),
       content: SizedBox(
-        width: 520,
+        width: dialogWidth(context, 520),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -5391,7 +5422,7 @@ class _VendorDetailDialog extends ConsumerWidget {
           ),
       ]),
       content: SizedBox(
-        width: 520,
+        width: dialogWidth(context, 520),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -5459,7 +5490,7 @@ class _VendorDetailDialog extends ConsumerWidget {
               builder: (c) => AlertDialog(
                 title: Text('${v.name} — connection test'),
                 content: SizedBox(
-                  width: 520,
+                  width: dialogWidth(context, 520),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -6565,7 +6596,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           ? 'Add vendor'
           : 'Edit vendor — ${widget.existing!.name}'),
       content: SizedBox(
-        width: 460,
+        width: dialogWidth(context, 460),
         // ── THE STATUS STRIP IS PINNED, NOT SCROLLED ──────────────────
         //
         // It used to sit inside the scroll view, directly under the
@@ -7280,7 +7311,7 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
           ? 'Add hotel'
           : 'Edit ${widget.existing!.name}'),
       content: SizedBox(
-        width: 460,
+        width: dialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             f(_name, 'Hotel name'),

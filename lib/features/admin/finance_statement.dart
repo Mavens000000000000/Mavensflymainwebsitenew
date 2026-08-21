@@ -472,7 +472,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       builder: (context) => AlertDialog(
         title: const Text('Import Visa Entries (bulk)'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,7 +631,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       builder: (context) => AlertDialog(
         title: Text('Import finished — ${tally.summary}'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: errors.isEmpty
               ? Text(
                   perms.can('approve')

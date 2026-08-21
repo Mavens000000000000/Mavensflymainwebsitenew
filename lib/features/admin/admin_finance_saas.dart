@@ -495,7 +495,7 @@ class _ServiceCostingScreenState
                           : AppColors.error)),
             ]),
             content: SizedBox(
-              width: 560,
+              width: dialogWidth(context, 560),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -808,7 +808,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
       builder: (context) => AlertDialog(
         title: Text(index == null ? 'New Charge' : 'Edit Charge'),
         content: SizedBox(
-          width: 380,
+          width: dialogWidth(context, 380),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: name,
@@ -1185,7 +1185,7 @@ class FinanceUsersScreen extends ConsumerWidget {
               ? 'Add Finance User'
               : existing.email),
           content: SizedBox(
-            width: 480,
+            width: dialogWidth(context, 480),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
