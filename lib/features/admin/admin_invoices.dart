@@ -6,7 +6,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +17,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -28,29 +28,22 @@ import 'widgets/admin_ui.dart';
 
 final _fmt = DateFormat('d MMM y');
 
-String newInvoiceNumber({bool b2b = false}) {
-  final now = DateTime.now();
-  // Seconds-of-day + a random digit: unique unless two invoices are
-  // minted in the same second AND draw the same digit. The old 4-digit
-  // pure-random suffix collided silently — and a colliding number is
-  // poisonous, because auto-posting dedupes on (refNo, voucher) and
-  // quietly skips the second invoice's sale voucher.
-  final secs = now.hour * 3600 + now.minute * 60 + now.second;
-  final suffix = '${secs.toString().padLeft(5, '0')}'
-      '${math.Random().nextInt(10)}';
-  return 'MF-INV${b2b ? '-B2B' : ''}-'
-      '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
-      '${now.day.toString().padLeft(2, '0')}-$suffix';
-}
+// Seconds-of-day + a random digit, and the same scheme now mints the
+// voucher, journal and file numbers too — see `docNumber`. Identical
+// output to the hand-rolled version this replaced, so numbers already
+// issued on PDFs keep their exact shape.
+String newInvoiceNumber({bool b2b = false}) =>
+    docNumber('MF-INV${b2b ? '-B2B' : ''}');
 
-Color _docColor(InvoiceDoc d) => d.kind == 'receipt'
-    ? AppColors.success
-    : switch (d.status) {
-        'paid' => AppColors.success,
-        'partial' => AppColors.ink500,
-        'cancelled' => AppColors.textTertiary,
-        _ => AppColors.gold600,
-      };
+Color _docColor(InvoiceDoc d) => (d.kind == 'receipt'
+        ? StatusTone.good
+        : switch (d.status) {
+            'paid' => StatusTone.good,
+            'partial' => StatusTone.working,
+            'cancelled' => StatusTone.idle,
+            _ => StatusTone.waiting,
+          })
+    .color;
 
 class AdminInvoicesSection extends ConsumerStatefulWidget {
   const AdminInvoicesSection({super.key});
@@ -111,10 +104,11 @@ class _AdminInvoicesSectionState
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
     final invoicesAsync = ref.watch(invoicesProvider);
-    return invoicesAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Cannot load: $e')),
-      data: (all) {
+    return AsyncSection<List<InvoiceDoc>>(
+      value: invoicesAsync,
+      what: 'the invoices',
+      onRetry: () => ref.invalidate(invoicesProvider),
+      builder: (all) {
         var docs = all;
         // Department scoping (accounts/super see everything).
         if (me != null &&
@@ -505,7 +499,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
       ]),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, 560),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,14 +603,40 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                   existing: doc, partyType: doc.partyType);
             },
           ),
-        if (!isReceipt && doc.status != 'paid')
+        // `status != 'paid'` alone showed this on a CANCELLED invoice —
+        // and a cancelled-with-refund invoice has nothing outstanding,
+        // so pressing it posted a receipt for the full total against
+        // money that had been given back. The repo refuses both cases
+        // now; the button stops offering them.
+        if (!isReceipt &&
+            doc.status != 'paid' &&
+            doc.status != 'cancelled' &&
+            doc.totalPkr - doc.paidPkr > 0)
           FilledButton.icon(
             icon: const Icon(Icons.task_alt, size: 16),
             label: const Text('Mark paid → receipt'),
             onPressed: () async {
+              // Captured BEFORE the await: reaching back through a
+              // context after the dialog has closed is how a result
+              // ends up reported to nobody.
+              final messenger = ScaffoldMessenger.of(context);
               final method = await _askMethod(context);
               if (method == null) return;
-              final receipt = await repo.markInvoicePaid(doc, method);
+              InvoiceDoc receipt;
+              try {
+                receipt = await repo.markInvoicePaid(doc, method);
+              } catch (e) {
+                // The receipt voucher posts BEFORE the invoice flips to
+                // paid, so a failure here leaves the invoice unpaid and
+                // this button still available — a retry finishes the
+                // job instead of doubling it. Saying so is the
+                // difference between a retry and a support call.
+                messenger.showSnackBar(SnackBar(
+                    content: Text('${doc.number} not marked paid — '
+                        '${e is StateError ? e.message : e}'),
+                    backgroundColor: AppColors.error));
+                return;
+              }
               if (context.mounted) Navigator.pop(context);
               await printInvoicePdf(receipt,
                   bankDetails: bank, docSettings: settings);
@@ -805,7 +825,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               isB2b ? AppColors.ink500 : AppColors.gold600),
         ]),
         content: SizedBox(
-          width: 640,
+          width: dialogWidth(context, 640),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

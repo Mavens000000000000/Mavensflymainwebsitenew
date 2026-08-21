@@ -21,6 +21,7 @@ import 'admin_leads.dart';
 import 'admin_marketing.dart';
 import 'admin_packages.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 import 'admin_services_cms.dart';
 import 'admin_settings.dart';
 import 'admin_sheets.dart';
@@ -106,7 +107,9 @@ final _sections = <_Section>[
       () => const AdminCrmInsights(), _perm('crm.insights'),
       group: 'OPERATIONS'),
   _Section(Icons.campaign_outlined, 'Marketing Pages',
-      () => const AdminMarketingSection(), _perm('marketing.manage'),
+      // marketing.view was defined and never checked. Viewing campaign
+      // performance is not editing campaigns.
+      () => const AdminMarketingSection(), _perm('marketing.view'),
       group: 'OPERATIONS'),
   _Section(Icons.table_chart_outlined, 'Google Sheets',
       () => const AdminSheetsSection(), _superOnly,
@@ -189,8 +192,12 @@ final _sections = <_Section>[
       () => const FinanceUsersScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   // ── Site management ──
+  // Was _superOnly, while firestore.rules' canEditContent() has always
+  // allowed a content editor — so the permission was real on the server
+  // and unreachable in the UI. Nobody's access widens today: content.edit
+  // is in no existing department's defaults.
   _Section(Icons.article_outlined, 'Website Content',
-      () => const AdminContentCms(), _superOnly, group: 'MANAGE'),
+      () => const AdminContentCms(), _perm('content.edit'), group: 'MANAGE'),
   _Section(Icons.badge_outlined, 'User Management',
       () => const AdminStaffSection(), _userAdmins, group: 'MANAGE'),
   _Section(Icons.chat_outlined, 'WhatsApp Templates',
@@ -535,7 +542,7 @@ class _TopBar extends ConsumerWidget {
           ),
         ]),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           height: 480,
           child: items.isEmpty
               ? Center(
@@ -581,10 +588,12 @@ class _TopBar extends ConsumerWidget {
                             if (n.body.isNotEmpty) n.body,
                             if (n.dept.isNotEmpty)
                               Department.byId(n.dept).label,
-                            if (n.at != null)
-                              n.at
-                                  .toString()
-                                  .substring(0, 16),
+                            // Was `n.at.toString().substring(0, 16)` —
+                            // a raw ISO string, "2026-08-21 14:30",
+                            // rendered into the notification centre on
+                            // the console's front door while nine other
+                            // date formats were in use elsewhere.
+                            if (n.at != null) momentOf(n.at),
                           ].join(' · '),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -669,11 +678,11 @@ class _SideNavState extends State<_SideNav> {
                     ),
                     child: const Center(child: BrandLogo(height: 46)),
                   ),
-                  const SizedBox(height: AppSpace.sm + 2),
+                  const SizedBox(height: AppSpace.sm2),
                   Center(
                     child: Text('ADMIN CONSOLE',
                         style: AppType.eyebrow(
-                                color: const Color(0xFF6E8FB5))
+                                color: AppColors.navGroup)
                             .copyWith(fontSize: 9, letterSpacing: 3)),
                   ),
                 ],
@@ -707,7 +716,7 @@ class _SideNavState extends State<_SideNav> {
                           child: Row(children: [
                             Text(sections[i].group,
                                 style: AppType.eyebrow(
-                                        color: const Color(0xFF6E8FB5))
+                                        color: AppColors.navGroup)
                                     .copyWith(
                                         fontSize: 9, letterSpacing: 2)),
                             const SizedBox(width: 8),
@@ -722,7 +731,7 @@ class _SideNavState extends State<_SideNav> {
                                     ? Icons.expand_more
                                     : Icons.expand_less,
                                 size: 14,
-                                color: const Color(0xFF6E8FB5)),
+                                color: AppColors.navGroup),
                           ]),
                         ),
                       ),
@@ -766,7 +775,7 @@ class _SideNavState extends State<_SideNav> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppType.bodySmall(
-                                color: const Color(0xFF9DB6D4))
+                                color: AppColors.navIcon)
                             .copyWith(fontSize: 11)),
                   ),
                 ],
@@ -809,11 +818,11 @@ class _NavItemState extends State<_NavItem> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: AppMotion.fast,
+            duration: AppMotion.uiBase,
             padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.md, vertical: 11),
             decoration: BoxDecoration(
-              gradient: selected ? AppColors.goldGradient : null,
+              gradient: selected ? AppColors.navSelectedGradient : null,
               color: selected
                   ? null
                   : _hovered
@@ -828,8 +837,8 @@ class _NavItemState extends State<_NavItem> {
                     size: 18,
                     color: selected
                         ? Colors.white
-                        : const Color(0xFF9DB6D4)),
-                const SizedBox(width: AppSpace.sm + 2),
+                        : AppColors.navIcon),
+                const SizedBox(width: AppSpace.sm2),
                 Expanded(
                   child: Text(widget.label,
                       maxLines: 1,
@@ -839,7 +848,7 @@ class _NavItemState extends State<_NavItem> {
                           letterSpacing: .3,
                           color: selected
                               ? Colors.white
-                              : const Color(0xFFC9D9EC))),
+                              : AppColors.navItem)),
                 ),
               ],
             ),

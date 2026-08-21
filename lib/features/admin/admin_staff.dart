@@ -76,10 +76,11 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     final me = ref.watch(staffSelfProvider).value;
     final isSuper = me?.department == Department.superAdmin;
     final canCreate = isSuper || staffCan(me, 'users.create');
-    return staffAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Cannot load: $e')),
-      data: (all) {
+    return AsyncSection<List<StaffMember>>(
+      value: staffAsync,
+      what: 'the staff list',
+      onRetry: () => ref.invalidate(staffListProvider),
+      builder: (all) {
         var users = [...all]..sort((a, b) => a.name.compareTo(b.name));
         // Department Admins manage their own department only.
         if (!isSuper && me?.role != StaffRole.systemAdmin.id) {
@@ -309,7 +310,10 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                         'The account loses all access immediately. '
                         'The Firebase Auth login should also be '
                         'removed from the Firebase console.');
-                if (ok) await repo.deleteStaff(u.email);
+                if (!ok || !mounted) return;
+                await runGuarded(
+                    context, () => repo.deleteStaff(u.email),
+                    success: '${u.email} removed.');
               },
             ),
         ]),
@@ -357,7 +361,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
       builder: (c) => AlertDialog(
         title: const Text('Apply department defaults'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(
               '${pending.length} account(s) have no permissions set, so '
@@ -530,7 +534,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
     return AlertDialog(
       title: Text(e == null ? 'Create User' : 'Edit ${e!.email}'),
       content: SizedBox(
-        width: 640,
+        width: dialogWidth(context, 640),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

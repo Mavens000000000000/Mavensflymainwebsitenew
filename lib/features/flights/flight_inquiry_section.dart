@@ -655,6 +655,17 @@ class _FlightInquirySectionState
                   city: _segments.first.from.text.trim(),
                   service: 'Air Ticketing',
                   dept: 'ticketing',
+                  // The campaign this form was mounted on. It was
+                  // written onto the procurement request and NOT onto
+                  // the CRM lead, so a Saudi-Promo enquiry appeared in
+                  // Leads & CRM as source "website" with a blank
+                  // campaign — and the campaign filter could never find
+                  // it. Fixed at the WRITE; a read-side guess would only
+                  // ever be a guess.
+                  campaign: widget.campaign ?? '',
+                  source: (widget.campaignId ?? '').isEmpty
+                      ? 'website'
+                      : 'campaign',
                   message: _composeMessage(),
                 )),
       );

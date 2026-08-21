@@ -200,7 +200,7 @@ class _AdminWhatsAppTemplatesState
                         Expanded(
                           child: Container(
                             padding:
-                                const EdgeInsets.all(AppSpace.sm + 2),
+                                const EdgeInsets.all(AppSpace.sm2),
                             decoration: BoxDecoration(
                               color: const Color(0xFFE7FFDB),
                               borderRadius: BorderRadius.only(

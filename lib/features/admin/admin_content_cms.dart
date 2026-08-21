@@ -19,7 +19,7 @@ class AdminContentCms extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 11,
+      length: 10,
       child: Column(
         children: [
           const TabBar(
@@ -37,7 +37,6 @@ class AdminContentCms extends StatelessWidget {
               Tab(text: 'AI Bot'),
               Tab(text: 'Hero'),
               Tab(text: 'Contact & Footer'),
-              Tab(text: 'SEO'),
             ],
           ),
           Expanded(
@@ -72,15 +71,6 @@ class AdminContentCms extends StatelessWidget {
                     ('instagram', 'Instagram URL', 1),
                     ('tiktok', 'TikTok URL', 1),
                     ('address', 'Office address', 2),
-                  ],
-                ),
-                _SettingsFormTab(
-                  doc: 'seo',
-                  title: 'SEO (browser title & description)',
-                  fields: const [
-                    ('title', 'Site title', 1),
-                    ('description', 'Meta description', 3),
-                    ('keywords', 'Keywords (comma separated)', 2),
                   ],
                 ),
               ],
@@ -284,11 +274,10 @@ class _CrudList<T> extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.sm),
           Expanded(
-            child: items.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('$e')),
-              data: (list) => list.isEmpty
+            child: AsyncSection<List<T>>(
+              value: items,
+              what: 'the $collection list',
+              builder: (list) => list.isEmpty
                   ? Center(
                       child: Text(
                           'Nothing yet — the site shows its built-in '
@@ -387,7 +376,7 @@ Future<void> _formDialog(
     builder: (context) => AlertDialog(
       title: Text(title),
       content: SizedBox(
-        width: 480,
+        width: dialogWidth(context, 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -411,8 +400,15 @@ Future<void> _formDialog(
             child: const Text('Cancel')),
         FilledButton(
           onPressed: () async {
-            await onSave();
-            if (context.mounted) Navigator.pop(context);
+            // The dialog used to close whatever happened. A save the
+            // rules refused looked exactly like a save that worked —
+            // the form vanished, the list did not change, and the
+            // operator's own typing was gone with it. It closes on
+            // success now, and stays open with the reason on failure so
+            // the text can be saved again once access is granted.
+            final saved = await runGuarded(context, onSave,
+                success: 'Saved.');
+            if (saved && context.mounted) Navigator.pop(context);
           },
           child: const Text('Save'),
         ),
@@ -452,7 +448,7 @@ class _ReviewsTab extends ConsumerWidget {
         builder: (context, setDialogState) => AlertDialog(
           title: Text(existing == null ? 'New Review' : 'Edit Review'),
           content: SizedBox(
-            width: 480,
+            width: dialogWidth(context, 480),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -529,7 +525,9 @@ class _ReviewsTab extends ConsumerWidget {
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'reviews',
                     existing?.id,
                     Review(
@@ -545,8 +543,9 @@ class _ReviewsTab extends ConsumerWidget {
                           ? null
                           : video.text.trim(),
                     ).toMap(),
-                    logAs: 'Review by ${name.text.trim()}');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Review by ${name.text.trim()}'),
+                    success: 'Review saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),
@@ -583,7 +582,7 @@ class _AirlinesTab extends ConsumerWidget {
         builder: (context, setDialogState) => AlertDialog(
           title: Text(existing == null ? 'New Airline' : 'Edit Airline'),
           content: SizedBox(
-            width: 440,
+            width: dialogWidth(context, 440),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -659,7 +658,9 @@ class _AirlinesTab extends ConsumerWidget {
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'airlines',
                     existing?.id,
                     Airline(
@@ -669,8 +670,9 @@ class _AirlinesTab extends ConsumerWidget {
                       enabled: existing?.enabled ?? true,
                       logoData: logoData,
                     ).toMap(),
-                    logAs: 'Airline "${name.text.trim()}"');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Airline "${name.text.trim()}"'),
+                    success: 'Airline saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),
@@ -702,7 +704,7 @@ class _DocRequirementsTab extends ConsumerWidget {
                   ? 'New Required Document'
                   : 'Edit Required Document'),
               content: SizedBox(
-                width: 480,
+                width: dialogWidth(context, 480),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -738,7 +740,9 @@ class _DocRequirementsTab extends ConsumerWidget {
                     child: const Text('Cancel')),
                 FilledButton(
                   onPressed: () async {
-                    await ref.read(adminRepoProvider).saveDoc(
+                    final saved = await runGuarded(
+                        context,
+                        () => ref.read(adminRepoProvider).saveDoc(
                         'docRequirements',
                         existing?.id,
                         DocRequirement(
@@ -750,8 +754,9 @@ class _DocRequirementsTab extends ConsumerWidget {
                           enabled: existing?.enabled ?? true,
                         ).toMap(),
                         logAs:
-                            'Booking document "${title.text.trim()}"');
-                    if (context.mounted) Navigator.pop(context);
+                            'Booking document "${title.text.trim()}"'),
+                        success: 'Booking document saved.');
+                    if (saved && context.mounted) Navigator.pop(context);
                   },
                   child: const Text('Save'),
                 ),
@@ -1020,9 +1025,7 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
   Widget build(BuildContext context) {
     final settings = widget.doc == 'hero'
         ? ref.watch(heroSettingsProvider).value
-        : widget.doc == 'site'
-            ? ref.watch(siteSettingsProvider).value
-            : ref.watch(seoSettingsProvider).value;
+        : ref.watch(siteSettingsProvider).value;
     if (!_loaded && settings != null) {
       for (final e in _controllers.entries) {
         e.value.text = settings[e.key] as String? ?? '';

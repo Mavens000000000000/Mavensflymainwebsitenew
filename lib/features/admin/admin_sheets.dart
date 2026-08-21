@@ -118,7 +118,7 @@ class _AdminSheetsSectionState
             ? 'Connection OK — ${c.name}'
             : 'Connection test failed — ${c.name}'),
         content: SizedBox(
-          width: 480,
+          width: dialogWidth(context, 480),
           child: SingleChildScrollView(
             child: error != null
                 ? Text('$error', style: AppType.bodySmall())
@@ -178,11 +178,11 @@ class _AdminSheetsSectionState
     final isSuper = me?.department == Department.superAdmin;
     return Padding(
       padding: const EdgeInsets.all(AppSpace.lg),
-      child: connections.when(
-        loading: () =>
-            const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Cannot load: $e')),
-        data: (list) => Column(
+      child: AsyncSection<List<SheetConnection>>(
+        value: connections,
+        what: 'the connected sheets',
+        onRetry: () => ref.invalidate(sheetConnectionsProvider),
+        builder: (list) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionToolbar(
@@ -363,11 +363,13 @@ class _AdminSheetsSectionState
                   message:
                       'Leads already imported from "${c.name}" stay in '
                       'the CRM. Only the connection is removed.');
-              if (ok) {
-                await ref.read(adminRepoProvider).deleteDoc(
-                    'sheetConnections', c.id,
-                    logAs: 'Sheet connection "${c.name}" removed');
-              }
+              if (!ok || !mounted) return;
+              await runGuarded(
+                  context,
+                  () => ref.read(adminRepoProvider).deleteDoc(
+                      'sheetConnections', c.id,
+                      logAs: 'Sheet connection "${c.name}" removed'),
+                  success: '"${c.name}" disconnected.');
             },
             icon: const Icon(Icons.delete_outline,
                 size: 18, color: AppColors.error),
@@ -385,7 +387,7 @@ class _AdminSheetsSectionState
       builder: (context) => AlertDialog(
         title: const Text('Google Sheets API key'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -416,10 +418,13 @@ class _AdminSheetsSectionState
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
-              await ref.read(adminRepoProvider).saveSettings(
+              final saved = await runGuarded(
+                  context,
+                  () => ref.read(adminRepoProvider).saveSettings(
                   'integrations',
-                  {'googleSheetsApiKey': key.text.trim()});
-              if (context.mounted) Navigator.pop(context);
+                  {'googleSheetsApiKey': key.text.trim()}),
+                  success: 'Google Sheets API key saved.');
+              if (saved && context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),
@@ -452,7 +457,7 @@ class _AdminSheetsSectionState
               ? 'Connect Google Sheet'
               : 'Edit "${existing.name}"'),
           content: SizedBox(
-            width: 520,
+            width: dialogWidth(context, 520),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -553,11 +558,14 @@ class _AdminSheetsSectionState
                   lastSyncAt: existing?.lastSyncAt,
                   createdAt: existing?.createdAt,
                 ).toMap();
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'sheetConnections', existing?.id, data,
                     logAs:
-                        'Sheet connection "${name.text.trim()}" saved');
-                if (context.mounted) Navigator.pop(context);
+                        'Sheet connection "${name.text.trim()}" saved'),
+                    success: 'Sheet connection saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save connection'),
             ),
@@ -620,7 +628,7 @@ class _AdminSheetsSectionState
         builder: (context, setLocal) => AlertDialog(
           title: Text('Column mapping — ${c.name}'),
           content: SizedBox(
-            width: 520,
+            width: dialogWidth(context, 520),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -682,12 +690,15 @@ class _AdminSheetsSectionState
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'sheetConnections',
                     c.id,
                     {'mapping': mapping, 'headers': headers},
-                    logAs: 'Sheet "${c.name}" mapping updated');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Sheet "${c.name}" mapping updated'),
+                    success: 'Column mapping saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save mapping'),
             ),

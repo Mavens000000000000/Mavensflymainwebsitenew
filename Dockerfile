@@ -103,6 +103,14 @@ RUN node tool/build/check_motion.mjs
 # never written into 125 HTML files.
 RUN node tool/build/check_package_consistency.mjs
 
+# A console toolbar that pushes its buttons right with a Spacer, and has
+# no elastic child to absorb a shortfall, clips those buttons off the
+# screen on anything narrower than a desktop — silently, because a
+# release build carries no layout assertions. Three were live, including
+# the Files toolbar's "New File" and the control that removes a
+# vendor-branded screenshot before approval can mirror it to a customer.
+RUN node tool/build/check_toolbars.mjs
+
 RUN node tool/seo/prerender.mjs
 
 # Dead internal links. check_meta.mjs catches a route nothing links TO;

@@ -296,7 +296,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       builder: (context) => AlertDialog(
         title: Text(existing == null ? 'New Category' : 'Edit Category'),
         content: SizedBox(
-          width: 420,
+          width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: title,
@@ -330,7 +330,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
-              await repo.saveDoc(
+              final saved = await runGuarded(
+                  context,
+                  () => repo.saveDoc(
                   'categories',
                   existing?.id,
                   ServiceCategory(
@@ -340,8 +342,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                     order: existing?.order ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
                     enabled: existing?.enabled ?? true,
                   ).toMap(),
-                  logAs: 'Category "${title.text.trim()}"');
-              if (context.mounted) Navigator.pop(context);
+                  logAs: 'Category "${title.text.trim()}"'),
+                  success: 'Category saved.');
+              if (saved && context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),
@@ -360,7 +363,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       builder: (context) => AlertDialog(
         title: Text(existing == null ? 'New Service' : 'Edit Service'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: title,
@@ -385,7 +388,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
-              await repo.saveDoc(
+              final saved = await runGuarded(
+                  context,
+                  () => repo.saveDoc(
                   'services',
                   existing?.id,
                   ServiceItem(
@@ -398,8 +403,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                     order: existing?.order ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
                     enabled: existing?.enabled ?? true,
                   ).toMap(),
-                  logAs: 'Service "${title.text.trim()}"');
-              if (context.mounted) Navigator.pop(context);
+                  logAs: 'Service "${title.text.trim()}"'),
+                  success: 'Service saved.');
+              if (saved && context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),
@@ -419,7 +425,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
       builder: (context) => AlertDialog(
         title: Text(existing == null ? 'New Rate' : 'Edit Rate'),
         content: SizedBox(
-          width: 420,
+          width: dialogWidth(context, 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: label,
@@ -444,7 +450,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
-              await repo.saveDoc(
+              final saved = await runGuarded(
+                  context,
+                  () => repo.saveDoc(
                   'rates',
                   existing?.id,
                   RateOption(
@@ -455,8 +463,9 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                     order: existing?.order ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
                     enabled: existing?.enabled ?? true,
                   ).toMap(),
-                  logAs: 'Rate "${label.text.trim()}"');
-              if (context.mounted) Navigator.pop(context);
+                  logAs: 'Rate "${label.text.trim()}"'),
+                  success: 'Rate saved.');
+              if (saved && context.mounted) Navigator.pop(context);
             },
             child: const Text('Save'),
           ),

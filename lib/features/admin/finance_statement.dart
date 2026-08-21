@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -8,6 +9,7 @@ import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/statement_pdf.dart';
 import '../../data/finance_providers.dart';
+import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
@@ -265,7 +267,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         const SizedBox(height: AppSpace.sm),
         // Controls row.
         Wrap(
-          spacing: AppSpace.sm + 2,
+          spacing: AppSpace.sm2,
           runSpacing: AppSpace.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -347,7 +349,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         else ...[
           // Summary chips.
           Wrap(
-            spacing: AppSpace.sm + 2,
+            spacing: AppSpace.sm2,
             runSpacing: AppSpace.sm,
             children: [
               _chip('Opening', 'Rs ${_rs(opening)}'),
@@ -470,7 +472,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       builder: (context) => AlertDialog(
         title: const Text('Import Visa Entries (bulk)'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -554,13 +556,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final perms = ref.read(finPermsProvider);
     final repo = ref.read(adminRepoProvider);
     await seedDefaultAccounts();
-    final now = DateTime.now();
-    final batchTag =
-        '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
-        '${now.day.toString().padLeft(2, '0')}';
-
-    var posted = 0;
-    final errors = <String>[];
+    final tally = ImportTally();
+    final db = FirebaseFirestore.instance;
     for (var i = start; i < rows.length; i++) {
       final r = rows[i];
       String cell(int idx) => idx < r.length ? r[idx].trim() : '';
@@ -574,16 +571,16 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       final amount =
           int.tryParse(cell(6).replaceAll(RegExp(r'[^0-9]'), ''));
       if (date == null) {
-        errors.add('Row $rowNo: invalid date "${cell(0)}"');
+        tally.errors.add('Row $rowNo: invalid date "${cell(0)}"');
         continue;
       }
       if (party == null) {
-        errors.add('Row $rowNo: party "${cell(1)}" not found — '
+        tally.errors.add('Row $rowNo: party "${cell(1)}" not found — '
             'create the customer/agent first');
         continue;
       }
       if (amount == null || amount <= 0) {
-        errors.add('Row $rowNo: invalid amount "${cell(6)}"');
+        tally.errors.add('Row $rowNo: invalid amount "${cell(6)}"');
         continue;
       }
       final txn = FinTxn(
@@ -599,27 +596,42 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           if (passport.isNotEmpty) 'PP $passport',
           if (visaType.isNotEmpty) visaType,
         ].join(' · '),
-        refNo: refNo.isEmpty ? 'MF-IMP-$batchTag-$rowNo' : refNo,
+        // A reference derived from the ROW, not from the clock. The old
+        // fallback was `MF-IMP-<today>-<row number>`, so the same row
+        // imported tomorrow got a different reference and could never
+        // be recognised — and nothing checked anyway.
+        refNo: refNo.isEmpty
+            ? stableImportRef('MF-IMP', [
+                cell(0), cell(1), passenger, passport, visaType, cell(6),
+              ])
+            : refNo,
         createdBy: perms.email,
         approved: perms.can('approve'),
       );
       try {
+        // Re-importing a 400-row sheet used to post 800 vouchers:
+        // revenue doubled, 400 customers' AR doubled, aging doubled,
+        // and nothing on screen to say it had happened before.
+        if (await ledgerRefExists(db, txn.refNo, VoucherType.sale)) {
+          tally.alreadyIn++;
+          continue;
+        }
         await repo.saveDoc('finTxns', null, txn.toMap(),
             logAs: 'Visa import ${txn.refNo} — ${_rs(amount)}');
-        posted++;
+        tally.posted++;
       } catch (e) {
-        errors.add('Row $rowNo: save failed ($e)');
+        tally.errors.add('Row $rowNo: save failed ($e)');
       }
     }
+    final errors = tally.errors;
 
     if (!context.mounted) return;
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Import finished — $posted posted'
-            '${errors.isEmpty ? '' : ', ${errors.length} skipped'}'),
+        title: Text('Import finished — ${tally.summary}'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, 460),
           child: errors.isEmpty
               ? Text(
                   perms.can('approve')

@@ -20,6 +20,7 @@ import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 String newSheetToken() {
   const chars =
@@ -97,7 +98,7 @@ Future<void> showServiceRegistryDialog(
       builder: (context, setLocal) => AlertDialog(
         title: const Text('Services registry'),
         content: SizedBox(
-          width: 640,
+          width: dialogWidth(context, 640),
           height: 520,
           child: ListView(children: [
             Text(
@@ -346,7 +347,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
       builder: (context, setLocal) => AlertDialog(
         title: const Text('Vendor pipeline'),
         content: SizedBox(
-          width: 520,
+          width: dialogWidth(context, 520),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -717,7 +718,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(top: AppSpace.sm),
-                    padding: const EdgeInsets.all(AppSpace.sm + 2),
+                    padding: const EdgeInsets.all(AppSpace.sm2),
                     decoration: BoxDecoration(
                       color: AppColors.gold100,
                       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -938,7 +939,7 @@ Future<void> showNotificationPipelinesDialog(
       builder: (context, setLocal) => AlertDialog(
         title: const Text('Vendor notification pipelines'),
         content: SizedBox(
-          width: 720,
+          width: dialogWidth(context, 720),
           height: 540,
           child: ListView(children: [
             Text(
@@ -1011,7 +1012,15 @@ Future<void> showNotificationPipelinesDialog(
                                   color: AppColors.textTertiary)
                               .copyWith(fontSize: 11)),
                     ),
-                  Row(children: [
+                  // Two fixed-width fields (190 + 150) plus a gap need
+                  // 356px before the Test button is even asked for —
+                  // more than a phone-clamped dialog has. It wraps now
+                  // rather than overflowing inside its own dialog.
+                  Wrap(
+                      spacing: AppSpace.md,
+                      runSpacing: AppSpace.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                     SizedBox(
                       width: 190,
                       child: DropdownButtonFormField<int>(
@@ -1033,7 +1042,6 @@ Future<void> showNotificationPipelinesDialog(
                             state[e.key]!['reminderMinutes'] = v ?? 5),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.md),
                     SizedBox(
                       width: 150,
                       child: TextFormField(
@@ -1051,7 +1059,6 @@ Future<void> showNotificationPipelinesDialog(
                         },
                       ),
                     ),
-                    const Spacer(),
                     if (liveTemplate(e.key, 'newRequest') != null)
                       TextButton.icon(
                         icon: const Icon(Icons.send_outlined, size: 14),
@@ -1090,7 +1097,7 @@ Future<void> showNotificationPipelinesDialog(
                         builder: (context) => AlertDialog(
                           title: Text('${e.value} — sample message'),
                           content: SizedBox(
-                            width: 380,
+                            width: dialogWidth(context, 380),
                             child: Text(
                               '🧾 New request — MavensFly\n'
                               'Ref: MF-REQ-20260813-0001\n'

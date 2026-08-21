@@ -10,7 +10,9 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
+import '../../data/import_dedupe.dart';
 import '../../data/models/booking.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
@@ -23,8 +25,10 @@ import 'widgets/admin_ui.dart';
 /// file costing and live reports (trial balance, P&L, cash book).
 
 final _n = NumberFormat('#,##0');
-String _rs(int v) =>
-    v < 0 ? '(Rs ${_n.format(-v)})' : 'Rs ${_n.format(v)}';
+// The shared one (widgets/admin_ui.dart). Kept as a local alias so the
+// hundred-odd call sites in this file stay as they are while there is
+// only ONE definition of what a rupee looks like in this product.
+const _rs = rs;
 final _dFmt = DateFormat('d MMM yy');
 String _d(DateTime? d) => d == null ? '—' : _dFmt.format(d);
 
@@ -806,10 +810,15 @@ class _VoucherTile extends ConsumerWidget {
                         child: const Text('Cancel')),
                     FilledButton(
                       onPressed: () async {
-                        await ref.read(adminRepoProvider).saveDoc(
-                            'finTxns', txn.id, {'voided': true},
-                            logAs: 'Voucher ${txn.refNo} voided');
-                        if (context.mounted) Navigator.pop(context);
+                        final voided = await runGuarded(
+                            context,
+                            () => ref.read(adminRepoProvider).saveDoc(
+                                'finTxns', txn.id, {'voided': true},
+                                logAs: 'Voucher ${txn.refNo} voided'),
+                            success: 'Voucher ${txn.refNo} voided.');
+                        if (voided && context.mounted) {
+                          Navigator.pop(context);
+                        }
                       },
                       child: const Text('Void'),
                     ),
@@ -905,7 +914,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     return AlertDialog(
       title: Text('New ${type.label}'),
       content: SizedBox(
-        width: 460,
+        width: dialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1289,11 +1298,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       VoucherType.transfer => (_debitId!, _creditId!),
       VoucherType.journal => (_debitId!, _creditId!),
     };
-    final now = DateTime.now();
-    final refNo = 'MF-VCH-'
-        '${now.year % 100}${now.month.toString().padLeft(2, '0')}'
-        '${now.day.toString().padLeft(2, '0')}-'
-        '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    // The suffix used to be `ms % 10000` — a clock that wraps every ten
+    // seconds, so two vouchers posted ten seconds apart shared a
+    // reference and no report could tell them apart.
+    final refNo = docNumber('MF-VCH');
     final perms = ref.read(finPermsProvider);
     final txn = FinTxn(
       voucher: type,
@@ -1627,13 +1635,53 @@ extension on _PartiesTabState {
     );
     if (confirmed != true) return;
     final repo = ref.read(adminRepoProvider);
+    final existing = await FirebaseFirestore.instance
+        .collection('parties')
+        .get();
+    // Match the way the posting centre matches (Wave 4): normalised
+    // phone first, then normalised name. A re-import used to duplicate
+    // every party INCLUDING its openingPkr, so total receivables rose by
+    // the entire opening set — a number nobody would question because
+    // the party list simply looked longer.
+    final seenPhone = <String>{};
+    final seenName = <String>{};
+    for (final d in existing.docs) {
+      final p = Party.fromMap(d.id, d.data());
+      if (p.phoneKey.isNotEmpty) seenPhone.add(p.phoneKey);
+      if (p.nameKey.isNotEmpty) seenName.add(p.nameKey);
+    }
+    final tally = ImportTally();
     for (final p in parties) {
-      await repo.saveDoc('parties', null, p.toMap(),
-          logAs: '${p.type} "${p.name}" imported');
+      final dup = (p.phoneKey.isNotEmpty && seenPhone.contains(p.phoneKey)) ||
+          (p.phoneKey.isEmpty && seenName.contains(p.nameKey));
+      if (dup) {
+        // Skipped, not updated: a party a human has since corrected must
+        // not be overwritten by an older sheet, and openingPkr must
+        // never be applied twice.
+        tally.alreadyIn++;
+        continue;
+      }
+      if (p.phoneKey.isNotEmpty) seenPhone.add(p.phoneKey);
+      if (p.nameKey.isNotEmpty) seenName.add(p.nameKey);
+      try {
+        await repo.saveDoc('parties', null, p.toMap(),
+            logAs: '${p.type} "${p.name}" imported');
+        tally.posted++;
+      } catch (e) {
+        // One bad row used to abort the whole run where it stood: the
+        // parties before it were in, the ones after were not, and the
+        // only thing on screen was the dialog closing. The run finishes
+        // and names what it could not take.
+        tally.errors.add('"${p.name}": $e');
+      }
     }
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${parties.length} imported.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor:
+              tally.errors.isEmpty ? null : AppColors.error,
+          content: Text(tally.errors.isEmpty
+              ? tally.summary
+              : '${tally.summary} — ${tally.errors.first}')));
     }
   }
 }
@@ -1667,7 +1715,7 @@ Future<String?> showPartyDialog(
           ? 'New $typeLabel'
           : 'Edit ${existing.name}'),
       content: SizedBox(
-        width: 460,
+        width: dialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1832,7 +1880,7 @@ class _PartyStatementDialog extends ConsumerWidget {
                     : AppColors.textTertiary)),
       ]),
       content: SizedBox(
-        width: 620,
+        width: dialogWidth(context, 620),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1948,7 +1996,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Create file from booking'),
           content: SizedBox(
-            width: 520,
+            width: dialogWidth(context, 520),
             height: 420,
             child: Column(children: [
               CheckboxListTile(
@@ -2005,10 +2053,21 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   Future<void> _importBooking(
       Booking b, List<ServiceCost> costs, bool postSale) async {
     final repo = ref.read(adminRepoProvider);
+    final db = FirebaseFirestore.instance;
     final now = DateTime.now();
-    final fileNo = 'MF-FILE-${now.year % 100}'
-        '${now.month.toString().padLeft(2, '0')}-'
-        '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    // Keyed on the BOOKING, not the clock. `millisecondsSinceEpoch %
+    // 10000` gave the same booking a different file number every time it
+    // was imported, so nothing could recognise it and importing twice
+    // made two files and two sale vouchers.
+    final fileNo = stableImportRef('MF-FILE', [b.id]);
+    if (await docExists(db, 'bookingFiles', 'fileNo', fileNo)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Booking already imported as $fileNo — '
+                'nothing was posted again.')));
+      }
+      return;
+    }
     final match = costs
         .where((c) =>
             c.linkedType == 'package' && c.linkedId == b.packageId)
@@ -2030,38 +2089,58 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       ],
       notes: 'Imported from website booking ${b.id.substring(0, 8)}',
     );
-    await repo.saveDoc('bookingFiles', null, file.toMap(),
-        logAs: 'File $fileNo from booking');
-    if (postSale && sell > 0) {
-      await seedDefaultAccounts();
-      final refNo = 'MF-VCH-${now.year % 100}'
-          '${now.month.toString().padLeft(2, '0')}'
-          '${now.day.toString().padLeft(2, '0')}-'
-          '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
-      // The receivable belongs to a NAMED customer — without partyId
-      // the sale sat in the AR control account and no statement, aging
-      // or balance ever showed who owed it.
-      final partyId = await repo.partyIdFor(
-          name: b.customerName, phone: b.phone, type: 'customer');
-      await repo.saveDoc(
-          'finTxns',
-          null,
-          FinTxn(
-            voucher: VoucherType.sale,
-            date: now,
-            debitAccountId: kAccountsReceivableId,
-            creditAccountId: salesAccountFor(b.dept),
-            amountPkr: sell,
-            dept: b.dept,
-            partyId: partyId,
-            approved: ref.read(finPermsProvider).can('approve'),
-            description:
-                '${b.packageTitle} · ${b.travelers} travelers · '
-                'booking ${b.id.substring(0, 8)}',
-            refNo: refNo,
-            createdBy: ref.read(finPermsProvider).email,
-          ).toMap(),
-          logAs: 'Sale $refNo from booking');
+    // The file and its sale voucher are two writes. If the second one
+    // threw, the file existed with no voucher behind it and nothing on
+    // screen said so — the operator saw the dialog close and moved on.
+    try {
+      await repo.saveDoc('bookingFiles', null, file.toMap(),
+          logAs: 'File $fileNo from booking');
+      if (postSale && sell > 0) {
+        await seedDefaultAccounts();
+        final refNo = stableImportRef('MF-VCH-BK', [b.id]);
+        if (await ledgerRefExists(db, refNo, VoucherType.sale)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('File $fileNo created; its sale voucher '
+                    '$refNo was already posted.')));
+          }
+          return;
+        }
+        // The receivable belongs to a NAMED customer — without partyId
+        // the sale sat in the AR control account and no statement, aging
+        // or balance ever showed who owed it.
+        final partyId = await repo.partyIdFor(
+            name: b.customerName, phone: b.phone, type: 'customer');
+        await repo.saveDoc(
+            'finTxns',
+            null,
+            FinTxn(
+              voucher: VoucherType.sale,
+              date: now,
+              debitAccountId: kAccountsReceivableId,
+              creditAccountId: salesAccountFor(b.dept),
+              amountPkr: sell,
+              dept: b.dept,
+              partyId: partyId,
+              approved: ref.read(finPermsProvider).can('approve'),
+              description:
+                  '${b.packageTitle} · ${b.travelers} travelers · '
+                  'booking ${b.id.substring(0, 8)}',
+              refNo: refNo,
+              createdBy: ref.read(finPermsProvider).email,
+            ).toMap(),
+            logAs: 'Sale $refNo from booking');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text(e.toString().contains('permission-denied')
+                ? 'Importing a booking needs finance posting rights — '
+                    'ask your Accounts Admin (Finance Users).'
+                : 'Import failed: $e')));
+      }
+      return;
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -2083,7 +2162,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
-          Row(children: [
+          // Three segments, a Spacer, a margin readout that grows with
+          // the numbers, and two labelled buttons. Nothing here could
+          // give way, so the wider the file margins got the further
+          // "New File" pushed off the right of the screen.
+          Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(value: 'all', label: Text('All')),
@@ -2094,19 +2181,16 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               onSelectionChanged: (s) =>
                   setState(() => _status = s.first),
             ),
-            const Spacer(),
             Text(
                 'Sell ${_rs(sell)} · Cost ${_rs(cost)} · '
                 'Margin ${_rs(sell - cost)}',
                 style: AppType.bodySmall(color: AppColors.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(width: AppSpace.md),
             OutlinedButton.icon(
               onPressed: () => _newFromBooking(context),
               icon: const Icon(Icons.download_outlined, size: 16),
               label: const Text('From Booking'),
             ),
-            const SizedBox(width: AppSpace.sm),
             FilledButton.icon(
               onPressed: () => showDialog<void>(
                   context: context,
@@ -2267,7 +2351,7 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                     : AppColors.error)),
       ]),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, 560),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2419,10 +2503,27 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
         if (widget.existing != null)
           TextButton(
             onPressed: () async {
-              await ref.read(adminRepoProvider).deleteDoc(
-                  'bookingFiles', widget.existing!.id,
-                  logAs: 'File ${widget.existing!.fileNo} deleted');
-              if (context.mounted) Navigator.pop(context);
+              // Was one click, no question, no undo — and a booking file
+              // carries its whole cost sheet with it. Finance VOIDS
+              // rather than deletes everywhere else in this screen,
+              // which is the right pattern; until a file can be voided
+              // too, it at least has to be asked about.
+              final sure = await confirmDialog(
+                context,
+                title: 'Delete file ${widget.existing!.fileNo}?',
+                message: 'The booking file and its entire cost sheet are '
+                    'deleted. Postings already made against it are not '
+                    'reversed and will no longer have a file to point '
+                    'at. This cannot be undone.',
+              );
+              if (!sure || !context.mounted) return;
+              final gone = await runGuarded(
+                  context,
+                  () => ref.read(adminRepoProvider).deleteDoc(
+                      'bookingFiles', widget.existing!.id,
+                      logAs: 'File ${widget.existing!.fileNo} deleted'),
+                  success: 'File ${widget.existing!.fileNo} deleted.');
+              if (gone && context.mounted) Navigator.pop(context);
             },
             child: const Text('Delete',
                 style: TextStyle(color: AppColors.error)),
@@ -2441,11 +2542,11 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
   Future<void> _save() async {
     if (_customer.text.trim().isEmpty) return;
     setState(() => _saving = true);
-    final now = DateTime.now();
-    final fileNo = widget.existing?.fileNo ??
-        'MF-FILE-${now.year % 100}'
-            '${now.month.toString().padLeft(2, '0')}-'
-            '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
+    // Was `MF-FILE-YYMM-<ms % 10000>`: no day in the date part and a
+    // ten-second wrap in the suffix, so the same file number came round
+    // again and again all month — on the number staff read down the
+    // phone.
+    final fileNo = widget.existing?.fileNo ?? docNumber('MF-FILE');
     final file = BookingFile(
       fileNo: fileNo,
       customerName: _customer.text.trim(),
@@ -2586,7 +2687,7 @@ class _AccountsTab extends ConsumerWidget {
           title:
               Text(existing == null ? 'New Account' : 'Edit Account'),
           content: SizedBox(
-            width: 420,
+            width: dialogWidth(context, 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2643,7 +2744,9 @@ class _AccountsTab extends ConsumerWidget {
             FilledButton(
               onPressed: () async {
                 if (name.text.trim().isEmpty) return;
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'finAccounts',
                     existing?.id,
                     FinAccount(
@@ -2665,8 +2768,9 @@ class _AccountsTab extends ConsumerWidget {
                       order: existing?.order ?? 99,
                       enabled: existing?.enabled ?? true,
                     ).toMap(),
-                    logAs: 'Account "${name.text.trim()}"');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Account "${name.text.trim()}"'),
+                    success: 'Account saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),
@@ -2731,7 +2835,7 @@ class _LedgerDialog extends ConsumerWidget {
             style: AppType.h3()),
       ]),
       content: SizedBox(
-        width: 640,
+        width: dialogWidth(context, 640),
         child: _ReportTable(
             headers: headers,
             rows: rows.isEmpty
@@ -3266,7 +3370,7 @@ class _ReportsTab extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: Text(title),
         content: SizedBox(
-          width: 640,
+          width: dialogWidth(context, 640),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

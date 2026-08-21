@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -17,9 +16,8 @@ import 'widgets/admin_ui.dart';
 /// from departments), tax & charges, document branding, and finance
 /// sub-users with granular permissions.
 
-final _n = NumberFormat('#,##0');
-String _rs(int v) =>
-    v < 0 ? '(Rs ${_n.format(-v)})' : 'Rs ${_n.format(v)}';
+// See admin_finance.dart — one definition of a rupee, aliased locally.
+const _rs = rs;
 
 /// Guard shown when a non-admin opens an Accounts-Admin-only screen.
 class _AdminOnly extends StatelessWidget {
@@ -497,7 +495,7 @@ class _ServiceCostingScreenState
                           : AppColors.error)),
             ]),
             content: SizedBox(
-              width: 560,
+              width: dialogWidth(context, 560),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -595,7 +593,9 @@ class _ServiceCostingScreenState
                               0,
                         ),
                   ];
-                  await ref.read(adminRepoProvider).saveDoc(
+                  final saved = await runGuarded(
+                      context,
+                      () => ref.read(adminRepoProvider).saveDoc(
                       'serviceCosts',
                       '${item.type}_${item.id}',
                       ServiceCost(
@@ -608,8 +608,9 @@ class _ServiceCostingScreenState
                         attachmentName: existing?.attachmentName ?? '',
                       ).toMap(),
                       logAs:
-                          'Costing "${item.label}" = ${_rs(totalOf())}');
-                  if (context.mounted) Navigator.pop(context);
+                          'Costing "${item.label}" = ${_rs(totalOf())}'),
+                      success: 'Costing saved.');
+                  if (saved && context.mounted) Navigator.pop(context);
                 },
                 child: const Text('Save Costing'),
               ),
@@ -810,7 +811,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
       builder: (context) => AlertDialog(
         title: Text(index == null ? 'New Charge' : 'Edit Charge'),
         content: SizedBox(
-          width: 380,
+          width: dialogWidth(context, 380),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: name,
@@ -1187,7 +1188,7 @@ class FinanceUsersScreen extends ConsumerWidget {
               ? 'Add Finance User'
               : existing.email),
           content: SizedBox(
-            width: 480,
+            width: dialogWidth(context, 480),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1285,7 +1286,9 @@ class FinanceUsersScreen extends ConsumerWidget {
               onPressed: () async {
                 final e = email.text.trim().toLowerCase();
                 if (e.isEmpty) return;
-                await ref.read(adminRepoProvider).saveDoc(
+                final saved = await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
                     'financeUsers',
                     e,
                     FinanceUser(
@@ -1295,8 +1298,9 @@ class FinanceUsersScreen extends ConsumerWidget {
                             perms: perms,
                             enabled: enabled)
                         .toMap(),
-                    logAs: 'Finance user $e updated');
-                if (context.mounted) Navigator.pop(context);
+                    logAs: 'Finance user $e updated'),
+                    success: 'Finance user saved.');
+                if (saved && context.mounted) Navigator.pop(context);
               },
               child: const Text('Save'),
             ),

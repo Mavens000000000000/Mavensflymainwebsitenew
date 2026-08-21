@@ -68,9 +68,20 @@ const kPermCatalog = <PermModule>[
     ('delete', 'Delete'),
     ('export', 'Export & import'),
   ]),
+  // `content.view` was defined and checked NOWHERE: the Website Content
+  // section was gated on super-admin only, while the server-side rule
+  // (canEditContent in firestore.rules) has always allowed a content
+  // editor. So the tick box existed, the server honoured it, and the UI
+  // ignored it. Now the UI asks for content.edit, which is what the
+  // server was already enforcing.
+  //
+  // `publish` is split out deliberately: writing a post and putting it
+  // in front of every customer are different decisions, and after this
+  // wave a published post is prerendered into the site for crawlers.
   PermModule('content', 'Website Content', [
     ('view', 'View content'),
     ('edit', 'Edit content'),
+    ('publish', 'Publish & unpublish'),
   ]),
   PermModule('users', 'User Management', [
     ('view', 'View users'),
@@ -94,7 +105,11 @@ const kPermCatalog = <PermModule>[
   ]),
   PermModule('marketing', 'Marketing Pages', [
     ('view', 'View campaigns & stats'),
-    ('manage', 'Create, edit, publish & pause campaigns'),
+    ('manage', 'Create & edit campaigns'),
+    // Same split, same reason: a campaign page IS the ad's landing page,
+    // and putting one live spends money. Publishing is granted to a
+    // person on purpose, never inherited from a department.
+    ('publish', 'Publish & pause campaigns'),
   ]),
 ];
 
@@ -261,6 +276,22 @@ const kDepartmentDefaults = <Department, List<String>>{
     'groupTickets.delete', 'groupTickets.export',
     'bookings.view',
     'invoices.view', 'invoices.create', 'invoices.print',
+    'notifications.view',
+  ],
+  // A marketing hire needs the content they publish and the leads their
+  // spend produced — and nothing else. Deliberately NOT content.publish
+  // or marketing.publish: after this wave a published post is
+  // prerendered into the site for crawlers and a published campaign is
+  // an ad's landing page, so both are decisions to grant a PERSON, not a
+  // birthright of the department.
+  //
+  // crm.view without crm.edit: attribution is read, not rewritten. The
+  // precedent is the accounts department above, which is given
+  // view/post/reports and withheld accounts.approve.
+  Department.digitalMarketing: [
+    'content.view', 'content.edit',
+    'marketing.view', 'marketing.manage',
+    'crm.view', 'crm.insights',
     'notifications.view',
   ],
   // HR administers people, not customers. Deliberately no crm.view: an

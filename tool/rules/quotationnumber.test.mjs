@@ -12,10 +12,11 @@
  * `MF-STM-<ms % 10000>`: a new number per print, meaning nothing.
  *
  *   npx firebase-tools emulators:exec --only firestore \
- *     --project mavensfly-server-test \
+ *     --project mavensfly-rig \
  *     "node tool/rules/quotationnumber.test.mjs"
  */
 import { createRequire } from 'node:module';
+import { clearEmulator, projectFor } from './fresh.mjs';
 import { pdfTextSquashed } from './pdf-text.mjs';
 
 const require = createRequire(new URL('../../server/index.js', import.meta.url));
@@ -30,7 +31,12 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) {
   process.exit(1);
 }
 if (!admin.apps.length) {
-  admin.initializeApp({ projectId: 'mavensfly-server-test' });
+  // Its OWN project, cleared before a single assertion runs — so this
+// rig is as isolated inside a batch as it is when run alone. See
+// fresh.mjs.
+const PROJECT = projectFor(import.meta.url);
+await clearEmulator(PROJECT);
+admin.initializeApp({ projectId: PROJECT });
 }
 const db = admin.firestore();
 

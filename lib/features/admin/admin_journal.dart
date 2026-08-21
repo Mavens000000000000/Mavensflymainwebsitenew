@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
@@ -82,8 +83,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     setState(() => _saving = true);
     try {
       final clearingId = await _clearingAccountId(accounts);
-      final refNo = 'JV-${DateFormat('yyMMdd').format(_date)}-'
-          '${DateTime.now().millisecondsSinceEpoch % 9000 + 1000}';
+      // Dated by the ENTRY's date, suffixed by the wall clock — the
+      // old `ms % 9000 + 1000` wrapped every nine seconds, so two
+      // journal entries filed moments apart carried one reference
+      // between them.
+      final refNo = docNumber('JV', on: _date);
       // One WriteBatch: every line of a compound entry lands or none
       // does. The old per-line awaits could die halfway and leave the
       // Journal Clearing account permanently unbalanced — the exact
@@ -189,7 +193,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       );
     }
 
-    return ListView(children: [
+    // Journal Entry had no page padding either — the one screen in the
+    // console where a human types a compound double-entry by hand, with
+    // its first field hard against the navigation rail. A ListView takes
+    // its padding directly, so this costs no nesting.
+    return ListView(padding: const EdgeInsets.all(AppSpace.lg), children: [
       Text('Compound Journal Entry',
           style: AppType.h2().copyWith(fontSize: 24)),
       const SizedBox(height: 4),

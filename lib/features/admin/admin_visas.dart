@@ -63,7 +63,7 @@ class AdminVisasScreen extends ConsumerWidget {
             ),
           for (final v in visas)
             Card(
-              margin: const EdgeInsets.only(bottom: AppSpace.sm + 2),
+              margin: const EdgeInsets.only(bottom: AppSpace.sm2),
               child: ListTile(
                 leading: Icon(
                     v.enabled
@@ -160,7 +160,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
     return AlertDialog(
       title: Text(v == null ? 'New Visa' : 'Edit ${v!.country}'),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, 560),
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -223,11 +223,28 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
             onPressed: _saving
                 ? null
                 : () async {
+                    // Was one click, no question, no undo — and it wipes
+                    // every day-tier and requirement typed for this
+                    // country, sitting next to Cancel and Save in the
+                    // same row of an edit dialog.
+                    final sure = await confirmDialog(
+                      context,
+                      title: 'Reset ${v!.country} to defaults?',
+                      message: 'Every price tier, processing time and '
+                          'document requirement typed for ${v!.country} '
+                          'is deleted and the built-in defaults come '
+                          'back. This cannot be undone.',
+                      confirmLabel: 'Reset',
+                    );
+                    if (!sure || !context.mounted) return;
                     // Removes the override; built-in defaults return.
-                    await ref.read(adminRepoProvider).deleteDoc(
-                        'visas', v!.slug,
-                        logAs: 'visa ${v!.country}');
-                    if (context.mounted) Navigator.pop(context);
+                    final reset = await runGuarded(
+                        context,
+                        () => ref.read(adminRepoProvider).deleteDoc(
+                            'visas', v!.slug,
+                            logAs: 'visa ${v!.country}'),
+                        success: '${v!.country} reset to defaults.');
+                    if (reset && context.mounted) Navigator.pop(context);
                   },
             child: const Text('Reset to defaults',
                 style: TextStyle(color: AppColors.error)),

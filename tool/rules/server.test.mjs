@@ -10,7 +10,7 @@
  * (real snapshot semantics) and not a mock.
  *
  *   npx firebase-tools emulators:exec --only firestore \
- *     --project mavensfly-server-test "node tool/rules/server.test.mjs"
+ *     --project mavensfly-rig "node tool/rules/server.test.mjs"
  *
  * The vendor endpoint here mirrors the deployed Apps Script exactly:
  * POST answers with a 302 (as script.google.com does), the body only
@@ -19,6 +19,7 @@
  */
 import http from 'node:http';
 import { createRequire } from 'node:module';
+import { clearEmulator, projectFor } from './fresh.mjs';
 
 const require = createRequire(new URL('../../server/index.js', import.meta.url));
 const admin = require('firebase-admin');
@@ -31,7 +32,12 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) {
   console.error('run under: npx firebase-tools emulators:exec --only firestore');
   process.exit(1);
 }
-admin.initializeApp({ projectId: 'mavensfly-server-test' });
+// Its OWN project, cleared before a single assertion runs — so this
+// rig is as isolated inside a batch as it is when run alone. See
+// fresh.mjs.
+const PROJECT = projectFor(import.meta.url);
+await clearEmulator(PROJECT);
+admin.initializeApp({ projectId: PROJECT });
 const db = admin.firestore();
 const FieldValue = admin.firestore.FieldValue;
 

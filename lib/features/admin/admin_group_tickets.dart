@@ -24,11 +24,12 @@ import 'widgets/admin_ui.dart';
 final _money = NumberFormat('#,##0');
 
 Color _ticketStatusColor(String s) => switch (s) {
-      'filling' => AppColors.gold600,
-      'soldOut' => AppColors.error,
-      'closed' => AppColors.textTertiary,
-      _ => AppColors.success,
-    };
+      'filling' => StatusTone.waiting,
+      'soldOut' => StatusTone.bad,
+      'closed' => StatusTone.idle,
+      _ => StatusTone.good,
+    }
+        .color;
 
 class AdminGroupTicketsSection extends ConsumerStatefulWidget {
   const AdminGroupTicketsSection({super.key});
@@ -51,10 +52,11 @@ class _AdminGroupTicketsSectionState
     final seesCost = me != null &&
         (me.department == Department.superAdmin ||
             me.department == Department.accounts);
-    return ticketsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Cannot load: $e')),
-      data: (all) {
+    return AsyncSection<List<GroupTicket>>(
+      value: ticketsAsync,
+      what: 'the group tickets',
+      onRetry: () => ref.invalidate(groupTicketsProvider),
+      builder: (all) {
         var tickets = all;
         if (_tripType != null) {
           tickets = tickets
@@ -299,10 +301,12 @@ class _AdminGroupTicketsSectionState
                   message:
                       '"${t.headlineAirline} ${t.routeLabel}" will be '
                       'removed from the backend and the website.');
-              if (ok) {
-                await repo.deleteDoc('groupTickets', t.id,
-                    logAs: 'Group ticket ${t.routeLabel} deleted');
-              }
+              if (!ok || !mounted) return;
+              await runGuarded(
+                  context,
+                  () => repo.deleteDoc('groupTickets', t.id,
+                      logAs: 'Group ticket ${t.routeLabel} deleted'),
+                  success: '${t.routeLabel} deleted.');
             },
           ),
         ]),
@@ -582,7 +586,7 @@ class _GroupTicketEditorState
           ? 'New Group Ticket'
           : 'Edit Group Ticket'),
       content: SizedBox(
-        width: 680,
+        width: dialogWidth(context, 680),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -869,11 +873,14 @@ class _GroupTicketEditorState
               enabled: widget.existing?.enabled ?? true,
               createdAt: widget.existing?.createdAt,
             );
-            await ref.read(adminRepoProvider).saveDoc(
+            final saved = await runGuarded(
+                context,
+                () => ref.read(adminRepoProvider).saveDoc(
                 'groupTickets', widget.existing?.id, ticket.toMap(),
                 logAs:
-                    'Group ticket ${ticket.routeLabel} saved');
-            if (context.mounted) Navigator.pop(context);
+                    'Group ticket ${ticket.routeLabel} saved'),
+                success: 'Group ticket saved.');
+            if (saved && context.mounted) Navigator.pop(context);
           },
           child: const Text('Save group ticket'),
         ),

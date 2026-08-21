@@ -148,11 +148,18 @@ final botSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
       .map((d) => d.data());
 });
 
-/// settings/seo — browser title / description overrides.
-final seoSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
-  if (!FirebaseBootstrap.initialized) return Stream.value(null);
-  return FirebaseFirestore.instance
-      .doc('settings/seo')
-      .snapshots()
-      .map((d) => d.data());
-});
+// settings/seo used to be here, feeding a "SEO (browser title &
+// description)" tab that said "Saved — live now." and changed nothing:
+// the provider's only two readers in the whole repo were its own
+// definition and the form prefilling itself. No storefront code and no
+// prerender code has ever read that document, so every title and
+// description typed into it for the life of the project went nowhere.
+//
+// The tab is gone rather than moved. Real per-route control means a
+// `seoOverrides/{routeKey}` collection read by tool/seo/prerender.mjs at
+// build time — the pattern promo.mjs and posts.mjs already use — and
+// that needs a rules block published before it can work at all. Filed,
+// not faked.
+//
+// The settings/seo DOCUMENT is left exactly where it is. Nothing is
+// deleted from Firestore.

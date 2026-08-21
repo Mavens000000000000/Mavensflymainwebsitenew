@@ -60,10 +60,11 @@ class AdminCrmInsights extends ConsumerWidget {
     final leadsAsync = ref.watch(leadsProvider);
     final activity = ref.watch(activityProvider).value ?? const [];
     final staff = ref.watch(staffListProvider).value ?? const [];
-    return leadsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Cannot load: $e')),
-      data: (leads) {
+    return AsyncSection<List<Lead>>(
+      value: leadsAsync,
+      what: 'the CRM insights',
+      onRetry: () => ref.invalidate(leadsProvider),
+      builder: (leads) {
         final now = DateTime.now();
         final today0 = DateTime(now.year, now.month, now.day);
 

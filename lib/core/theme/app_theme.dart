@@ -146,6 +146,164 @@ abstract final class AppTheme {
       ),
     );
   }
+
+  /// The ADMIN CONSOLE's theme.
+  ///
+  /// ── WHY THE CONSOLE NEEDED ITS OWN ──────────────────────────────────
+  ///
+  /// It has thirty-five screens and a full double-entry ledger, and it
+  /// still looked basic — because it was wearing the MARKETING SITE'S
+  /// theme. [light] is tuned for a landing page a visitor sees once:
+  /// 57px-tall buttons, 62px-tall text fields, 24px card radius, generous
+  /// everything. Every one of those is correct there and wrong on a
+  /// screen an operator crosses four hundred times a day, where the same
+  /// generosity means two rows of a table fit where six should.
+  ///
+  /// So: a fork, not a rewrite. Everything brand-bearing is inherited
+  /// unchanged — the navy, the blue scale, Montserrat and Nunito, the
+  /// shadows, the focus ring. What changes is DENSITY, the frame you can
+  /// actually see, and the four surfaces Material was left to style by
+  /// itself (dialogs, tabs, snackbars, list tiles), which is where a
+  /// product stops looking designed.
+  static ThemeData get console {
+    final base = light;
+    return base.copyWith(
+      scaffoldBackgroundColor: AppColors.paper,
+
+      // Half the vertical padding. 28×19 gives a 57px-tall button, which
+      // on a toolbar of four actions is a band of chrome taller than the
+      // rows it acts on.
+      filledButtonTheme: FilledButtonThemeData(
+        style: base.filledButtonTheme.style!.copyWith(
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 10),
+          ),
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          )),
+          animationDuration: AppMotion.uiFast,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: base.outlinedButtonTheme.style!.copyWith(
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 10),
+          ),
+          shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          )),
+          side: WidgetStateProperty.resolveWith(
+            (states) => BorderSide(
+              color: states.contains(WidgetState.hovered)
+                  ? AppColors.gold600
+                  : AppColors.lineStrong,
+              width: 1.2,
+            ),
+          ),
+          animationDuration: AppMotion.uiFast,
+        ),
+      ),
+
+      // A card and an AdminPanel were two different objects in one
+      // product: r24 with no shadow from the theme, r16 with a shadow
+      // from the kit. One identity now, and it is the kit's — because
+      // that is the one written for data.
+      cardTheme: base.cardTheme.copyWith(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: const BorderSide(color: AppColors.lineStrong, width: 0.8),
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.lineStrong,
+        thickness: 0.8,
+        space: 1,
+      ),
+
+      // 62px-tall fields, in dialogs that stack six of them.
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.smd, vertical: 10),
+        hintStyle: AppType.bodySmall(color: AppColors.textTertiary),
+        labelStyle: AppType.bodySmall(color: AppColors.textSecondary),
+        isDense: true,
+        border: _consoleField(AppColors.lineStrong),
+        enabledBorder: _consoleField(AppColors.lineStrong),
+        focusedBorder: _consoleField(AppColors.gold600, width: 1.5),
+        errorBorder: _consoleField(AppColors.error),
+        focusedErrorBorder: _consoleField(AppColors.error, width: 1.5),
+      ),
+
+      // ── The four Material left to itself ──────────────────────────────
+      //
+      // Ninety-five dialogs, four TabBars, two hundred and thirty-nine
+      // snackbars and every list tile in the console were rendering at
+      // Material's defaults — grey, rounded to 28, in Roboto. Styling
+      // them here fixes all of them at once and costs no call site.
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: const BorderSide(color: AppColors.lineStrong, width: 0.8),
+        ),
+        titleTextStyle: AppType.h3(),
+        contentTextStyle: AppType.bodySmall(),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: AppColors.ink800,
+        unselectedLabelColor: AppColors.textTertiary,
+        labelStyle: AppType.bodySmall(color: AppColors.ink800)
+            .copyWith(fontWeight: FontWeight.w700),
+        unselectedLabelStyle: AppType.bodySmall(),
+        indicatorColor: AppColors.gold600,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: AppColors.lineStrong,
+        overlayColor:
+            WidgetStatePropertyAll(AppColors.gold600.withValues(alpha: .05)),
+      ),
+      // Success and failure were visually identical in 91% of the
+      // console: of 239 snackbars, 21 carried a colour. The rest — "Saved",
+      // "Failed:", raw exception dumps — all rendered as the same grey
+      // bar. This is the floor they land on; `runGuarded` colours the two
+      // outcomes on top of it.
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.ink800,
+        contentTextStyle: AppType.bodySmall(color: Colors.white),
+        actionTextColor: AppColors.gold300,
+        behavior: SnackBarBehavior.floating,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        horizontalTitleGap: AppSpace.smd,
+        titleTextStyle: AppType.bodySmall(color: AppColors.textPrimary),
+        subtitleTextStyle: AppType.bodyDense(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+        ),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        labelStyle: AppType.bodyDense(color: AppColors.textPrimary),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.sm, vertical: AppSpace.xxs),
+        side: const BorderSide(color: AppColors.lineStrong, width: 0.8),
+      ),
+      // A console screen title is 24, not the site's 32 — see AppType.h2Page.
+      textTheme: base.textTheme.copyWith(headlineMedium: AppType.h2Page()),
+    );
+  }
+
+  static OutlineInputBorder _consoleField(Color c, {double width = 1}) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderSide: BorderSide(color: c, width: width),
+      );
 }
 
 /// Fade-rise route transition: the incoming page fades in while lifting

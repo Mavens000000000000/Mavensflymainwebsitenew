@@ -122,11 +122,26 @@ console.log('\n3. the promo route prerenders the campaign, not the homepage');
 {
   const PRE = read('tool/seo/prerender.mjs');
   const PROMO = read('tool/seo/promo.mjs');
+  // The REST reader promo and posts now share. The endpoint moved here
+  // when the news prerenderer needed the same decode-fetch-retry loop;
+  // two copies of a retry loop is how one of them ends up without the
+  // timeout.
+  const REST = read('tool/seo/firestore-rest.mjs');
   check('the prerenderer renders campaign routes',
     /promoRoutes\(\)/.test(PRE) && /allRoutes/.test(PRE));
   check('campaign content is fetched from the LIVE CMS doc',
-    /firestore\.googleapis\.com/.test(PROMO) &&
-    /marketingPages\/\$\{slug\}/.test(PROMO));
+    /firestore\.googleapis\.com/.test(REST) &&
+    /'marketingPages'/.test(PROMO));
+  // The same live-fetch guarantee for editorial content: /news/:id
+  // rendered from Firestore in the app and was prerendered nowhere, so
+  // every post ever written was invisible to GPTBot, OAI-SearchBot,
+  // PerplexityBot and ClaudeBot — none of which runs JavaScript, and all
+  // of which robots.txt already welcomes.
+  const POSTS = read('tool/seo/posts.mjs');
+  check('news posts are prerendered from the live collection too',
+    /postRoutes\(/.test(PRE) && /'posts'/.test(POSTS));
+  check('and the /news index links to each one, so none is an orphan',
+    /indexLinks/.test(PRE) && /indexLinks/.test(POSTS));
 
   // Every FUTURE campaign, not just the Saudi promo: the editor
   // maintains a public slugs-only _index doc, the build reads it, and

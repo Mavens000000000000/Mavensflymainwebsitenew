@@ -13,15 +13,101 @@ enum Department {
   transport('transport', 'Transport Department'),
   tours('tours', 'International Tours'),
   accounts('accounts', 'Accounts & Finance'),
+  // §16 — before this there was no marketing department, so a marketing
+  // hire had to be filed as `sales` (no content access) or handed super
+  // admin. The real answer to "who runs marketing" was "give them
+  // everything".
+  digitalMarketing('digitalMarketing', 'Digital Marketing'),
   hr('hr', 'HR Department');
 
   const Department(this.id, this.label);
+
   final String id;
   final String label;
 
   static Department byId(String? id) => Department.values
       .firstWhere((d) => d.id == id, orElse: () => Department.umrah);
 }
+
+/// Which department a lead belongs to, from the service it asked about.
+///
+/// ── WHY THIS EXISTS ────────────────────────────────────────────────────
+///
+/// It did not, and the absence had a cost: `_leadFromInquiry` fell back
+/// to `'umrah'` for any lead whose document carried no `dept` key, and
+/// the WhatsApp/phone-intent capture path never wrote one. So EVERY
+/// intent lead — a Turkey visa question, a Jeddah transfer, a group fare
+/// — landed in the Umrah queue, and the Umrah team spent their day
+/// triaging other departments' work while those departments saw nothing.
+///
+/// Keys are the service keys the forms and the registry already use
+/// (sheet-model.js), plus the free-text service labels the older capture
+/// paths write. Matching is case-insensitive and substring-based on
+/// purpose: `service` on an Inquiry is free text a form composed
+/// ("Air Ticketing", "Umrah 15-day", "Turkey visa"), not an enum.
+const Map<String, Department> kServiceDepartments = {
+  'umrah': Department.umrah,
+  'hajj': Department.umrah,
+  'visa': Department.visas,
+  'hotel': Department.hotels,
+  'flight': Department.ticketing,
+  'ticket': Department.ticketing,
+  'airticket': Department.ticketing,
+  'air': Department.ticketing,
+  'groupticket': Department.groupTickets,
+  'group': Department.groupTickets,
+  'transport': Department.transport,
+  'transfer': Department.transport,
+  'tour': Department.tours,
+  'holiday': Department.tours,
+};
+
+/// Which key wins when a service string contains more than one.
+///
+/// An explicit order rather than "longest key first": that heuristic put
+/// `ticket` (6) ahead of `group` (5), so "Group ticket block" routed to
+/// individual ticketing — and it would have broken again on the next tie
+/// somebody added. The specific reading comes before the general one,
+/// and the list says so out loud.
+const List<String> _servicePrecedence = [
+  'groupticket', 'group',
+  'umrah', 'hajj',
+  'visa',
+  'transport', 'transfer',
+  'hotel',
+  'flight', 'airticket', 'ticket', 'air',
+  'tour', 'holiday',
+];
+
+/// The department for a service string, or null when nothing matches.
+///
+/// Null rather than a guess: a lead nobody can route belongs in the
+/// triage queue where somebody will look at it, not quietly added to one
+/// team's list as though it were theirs.
+///
+/// Matching is substring-based and separator-blind, because `service` is
+/// free text a form composed — "Air Ticketing", "Umrah 15-day",
+/// "Group ticket block", "Turkey visa" — and not an enum.
+Department? departmentForService(String? service) {
+  final raw = (service ?? '').toLowerCase();
+  if (raw.trim().isEmpty) return null;
+  // "Group ticket" and "groupTicket" are the same request written by two
+  // different forms.
+  final squashed = raw.replaceAll(RegExp(r'[^a-z0-9]'), '');
+  for (final k in _servicePrecedence) {
+    final dept = kServiceDepartments[k];
+    if (dept == null) continue;
+    if (squashed.contains(k) || raw.contains(k)) return dept;
+  }
+  return null;
+}
+
+/// Where an unrouted lead goes.
+///
+/// Sales, not Umrah. Triage is the sales desk's job; Umrah is a delivery
+/// team that was receiving every unlabelled enquiry in the business
+/// because it happened to be first in an enum.
+const Department kUnroutedDepartment = Department.sales;
 
 class StaffMember {
   const StaffMember({
@@ -741,6 +827,44 @@ class Lead {
       raw['source'] as String? ??
       (kind == LeadKind.booking ? 'website booking' : 'website');
   String get assignedTo => raw['assignedTo'] as String? ?? '';
+
+  /// The MF-REQ- reference the customer was shown and quotes back.
+  ///
+  /// It has been WRITTEN on every lead since references existed
+  /// (inquiry.dart) and had no getter, so nothing rendered it, the
+  /// search could not find it and the CSV and PDF exports omitted it. A
+  /// customer on WhatsApp says "MF-REQ-20260821-0007" and the CRM had no
+  /// way to answer.
+  ///
+  /// `requestNumber` is the key a booking carries; both are the same
+  /// thing under different names in two collections.
+  String get requestRef =>
+      raw['requestRef'] as String? ?? raw['number'] as String? ?? '';
+
+  /// What this lead is worth, in rupees. Zero when nobody has said.
+  ///
+  /// ── THE NUMBER THAT WAS NOT THERE ──────────────────────────────────
+  ///
+  /// Without it there is no pipeline value, no average deal size and —
+  /// now that a lead finally records which ad it came from — no campaign
+  /// ROI, which for a B2C travel agency is the number that decides where
+  /// next month's money goes. "We got 40 leads from that campaign" and
+  /// "that campaign paid for itself" are different sentences, and only
+  /// the second one is a decision.
+  ///
+  /// Deliberately the operator's ESTIMATE, not a derived figure. It is
+  /// set when a lead is quoted and corrected when it is won; deriving it
+  /// from an invoice would mean it only exists after the money does,
+  /// which is exactly too late to be a pipeline number. A booking's own
+  /// total is used when nothing has been typed, because that one IS
+  /// known.
+  int get valuePkr {
+    final typed = raw['valuePkr'];
+    if (typed is num && typed > 0) return typed.round();
+    final booked = raw['totalPkr'];
+    if (booked is num && booked > 0) return booked.round();
+    return 0;
+  }
   String get paymentStatus =>
       raw['paymentStatus'] as String? ?? 'pending';
 

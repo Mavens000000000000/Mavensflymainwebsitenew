@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/content/city_data.dart';
+import '../theme/app_theme.dart';
 import '../pixel/meta_pixel.dart';
 import '../../features/marketing/campaign_screen.dart';
 import '../../features/cities/city_landing_screen.dart';
@@ -37,7 +38,6 @@ import '../../features/umrah/umrah_visa_screen.dart';
 import '../../features/visas/visa_apply_screen.dart';
 import '../../features/visas/visa_assistance_screen.dart';
 import '../../features/visas/visa_country_screen.dart';
-import '../design/tokens.dart';
 import '../widgets/app_shell.dart';
 
 /// Fade-through + gentle rise between routes.
@@ -86,7 +86,14 @@ final appRouter = GoRouter(
               future: admin.loadLibrary(),
               builder: (context, snap) =>
                   snap.connectionState == ConnectionState.done
-                      ? admin.AdminScreen()
+                      // The console wears its OWN theme. Until now it
+                      // inherited the marketing site's — 57px buttons,
+                      // 62px fields, 24px card radius, all animation
+                      // compiled out by a landing-page decision — which
+                      // is most of what "the admin looks basic" meant.
+                      ? Theme(
+                          data: AppTheme.console,
+                          child: admin.AdminScreen())
                       : const Scaffold(
                           backgroundColor: AppColors.paper,
                           body: Center(

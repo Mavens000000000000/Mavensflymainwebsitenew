@@ -225,7 +225,16 @@ Lead _leadFromInquiry(String id, Map<String, dynamic> m) => Lead(
       name: m['name'] as String? ?? '',
       phone: m['phone'] as String? ?? '',
       summary: m['message'] as String? ?? '',
-      dept: m['dept'] as String? ?? 'umrah',
+      // A lead with no `dept` used to be read as UMRAH — so every
+      // unlabelled enquiry in the business joined one delivery team's
+      // queue because that string happened to be the fallback somebody
+      // typed. The service is tried first (it is on the document and it
+      // is what actually decides), and anything still unrouted goes to
+      // the triage desk rather than to a team it was never for.
+      dept: m['dept'] as String? ??
+          (departmentForService(m['service'] as String?) ??
+                  kUnroutedDepartment)
+              .id,
       status: LeadStatus.byId(m['status'] as String? ??
           ((m['handled'] as bool? ?? false) ? 'won' : 'new')),
       followUpAt:
@@ -243,7 +252,13 @@ Lead _leadFromBooking(String id, Map<String, dynamic> m) => Lead(
       summary:
           '${m['packageTitle'] ?? 'Booking'} · ${m['travelers'] ?? 1} pax'
           '${m['notes'] == null ? '' : ' · ${m['notes']}'}',
-      dept: m['dept'] as String? ?? 'umrah',
+      // Same rule as inquiries above. A package booking names its
+      // package, which is the best routing signal it has.
+      dept: m['dept'] as String? ??
+          (departmentForService(
+                      '${m['packageTitle'] ?? ''} ${m['service'] ?? ''}') ??
+                  kUnroutedDepartment)
+              .id,
       status: LeadStatus.byId(m['crmStatus'] as String? ?? 'new'),
       followUpAt:
           DateTime.tryParse(m['followUpAt'] as String? ?? '')?.toLocal(),
@@ -378,6 +393,29 @@ class InvoiceSaveResult {
 
   /// Plain-words explanation when [ledgerPosted] is false.
   final String reason;
+}
+
+/// What `autoPost` actually did — because "it returned" was not an
+/// answer anybody could act on.
+enum AutoPostResult {
+  /// A new voucher was written.
+  posted,
+
+  /// The voucher existed and now matches its document again.
+  resynced,
+
+  /// The voucher existed and already matched.
+  unchanged,
+
+  /// Nothing to post — a zero amount or a missing reference.
+  nothingToPost,
+
+  /// A voucher for this reference EXISTS AND IS VOIDED, so nothing was
+  /// written. Voiding was a human decision and this must not undo it —
+  /// but the document is now unposted and will stay that way through
+  /// any number of saves, which is exactly the thing that used to
+  /// happen in silence.
+  blockedByVoid,
 }
 
 class AdminRepo {
@@ -980,7 +1018,7 @@ class AdminRepo {
   /// [creditAccountId] — preferred, they are what reports match on) or
   /// by display name (legacy callers). [partyId] links the voucher to
   /// the customer/agent so statements, balances and aging see it.
-  Future<void> autoPost({
+  Future<AutoPostResult> autoPost({
     required VoucherType voucher,
     required String refNo,
     required int amountPkr,
@@ -996,38 +1034,21 @@ class AdminRepo {
     String description = '',
     String? dept,
     String? partyId,
+    /// The date the voucher belongs to — the DOCUMENT's date, not the
+    /// moment somebody pressed Save. An invoice raised today for a
+    /// service delivered last month posted into today's period, so a
+    /// back-dated invoice silently moved revenue between months and the
+    /// P&L for a closed period changed after it was read.
+    DateTime? date,
   }) async {
-    if (amountPkr <= 0 || refNo.isEmpty) return;
+    if (amountPkr <= 0 || refNo.isEmpty) return AutoPostResult.nothingToPost;
     final dup = await _db
         .collection('finTxns')
         .where('refNo', isEqualTo: refNo)
         .where('voucher', isEqualTo: voucher.name)
         .limit(1)
         .get();
-    if (dup.docs.isNotEmpty) {
-      // The voucher exists — but the DOCUMENT may have changed since it
-      // was posted. Returning unconditionally meant editing an
-      // invoice's amount left the ledger carrying the old figure
-      // forever, silently. Amount (and party, for statements) follow
-      // the document; a voided voucher is left alone — voiding was a
-      // human decision this must not undo.
-      final d = dup.docs.first;
-      final existing = d.data();
-      if (existing['voided'] == true) return;
-      final updates = <String, Object?>{};
-      if ((existing['amountPkr'] as num? ?? 0).toInt() != amountPkr) {
-        updates['amountPkr'] = amountPkr;
-      }
-      if (partyId != null && existing['partyId'] != partyId) {
-        updates['partyId'] = partyId;
-      }
-      if (updates.isNotEmpty) {
-        await d.reference.update(updates);
-        await _log('finance',
-            'AUTO voucher $refNo re-synced to its document (amount)');
-      }
-      return;
-    }
+    final at = date ?? DateTime.now();
     final debitId = debitAccountId != null
         ? await _ensureSeededAccount(debitAccountId)
         : await _ensureAccount(debitAccount, debitType,
@@ -1036,9 +1057,53 @@ class AdminRepo {
         ? await _ensureSeededAccount(creditAccountId)
         : await _ensureAccount(creditAccount, creditType,
             group: creditGroup);
+    if (dup.docs.isNotEmpty) {
+      // The voucher exists — but the DOCUMENT may have changed since it
+      // was posted, and only TWO of its fields used to follow: amount
+      // and party. So changing an invoice's department from Umrah to
+      // Ticketing left the voucher crediting sales_umrah and carrying
+      // dept:'umrah' FOREVER, while the invoice screen said Ticketing —
+      // and Sales by Department, dept-wise profit, the P&L breakdown
+      // and every departmental statement scope were permanently wrong
+      // with nothing on screen to suggest it.
+      //
+      // Everything the document decides now follows it.
+      final d = dup.docs.first;
+      final existing = d.data();
+      if (existing['voided'] == true) {
+        // Voiding was a human decision and this must not undo it — but
+        // it must not be SILENT either. Returning quietly meant an
+        // invoice whose voucher had been voided could never post again,
+        // through any number of saves, with no indicator anywhere. The
+        // caller is told, and says so.
+        return AutoPostResult.blockedByVoid;
+      }
+      final updates = <String, Object?>{};
+      void set(String key, Object? value) {
+        if (value == null) return;
+        if (existing[key] != value) updates[key] = value;
+      }
+      if ((existing['amountPkr'] as num? ?? 0).toInt() != amountPkr) {
+        updates['amountPkr'] = amountPkr;
+      }
+      set('partyId', partyId);
+      set('dept', dept);
+      set('debitAccountId', debitId);
+      set('creditAccountId', creditId);
+      set('description', 'AUTO · $description');
+      final iso = at.toUtc().toIso8601String();
+      if ('${existing['date'] ?? ''}' != iso) updates['date'] = iso;
+      if (updates.isEmpty) return AutoPostResult.unchanged;
+      await d.reference.update(updates);
+      await _log(
+          'finance',
+          'AUTO voucher $refNo re-synced to its document '
+          '(${updates.keys.join(', ')})');
+      return AutoPostResult.resynced;
+    }
     await _db.collection('finTxns').add(FinTxn(
           voucher: voucher,
-          date: DateTime.now(),
+          date: at,
           debitAccountId: debitId,
           creditAccountId: creditId,
           amountPkr: amountPkr,
@@ -1049,6 +1114,32 @@ class AdminRepo {
           createdBy: _me?.email ?? 'auto-post',
         ).toMap());
     await _log('auto-post', '${voucher.label} $refNo (PKR $amountPkr)');
+    return AutoPostResult.posted;
+  }
+
+  /// Voids an auto-posted voucher that should no longer stand, without
+  /// deleting it — the audit trail is the point.
+  ///
+  /// Returns true when something was actually voided.
+  Future<bool> _voidAutoVoucher(String refNo, VoucherType voucher,
+      String why) async {
+    final found = await _db
+        .collection('finTxns')
+        .where('refNo', isEqualTo: refNo)
+        .where('voucher', isEqualTo: voucher.name)
+        .limit(1)
+        .get();
+    if (found.docs.isEmpty) return false;
+    final d = found.docs.first;
+    if (d.data()['voided'] == true) return false;
+    await d.reference.update({
+      'voided': true,
+      'voidReason': why,
+      'voidedAt': DateTime.now().toUtc().toIso8601String(),
+      'voidedBy': _me?.email ?? 'auto-post',
+    });
+    await _log('finance', 'AUTO voucher $refNo voided — $why');
+    return true;
   }
 
   /// Cash/bank ledger account for a receipt's payment method.
@@ -1116,13 +1207,19 @@ class AdminRepo {
 
   /// Plain words for a ledger write the rules refused, so the operator
   /// is told what to do rather than shown a Firebase exception.
-  String _deniedLedgerReason(Object e) =>
-      e.toString().contains('permission-denied')
-          ? 'Your account can raise invoices but cannot post to the '
-              'ledger — only the Accounts department can. The invoice '
-              'is saved; ask Accounts to post it.'
-          : 'The invoice is saved, but its ledger entries did not post: '
-              '$e';
+  String _deniedLedgerReason(Object e) {
+    if (e.toString().contains('permission-denied')) {
+      return 'Your account can raise invoices but cannot post to the '
+          'ledger — only the Accounts department can. The invoice '
+          'is saved; ask Accounts to post it.';
+    }
+    // A voided voucher is not a fault, it is a decision somebody made —
+    // and it means further saves will never post this invoice. Said in
+    // its own words rather than as "did not post: Bad state: …".
+    if (e is StateError) return 'The invoice is saved. ${e.message}';
+    return 'The invoice is saved, but its ledger entries did not post: '
+        '$e';
+  }
 
   Future<void> _postInvoiceLedger(InvoiceDoc doc) async {
     // Auto-post the sale: receivable up, service revenue up — against
@@ -1137,7 +1234,7 @@ class AdminRepo {
           phone: doc.phone,
           email: doc.email,
           type: doc.isB2b ? 'agent' : 'customer');
-      await autoPost(
+      final sale = await autoPost(
         voucher: VoucherType.sale,
         refNo: doc.number,
         amountPkr: doc.totalPkr,
@@ -1146,12 +1243,20 @@ class AdminRepo {
         description: 'Invoice ${doc.number} — ${doc.customerName}',
         dept: doc.dept,
         partyId: partyId,
+        date: doc.createdAt,
       );
+      if (sale == AutoPostResult.blockedByVoid) {
+        throw StateError(
+            'the sale voucher for ${doc.number} was voided, so this '
+            'invoice is NOT in the ledger and further saves will not '
+            'put it there. Un-void it in Vouchers, or cancel this '
+            'invoice and raise a new one.');
+      }
       // An advance taken at invoicing is REAL CASH: post its receipt
       // voucher too, or cash stays understated and the receivable
       // overstated by every advance ever collected (audit finding A2).
+      final (cashName, _) = _cashAccountFor(doc.paymentMethod ?? '');
       if (doc.paidPkr > 0) {
-        final (cashName, _) = _cashAccountFor(doc.paymentMethod ?? '');
         await autoPost(
           voucher: VoucherType.receipt,
           refNo: '${doc.number}-ADV',
@@ -1162,7 +1267,18 @@ class AdminRepo {
               'Advance on ${doc.number} — ${doc.customerName}',
           dept: doc.dept,
           partyId: partyId,
+          date: doc.createdAt,
         );
+      } else {
+        // Editing an advance DOWN TO ZERO used to skip this branch
+        // entirely, so the -ADV receipt voucher posted earlier stood
+        // forever: cash overstated by an advance the invoice no longer
+        // claims was taken. (Editing down to a smaller NON-zero number
+        // always re-synced correctly — only the drop to zero leaked.)
+        await _voidAutoVoucher(
+            '${doc.number}-ADV',
+            VoucherType.receipt,
+            'advance on ${doc.number} reduced to zero');
       }
     }
   }
@@ -1236,11 +1352,65 @@ class AdminRepo {
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
         .where('refNo', isLessThan: '${doc.number}\uf8ff')
         .get();
+    // ── The refund goes FIRST ─────────────────────────────────────────
+    //
+    // It used to run AFTER the batch. If it threw, AR and revenue had
+    // already dropped correctly but the customer's cash was still
+    // sitting in the Cash account with no offsetting entry — and the
+    // Cancel button hides once status == 'cancelled', so the refund
+    // could never be retried through the UI. Same shape as the
+    // mark-paid ordering: everything before the irreversible-looking
+    // state change is idempotent (autoPost dedupes on refNo + voucher),
+    // so a failure leaves the invoice cancellable and a retry finishes
+    // the job.
+    if (refund && refundPkr > 0) {
+      final partyId = await partyIdFor(
+          name: doc.customerName, phone: doc.phone);
+      // ── Dr ACCOUNTS RECEIVABLE, not 'Sales Refunds' ─────────────────
+      //
+      // The old entry was Dr 'Sales Refunds' Cr Cash. Neither leg
+      // touches AR, so `_partySigned` scored it zero and the refund was
+      // invisible in the party balance, the aging, the statement lines
+      // and the statement PDF — while the comment above it claimed the
+      // opposite.
+      //
+      // Worse than invisible, it was WRONG. The customer had paid, so a
+      // receipt had already credited AR; cancelling voids the SALE
+      // voucher (this invoice's own AUTO entries) but not that receipt,
+      // which carries the RCP number. AR was therefore left NEGATIVE by
+      // the full amount — the statement saying we still owed the
+      // customer money we had just handed back — permanently.
+      //
+      // Debiting AR clears exactly that, and the revenue reversal is
+      // already accounted for by voiding the sale voucher. Debiting
+      // 'Sales Refunds' as well would reverse the revenue TWICE.
+      await autoPost(
+        voucher: VoucherType.payment,
+        refNo: '${doc.number}-REFUND',
+        amountPkr: refundPkr,
+        debitAccountId: kAccountsReceivableId,
+        creditAccountId: kCashId,
+        description: 'Refund — ${doc.number} ${doc.customerName}',
+        dept: doc.dept,
+        partyId: partyId,
+        // Deliberately NOT `doc.createdAt`. Every other auto voucher
+        // takes its document's date, but a refund is its own event:
+        // the cash leaves the drawer the day the invoice is cancelled,
+        // not the day it was raised. Back-dating it would move a cash
+        // outflow into a period that has already been read and reported
+        // — which is the very thing `date:` exists to prevent.
+      );
+    }
     final batch = _db.batch();
     var voided = 0;
     for (final t in txns.docs) {
       final desc = (t.data()['description'] as String?) ?? '';
       if (!desc.startsWith('AUTO ·')) continue; // hand entries stay
+      // The refund just posted is an AUTO entry under this invoice's
+      // own number prefix. Voiding it here would undo it in the same
+      // breath — it was read BEFORE the refund posted, so it is not in
+      // `txns`, and this guard says why that must stay true.
+      if (desc.contains('Refund —')) continue;
       if (t.data()['voided'] == true) continue;
       batch.update(t.reference, {'voided': true});
       voided++;
@@ -1248,21 +1418,6 @@ class AdminRepo {
     batch.update(_db.collection('invoices').doc(doc.id),
         {'status': 'cancelled'});
     await batch.commit();
-    if (refund && refundPkr > 0) {
-      final partyId = await partyIdFor(
-          name: doc.customerName, phone: doc.phone);
-      await autoPost(
-        voucher: VoucherType.payment,
-        refNo: '${doc.number}-REFUND',
-        amountPkr: refundPkr,
-        debitAccount: 'Sales Refunds',
-        debitType: AccountType.income,
-        debitGroup: 'Refunds',
-        creditAccountId: kCashId,
-        description: 'Refund — ${doc.number} ${doc.customerName}',
-        partyId: partyId,
-      );
-    }
     await _log(
         'cancel',
         'Invoice ${doc.number} cancelled ($voided voucher'
@@ -1273,12 +1428,35 @@ class AdminRepo {
   /// Marks an invoice paid and issues its numbered receipt.
   Future<InvoiceDoc> markInvoicePaid(
       InvoiceDoc invoice, String method) async {
-    await _db.collection('invoices').doc(invoice.id).update({
-      'status': 'paid',
-      'paidPkr': invoice.totalPkr,
-      'paidAt': DateTime.now().toUtc().toIso8601String(),
-      'paymentMethod': method,
-    });
+    // ── Two guards, both for money that was never received ────────────
+    //
+    // The button used to render for status == 'cancelled' (it only
+    // hides on 'paid'), and the receipt amount was
+    // `remaining > 0 ? remaining : invoice.totalPkr`. Together:
+    //
+    //   a fully-paid invoice is cancelled with a refund — books correct
+    //   — somebody opens it later, sees "Mark paid" because the status
+    //   is 'cancelled' and not 'paid', presses it, and `remaining` is
+    //   ZERO so the fallback fires and posts a receipt for the FULL
+    //   total. Cash overstated by the whole invoice, AR pushed that far
+    //   negative, and the customer's statement shows a payment that
+    //   never happened for money that was actually returned to them.
+    //
+    // A zero remaining is not a reason to invent an amount. It is a
+    // reason to stop.
+    final remaining = invoice.totalPkr - invoice.paidPkr;
+    if (invoice.status == 'cancelled') {
+      throw StateError(
+          '${invoice.number} is cancelled. Raise a new invoice rather '
+          'than marking a cancelled one paid — a receipt against it '
+          'would post cash the customer never sent.');
+    }
+    if (remaining <= 0) {
+      throw StateError(
+          '${invoice.number} has nothing outstanding (PKR '
+          '${invoice.paidPkr} of ${invoice.totalPkr} already received). '
+          'Nothing was posted.');
+    }
     final receipt = InvoiceDoc(
       number: invoice.number.replaceFirst('INV', 'RCP'),
       kind: 'receipt',
@@ -1302,13 +1480,21 @@ class AdminRepo {
       paymentMethod: method,
       relatedNumber: invoice.number,
     );
-    await _db.collection('invoices').add(receipt.toMap());
-    // Auto-post the receipt against the seeded cash/bank + AR ids with
-    // the party attached (same reasons as the sale voucher above). Only
-    // the REMAINING balance posts here — an advance collected at
-    // invoicing already posted as '<number>-ADV'.
+    // ── Order matters, because these three writes are not atomic ──────
+    //
+    // It used to be: flip the invoice to 'paid', create the receipt
+    // document, post the receipt voucher. A failure anywhere after the
+    // first write left the invoice showing PAID with no voucher behind
+    // it — and "Mark paid" HIDES for status == 'paid', so the only
+    // route to post that receipt was gone. Cash understated and AR
+    // overstated permanently, on an invoice that looks green.
+    //
+    // Reversed. Every step before the last is idempotent — the receipt
+    // document is keyed on the invoice's own number, and autoPost
+    // dedupes on (refNo, voucher) — so a failure part-way leaves the
+    // invoice NOT yet paid, the button still there, and a retry
+    // finishing the job rather than doubling it.
     final (cashName, _) = _cashAccountFor(method);
-    final remaining = invoice.totalPkr - invoice.paidPkr;
     final partyId = await partyIdFor(
         name: invoice.customerName,
         phone: invoice.phone,
@@ -1317,7 +1503,7 @@ class AdminRepo {
     await autoPost(
       voucher: VoucherType.receipt,
       refNo: receipt.number,
-      amountPkr: remaining > 0 ? remaining : invoice.totalPkr,
+      amountPkr: remaining,
       debitAccountId: cashName == 'Bank Account' ? kBankId : kCashId,
       creditAccountId: kAccountsReceivableId,
       description:
@@ -1325,6 +1511,19 @@ class AdminRepo {
       dept: invoice.dept,
       partyId: partyId,
     );
+    // The receipt DOCUMENT, keyed on its own number so a retry after a
+    // mid-sequence failure updates it rather than minting a second one.
+    await _db
+        .collection('invoices')
+        .doc(receipt.number)
+        .set(receipt.toMap(), SetOptions(merge: true));
+    // Last, and only now: the state change that hides the button.
+    await _db.collection('invoices').doc(invoice.id).update({
+      'status': 'paid',
+      'paidPkr': invoice.totalPkr,
+      'paidAt': DateTime.now().toUtc().toIso8601String(),
+      'paymentMethod': method,
+    });
     await _log('payment',
         '${invoice.number} PAID (PKR ${invoice.totalPkr}, $method)');
     await pushNotification(

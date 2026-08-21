@@ -33,6 +33,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The REST reader promo and posts share. Extracted when the news
+// prerenderer needed the same decode-fetch-retry loop; two copies is how
+// one of them ends up without the timeout.
+import { decodeFields, fetchDoc as fetchRest } from './firestore-rest.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+const fetchDoc = (slug) => fetchRest('marketingPages', slug);
+
 /// Seed slugs, ALWAYS attempted. `list` on marketingPages is
 /// deliberately closed to anonymous callers (drafts and stats are the
 /// marketing team's business), so a build cannot enumerate campaigns —
@@ -62,57 +71,6 @@ async function allSlugs() {
       'prerendering the seed slugs only');
   }
   return [...slugs];
-}
-
-// Matches lib/data/firebase/firebase_bootstrap.dart — the same public
-// web credentials the browser ships; nothing secret.
-const PROJECT_ID = 'mavensfly';
-const API_KEY = 'AIzaSyDBk63LvckLdiaBZBEfz5HFKRHdR7dCJ60';
-
-const here = dirname(fileURLToPath(import.meta.url));
-
-/** Firestore REST `fields` JSON → plain object. */
-function decodeValue(v) {
-  if (v === null || typeof v !== 'object') return v;
-  if ('stringValue' in v) return v.stringValue;
-  if ('booleanValue' in v) return v.booleanValue;
-  if ('integerValue' in v) return Number(v.integerValue);
-  if ('doubleValue' in v) return v.doubleValue;
-  if ('timestampValue' in v) return v.timestampValue;
-  if ('nullValue' in v) return null;
-  if ('arrayValue' in v) {
-    return (v.arrayValue.values ?? []).map(decodeValue);
-  }
-  if ('mapValue' in v) return decodeFields(v.mapValue.fields ?? {});
-  return null;
-}
-
-function decodeFields(fields) {
-  const out = {};
-  for (const [k, v] of Object.entries(fields)) out[k] = decodeValue(v);
-  return out;
-}
-
-async function fetchDoc(slug) {
-  const url =
-    `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}` +
-    `/databases/(default)/documents/marketingPages/${slug}?key=${API_KEY}`;
-  let lastErr;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10000);
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      if (res.status === 404) return { missing: true };
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return { doc: await res.json() };
-    } catch (e) {
-      lastErr = e;
-      await new Promise((r) => setTimeout(r, 500 * attempt));
-    }
-  }
-  return { error: String(lastErr) };
 }
 
 const esc = (s) =>

@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
@@ -63,7 +64,7 @@ class StatCard extends StatelessWidget {
                         .copyWith(fontSize: 9, letterSpacing: 1.2)),
               ),
             ]),
-            const SizedBox(height: AppSpace.sm + 2),
+            const SizedBox(height: AppSpace.sm2),
             Text(value,
                 style: AppType.h2().copyWith(fontSize: 24, height: 1)),
             if (caption != null) ...[
@@ -81,9 +82,57 @@ class StatCard extends StatelessWidget {
   }
 }
 
+/// What a status MEANS, so that every screen colours it the same way.
+///
+/// Four screens each kept their own status→colour switch. They mostly
+/// agreed, and the places they did not were the ones that mattered:
+/// "needs review" on the hotel desk was gold700 while "fresh" on the
+/// leads board was gold600 — two different blues for two different
+/// meanings that a glance reads as one. And `AppColors.warning`, added
+/// precisely so that "awaiting a human" would stop borrowing a colour
+/// that means something else, was defined and then never used by
+/// anything.
+///
+/// A screen maps its own vocabulary onto a tone; the tone owns the
+/// colour. A new status is then a one-line decision about MEANING, not
+/// a fresh guess at a token.
+enum StatusTone {
+  /// Raised, and nobody has touched it yet.
+  waiting,
+
+  /// Somebody is working on it — moving, but not finished.
+  working,
+
+  /// Stopped, and waiting on a person to decide something.
+  needsReview,
+
+  /// Finished the way it was supposed to finish.
+  good,
+
+  /// Finished the way it was not supposed to finish.
+  bad,
+
+  /// Closed, cancelled, switched off — not a result, just over.
+  idle;
+
+  Color get color => switch (this) {
+        StatusTone.waiting => AppColors.gold600,
+        StatusTone.working => AppColors.ink500,
+        StatusTone.needsReview => AppColors.warning,
+        StatusTone.good => AppColors.success,
+        StatusTone.bad => AppColors.error,
+        StatusTone.idle => AppColors.textTertiary,
+      };
+}
+
 /// Compact colored status pill.
 class StatusPill extends StatelessWidget {
   const StatusPill(this.text, this.color, {super.key});
+
+  /// The same pill, coloured by what the status means rather than by a
+  /// token the call site picked.
+  StatusPill.tone(this.text, StatusTone tone, {super.key})
+      : color = tone.color;
 
   final String text;
   final Color color;
@@ -130,7 +179,7 @@ class SectionToolbar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppType.h2())),
           if (count != null) ...[
-            const SizedBox(width: AppSpace.sm + 2),
+            const SizedBox(width: AppSpace.sm2),
             Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -501,4 +550,65 @@ class DetailRow extends StatelessWidget {
       ),
     );
   }
+}
+
+// ── One rupee, one shape. One timestamp, one shape. ───────────────────
+//
+// The console printed the SAME RUPEE three ways, one click apart:
+//
+//   Dashboard   45,000        (bare — no unit at all, the currency
+//                              pushed into a 9px uppercase label)
+//   Finance     Rs 45,000     and (Rs 45,000) for a negative
+//   Desk        PKR 45,000
+//
+// Three private `_rs` helpers in three files, two of them disagreeing
+// on the prefix. An operator reading a receivable on the dashboard and
+// the same receivable in Finance had to decide, each time, whether they
+// were looking at the same kind of number.
+//
+// This is the one. `Rs` because sixteen accounting screens already say
+// it and because it is what a Pakistani customer reads on a receipt;
+// parentheses for negatives because that is the accounting convention
+// the ledger screens already follow and a leading minus is the thing
+// people miss.
+
+final _rsFmt = NumberFormat('#,##0');
+
+/// `Rs 45,000` — and `(Rs 45,000)` when it is negative.
+String rs(int v) =>
+    v < 0 ? '(Rs ${_rsFmt.format(-v)})' : 'Rs ${_rsFmt.format(v)}';
+
+/// The number alone, for a cell whose column header already carries the
+/// unit. Still parenthesises a negative.
+String rsBare(int v) =>
+    v < 0 ? '(${_rsFmt.format(-v)})' : _rsFmt.format(v);
+
+// Dates ran to NINE formats across the console, on both 12- and 24-hour
+// clocks — `d MMM h:mm a`, `d MMM HH:mm`, `d MMM HH:mm:ss`, `d MMM yy`,
+// `d MMM y`, `d MMM yyyy`, `d MMM`, `HH:mm`, `yyMMdd` — plus a raw ISO
+// string rendered straight into the notification centre. Two shapes are
+// enough: a date, and a moment.
+
+final _dayFmt = DateFormat('d MMM yyyy');
+final _momentFmt = DateFormat('d MMM, HH:mm');
+
+/// `21 Aug 2026`. Four-digit year: a voucher dated "21 Aug 26" is one
+/// support call per customer who reads it as 2026-vs-2126 nonsense, and
+/// two characters is not a layout problem.
+String dayOf(DateTime? d) => d == null ? '—' : _dayFmt.format(d);
+
+/// `21 Aug, 14:30`. 24-hour, because the console is a work tool and
+/// half of it was already on a 24-hour clock.
+String momentOf(DateTime? d) => d == null ? '—' : _momentFmt.format(d);
+
+/// The same, from whatever the database happened to store — an ISO
+/// string, a Timestamp already converted, or nothing.
+String momentOfRaw(Object? v) {
+  if (v == null) return '—';
+  if (v is DateTime) return momentOf(v);
+  final parsed = DateTime.tryParse('$v');
+  // A value that will not parse is shown as it is rather than as an
+  // em-dash: "—" would claim there is no timestamp when there is one
+  // this function simply could not read.
+  return parsed == null ? '$v' : momentOf(parsed.toLocal());
 }

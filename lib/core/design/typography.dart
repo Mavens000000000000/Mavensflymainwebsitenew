@@ -77,6 +77,25 @@ abstract final class AppType {
         color: color,
       );
 
+  /// The page title of a CONSOLE screen — the step that was missing.
+  ///
+  /// The scale ran h3 18 → h2 32 with nothing between, so every admin
+  /// screen invented its own: 32px in SectionToolbar on fourteen screens,
+  /// a hand-written 24 on three more, and plain h3 18 on the four finance
+  /// screens. Clicking from Leads to Chart of Accounts SHRANK the page
+  /// title by fourteen pixels.
+  ///
+  /// 32 is a marketing headline; on a dense screen with a toolbar and a
+  /// table under it, it is a banner. 24 is a page title.
+  static TextStyle h2Page({Color color = AppColors.textPrimary}) =>
+      GoogleFonts.montserrat(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+        letterSpacing: -0.3,
+        color: color,
+      );
+
   // Running copy sat at w600 — semi-bold. That reads as emphasis rather
   // than as text: when every paragraph is bold, nothing in a paragraph
   // can be. The reference export sets body at Nunito w400/16px; w500 is
@@ -91,6 +110,32 @@ abstract final class AppType {
       GoogleFonts.nunito(
           fontSize: 14.5, height: 1.65, color: color,
           fontWeight: FontWeight.w500);
+
+  /// The text size a dense table row is actually set at.
+  ///
+  /// `bodySmall` is 14.5 — right for a marketing paragraph, too big for a
+  /// grid of twelve columns. The console wrote 11, 11.5 and 12 by hand
+  /// **105 times** rather than use it. This is that size, named, with the
+  /// tighter leading a row wants.
+  static TextStyle bodyDense({Color color = AppColors.textSecondary}) =>
+      GoogleFonts.nunito(
+          fontSize: 11.5, height: 1.4, color: color,
+          fontWeight: FontWeight.w500);
+
+  /// A column header, a chip, a unit suffix — the smallest type in the
+  /// product. Below `eyebrow`'s 12, which the console reached under 37
+  /// times with 8, 8.5, 9 and 9.5.
+  ///
+  /// Weight and tracking do the work that size cannot: at 9px, w700 with
+  /// open letter-spacing stays legible where a regular weight does not.
+  static TextStyle labelSmall({Color color = AppColors.textTertiary}) =>
+      GoogleFonts.montserrat(
+        fontSize: 9,
+        fontWeight: FontWeight.w700,
+        height: 1.3,
+        letterSpacing: 0.8,
+        color: color,
+      );
 
   /// Uppercase gold section label, e.g. "OUR SERVICES".
   static TextStyle eyebrow({Color color = AppColors.gold600}) =>

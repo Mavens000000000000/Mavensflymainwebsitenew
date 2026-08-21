@@ -342,7 +342,7 @@ class _AdminMarketingSectionState
       builder: (context) => AlertDialog(
         title: const Text('Duplicate campaign'),
         content: SizedBox(
-          width: 380,
+          width: dialogWidth(context, 380),
           child: TextField(
             controller: controller,
             autofocus: true,
@@ -880,7 +880,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           ? 'New campaign'
           : 'Edit — ${widget.existing!.slug}'),
       content: SizedBox(
-        width: 640,
+        width: dialogWidth(context, 640),
         height: 560,
         child: ListView(children: [
           Row(children: [

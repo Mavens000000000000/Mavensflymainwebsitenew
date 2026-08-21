@@ -269,7 +269,7 @@ class AdminDeliveryTab extends ConsumerWidget {
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, size: 18, color: colour),
-        const SizedBox(width: AppSpace.sm + 2),
+        const SizedBox(width: AppSpace.sm2),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
