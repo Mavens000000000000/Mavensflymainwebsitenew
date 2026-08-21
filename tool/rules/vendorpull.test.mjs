@@ -99,7 +99,11 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // ── A fake Firestore, only the surface pullQuotes touches ──────────────
 const archived = [];
-const written = { hotelQuotes: {}, updates: [], mirror: {}, requests: {} };
+const written = { hotelQuotes: {}, updates: [], mirror: {}, requests: {},
+  // hotelRequests/{id}/private/{docId} — where supplier cost and
+  // margin belong, because a subcollection does not inherit the
+  // parent's read rule and the customer can read the parent.
+  private: {} };
 // Admin pipeline switches under test (settings/serviceRegistry).
 const registryOverrides = {};
 const vendorList = [
@@ -177,6 +181,14 @@ const db = {
         }
       },
       update: async (d) => { written.updates.push({ name, id, d }); },
+      collection: (sub) => ({
+        doc: (sid) => ({
+          set: async (d) => {
+            const key = `${name}/${id}/${sub}/${sid}`;
+            written.private[key] = { ...(written.private[key] || {}), ...d };
+          },
+        }),
+      }),
     }),
     add: async () => {},
   }),
@@ -430,9 +442,20 @@ console.log('\n── 9. Auto-send: armed per service, margin-guarded, once ─�
   check('the first usable quote was selected',
     r1.selectedQuoteId === 'v-hotel_MF-REQ-260810-1111');
   check('status advanced to RATE_SELECTED', r1.status === 'RATE_SELECTED');
+  const costing1 =
+    written.private['hotelRequests/r1/private/costing'] || {};
+  check('the customer-readable request carries the SELLING price',
+    r1.sellingPkr === 212750);
+  check('and carries NO supplier cost or margin',
+    r1.costPkr === undefined && r1.marginPkr === undefined &&
+    r1.marginSource === undefined,
+    'the buy price is on a document the customer can read');
+  check('cost and margin went to private/costing instead',
+    costing1.costPkr === 185000 && costing1.marginPkr === 27750,
+    JSON.stringify(costing1));
   check('selling = cost + service margin, never cost',
-    r1.costPkr === 185000 && r1.sellingPkr === 212750 &&
-    r1.marginPkr === 27750);
+    costing1.costPkr === 185000 && r1.sellingPkr === 212750 &&
+    costing1.marginPkr === 27750);
   check('the auto-send is stamped once, durably',
     typeof r1.autoQuoteSentAt === 'string');
   check('the public mirror got the SELLING price only',

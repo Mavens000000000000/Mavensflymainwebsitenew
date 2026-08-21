@@ -1204,13 +1204,22 @@ async function pullQuotes(db, fetchImpl) {
       const quoteId = `${vendorId}_${ref}`;
       await quoteRef.set({ status: "approved" }, { merge: true })
         .catch(() => {});
+      // Supplier cost and margin go in the PRIVATE subcollection, not
+      // on the request: firestore.rules lets the customer read their own
+      // hotelRequests document, and subcollections do not inherit that.
+      // `sellingPkr` stays on the parent — it is what the customer is
+      // being asked to pay, and the public mirror already carries it.
+      await db.collection("hotelRequests").doc(request.id)
+        .collection("private").doc("costing").set({
+          costPkr: cost,
+          marginPkr: selling - cost,
+          marginSource: "auto-send (service margin %)",
+          at: new Date().toISOString(),
+        }, { merge: true }).catch(() => {});
       await db.collection("hotelRequests").doc(request.id).set({
         selectedQuoteId: quoteId,
         status: "RATE_SELECTED",
-        costPkr: cost,
-        marginPkr: selling - cost,
         sellingPkr: selling,
-        marginSource: "auto-send (service margin %)",
         autoQuoteSentAt: new Date().toISOString(),
       }, { merge: true }).catch(() => {});
       await db.collection("hotelRequestStatus").doc(ref).set({

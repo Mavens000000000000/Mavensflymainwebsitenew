@@ -641,4 +641,78 @@ async function runExtractRecovery(db, { log }) {
   return { ran: true, requeued };
 }
 
-module.exports = { startListeners, runExtractRecovery };
+/**
+ * Moves supplier cost and margin off the customer-readable request.
+ *
+ * ── THE LEAK ──────────────────────────────────────────────────────────
+ *
+ * `firestore.rules` lets a signed-in customer read their OWN
+ * hotelRequests document (`ownsEmail()`), which is right — it is their
+ * request. But the desk stamped `costPkr`, `marginPkr` and
+ * `marginSource` onto that same document at approval, under a comment
+ * claiming they were "nowhere a customer can" see them. They were
+ * exactly somewhere a customer can. `account_screen.dart` already
+ * streams the whole document to the logged-in customer; every field
+ * crossed the wire, and only four were drawn.
+ *
+ * `hotelRequestStatus` exists precisely to be the customer-safe mirror.
+ * The fix is not to close the customer's read — it is to stop putting
+ * the buy price on the document they are entitled to read.
+ *
+ * ── THE MOVE ──────────────────────────────────────────────────────────
+ *
+ * Subcollections do NOT inherit their parent's rules, so
+ * `hotelRequests/{id}/private/costing` is unreachable to a customer who
+ * can read the parent. Both writers (the desk and the auto-send path)
+ * now write there; this sweep relocates what is already in production.
+ *
+ * Private copy FIRST, parent fields deleted SECOND: a crash in between
+ * leaves the numbers in both places, which is recoverable. The reverse
+ * order could lose them.
+ *
+ * `sellingPkr` deliberately STAYS on the parent — it is what the
+ * customer is being asked to pay, and the public mirror already carries
+ * it as `tentativeRatePkr`.
+ *
+ * Self-terminating and safe to run on every boot: the query selects
+ * documents that still carry `costPkr`, so a migrated estate matches
+ * nothing. No marker needed, and nothing to reset if a deploy rolls
+ * back and an old container writes one more.
+ */
+async function runCostingPrivacySweep(db, { FieldValue, log }) {
+  let moved = 0;
+  try {
+    for (let pass = 0; pass < 12; pass++) {
+      const snap = await db.collection("hotelRequests")
+        .where("costPkr", ">", 0).limit(200).get();
+      if (snap.empty) break;
+      for (const doc of snap.docs) {
+        const d = doc.data() || {};
+        await doc.ref.collection("private").doc("costing").set({
+          costPkr: Number(d.costPkr) || 0,
+          marginPkr: Number(d.marginPkr) || 0,
+          marginSource: String(d.marginSource || ""),
+          movedAt: new Date().toISOString(),
+        }, { merge: true });
+        await doc.ref.update({
+          costPkr: FieldValue.delete(),
+          marginPkr: FieldValue.delete(),
+          marginSource: FieldValue.delete(),
+        });
+        moved++;
+      }
+      if (snap.size < 200) break;
+    }
+  } catch (e) {
+    log.error("costing privacy sweep failed", {
+      error: String(e), moved,
+    });
+    return { moved, ok: false };
+  }
+  if (moved) log.info("costing privacy sweep", { moved });
+  return { moved, ok: true };
+}
+
+module.exports = {
+  startListeners, runExtractRecovery, runCostingPrivacySweep,
+};

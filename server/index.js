@@ -21,7 +21,9 @@
 const admin = require("firebase-admin");
 const log = require("./log");
 const { createApp } = require("./app");
-const { startListeners, runExtractRecovery } = require("./triggers");
+const {
+  startListeners, runExtractRecovery, runCostingPrivacySweep,
+} = require("./triggers");
 const { startCrons } = require("./crons");
 
 function credential() {
@@ -91,6 +93,14 @@ function main() {
   // failed under the old Drive-viewer fetch through the fixed path.
   runExtractRecovery(db, { log }).catch(
     (e) => log.error("extract recovery failed", { error: String(e) }));
+  // And move any supplier cost/margin still sitting on a request the
+  // customer is allowed to read. Self-terminating; a migrated estate
+  // costs one empty query per boot.
+  runCostingPrivacySweep(db, {
+    FieldValue: admin.firestore.FieldValue, log,
+  }).catch((e) => log.error("costing privacy sweep failed", {
+    error: String(e),
+  }));
 
   const port = Number(process.env.PORT || 8080);
   const auth = cred ? admin.auth() : null;
