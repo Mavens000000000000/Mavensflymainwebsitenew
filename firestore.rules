@@ -503,6 +503,31 @@ service cloud.firestore {
                 || get(financeUserPath()).data.get('perms', {})
                      .get('approve', false) == true));
     }
+    // A voucher's department must agree with its invoice's.
+    //
+    // Wave 9 fixed this in the client: change an invoice from Umrah to
+    // Ticketing and its auto-posted voucher now follows. The server
+    // could not check it, because `refNo` carries the invoice NUMBER
+    // and rules cannot look a document up by a field — only by path,
+    // and invoices are keyed by an auto-generated id. So a client that
+    // skipped the re-sync, or a direct write, could still put a voucher
+    // in one department and its invoice in another, and every
+    // department-scoped report would quietly disagree with the invoice
+    // list.
+    //
+    // FinTxn now carries `invoiceId`, so the path exists and the check
+    // is possible. Only enforced when the field is PRESENT: every
+    // voucher written before this, and every hand-posted entry, has no
+    // invoice to agree with and is left alone.
+    function invoiceDeptAgrees(d) {
+      return !('invoiceId' in d.keys())
+        || d.invoiceId == null
+        || d.invoiceId == ''
+        || !exists(/databases/$(database)/documents/invoices/$(d.invoiceId))
+        || get(/databases/$(database)/documents/invoices/$(d.invoiceId))
+             .data.get('dept', null) == d.get('dept', null);
+    }
+
     match /finTxns/{id} {
       // Attachment bytes for a voucher — split off the parent so the
       // voucher stream stays light. Same audience as the voucher.
@@ -512,9 +537,11 @@ service cloud.firestore {
       }
       allow read: if isAccounts();
       allow create: if isAccounts()
+        && invoiceDeptAgrees(request.resource.data)
         && (canApprovePosting()
             || request.resource.data.get('approved', true) == false);
       allow update: if isAccounts()
+        && invoiceDeptAgrees(request.resource.data)
         && (canApprovePosting()
             || (request.resource.data.get('approved', false)
                   == resource.data.get('approved', false)

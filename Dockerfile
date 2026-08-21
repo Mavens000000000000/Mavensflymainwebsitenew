@@ -219,6 +219,26 @@ RUN apk add --no-cache curl \
 # with the .br/.gz siblings written by tool/build/precompress.mjs.
 COPY --from=seo /app/build/web /usr/share/nginx/html
 
+# ── Which commit is this image? ─────────────────────────────────────────
+#
+# The deploy workflow used to answer "did the public site take the new
+# build?" by reading main.dart.js's Last-Modified header. That header is
+# the file's mtime inside the Docker layer, not the moment the site went
+# live, so it reported mavensflytravel.com STALE on 21 Aug for a deploy
+# the site had in fact taken — proven by diffing the served bundle.
+#
+# A warning that is wrong every time is a warning nobody reads, which
+# defeats the check the comment in deploy.yml argues so hard for. So the
+# image says what it is, and the workflow compares SHAs.
+#
+# `.git` is excluded from the build context (.dockerignore), so this has
+# to arrive as a build argument. Coolify passes SOURCE_COMMIT for
+# Dockerfile builds; GitHub Actions passes it explicitly. When neither
+# does, the value stays `unknown` and the workflow says the stamp is not
+# wired rather than inventing a staleness it cannot see.
+ARG SOURCE_COMMIT=unknown
+RUN printf '%s\n' "$SOURCE_COMMIT" > /usr/share/nginx/html/version.txt
+
 # Coolify's Traefik terminates TLS and reverse-proxies the domain to this port.
 EXPOSE 80
 

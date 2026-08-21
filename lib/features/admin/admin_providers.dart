@@ -1034,6 +1034,13 @@ class AdminRepo {
     String description = '',
     String? dept,
     String? partyId,
+
+    /// The invoice document this voucher belongs to, when it has one.
+    /// firestore.rules refuses a voucher whose dept disagrees with that
+    /// invoice's — see FinTxn.invoiceId for why the number alone could
+    /// not carry this.
+    String? invoiceId,
+
     /// The date the voucher belongs to — the DOCUMENT's date, not the
     /// moment somebody pressed Save. An invoice raised today for a
     /// service delivered last month posted into today's period, so a
@@ -1088,6 +1095,7 @@ class AdminRepo {
       }
       set('partyId', partyId);
       set('dept', dept);
+      set('invoiceId', invoiceId);
       set('debitAccountId', debitId);
       set('creditAccountId', creditId);
       set('description', 'AUTO · $description');
@@ -1109,6 +1117,7 @@ class AdminRepo {
           amountPkr: amountPkr,
           partyId: partyId,
           dept: dept,
+          invoiceId: invoiceId,
           description: 'AUTO · $description',
           refNo: refNo,
           createdBy: _me?.email ?? 'auto-post',
@@ -1184,7 +1193,7 @@ class AdminRepo {
       id = (await col.add(doc.toMap())).id;
     }
     try {
-      await _postInvoiceLedger(doc);
+      await _postInvoiceLedger(doc, invoiceId: id);
     } catch (e) {
       final why = _deniedLedgerReason(e);
       // Best-effort flag; never let stamping the failure become a
@@ -1221,7 +1230,8 @@ class AdminRepo {
         '$e';
   }
 
-  Future<void> _postInvoiceLedger(InvoiceDoc doc) async {
+  Future<void> _postInvoiceLedger(InvoiceDoc doc,
+      {String? invoiceId}) async {
     // Auto-post the sale: receivable up, service revenue up — against
     // the SEEDED chart ids ('ar', 'sales_<dept>') and the resolved
     // party, so the statement, balance and aging engines (which match
@@ -1235,6 +1245,7 @@ class AdminRepo {
           email: doc.email,
           type: doc.isB2b ? 'agent' : 'customer');
       final sale = await autoPost(
+        invoiceId: invoiceId,
         voucher: VoucherType.sale,
         refNo: doc.number,
         amountPkr: doc.totalPkr,
@@ -1258,6 +1269,7 @@ class AdminRepo {
       final (cashName, _) = _cashAccountFor(doc.paymentMethod ?? '');
       if (doc.paidPkr > 0) {
         await autoPost(
+          invoiceId: invoiceId,
           voucher: VoucherType.receipt,
           refNo: '${doc.number}-ADV',
           amountPkr: doc.paidPkr,
@@ -1385,6 +1397,7 @@ class AdminRepo {
       // already accounted for by voiding the sale voucher. Debiting
       // 'Sales Refunds' as well would reverse the revenue TWICE.
       await autoPost(
+        invoiceId: doc.id,
         voucher: VoucherType.payment,
         refNo: '${doc.number}-REFUND',
         amountPkr: refundPkr,
@@ -1501,6 +1514,7 @@ class AdminRepo {
         email: invoice.email,
         type: invoice.isB2b ? 'agent' : 'customer');
     await autoPost(
+      invoiceId: invoice.id,
       voucher: VoucherType.receipt,
       refNo: receipt.number,
       amountPkr: remaining,

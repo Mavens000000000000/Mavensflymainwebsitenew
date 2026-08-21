@@ -413,6 +413,14 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
       voucher: 'sale', amountPkr: 1000, approved: false,
       refNo: 'MF-T1',
     });
+    // Two invoices in different departments, for the dept-agreement
+    // rule below.
+    await setDoc(doc(db, 'invoices/inv-umrah'), {
+      number: 'MF-INV-260821-000001', dept: 'umrah', totalPkr: 300000,
+    });
+    await setDoc(doc(db, 'invoices/inv-ticketing'), {
+      number: 'MF-INV-260821-000002', dept: 'ticketing', totalPkr: 90000,
+    });
   });
   const poster = as('poster@mavensfly.dev');
   // asif has NO financeUsers record: the deliberate fail-open bridge —
@@ -436,6 +444,50 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
   await check('but may fix a typo in the description', () =>
     assertSucceeds(updateDoc(doc(poster, 'finTxns/t1'),
       { description: 'corrected narration' })));
+
+  // ── A voucher's department must agree with its invoice's ───────────
+  //
+  // Wave 9 made the client re-sync dept onto the voucher when an
+  // invoice changes department. The server could not check it: refNo
+  // carries the invoice NUMBER, and a rule cannot look a document up by
+  // a field — only by path. FinTxn.invoiceId supplies the path.
+  await check('a voucher may claim an invoice in the SAME department',
+    () => assertSucceeds(setDoc(doc(asif, 'finTxns/t-agree'), {
+      voucher: 'sale', amountPkr: 300000, approved: true,
+      refNo: 'MF-INV-260821-000001', dept: 'umrah',
+      invoiceId: 'inv-umrah',
+    })));
+  await check('but NOT one in a different department', () =>
+    assertFails(setDoc(doc(asif, 'finTxns/t-drift'), {
+      voucher: 'sale', amountPkr: 300000, approved: true,
+      refNo: 'MF-INV-260821-000001', dept: 'ticketing',
+      invoiceId: 'inv-umrah',
+    })));
+  await check('nor may an update drift it out of agreement', () =>
+    assertFails(updateDoc(doc(asif, 'finTxns/t-agree'),
+      { dept: 'ticketing' })));
+  await check('moving BOTH together is how a department change lands',
+    async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'invoices/inv-umrah'), {
+          number: 'MF-INV-260821-000001', dept: 'ticketing',
+          totalPkr: 300000,
+        });
+      });
+      await assertSucceeds(updateDoc(doc(asif, 'finTxns/t-agree'),
+        { dept: 'ticketing' }));
+    });
+  // History has no invoiceId and must keep writing.
+  await check('a voucher with no invoiceId is left alone', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/t-handposted'), {
+      voucher: 'journal', amountPkr: 5000, approved: true,
+      refNo: 'JV-260821-000001', dept: 'umrah',
+    })));
+  await check('and so is one whose invoice no longer exists', () =>
+    assertSucceeds(setDoc(doc(asif, 'finTxns/t-orphan'), {
+      voucher: 'sale', amountPkr: 1000, approved: true,
+      refNo: 'MF-INV-OLD', dept: 'umrah', invoiceId: 'inv-deleted',
+    })));
 }
 
 // ── Delegated staff administration cannot self-escalate ────────────────

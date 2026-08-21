@@ -218,6 +218,7 @@ class FinTxn {
     required this.amountPkr,
     this.partyId,
     this.dept,
+    this.invoiceId,
     this.description = '',
     this.refNo = '',
     this.createdBy = '',
@@ -237,6 +238,22 @@ class FinTxn {
   final int amountPkr;
   final String? partyId;
   final String? dept;
+
+  /// The invoice document this voucher was auto-posted FOR, when there
+  /// is one.
+  ///
+  /// `refNo` carries the invoice NUMBER (MF-INV-…), which is what a
+  /// human quotes — but a Firestore rule cannot look a document up by a
+  /// field, only by path, and invoices are keyed by an auto-generated
+  /// id. So the number alone left the server unable to check anything
+  /// about the invoice a voucher claims to belong to. With the id here,
+  /// firestore.rules refuses a voucher whose `dept` disagrees with its
+  /// invoice's — the drift Wave 9 fixed in the client, now closed on the
+  /// server too.
+  ///
+  /// Null on hand-posted vouchers and on every entry written before this
+  /// existed; the rule only checks when it is present.
+  final String? invoiceId;
   final String description;
   final String refNo;
   final String createdBy;
@@ -265,6 +282,8 @@ class FinTxn {
         'amountPkr': amountPkr,
         'partyId': partyId,
         'dept': dept,
+        if (invoiceId != null && invoiceId!.isNotEmpty)
+          'invoiceId': invoiceId,
         'description': description,
         'refNo': refNo,
         'createdBy': createdBy,
@@ -287,6 +306,7 @@ class FinTxn {
         amountPkr: (m['amountPkr'] as num?)?.toInt() ?? 0,
         partyId: m['partyId'] as String?,
         dept: m['dept'] as String?,
+        invoiceId: m['invoiceId'] as String?,
         description: m['description'] as String? ?? '',
         refNo: m['refNo'] as String? ?? '',
         createdBy: m['createdBy'] as String? ?? '',
