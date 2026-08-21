@@ -713,9 +713,27 @@ class InvoiceDoc {
   int get discountTotalPkr =>
       (subtotalPkr * discountPct / 100).round() + discountPkr;
 
-  /// Grand total: subtotal − discounts + margin + tax.
+  /// Grand total: subtotal − discounts + margin + tax. What the
+  /// customer owes.
   int get totalPkr =>
       subtotalPkr - discountTotalPkr + marginPkr + taxPkr;
+
+  /// What the agency actually EARNED on this invoice — the total less
+  /// the tax it is merely collecting.
+  ///
+  /// `taxPkr` is a government fee charged on top and owed onward; it is
+  /// not the agency's money at any point. Crediting it to
+  /// `sales_<dept>` — which is what posting the whole `totalPkr` as one
+  /// sale did — overstates revenue by every rupee of tax ever charged,
+  /// and leaves nothing on the balance sheet showing what is owed. The
+  /// seeded chart has carried a `taxes_payable` account since the
+  /// finance module shipped and nothing had ever posted to it.
+  ///
+  /// The discount is deliberately NOT split out the same way. A
+  /// discount on a package price is a trade discount — it is how the
+  /// price was arrived at, not an expense — so revenue is correctly
+  /// recorded net of it. Tax is different in kind, not in degree.
+  int get revenuePkr => totalPkr - taxPkr;
 
   int get balancePkr => totalPkr - paidPkr;
 

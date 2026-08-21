@@ -538,6 +538,29 @@ service cloud.firestore {
              .data.get('dept', null) == d.get('dept', null);
     }
 
+    // A foreign-currency voucher must agree with itself.
+    //
+    // amountPkr is the number every report, balance and statement
+    // reads; currency/fxRate/amountFx only RECORD what it was converted
+    // from. If those two halves disagree — SAR 12,000 at 75 stored as
+    // PKR 500 — the ledger and the supplier's statement describe
+    // different transactions, and the one place that difference will
+    // eventually surface is a reconciliation nobody can close.
+    //
+    // A rupee of slack, because amountPkr is a whole number and
+    // amountFx * fxRate usually is not. Written without abs() so it
+    // depends on nothing beyond arithmetic.
+    function fxAgrees(d) {
+      return !('currency' in d.keys())
+        || d.currency == 'PKR'
+        || (d.get('amountFx', 0) is number
+            && d.get('fxRate', 0) is number
+            && d.get('amountFx', 0) > 0
+            && d.get('fxRate', 0) > 0
+            && d.amountPkr >= d.amountFx * d.fxRate - 1
+            && d.amountPkr <= d.amountFx * d.fxRate + 1);
+    }
+
     match /finTxns/{id} {
       // Attachment bytes for a voucher — split off the parent so the
       // voucher stream stays light. Same audience as the voucher.
@@ -548,10 +571,12 @@ service cloud.firestore {
       allow read: if isAccounts();
       allow create: if isAccounts()
         && invoiceDeptAgrees(request.resource.data)
+        && fxAgrees(request.resource.data)
         && (canApprovePosting()
             || request.resource.data.get('approved', true) == false);
       allow update: if isAccounts()
         && invoiceDeptAgrees(request.resource.data)
+        && fxAgrees(request.resource.data)
         && (canApprovePosting()
             || (request.resource.data.get('approved', false)
                   == resource.data.get('approved', false)

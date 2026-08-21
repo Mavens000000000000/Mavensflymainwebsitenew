@@ -356,6 +356,12 @@ const kAccountsPayableId = 'ap';
 const kCashId = 'cash';
 const kBankId = 'bank';
 
+/// Where an invoice's tax goes. Seeded from the first day of the
+/// finance module and, until Wave 12, posted to by nothing at all —
+/// every rupee of tax an invoice charged was credited to `sales_<dept>`
+/// along with the revenue.
+const kTaxesPayableId = 'taxes_payable';
+
 const kDefaultAccounts = <String, FinAccount>{
   kCashId: FinAccount(
       name: 'Cash in Hand',
