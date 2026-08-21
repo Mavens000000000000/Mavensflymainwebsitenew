@@ -117,14 +117,6 @@ const infoPages = <StaticPage>[
       GuideSection('Cash at our Lahore office',
           'Pay in person at our office on any working day and collect a '
           'stamped receipt on the spot.'),
-      GuideSection('Corporate accounts — advance or credit',
-          'Businesses choose between two models. Cash base / advance: '
-          'payment before booking confirmation — best for one-time '
-          'bookings and urgent travel. Credit base: approved corporate '
-          'clients can avail an approximate PKR 2,000,000 credit limit '
-          'with payment due 15 days from invoice, plus dedicated '
-          'invoicing and account management for teams that travel '
-          'frequently.'),
       GuideSection('Payment safety',
           'Only pay to accounts communicated through our official '
           'channels. Always insist on a written confirmation for any '

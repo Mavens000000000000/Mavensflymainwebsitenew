@@ -219,6 +219,17 @@ service cloud.firestore {
         allow read: if hasPerm('procurement.view');
         allow update, delete: if isSuperAdmin();
       }
+      // Supplier cost, our margin, and which rule produced it.
+      //
+      // The parent document is readable by the customer who raised it
+      // (`ownsEmail()` above) — correctly, it is their request. These
+      // numbers are NOT theirs, and they used to sit on that same
+      // document. A subcollection does not inherit the parent's read,
+      // so putting them here is what actually closes it.
+      match /private/{docId} {
+        allow read: if hasPerm('procurement.view');
+        allow write: if hasPerm('procurement.manage');
+      }
     }
     // Privacy-safe public mirror keyed by request number: status + offer
     // fields only, no personal data. Created once with the request

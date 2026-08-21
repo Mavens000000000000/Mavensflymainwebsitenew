@@ -14,10 +14,17 @@ library;
 
 /// One field the operator fills for a given service.
 class IntakeField {
-  const IntakeField(this.key, this.label, {this.hint = ''});
+  const IntakeField(this.key, this.label, {this.hint = '', this.date = false});
   final String key;
   final String label;
   final String hint;
+
+  /// A single calendar date. The dialog offers a picker for these and
+  /// stores ISO, because a date the operator types as "15 Sept" parses
+  /// as nothing: `composeTypedFields` drops it silently while the raw
+  /// string still rides to the vendor, so the desk shows no dates and
+  /// every SLA and reminder view goes blind to the request.
+  final bool date;
 }
 
 /// Appendix A, as data. The dialog renders these; the composers below
@@ -33,12 +40,12 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('hotelName', 'Area / Hotel name',
         hint: 'Swissotel Al Maqam, or Ajyad'),
     IntakeField('hotelCategory', 'Hotel category', hint: '5-star or by name'),
-    IntakeField('checkIn', 'Check-in', hint: '2026-09-01'),
-    IntakeField('checkOut', 'Check-out', hint: '2026-09-06'),
+    IntakeField('checkIn', 'Check-in', hint: '2026-09-01', date: true),
+    IntakeField('checkOut', 'Check-out', hint: '2026-09-06', date: true),
     IntakeField('roomType', 'Room type', hint: 'Quad'),
     IntakeField('mealPlan', 'Meal plan', hint: 'Room + breakfast'),
     IntakeField('rooms', 'Rooms', hint: '2'),
-    IntakeField('pax', 'Guests', hint: '6'),
+    IntakeField('pax', 'Adults', hint: 'adults only — children below'),
     IntakeField('children', 'Children', hint: '2'),
     IntakeField('maxDistance', 'Max distance from Haram',
         hint: '300 m'),
@@ -48,10 +55,10 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('origin', 'From', hint: 'Lahore'),
     IntakeField('destination', 'To', hint: 'Jeddah'),
     IntakeField('tripType', 'Trip type', hint: 'one-way / return / multi'),
-    IntakeField('departDate', 'Departure', hint: '2026-09-01'),
-    IntakeField('returnDate', 'Return (if any)'),
+    IntakeField('departDate', 'Departure', hint: '2026-09-01', date: true),
+    IntakeField('returnDate', 'Return (if any)', date: true),
     IntakeField('cabin', 'Cabin', hint: 'Economy'),
-    IntakeField('pax', 'Passengers', hint: '2 adults, 1 child'),
+    IntakeField('pax', 'Adults', hint: 'adults only — children below'),
     IntakeField('children', 'Children', hint: '1'),
     IntakeField('infants', 'Infants', hint: '0'),
     IntakeField('airlinePref', 'Airline preference'),
@@ -74,7 +81,15 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('madinahNights', 'Madinah nights', hint: '7'),
     IntakeField('hotelCategory', 'Hotel category', hint: '4-star'),
     IntakeField('travelMonth', 'Travel month', hint: 'Ramadan 2026'),
-    IntakeField('pax', 'Pilgrims', hint: '4'),
+    // A real date beside the soft one. `travelMonth` is how Umrah is
+    // actually discussed ("Ramadan 2026") and stays, but it parses as
+    // nothing — so the request carried NO checkIn at all and dropped out
+    // of every date view. The Umrah tab's "Travel dates" column already
+    // reads this key, so it costs no sheet change.
+    IntakeField('travelDate', 'Travel date (if fixed)',
+        hint: '2026-03-01', date: true),
+    IntakeField('pax', 'Adult pilgrims',
+        hint: 'adults only — children below'),
     IntakeField('children', 'Children', hint: '2'),
     IntakeField('mealPlan', 'Meal plan', hint: 'Half board'),
     IntakeField('visaIncluded', 'Visa included?', hint: 'yes / no'),
@@ -104,9 +119,10 @@ const Map<String, List<IntakeField>> intakeFields = {
   'tour': [
     IntakeField('destination', 'Destination', hint: 'Baku'),
     IntakeField('packageOrCustom', 'Package or custom'),
-    IntakeField('startDate', 'Start date'),
+    IntakeField('startDate', 'Start date', date: true),
     IntakeField('nights', 'Nights', hint: '5'),
-    IntakeField('pax', 'Travellers', hint: '2'),
+    IntakeField('pax', 'Adult travellers',
+        hint: 'adults only — children below'),
     IntakeField('children', 'Children', hint: '1'),
     IntakeField('hotelCategory', 'Hotel category', hint: '4-star'),
     IntakeField('mealPlan', 'Meals', hint: 'Breakfast'),
@@ -117,9 +133,9 @@ const Map<String, List<IntakeField>> intakeFields = {
   'groupTicket': [
     IntakeField('airline', 'Airline', hint: 'Saudia'),
     IntakeField('route', 'Route', hint: 'LHE → JED'),
-    IntakeField('travelDate', 'Travel date'),
+    IntakeField('travelDate', 'Travel date', date: true),
     IntakeField('seatsNeeded', 'Seats needed', hint: '35'),
-    IntakeField('returnDate', 'Return date'),
+    IntakeField('returnDate', 'Return date', date: true),
     IntakeField('cabin', 'Cabin', hint: 'Economy'),
     IntakeField('baggage', 'Baggage', hint: '30 kg'),
     IntakeField('fareType', 'Fare type', hint: 'group block'),
@@ -312,11 +328,19 @@ Map<String, dynamic> composeTypedFields(
     case 'umrah':
     case 'hajj':
     case 'tour':
-      putDate('checkIn', d['travelDates'] ?? d['startDate']);
+      // `travelDates` was never an intake key for ANY service, and
+      // neither umrah nor hajj has `startDate` — so this read nothing
+      // and the request stored no date at all. hasCheckIn was false, the
+      // desk card showed no dates, and every date sort, reminder and SLA
+      // view was blind to Umrah and Hajj. `travelDate` is the umrah
+      // field added above; `startDate` is tour's.
+      putDate('checkIn', d['travelDate'] ?? d['startDate']);
       putInt('adults', d['pax'] ?? d['adults']);
       putInt('children', d['children']);
     case 'visa':
-      putInt('adults', d['applicants'] ?? d['pax']);
+      // `applicants` is a key no form produces — harmless only because
+      // of the `??`. The intake key is `pax`.
+      putInt('adults', d['pax']);
   }
   return out;
 }

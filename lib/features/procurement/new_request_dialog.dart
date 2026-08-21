@@ -64,6 +64,42 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
     'groupTicket': 'Group tickets',
   };
 
+  /// Warns when a date field holds something the storage layer will
+  /// refuse. `composeTypedFields` calls `DateTime.tryParse` and, on
+  /// failure, simply does not write the field — so "15 Sept" left the
+  /// request with no date, invisible to the desk card, every date sort,
+  /// every SLA view and every reminder, while the raw string still went
+  /// to the vendor. Silent then; visible now.
+  String? _dateWarning(IntakeField f) {
+    if (!f.date) return null;
+    final v = _fields[f.key]?.text.trim() ?? '';
+    if (v.isEmpty) return null;
+    return DateTime.tryParse(v) == null
+        ? 'Use the calendar, or type 2026-09-01 — this will not be saved '
+            'as a date'
+        : null;
+  }
+
+  Future<void> _pickDate(String key) async {
+    final now = DateTime.now();
+    final current = DateTime.tryParse(_ctl(key).text.trim());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? now,
+      // Travel is booked ahead and occasionally recorded late; neither
+      // bound should be the thing that stops an operator working.
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 3),
+    );
+    if (picked == null) return;
+    setState(() {
+      _ctl(key).text =
+          '${picked.year.toString().padLeft(4, '0')}-'
+          '${picked.month.toString().padLeft(2, '0')}-'
+          '${picked.day.toString().padLeft(2, '0')}';
+    });
+  }
+
   TextEditingController _ctl(String key) =>
       _fields.putIfAbsent(key, () => TextEditingController());
 
@@ -283,11 +319,30 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
                 padding: const EdgeInsets.only(bottom: 2),
                 child: TextField(
                   controller: _ctl(f.key),
+                  // A date field still accepts typing — an operator who
+                  // knows the format is faster than a picker — but the
+                  // calendar guarantees an ISO value, and the warning
+                  // below catches the rest. Before this, "15 Sept"
+                  // failed DateTime.tryParse, composeTypedFields dropped
+                  // the typed field WITHOUT A WORD, and the request
+                  // vanished from every date view while the raw string
+                  // still rode to the vendor.
                   decoration: InputDecoration(
                     labelText: f.label,
-                    hintText: f.hint.isEmpty ? null : f.hint,
+                    hintText: f.hint.isEmpty
+                        ? (f.date ? 'YYYY-MM-DD' : null)
+                        : f.hint,
                     isDense: true,
+                    errorText: _dateWarning(f),
+                    suffixIcon: !f.date
+                        ? null
+                        : IconButton(
+                            tooltip: 'Pick a date',
+                            icon: const Icon(Icons.event_outlined, size: 18),
+                            onPressed: () => _pickDate(f.key),
+                          ),
                   ),
+                  onChanged: f.date ? (_) => setState(() {}) : null,
                 ),
               ),
             const Padding(

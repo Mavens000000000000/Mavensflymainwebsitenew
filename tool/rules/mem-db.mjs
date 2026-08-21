@@ -42,6 +42,12 @@ export function memDb() {
     // deleting its document, and a fake that kept it would re-fire the
     // same WhatsApp on every pass.
     async delete() { store.delete(`${col}/${id}`); },
+    // Subcollections. Supplier cost and margin live in
+    // hotelRequests/{id}/private/costing precisely BECAUSE a
+    // subcollection does not inherit its parent's read rule — so a fake
+    // that cannot express one cannot exercise the code that keeps the
+    // customer out of the buy price.
+    collection(sub) { return collection(`${col}/${id}/${sub}`); },
   });
   const collection = (col) => {
     const q = { filters: [], order: null, lim: Infinity };
@@ -53,8 +59,13 @@ export function memDb() {
       orderBy(f) { q.order = f; return b; },
       limit(n) { q.lim = n; return b; },
       async get() {
+        // DIRECT children only. The store is flat, so
+        // `hotelRequests/r1/private/costing` also starts with
+        // `hotelRequests/` — without the slash test, listing requests
+        // would return costing documents as if they were requests.
         let rows = [...store.entries()]
-          .filter(([k]) => k.startsWith(`${col}/`))
+          .filter(([k]) => k.startsWith(`${col}/`) &&
+            !k.slice(col.length + 1).includes('/'))
           .map(([k, v]) => ({ id: k.slice(col.length + 1), d: v }));
         for (const [f, op, v] of q.filters) {
           rows = rows.filter((r) => {

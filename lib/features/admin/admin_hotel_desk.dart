@@ -2217,10 +2217,15 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
 
   /// The §16 internal document: supplier names, costs and margins on
   /// paper, for the desk's own records. The comparison comes from the
-  /// SAME compareQuotes call the review dialog uses, and the approved
-  /// figures are read from the RAW request document — costPkr /
-  /// marginPkr / marginSource are stamped there at approval and are
-  /// deliberately absent from the shared [HotelRequest] model.
+  /// SAME compareQuotes call the review dialog uses.
+  ///
+  /// The approved figures come from TWO places while the estate
+  /// migrates: `hotelRequests/{id}/private/costing`, where they belong
+  /// (the customer can read the parent document, not its
+  /// subcollections), and the parent itself for requests approved
+  /// before the move. The private copy wins. The server sweep
+  /// (runCostingPrivacySweep) empties the parent side over time; this
+  /// reader needs no change when it finishes.
   Future<void> _internalCostingPdf(HotelRequest r) async {
     final quotes = (ref.read(hotelQuotesProvider).value ?? const [])
         .where((q) => q.requestNumber == r.number)
@@ -2235,12 +2240,17 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     );
     var raw = const <String, dynamic>{};
     try {
-      raw = (await FirebaseFirestore.instance
-                  .collection('hotelRequests')
-                  .doc(r.id)
-                  .get())
-              .data() ??
-          const {};
+      final doc = FirebaseFirestore.instance
+          .collection('hotelRequests')
+          .doc(r.id);
+      final both = await Future.wait([
+        doc.get(),
+        doc.collection('private').doc('costing').get(),
+      ]);
+      raw = {
+        ...(both[0].data() ?? const <String, dynamic>{}),
+        ...(both[1].data() ?? const <String, dynamic>{}),
+      };
     } catch (_) {/* the sheet renders without the approved block */}
     Map<String, dynamic>? docSettings;
     try {
@@ -4425,16 +4435,35 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                             'tentativeRatePkr': priced.sellingPkr
                           },
                           audit: ref.read(adminRepoProvider));
-                      // Kept where the desk and the ledger can see
-                      // them, and nowhere a customer can.
+                      // Supplier cost and margin live in the PRIVATE
+                      // subcollection. They used to sit on the request
+                      // itself under a comment claiming they were
+                      // "nowhere a customer can" see — but
+                      // firestore.rules lets a signed-in customer read
+                      // their OWN request (ownsEmail()), and the account
+                      // screen already streams the whole document to
+                      // them. Subcollections do not inherit that read,
+                      // so this is genuinely out of reach.
+                      //
+                      // `sellingPkr` stays on the parent: it is the
+                      // price the customer is being quoted, and the
+                      // public mirror carries it already.
+                      await db
+                          .collection('hotelRequests')
+                          .doc(r.id)
+                          .collection('private')
+                          .doc('costing')
+                          .set({
+                        'costPkr': priced.costPkr,
+                        'marginPkr': priced.marginPkr,
+                        'marginSource': priced.rule.source,
+                        'at': DateTime.now().toIso8601String(),
+                      }, SetOptions(merge: true)).catchError((_) {});
                       await db
                           .collection('hotelRequests')
                           .doc(r.id)
                           .update({
-                        'costPkr': priced.costPkr,
-                        'marginPkr': priced.marginPkr,
                         'sellingPkr': priced.sellingPkr,
-                        'marginSource': priced.rule.source,
                       }).catchError((_) {});
                       // Procurement → Finance: the approved quote IS
                       // the vendor bill. Cost of sales goes to the
