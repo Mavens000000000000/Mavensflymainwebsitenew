@@ -1,10 +1,10 @@
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../../data/models/group_ticket.dart';
 import 'pdf_branding.dart';
+import 'pdf_deliver.dart';
 
 final _money = NumberFormat('#,##0', 'en_PK');
 
@@ -136,9 +136,8 @@ Future<void> printGroupTicketPdf(GroupTicket t) async {
       ),
     ),
   );
-  await Printing.layoutPdf(
-      onLayout: (_) => pdf.save(),
-      name: 'group-fare-${t.routeLabel.replaceAll(' ', '')}');
+  await deliverPdf(
+      await pdf.save(), 'group-fare-${t.routeLabel.replaceAll(' ', '')}');
 }
 
 pw.Widget _fact(String label, String value) => pw.Padding(

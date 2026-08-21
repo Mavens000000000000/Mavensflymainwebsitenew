@@ -244,7 +244,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               ),
               const SizedBox(width: AppSpace.sm),
               FilledButton.icon(
-                onPressed: () => printPartyStatementPdf(
+                onPressed: () => downloadPartyStatementPdf(
                   party: party,
                   from: range.start,
                   to: range.end,
@@ -256,9 +256,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   docSettings:
                       ref.read(docSettingsProvider).value,
                 ),
-                icon: const Icon(Icons.picture_as_pdf_outlined,
-                    size: 17),
-                label: const Text('Statement PDF'),
+                icon: const Icon(Icons.download_outlined, size: 17),
+                label: const Text('Download statement'),
               ),
             ],
           ],

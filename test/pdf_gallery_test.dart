@@ -28,7 +28,15 @@ import 'package:mavensfly/data/models/margin.dart';
 import 'package:mavensfly/data/models/travel_package.dart';
 import 'package:mavensfly/features/procurement/quote_comparison.dart';
 
-/// Captures what Printing.layoutPdf would have sent to the printer.
+/// Captures every document the export layer hands to the platform.
+///
+/// It used to override `layoutPdf` alone, because every generator ended
+/// there. They no longer do: a document is now DOWNLOADED, not printed
+/// (`pdf_deliver.dart`), and on this non-web test platform a download is
+/// `Printing.sharePdf`. Overriding both is what keeps this gallery
+/// honest — with only `layoutPdf` it silently captured one document out
+/// of eleven and would have gone on "passing" while ten generators went
+/// unrendered.
 class _CapturePrinting extends PrintingPlatform {
   _CapturePrinting(this.dir);
   final String dir;
@@ -49,14 +57,17 @@ class _CapturePrinting extends PrintingPlatform {
     bool forceCustomPrintPaper,
     bool windowsModernDialog,
   ) async {
-    final bytes = await onLayout(format);
+    _write(name, await onLayout(format));
+    return true;
+  }
+
+  void _write(String name, Uint8List bytes) {
     final safe = name
         .replaceAll(RegExp(r'\.pdf$'), '')
         .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-');
     final f = File('$dir/$safe.pdf');
-    await f.writeAsBytes(bytes);
+    f.writeAsBytesSync(bytes);
     written.add(f.path);
-    return true;
   }
 
   @override
@@ -67,8 +78,10 @@ class _CapturePrinting extends PrintingPlatform {
 
   @override
   Future<bool> sharePdf(Uint8List bytes, String filename, Rect bounds,
-          String? subject, String? body, List<String>? emails) async =>
-      true;
+      String? subject, String? body, List<String>? emails) async {
+    _write(filename, bytes);
+    return true;
+  }
 
   @override
   Future<Uint8List> convertHtml(
@@ -376,5 +389,14 @@ void main() {
     // 11 documents: invoice, receipt, quotation, costing, statement,
     // group ticket, package, booking, report, 2 guidebooks.
     expect(capture.written.length, 11);
+    // And every one of them arrived as a DOWNLOAD, not a print job —
+    // the whole point of pdf_deliver.dart. `deliverPdf` also guarantees
+    // a filename a filesystem accepts, which the old print-job names
+    // were never held to.
+    for (final path in capture.written) {
+      expect(path, endsWith('.pdf'));
+      expect(path.split('/').last, isNot(contains(' ')),
+          reason: 'a download filename must not carry spaces');
+    }
   });
 }

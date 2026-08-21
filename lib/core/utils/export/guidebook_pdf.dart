@@ -15,9 +15,9 @@ library;
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import 'pdf_branding.dart';
+import 'pdf_deliver.dart';
 
 class _Section {
   const _Section(this.title, this.paragraphs, {this.steps = const []});
@@ -220,7 +220,7 @@ Future<void> _printGuide(
       ],
     ),
   );
-  await Printing.layoutPdf(onLayout: (_) => pdf.save(), name: title);
+  await deliverPdf(await pdf.save(), title);
 }
 
 /// The staff manual: pipeline, lifecycle, review, troubleshooting.

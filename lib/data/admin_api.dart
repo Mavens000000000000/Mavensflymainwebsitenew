@@ -101,6 +101,75 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
       'usual. It has NOT failed: check again shortly, do not re-click.');
 }
 
+/// §14 — issue (or re-fetch) the customer-facing service voucher for a
+/// request, and return the link that serves it.
+///
+/// Synchronous, unlike [adminGateway]: there is no Apps Script in this
+/// path, only a Firestore transaction and a write, so the job/poll
+/// machinery would be ceremony around a sub-second call.
+///
+/// Idempotent on the server — the voucher number is allocated once and
+/// stored, and every press after the first returns the same number and
+/// the same link. A voucher whose reference changes between the email
+/// and the hotel desk is worse than no voucher.
+///
+/// Throws [VoucherNotReady] when the booking is not far enough along,
+/// carrying the list of what is missing so the desk sees what to fix
+/// rather than "failed".
+Future<VoucherLink> issueVoucher(String requestId) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) {
+    throw Exception('Sign in as staff first.');
+  }
+  final idToken = await user.getIdToken();
+  final r = await http.post(
+    Uri.parse('$kApiBase/admin/voucher/$requestId'),
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $idToken',
+    },
+  ).timeout(const Duration(seconds: 30));
+  dynamic decoded;
+  try {
+    decoded = json.decode(r.body);
+  } catch (_) {
+    throw Exception('API answered ${r.statusCode} with no JSON.');
+  }
+  final map = decoded is Map
+      ? Map<String, dynamic>.from(decoded)
+      : <String, dynamic>{};
+  if (r.statusCode == 409) {
+    throw VoucherNotReady(
+        ((map['blockers'] as List?) ?? const []).map((e) => '$e').toList());
+  }
+  if (map['ok'] != true) {
+    throw Exception(map['error']?.toString() ?? 'API error ${r.statusCode}');
+  }
+  return VoucherLink(
+    number: '${map['number'] ?? ''}',
+    url: '$kApiBase${map['url'] ?? ''}',
+  );
+}
+
+/// A voucher and the unguessable link that serves it.
+class VoucherLink {
+  const VoucherLink({required this.number, required this.url});
+
+  final String number;
+  final String url;
+}
+
+/// The booking is not ready to be vouched for, and these are the
+/// reasons — in the order a person would fix them.
+class VoucherNotReady implements Exception {
+  VoucherNotReady(this.blockers);
+
+  final List<String> blockers;
+
+  @override
+  String toString() => blockers.join(' ');
+}
+
 /// How long the admin waits for each Gateway action's job to land.
 ///
 /// Mirrors GATEWAY_ACTION_POLICY in functions/request-fanout.js, with

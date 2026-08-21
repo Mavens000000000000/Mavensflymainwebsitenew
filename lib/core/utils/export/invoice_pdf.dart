@@ -1,10 +1,10 @@
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../../data/models/cms_models.dart';
 import 'pdf_branding.dart';
+import 'pdf_deliver.dart';
 
 final _money = NumberFormat('#,##0', 'en_PK');
 final _date = DateFormat('d MMMM y');
@@ -311,7 +311,5 @@ Future<void> printInvoicePdf(InvoiceDoc doc,
     ),
   );
 
-  await Printing.layoutPdf(
-      onLayout: (_) => pdf.save(),
-      name: '${doc.number}-${doc.customerName}');
+  await deliverPdf(await pdf.save(), '${doc.number}-${doc.customerName}');
 }

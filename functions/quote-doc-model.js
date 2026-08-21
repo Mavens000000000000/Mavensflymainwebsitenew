@@ -513,7 +513,8 @@ function bookingSection(key, booking) {
  */
 function buildDocModel(request, ratePkr,
   { serviceKey = "", ticket = null, quote = null,
-    registryEntry = null, registry = null, booking = null } = {}) {
+    registryEntry = null, registry = null, booking = null,
+    quotationLabel = "" } = {}) {
   const svc = String(request.service || "").toLowerCase();
   // "group" is checked BEFORE "ticket": "Group Ticket" contains both,
   // and the audit found every group request rendering as an individual
@@ -575,6 +576,13 @@ function buildDocModel(request, ratePkr,
     serviceKey: key,
     serviceName: serviceDisplayName(key, entry),
     number: clip(request.number, 60),
+    // §25 — the document's OWN reference, when one has been stamped.
+    // The header used to carry the request number and the body repeated
+    // it verbatim two rows later; and two quotations for one request, a
+    // fortnight and a price apart, were indistinguishable. Absent when
+    // the caller has not stamped one, in which case the request number
+    // is used for both and nothing changes.
+    quotationLabel: clip(quotationLabel, 60),
     preparedFor: clip(request.agencyName || request.customerName ||
       request.name || "Valued customer", 80),
     preparedForLabel: request.agencyName ? "Travel agent" : "Customer",

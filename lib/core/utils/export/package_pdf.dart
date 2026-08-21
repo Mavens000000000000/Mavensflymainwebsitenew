@@ -1,10 +1,10 @@
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../../data/models/travel_package.dart';
 import 'pdf_branding.dart';
+import 'pdf_deliver.dart';
 
 final _money = NumberFormat('#,##0', 'en_PK');
 
@@ -190,8 +190,7 @@ Future<void> printPackagePdf(TravelPackage p) async {
       ],
     ),
   );
-  await Printing.layoutPdf(
-      onLayout: (_) => doc.save(), name: '${p.title} — MavensFly');
+  await deliverPdf(await doc.save(), '${p.title} — MavensFly');
 }
 
 /// Booking summary the customer downloads from the confirmation screen.
@@ -267,6 +266,5 @@ Future<void> printBookingPdf({
       ),
     ),
   );
-  await Printing.layoutPdf(
-      onLayout: (_) => doc.save(), name: 'Booking $reference — MavensFly');
+  await deliverPdf(await doc.save(), 'Booking $reference — MavensFly');
 }

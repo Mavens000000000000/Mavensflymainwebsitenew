@@ -118,6 +118,7 @@ async function buildQuotationPdf(request, ratePkr, ticket = null,
     serviceKey: opts.serviceKey || "",
     registryEntry: opts.registryEntry || null,
     registry: opts.registry || null,
+    quotationLabel: opts.quotationLabel || "",
   });
 
   // Admin-controlled wording (settings/docs, loaded by the caller):
@@ -129,7 +130,9 @@ async function buildQuotationPdf(request, ratePkr, ticket = null,
 
   const ctx = openDocument({
     docType: "Quotation",
-    number: model.number,
+    // The quotation's own reference when it has one, the request
+    // number when it does not. Never both — that was the §25 double.
+    number: model.quotationLabel || model.number,
     status: model.status,
     branding,
   });
@@ -139,7 +142,10 @@ async function buildQuotationPdf(request, ratePkr, ticket = null,
     [model.preparedForLabel, model.preparedFor],
     ["Issue date", dateLine()],
     ["Service", model.serviceName],
-    ["Request ID", model.number],
+    // Shown only when the header is carrying the QUOTATION's number, so
+    // the customer can still quote the request. When the header already
+    // is the request number this row would print it twice on one page.
+    ...(model.quotationLabel ? [["Request", model.number]] : []),
     ...(model.destination ? [["Destination", model.destination]] : []),
     ...(model.validity ? [["Valid until", model.validity]] : []),
   ].filter(([, v]) => safeStr(v)));
