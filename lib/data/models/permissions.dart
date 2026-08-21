@@ -40,6 +40,24 @@ const kPermCatalog = <PermModule>[
     ('print', 'Print / download PDF'),
     ('export', 'Export Excel'),
   ]),
+  // The customer's service voucher — the document that carries the
+  // supplier's confirmation number, the driver's name and mobile, the
+  // property's address and reception line, the check-in times.
+  //
+  // Issuing one was gated on `procurement.manage`, which is a
+  // procurement key doing a delivery job. Two consequences: a Ticketing
+  // staffer could not issue a voucher for their own booking, and anyone
+  // who could manage procurement could issue one for anything. Neither
+  // was decided; both fell out of there being no permission for the
+  // thing itself.
+  //
+  // `procurement.manage` still opens this door — see requireStaffAny in
+  // server/app.js — so nobody who could issue a voucher yesterday
+  // cannot today.
+  PermModule('vouchers', 'Service Vouchers', [
+    ('view', 'See issued vouchers'),
+    ('issue', 'Issue a voucher to the customer'),
+  ]),
   PermModule('accounts', 'Accounts & Finance', [
     ('view', 'View dashboards & ledgers'),
     ('post', 'Post vouchers'),
