@@ -10,11 +10,16 @@
 /// and tested; this file is only the dialog around it.
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/models/inquiry.dart';
 import '../../data/models/procurement.dart';
+import '../../data/repositories.dart';
 import '../../data/request_number.dart';
 import 'request_intake.dart';
 
@@ -197,6 +202,43 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
           'city': destination,
           'updatedAt': now.toUtc().toIso8601String(),
         });
+        // ── The CRM twin ────────────────────────────────────────────
+        //
+        // Every PUBLIC form writes two documents joined by the MF-REQ
+        // number: the procurement request, and the CRM lead. This
+        // dialog — the one the desk uses for a walk-in or a WhatsApp
+        // enquiry it is typing up — wrote only the first. Leads & CRM
+        // is `inquiries + bookings`, so a lead raised AT THE DESK was
+        // invisible to the CRM by construction: not filtered out, not
+        // late, simply never written.
+        //
+        // Deferred like the public forms' mirror, and for the same
+        // reason: the request is already saved and numbered, and a
+        // failure here must not un-raise it. Unlike theirs, the failure
+        // is REPORTED — an operator standing in front of the customer
+        // can retype a lead; they cannot notice one that vanished.
+        unawaited(CustomerActions()
+            .submitInquiry(Inquiry(
+              requestRef: number,
+              name: _customerName.text.trim(),
+              phone: _customerPhone.text.trim(),
+              email: _customerEmail.text.trim(),
+              city: destination,
+              service: serviceType,
+              dept: (departmentForService(_service) ?? kUnroutedDepartment).id,
+              // The desk knows exactly where this came from; it is not
+              // a website visit and must not be attributed as one.
+              source: _source.isEmpty ? 'manual' : _source,
+              campaign: campaignName,
+              message: requirements,
+            ))
+            .then((_) {}, onError: (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('$number was raised, but did NOT reach '
+                    'Leads & CRM: $e')));
+          }
+        }));
       }
       if (mounted) {
         Navigator.pop(context);

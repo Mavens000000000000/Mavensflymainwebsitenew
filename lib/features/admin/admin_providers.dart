@@ -225,7 +225,16 @@ Lead _leadFromInquiry(String id, Map<String, dynamic> m) => Lead(
       name: m['name'] as String? ?? '',
       phone: m['phone'] as String? ?? '',
       summary: m['message'] as String? ?? '',
-      dept: m['dept'] as String? ?? 'umrah',
+      // A lead with no `dept` used to be read as UMRAH — so every
+      // unlabelled enquiry in the business joined one delivery team's
+      // queue because that string happened to be the fallback somebody
+      // typed. The service is tried first (it is on the document and it
+      // is what actually decides), and anything still unrouted goes to
+      // the triage desk rather than to a team it was never for.
+      dept: m['dept'] as String? ??
+          (departmentForService(m['service'] as String?) ??
+                  kUnroutedDepartment)
+              .id,
       status: LeadStatus.byId(m['status'] as String? ??
           ((m['handled'] as bool? ?? false) ? 'won' : 'new')),
       followUpAt:
@@ -243,7 +252,13 @@ Lead _leadFromBooking(String id, Map<String, dynamic> m) => Lead(
       summary:
           '${m['packageTitle'] ?? 'Booking'} · ${m['travelers'] ?? 1} pax'
           '${m['notes'] == null ? '' : ' · ${m['notes']}'}',
-      dept: m['dept'] as String? ?? 'umrah',
+      // Same rule as inquiries above. A package booking names its
+      // package, which is the best routing signal it has.
+      dept: m['dept'] as String? ??
+          (departmentForService(
+                      '${m['packageTitle'] ?? ''} ${m['service'] ?? ''}') ??
+                  kUnroutedDepartment)
+              .id,
       status: LeadStatus.byId(m['crmStatus'] as String? ?? 'new'),
       followUpAt:
           DateTime.tryParse(m['followUpAt'] as String? ?? '')?.toLocal(),

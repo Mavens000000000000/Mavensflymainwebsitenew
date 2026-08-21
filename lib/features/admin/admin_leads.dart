@@ -73,6 +73,16 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
 
   String _key(Lead l) => '${l.collection}/${l.id}';
 
+  /// A department slice smaller than this, while the raw window is
+  /// full, means the window is the reason — not the pipeline.
+  static const _starvedBelow = 25;
+
+  /// Where the automatic reach-back stops. Four pages is enough to find
+  /// a quiet department's leads on a busy day; past it the honest answer
+  /// is that they should search rather than scroll, and the button is
+  /// still there.
+  static const _autoWidenCeiling = 1000;
+
   List<Lead> _filter(List<Lead> all, StaffMember? me) {
     Iterable<Lead> out = all;
     if (!_isOverseer(me)) {
@@ -93,6 +103,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
       final q = _search.toLowerCase();
       out = out.where((l) =>
           l.name.toLowerCase().contains(q) ||
+          // "MF-REQ-20260821-0007" is what the customer reads off their
+          // WhatsApp thread. The search could not find it.
+          l.requestRef.toLowerCase().contains(q) ||
           l.phone.contains(q) ||
           l.email.toLowerCase().contains(q) ||
           l.city.toLowerCase().contains(q) ||
@@ -116,6 +129,35 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                 .where((l) => l.dept == me?.department.id)
                 .toList(growable: false);
         final leads = _filter(all, me);
+        // ── The window truncates BEFORE the department filter ────────
+        //
+        // The two streams fetch the newest 250 leads ACROSS ALL
+        // DEPARTMENTS, and the department narrowing happens here, in
+        // Dart, afterwards. On a busy day 250 newest leads can be
+        // entirely other departments' — so a Visa-desk user opened this
+        // screen, saw nothing, and reasonably concluded they had no
+        // leads. The archive was there the whole time, one press of a
+        // button they had no reason to press.
+        //
+        // The right fix is `.where('dept', …)` in the query, but that is
+        // the first composite index this codebase would need, indexes
+        // are deployed BY HAND here (deploy.yml says so, deliberately),
+        // and until one exists the query throws FAILED_PRECONDITION for
+        // every department user. Trading silence for an error page is
+        // not an improvement.
+        //
+        // So: reach further back automatically when a user's own slice
+        // is starved while the raw window is full. Bounded, so it always
+        // terminates, and the strip below states what is loaded rather
+        // than leaving the count to be inferred from an empty list.
+        if (!_isOverseer(me) &&
+            all.length >= ref.read(leadsWindowProvider) &&
+            scoped.length < _starvedBelow &&
+            ref.read(leadsWindowProvider) < _autoWidenCeiling) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) ref.read(leadsWindowProvider.notifier).widen();
+          });
+        }
         final selectedLeads = [
           for (final l in leads)
             if (_selected.contains(_key(l))) l
@@ -214,16 +256,29 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                           child: Padding(
                             padding: const EdgeInsets.only(
                                 top: AppSpace.sm),
-                            child: OutlinedButton.icon(
-                              onPressed: () => ref
-                                  .read(leadsWindowProvider.notifier)
-                                  .widen(),
-                              icon:
-                                  const Icon(Icons.history, size: 16),
-                              label: Text(
-                                  'Load older leads (showing newest '
-                                  '${all.length})'),
-                            ),
+                            child: Column(children: [
+                              // What is actually loaded, and how much of
+                              // it is theirs. "Showing newest 250" told
+                              // a department user nothing about why
+                              // their own list was short.
+                              Text(
+                                  _isOverseer(me)
+                                      ? 'Newest ${all.length} leads loaded'
+                                      : 'Newest ${all.length} leads loaded '
+                                          'across all departments — '
+                                          '${scoped.length} of them are '
+                                          '${me?.department.label ?? "yours"}',
+                                  style: AppType.bodyDense()),
+                              const SizedBox(height: AppSpace.xs),
+                              OutlinedButton.icon(
+                                onPressed: () => ref
+                                    .read(leadsWindowProvider.notifier)
+                                    .widen(),
+                                icon:
+                                    const Icon(Icons.history, size: 16),
+                                label: const Text('Load older leads'),
+                              ),
+                            ]),
                           ),
                         )
                       : const SizedBox.shrink();
@@ -621,21 +676,27 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   }
 
   Future<void> _export(List<Lead> leads, {required bool pdf}) async {
+    // `Reference` and `Value` were both missing: the MF-REQ- number is
+    // what a customer quotes on WhatsApp, and the deal value is the
+    // whole point of exporting a pipeline to a spreadsheet.
     final headers = [
-      'Date', 'Type', 'Name', 'Phone', 'Email', 'City', 'Service',
-      'Source', 'Sheet', 'Campaign', 'Department', 'Assigned', 'Status',
-      'Payment', 'Docs', 'Follow-up', 'Details'
+      'Date', 'Reference', 'Type', 'Name', 'Phone', 'Email', 'City',
+      'Service', 'Value (PKR)', 'Source', 'Sheet', 'Campaign',
+      'Department', 'Assigned', 'Status', 'Payment', 'Docs', 'Follow-up',
+      'Details'
     ];
     final rows = [
       for (final l in leads)
         [
           _when(l.createdAt),
+          l.requestRef,
           l.kind.name,
           l.name,
           l.phone,
           l.email,
           l.city,
           l.service,
+          l.valuePkr == 0 ? '' : '${l.valuePkr}',
           l.source,
           l.sheetSource,
           l.campaign,
@@ -1293,6 +1354,32 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 onSave: (v) => repo.setLeadFields(
                     lead, {'requirements': v},
                     logAs: 'Requirements updated', history: false),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              // The number that decides where next month's marketing
+              // money goes. A lead that records which ad it came from
+              // and nothing about what it is worth answers "we got 40
+              // leads from that campaign" but never "that campaign paid
+              // for itself" — and only the second sentence is a
+              // decision. Typed when the lead is quoted, corrected when
+              // it is won.
+              _EditableField(
+                label: 'DEAL VALUE (PKR)',
+                value: lead.valuePkr == 0 ? '' : '${lead.valuePkr}',
+                hint: 'What this is worth if it closes — an estimate is '
+                    'worth more than a blank',
+                onSave: (v) {
+                  // Typed as "450,000" or "450000" or "Rs 450,000" — a
+                  // person entering money should not have to think about
+                  // which.
+                  final n = int.tryParse(
+                          v.replaceAll(RegExp(r'[^0-9]'), '')) ??
+                      0;
+                  return repo.setLeadFields(lead, {'valuePkr': n},
+                      logAs: n == 0
+                          ? 'Deal value cleared'
+                          : 'Deal value ${rs(n)}');
+                },
               ),
               const SizedBox(height: AppSpace.sm),
               _EditableField(

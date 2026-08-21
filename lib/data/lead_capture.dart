@@ -31,6 +31,7 @@ import 'dart:async' show unawaited;
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'firebase/firebase_bootstrap.dart';
+import 'models/cms_models.dart';
 
 abstract final class LeadCapture {
   /// Same message + service inside this window is treated as one lead.
@@ -104,6 +105,11 @@ abstract final class LeadCapture {
         'email': '',
         'city': '',
         'service': service ?? 'general',
+        // Routed from the service the visitor was asking about, instead
+        // of no key at all — which the CRM read as `umrah`, so every
+        // WhatsApp and phone intent in the business, whatever it was
+        // about, landed in one delivery team's queue.
+        'dept': (departmentForService(service) ?? kUnroutedDepartment).id,
         'source': source ?? channel,
         'campaign': '',
         // The brief the visitor was about to send. It is the whole
