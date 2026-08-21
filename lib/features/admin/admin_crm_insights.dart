@@ -14,43 +14,10 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../data/models/cms_models.dart';
 import 'admin_providers.dart';
+import 'marketing_perf.dart';
 import 'widgets/admin_ui.dart';
 
 final _dayFmt = DateFormat('d MMM, h:mm a');
-
-class _Perf {
-  int total = 0;
-  int fresh = 0;
-  int working = 0; // contacted / quoted
-  int won = 0;
-  int lost = 0;
-  int today = 0;
-  int paymentPending = 0;
-  int paymentReceived = 0;
-
-  int get pending => fresh + working;
-  double get conversion => total == 0 ? 0 : won * 100 / total;
-
-  void add(Lead l, DateTime today0) {
-    total++;
-    switch (l.status) {
-      case LeadStatus.fresh:
-        fresh++;
-      case LeadStatus.contacted || LeadStatus.quoted:
-        working++;
-      case LeadStatus.won:
-        won++;
-      case LeadStatus.lost:
-        lost++;
-    }
-    if (l.createdAt != null && !l.createdAt!.isBefore(today0)) today++;
-    if (l.paymentStatus == 'received') {
-      paymentReceived++;
-    } else if (l.paymentPending) {
-      paymentPending++;
-    }
-  }
-}
 
 class AdminCrmInsights extends ConsumerWidget {
   const AdminCrmInsights({super.key});
@@ -68,23 +35,21 @@ class AdminCrmInsights extends ConsumerWidget {
         final now = DateTime.now();
         final today0 = DateTime(now.year, now.month, now.day);
 
-        final byCampaign = <String, _Perf>{};
-        final byDept = <String, _Perf>{};
-        final byStaff = <String, _Perf>{};
-        final total = _Perf();
+        // Campaign and source are TWO questions. Keying on
+        // `campaign.isEmpty ? source : campaign` collapsed them into one
+        // column, so "how is Meta doing against Google" could not be
+        // asked at all: a source running five campaigns simply had no
+        // row. They get a table each now.
+        final byCampaign = groupLeads(leads, campaignOf, today0: today0);
+        final bySource = groupLeads(leads, sourceOf, today0: today0);
+        final byDept = groupLeads(leads, (l) => l.dept, today0: today0);
+        final byStaff = groupLeads(
+            leads.where((l) => l.assignedTo.isNotEmpty),
+            (l) => l.assignedTo,
+            today0: today0);
+        final total = LeadPerf();
         for (final l in leads) {
           total.add(l, today0);
-          byCampaign
-              .putIfAbsent(
-                  l.campaign.isEmpty
-                      ? (l.source.isEmpty ? 'organic' : l.source)
-                      : l.campaign,
-                  _Perf.new)
-              .add(l, today0);
-          byDept.putIfAbsent(l.dept, _Perf.new).add(l, today0);
-          if (l.assignedTo.isNotEmpty) {
-            byStaff.putIfAbsent(l.assignedTo, _Perf.new).add(l, today0);
-          }
         }
 
         final handledToday = activity
@@ -156,12 +121,11 @@ class AdminCrmInsights extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: AppSpace.lg),
-              _perfTable(
-                  context,
-                  'Campaign performance',
-                  'Campaign / source',
-                  byCampaign,
-                  (k) => k),
+              _perfTable(context, 'Campaign performance', 'Campaign',
+                  byCampaign, (k) => k),
+              const SizedBox(height: AppSpace.lg),
+              _perfTable(context, 'Source performance', 'Source',
+                  bySource, (k) => k),
               const SizedBox(height: AppSpace.lg),
               _perfTable(context, 'Department performance', 'Department',
                   byDept, (k) => Department.byId(k).label),
@@ -210,13 +174,20 @@ class AdminCrmInsights extends ConsumerWidget {
       BuildContext context,
       String title,
       String keyHeader,
-      Map<String, _Perf> data,
+      Map<String, LeadPerf> data,
       String Function(String) display) {
-    final entries = data.entries.toList()
-      ..sort((a, b) => b.value.total.compareTo(a.value.total));
+    // Ranked by money won, not by volume. Sorting on `total` put the
+    // biggest bucket of cheap leads on top and buried the campaign that
+    // brought three bookings worth two million — and the ordering of a
+    // performance table IS the recommendation it makes.
+    final entries = rankedByValue(data);
     final headers = [
       keyHeader, 'Total', 'Today', 'New', 'Working', 'Won', 'Lost',
-      'Payment pending', 'Payment received', 'Conversion %'
+      'Payment pending', 'Payment received', 'Conversion %',
+      // Every column above this line is a COUNT. Without these, the
+      // table could say "forty leads from that campaign" and could not
+      // say whether it paid for itself.
+      'Won (PKR)', 'Avg won (PKR)', 'Pipeline (PKR)',
     ];
     List<List<String>> rows() => [
           for (final e in entries)
@@ -231,6 +202,9 @@ class AdminCrmInsights extends ConsumerWidget {
               '${e.value.paymentPending}',
               '${e.value.paymentReceived}',
               e.value.conversion.toStringAsFixed(1),
+              rsBare(e.value.wonPkr),
+              rsBare(e.value.avgWonPkr),
+              rsBare(e.value.pipelinePkr),
             ]
         ];
     return Column(
@@ -276,24 +250,20 @@ class AdminCrmInsights extends ConsumerWidget {
                             label: Text(h),
                             numeric: h != keyHeader),
                     ],
+                    // The SAME rows the CSV and PDF exports use. They
+                    // used to be two hand-maintained lists, and adding
+                    // the money columns to the headers gave this table
+                    // thirteen columns and ten cells — which is not a
+                    // wrong number on screen but an assertion failure.
+                    // One list cannot disagree with itself.
                     rows: [
-                      for (final e in entries)
+                      for (final r in rows())
                         DataRow(cells: [
-                          DataCell(Text(display(e.key),
+                          DataCell(Text(r.first,
                               style: AppType.bodySmall().copyWith(
                                   color: AppColors.textPrimary,
                                   fontWeight: FontWeight.w600))),
-                          for (final v in [
-                            '${e.value.total}',
-                            '${e.value.today}',
-                            '${e.value.fresh}',
-                            '${e.value.working}',
-                            '${e.value.won}',
-                            '${e.value.lost}',
-                            '${e.value.paymentPending}',
-                            '${e.value.paymentReceived}',
-                            '${e.value.conversion.toStringAsFixed(1)}%',
-                          ])
+                          for (final v in r.skip(1))
                             DataCell(Text(v,
                                 style: AppType.bodySmall())),
                         ]),
