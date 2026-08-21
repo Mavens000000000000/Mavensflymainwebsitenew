@@ -1,3 +1,4 @@
+import '../../core/marketing/attribution.dart';
 import 'procurement.dart';
 
 /// A customer inquiry (contact/lead form submission or manual CRM entry).
@@ -22,6 +23,7 @@ class Inquiry {
     this.service = '',
     this.campaign = '',
     this.source = 'website',
+    this.attribution = const {},
     this.packageId,
     this.packageTitle,
     this.handled = false,
@@ -48,8 +50,21 @@ class Inquiry {
   /// Marketing campaign name (Meta ads etc.) — empty for organic.
   final String campaign;
 
-  /// website | campaign | meta | manual | referral | walk-in …
+  /// One of `kLeadSources` (core/marketing/attribution.dart) — a fixed
+  /// vocabulary, because "fb", "FB Ads", "facebook" and "Meta" are one
+  /// source and a report that treats them as four is not a report.
+  ///
+  /// Stamped by `submitInquiry` from the first-touch attribution unless
+  /// the caller set it deliberately.
   final String source;
+
+  /// The rest of the arrival: the raw utm_* map, the ad platform's click
+  /// id, the referring host and the page they landed on.
+  ///
+  /// Kept beside `source`/`campaign` rather than folded into them so a
+  /// report can group by medium or by creative without re-parsing a
+  /// string somebody concatenated. Empty for an organic visit.
+  final Map<String, dynamic> attribution;
 
   final String message;
   final String? packageId;
@@ -66,6 +81,7 @@ class Inquiry {
         'service': service,
         'campaign': campaign,
         'source': source,
+        if (attribution.isNotEmpty) 'attribution': attribution,
         'message': message,
         'packageId': packageId,
         'packageTitle': packageTitle,
@@ -88,6 +104,8 @@ class Inquiry {
         service: map['service'] as String? ?? '',
         campaign: map['campaign'] as String? ?? '',
         source: map['source'] as String? ?? 'website',
+        attribution:
+            Map<String, dynamic>.from(map['attribution'] as Map? ?? const {}),
         message: map['message'] as String? ?? '',
         packageId: map['packageId'] as String?,
         packageTitle: map['packageTitle'] as String?,
@@ -95,4 +113,39 @@ class Inquiry {
         createdAt:
             DateTime.tryParse(map['createdAt'] as String? ?? '')?.toLocal(),
       );
+}
+
+/// Stamps a lead with where the visitor came from — unless the caller
+/// already knew.
+///
+/// "Already knew" is deliberately narrow: the source is still the
+/// untouched default `'website'` AND no campaign was named. The campaign
+/// landing page names its own campaign, and a staff member typing a
+/// walk-in into the console must not be relabelled `google-ads` because
+/// that browser once clicked an ad.
+Inquiry withAttribution(Inquiry inquiry, Attribution a) {
+  if (a.isEmpty) return inquiry;
+  if (inquiry.source != 'website' || inquiry.campaign.isNotEmpty) {
+    return inquiry;
+  }
+  return Inquiry(
+    id: inquiry.id,
+    // Preserved rather than re-minted: this record already has the
+    // reference the customer was shown.
+    requestRef: inquiry.requestRef,
+    name: inquiry.name,
+    phone: inquiry.phone,
+    message: inquiry.message,
+    email: inquiry.email,
+    city: inquiry.city,
+    service: inquiry.service,
+    campaign: a.campaign,
+    source: a.source,
+    attribution: a.toMap(),
+    packageId: inquiry.packageId,
+    packageTitle: inquiry.packageTitle,
+    handled: inquiry.handled,
+    createdAt: inquiry.createdAt,
+    dept: inquiry.dept,
+  );
 }

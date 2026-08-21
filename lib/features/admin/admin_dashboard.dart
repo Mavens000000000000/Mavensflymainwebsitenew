@@ -106,7 +106,9 @@ final _sections = <_Section>[
       () => const AdminCrmInsights(), _perm('crm.insights'),
       group: 'OPERATIONS'),
   _Section(Icons.campaign_outlined, 'Marketing Pages',
-      () => const AdminMarketingSection(), _perm('marketing.manage'),
+      // marketing.view was defined and never checked. Viewing campaign
+      // performance is not editing campaigns.
+      () => const AdminMarketingSection(), _perm('marketing.view'),
       group: 'OPERATIONS'),
   _Section(Icons.table_chart_outlined, 'Google Sheets',
       () => const AdminSheetsSection(), _superOnly,
@@ -189,8 +191,12 @@ final _sections = <_Section>[
       () => const FinanceUsersScreen(), _accountsDept,
       group: 'ACCOUNTING'),
   // ── Site management ──
+  // Was _superOnly, while firestore.rules' canEditContent() has always
+  // allowed a content editor — so the permission was real on the server
+  // and unreachable in the UI. Nobody's access widens today: content.edit
+  // is in no existing department's defaults.
   _Section(Icons.article_outlined, 'Website Content',
-      () => const AdminContentCms(), _superOnly, group: 'MANAGE'),
+      () => const AdminContentCms(), _perm('content.edit'), group: 'MANAGE'),
   _Section(Icons.badge_outlined, 'User Management',
       () => const AdminStaffSection(), _userAdmins, group: 'MANAGE'),
   _Section(Icons.chat_outlined, 'WhatsApp Templates',

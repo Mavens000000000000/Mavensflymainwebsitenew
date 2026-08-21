@@ -22,6 +22,98 @@ void main() {
         perms: perms,
       );
 
+  group('Digital Marketing', () {
+    final me = who(Department.digitalMarketing);
+
+    test('the department exists at all — before this a marketing hire '
+        'was filed as sales or handed super admin', () {
+      expect(Department.values.map((d) => d.id), contains('digitalMarketing'));
+      expect(kDepartmentDefaults[Department.digitalMarketing], isNotNull);
+    });
+
+    test('gets the content it publishes and the leads its spend produced',
+        () {
+      for (final p in [
+        'content.view', 'content.edit',
+        'marketing.view', 'marketing.manage',
+        'crm.view', 'crm.insights',
+        'notifications.view',
+      ]) {
+        expect(staffCan(me, p), isTrue, reason: p);
+      }
+    });
+
+    test('but not the right to publish either of them', () {
+      // A published post is now prerendered into the site for crawlers,
+      // and a published campaign is an ad's landing page. Both are
+      // decisions to grant a PERSON, not a birthright of the department —
+      // the same reasoning that withholds accounts.approve from Accounts.
+      expect(staffCan(me, 'content.publish'), isFalse);
+      expect(staffCan(me, 'marketing.publish'), isFalse);
+      // …and both are grantable, so the split is usable rather than
+      // decorative.
+      final trusted = who(Department.digitalMarketing,
+          perms: const {'content.publish': true, 'marketing.publish': true});
+      expect(staffCan(trusted, 'content.publish'), isTrue);
+      expect(staffCan(trusted, 'marketing.publish'), isTrue);
+    });
+
+    test('attribution is read, not rewritten', () {
+      expect(staffCan(me, 'crm.view'), isTrue);
+      expect(staffCan(me, 'crm.edit'), isFalse);
+      expect(staffCan(me, 'crm.delete'), isFalse);
+    });
+
+    test('marketing does not reach money, vendors or staff', () {
+      for (final p in [
+        'accounts.view', 'accounts.post', 'invoices.create',
+        'procurement.view', 'procurement.manage', 'procurement.vendors',
+        'users.view', 'users.edit',
+      ]) {
+        expect(staffCan(me, p), isFalse, reason: p);
+      }
+    });
+  });
+
+  group('the permission catalog has no dead keys', () {
+    // Two keys were defined, shown as tickable in the staff editor, and
+    // checked by nothing: `content.view` (the Website Content section was
+    // super-admin-only, while firestore.rules already honoured
+    // content.edit) and `marketing.view`. A tick box that changes nothing
+    // is worse than a missing one.
+    test('content and marketing both carry a publish action', () {
+      final content = kPermCatalog.firstWhere((m) => m.id == 'content');
+      final marketing = kPermCatalog.firstWhere((m) => m.id == 'marketing');
+      expect(content.actions.map((a) => a.$1), contains('publish'));
+      expect(marketing.actions.map((a) => a.$1), contains('publish'));
+    });
+
+    test('every action in the catalog is a well-formed permission key', () {
+      for (final m in kPermCatalog) {
+        for (final (action, label) in m.actions) {
+          expect(action, isNotEmpty);
+          expect(label, isNotEmpty);
+          expect('${m.id}.$action', matches(RegExp(r'^[a-zA-Z]+\.[a-zA-Z]+$')));
+        }
+      }
+    });
+
+    test('every permission any department is given actually exists in the '
+        'catalog', () {
+      final known = {
+        for (final m in kPermCatalog)
+          for (final (a, _) in m.actions) '${m.id}.$a',
+      };
+      for (final entry in kDepartmentDefaults.entries) {
+        for (final p in entry.value) {
+          expect(known, contains(p),
+              reason: '${entry.key.id} is granted $p, which no module '
+                  'defines — it can never be ticked or revoked');
+        }
+      }
+    });
+  });
+
   group('Accounts & Finance', () {
     final me = who(Department.accounts);
 

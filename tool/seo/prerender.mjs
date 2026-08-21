@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE, TODAY, routes, NAV, FOOTER } from './routes.mjs';
 import { promoRoutes } from './promo.mjs';
+import { postRoutes } from './posts.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const buildDir = join(root, 'build', 'web');
@@ -146,7 +147,31 @@ function renderPage(route) {
 // time (snapshot fallback), so the ad click's first paint is the
 // campaign, not the homepage headline — see promo.mjs for the incident.
 const promos = await promoRoutes();
-const allRoutes = [...routes, ...promos];
+
+// News posts, same idea and a bigger gap: /news/:id rendered from
+// Firestore in the app and was prerendered NOWHERE, so every post ever
+// written was invisible to Googlebot's first pass and to GPTBot,
+// OAI-SearchBot, PerplexityBot and ClaudeBot entirely — none of which
+// runs JavaScript, and all of which robots.txt already welcomes.
+//
+// Titles and descriptions are de-duplicated against the ones the static
+// manifest already uses, because check_meta.mjs hard-fails on a
+// duplicate and a person writing a blog post must not be able to stop a
+// deploy.
+const news = await postRoutes({
+  takenTitles: routes.map((r) => r.title),
+  takenDescs: routes.map((r) => r.desc),
+  baseUrl: BASE,
+});
+// The index links to every post. Without this each post is an ORPHAN by
+// check_meta's rule — correctly: a page nothing links to is a page the
+// crawler reaches only through the sitemap, if at all.
+const withNewsIndex = news.indexLinks
+  ? routes.map((r) => r.path === '/news'
+    ? { ...r, body: r.body + '\n' + news.indexLinks }
+    : r)
+  : routes;
+const allRoutes = [...withNewsIndex, ...promos, ...news.routes];
 
 let count = 0;
 for (const route of allRoutes) {
@@ -210,4 +235,4 @@ writeFileSync(manifestPath, JSON.stringify(next, null, 1) + '\n');
 writeFileSync(join(buildDir, 'sitemap.xml'), sitemap);
 writeFileSync(join(root, 'web', 'sitemap.xml'), sitemap);
 
-console.log(`Prerendered ${count} routes into build/web (${promos.length} campaign) + regenerated sitemap.xml (${allRoutes.filter((r) => !r.noindex).length} URLs).`);
+console.log(`Prerendered ${count} routes into build/web (${promos.length} campaign, ${news.routes.length} news) + regenerated sitemap.xml (${allRoutes.filter((r) => !r.noindex).length} URLs).`);

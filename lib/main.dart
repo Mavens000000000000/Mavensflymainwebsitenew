@@ -8,6 +8,9 @@ import 'core/constants/app_constants.dart';
 import 'core/pixel/meta_pixel.dart';
 import 'core/debug_flags.dart';
 import 'core/i18n/app_lang.dart';
+import 'core/marketing/attribution.dart';
+import 'core/marketing/referrer_stub.dart'
+    if (dart.library.js_interop) 'core/marketing/referrer_web.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/app_messenger.dart';
@@ -30,6 +33,15 @@ Future<void> main() async {
   }
   // Freeze ?layer=0 diagnostic switches before the router rewrites the URL.
   captureDebugFlags(Uri.base);
+  // §17 — record which ad, post or link this visit arrived through,
+  // BEFORE the router rewrites the URL and the utm parameters are gone.
+  //
+  // First touch, stored, stamped onto every lead by `submitInquiry`.
+  // Until this, `Inquiry.source` was hard-coded to 'website' in every
+  // form and the only code that ever read a UTM parameter concatenated
+  // it into a WhatsApp message and discarded it — so "which ad produced
+  // this booking" was answerable only by asking the customer.
+  captureAttribution(Uri.base, referrer: documentReferrer());
   // Clean URLs on web (no /#/ prefix) — matters for SEO and shared links.
   usePathUrlStrategy();
   // Connects to Firebase when configured; sample-data mode otherwise.

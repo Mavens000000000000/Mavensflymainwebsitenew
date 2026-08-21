@@ -19,7 +19,7 @@ class AdminContentCms extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 11,
+      length: 10,
       child: Column(
         children: [
           const TabBar(
@@ -37,7 +37,6 @@ class AdminContentCms extends StatelessWidget {
               Tab(text: 'AI Bot'),
               Tab(text: 'Hero'),
               Tab(text: 'Contact & Footer'),
-              Tab(text: 'SEO'),
             ],
           ),
           Expanded(
@@ -72,15 +71,6 @@ class AdminContentCms extends StatelessWidget {
                     ('instagram', 'Instagram URL', 1),
                     ('tiktok', 'TikTok URL', 1),
                     ('address', 'Office address', 2),
-                  ],
-                ),
-                _SettingsFormTab(
-                  doc: 'seo',
-                  title: 'SEO (browser title & description)',
-                  fields: const [
-                    ('title', 'Site title', 1),
-                    ('description', 'Meta description', 3),
-                    ('keywords', 'Keywords (comma separated)', 2),
                   ],
                 ),
               ],
@@ -1020,9 +1010,7 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
   Widget build(BuildContext context) {
     final settings = widget.doc == 'hero'
         ? ref.watch(heroSettingsProvider).value
-        : widget.doc == 'site'
-            ? ref.watch(siteSettingsProvider).value
-            : ref.watch(seoSettingsProvider).value;
+        : ref.watch(siteSettingsProvider).value;
     if (!_loaded && settings != null) {
       for (final e in _controllers.entries) {
         e.value.text = settings[e.key] as String? ?? '';

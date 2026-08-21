@@ -13,6 +13,11 @@ enum Department {
   transport('transport', 'Transport Department'),
   tours('tours', 'International Tours'),
   accounts('accounts', 'Accounts & Finance'),
+  // §16 — before this there was no marketing department, so a marketing
+  // hire had to be filed as `sales` (no content access) or handed super
+  // admin. The real answer to "who runs marketing" was "give them
+  // everything".
+  digitalMarketing('digitalMarketing', 'Digital Marketing'),
   hr('hr', 'HR Department');
 
   const Department(this.id, this.label);

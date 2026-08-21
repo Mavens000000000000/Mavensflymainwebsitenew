@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/analytics.dart';
 import 'firebase/firebase_bootstrap.dart';
 import 'models/booking.dart';
+import '../core/marketing/attribution.dart';
 import 'models/inquiry.dart';
 import 'models/travel_package.dart';
 import 'sample_data.dart';
@@ -85,8 +86,20 @@ class CustomerActions {
   /// show the customer something to quote back. The reference is minted by
   /// [Inquiry] itself, before this is called — an inquiry that fails to
   /// reach Firestore still has one to put in the WhatsApp fallback.
+  /// Files a lead, stamped with where the visitor actually came from.
+  ///
+  /// The attribution is applied HERE rather than in each of the six
+  /// forms that build an `Inquiry`, because six copies of it is five
+  /// chances to forget — and forgetting is exactly what happened: every
+  /// form has always passed the default `source: 'website'`.
+  ///
+  /// A caller that already knows better wins. The campaign landing page
+  /// names its own campaign, and a staff member typing a walk-in into
+  /// the console is not to be relabelled 'google-ads' because that
+  /// browser once clicked an ad.
   Future<String> submitInquiry(Inquiry inquiry) async {
-    await _db.collection('inquiries').add(inquiry.toMap());
+    await _db.collection('inquiries')
+        .add(withAttribution(inquiry, currentAttribution()).toMap());
     Analytics.inquirySubmit(); // GA4 lead conversion (all inquiry forms)
     return inquiry.requestRef;
   }
