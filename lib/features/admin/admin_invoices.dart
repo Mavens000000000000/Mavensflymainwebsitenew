@@ -609,14 +609,40 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                   existing: doc, partyType: doc.partyType);
             },
           ),
-        if (!isReceipt && doc.status != 'paid')
+        // `status != 'paid'` alone showed this on a CANCELLED invoice —
+        // and a cancelled-with-refund invoice has nothing outstanding,
+        // so pressing it posted a receipt for the full total against
+        // money that had been given back. The repo refuses both cases
+        // now; the button stops offering them.
+        if (!isReceipt &&
+            doc.status != 'paid' &&
+            doc.status != 'cancelled' &&
+            doc.totalPkr - doc.paidPkr > 0)
           FilledButton.icon(
             icon: const Icon(Icons.task_alt, size: 16),
             label: const Text('Mark paid → receipt'),
             onPressed: () async {
+              // Captured BEFORE the await: reaching back through a
+              // context after the dialog has closed is how a result
+              // ends up reported to nobody.
+              final messenger = ScaffoldMessenger.of(context);
               final method = await _askMethod(context);
               if (method == null) return;
-              final receipt = await repo.markInvoicePaid(doc, method);
+              InvoiceDoc receipt;
+              try {
+                receipt = await repo.markInvoicePaid(doc, method);
+              } catch (e) {
+                // The receipt voucher posts BEFORE the invoice flips to
+                // paid, so a failure here leaves the invoice unpaid and
+                // this button still available — a retry finishes the
+                // job instead of doubling it. Saying so is the
+                // difference between a retry and a support call.
+                messenger.showSnackBar(SnackBar(
+                    content: Text('${doc.number} not marked paid — '
+                        '${e is StateError ? e.message : e}'),
+                    backgroundColor: AppColors.error));
+                return;
+              }
               if (context.mounted) Navigator.pop(context);
               await printInvoicePdf(receipt,
                   bankDetails: bank, docSettings: settings);
