@@ -247,4 +247,71 @@ void main() {
       expect(src.contains('child: _serviceForm(),'), isTrue);
     });
   });
+  _leadRoutingTests();
+}
+
+// ── Who works the lead, as opposed to who quotes it ───────────────────
+//
+// Campaign routing has always decided which SUPPLIERS a promo goes to.
+// It said nothing about our own side, so every campaign lead landed in
+// whichever department the SERVICE implied, assigned to nobody. These
+// three fields are the campaign's own answer; the fan-out applies them.
+void _leadRoutingTests() {
+  group('the campaign says who works its leads', () {
+    test('the three fields survive a round trip', () {
+      const r = CampaignRouting(
+        serviceKey: 'flight',
+        leadDept: 'umrah',
+        assignTo: ['zeeshan@mavensfly.dev'],
+        notifyOnLead: false,
+      );
+      final back = CampaignRouting.fromMap(r.toMap());
+      expect(back.leadDept, 'umrah');
+      expect(back.assignTo, ['zeeshan@mavensfly.dev']);
+      expect(back.notifyOnLead, isFalse);
+    });
+
+    test('the default is: no override, notify the team', () {
+      const r = CampaignRouting();
+      expect(r.leadDept, isEmpty,
+          reason: 'overriding the department is the exception, so the '
+              'default must be to inherit it from the service');
+      expect(r.assignTo, isEmpty);
+      expect(r.notifyOnLead, isTrue,
+          reason: 'a campaign nobody is watching is how a paid click '
+              'goes unanswered until the next morning');
+    });
+
+    test('emails are lower-cased and blanks dropped on the way in', () {
+      // The picker writes what the staff document holds, but a routing
+      // document edited by hand, or written by an older client, must
+      // not produce an assignee nobody matches.
+      final r = CampaignRouting.fromMap({
+        'assignTo': ['  Zeeshan@MavensFly.dev ', '', '  '],
+      });
+      expect(r.assignTo, ['zeeshan@mavensfly.dev']);
+    });
+
+    test('copyWith carries them, so the panel can edit one at a time',
+        () {
+      const r = CampaignRouting(leadDept: 'umrah');
+      expect(r.copyWith(notifyOnLead: false).leadDept, 'umrah');
+      expect(r.copyWith(leadDept: 'hotels').assignTo, isEmpty);
+    });
+
+    test('the mirror never carries a staff email', () {
+      // `campaignDocuments` copies the SERVICE key onto the public page
+      // document. A department is harmless; an email address on a page
+      // an ad links to is not.
+      final docs = campaignDocuments(
+        page: const MarketingPage(slug: 's', internalName: 'n'),
+        routing: const CampaignRouting(
+            leadDept: 'umrah', assignTo: ['zeeshan@mavensfly.dev']),
+      );
+      final page = docs.page.toString();
+      expect(page.contains('zeeshan'), isFalse);
+      expect(page.contains('assignTo'), isFalse);
+      expect(page.contains('leadDept'), isFalse);
+    });
+  });
 }

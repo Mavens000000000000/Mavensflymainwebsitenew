@@ -285,6 +285,9 @@ enum CampaignRoutingMode {
 class CampaignRouting {
   const CampaignRouting({
     this.serviceKey = 'flight',
+    this.leadDept = '',
+    this.assignTo = const [],
+    this.notifyOnLead = true,
     this.mode = CampaignRoutingMode.none,
     this.vendorIds = const [],
     this.sheetId = '',
@@ -302,6 +305,33 @@ class CampaignRouting {
   /// groupTicket | other. Drives the sheet columns and the vendor-facing
   /// wording — NOT the vendor selection.
   final String serviceKey;
+
+  // ── WHERE THE LEAD GOES, as opposed to where the QUOTE REQUEST goes ──
+  //
+  // Everything else on this type is about SUPPLIERS. These three are
+  // about our own people, and they are a separate decision: a Saudia
+  // promo is quoted by ticketing vendors but its leads might be worked
+  // by the Umrah desk, because that is who converts them.
+  //
+  // Applied SERVER-SIDE, in the fan-out, and nowhere else. The public
+  // form derives a department from the service and writes it; the
+  // fan-out corrects it if this campaign says otherwise. One authority,
+  // in the one place that can already read this document — and staff
+  // email addresses never go anywhere near a public page.
+
+  /// A [Department] id, or empty to keep the department the service
+  /// implies. Overriding is the exception, so the default is "don't".
+  final String leadDept;
+
+  /// Staff emails this campaign's leads are assigned to, in order. The
+  /// first one becomes `assignedTo`; all of them are notified.
+  final List<String> assignTo;
+
+  /// Whether a new lead from this campaign raises an in-app
+  /// notification. On by default: a campaign nobody is watching is how
+  /// a paid click goes unanswered until the next morning.
+  final bool notifyOnLead;
+
   final CampaignRoutingMode mode;
 
   /// Vendor document ids, in the order the admin ticked them. Consulted
@@ -331,6 +361,9 @@ class CampaignRouting {
 
   Map<String, dynamic> toMap() => {
         'serviceKey': serviceKey,
+        'leadDept': leadDept,
+        'assignTo': assignTo,
+        'notifyOnLead': notifyOnLead,
         'mode': mode.id,
         'vendorIds': vendorIds,
         'sheetId': sheetId,
@@ -346,6 +379,13 @@ class CampaignRouting {
 
   factory CampaignRouting.fromMap(Map<String, dynamic> m) => CampaignRouting(
         serviceKey: m['serviceKey'] as String? ?? 'flight',
+        leadDept: (m['leadDept'] as String? ?? '').trim(),
+        assignTo: [
+          for (final v in (m['assignTo'] as List? ?? const []))
+            '$v'.trim().toLowerCase()
+          ,
+        ]..removeWhere((e) => e.isEmpty),
+        notifyOnLead: m['notifyOnLead'] != false,
         mode: CampaignRoutingMode.fromId(m['mode'] as String?),
         vendorIds: [
           for (final v in (m['vendorIds'] as List? ?? const []))
@@ -364,6 +404,9 @@ class CampaignRouting {
 
   CampaignRouting copyWith({
     String? serviceKey,
+    String? leadDept,
+    List<String>? assignTo,
+    bool? notifyOnLead,
     CampaignRoutingMode? mode,
     List<String>? vendorIds,
     String? sheetId,
@@ -378,6 +421,9 @@ class CampaignRouting {
   }) =>
       CampaignRouting(
         serviceKey: serviceKey ?? this.serviceKey,
+        leadDept: leadDept ?? this.leadDept,
+        assignTo: assignTo ?? this.assignTo,
+        notifyOnLead: notifyOnLead ?? this.notifyOnLead,
         mode: mode ?? this.mode,
         vendorIds: vendorIds ?? this.vendorIds,
         sheetId: sheetId ?? this.sheetId,
