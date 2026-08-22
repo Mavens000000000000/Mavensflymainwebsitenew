@@ -40,8 +40,15 @@ import 'attribution_store_stub.dart'
     if (dart.library.js_interop) 'attribution_store_web.dart';
 
 /// The parameters worth keeping, in the order a report reads them.
+///
+/// `utm_id` is in there because Meta's own dynamic-parameter set uses it
+/// for `{{campaign.id}}`, and the campaign ID is the key that joins a
+/// lead to a row in Ads Manager. Without it the CRM could show which
+/// campaign NAME a lead came from but never point at the campaign
+/// itself.
 const kUtmKeys = <String>[
-  'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_id',
+  'utm_content', 'utm_term',
 ];
 
 /// Ad-platform click ids. Their presence identifies the platform even

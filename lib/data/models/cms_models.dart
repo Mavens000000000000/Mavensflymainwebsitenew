@@ -915,6 +915,22 @@ class Lead {
       (kind == LeadKind.booking ? 'website booking' : 'website');
   String get assignedTo => raw['assignedTo'] as String? ?? '';
 
+  /// WHICH AD produced this lead — source, medium, campaign, campaign
+  /// id, ad set, ad, click id, referring host and landing page.
+  ///
+  /// It has been written on every lead since attribution shipped and
+  /// had no getter, so nothing in the console could read it. The CRM
+  /// showed `Source: meta-ads` and stopped; the question the owner
+  /// actually asks — which ad set is paying for itself — had no answer
+  /// on screen even though the answer was in the document.
+  ///
+  /// Rendered through `attributionRows` (core/marketing/
+  /// attribution_labels.dart), never raw: `utm_term` is an AD SET on
+  /// Meta and a KEYWORD on Google, and printing the key would state one
+  /// of those wrongly.
+  Map<String, dynamic> get attribution =>
+      Map<String, dynamic>.from(raw['attribution'] as Map? ?? const {});
+
   /// The MF-REQ- reference the customer was shown and quotes back.
   ///
   /// It has been WRITTEN on every lead since references existed

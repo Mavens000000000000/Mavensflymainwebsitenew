@@ -18,6 +18,7 @@ import 'package:intl/intl.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/marketing/attribution_labels.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/import_preview.dart';
 import '../../core/widgets/external_links.dart';
@@ -419,7 +420,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           label: 'Source',
           value: _source,
           items: [null, ...sources],
-          display: (s) => s ?? 'All',
+          // The stored value is a slug — filtering must keep matching
+          // on it — but nobody scans a list for "microsoft-ads".
+          display: (s) => s == null ? 'All' : sourceLabel(s),
           onChanged: (v) => setState(() => _source = v),
         ),
         if (campaigns.isNotEmpty)
@@ -1169,6 +1172,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
         ref.watch(leadNotesProvider((lead.collection, lead.id)));
     final receipt = lead.raw['receiptUrl'] as String?;
     final answers = lead.formAnswers;
+    final attribution = attributionRows(lead.attribution);
     return AlertDialog(
       title: Row(children: [
         Expanded(child: Text(lead.name)),
@@ -1188,11 +1192,27 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               DetailRow('City', lead.city),
               DetailRow('Service required', lead.service),
               DetailRow('Campaign', lead.campaign),
-              DetailRow('Source', lead.source),
+              DetailRow('Source', sourceLabel(lead.source)),
               DetailRow('Google Sheet', lead.sheetSource),
               DetailRow('Submitted', _when(lead.createdAt)),
               DetailRow('Assigned staff', lead.assignedTo),
               DetailRow('Message', lead.summary),
+              // WHERE THIS LEAD CAME FROM, in words.
+              //
+              // Every paid click has carried the whole picture since
+              // attribution shipped — source, medium, campaign, campaign
+              // id, ad set, ad, landing page — and the dialog showed one
+              // line of it. The rest was in the document and on no
+              // screen, which meant "which ad set should we keep paying
+              // for" could not be answered from the CRM at all.
+              if (attribution.isNotEmpty) ...[
+                const Divider(height: AppSpace.lg * 2),
+                Text('WHERE THIS LEAD CAME FROM',
+                    style: AppType.eyebrow(color: AppColors.gold600)),
+                const SizedBox(height: AppSpace.sm),
+                for (final r in attribution)
+                  DetailRow(r.label, r.value),
+              ],
               if (answers.isNotEmpty) ...[
                 const Divider(height: AppSpace.lg * 2),
                 Text('FORM QUESTIONS & ANSWERS',
