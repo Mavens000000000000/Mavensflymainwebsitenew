@@ -215,8 +215,16 @@ function eventFor(id) {
   return EVENT_BY_ID[String(id || "").trim()] || EVENT_BY_ID.general;
 }
 
-/** All three channels, in the order a person would list them. */
-const CHANNELS = ["inApp", "whatsapp", "push"];
+/**
+ * Every channel, in the order a person would list them.
+ *
+ * `email` is last on purpose. It is the slowest of the four to be read
+ * and the only one with an existing, working outbound path that costs
+ * nothing per message, which makes it the right DEFAULT-OFF channel: a
+ * desk that wants a paper trail of an event can switch it on per event
+ * without anybody's phone changing.
+ */
+const CHANNELS = ["inApp", "whatsapp", "push", "email"];
 
 const truthy = (v) => v === true;
 const falsy = (v) => v === false;
@@ -254,6 +262,7 @@ function resolveChannels(eventId, { matrix = {}, user = {} } = {}) {
     // Twilio is billing for nothing.
     if (ch === "whatsapp" && falsy(matrix.whatsappEnabled)) continue;
     if (ch === "push" && falsy(matrix.pushEnabled)) continue;
+    if (ch === "email" && falsy(matrix.emailEnabled)) continue;
     out.push(ch);
   }
   return out;

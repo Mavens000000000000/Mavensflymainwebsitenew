@@ -548,10 +548,12 @@ export function loadGateway({ drive = {}, now = '2026-08-16 08:30:00' } = {}) {
         ? upsertBooking_ : null,
       refreshBookingSheet_: typeof refreshBookingSheet_ === 'function'
         ? refreshBookingSheet_ : null,
-      BOOKING_COLUMNS: typeof BOOKING_COLUMNS !== 'undefined'
-        ? BOOKING_COLUMNS : null,
-      SERVICE_COLUMNS: typeof SERVICE_COLUMNS !== 'undefined'
-        ? SERVICE_COLUMNS : null,
+      BOOKING_SHEET_COLUMNS: typeof BOOKING_SHEET_COLUMNS !== 'undefined'
+        ? BOOKING_SHEET_COLUMNS : null,
+      BOOKING_SERVICE_COLUMNS:
+        typeof BOOKING_SERVICE_COLUMNS !== 'undefined'
+          ? BOOKING_SERVICE_COLUMNS : null,
+      headersForTab_: headersForTab_,
       doPost: doPost,
       ALLOWED: typeof assertAllowedSheet_ === 'function'
         ? assertAllowedSheet_ : null,

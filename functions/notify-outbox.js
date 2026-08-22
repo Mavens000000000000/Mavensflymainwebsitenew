@@ -261,6 +261,44 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
     }
   }
 
+  // ── Email, through the channel the quotations already use ──────────
+  //
+  // Default-off in the catalogue and switched on per event by the
+  // owner. It goes to the staff address the account is keyed on, which
+  // is the one address in this system that is known to be theirs — no
+  // separate "notification email" field to fall out of step with the
+  // login.
+  const emailResults = [];
+  const emailTo = [];
+  for (const s of targets) {
+    const channels = resolveChannels(eventId, { matrix: settings, user: s });
+    if (!channels.includes("email")) continue;
+    const addr = String(s.email || "").trim();
+    if (addr.includes("@")) emailTo.push(addr);
+  }
+  if (emailTo.length) {
+    try {
+      // eslint-disable-next-line global-require
+      const { sendEmail } = require("./email-channel.js");
+      const integrations =
+        (await db.doc("settings/integrations").get()).data() || {};
+      for (const to of emailTo) {
+        const r = await sendEmail(db, integrations, {
+          to,
+          subject: `[MavensFly] ${n.title || "Portal notification"}`,
+          text: text,
+        });
+        emailResults.push({ to, ok: r.ok === true, via: r.via,
+          ...(r.error ? { error: String(r.error).slice(0, 200) } : {}) });
+        // An unconfigured mailbox is not a retryable failure, for the
+        // same reason an unconfigured Twilio is not.
+        if (r.ok !== true && r.via !== "none") hardFailure = true;
+      }
+    } catch (e) {
+      emailResults.push({ ok: false, error: String(e).slice(0, 200) });
+    }
+  }
+
   // ── The outcome, and whether to try again ──────────────────────────
   //
   // A send that failed used to be marked delivered anyway, which is the
@@ -275,6 +313,7 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
     recipients: targets.map((s) => s.email),
     whatsapp: waResults,
     push: pushResults,
+    email: emailResults,
     attempts,
     lastAttemptAt: at.toISOString(),
   };
@@ -352,6 +391,7 @@ async function queueStaffNotification(db, n) {
     priority: def.priority,
     dept: String(n.dept || ""),
     toEmail: String(n.toEmail || ""),
+    refPath: String(n.refPath || ""),
     byEmail: String(n.byEmail || "system"),
     at: n.at || new Date().toISOString(),
     readBy: [],

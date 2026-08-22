@@ -46,12 +46,17 @@ class NotifyEvent {
 }
 
 /// Every channel, in the order a person would list them.
-const kNotifyChannels = ['inApp', 'whatsapp', 'push'];
+///
+/// `email` is last and default-off on every event: it is the slowest of
+/// the four to be read, and the right channel to switch on per event
+/// when somebody wants a paper trail without another phone buzzing.
+const kNotifyChannels = ['inApp', 'whatsapp', 'push', 'email'];
 
 const kNotifyChannelLabels = {
   'inApp': 'In-app',
   'whatsapp': 'WhatsApp',
   'push': 'Push',
+  'email': 'Email',
 };
 
 /// Loudest first.
@@ -241,6 +246,7 @@ bool notifyChannelLive(
     return false;
   }
   if (channel == 'push' && matrix['pushEnabled'] == false) return false;
+  if (channel == 'email' && matrix['emailEnabled'] == false) return false;
   final adminSays = admin[channel];
   final allowed =
       adminSays == null ? def.usesByDefault(channel) : adminSays == true;

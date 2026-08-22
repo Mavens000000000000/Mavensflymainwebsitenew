@@ -71,10 +71,10 @@ console.log('\nA. the two engines agree on the columns');
 {
   const rig = loadGateway({ drive: {} });
   check('BOOKING_COLUMNS matches the Gateway byte for byte',
-    rig.gw.BOOKING_COLUMNS.join('|') === BOOKING_COLUMNS.join('|'),
+    rig.gw.BOOKING_SHEET_COLUMNS.join('|') === BOOKING_COLUMNS.join('|'),
     'a mismatch writes every value one cell to the left');
   check('SERVICE_COLUMNS matches too',
-    rig.gw.SERVICE_COLUMNS.join('|') === SERVICE_COLUMNS.join('|'));
+    rig.gw.BOOKING_SERVICE_COLUMNS.join('|') === SERVICE_COLUMNS.join('|'));
   check('every column the row builder emits exists in the contract',
     Object.keys(bookingRow(booking(), { now: NOW }))
       .every((k) => BOOKING_COLUMNS.includes(k)));
@@ -436,6 +436,25 @@ console.log('\nN. the wiring is where it says it is');
   check('the Gateway advertises v23',
     /version: 23/.test(gw) && /v23 = the confirmed booking register/.test(gw),
     'the health version is how anyone tells which code answers the URL');
+}
+
+console.log('\nO. the register\'s columns stay OUT of the vendor sheets');
+{
+  // The Gateway already had a BOOKING_COLUMNS — the vendor tab's
+  // booking block — and the register's list shadowed it, appending all
+  // 37 columns to every supplier's tab on the next migration. Both
+  // names now exist and they are different lists.
+  const rig = loadGateway({ drive: {} });
+  const vendorHeaders = rig.gw.headersForTab_('Air Tickets');
+  for (const col of ['Booking ID', 'Travel Month', 'Internal Remarks',
+    'Vouchers Issued', 'Margin %']) {
+    check(`a vendor tab has no "${col}" column`,
+      !vendorHeaders.includes(col),
+      'the register carries the customer; a vendor tab must not');
+  }
+  check('and the vendor tab keeps its OWN booking columns',
+    vendorHeaders.some((h) => /booking/i.test(h)),
+    vendorHeaders.filter((h) => /booking/i.test(h)).join(', '));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

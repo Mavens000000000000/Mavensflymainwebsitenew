@@ -2377,9 +2377,13 @@ function updateCentralLeads_(p) {
 // It must never be shared with a supplier.
 //
 // The column lists mirror BOOKING_COLUMNS / SERVICE_COLUMNS in
-// functions/booking-mirror.js; tool/rules/bookingmirror.test.mjs pins
+// functions/booking-mirror.js — renamed here because this file ALREADY
+// has a BOOKING_COLUMNS, and it is the vendor tab's booking block.
+// Shadowing it appended all 37 register columns to every supplier's
+// sheet on the next migration; the fake Apps Script caught it, and the
+// names are now distinct so it cannot happen again. tool/rules/bookingmirror.test.mjs pins
 // the two against each other, byte for byte.
-var BOOKING_COLUMNS = [
+var BOOKING_SHEET_COLUMNS = [
   "Booking ID", "Booked On", "Status", "Customer Name", "Phone", "Email",
   "Department", "Assigned To", "Services", "Travellers",
   "Travel Start", "Travel End", "Days To Travel",
@@ -2392,7 +2396,7 @@ var BOOKING_COLUMNS = [
   "Supplier Penalty (PKR)", "Refund Due (PKR)", "Refund Paid",
   "Notes", "Last Updated", "Internal Remarks"];
 
-var SERVICE_COLUMNS = [
+var BOOKING_SERVICE_COLUMNS = [
   "Row Key", "Booking ID", "Service", "Service Status", "Customer Name",
   "Supplier", "Supplier Reference", "Starts", "Ends", "Nights/Days",
   "Travellers", "Cost (PKR)", "Selling (PKR)", "Next Deadline",
@@ -2451,7 +2455,7 @@ function bookingTab_(ss, name, columns, index) {
 
 function bookingsTab_(ss) {
   pinSheetLocale_(ss);
-  var tab = bookingTab_(ss, "Bookings", BOOKING_COLUMNS, 0);
+  var tab = bookingTab_(ss, "Bookings", BOOKING_SHEET_COLUMNS, 0);
   if (tab.headers.indexOf("Booking ID") === -1) {
     throw new Error("the Bookings tab has no 'Booking ID' column — " +
       "this is not a Confirmed Booking Data sheet");
@@ -2460,7 +2464,7 @@ function bookingsTab_(ss) {
 }
 
 function servicesTab_(ss) {
-  return bookingTab_(ss, "Services", SERVICE_COLUMNS, 1);
+  return bookingTab_(ss, "Services", BOOKING_SERVICE_COLUMNS, 1);
 }
 
 /** Colour by status, so the register reads at a glance. */
@@ -2561,8 +2565,8 @@ function bookingServiceViews_(ss) {
     var sheet = ss.getSheetByName(name);
     if (!sheet) sheet = ss.insertSheet(name);
     sheet.clear();
-    sheet.getRange(1, 1, 1, SERVICE_COLUMNS.length)
-      .setValues([SERVICE_COLUMNS]).setFontWeight("bold");
+    sheet.getRange(1, 1, 1, BOOKING_SERVICE_COLUMNS.length)
+      .setValues([BOOKING_SERVICE_COLUMNS]).setFontWeight("bold");
     sheet.setFrozenRows(1);
     sheet.getRange(2, 1).setFormula(
       '=IFERROR(FILTER(Services!A2:Q,Services!C2:C="' + label + '"),"")');

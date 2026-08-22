@@ -231,7 +231,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
             ),
             for (final ch in kNotifyChannels)
               SizedBox(
-                width: 84,
+                width: 70,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(kNotifyChannelLabels[ch] ?? ch,
                       style: AppType.bodySmall(

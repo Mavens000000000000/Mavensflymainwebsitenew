@@ -270,7 +270,13 @@ async function raiseBookingAlerts(db, booking, {
   let raised = 0;
   for (const e of events) {
     try {
-      await queue(db, { ...e, byEmail: "booking crm" });
+      await queue(db, {
+        ...e,
+        // The way IN. A notification that describes a booking without
+        // being able to open it makes the reader go and find it.
+        refPath: `confirmedBookings/${clip((booking || {}).number, 40)}`,
+        byEmail: "booking crm",
+      });
       raised++;
     } catch { /* the booking is the record; the ping is not */ }
   }

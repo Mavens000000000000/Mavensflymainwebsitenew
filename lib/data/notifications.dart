@@ -30,6 +30,9 @@ class AppNotification {
     this.byEmail = '',
     this.at,
     this.readBy = const [],
+    this.event = '',
+    this.priority = '',
+    this.refPath = '',
   });
 
   final String id;
@@ -47,6 +50,19 @@ class AppNotification {
   final String byEmail;
   final DateTime? at;
   final List<String> readBy;
+
+  /// The catalogue id (`booking.deadline`, `lead.new`…). Empty on
+  /// documents written before the catalogue existed, which is why the
+  /// centre falls back to [type] rather than showing them as unknown.
+  final String event;
+
+  /// urgent | high | normal | low. Empty means the catalogue's.
+  final String priority;
+
+  /// `collection/id` of the record this is about, when there is one.
+  /// It is what makes a notification a way IN rather than a note about
+  /// something you then have to go and find.
+  final String refPath;
 
   bool readFor(String email) => readBy.contains(email);
 
@@ -66,6 +82,9 @@ class AppNotification {
         'at': at?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
         'readBy': readBy,
+        if (event.isNotEmpty) 'event': event,
+        if (priority.isNotEmpty) 'priority': priority,
+        if (refPath.isNotEmpty) 'refPath': refPath,
       };
 
   factory AppNotification.fromMap(String id, Map<String, dynamic> m) =>
@@ -79,6 +98,9 @@ class AppNotification {
         byEmail: m['byEmail'] as String? ?? '',
         at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
         readBy: List<String>.from(m['readBy'] as List? ?? const []),
+        event: m['event'] as String? ?? '',
+        priority: m['priority'] as String? ?? '',
+        refPath: m['refPath'] as String? ?? '',
       );
 }
 
@@ -126,6 +148,9 @@ Future<void> pushNotification({
   String dept = '',
   String toEmail = '',
   String byEmail = '',
+  /// `collection/id` of the record this is about, so the notification
+  /// centre can open it rather than describe it.
+  String refPath = '',
   /// The catalogue id from `lib/data/models/notify_events.dart`.
   ///
   /// The server decides channels, priority and recipients from THIS,
@@ -144,6 +169,7 @@ Future<void> pushNotification({
     dept: dept,
     toEmail: toEmail,
     byEmail: byEmail,
+    refPath: refPath,
   );
   final def = event.isEmpty ? null : notifyEventById(event);
   final map = {

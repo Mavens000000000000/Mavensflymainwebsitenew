@@ -21,7 +21,9 @@ import 'admin_booking_crm.dart';
 import 'admin_leads.dart';
 import 'admin_marketing.dart';
 import 'admin_packages.dart';
+import '../../data/models/notify_events.dart';
 import 'admin_notify_matrix.dart';
+import 'booking_detail.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'admin_services_cms.dart';
@@ -530,113 +532,218 @@ class _TopBar extends ConsumerWidget {
   }
 
   /// Notification center: newest first, per-user read state, mark-all.
+  ///
+  /// Three things a list of notifications has to do that a plain list
+  /// does not: separate what is still OUTSTANDING from what has been
+  /// read, show which of them are urgent without making everything look
+  /// urgent, and open the thing it is about. The third is what turns a
+  /// notification from a note into a way in.
   void _openNotifications(BuildContext context, StaffMember me,
       List<AppNotification> items) {
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Row(children: [
-          const Expanded(child: Text('Notifications')),
-          // A person who cannot turn a channel down turns the whole
-          // thing off, and then nothing reaches them at all.
-          IconButton(
-            tooltip: 'What I get notified about',
-            icon: const Icon(Icons.tune, size: 18),
-            onPressed: () {
-              Navigator.pop(context);
-              showMyNotifications(context);
-            },
+      builder: (context) => _NotificationCentre(me: me, items: items),
+    );
+  }
+}
+
+class _NotificationCentre extends StatefulWidget {
+  const _NotificationCentre({required this.me, required this.items});
+  final StaffMember me;
+  final List<AppNotification> items;
+
+  @override
+  State<_NotificationCentre> createState() => _NotificationCentreState();
+}
+
+class _NotificationCentreState extends State<_NotificationCentre> {
+  bool _unreadOnly = false;
+  String _group = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final me = widget.me;
+    // The groups actually present, not all of them: a filter offering
+    // "Money" on a list with no money in it is a dead end.
+    final groups = <String>{
+      for (final n in widget.items) _groupOf(n),
+    }.toList()
+      ..sort();
+    final items = [
+      for (final n in widget.items)
+        if (!(_unreadOnly && n.readFor(me.email)) &&
+            (_group.isEmpty || _groupOf(n) == _group))
+          n,
+    ];
+    final unread =
+        widget.items.where((n) => !n.readFor(me.email)).length;
+
+    return AlertDialog(
+      title: Row(children: [
+        const Expanded(child: Text('Notifications')),
+        IconButton(
+          tooltip: 'What I get notified about',
+          icon: const Icon(Icons.tune, size: 18),
+          onPressed: () {
+            Navigator.pop(context);
+            showMyNotifications(context);
+          },
+        ),
+        TextButton(
+          onPressed: unread == 0
+              ? null
+              : () {
+                  for (final n in widget.items) {
+                    if (!n.readFor(me.email)) {
+                      markNotificationRead(n.id, me.email);
+                    }
+                  }
+                  Navigator.pop(context);
+                },
+          child: const Text('Mark all read'),
+        ),
+      ]),
+      content: SizedBox(
+        width: dialogWidth(context, 520),
+        height: 520,
+        child: Column(children: [
+          SizedBox(
+            height: 36,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              FilterChip(
+                label: Text(unread == 0 ? 'Unread' : 'Unread ($unread)'),
+                selected: _unreadOnly,
+                onSelected: (v) => setState(() => _unreadOnly = v),
+              ),
+              for (final g in groups) ...[
+                const SizedBox(width: 6),
+                FilterChip(
+                  label: Text(g),
+                  selected: _group == g,
+                  onSelected: (v) => setState(() => _group = v ? g : ''),
+                ),
+              ],
+            ]),
           ),
-          TextButton(
-            onPressed: () {
-              for (final n in items) {
-                if (!n.readFor(me.email)) {
-                  markNotificationRead(n.id, me.email);
-                }
-              }
-              Navigator.pop(context);
-            },
-            child: const Text('Mark all read'),
+          const SizedBox(height: AppSpace.sm),
+          Expanded(
+            child: items.isEmpty
+                ? Center(
+                    child: Text(
+                        _unreadOnly || _group.isNotEmpty
+                            ? 'Nothing matches that filter.'
+                            : 'Nothing yet — leads, bookings, deadlines, '
+                                'payments and imports appear here.',
+                        textAlign: TextAlign.center,
+                        style: AppType.bodySmall()))
+                : ListView.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, i) =>
+                        _tile(context, items[i], me),
+                  ),
           ),
         ]),
-        content: SizedBox(
-          width: dialogWidth(context, 460),
-          height: 480,
-          child: items.isEmpty
-              ? Center(
-                  child: Text('Nothing yet — events from leads, '
-                      'invoices, payments and sheet imports appear '
-                      'here.',
-                      textAlign: TextAlign.center,
-                      style: AppType.bodySmall()))
-              : ListView.separated(
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) =>
-                      const Divider(height: 1),
-                  itemBuilder: (context, i) {
-                    final n = items[i];
-                    final unread = !n.readFor(me.email);
-                    return ListTile(
-                      dense: true,
-                      onTap: () =>
-                          markNotificationRead(n.id, me.email),
-                      leading: Icon(
-                        switch (n.type) {
-                          'lead' => Icons.person_add_alt_outlined,
-                          'assignment' =>
-                            Icons.assignment_ind_outlined,
-                          'invoice' => Icons.request_quote_outlined,
-                          'payment' => Icons.payments_outlined,
-                          'sheet' => Icons.table_chart_outlined,
-                          _ => Icons.notifications_none,
-                        },
-                        size: 18,
-                        color: unread
-                            ? AppColors.gold600
-                            : AppColors.textTertiary,
-                      ),
-                      title: Text(n.title,
-                          style: AppType.bodySmall().copyWith(
-                              color: AppColors.textPrimary,
-                              fontWeight: unread
-                                  ? FontWeight.w700
-                                  : FontWeight.w500)),
-                      subtitle: Text(
-                          [
-                            if (n.body.isNotEmpty) n.body,
-                            if (n.dept.isNotEmpty)
-                              Department.byId(n.dept).label,
-                            // Was `n.at.toString().substring(0, 16)` —
-                            // a raw ISO string, "2026-08-21 14:30",
-                            // rendered into the notification centre on
-                            // the console's front door while nine other
-                            // date formats were in use elsewhere.
-                            if (n.at != null) momentOf(n.at),
-                          ].join(' · '),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.bodySmall(
-                                  color: AppColors.textTertiary)
-                              .copyWith(fontSize: 10.5)),
-                      trailing: unread
-                          ? Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                  color: AppColors.gold500,
-                                  shape: BoxShape.circle))
-                          : null,
-                    );
-                  },
-                ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close')),
-        ],
       ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+      ],
     );
+  }
+
+  static String _groupOf(AppNotification n) =>
+      notifyEventById(n.event)?.group ?? 'General';
+
+  Widget _tile(BuildContext context, AppNotification n, StaffMember me) {
+    final unread = !n.readFor(me.email);
+    final def = notifyEventById(n.event);
+    final priority = n.priority.isNotEmpty
+        ? n.priority
+        : (def?.priority ?? 'normal');
+    final loud = priority == 'urgent' || priority == 'high';
+    final opens = _opensBooking(n);
+    return ListTile(
+      dense: true,
+      onTap: () {
+        markNotificationRead(n.id, me.email);
+        if (opens.isNotEmpty) {
+          Navigator.pop(context);
+          showBookingDetail(context, opens);
+        }
+      },
+      leading: Icon(
+        switch (def?.group ?? '') {
+          'Leads' => Icons.person_add_alt_outlined,
+          'Bookings' => Icons.event_available_outlined,
+          'Money' => Icons.payments_outlined,
+          'Work' => Icons.checklist_outlined,
+          'Procurement' => Icons.storefront_outlined,
+          'System' => Icons.settings_outlined,
+          _ => switch (n.type) {
+              'lead' => Icons.person_add_alt_outlined,
+              'assignment' => Icons.assignment_ind_outlined,
+              'invoice' => Icons.request_quote_outlined,
+              'payment' => Icons.payments_outlined,
+              'sheet' => Icons.table_chart_outlined,
+              _ => Icons.notifications_none,
+            },
+        },
+        size: 18,
+        color: unread
+            ? (loud ? notifyPriorityColour(priority) : AppColors.gold600)
+            : AppColors.textTertiary,
+      ),
+      title: Row(children: [
+        Flexible(
+          child: Text(n.title,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall().copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight:
+                      unread ? FontWeight.w700 : FontWeight.w500)),
+        ),
+        // Only the loud ones are labelled. A badge on every row is a
+        // badge nobody reads.
+        if (loud && unread) ...[
+          const SizedBox(width: 6),
+          StatusPill(priority.toUpperCase(),
+              notifyPriorityColour(priority)),
+        ],
+      ]),
+      subtitle: Text(
+          [
+            if (n.body.isNotEmpty) n.body,
+            if (n.dept.isNotEmpty) Department.byId(n.dept).label,
+            if (n.at != null) momentOf(n.at),
+            if (opens.isNotEmpty) 'tap to open',
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodySmall(color: AppColors.textTertiary)
+              .copyWith(fontSize: 10.5)),
+      trailing: unread
+          ? Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                  color: AppColors.gold500, shape: BoxShape.circle))
+          : null,
+    );
+  }
+
+  /// The booking number this notification is about, or ''.
+  ///
+  /// Only bookings today: they are the records with a detail view that
+  /// opens from anywhere. A notification about something with no such
+  /// view says nothing about tapping, rather than promising it.
+  static String _opensBooking(AppNotification n) {
+    const prefix = 'confirmedBookings/';
+    if (n.refPath.startsWith(prefix)) {
+      return n.refPath.substring(prefix.length);
+    }
+    return '';
   }
 }
 

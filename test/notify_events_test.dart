@@ -209,4 +209,63 @@ void main() {
       }
     });
   });
+
+  group('the notification centre is a way in, not a note', () {
+    final dash = File('lib/features/admin/admin_dashboard.dart')
+        .readAsStringSync();
+
+    test('it can filter to what is still outstanding', () {
+      expect(dash.contains('_unreadOnly'), isTrue);
+      expect(dash.contains('Nothing matches that filter.'), isTrue,
+          reason: 'an empty filtered list must not read as an empty '
+              'inbox');
+    });
+
+    test('only the loud ones are labelled', () {
+      // A badge on every row is a badge nobody reads.
+      expect(dash.contains('if (loud && unread)'), isTrue);
+    });
+
+    test('a booking notification opens the booking', () {
+      expect(dash.contains('showBookingDetail(context, opens)'), isTrue);
+      expect(dash.contains("const prefix = 'confirmedBookings/'"), isTrue);
+    });
+
+    test('and one with nothing to open does not promise a tap', () {
+      expect(dash.contains("if (opens.isNotEmpty) 'tap to open'"), isTrue);
+    });
+
+    test('a pre-catalogue notification still renders', () {
+      // Documents written before `event` existed carry only `type`.
+      expect(dash.contains("_ => switch (n.type) {"), isTrue,
+          reason: 'the old icons are the fallback, not a dead branch');
+    });
+  });
+
+  group('email is the fourth channel', () {
+    test('and it is off by default on every event', () {
+      expect(kNotifyChannels, contains('email'));
+      for (final e in kNotifyEvents) {
+        expect(notifyChannelLive(e.id, 'email'), isFalse, reason: e.id);
+      }
+    });
+
+    test('an admin can switch it on per event', () {
+      expect(
+          notifyChannelLive('booking.cancelled', 'email', matrix: {
+            'events': {'booking.cancelled': {'email': true}},
+          }),
+          isTrue);
+    });
+
+    test('and a user can still turn it off for themselves', () {
+      expect(
+          notifyChannelLive('booking.cancelled', 'email', matrix: {
+            'events': {'booking.cancelled': {'email': true}},
+          }, user: {
+            'events': {'booking.cancelled': {'email': false}},
+          }),
+          isFalse);
+    });
+  });
 }

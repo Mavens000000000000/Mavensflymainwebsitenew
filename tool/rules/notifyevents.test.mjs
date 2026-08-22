@@ -510,3 +510,42 @@ test('a held message does not re-hold itself for ever', async () => {
   await deliverOutbox(fakeDb(settings), null, n, ref, deps);
   assert.equal(writes, 1, 'and never written again while it waits');
 });
+
+test('email is a fourth channel, default OFF everywhere', () => {
+  assert.deepEqual(CHANNELS, ['inApp', 'whatsapp', 'push', 'email']);
+  for (const e of EVENTS) {
+    assert.ok(!e.channels.includes('email'),
+      `${e.id} emails by default — that is a decision for the owner`);
+    assert.ok(!resolveChannels(e.id).includes('email'), e.id);
+  }
+  // …and switchable on per event.
+  assert.ok(resolveChannels('lead.new',
+    { matrix: { events: { 'lead.new': { email: true } } } })
+    .includes('email'));
+  // …with the same global kill switch as the others.
+  assert.ok(!resolveChannels('lead.new', {
+    matrix: { emailEnabled: false, events: { 'lead.new': { email: true } } },
+  }).includes('email'));
+});
+
+test('an email goes to the address the ACCOUNT is keyed on', async () => {
+  const sent = [];
+  const db = fakeDb({ events: { 'lead.new': { email: true } } });
+  const { n, ref } = outboxDoc({ event: 'lead.new', dept: 'umrah', at: 'x' });
+  // The mailer is required lazily inside deliverOutbox; intercept it by
+  // giving the run no SMTP and no gateway, which is the "not
+  // configured" path — what matters here is WHO it addressed.
+  await deliverOutbox(db, null, n, ref, {
+    twilioConfig: async () => ({}),
+    sendWhatsApp: async () => ({ ok: true }),
+    now: () => new Date('2026-08-22T09:00:00Z'),
+  });
+  for (const r of (n.email || [])) sent.push(r.to);
+  assert.deepEqual(sent.sort(),
+    ['owner@mf.dev', 'qasim@mf.dev', 'zeeshan@mf.dev'],
+    'no separate "notification email" field to fall out of step with '
+    + 'the login');
+  assert.ok((n.email || []).every((r) => r.ok === false),
+    'an unconfigured mailbox reports honestly rather than claiming a '
+    + 'send');
+});

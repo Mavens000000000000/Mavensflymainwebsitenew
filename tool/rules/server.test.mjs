@@ -208,8 +208,28 @@ if (recovered) {
 }
 
 console.log('5. notificationOutbox: delivered marker, restart-safe');
+// A 'general' notification reaches the bell and NOTHING else — the
+// catalogue's alarm budget, checked here because this rig is the one
+// place the whole server runs.
+const quietRef = await db.collection('notificationOutbox').add({
+  type: 'general', title: 'Quiet', body: 'bell only', delivered: false,
+  at: new Date().toISOString(),
+});
+const quiet = await waitFor(async () => {
+  const d = (await quietRef.get()).data();
+  return d.delivered === true ? d : null;
+}, 'a general notification is processed');
+if (quiet) {
+  ok((quiet.whatsapp || []).length === 0,
+    'a general notification WhatsApps nobody — the alarm budget');
+}
+// An event that DOES use WhatsApp, with Twilio unconfigured: the
+// failure must be recorded on the document rather than thrown.
+await db.doc('settings/notifications').set(
+  { ceoWhatsApp: '+923001112222' }, { merge: true });
 const outRef = await db.collection('notificationOutbox').add({
-  type: 'general', title: 'Test', body: 'Server rig', delivered: false,
+  event: 'lead.new', type: 'lead', title: 'Test', body: 'Server rig',
+  delivered: false, at: new Date().toISOString(),
 });
 const out = await waitFor(async () => {
   const d = (await outRef.get()).data();
@@ -218,6 +238,8 @@ const out = await waitFor(async () => {
 if (out) {
   ok(Array.isArray(out.whatsapp) && out.whatsapp.some((w) => /not configured/i.test(w.error || '')),
     'Twilio-unconfigured recorded on the doc, not thrown');
+  ok(out.event === 'lead.new' && out.priority === 'high',
+    'the event and its priority are stamped on the delivery record');
 }
 const deliveredAt = out && out.deliveredAt;
 listeners.stop();
