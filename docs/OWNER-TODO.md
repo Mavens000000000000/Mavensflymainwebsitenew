@@ -6,9 +6,21 @@ Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKL
 
 ---
 
-## 🔴 Task 0a — Five IAM roles. Nothing works without this. (3 minutes)
+## ⬛ Task 0a — SUPERSEDED. Do not do this. (0 minutes)
 
-**This is why the Procurement Desk does not work.**
+> **No longer applies as of the Coolify migration.** The backend stopped
+> being Cloud Functions and became a plain Node service on the Coolify
+> box (`server/`), precisely because deploying functions needs the Blaze
+> plan. `deploy.yml` now ships Hosting and Firestore rules only — both
+> work on Spark — and it deploys no functions at all, so the five IAM
+> roles below fix nothing. Granting a deploy account Cloud Functions
+> Admin and Artifact Registry Administrator for a pipeline that never
+> touches either is permission it does not need.
+>
+> Kept here rather than deleted so the history reads straight. The
+> original text follows.
+
+**(Historical) This is why the Procurement Desk did not work.**
 
 Your deploy pipeline has run 193 times and reported success every time.
 It has been deploying the website and the security rules correctly — and
@@ -61,7 +73,7 @@ any of this.
 
 ---
 
-## 🔴 Task 0 — Turn off the eleven test logins (10 minutes) — DO THIS TODAY
+## ✅ Task 0 — Turn off the eleven test logins — DONE 2026-08-12
 
 While the customer portal was being built, eleven test accounts were created so
 the login, booking and tracking screens could be checked end to end. They all
@@ -489,6 +501,18 @@ finds everything already correct and writes nothing. It also tells you
 what it deliberately left alone and why — a cancelled invoice, for
 instance, is skipped, because re-posting one would undo a cancellation
 somebody meant.
+
+---
+
+## 🤝 Handing this list to an assistant
+
+[`COWORK-OWNER-TASKS.md`](COWORK-OWNER-TASKS.md) is this same list
+rewritten as a brief you can paste to Cowork, or to anyone with your
+browser sessions. It carries the house rules (never delete anything in
+Drive or Firestore, never share a sheet by link, test only against ZZ
+and only to +92 325 7359610), puts the tasks in dependency order, and
+says which two decisions must come back to you rather than being made:
+the tax re-post, and whether customers get emailed a supplier's rate.
 
 ---
 
