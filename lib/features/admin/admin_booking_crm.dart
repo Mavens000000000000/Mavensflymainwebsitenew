@@ -201,7 +201,7 @@ class _AdminBookingCrmSectionState
               FilledButton.icon(
                 icon: const Icon(Icons.add, size: 17),
                 label: const Text('Add booking'),
-                onPressed: () => _addBooking(context),
+                onPressed: () => showNewBooking(context, ref),
               )
             else
               Text('View only — changes need "bookings.update".',
@@ -344,13 +344,7 @@ class _AdminBookingCrmSectionState
     ]);
   }
 
-  void _addBooking(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Open a won lead and press "Convert to booking" — '
-          'that carries the customer, the request and the value across. '
-          'A blank booking form is coming in the next slice.'),
-    ));
-  }
+
 }
 
 /// One row: who, when, what is wrong, and how far along.

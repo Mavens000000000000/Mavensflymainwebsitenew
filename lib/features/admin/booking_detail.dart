@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
+import '../../data/doc_numbers.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
@@ -1043,5 +1044,180 @@ class _ComponentEditorState extends State<_ComponentEditor> {
           : null,
     );
     Navigator.pop(context, c);
+  }
+}
+
+/// + ADD BOOKING — a confirmed booking with no lead behind it.
+///
+/// Walk-ins, phone bookings, and anything sold before it was ever a
+/// lead. Deliberately short: name, phone, department, and the service.
+/// Everything else — the checklist, the deadlines, the fields — comes
+/// from the service spec the moment the first component is added, and
+/// asking for it up front would be a form nobody finishes.
+Future<void> showNewBooking(BuildContext context, WidgetRef ref) async {
+  final me = ref.read(staffSelfProvider).value;
+  if (!staffCan(me, 'bookings.update')) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        backgroundColor: AppColors.error,
+        content: Text('Creating a booking needs the "bookings.update" '
+            'permission.')));
+    return;
+  }
+  final created = await showDialog<ConfirmedBooking>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _NewBookingDialog(me: me),
+  );
+  if (created == null || !context.mounted) return;
+  await showBookingDetail(context, created.number);
+}
+
+class _NewBookingDialog extends ConsumerStatefulWidget {
+  const _NewBookingDialog({this.me});
+  final StaffMember? me;
+  @override
+  ConsumerState<_NewBookingDialog> createState() =>
+      _NewBookingDialogState();
+}
+
+class _NewBookingDialogState extends ConsumerState<_NewBookingDialog> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _email = TextEditingController();
+  final _notes = TextEditingController();
+  late String _dept =
+      (widget.me?.department ?? Department.sales).id;
+  String _kind = 'flight';
+  bool _saving = false;
+  String _error = '';
+
+  @override
+  void dispose() {
+    for (final c in [_name, _phone, _email, _notes]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('New confirmed booking'),
+      content: SizedBox(
+        width: dialogWidth(context, 460),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(
+                'For a booking that never was a lead — a walk-in or a '
+                'phone sale. If it came from a lead, convert it there '
+                'instead: that carries the request reference across and '
+                'keeps one customer as one customer.',
+                style: AppType.bodySmall(color: AppColors.textSecondary)),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+                controller: _name,
+                autofocus: true,
+                decoration: const InputDecoration(
+                    labelText: 'Customer name *', isDense: true)),
+            TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                    labelText: 'WhatsApp number *', isDense: true)),
+            TextField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                    labelText: 'Email', isDense: true)),
+            DropdownButtonFormField<String>(
+              initialValue: _dept,
+              decoration: const InputDecoration(
+                  labelText: 'Department that works it', isDense: true),
+              items: [
+                for (final d in Department.values)
+                  if (d != Department.superAdmin)
+                    DropdownMenuItem(value: d.id, child: Text(d.label)),
+              ],
+              onChanged: (v) => setState(() => _dept = v ?? _dept),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _kind,
+              decoration: const InputDecoration(
+                  labelText: 'Service booked',
+                  helperText: 'Decides the fields, the checklist and the '
+                      'deadlines. More services can be added after.',
+                  helperMaxLines: 2,
+                  isDense: true),
+              items: [
+                for (final e in kBookingSpecs.entries)
+                  DropdownMenuItem(value: e.key, child: Text(e.value.label)),
+              ],
+              onChanged: (v) => setState(() => _kind = v ?? 'other'),
+            ),
+            TextField(
+                controller: _notes,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                    labelText: 'Notes', isDense: true)),
+            if (_error.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.sm),
+              Text(_error, style: AppType.bodySmall(color: AppColors.error)),
+            ],
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Creating…' : 'Create booking'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _save() async {
+    if (_name.text.trim().isEmpty || _phone.text.trim().isEmpty) {
+      setState(() => _error =
+          'A booking needs a name and a number — it is how the desk '
+          'reaches the customer, and how the same person is recognised '
+          'next time.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = '';
+    });
+    try {
+      final me = widget.me;
+      final repo =
+          BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+      final now = DateTime.now().toUtc();
+      final draft = ConfirmedBooking(
+        number: newBookingNumber(on: now),
+        customerName: _name.text.trim(),
+        phone: _phone.text.trim(),
+        email: _email.text.trim(),
+        dept: _dept,
+        assignedTo: me?.email ?? '',
+        notes: _notes.text.trim(),
+        components: [BookingComponent(id: 'c1', kind: _kind)],
+        confirmedAt: now,
+        createdAt: now,
+      );
+      final result = await repo.create(draft);
+      if (!mounted) return;
+      Navigator.pop(context, result.booking);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        // Named, never swallowed. The dialog stays open so the typed
+        // details are not thrown away on a failed write.
+        _error = 'Could not create the booking, and nothing was saved. $e';
+      });
+    }
   }
 }

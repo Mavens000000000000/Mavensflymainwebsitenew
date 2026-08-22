@@ -278,6 +278,7 @@ void main() {
     });
   });
   _detailPageGuards();
+  _noPlaceholders();
 }
 
 // ── The detail page ──────────────────────────────────────────────────
@@ -334,6 +335,52 @@ void _detailPageGuards() {
           .readAsStringSync();
       expect(list.contains('showBookingDetail(context, b.number)'), isTrue);
       expect(list.contains('Placeholder'), isFalse);
+    });
+  });
+}
+
+// ── No placeholder buttons ───────────────────────────────────────────
+//
+// The brief is explicit: "Do not leave placeholder buttons. Do not
+// leave non-functional fields." A button that shows a snackbar
+// explaining that the feature is coming is the exact thing it forbids,
+// and it is what this screen briefly had.
+void _noPlaceholders() {
+  group('every control does what it says', () {
+    final list = File('lib/features/admin/admin_booking_crm.dart')
+        .readAsStringSync();
+    final detail =
+        File('lib/features/admin/booking_detail.dart').readAsStringSync();
+
+    test('Add booking opens a real form', () {
+      expect(list.contains('showNewBooking(context, ref)'), isTrue);
+      expect(detail.contains('class _NewBookingDialog'), isTrue);
+      expect(detail.contains('repo.create(draft)'), isTrue);
+    });
+
+    test('nothing on either screen promises a later slice', () {
+      for (final weasel in ['coming in the next slice', 'is coming',
+        'not yet implemented', 'TODO', 'Placeholder']) {
+        expect(list.contains(weasel), isFalse, reason: '$weasel in list');
+        expect(detail.contains(weasel), isFalse,
+            reason: '$weasel in detail');
+      }
+    });
+
+    test('the new-booking form refuses a customer nobody can reach', () {
+      expect(detail.contains('A booking needs a name and a number'), isTrue);
+    });
+
+    test('a failed create keeps what was typed', () {
+      // The dialog stays open and names the error, rather than closing
+      // and losing the operator's work.
+      expect(detail.contains('nothing was saved'), isTrue);
+    });
+
+    test('it points a lead-shaped booking back at the conversion', () {
+      // Creating one here instead would make a second customer record
+      // and lose the request reference.
+      expect(detail.contains('convert it there'), isTrue);
     });
   });
 }
