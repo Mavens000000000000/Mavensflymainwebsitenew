@@ -65,12 +65,20 @@ test('the queue document carries delivered:false — THE defect', async () => {
     'absent is not the same as false — that is the whole bug');
 });
 
-test('and channels, or the deliverer has nothing to send on', async () => {
-  const db = fakeDb();
-  await queueStaffNotification(db, { title: 'x' });
-  assert.deepEqual(db.of('notificationOutbox')[0].channels,
-    ['push', 'whatsapp']);
-});
+test('and channels — the CATALOGUE\'s, not every channel there is',
+  async () => {
+    // It used to be a hardcoded ['push','whatsapp'] on every
+    // notification, which is how a lead status change came to WhatsApp
+    // the whole department. The channels are now the event's own, and
+    // the deliverer narrows them again per recipient.
+    const db = fakeDb();
+    await queueStaffNotification(db, { title: 'x' });
+    assert.deepEqual(db.of('notificationOutbox')[0].channels, ['inApp']);
+    await queueStaffNotification(db, { title: 'y', event: 'lead.new' });
+    const loud = db.of('notificationOutbox')
+      .find((q) => q.event === 'lead.new');
+    assert.deepEqual(loud.channels, ['inApp', 'whatsapp', 'push']);
+  });
 
 test('the BELL copy carries no delivery fields', async () => {
   // The in-app notification is not a queue item. `delivered` on it

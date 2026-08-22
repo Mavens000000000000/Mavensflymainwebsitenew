@@ -110,6 +110,11 @@ function startListeners(db, { messaging = null, FieldValue, log,
   //   stamp's `for` to `updatedAt`, so the second event is a no-op
   //   instead of the infinite loop it would otherwise be.
   const bookingCutoffIso = new Date().toISOString();
+  // The previous version of each booking this process has seen, so a
+  // change can be compared rather than guessed at. Only what the alert
+  // rules read is needed, but keeping the whole document is simpler and
+  // the window is bounded by the query above.
+  const bookingPrev = new Map();
   unsubs.push(
     db.collection("confirmedBookings")
       .where("updatedAt", ">", bookingCutoffIso)
@@ -128,6 +133,21 @@ function startListeners(db, { messaging = null, FieldValue, log,
               (await db.doc("settings/integrations").get()).data() || {};
             await bm.syncBookingToSheet(db, doc.ref, data,
               { postGateway, settings, log });
+            // …and tell whoever needs to know. Deliberately after the
+            // mirror and inside the same guard: neither is on the
+            // console's save path, and a failure in one must not stop
+            // the other.
+            // eslint-disable-next-line global-require
+            const alerts = require("../functions/booking-alerts.js");
+            // eslint-disable-next-line global-require
+            const { queueStaffNotification } =
+              require("../functions/notify-outbox.js");
+            const before = bookingPrev.get(doc.id) || null;
+            bookingPrev.set(doc.id, data);
+            await alerts.raiseBookingAlerts(db, data, {
+              queue: queueStaffNotification,
+              change: { before, after: data },
+            });
           });
         }
       }, (e) => log.error("confirmedBookings listener", {

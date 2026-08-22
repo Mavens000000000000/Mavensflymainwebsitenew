@@ -89,7 +89,7 @@ function main() {
     FieldValue: admin.firestore.FieldValue,
     log,
   });
-  const crons = startCrons(db, { log });
+  const crons = startCrons(db, { log, messaging });
   // Once, after the listeners are watching: re-queue extractions that
   // failed under the old Drive-viewer fetch through the fixed path.
   runExtractRecovery(db, { log }).catch(
