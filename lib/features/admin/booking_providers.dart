@@ -127,14 +127,23 @@ BookingMoney bookingMoney(
       }
     }
   }
+  // A CANCELLED invoice is not an invoice. It was stored, read by
+  // nothing, and the comment that said so was the only enforcement —
+  // so a booking whose invoice had been cancelled showed "outstanding
+  // PKR 240,000" against a document that no longer stands, and the
+  // margin report took its Selling figure from the same void total.
+  //
+  // Treated as no invoice for every FIGURE, while the status is still
+  // reported so the panel can say WHY rather than pretending none was
+  // ever raised. That is the same line the invoices screen draws for
+  // its own totals.
+  final live = inv != null && inv.status != 'cancelled';
   return BookingMoney(
     sellPkr: b.sellPkr,
     costPkr: b.costPkr,
-    invoicedPkr: inv?.totalPkr ?? 0,
-    receivedPkr: inv?.paidPkr ?? 0,
-    hasInvoice: inv != null,
-    // A cancelled invoice is not an unpaid one, and the panel must not
-    // chase a balance on a document that no longer stands.
+    invoicedPkr: live ? inv.totalPkr : 0,
+    receivedPkr: live ? inv.paidPkr : 0,
+    hasInvoice: live,
     invoiceStatus: inv?.status ?? '',
   );
 }

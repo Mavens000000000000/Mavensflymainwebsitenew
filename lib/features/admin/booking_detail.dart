@@ -243,12 +243,20 @@ class BookingDetailDialog extends ConsumerWidget {
                     b.invoiceNumber.isEmpty
                         ? 'No invoice raised yet. The figures below are '
                             'the operator\'s estimate from the services.'
-                        : 'Invoice ${b.invoiceNumber} is not in the '
-                            'loaded window — open Invoices to see it.',
+                        : m.invoiceStatus == 'cancelled'
+                            ? 'Invoice ${b.invoiceNumber} was CANCELLED. '
+                                'Nothing is owed on it — the figures '
+                                'below are the estimate from the '
+                                'services again. Raise a new invoice if '
+                                'this booking still stands.'
+                            : 'Invoice ${b.invoiceNumber} is not in the '
+                                'loaded window — open Invoices to see it.',
                     style:
                         AppType.bodySmall(color: AppColors.textSecondary)),
               ),
-              if (canManage && b.invoiceNumber.isEmpty)
+              if (canManage &&
+                  (b.invoiceNumber.isEmpty ||
+                      m.invoiceStatus == 'cancelled'))
                 TextButton(
                   onPressed: () => showInvoiceEditor(
                     context,

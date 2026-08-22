@@ -523,4 +523,67 @@ void main() {
       expect(BookingDeadline.fromMap({'kind': 'ticketing'}), isNull);
     });
   });
+
+  group('a CANCELLED invoice is not an invoice', () {
+    // The status was stored and read by nothing, and the comment saying
+    // "the panel must not chase a balance on a document that no longer
+    // stands" was the only enforcement there was. So a booking whose
+    // invoice had been cancelled showed an outstanding balance against
+    // a void document, and the margin report took its Selling figure
+    // from the same void total.
+    final booking = ConfirmedBooking(
+      number: 'MF-BKG-1',
+      dept: 'umrah',
+      invoiceNumber: 'MF-INV-9',
+      components: const [
+        BookingComponent(id: 'c1', kind: 'flight', costPkr: 80000,
+            sellPkr: 100000),
+      ],
+    );
+    // `totalPkr` is derived from the items, as it is on the real
+    // document — a test that set it directly would be testing a field
+    // the invoice does not have.
+    InvoiceDoc invoice(String status) => InvoiceDoc(
+          id: 'i1',
+          number: 'MF-INV-9',
+          customerName: 'Ayesha Khan',
+          phone: '03001234567',
+          dept: 'umrah',
+          items: const [
+            InvoiceItem(title: 'Umrah package', unitPkr: 240000),
+          ],
+          paidPkr: 40000,
+          status: status,
+        );
+
+    test('a live invoice is the truth', () {
+      final m = bookingMoney(booking, [invoice('partial')]);
+      expect(m.hasInvoice, isTrue);
+      expect(m.invoicedPkr, 240000);
+      expect(m.outstandingPkr, 200000);
+    });
+
+    test('a cancelled one owes nothing and invoices nothing', () {
+      final m = bookingMoney(booking, [invoice('cancelled')]);
+      expect(m.hasInvoice, isFalse);
+      expect(m.invoicedPkr, 0);
+      expect(m.receivedPkr, 0,
+          reason: 'a payment against a cancelled invoice is not this '
+              'booking’s received money');
+    });
+
+    test('…and the panel can still say WHY', () {
+      final m = bookingMoney(booking, [invoice('cancelled')]);
+      expect(m.invoiceStatus, 'cancelled',
+          reason: 'silently pretending none was raised is the other way '
+              'to be wrong');
+    });
+
+    test('the figures fall back to the operator’s estimate', () {
+      final m = bookingMoney(booking, [invoice('cancelled')]);
+      expect(m.sellPkr, 100000);
+      expect(m.outstandingPkr, 100000);
+      expect(m.marginPkr, 20000);
+    });
+  });
 }
