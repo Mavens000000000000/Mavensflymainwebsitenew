@@ -26,6 +26,7 @@ import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'booking_detail.dart';
 import 'booking_providers.dart';
+import 'booking_reports_panel.dart';
 import 'widgets/admin_ui.dart';
 
 /// The saved views the tiles open. Each is a QUESTION, and each can be
@@ -197,6 +198,12 @@ class _AdminBookingCrmSectionState
               'the customer travels.',
           count: mine.length,
           actions: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.summarize_outlined, size: 17),
+              label: const Text('Reports'),
+              onPressed: () => showBookingReports(context),
+            ),
+            const SizedBox(width: AppSpace.sm),
             if (canManage)
               FilledButton.icon(
                 icon: const Icon(Icons.add, size: 17),

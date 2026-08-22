@@ -351,6 +351,9 @@ void _noPlaceholders() {
         .readAsStringSync();
     final detail =
         File('lib/features/admin/booking_detail.dart').readAsStringSync();
+    final reports =
+        File('lib/features/admin/booking_reports_panel.dart')
+            .readAsStringSync();
 
     test('Add booking opens a real form', () {
       expect(list.contains('showNewBooking(context, ref)'), isTrue);
@@ -364,7 +367,15 @@ void _noPlaceholders() {
         expect(list.contains(weasel), isFalse, reason: '$weasel in list');
         expect(detail.contains(weasel), isFalse,
             reason: '$weasel in detail');
+        expect(reports.contains(weasel), isFalse,
+            reason: '$weasel in reports');
       }
+    });
+
+    test('Reports opens the reports drawer, and it exports for real', () {
+      expect(list.contains('showBookingReports(context)'), isTrue);
+      expect(reports.contains('exportCsv('), isTrue);
+      expect(reports.contains('exportPdf('), isTrue);
     });
 
     test('the new-booking form refuses a customer nobody can reach', () {
