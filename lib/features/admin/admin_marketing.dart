@@ -643,8 +643,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   late bool _noindex = widget.existing == null
       ? true
       : widget.existing!.seo['noindex'] == true;
-  late final _why = TextEditingController(
-      text: (_draft['whyBullets'] as List? ?? const []).join('\n'));
   late final _trust = TextEditingController(
       text: (_draft['trust'] as List? ?? const []).join('\n'));
   late final _faqs = TextEditingController(
@@ -689,10 +687,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       TextEditingController(text: _cfg.fareCurrency);
   late final _campFareLabel =
       TextEditingController(text: _cfg.fareLabel);
-  late final _campCountdownTitle =
-      TextEditingController(text: _cfg.countdownTitle);
-  late final _campCountdownBody =
-      TextEditingController(text: _cfg.countdownBody);
   late bool _campShowForm = _cfg.showTicketForm;
   late bool _campShowPassport = _cfg.showPassport;
   late bool _campShowWhatsApp = _cfg.showWhatsApp;
@@ -807,8 +801,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       _campFormSubtitle, _campCountdownLabel, _campCountdownOpenLabel,
       _campFooterContact, _campEndedTitle, _campEndedBody,
       _campBookingEndsAt, _campFareFrom, _campFareTo,
-      _campFareCurrency, _campFareLabel, _campCountdownTitle,
-      _campCountdownBody,
+      _campFareCurrency, _campFareLabel,
     ]) {
       c.dispose();
     }
@@ -875,8 +868,13 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         formSubtitle: _campFormSubtitle.text.trim(),
         countdownLabel: _campCountdownLabel.text.trim(),
         countdownOpenLabel: _campCountdownOpenLabel.text.trim(),
-        countdownTitle: _campCountdownTitle.text.trim(),
-        countdownBody: _campCountdownBody.text.trim(),
+        // The dedicated countdown SECTION was removed from the page:
+        // it rendered a second live clock counting to the same moment
+        // as the hero's, ~230px below it. Its two copy fields drove
+        // nothing, so the inputs are gone — but the saved text is
+        // carried forward rather than blanked.
+        countdownTitle: _cfg.countdownTitle,
+        countdownBody: _cfg.countdownBody,
         footerContactLine: _campFooterContact.text.trim(),
         endedTitle: _campEndedTitle.text.trim(),
         endedBody: _campEndedBody.text.trim(),
@@ -892,11 +890,15 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       return;
     }
     final draft = <String, dynamic>{
+      // The EXISTING draft first, then this editor's fields on top.
+      //
+      // The map used to be rebuilt from scratch out of `contentKeys`,
+      // so the moment a key left that list its stored value was wiped
+      // on the next save. Nothing in this system deletes what someone
+      // typed — a key we no longer offer is a key we no longer show,
+      // not a key we erase.
+      ...(widget.existing?.draft ?? const {}),
       for (final (key, _) in contentKeys) key: _ctl(key).text.trim(),
-      'whyBullets': [
-        for (final l in _why.text.split('\n'))
-          if (l.trim().isNotEmpty) l.trim()
-      ],
       'trust': [
         for (final l in _trust.text.split('\n'))
           if (l.trim().isNotEmpty) l.trim()
@@ -1130,13 +1132,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               ),
             ),
           TextField(
-              controller: _why,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                  labelText: 'Why-us bullets (one per line)',
-                  isDense: true)),
-          const SizedBox(height: 4),
-          TextField(
               controller: _trust,
               maxLines: 4,
               decoration: const InputDecoration(
@@ -1211,14 +1206,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               1,
               null
             ),
-            (
-              _campCountdownTitle,
-              'Countdown section title (default "The Countdown Is '
-                  'On")',
-              1,
-              null
-            ),
-            (_campCountdownBody, 'Countdown section text', 2, null),
             (
               _campFareNote,
               'Indicative fare note',

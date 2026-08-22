@@ -241,8 +241,20 @@ export async function promoRoutes({ takenTitles = [], takenDescs = [],
   // deploy.
   const titles = new Set(takenTitles);
   const descs = new Set(takenDescs);
-  for (const slug of await allSlugs(get)) {
-    const live = await get(slug);
+  // FETCH IN PARALLEL, RESOLVE IN ORDER.
+  //
+  // Each slug was one sequential REST round trip inside the Docker
+  // build, and firestore-rest retries up to three times with a 10s
+  // timeout — so ten campaigns on a bad network was, worst case, five
+  // minutes of a build doing nothing but waiting. The reads are
+  // independent; only the de-duplication below is not, and that runs
+  // on the settled results in slug order so the output is identical
+  // whichever request finishes first.
+  const slugs = await allSlugs(get);
+  const fetched = await Promise.all(slugs.map((slug) =>
+    get(slug).then((live) => ({ slug, live }),
+      (e) => ({ slug, live: { error: String(e) } }))));
+  for (const { slug, live } of fetched) {
     let raw = live.doc;
     let source = 'live';
     if (!raw && !live.missing) {

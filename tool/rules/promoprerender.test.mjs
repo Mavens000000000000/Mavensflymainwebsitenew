@@ -226,3 +226,44 @@ test('an unparseable end date is treated as no end date', async () => {
   });
   assert.ok(r.body.includes('115,000'), r.body);
 });
+
+test('the slugs are fetched in PARALLEL but resolved in order', async () => {
+  // Each read was one sequential REST round trip inside the Docker
+  // build, and firestore-rest retries three times with a 10s timeout.
+  // Ten campaigns on a bad network was, worst case, minutes of a build
+  // waiting. The de-duplication below still has to be deterministic,
+  // so ordering is by slug, not by whichever response wins the race.
+  let live = 0, peak = 0;
+  const slow = (pages) => async (slug) => {
+    live++; peak = Math.max(peak, live);
+    await new Promise((r) => setImmediate(r));
+    live--;
+    if (slug === '_index') {
+      return { doc: doc({ slugs: Object.keys(pages) }) };
+    }
+    return pages[slug] ? { doc: pages[slug] } : { missing: true };
+  };
+  const pages = {};
+  for (const n of ['a-one', 'b-two', 'c-three', 'd-four']) {
+    pages[n] = published();
+  }
+  const routes = await promoRoutes({ get: slow(pages) });
+  assert.ok(peak >= 3, `campaign reads still serialised (peak ${peak})`);
+  assert.deepEqual(
+    routes.map((r) => r.path),
+    ['/promo/a-one', '/promo/b-two', '/promo/c-three', '/promo/d-four'],
+    'output order must not depend on which fetch returns first');
+});
+
+test('one unreachable slug does not take the others down', async () => {
+  const get = async (slug) => {
+    if (slug === '_index') {
+      return { doc: doc({ slugs: ['good-one', 'bad-one'] }) };
+    }
+    if (slug === 'bad-one') throw new Error('network');
+    if (slug !== 'good-one') return { missing: true };
+    return { doc: published() };
+  };
+  const routes = await promoRoutes({ get });
+  assert.deepEqual(routes.map((r) => r.path), ['/promo/good-one']);
+});

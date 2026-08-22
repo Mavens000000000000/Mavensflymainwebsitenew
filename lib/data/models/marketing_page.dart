@@ -894,8 +894,25 @@ const CampaignConfig saudiCampaignSeed = CampaignConfig(
   ctaSecondary: 'See Campaign Details',
 );
 
-/// The content vocabulary a campaign page understands. Everything is a
-/// string unless noted; every one is editable in the admin editor.
+/// The content vocabulary a campaign page understands.
+///
+/// EVERY KEY HERE IS READ BY THE RENDERER — that is the rule, and
+/// campaign_content_keys_test.dart enforces it in both directions.
+///
+/// Eleven keys used to be in this list that the page had stopped
+/// rendering: fareCardTitle, fareBand, urgencyLine, deadline,
+/// primaryCtaLabel, secondaryCtaLabel, whyTitle, finalCtaLine,
+/// originalPrice, promoPrice, discountLabel — plus the "why-us
+/// bullets" box. They were superseded by the structured
+/// [CampaignConfig] block (fareFrom/fareTo, ctaPrimary/ctaSecondary,
+/// its own FAQ list) and nobody removed the old inputs. An operator
+/// could type a promo price into a box and publish, and the page would
+/// not change; the only feedback was the page itself, which said
+/// nothing.
+///
+/// Their stored VALUES are untouched — the editor merges over the
+/// existing draft, so nothing anyone typed is thrown away. They are
+/// simply no longer offered.
 const List<(String, String)> contentKeys = [
   ('heading', 'Main heading (H1)'),
   ('subheading', 'Subheading'),
@@ -903,22 +920,11 @@ const List<(String, String)> contentKeys = [
   ('heroImageUrl',
       'Airline artwork/logo URL (hero right side, desktop)'),
   ('airlineName', 'Airline wordmark in the hero (default SAUDIA)'),
-  ('fareCardTitle', 'Fare card title (e.g. Lahore - Jeddah, Return)'),
-  ('fareBand', 'Fare band (e.g. PKR 185,000 - 230,000, taxes included)'),
   ('fareNote', 'Fare small print'),
-  ('urgencyLine', 'Urgency line (hero)'),
-  ('deadline', 'Urgency deadline date shown in the line'),
-  ('primaryCtaLabel', 'Primary CTA label (WhatsApp)'),
-  ('secondaryCtaLabel', 'Secondary CTA label (scroll to form)'),
   ('whatsapp', 'WhatsApp number (digits, intl format)'),
   ('whatsappPrefill', 'WhatsApp pre-filled message'),
-  ('whyTitle', 'Why-us strip title'),
   ('formTitle', 'Form headline'),
-  ('finalCtaLine', 'Final CTA line'),
   ('terms', 'Terms & conditions (short)'),
-  ('originalPrice', 'Original price (display only)'),
-  ('promoPrice', 'Promo price (display only)'),
-  ('discountLabel', 'Discount label (e.g. Save 15%)'),
 ];
 
 /// The first campaign, seeded from the researched landing spec
