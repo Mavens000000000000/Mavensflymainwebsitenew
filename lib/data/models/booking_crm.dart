@@ -968,9 +968,21 @@ class ConfirmedBooking {
       for (final c in components)
         if (c.status != ComponentStatus.cancelled) c,
     ];
+    // …and neither is a visa application. Its start is the day the file
+    // went in, weeks before anybody flies; counted as travel it makes
+    // "Departing today" fire on the day a visa is merely submitted.
+    final travel = [
+      for (final c in live)
+        if (bookingSpecFor(c.kind).travelDefining) c,
+    ];
     return copyWith(
-      travelStartAt: min(live.map((c) => c.startAt)),
-      travelEndAt: max(live.map((c) => c.endAt ?? c.startAt)),
+      travelStartAt: min(travel.map((c) => c.startAt)),
+      travelEndAt: max(travel.map((c) => c.endAt ?? c.startAt)),
+      // A PAST deadline is spent — the ticketing limit that expired
+      // cannot be met, and the tier already reports the loss. An
+      // overdue TASK can still be done today, so it stays in the
+      // roll-up and the dashboard's range query still finds it. The
+      // asymmetry is the difference between a cliff and a to-do.
       nextDeadlineAt: min([
         for (final c in live)
           for (final d in c.deadlines)

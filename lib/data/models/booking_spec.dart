@@ -133,6 +133,7 @@ class BookingSpec {
     this.endLabel = 'Ends',
     this.refLabel = 'Supplier reference',
     this.wantsEnd = true,
+    this.travelDefining = true,
     this.docs = const [],
   });
 
@@ -153,6 +154,15 @@ class BookingSpec {
 
   /// False for a service that happens at a single moment.
   final bool wantsEnd;
+
+  /// Whether this service's dates are TRAVEL.
+  ///
+  /// False for a visa: its start is the day the application went in,
+  /// which is often six weeks before anybody flies. Counted as travel it
+  /// makes `travelStartAt` the submission date — and then "Departing
+  /// today" shows a booking whose visa is merely being filed, which is
+  /// the fastest way to teach a desk to ignore that tile.
+  final bool travelDefining;
 
   /// The paperwork this service needs on file.
   final List<BookingDocSlot> docs;
@@ -291,6 +301,8 @@ const kVisaSpec = BookingSpec(
   endLabel: 'Decision expected',
   refLabel: 'Application / visa number',
   wantsEnd: false,
+  // Filing an application is not travelling. See [travelDefining].
+  travelDefining: false,
   fields: [
     BookingField('visaType', 'Visa type', summary: true, required: true,
         kind: BookingFieldKind.choice,
