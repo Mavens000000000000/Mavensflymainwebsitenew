@@ -2466,6 +2466,14 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v22 = a departure date on Hajj and Visas (2026-08-21): "Travel
+  //      dates" on the Hajj tab and "Travel date" on the Visas tab.
+  //      Hajj sent a SEASON ("2027") and a visa sent an URGENCY
+  //      ("urgent"); neither parses as a date, so both services fell out
+  //      of every date sort, reminder and SLA view a supplier works
+  //      from. FORMAT_VERSION goes to 2, so the migration action
+  //      repaints these two tabs. Not migrating is safe and lossy: the
+  //      row still lands, minus the new cell.
   // v21 = late attachments (2026-08-20): readQuoteAttachments re-reads
   //      just the Attachment cell of named, already-pulled rows, so a
   //      screenshot the vendor pastes AFTER submitting still reaches
@@ -2542,14 +2550,6 @@ function doGet(e) {
   //      and one tab's failure no longer aborts the rest; the stranded
   //      column rescue falls back instead of throwing; money columns
   //      get thousands separators and lose their stray dropdowns.
-  // v12 = a departure date on Hajj and Visas (2026-08-21): "Travel
-  //      dates" on the Hajj tab and "Travel date" on the Visas tab.
-  //      Hajj sent a SEASON ("2027") and a visa sent an URGENCY
-  //      ("urgent"); neither parses as a date, so both services fell out
-  //      of every date sort, reminder and SLA view a supplier works
-  //      from. FORMAT_VERSION goes to 2, so the migration action
-  //      repaints these two tabs. Not migrating is safe and lossy: the
-  //      row still lands, minus the new cell.
   // v11 = per-passenger rates (2026-08-16): Rate becomes Adult rate and
   //      gains Child rate / Infant rate plus a Gateway-computed, locked
   //      "Total quoted"; headers are now placed in registry order rather
