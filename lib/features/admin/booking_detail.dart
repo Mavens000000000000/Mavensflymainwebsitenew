@@ -23,7 +23,9 @@ import '../../data/models/permissions.dart';
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
 import 'booking_providers.dart';
+import '../../data/admin_api.dart';
 import 'booking_repo.dart';
+import 'voucher_action.dart';
 import 'widgets/admin_ui.dart';
 
 Future<void> showBookingDetail(BuildContext context, String number) =>
@@ -302,8 +304,19 @@ class BookingDetailDialog extends ConsumerWidget {
           for (final c in b.components)
             _ComponentTile(
               component: c,
+              voucher: b.voucherFor(c.id),
               onTap: canManage
                   ? () => _editComponent(context, repo, b, c)
+                  : null,
+              // The traveller needs one document per service, so the
+              // button is here and not on the header: the Makkah hotel
+              // must never be handed the Madinah voucher.
+              onVoucher: canManage || b.voucherFor(c.id) != null
+                  ? () => issueAndOpenVoucher(
+                        context,
+                        subject: '${b.number} · ${bookingSpecFor(c.kind).label}',
+                        issue: () => issueBookingVoucher(b.number, c.id),
+                      )
                   : null,
             ),
         ]),
@@ -470,9 +483,14 @@ String _when(DateTime utc) {
 }
 
 class _ComponentTile extends StatelessWidget {
-  const _ComponentTile({required this.component, this.onTap});
+  const _ComponentTile(
+      {required this.component, this.onTap, this.onVoucher, this.voucher});
   final BookingComponent component;
   final VoidCallback? onTap;
+  final VoidCallback? onVoucher;
+
+  /// The voucher already issued for this service, if there is one.
+  final ({String number, String issuedAt})? voucher;
 
   @override
   Widget build(BuildContext context) {
@@ -512,8 +530,19 @@ class _ComponentTile extends StatelessWidget {
         ].join(' · '),
         style: AppType.bodySmall().copyWith(fontSize: 11.5),
       ),
-      trailing: onTap == null ? null : const Icon(Icons.edit_outlined,
-          size: 15),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (onVoucher != null)
+          TextButton.icon(
+            onPressed: onVoucher,
+            icon: Icon(
+                voucher == null ? Icons.post_add : Icons.open_in_new,
+                size: 14),
+            label: Text(
+                voucher == null ? 'Voucher' : voucher!.number,
+                style: const TextStyle(fontSize: 11)),
+          ),
+        if (onTap != null) const Icon(Icons.edit_outlined, size: 15),
+      ]),
     );
   }
 }

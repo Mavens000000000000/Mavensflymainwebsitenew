@@ -788,6 +788,156 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
   });
 
   /**
+   * Booking CRM — issue a voucher for ONE COMPONENT of a confirmed
+   * booking.
+   *
+   * An Umrah booking is a flight, two hotels and a visa: four documents,
+   * and the Makkah hotel must not be handed the Madinah one. So the
+   * number and the access key live on the component, and the projection
+   * in `booking-voucher.js` hands the EXISTING voucher engine the shape
+   * it already reads. No second document engine exists for bookings.
+   *
+   * Idempotent for the same reason the request voucher is: a voucher
+   * whose reference changes between the email and the hotel desk is
+   * worse than no voucher.
+   */
+  app.post("/admin/booking-voucher/:number/:componentId", async (req, res,
+    next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["vouchers.issue", "bookings.update"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const number = String(req.params.number || "");
+      const componentId = String(req.params.componentId || "");
+      const ref = db.collection("confirmedBookings").doc(number);
+      // eslint-disable-next-line global-require
+      const bv = require("../functions/booking-voucher.js");
+      // eslint-disable-next-line global-require
+      const { voucherBlockers } = require("../functions/voucher-model.js");
+      // eslint-disable-next-line global-require
+      const { nextVoucherNumber } = require("../functions/doc-number.js");
+      // eslint-disable-next-line global-require
+      const crypto = require("crypto");
+
+      const snap = await ref.get();
+      const data = snap.data();
+      if (!data) {
+        res.status(404).json({ error: "booking not found" });
+        return;
+      }
+      const blockers = [
+        ...bv.bookingVoucherBlockers(data, componentId),
+        ...voucherBlockers(bv.bookingVoucherRequest(data, componentId)),
+      ];
+      if (blockers.length) {
+        // 409, not 400: the request is fine, the BOOKING is not ready.
+        res.status(409).json({ error: "voucher not ready", blockers });
+        return;
+      }
+      const component = bv.componentOf(data, componentId) || {};
+      const filed = bv.voucherOf(data, componentId);
+      let voucherNumber = String(filed.number || "");
+      let key = String(filed.key || "");
+      if (!voucherNumber || !key) {
+        voucherNumber = voucherNumber || await nextVoucherNumber(db);
+        key = key || crypto.randomBytes(16).toString("hex");
+        const issuedAt = new Date().toISOString();
+        // In a transaction because two desks pressing the button at
+        // once must not each allocate a number and have one of them
+        // silently lose.
+        await db.runTransaction(async (tx) => {
+          const fresh = (await tx.get(ref)).data() || {};
+          const already = bv.voucherOf(fresh, componentId);
+          if (already.number && already.key) {
+            voucherNumber = String(already.number);
+            key = String(already.key);
+            return;
+          }
+          tx.set(ref, {
+            vouchers: {
+              [componentId]: {
+                number: voucherNumber,
+                key,
+                issuedAt,
+                issuedBy: gate.email,
+                kind: String(component.kind || ""),
+              },
+            },
+            updatedAt: issuedAt,
+          }, { merge: true });
+          tx.set(ref.collection("timeline").doc(), {
+            what: `Voucher ${voucherNumber} issued`,
+            detail: String(component.kind || ""),
+            by: gate.email,
+            at: issuedAt,
+          });
+        });
+        log.info("booking voucher issued",
+          { number, componentId, voucher: voucherNumber, by: gate.email });
+      }
+      res.json({ ok: true, number: voucherNumber,
+        url: `/booking-voucher-pdf/${encodeURIComponent(number)}/` +
+          `${encodeURIComponent(componentId)}?k=${encodeURIComponent(key)}` });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * The booking voucher itself — same delivery rail as every other
+   * customer document: an unguessable 128-bit key, no login, and a key
+   * that is this component's alone.
+   */
+  app.get("/booking-voucher-pdf/:number/:componentId", async (req, res,
+    next) => {
+    try {
+      const snap = await db.collection("confirmedBookings")
+        .doc(String(req.params.number || "")).get();
+      const data = snap.data();
+      // eslint-disable-next-line global-require
+      const bv = require("../functions/booking-voucher.js");
+      const componentId = String(req.params.componentId || "");
+      const component = data ? bv.componentOf(data, componentId) : null;
+      const filed = bv.voucherOf(data, componentId);
+      const key = String((req.query && req.query.k) || "");
+      if (!component || !filed.key || !key || key !== String(filed.key)) {
+        res.status(404).json({ error: "not found" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { buildVoucherModel } = require("../functions/voucher-model.js");
+      // eslint-disable-next-line global-require
+      const { loadRegistry } = require("../functions/service-registry.js");
+      const [branding, registry] = await Promise.all([
+        db.doc("settings/docs").get().then((d) => d.data() || null)
+          .catch(() => null),
+        loadRegistry(db).catch(() => null),
+      ]);
+      const model = buildVoucherModel(
+        bv.bookingVoucherRequest(data, componentId), { registry, branding });
+      if (!model.issuable) {
+        res.status(409).json({ error: "voucher not ready",
+          blockers: model.blockers });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { buildVoucherPdf } = require("../functions/voucher-pdf.js");
+      const pdf = await buildVoucherPdf(model, { branding: branding || {} });
+      res.set("Content-Type", "application/pdf");
+      res.set("Cache-Control", "private, max-age=300");
+      res.set("Content-Disposition", "inline; filename=" +
+        `"MavensFly-voucher-${String(model.number || "voucher")
+          .replace(/[^A-Za-z0-9-]/g, "")}.pdf"`);
+      res.send(pdf);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
    * §14 — the voucher itself.
    *
    * Same delivery rail as the quotation: an unguessable 128-bit key on

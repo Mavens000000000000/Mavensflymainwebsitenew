@@ -701,6 +701,7 @@ class ConfirmedBooking {
     this.travelStartAt,
     this.travelEndAt,
     this.nextDeadlineAt,
+    this.vouchers = const {},
   });
 
   /// `MF-BKG-YYMMDD-NNNN`. Its own prefix namespace, deliberately:
@@ -761,6 +762,26 @@ class ConfirmedBooking {
   final DateTime? travelStartAt;
   final DateTime? travelEndAt;
   final DateTime? nextDeadlineAt;
+
+  /// Vouchers issued for this booking, keyed by component id.
+  ///
+  /// SERVER-OWNED and deliberately read-only here: it is read by
+  /// [fromMap] and never written by [toMap]. `save()` merges, so a field
+  /// the client does not write cannot be erased by the client — and the
+  /// number and access key on a document a customer already holds must
+  /// survive every edit anybody makes to the booking afterwards. A
+  /// voucher whose link 404s because somebody corrected a room type is
+  /// the failure this asymmetry exists to prevent.
+  final Map<String, dynamic> vouchers;
+
+  /// The voucher issued for one component, if there is one.
+  ({String number, String issuedAt})? voucherFor(String componentId) {
+    final v = vouchers[componentId];
+    if (v is! Map) return null;
+    final number = '${v['number'] ?? ''}'.trim();
+    if (number.isEmpty) return null;
+    return (number: number, issuedAt: '${v['issuedAt'] ?? ''}');
+  }
 
   // ── Derived. Nothing below is stored. ──────────────────────────────
 
@@ -912,6 +933,8 @@ class ConfirmedBooking {
         travelEndAt: DateTime.tryParse('${m['travelEndAt'] ?? ''}')?.toUtc(),
         nextDeadlineAt:
             DateTime.tryParse('${m['nextDeadlineAt'] ?? ''}')?.toUtc(),
+        vouchers: Map<String, dynamic>.from(
+            m['vouchers'] as Map? ?? const {}),
       );
 
   /// Recomputes the three cached roll-ups from the components.
@@ -1017,5 +1040,8 @@ class ConfirmedBooking {
         nextDeadlineAt: clearDates
             ? nextDeadlineAt
             : (nextDeadlineAt ?? this.nextDeadlineAt),
+        // Carried, never taken as an argument: nothing in the console
+        // may set it.
+        vouchers: vouchers,
       );
 }

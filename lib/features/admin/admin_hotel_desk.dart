@@ -44,6 +44,7 @@ import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_marketing.dart' show marketingPagesProvider;
 import 'admin_providers.dart';
+import 'voucher_action.dart';
 import 'widgets/admin_ui.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -3822,43 +3823,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   /// is simply not far enough along, and the desk needs the list of what
   /// to fix rather than the word "failed".
   Future<void> _issueVoucher(HotelRequest r) async {
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _voucherBusy = r.id);
     try {
-      final link = await issueVoucher(r.id);
-      openExternal(link.url);
-      messenger.showSnackBar(SnackBar(
-          content: Text('Voucher ${link.number} for ${r.number}')));
-    } on VoucherNotReady catch (e) {
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dctx) => AlertDialog(
-          title: Text('${r.number} is not ready for a voucher'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('A voucher states what a traveller has been promised, '
-                  'so it is only issued once the booking behind it exists:',
-                  style: AppType.bodySmall()),
-              const SizedBox(height: AppSpace.sm),
-              for (final b in e.blockers)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text('- $b', style: AppType.bodySmall()),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dctx),
-                child: const Text('Close')),
-          ],
-        ),
-      );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('$e')));
+      // Shared with the Booking CRM's per-component button: the 409
+      // "not ready" case is a list of things to fix, not a failure, and
+      // one copy of that decision is enough.
+      await issueAndOpenVoucher(context,
+          subject: r.number, issue: () => issueVoucher(r.id));
     } finally {
       if (mounted) setState(() => _voucherBusy = '');
     }
