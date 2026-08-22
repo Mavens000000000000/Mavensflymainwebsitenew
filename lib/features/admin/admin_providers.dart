@@ -625,6 +625,7 @@ class AdminRepo {
             '${lead.name}',
         body: lead.service.isNotEmpty ? lead.service : lead.summary,
         type: 'status',
+      event: 'lead.status',
         dept: lead.dept,
         byEmail: _me?.email ?? '',
       );
@@ -671,6 +672,7 @@ class AdminRepo {
         body: leads.take(4).map((l) => l.name).join(', ') +
             (leads.length > 4 ? '…' : ''),
         type: 'status',
+      event: 'lead.status',
         dept: leads.first.dept,
         byEmail: _me?.email ?? '',
       );
@@ -714,6 +716,7 @@ class AdminRepo {
           'campaign ${data['campaign']}',
       ].join(' · '),
       type: 'lead',
+      event: 'lead.new',
       dept: data['dept'] as String? ?? '',
       byEmail: _me?.email ?? '',
     );
@@ -803,6 +806,7 @@ class AdminRepo {
       body: leads.take(4).map((l) => l.name).join(', ') +
           (leads.length > 4 ? '…' : ''),
       type: 'assignment',
+      event: 'lead.assigned',
       dept: dept ?? '',
       toEmail: staffEmail ?? '',
       byEmail: _me?.email ?? '',
@@ -844,6 +848,7 @@ class AdminRepo {
             'OVERDUE since ${due.day}/${due.month}',
         ].join(' · '),
         type: 'followup',
+      event: 'lead.followup',
         dept: lead.dept,
         toEmail: lead.assignedTo,
       );
@@ -1494,6 +1499,7 @@ class AdminRepo {
       title: '$what ${doc.number} created',
       body: '${doc.customerName} · PKR ${doc.totalPkr}',
       type: 'invoice',
+      event: 'invoice.created',
       dept: 'accounts',
       byEmail: _me?.email ?? '',
     );
@@ -1740,6 +1746,7 @@ class AdminRepo {
       body: '${invoice.customerName} · PKR ${invoice.totalPkr} '
           'via $method',
       type: 'payment',
+      event: 'payment.received',
       dept: 'accounts',
       byEmail: _me?.email ?? '',
     );

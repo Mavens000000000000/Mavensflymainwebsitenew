@@ -392,10 +392,18 @@ async function sweepOutbox(db, messaging, deps = {}) {
   const at = now();
   let snap;
   try {
+    // Equality filter and a limit, deliberately with NO orderBy.
+    //
+    // `where(delivered).orderBy(at)` needs a composite index, this
+    // project declares none by hand, and a missing one throws
+    // FAILED_PRECONDITION in production while the emulator happily
+    // allows it — so the sweep would work everywhere except where it
+    // matters. The queue is small and short-lived; the window is wide
+    // enough to hold a night of deferred messages, and anything it
+    // does not reach is picked up three minutes later.
     snap = await db.collection("notificationOutbox")
       .where("delivered", "==", false)
-      .orderBy("at", "asc")
-      .limit(Number(deps.limit || 25))
+      .limit(Number(deps.limit || 60))
       .get();
   } catch (e) {
     return { error: String(e).slice(0, 300) };

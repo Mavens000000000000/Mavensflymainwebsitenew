@@ -227,8 +227,12 @@ function fakeDb(settings = {}, people = staff) {
           docs: people.map((s) => ({ id: s.email, data: () => s })),
           size: people.length,
         }),
-        orderBy: () => ({ limit: () => ({ get: async () => ({
-          docs: outbox, size: outbox.length }) }) }),
+        // The sweep's query, and it is deliberately unordered:
+        // `where(delivered).orderBy(at)` needs a composite index this
+        // project does not declare, and a missing one throws in
+        // production while the emulator allows it.
+        limit: () => ({ get: async () => ({
+          docs: outbox, size: outbox.length }) }),
       }),
       doc: (id) => ({
         id: id || `auto${docs.size}`,
@@ -448,3 +452,40 @@ test('the sweep is wired to a cron and the engine to one entry point',
         `${f} writes the outbox by hand`);
     }
   });
+
+test('the DART catalogue is the same catalogue', () => {
+  // The console draws the admin matrix from its own copy. A copy nobody
+  // checks drifts, and a drifted catalogue means the owner switches off
+  // an event that no longer has that name.
+  const dart = read('lib/data/models/notify_events.dart');
+  for (const e of EVENTS) {
+    assert.ok(dart.includes(`NotifyEvent('${e.id}'`),
+      `${e.id} is missing from the Dart catalogue`);
+    const block = dart.slice(dart.indexOf(`NotifyEvent('${e.id}'`));
+    const end = block.indexOf("NotifyEvent('", 10);
+    const mine = end === -1 ? block : block.slice(0, end);
+    assert.ok(mine.includes(`priority: '${e.priority}'`),
+      `${e.id}: priority disagrees`);
+    assert.ok(mine.includes(`audience: '${e.audience}'`),
+      `${e.id}: audience disagrees`);
+    for (const c of e.channels) {
+      assert.ok(mine.includes(`'${c}'`), `${e.id}: channel ${c} missing`);
+    }
+  }
+  const dartIds = [...dart.matchAll(/NotifyEvent\('([^']+)'/g)]
+    .map((m) => m[1]);
+  assert.deepEqual(dartIds, EVENTS.map((e) => e.id),
+    'the two lists must be the same events in the same order');
+});
+
+test('and the Dart rule is the SAME rule', () => {
+  // Both sides answer "may this channel fire", and the admin-is-an-
+  // upper-bound ordering has to be identical or the screen shows one
+  // thing and the server does another.
+  const dart = read('lib/data/models/notify_events.dart');
+  assert.match(dart, /if \(channel == 'inApp'\) return true;/);
+  assert.match(dart, /admin\['enabled'\] == false/);
+  assert.match(dart, /mine\[channel\] == false/);
+  assert.ok(!/mine\[channel\] == true/.test(dart),
+    'a user turning a channel back ON is the defect this guards');
+});

@@ -21,6 +21,7 @@ import 'admin_booking_crm.dart';
 import 'admin_leads.dart';
 import 'admin_marketing.dart';
 import 'admin_packages.dart';
+import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'admin_services_cms.dart';
@@ -536,6 +537,16 @@ class _TopBar extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: Row(children: [
           const Expanded(child: Text('Notifications')),
+          // A person who cannot turn a channel down turns the whole
+          // thing off, and then nothing reaches them at all.
+          IconButton(
+            tooltip: 'What I get notified about',
+            icon: const Icon(Icons.tune, size: 18),
+            onPressed: () {
+              Navigator.pop(context);
+              showMyNotifications(context);
+            },
+          ),
           TextButton(
             onPressed: () {
               for (final n in items) {

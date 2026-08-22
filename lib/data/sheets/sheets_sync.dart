@@ -440,6 +440,7 @@ class SheetsSyncService {
             ? 'Google Sheet sync'
             : 'Campaign: ${c.campaign}',
         type: 'sheet',
+        event: 'lead.imported',
         dept: c.dept,
       );
     }

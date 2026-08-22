@@ -15,6 +15,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../data/notifications.dart'
     show notificationSettingsProvider;
 import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
 
 /// Currency conversion rates (PKR per 1 unit) used for indicative display
@@ -486,6 +487,16 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
               decoration: const InputDecoration(
                   labelText: 'CEO WhatsApp number (always notified)',
                   hintText: '+92 300 1234567'),
+            ),
+            const SizedBox(height: AppSpace.md),
+            // The event × channel matrix: which events exist, who they
+            // reach and how loudly. The owner's word is final there —
+            // a member of staff may turn a channel down for themselves
+            // and can never turn one back on.
+            OutlinedButton.icon(
+              icon: const Icon(Icons.tune, size: 16),
+              label: const Text('Event & channel matrix'),
+              onPressed: () => showNotifyMatrix(context),
             ),
             const SizedBox(height: AppSpace.md),
             // The server-side mute list: a muted event type is dropped

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'firebase/firebase_bootstrap.dart';
 import 'models/cms_models.dart';
+import 'models/notify_events.dart';
 
 class AppNotification {
   const AppNotification({
@@ -125,6 +126,14 @@ Future<void> pushNotification({
   String dept = '',
   String toEmail = '',
   String byEmail = '',
+  /// The catalogue id from `lib/data/models/notify_events.dart`.
+  ///
+  /// The server decides channels, priority and recipients from THIS,
+  /// not from [type]. Leaving it empty still works — the deliverer maps
+  /// the legacy `type` word — but a new caller should name its event,
+  /// because the mapping exists for documents already in the queue and
+  /// not as a second vocabulary to keep alive.
+  String event = '',
 }) async {
   if (!FirebaseBootstrap.initialized) return;
   final db = FirebaseFirestore.instance;
@@ -136,11 +145,21 @@ Future<void> pushNotification({
     toEmail: toEmail,
     byEmail: byEmail,
   );
-  await db.collection('notifications').add(n.toMap());
-  // Outbox for future push/WhatsApp delivery by a Cloud Function.
-  await db.collection('notificationOutbox').add({
+  final def = event.isEmpty ? null : notifyEventById(event);
+  final map = {
     ...n.toMap(),
-    'channels': ['push', 'whatsapp'],
+    if (def != null) 'event': def.id,
+    if (def != null) 'priority': def.priority,
+  };
+  await db.collection('notifications').add(map);
+  // The delivery queue. `channels` is what this event MAY use before
+  // the admin's matrix and each recipient's own preferences narrow it —
+  // the server resolves it again per person at send time, so this is a
+  // record of intent rather than an instruction.
+  await db.collection('notificationOutbox').add({
+    ...map,
+    'channels': def?.channels ?? const ['inApp'],
+    'attempts': 0,
     'delivered': false,
   });
 }

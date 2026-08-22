@@ -117,6 +117,25 @@ await check('but NOBODY can write it from a client',
     { error: 'looks fine to me' })),
   );
 
+console.log('\n── a member of staff\'s own notification preferences ──');
+
+const ME = 'staff/umrah@mavensfly.dev';
+
+await check('I can switch my own notifications down',
+  () => assertSucceeds(setDoc(doc(as('umrah@mavensfly.dev'), ME),
+    { notify: { events: { 'lead.new': { whatsapp: false } } } },
+    { merge: true })));
+
+await check('but I cannot grant myself a permission on the way past',
+  () => assertFails(setDoc(doc(as('umrah@mavensfly.dev'), ME),
+    { notify: { events: {} }, perms: { 'accounts.view': true } },
+    { merge: true })),
+  );
+
+await check('nor edit somebody ELSE\'s preferences',
+  () => assertFails(setDoc(doc(as('ads@mavensfly.dev'), ME),
+    { notify: { events: {} } }, { merge: true })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

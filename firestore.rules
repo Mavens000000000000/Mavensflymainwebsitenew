@@ -860,11 +860,19 @@ service cloud.firestore {
                       .get('users.suspend', false) == true
                     && request.resource.data.diff(resource.data)
                         .affectedKeys().hasOnly(['enabled']))))
-        // Self-service: first-login password-change flag only.
+        // Self-service, and DELIBERATELY only these two fields.
+        //
+        // `notify` is a member of staff's own notification preferences.
+        // It can only ever take a channel AWAY from them — the server's
+        // resolveChannels treats the admin's matrix as an upper bound
+        // and this map as a filter inside it — so the worst a compromised
+        // account can do to itself here is go quiet. `perms`,
+        // `department`, `enabled` and `role` stay out of reach, which is
+        // what the hasOnly() rail is for.
         || (request.auth != null
             && request.auth.token.email == email
             && request.resource.data.diff(resource.data)
-                .affectedKeys().hasOnly(['mustChangePassword']));
+                .affectedKeys().hasOnly(['mustChangePassword', 'notify']));
       allow delete: if isSuperAdmin();
     }
     match /activity/{id} {
