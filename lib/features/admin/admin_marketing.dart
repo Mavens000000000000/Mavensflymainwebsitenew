@@ -23,6 +23,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/marketing_page.dart';
+import '../marketing/campaign_form_spec.dart';
 import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
 
@@ -167,6 +168,57 @@ class _AdminMarketingSectionState
     );
   }
 
+  /// WHICH FORM THE PUBLIC PAGE WILL ACTUALLY DRAW — and a warning when
+  /// that is not the form the campaign's service implies.
+  ///
+  /// The service key lives twice on purpose: authoritatively in the
+  /// staff-only `campaignRouting/{slug}` (which the fan-out reads and
+  /// the public page may never read), and mirrored onto the page
+  /// document so the landing page can pick its form. The editor writes
+  /// both in one batch, so they cannot drift going forward — but every
+  /// campaign saved BEFORE the mirror existed has no key on its page
+  /// document at all, and those pages keep drawing the flight form
+  /// until someone opens and re-saves them. Silently. This says so.
+  Widget? _formPill(MarketingPage p) {
+    final r = _routingBySlug[p.slug];
+    if (r == null) return null;
+    final mirrored = p.serviceKey.trim();
+    final effective = mirrored.isEmpty ? 'flight' : mirrored;
+    final stale = mirrored != r.serviceKey;
+    final spec = marketingFormFor(effective);
+    final name = effective == 'flight'
+        ? 'air ticket'
+        : (spec?.serviceLabel.toLowerCase() ?? 'no form');
+    final color = stale
+        ? AppColors.error
+        : (spec == null && effective != 'flight'
+            ? AppColors.gold700
+            : AppColors.textSecondary);
+    final label = stale
+        ? 'SHOWS $name FORM — RE-SAVE'
+        : (spec == null && effective != 'flight'
+            ? 'NO FORM — WHATSAPP ONLY'
+            : '${name.toUpperCase()} FORM');
+    return Tooltip(
+      message: stale
+          ? 'This page still shows the $name form, but the campaign is '
+              'set up as "${r.serviceKey}". Open it and press Save — '
+              'nothing else needs changing.'
+          : 'The form a visitor to /promo/${p.slug} is asked to fill in.',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .10),
+          border: Border.all(color: color.withValues(alpha: .6)),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(label,
+            style: AppType.bodySmall(color: color)
+                .copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+
   String _routingSummary(MarketingPage p) {
     final r = _routingBySlug[p.slug];
     if (r == null) return ' · routing not set up';
@@ -202,6 +254,7 @@ class _AdminMarketingSectionState
 
   Widget _pageCard(MarketingPage p) {
     final conv = (p.conversionRate * 100).toStringAsFixed(1);
+    final formPill = _formPill(p);
     return AdminPanel(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -215,6 +268,10 @@ class _AdminMarketingSectionState
           _statusPill(p),
           const SizedBox(width: 6),
           _routingPill(p),
+          if (formPill != null) ...[
+            const SizedBox(width: 6),
+            formPill,
+          ],
         ]),
         subtitle: Text(
             '/promo/${p.slug} · ${p.views} views · ${p.waClicks} WhatsApp '
@@ -770,6 +827,14 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       draft: draft,
       published: widget.existing?.published ?? const {},
       campaign: _collectCampaign(),
+      // ONE expression, TWO documents. `_routing.serviceKey` is the
+      // decision; the public page gets a mirror of it (so it can pick
+      // the visitor's form) and `campaignRouting/{slug}` gets the
+      // authoritative copy the fan-out reads. Both are written in the
+      // single batch below, so they cannot land apart — and
+      // campaign_service_key_test.dart fails if this line ever stops
+      // deriving from the same variable.
+      serviceKey: _routing.serviceKey,
       seo: {
         'title': _seoTitle.text.trim(),
         'description': _seoDesc.text.trim(),

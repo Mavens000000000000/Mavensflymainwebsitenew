@@ -37,6 +37,8 @@ import '../../data/api_base.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/marketing_page.dart';
 import '../flights/flight_inquiry_section.dart';
+import 'campaign_form_spec.dart';
+import 'marketing_lead_form.dart';
 import 'seo_head_stub.dart'
     if (dart.library.js_interop) 'seo_head_web.dart';
 
@@ -150,6 +152,7 @@ class CampaignScreen extends StatelessWidget {
         return CampaignPageView(
             slug: slug,
             content: content,
+            serviceKey: page.serviceKey,
             campaign: page.campaign ??
                 (slug == 'saudi-promo-tickets'
                     ? saudiCampaignSeed
@@ -173,6 +176,7 @@ class CampaignPageView extends StatefulWidget {
     required this.slug,
     required this.content,
     this.campaign = const CampaignConfig(),
+    this.serviceKey = '',
     this.live = true,
     this.pageOpensAtIso = '',
     this.seo = const {},
@@ -182,6 +186,13 @@ class CampaignPageView extends StatefulWidget {
   final String slug;
   final Map<String, dynamic> content;
   final CampaignConfig campaign;
+
+  /// Which service this campaign sells — the public mirror of
+  /// `CampaignRouting.serviceKey`. Decides which form is mounted; see
+  /// [_CampaignPageViewState._serviceForm]. Empty means a page saved
+  /// before the field existed, and keeps the historic flight form.
+  final String serviceKey;
+
   final bool live;
 
   /// Non-empty when the page is published but its visibility window has
@@ -293,6 +304,105 @@ class _CampaignPageViewState extends State<CampaignPageView> {
         if ((widget.utm[k] ?? '').isNotEmpty) '$k=${widget.utm[k]}',
     ];
     return parts.isEmpty ? base : '$base | ${parts.join('&')}';
+  }
+
+  /// The form this campaign's visitor is actually asked to fill in.
+  ///
+  /// Every campaign page in this project used to mount the FLIGHT
+  /// itinerary form, whatever the campaign sold: an Umrah landing page
+  /// asked for a cabin class and a trip type, and a hotel campaign had
+  /// nowhere to say how many rooms. `serviceKey` has existed on the
+  /// campaign's routing since routing shipped, but it only ever reached
+  /// the vendor sheet's columns — never the question the customer sees.
+  ///
+  /// Three outcomes, in this order and for these reasons:
+  ///
+  ///   flight (and every page saved before `serviceKey` existed) keeps
+  ///   [FlightInquirySection] exactly as it was. It is richer than any
+  ///   generated form — multi-city segments, a locked airline, optional
+  ///   passport slots — and it is what the LIVE Saudia promo renders
+  ///   today. Replacing it would be a downgrade dressed as a feature.
+  ///
+  ///   a service with a spec in `kMarketingForms` gets its own
+  ///   questions, rendered by [MarketingLeadForm].
+  ///
+  ///   a service with no spec yet says so plainly and hands the visitor
+  ///   to WhatsApp. Falling back to the flight form is precisely the
+  ///   defect being fixed, and a wrong form loses the lead more quietly
+  ///   than no form does.
+  Widget _serviceForm() {
+    final key = widget.serviceKey.trim();
+    if (key.isEmpty || key == 'flight') {
+      return FlightInquirySection(
+        campaign: _campaignTag(),
+        // The page's one action, in the page's colour. Gold
+        // on the campaign's deep green is 5.23:1 — the same
+        // pairing the hero CTA already uses, so the form's
+        // submit stops being a third identity.
+        ctaColor: _campaignGold,
+        ctaOnColor: _campaignGreenDeep,
+        headerGradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_campaignGreenDeep, _campaignGreen],
+        ),
+        // The slug IS the campaign's procurement identity:
+        // the backend routes on it so this promo's requests
+        // reach only the suppliers the admin picked for it.
+        campaignId: widget.slug,
+        // Passport slots follow the campaign's own switch
+        // (Show passport section in the editor) — a future
+        // campaign that does not want passports turns it off
+        // there, no code change. When on: one optional slot
+        // per selected traveller, each with its small gender
+        // heading. Staff-only storage; suppliers never see
+        // them.
+        collectPassports: widget.campaign.showPassport,
+        // Count the conversion. Without this the campaign's
+        // lead total and conversion rate in the admin stay
+        // at zero no matter how well the page performs.
+        onSubmitted: (_) => _track('lead'),
+        // The carrier the form locks to comes from the same
+        // CMS field the hero wordmark uses — a Qatar or PIA
+        // campaign types its airline once and both agree.
+        lockedAirline: s('airlineName').isEmpty
+            ? 'Saudia'
+            : s('airlineName'),
+        title: s('formTitle').isEmpty
+            ? 'Plan Your Trip — We Handle the Fare'
+            : s('formTitle'),
+        subtitle: _or(
+            widget.campaign.formSubtitle,
+            'Tell us your route, dates and travellers. Our '
+            'team reviews your requirement and comes back '
+            'with the available fare — no payment before '
+            'written confirmation.'),
+      );
+    }
+    final spec = marketingFormFor(key);
+    if (spec == null) return _NoFormYet(onWhatsApp: _openCampaignWhatsApp);
+    return MarketingLeadForm(
+      spec: spec,
+      // The slug IS the campaign's procurement identity: the backend
+      // forks vendor routing on it.
+      campaignSlug: widget.slug,
+      // The hero title, not the slug: this string can reach a vendor
+      // sheet, and "saudi-promo-tickets" in a Service column is how a
+      // supplier came to be told the service was a URL.
+      campaignName: _heroTitle(),
+      accent: _campaignGold,
+      title: s('formTitle').isEmpty
+          ? 'Get your ${spec.serviceLabel.toLowerCase()} quote'
+          : s('formTitle'),
+      subtitle: _or(
+          widget.campaign.formSubtitle,
+          'Tell us what you need. Our team reviews it and comes back '
+          'with the price — no payment before written confirmation.'),
+      // Count the conversion. Without this the campaign's lead total
+      // and conversion rate in the admin stay at zero however well the
+      // page performs — the same wiring the flight form already has.
+      onSubmitted: (_) => _track('lead'),
+    );
   }
 
   @override
@@ -576,51 +686,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 980),
-                  child: FlightInquirySection(
-                  campaign: _campaignTag(),
-                  // The page's one action, in the page's colour. Gold
-                  // on the campaign's deep green is 5.23:1 — the same
-                  // pairing the hero CTA already uses, so the form's
-                  // submit stops being a third identity.
-                  ctaColor: _campaignGold,
-                  ctaOnColor: _campaignGreenDeep,
-                  headerGradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [_campaignGreenDeep, _campaignGreen],
-                  ),
-                  // The slug IS the campaign's procurement identity:
-                  // the backend routes on it so this promo's requests
-                  // reach only the suppliers the admin picked for it.
-                  campaignId: widget.slug,
-                  // Passport slots follow the campaign's own switch
-                  // (Show passport section in the editor) — a future
-                  // campaign that does not want passports turns it off
-                  // there, no code change. When on: one optional slot
-                  // per selected traveller, each with its small gender
-                  // heading. Staff-only storage; suppliers never see
-                  // them.
-                  collectPassports: cfg.showPassport,
-                  // Count the conversion. Without this the campaign's
-                  // lead total and conversion rate in the admin stay
-                  // at zero no matter how well the page performs.
-                  onSubmitted: (_) => _track('lead'),
-                  // The carrier the form locks to comes from the same
-                  // CMS field the hero wordmark uses — a Qatar or PIA
-                  // campaign types its airline once and both agree.
-                  lockedAirline: s('airlineName').isEmpty
-                      ? 'Saudia'
-                      : s('airlineName'),
-                  title: s('formTitle').isEmpty
-                      ? 'Plan Your Trip — We Handle the Fare'
-                      : s('formTitle'),
-                  subtitle: _or(
-                      cfg.formSubtitle,
-                      'Tell us your route, dates and travellers. Our '
-                      'team reviews your requirement and comes back '
-                      'with the available fare — no payment before '
-                      'written confirmation.'),
-                  ),
+                  child: _serviceForm(),
                 ),
               ),
             ),
@@ -2633,4 +2699,58 @@ class _CampaignSection extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// What a campaign shows when its service has no form built yet.
+///
+/// The alternative — falling back to the flight itinerary form — is the
+/// defect this whole slice exists to remove: an Umrah visitor asked for
+/// a cabin class either abandons or sends an unquotable request, and
+/// both outcomes cost the click. A short, honest panel with the one
+/// channel this business actually quotes on keeps the lead.
+class _NoFormYet extends StatelessWidget {
+  const _NoFormYet({required this.onWhatsApp});
+
+  final VoidCallback onWhatsApp;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.ink100),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Tell us what you need', style: AppType.h3()),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            'Send us your requirement on WhatsApp and our team replies '
+            'with the price — usually within the hour on a working day. '
+            'No payment before written confirmation.',
+            style: AppType.body(),
+          ),
+          const SizedBox(height: AppSpace.md),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: onWhatsApp,
+              style: FilledButton.styleFrom(
+                backgroundColor: _campaignWhatsApp,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+              label: const Text('Message us on WhatsApp'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

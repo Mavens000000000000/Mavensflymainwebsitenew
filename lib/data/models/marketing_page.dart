@@ -24,6 +24,7 @@ class MarketingPage {
     this.published = const {},
     this.campaign,
     this.routing,
+    this.serviceKey = '',
     this.seo = const {},
     this.views = 0,
     this.waClicks = 0,
@@ -65,6 +66,24 @@ class MarketingPage {
   /// in memory alongside the page it belongs to.
   final CampaignRouting? routing;
 
+  /// WHICH SERVICE THIS CAMPAIGN SELLS — the public half of
+  /// [CampaignRouting.serviceKey], and the only part of routing that is
+  /// safe in the open.
+  ///
+  /// The public page has to know it: it decides which form the visitor
+  /// is asked to fill in, and getting it wrong is how an Umrah campaign
+  /// came to ask for a cabin class. It cannot read `campaignRouting/`
+  /// — that document is staff-only and must stay that way, because it
+  /// names the suppliers behind a promotional fare. But "hotel" reveals
+  /// nothing a visitor cannot see from the page itself.
+  ///
+  /// So the value is mirrored here, and the editor writes BOTH copies
+  /// from one expression inside one atomic batch (see `_save` in
+  /// admin_marketing.dart, guarded by campaign_service_key_test.dart).
+  /// Empty means a page saved before this field existed; the renderer
+  /// then keeps its historic behaviour rather than guessing.
+  final String serviceKey;
+
   /// title, description, canonical, ogTitle, ogDescription, ogImage,
   /// noindex (bool), keywords.
   final Map<String, dynamic> seo;
@@ -100,6 +119,11 @@ class MarketingPage {
         // Omitted when null so a merge-write from an older editor can
         // never blank an existing campaign block.
         if (campaign != null) 'campaign': campaign!.toMap(),
+        // Public mirror of the routing service key. Written here so the
+        // landing page can pick its form without reading the staff-only
+        // routing document. Omitted when empty so a merge-write can
+        // never blank a key an older editor did not know about.
+        if (serviceKey.isNotEmpty) 'serviceKey': serviceKey,
         'seo': seo,
         'views': views,
         'waClicks': waClicks,
@@ -123,6 +147,7 @@ class MarketingPage {
             ? CampaignConfig.fromMap(
                 Map<String, dynamic>.from(m['campaign'] as Map))
             : null,
+        serviceKey: (m['serviceKey'] as String? ?? '').trim(),
         seo: Map<String, dynamic>.from(m['seo'] as Map? ?? const {}),
         views: (m['views'] as num?)?.toInt() ?? 0,
         waClicks: (m['waClicks'] as num?)?.toInt() ?? 0,
