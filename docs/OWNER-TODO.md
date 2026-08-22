@@ -363,6 +363,40 @@ of those cells.
 
 ---
 
+## 🟡 Task 13 — Who may CANCEL a booking (3 minutes)
+
+**Deployed 22 August 2026. Do this after the next deploy or only you
+will be able to cancel a booking.**
+
+Cancelling is not an edit. It ends a customer's arrangement and decides
+what they are owed back, so it now takes its own permission —
+`bookings.cancel` — in the console **and** in the database rules. Until
+today that permission existed and was checked nowhere, which meant
+anybody who could correct a room type could also end the booking.
+
+Every desk that can edit bookings is *supposed* to have it, and the
+built-in department defaults now include it. But an account whose
+permissions you have already saved by hand keeps exactly what you saved
+— and none of those saved sets contain `bookings.cancel`, because
+nothing used it.
+
+So, once: **Admin → Users**, and either
+
+- press **Apply department defaults** for the desks that should have it
+  (Sales, Umrah, Tours, Visas, Hotels, Ticketing), or
+- tick **bookings.cancel** for the individual people you want to trust
+  with it.
+
+Transport and Group Tickets are read-only on bookings by default and
+correctly get neither.
+
+**How to tell it worked:** open any confirmed booking as that user. The
+red *Cancel booking* button appears only for someone who holds the
+permission. If they press it without it, the database refuses the write
+as well — the hidden button is not the enforcement.
+
+---
+
 ## 🟡 Task 12 — Notifications: check who gets what (10 minutes)
 
 **Deployed 22 August 2026. Nothing is broken until you do this — but
