@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 // prerenderer needed the same decode-fetch-retry loop; two copies is how
 // one of them ends up without the timeout.
 import { decodeFields, fetchDoc as fetchRest } from './firestore-rest.mjs';
+import { MAX_DESC, MAX_TITLE, clamp, unique } from './seo-text.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -57,9 +58,9 @@ export const PROMO_SLUGS = ['saudi-promo-tickets'];
  *  Only slug-shaped ids are accepted — the index is world-writable by
  *  marketing staff, not by the public, but a typo must not become a
  *  path traversal into the output directory. */
-async function allSlugs() {
+async function allSlugs(get = fetchDoc) {
   const slugs = new Set(PROMO_SLUGS);
-  const idx = await fetchDoc('_index');
+  const idx = await get('_index');
   if (idx.doc) {
     const m = decodeFields(idx.doc.fields ?? {});
     for (const s of Array.isArray(m.slugs) ? m.slugs : []) {
@@ -104,6 +105,35 @@ function noteContradictsFare(note, from, to) {
   return found.some((n) => !expected.has(n));
 }
 
+/**
+ * The title and description this campaign will be PUBLISHED with.
+ *
+ * Exported because the admin refuses to publish a campaign whose
+ * identity collides with another one — check_meta fails the entire
+ * deploy on a duplicate title, and Duplicate copies `seo` verbatim, so
+ * duplicate-then-publish guarantees it. The admin's copy of this rule
+ * lives in MarketingPage.seoTitleEffective / seoDescriptionEffective
+ * (lib/data/models/marketing_page.dart).
+ *
+ * Two implementations of one rule drift. Both are pinned to the same
+ * committed fixture — campaign-seo-fixture.json — so changing either
+ * side fails that side's own test.
+ *
+ * @param m a decoded marketingPages document
+ */
+export function campaignSeoIdentity(m) {
+  const c = m.campaign ?? {};
+  const seo = m.seo ?? {};
+  return {
+    title: (seo.title || '').trim() ||
+      `${(c.heroTitle || '').trim() || (m.internalName || '').trim() ||
+        'MavensFly Promotion'} | MavensFly`,
+    desc: (seo.description || '').trim() ||
+      (c.heroSubtitle || '').trim() ||
+      'A MavensFly Travel & Tours promotional campaign.',
+  };
+}
+
 function routeFrom(slug, raw) {
   const m = decodeFields(raw.fields ?? {});
   const c = m.campaign ?? {};
@@ -114,11 +144,7 @@ function routeFrom(slug, raw) {
   // seconds first misleads nobody.)
   if ((m.status ?? '') !== 'published') return null;
 
-  const title = (seo.title || '').trim() ||
-    `${c.heroTitle || m.internalName || 'MavensFly Promotion'} | MavensFly`;
-  const desc = (seo.description || '').trim() ||
-    (c.heroSubtitle || '').trim() ||
-    'A MavensFly Travel & Tours promotional campaign.';
+  const { title, desc } = campaignSeoIdentity(m);
   const fare = (c.fareFrom || '').trim() && (c.fareTo || '').trim()
     ? `${(c.fareCurrency || 'PKR').trim() || 'PKR'} ${c.fareFrom} – ${c.fareTo}`
     : '';
@@ -172,10 +198,23 @@ function routeFrom(slug, raw) {
  * Prerender routes for every published campaign — live doc first,
  * committed snapshot as the parachute, loud skip as the last resort.
  */
-export async function promoRoutes() {
+export async function promoRoutes({ takenTitles = [], takenDescs = [],
+  // Injectable so the rig can prove the whole shape — clamping,
+  // de-duplication, the noindex flag, the published-only rule —
+  // against fixtures, without reaching the owner's Firestore.
+  get = fetchDoc } = {}) {
   const out = [];
-  for (const slug of await allSlugs()) {
-    const live = await fetchDoc(slug);
+  // check_meta hard-fails the WHOLE deploy on a duplicate title or
+  // description, and the admin's Duplicate action copies a campaign's
+  // `seo` map verbatim — so duplicate-then-publish would have broken
+  // every deploy until someone edited the copy. Same defence the news
+  // prerenderer already has: clamp, then disambiguate. A marketing
+  // person publishing a second campaign must not be able to stop a
+  // deploy.
+  const titles = new Set(takenTitles);
+  const descs = new Set(takenDescs);
+  for (const slug of await allSlugs(get)) {
+    const live = await get(slug);
     let raw = live.doc;
     let source = 'live';
     if (!raw && !live.missing) {
@@ -207,9 +246,39 @@ export async function promoRoutes() {
       console.error(`promo: ${slug} is not published — skipped`);
       continue;
     }
+    // The slug is the qualifier: it is the one thing two campaigns can
+    // never share, and "Umrah Deals (ramadan-2027)" beats "(2)".
+    //
+    // Clamping and disambiguating are reported SEPARATELY. A clamp is
+    // routine — a long hero title trimmed to what a search result
+    // shows. A collision means two campaigns are publishing the same
+    // identity, which is a content problem only the marketing team can
+    // actually fix, and telling them "your title was trimmed" when the
+    // real message is "these two campaigns look identical to Google"
+    // is how a warning gets ignored.
+    const clampedTitle = clamp(route.title, MAX_TITLE);
+    const clampedDesc = clamp(route.desc, MAX_DESC);
+    const title = unique(clampedTitle, slug, titles, MAX_TITLE);
+    const desc = unique(clampedDesc, slug, descs, MAX_DESC);
+    if (clampedTitle !== route.title) {
+      console.log(`promo: ${slug} — title trimmed to ${MAX_TITLE} chars`);
+    }
+    if (clampedDesc !== route.desc) {
+      console.log(`promo: ${slug} — description trimmed to ${MAX_DESC}`);
+    }
+    if (title !== clampedTitle || desc !== clampedDesc) {
+      console.error(
+        `promo: ${slug} — its ${title !== clampedTitle ? 'title' : ''}` +
+        `${title !== clampedTitle && desc !== clampedDesc ? ' and ' : ''}` +
+        `${desc !== clampedDesc ? 'description' : ''} is already used by ` +
+        'another page, so the slug was appended to keep the deploy ' +
+        'valid. Give this campaign its own SEO title and description ' +
+        'in the CMS — two pages with one identity compete with each ' +
+        'other in search.');
+    }
     console.log(`promo: prerendering /promo/${slug} from ${source} doc` +
       `${route.noindex ? ' (noindex, kept out of the sitemap)' : ''}`);
-    out.push(route);
+    out.push({ ...route, title, desc });
   }
   return out;
 }

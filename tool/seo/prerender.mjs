@@ -147,7 +147,15 @@ function renderPage(route) {
 // Campaign pages join the same loop: fetched from the live CMS at build
 // time (snapshot fallback), so the ad click's first paint is the
 // campaign, not the homepage headline — see promo.mjs for the incident.
-const promos = await promoRoutes();
+// Titles and descriptions are de-duplicated against the static
+// manifest for the same reason the news posts are: check_meta hard-
+// fails on a duplicate, and publishing a second campaign — especially
+// via Duplicate, which copies the `seo` map verbatim — must not be
+// able to stop a deploy.
+const promos = await promoRoutes({
+  takenTitles: routes.map((r) => r.title),
+  takenDescs: routes.map((r) => r.desc),
+});
 
 // News posts, same idea and a bigger gap: /news/:id rendered from
 // Firestore in the app and was prerendered NOWHERE, so every post ever
@@ -160,8 +168,9 @@ const promos = await promoRoutes();
 // duplicate and a person writing a blog post must not be able to stop a
 // deploy.
 const news = await postRoutes({
-  takenTitles: routes.map((r) => r.title),
-  takenDescs: routes.map((r) => r.desc),
+  // Campaigns included: they are already claimed by the time this runs.
+  takenTitles: [...routes, ...promos].map((r) => r.title),
+  takenDescs: [...routes, ...promos].map((r) => r.desc),
   baseUrl: BASE,
 });
 // The index links to every post. Without this each post is an ORPHAN by

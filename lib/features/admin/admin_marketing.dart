@@ -440,17 +440,60 @@ class _AdminMarketingSectionState
       }
       return;
     }
+    // Routing is read from the source campaign, not assumed.
+    //
+    // It was simply not copied: a duplicated campaign landed with NO
+    // ROUTING AT ALL, which by design routes its requests to nobody.
+    // The copy looked complete on every column of the list except the
+    // one that decides whether a supplier is ever asked to quote.
+    //
+    // Read fresh rather than trusting the list's joined stream: the
+    // vendor panel is the commercially sensitive half, and copying a
+    // stale one to a new campaign is worse than copying none.
+    final srcRouting = await db
+        .collection('campaignRouting')
+        .doc(p.slug)
+        .get()
+        .then((d) => d.exists
+            ? CampaignRouting.fromMap(d.data() ?? const {})
+            : null)
+        .catchError((_) => null);
+    // No routing on the source (a campaign that predates routing, or
+    // one nobody configured): the copy still gets a routing document,
+    // UNCONFIGURED, carrying the source page's service. That keeps the
+    // pair complete — an unconfigured campaign routes to nobody, which
+    // is the designed safe failure, and it is honest about what the
+    // copy sells.
+    final copyRouting =
+        srcRouting ?? CampaignRouting(serviceKey: p.serviceKey);
+    final docs = campaignDocuments(
+      routing: copyRouting,
+      page: MarketingPage(
+        slug: slug,
+        internalName: '${p.internalName} (copy)',
+        status: 'draft',
+        draft: p.draft.isEmpty ? p.published : p.draft,
+        campaign: p.campaign,
+        // The SEO IDENTITY is deliberately not copied.
+        //
+        // Two published pages sharing a title or a description is
+        // what the build's meta check hard-fails on, and the
+        // prerenderer now appends the slug to keep the deploy
+        // alive — which is a rescue, not a result: two pages with
+        // one identity compete with each other in search. The
+        // operator writes the copy's own title.
+        //
+        // noindex IS carried over: it is a visibility decision
+        // about this kind of page, not an identity.
+        seo: {
+          if (p.seo['ogImage'] != null) 'ogImage': p.seo['ogImage'],
+          'noindex': p.seo['noindex'] == true,
+        },
+      ),
+    );
     final batch = db.batch()
-      ..set(
-          target,
-          MarketingPage(
-            slug: slug,
-            internalName: '${p.internalName} (copy)',
-            status: 'draft',
-            draft: p.draft.isEmpty ? p.published : p.draft,
-            campaign: p.campaign,
-            seo: p.seo,
-          ).toMap())
+      ..set(target, docs.page)
+      ..set(db.collection('campaignRouting').doc(slug), docs.routing)
       ..set(db.collection('marketingPages').doc('_index'), {
         'slugs': FieldValue.arrayUnion([slug]),
       }, SetOptions(merge: true));
@@ -464,17 +507,39 @@ class _AdminMarketingSectionState
   }
 
   Future<void> _createSaudiSeed(BuildContext context) async {
-    await FirebaseFirestore.instance
-        .collection('marketingPages')
-        .doc('saudi-promo-tickets')
-        .set(MarketingPage(
-          slug: 'saudi-promo-tickets',
-          internalName: 'Saudi Promo Tickets',
-          status: 'published',
-          draft: saudiPromoSeed,
-          published: saudiPromoSeed,
-          campaign: saudiCampaignSeed,
-        ).toMap());
+    // `_index` in the same batch as the page.
+    //
+    // The seed wrote only the campaign document, so the slug never
+    // reached the prerenderer's public slugs pointer — the one thing
+    // that gives an ad click an instant first paint instead of a blank
+    // screen while 2.5 MB of engine downloads. The page worked and was
+    // simply slow, which is the failure nobody reports.
+    final db = FirebaseFirestore.instance;
+    await (db.batch()
+          ..set(
+              db.collection('marketingPages').doc('saudi-promo-tickets'),
+              MarketingPage(
+                slug: 'saudi-promo-tickets',
+                internalName: 'Saudi Promo Tickets',
+                status: 'published',
+                draft: saudiPromoSeed,
+                published: saudiPromoSeed,
+                campaign: saudiCampaignSeed,
+                // The public mirror of the routing key: this campaign
+                // sells air tickets, and the landing page picks its
+                // form from it.
+                serviceKey: 'flight',
+                // An ad landing page is reached by the ad. Nothing on
+                // the site links to /promo/*, so an indexable one is
+                // an orphan and fails the build's SEO check.
+                seo: const {'noindex': true},
+              ).toMap(),
+              SetOptions(merge: true))
+          ..set(db.collection('marketingPages').doc('_index'), {
+            'slugs': FieldValue.arrayUnion(['saudi-promo-tickets']),
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          }, SetOptions(merge: true)))
+        .commit();
   }
 
   void _edit(BuildContext context, MarketingPage? existing) {
@@ -524,7 +589,16 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       text: widget.existing?.seo['description'] as String? ?? '');
   late final _seoOg = TextEditingController(
       text: widget.existing?.seo['ogImage'] as String? ?? '');
-  late bool _noindex = widget.existing?.seo['noindex'] == true;
+  /// NEW campaigns start hidden from search. An ad landing page is
+  /// reached by the ad, not by a crawl, and nothing on this site links
+  /// to /promo/* — so an indexable campaign page is an ORPHAN by the
+  /// build's own SEO rule and fails the deploy outright. Defaulting the
+  /// other way made "create a campaign" a trap.
+  ///
+  /// An EXISTING page keeps whatever it was saved with.
+  late bool _noindex = widget.existing == null
+      ? true
+      : widget.existing!.seo['noindex'] == true;
   late final _why = TextEditingController(
       text: (_draft['whyBullets'] as List? ?? const []).join('\n'));
   late final _trust = TextEditingController(
@@ -827,14 +901,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       draft: draft,
       published: widget.existing?.published ?? const {},
       campaign: _collectCampaign(),
-      // ONE expression, TWO documents. `_routing.serviceKey` is the
-      // decision; the public page gets a mirror of it (so it can pick
-      // the visitor's form) and `campaignRouting/{slug}` gets the
-      // authoritative copy the fan-out reads. Both are written in the
-      // single batch below, so they cannot land apart — and
-      // campaign_service_key_test.dart fails if this line ever stops
-      // deriving from the same variable.
-      serviceKey: _routing.serviceKey,
       seo: {
         'title': _seoTitle.text.trim(),
         'description': _seoDesc.text.trim(),
@@ -874,7 +940,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       // the server. A save must never write back the STALE values this
       // dialog opened with — with merge:true, absent keys keep the live
       // counters. Only a brand-new page writes its zeros.
-      final pageMap = page.toMap();
+      // ONE function, TWO documents: the public page and its private
+      // routing, with the service key taken from the routing so the
+      // page's form and the fan-out's columns cannot disagree.
+      final docs = campaignDocuments(page: page, routing: _routing);
+      final pageMap = docs.page;
       if (widget.existing != null) {
         pageMap.remove('views');
         pageMap.remove('waClicks');
@@ -883,7 +953,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       final batch = db.batch()
         ..set(ref, pageMap, SetOptions(merge: true))
         ..set(db.collection('campaignRouting').doc(slug),
-            _routing.toMap(), SetOptions(merge: true))
+            docs.routing, SetOptions(merge: true))
         // The public slugs-only pointer the build-time prerenderer
         // reads (anonymous `list` is closed on this collection, and
         // slugs are already public — they are the ad URLs). Saving a
@@ -1368,11 +1438,20 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
             value: _noindex,
             onChanged: (v) => setState(() => _noindex = v),
             title: const Text('No-index (hide from search engines)'),
-            subtitle: const Text(
+            subtitle: Text(
                 'The page stays live and reachable by its link — it '
-                'only asks search engines not to list it. Use for '
-                'ad-only landing pages.',
-                style: TextStyle(fontSize: 11.5)),
+                'only asks search engines not to list it. This is the '
+                'right setting for an ad landing page: the visitor '
+                'arrives from the ad, not from a search.'
+                '${_noindex ? '' : '\n\nWARNING: nothing on the '
+                    'website links to campaign pages, so a searchable '
+                    'campaign is a page Google can find but no visitor '
+                    'can navigate to — and the deploy\'s SEO check '
+                    'refuses it. Turn this back on unless the campaign '
+                    'has been linked from the site.'}',
+                style: TextStyle(
+                    fontSize: 11.5,
+                    color: _noindex ? null : AppColors.error)),
           ),
         ]),
       ),

@@ -35,6 +35,7 @@
 // and de-duplicated the same way, and the /news index is given a link to
 // every post so none of them is an orphan.
 import { decodeFields, idOf, listDocs } from './firestore-rest.mjs';
+import { MAX_DESC, MAX_TITLE, clamp, unique } from './seo-text.mjs';
 
 /// Title → URL words. Must produce the same string as `slugifyTitle` in
 /// lib/data/models/cms_models.dart — the prerenderer names the file with
@@ -75,22 +76,12 @@ const esc = (s) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
-// Mirrors check_meta.mjs. Kept as literals rather than imported because
-// check_meta is a CHECK: if it ever tightens, this should fail loudly in
-// the same build rather than silently follow.
-const MAX_TITLE = 60;
-const MAX_DESC = 158;
-
-/** Trims to [max] on a word boundary, with an ellipsis only if cut. */
-function clamp(text, max) {
-  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (t.length <= max) return t;
-  const cut = t.slice(0, max - 1);
-  const at = cut.lastIndexOf(' ');
-  return (at > max * 0.6 ? cut.slice(0, at) : cut)
-    .replace(/[\s,;:.—-]+$/, '') + '…';
-}
-
+// The limits and the clamp/unique helpers live in seo-text.mjs, shared
+// with the campaign prerenderer — one writer, one rule.
+//
+// check_meta.mjs deliberately keeps its OWN literals. It is the GATE:
+// a gate that reads the same constant as the thing it checks can never
+// catch that thing being wrong about the limit.
 /** `2026-03-01T…` → `Mar 2026`, for disambiguating two posts that were
  *  given the same headline months apart. */
 function monthOf(iso) {
@@ -98,26 +89,6 @@ function monthOf(iso) {
   if (Number.isNaN(d.getTime())) return '';
   return new Intl.DateTimeFormat('en-GB',
     { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(d);
-}
-
-/**
- * Makes [want] unique against [taken], preferring the qualifier over a
- * bare counter — "Umrah visa update (Mar 2026)" is a better title than
- * "Umrah visa update (2)", and both beat a failed build.
- */
-function unique(want, qualifier, taken, max) {
-  if (!taken.has(want)) { taken.add(want); return want; }
-  if (qualifier) {
-    const withQ = `${clamp(want, max - qualifier.length - 3)} (${qualifier})`;
-    if (!taken.has(withQ)) { taken.add(withQ); return withQ; }
-  }
-  for (let n = 2; n < 200; n++) {
-    const suffix = ` (${n})`;
-    const withN = `${clamp(want, max - suffix.length)}${suffix}`;
-    if (!taken.has(withN)) { taken.add(withN); return withN; }
-  }
-  taken.add(want);
-  return want;
 }
 
 /** Body text → paragraphs, the same `\n\n` split the app renders. */

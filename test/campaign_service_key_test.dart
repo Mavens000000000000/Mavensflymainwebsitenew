@@ -150,50 +150,85 @@ void main() {
     });
   });
 
-  group('one decision, two documents, one line of code', () {
+  group('one decision, two documents, one function', () {
     // The recurring defect in this codebase is a second copy of a
     // shared decision that is free to drift. The mirror is only safe
-    // because exactly one expression produces both copies, inside one
-    // atomic batch. If that stops being true, this fails.
+    // because exactly ONE function produces both documents, taking the
+    // key from the routing side, and every write site calls it.
     final src = File('lib/features/admin/admin_marketing.dart')
         .readAsStringSync();
+    final model =
+        File('lib/data/models/marketing_page.dart').readAsStringSync();
 
-    test('the page mirror is derived from the routing value', () {
-      expect(src.contains('serviceKey: _routing.serviceKey'), isTrue,
-          reason: 'the public mirror must be the SAME value the '
-              'routing document gets, not a second field the admin '
-              'can set independently');
+    test('campaignDocuments takes the key from the ROUTING document',
+        () {
+      // Not from the page: the fan-out reads the routing copy, so the
+      // routing copy is the authority and the page carries a mirror.
+      final body = model.substring(model.indexOf('campaignDocuments({'));
+      expect(body.contains("p['serviceKey'] = routing.serviceKey;"),
+          isTrue);
     });
 
-    test('the editor never writes a serviceKey from anywhere else', () {
-      final assignments = RegExp(r'serviceKey: (?!_routing\.serviceKey)')
+    test('the editor and Duplicate both go through it', () {
+      expect('campaignDocuments('.allMatches(src).length, 2,
+          reason: 'both write sites — Save and Duplicate — must build '
+              'their pair with the one function');
+    });
+
+    test('no MarketingPage in the admin is given a serviceKey by hand',
+        () {
+      // The page's mirror is written by campaignDocuments and nowhere
+      // else. Two exceptions, both legitimate:
+      //   CampaignRouting(serviceKey: …) builds the ROUTING side, which
+      //   is the authority the pair is derived from;
+      //   the seed button writes a page with no routing document at
+      //   all, so there is no second copy to disagree with.
+      final byHand = [
+        for (final m in RegExp('serviceKey: ').allMatches(src))
+          src.substring(m.start, m.end + 24)
+      ]
+          .where((x) => !x.startsWith("serviceKey: 'flight'"))
+          .where((x) => !src.substring(0, src.indexOf(x))
+              .endsWith('CampaignRouting('))
+          .toList();
+      expect(byHand, isEmpty, reason: byHand.join(' | '));
+      // …and not through the map either. campaignDocuments is the one
+      // place that stamps this key onto a page document.
+      expect(src.contains("['serviceKey']"), isFalse);
+    });
+
+    test('every campaignRouting WRITE uses the pair', () {
+      // A routing document written from anywhere else is a service key
+      // the page never learned about. Reads (the list's joined stream,
+      // Duplicate's source lookup) are not writes.
+      final writes = RegExp(r"set\(db\.collection\('campaignRouting'\)")
           .allMatches(src)
-          .length;
-      expect(assignments, 0,
-          reason: 'a second source for this value is how the page and '
-              'the fan-out come to disagree about what a campaign '
-              'sells');
+          .toList();
+      expect(writes.length, 2,
+          reason: 'expected exactly the Save and Duplicate writes');
+      for (final m in writes) {
+        expect(src.substring(m.end, m.end + 200).contains('docs.routing'),
+            isTrue,
+            reason: 'routing written without campaignDocuments at '
+                'offset ${m.start}');
+      }
     });
 
-    test('both documents are written in ONE batch', () {
-      // A non-atomic pair means a campaign can go live showing a hotel
-      // form while its requests still route as flights, or vice versa.
-      // Anchored on the PAGE write, not on the first batch in the file
-      // — this screen has an earlier, unrelated one, and a guard that
-      // reads the wrong block is a guard that cannot fail.
-      final page = src.indexOf('set(ref, pageMap');
-      expect(page, greaterThan(-1),
-          reason: 'the page document write moved or was renamed');
-      final batch = src.lastIndexOf('db.batch()', page);
-      final commit = src.indexOf('batch.commit()', page);
-      expect(batch, greaterThan(-1));
-      expect(commit, greaterThan(page));
-      final window = src.substring(batch, commit);
-      expect(window.contains("collection('campaignRouting')"), isTrue,
-          reason: 'the routing document must land in the SAME commit '
-              'as the page, or a campaign can go live showing a hotel '
-              'form while its requests still route as flights');
-      expect(window.contains('_routing.toMap()'), isTrue);
+    test('both documents are written in ONE batch, at both sites', () {
+      for (final anchor in ['set(ref, pageMap', 'set(target, docs.page']) {
+        final page = src.indexOf(anchor);
+        expect(page, greaterThan(-1), reason: '$anchor moved');
+        final batch = src.lastIndexOf('db.batch()', page);
+        final commit = src.indexOf('batch.commit()', page);
+        expect(batch, greaterThan(-1));
+        expect(commit, greaterThan(page));
+        final window = src.substring(batch, commit);
+        expect(window.contains("collection('campaignRouting')"), isTrue,
+            reason: 'the routing document must land in the SAME commit '
+                'as the page ($anchor), or a campaign can go live '
+                'showing a hotel form while its requests still route '
+                'as flights');
+      }
     });
   });
 

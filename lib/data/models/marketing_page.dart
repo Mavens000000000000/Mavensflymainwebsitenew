@@ -108,6 +108,52 @@ class MarketingPage {
 
   double get conversionRate => views == 0 ? 0 : leads / views;
 
+  // ── The page's SEO identity, as the BUILD will publish it ──────────
+  //
+  // The prerenderer (tool/seo/promo.mjs) derives a title and a
+  // description for every published campaign, falling back through the
+  // same chain twice: explicit SEO field → campaign content → a
+  // generic sentence. The build's meta check then FAILS the whole
+  // deploy if two routes share either string.
+  //
+  // Duplicate copies `seo` verbatim, so duplicate-then-publish
+  // guarantees that collision — a red pipeline, with the cause named
+  // in a CI log nobody on the marketing side reads. The admin needs
+  // the same two strings to refuse the publish first, which means it
+  // needs the same derivation.
+  //
+  // Two implementations of one rule is the drift this codebase keeps
+  // paying for, so both read the SAME committed fixture in their
+  // tests: tool/seo/campaign-seo-fixture.json. Change one side and its
+  // own test fails.
+
+  /// The `<title>` the prerenderer will publish for this page.
+  String get seoTitleEffective {
+    final explicit = (seo['title'] as String? ?? '').trim();
+    if (explicit.isNotEmpty) return explicit;
+    final hero = (campaign?.heroTitle ?? '').trim();
+    final base = hero.isNotEmpty
+        ? hero
+        : (internalName.trim().isNotEmpty
+            ? internalName.trim()
+            : 'MavensFly Promotion');
+    return '$base | MavensFly';
+  }
+
+  /// The meta description the prerenderer will publish for this page.
+  String get seoDescriptionEffective {
+    final explicit = (seo['description'] as String? ?? '').trim();
+    if (explicit.isNotEmpty) return explicit;
+    final hero = (campaign?.heroSubtitle ?? '').trim();
+    if (hero.isNotEmpty) return hero;
+    return 'A MavensFly Travel & Tours promotional campaign.';
+  }
+
+  /// Whether the published page will ask search engines to index it.
+  /// An indexable campaign page that nothing links to fails the build's
+  /// orphan rule, so the admin refuses to publish one.
+  bool get indexable => seo['noindex'] != true;
+
   Map<String, dynamic> toMap() => {
         'slug': slug,
         'internalName': internalName,
@@ -155,6 +201,34 @@ class MarketingPage {
         createdBy: m['createdBy'] as String? ?? '',
         updatedAt: DateTime.tryParse(m['updatedAt'] as String? ?? ''),
       );
+}
+
+/// The TWO documents a campaign is, built together.
+///
+/// A campaign lives in two places on purpose: the public page at
+/// `marketingPages/{slug}`, which an ad click fetches, and the private
+/// `campaignRouting/{slug}`, which names the suppliers behind a
+/// promotional fare and must never be world-readable.
+///
+/// The service key has to appear in both — the fan-out reads it from
+/// the routing document, and the landing page needs it to choose the
+/// visitor's form. Two copies of one decision is the drift this
+/// codebase keeps paying for, so there is exactly ONE function that
+/// produces the pair, and it takes the key from the routing document.
+/// The page's own [MarketingPage.serviceKey] is ignored here: the
+/// routing is the authority.
+///
+/// Callers must write both maps in a single batch. A campaign that
+/// went live showing a hotel form while its requests still routed as
+/// flights would be the failure this shape exists to prevent.
+({Map<String, dynamic> page, Map<String, dynamic> routing})
+    campaignDocuments({
+  required MarketingPage page,
+  required CampaignRouting routing,
+}) {
+  final p = page.toMap();
+  p['serviceKey'] = routing.serviceKey;
+  return (page: p, routing: routing.toMap());
 }
 
 /// How a campaign's requests reach suppliers — and the reason this
