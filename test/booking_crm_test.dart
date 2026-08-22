@@ -586,4 +586,51 @@ void main() {
       expect(m.marginPkr, 20000);
     });
   });
+
+  group('a field that is written and read by nothing says so', () {
+    // Four defects in this branch were the same shape: a comment
+    // describing behaviour that was never built. The cure is not to
+    // delete the fields — they carry real data — but to stop the code
+    // claiming they do something.
+    final model =
+        File('lib/data/models/booking_crm.dart').readAsStringSync();
+
+    test('groupId no longer promises a cascade that does not exist', () {
+      expect(model.contains('cascade to its members'), isFalse,
+          reason: 'nothing cascades anything to a group today');
+      expect(model.contains('RECORDED AND READ BY NOTHING YET'), isTrue);
+    });
+
+    test('supplierId says why it is empty', () {
+      expect(model.contains('captures the supplier by NAME'), isTrue);
+    });
+
+    test('but the lead link is now actually shown', () {
+      // leadId and leadCollection were written on every converted
+      // booking and read by nothing, so the one link back to where the
+      // customer started was invisible.
+      final detail =
+          File('lib/features/admin/booking_detail.dart').readAsStringSync();
+      expect(detail.contains('b.leadId'), isTrue);
+      expect(detail.contains('b.leadCollection'), isTrue);
+    });
+
+    test('and both survive a round trip, because they are real data', () {
+      final b = ConfirmedBooking(
+        number: 'MF-BKG-1',
+        dept: 'umrah',
+        leadId: 'lead-991',
+        leadCollection: 'inquiries',
+        groupId: 'GRP-DEC-01',
+        components: const [
+          BookingComponent(id: 'c1', kind: 'flight', supplierId: 'v7'),
+        ],
+      );
+      final back = ConfirmedBooking.fromMap(b.number, b.toMap());
+      expect(back.leadId, 'lead-991');
+      expect(back.leadCollection, 'inquiries');
+      expect(back.groupId, 'GRP-DEC-01');
+      expect(back.components.single.supplierId, 'v7');
+    });
+  });
 }

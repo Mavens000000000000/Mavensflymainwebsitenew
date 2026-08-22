@@ -325,7 +325,18 @@ class BookingComponent {
   final String kind;
 
   final ComponentStatus status;
+
+  /// The `vendors` document id, when the supplier is one of ours.
+  ///
+  /// Also recorded and read by nothing today: the component editor
+  /// captures the supplier by NAME, because a leg is often bought from
+  /// somebody who is not in the vendor list at all. The id is here so a
+  /// future pick-from-vendors control has somewhere to put its answer
+  /// without a migration.
   final String supplierId;
+
+  /// What to call the supplier on screen and on a voucher. This is the
+  /// one the operator types and the one everything reads.
   final String supplierName;
 
   /// The supplier's own reference — PNR, hotel confirmation number,
@@ -740,8 +751,16 @@ class ConfirmedBooking {
   final String leadId;
   final String leadCollection;
 
-  /// A group departure this booking belongs to. Deadlines set on the
-  /// group cascade to its members.
+  /// A group departure this booking belongs to.
+  ///
+  /// RECORDED AND READ BY NOTHING YET. It is written when a booking is
+  /// created from a group and survives every edit, so the data is there
+  /// the day group handling ships — but no deadline cascades to it, no
+  /// screen filters on it, and nothing here should be read as promising
+  /// that it does. An earlier version of this comment claimed group
+  /// deadlines flowed down to member bookings — a description of an
+  /// intention rather than of the code, and the fourth of its kind
+  /// found on this branch.
   final String groupId;
 
   final List<BookingComponent> components;

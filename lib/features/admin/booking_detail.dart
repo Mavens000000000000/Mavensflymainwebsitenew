@@ -403,6 +403,16 @@ class BookingDetailDialog extends ConsumerWidget {
             DetailRow('Email', b.email),
             DetailRow('Department', Department.byId(b.dept).label),
             DetailRow('Assigned to', b.assignedTo),
+            // The lead this came from. `leadId` and `leadCollection`
+            // were both written on every converted booking and read by
+            // nothing — so the one link back to where the customer
+            // started was stored and never shown.
+            if (b.leadId.isNotEmpty)
+              DetailRow(
+                  b.leadCollection == 'bookings'
+                      ? 'From website booking'
+                      : 'From lead',
+                  b.leadId),
             if (b.requestRef.isNotEmpty) DetailRow('Request', b.requestRef),
             if (b.quotationNumber.isNotEmpty)
               DetailRow('Quotation', b.quotationNumber),
