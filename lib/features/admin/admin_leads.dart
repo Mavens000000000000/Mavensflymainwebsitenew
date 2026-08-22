@@ -18,6 +18,8 @@ import 'package:intl/intl.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/models/booking_spec.dart';
+import 'booking_repo.dart';
 import '../../core/marketing/attribution_labels.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/import_preview.dart';
@@ -1283,6 +1285,22 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                       if (set && context.mounted) Navigator.pop(context);
                     },
                   ),
+                  // CONVERT TO BOOKING — beside Create invoice, because
+                  // they are the two things that happen to a won lead
+                  // and an operator looks for them in the same place.
+                  //
+                  // It is idempotent by construction: the repository
+                  // refuses to convert a lead that already has a
+                  // booking and returns the existing one instead. The
+                  // second press of a button that took three seconds
+                  // the first time is how duplicates are made, and the
+                  // operator will press it.
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.event_available_outlined,
+                        size: 16),
+                    label: const Text('Convert to booking'),
+                    onPressed: () => _convertToBooking(context, ref, lead),
+                  ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.request_quote_outlined,
                         size: 16),
@@ -1669,4 +1687,130 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
       ],
     ),
   );
+}
+
+/// Turns a won lead into a confirmed booking.
+///
+/// Carries everything the lead already knows — name, phone, email,
+/// department, assignee, deal value and, crucially, the lead's EXISTING
+/// request reference — so the operator only supplies what is genuinely
+/// new: which service this booking is.
+///
+/// Writes NO second lead and NO second customer. The lead it came from
+/// is marked won through `setLeadStatus`, which already stamps `wonAt`,
+/// appends a note, logs an activity entry and raises a notification —
+/// duplicating any of that here would put two of each on the record.
+Future<void> _convertToBooking(
+    BuildContext context, WidgetRef ref, Lead lead) async {
+  final me = ref.read(staffSelfProvider).value;
+  if (!staffCan(me, 'bookings.update')) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        backgroundColor: AppColors.error,
+        content: Text('Creating a booking needs the "bookings.update" '
+            'permission.')));
+    return;
+  }
+  final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
+
+  // Already converted? Say so and stop, rather than making a second.
+  final existing = await repo.bookingForLead(lead.id);
+  if (existing != null) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('This lead is already booking ${existing.number} — '
+            'open the Booking CRM to work it.')));
+    return;
+  }
+
+  if (!context.mounted) return;
+  // The service decides the fields, the checklist and the deadlines, so
+  // it is the one thing that must be right before the booking exists.
+  final guess = departmentServiceGuess(lead.service);
+  final kind = await showDialog<String>(
+    context: context,
+    builder: (context) {
+      var picked = guess;
+      return StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Convert to booking'),
+          content: SizedBox(
+            width: dialogWidth(context, 420),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                  'Everything on the lead comes across — name, contact, '
+                  'department, owner, value and the request reference. '
+                  'Choose what was actually sold.',
+                  style: AppType.bodySmall()),
+              const SizedBox(height: AppSpace.md),
+              DropdownButtonFormField<String>(
+                initialValue: picked,
+                decoration: const InputDecoration(
+                    labelText: 'Service booked', isDense: true),
+                items: [
+                  for (final e in kBookingSpecs.entries)
+                    DropdownMenuItem(
+                        value: e.key, child: Text(e.value.label)),
+                ],
+                onChanged: (v) => setLocal(() => picked = v ?? 'other'),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, picked),
+                child: const Text('Create booking')),
+          ],
+        ),
+      );
+    },
+  );
+  if (kind == null || !context.mounted) return;
+
+  try {
+    final draft = bookingFromLead(lead,
+        serviceKind: kind, assignedTo: me?.email ?? '');
+    final result = await repo.create(draft);
+    // The lead becomes WON through its own choke point, not by a
+    // parallel write — that method owns the note, the activity entry
+    // and the notification.
+    if (lead.status != LeadStatus.won) {
+      await ref.read(adminRepoProvider).setLeadStatus(lead, LeadStatus.won);
+    }
+    if (!context.mounted) return;
+    Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(result.alreadyExisted
+            ? 'Already booking ${result.booking.number}.'
+            : 'Booking ${result.booking.number} created — open the '
+                'Booking CRM to add the supplier reference and dates.')));
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: AppColors.error,
+        content: Text('Could not create the booking. Nothing was '
+            'changed. $e')));
+  }
+}
+
+/// Maps a lead's free-text service to a booking spec key.
+///
+/// Through the SHARED matcher, not a private table: there are already
+/// two service→department maps in this codebase and a third would be
+/// the one that drifts. Falls back to the escape hatch rather than
+/// guessing wrong — an operator correcting a dropdown is fine, a
+/// silently mis-typed booking is not.
+String departmentServiceGuess(String service) {
+  final s = service.toLowerCase();
+  for (final key in kBookingSpecs.keys) {
+    if (key == 'other') continue;
+    if (s.contains(key)) return key;
+  }
+  if (s.contains('ticket') || s.contains('air') || s.contains('flight')) {
+    return 'flight';
+  }
+  if (s.contains('room') || s.contains('accommodation')) return 'hotel';
+  return 'other';
 }

@@ -1,0 +1,280 @@
+// The morning board, and the two rules that keep it worth opening.
+//
+//   1. Every tile is ZERO-ABLE. A count that can never reach zero is a
+//      report, not a tile — and putting one on the board breaks the
+//      clear-the-board habit the others create.
+//   2. The tile count and the list it opens are THE SAME FUNCTION.
+//      Two implementations of "needs attention" is how a board comes to
+//      say 3 and show 5, after which nobody believes either.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/features/admin/admin_booking_crm.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+
+final now = DateTime.utc(2026, 8, 22, 9);
+
+ConfirmedBooking b({
+  required String number,
+  BookingStage stage = BookingStage.confirmed,
+  int? departsInDays,
+  String kind = 'flight',
+  ComponentStatus status = ComponentStatus.confirmed,
+  List<BookingTask> tasks = const [],
+  String invoice = 'MF-INV-1',
+  BookingCancellation cancellation = const BookingCancellation(),
+  String dept = 'ticketing',
+  String assignedTo = '',
+}) =>
+    ConfirmedBooking(
+      number: number,
+      stage: stage,
+      dept: dept,
+      assignedTo: assignedTo,
+      invoiceNumber: invoice,
+      components: [
+        BookingComponent(
+          id: 'c1',
+          kind: kind,
+          status: status,
+          supplierRef: status == ComponentStatus.confirmed ? 'REF1' : '',
+          startAt: departsInDays == null
+              ? null
+              : now.add(Duration(days: departsInDays)),
+        ),
+      ],
+      tasks: tasks,
+      cancellation: cancellation,
+      createdAt: now,
+    ).rollUp(now: now);
+
+void main() {
+  group('every tile can reach zero', () {
+    test('an empty book shows nothing on every lens', () {
+      // The property that makes them tiles rather than reports.
+      for (final lens in BookingLens.values) {
+        expect(applyLens(const [], lens, now), isEmpty, reason: lens.id);
+      }
+    });
+
+    test('and a healthy book clears the actionable ones', () {
+      // One booking, far away, fully confirmed, invoiced, nothing open.
+      final healthy = [b(number: 'B1', departsInDays: 90)];
+      for (final lens in [
+        BookingLens.departingToday,
+        BookingLens.departingTomorrow,
+        BookingLens.next7,
+        BookingLens.overdueTasks,
+        BookingLens.unconfirmed,
+        BookingLens.unpaid,
+        BookingLens.refundOwed,
+        BookingLens.attention,
+      ]) {
+        expect(applyLens(healthy, lens, now), isEmpty, reason: lens.id);
+      }
+      // …and still appears where it should.
+      expect(applyLens(healthy, BookingLens.all, now).length, 1);
+      expect(applyLens(healthy, BookingLens.ready, now).length, 1);
+    });
+  });
+
+  group('the lenses answer the question they are labelled with', () {
+    test('departing today means today, not "soon"', () {
+      final all = [
+        b(number: 'today', departsInDays: 0),
+        b(number: 'tomorrow', departsInDays: 1),
+        b(number: 'week', departsInDays: 6),
+      ];
+      expect(applyLens(all, BookingLens.departingToday, now).single.number,
+          'today');
+      expect(
+          applyLens(all, BookingLens.departingTomorrow, now).single.number,
+          'tomorrow');
+      expect(applyLens(all, BookingLens.next7, now).length, 3);
+    });
+
+    test('a booking that already departed is not "next 7 days"', () {
+      final all = [b(number: 'gone', departsInDays: -3)];
+      expect(applyLens(all, BookingLens.next7, now), isEmpty);
+    });
+
+    test('awaiting supplier means no reference, whatever the tick says',
+        () {
+      final all = [
+        b(number: 'ok'),
+        b(number: 'waiting', status: ComponentStatus.requested),
+      ];
+      expect(applyLens(all, BookingLens.unconfirmed, now).single.number,
+          'waiting');
+    });
+
+    test('check-ins today looks at HOTELS, not departures', () {
+      final all = [
+        b(number: 'flight', kind: 'flight', departsInDays: 0),
+        b(number: 'hotel', kind: 'hotel', departsInDays: 0),
+      ];
+      expect(applyLens(all, BookingLens.checkInsToday, now).single.number,
+          'hotel');
+    });
+
+    test('refund owed survives the booking being cancelled', () {
+      // The whole reason cancellation is an object: a cancelled booking
+      // drops off every other list, and the money owed must not drop
+      // off with it.
+      final all = [
+        b(
+          number: 'refund',
+          stage: BookingStage.cancelled,
+          cancellation: BookingCancellation(at: now, refundDuePkr: 50000),
+        ),
+      ];
+      expect(applyLens(all, BookingLens.attention, now), isEmpty,
+          reason: 'a cancelled booking must not keep raising alerts');
+      expect(applyLens(all, BookingLens.refundOwed, now).length, 1,
+          reason: 'but the money it owes must stay visible');
+    });
+  });
+
+  group('a dormant booking is off every actionable board', () {
+    for (final stage in [
+      BookingStage.cancelled,
+      BookingStage.completed,
+      BookingStage.onHold,
+    ]) {
+      test('${stage.id} departing today is not chased', () {
+        // A cancelled booking that keeps appearing on the departures
+        // board teaches the desk the whole board is stale.
+        final all = [
+          b(
+            number: 'x',
+            stage: stage,
+            departsInDays: 0,
+            status: ComponentStatus.requested,
+            tasks: [
+              BookingTask(
+                  code: 't',
+                  title: 'Issue ticket',
+                  blocking: true,
+                  dueAt: now.subtract(const Duration(days: 2))),
+            ],
+          ),
+        ];
+        for (final lens in [
+          BookingLens.departingToday,
+          BookingLens.next7,
+          BookingLens.unconfirmed,
+          BookingLens.overdueTasks,
+          BookingLens.attention,
+        ]) {
+          expect(applyLens(all, lens, now), isEmpty, reason: lens.id);
+        }
+      });
+    }
+  });
+
+  group('needs attention is the union, and it is not everything', () {
+    test('an overdue task puts a booking on it', () {
+      final all = [
+        b(number: 'x', departsInDays: 40, tasks: [
+          BookingTask(
+              code: 't',
+              title: 'Get the visa',
+              dueAt: now.subtract(const Duration(days: 1))),
+        ]),
+      ];
+      expect(applyLens(all, BookingLens.attention, now).length, 1);
+    });
+
+    test('a quiet booking far out stays off it', () {
+      expect(
+          applyLens([b(number: 'x', departsInDays: 120)],
+              BookingLens.attention, now),
+          isEmpty);
+    });
+  });
+
+  group('department scoping', () {
+    const owner = StaffMember(
+        email: 'o@x.dev', name: 'O', department: Department.superAdmin);
+    const ticketing = StaffMember(
+        email: 't@x.dev', name: 'T', department: Department.ticketing);
+    const accounts = StaffMember(
+        email: 'a@x.dev', name: 'A', department: Department.accounts);
+    final all = [
+      b(number: 'tick', dept: 'ticketing'),
+      b(number: 'umrah', dept: 'umrah'),
+    ];
+
+    test('the owner sees everything', () {
+      expect(visibleBookings(all, owner).length, 2);
+    });
+
+    test('a department sees its own', () {
+      expect(visibleBookings(all, ticketing).single.number, 'tick');
+    });
+
+    test('accounts see every department, because they work the money',
+        () {
+      expect(visibleBookings(all, accounts).length, 2);
+    });
+
+    test('and a booking assigned to you personally follows you', () {
+      final mixed = [b(number: 'mine', dept: 'umrah', assignedTo: 't@x.dev')];
+      expect(visibleBookings(mixed, ticketing).single.number, 'mine');
+    });
+
+    test('signed out sees nothing', () {
+      expect(visibleBookings(all, null), isEmpty);
+    });
+  });
+
+  group('the wiring is real, not a placeholder', () {
+    final src =
+        File('lib/features/admin/admin_booking_crm.dart').readAsStringSync();
+
+    test('the tile count and the list are the same function', () {
+      // Two implementations of "needs attention" is how a board comes to
+      // say 3 and show 5.
+      expect(RegExp(r'applyLens\(').allMatches(src).length,
+          greaterThanOrEqualTo(2));
+      expect(src.contains('int n(BookingLens l) => applyLens('), isTrue);
+    });
+
+    test('the section is registered and gated on an existing permission',
+        () {
+      final dash = File('lib/features/admin/admin_dashboard.dart')
+          .readAsStringSync();
+      expect(dash.contains('AdminBookingCrmSection'), isTrue);
+      expect(dash.contains("_perm('bookings.view')"), isTrue);
+    });
+
+    test('the leads screen offers the conversion', () {
+      final leads =
+          File('lib/features/admin/admin_leads.dart').readAsStringSync();
+      expect(leads.contains('Convert to booking'), isTrue);
+      expect(leads.contains('bookingForLead'), isTrue,
+          reason: 'it must refuse to convert the same lead twice');
+      expect(leads.contains('bookingFromLead('), isTrue);
+    });
+
+    test('write actions are hidden from a viewer', () {
+      expect(src.contains("staffCan(me, 'bookings.update')"), isTrue);
+      expect(src.contains('if (canManage)'), isTrue);
+    });
+
+    test('the rules make this collection staff-only', () {
+      // `bookings` allows create: if true. This one must not — a
+      // customer who could mint a confirmed booking would be putting
+      // work on a department's board.
+      final rules = File('firestore.rules').readAsStringSync();
+      final at = rules.indexOf('match /confirmedBookings/{number}');
+      expect(at, greaterThan(-1));
+      final block = rules.substring(at, at + 900);
+      expect(block.contains('allow create, update: if '
+          "hasPerm('bookings.update')"), isTrue);
+      expect(block.contains('allow create: if true'), isFalse);
+    });
+  });
+}

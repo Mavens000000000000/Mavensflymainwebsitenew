@@ -17,6 +17,7 @@ import 'admin_finance.dart';
 import 'admin_finance_saas.dart';
 import 'admin_group_tickets.dart';
 import 'admin_invoices.dart';
+import 'admin_booking_crm.dart';
 import 'admin_leads.dart';
 import 'admin_marketing.dart';
 import 'admin_packages.dart';
@@ -105,6 +106,12 @@ final _sections = <_Section>[
       group: 'OPERATIONS'),
   _Section(Icons.insights_outlined, 'CRM Insights',
       () => const AdminCrmInsights(), _perm('crm.insights'),
+      group: 'OPERATIONS'),
+  // The operational board: what is confirmed, and what is about to go
+  // wrong. Gated on `bookings.view`, which already exists in the
+  // catalog and already sits in eight department defaults.
+  _Section(Icons.event_available_outlined, 'Booking CRM',
+      () => const AdminBookingCrmSection(), _perm('bookings.view'),
       group: 'OPERATIONS'),
   _Section(Icons.campaign_outlined, 'Marketing Pages',
       // marketing.view was defined and never checked. Viewing campaign

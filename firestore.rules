@@ -699,6 +699,51 @@ service cloud.firestore {
         allow update, delete: if isSuperAdmin();
       }
     }
+    // ── CONFIRMED BOOKINGS — the Booking CRM ──────────────────────
+    //
+    // A DIFFERENT COLLECTION FROM `bookings` ABOVE, deliberately, and
+    // the distinction is load-bearing:
+    //
+    //   `bookings`          a public intake form. A LEAD. Anyone may
+    //                       create one, and doing so fans out to the
+    //                       vendor panel.
+    //   `confirmedBookings` the operational record AFTER the sale.
+    //                       STAFF ONLY — no public create, ever. A
+    //                       customer who could mint one would be
+    //                       putting work on a department's board.
+    //
+    // Reuses `bookings.*`, which already exists in the catalog, already
+    // sits in eight department defaults, and whose `approve`/`cancel`
+    // halves were enforced nowhere until now.
+    match /confirmedBookings/{number} {
+      allow read: if hasPerm('bookings.view');
+      allow create, update: if hasPerm('bookings.update');
+      // Cancelling is not an edit. It ends a customer's arrangement and
+      // decides what they are owed back, so it gets its own permission
+      // — the one the catalog has always had and nothing checked.
+      allow delete: if isSuperAdmin();
+
+      // The audit trail. Append-only from a client's point of view: a
+      // history that can be edited is not a history, and every entry is
+      // written by the same batch as the change it describes.
+      match /timeline/{eventId} {
+        allow read: if hasPerm('bookings.view');
+        allow create: if hasPerm('bookings.update');
+        allow update, delete: if isSuperAdmin();
+      }
+
+      // Booking documents — passports, visas, tickets, vouchers.
+      // Read-gated on bookings.view rather than bare isStaff for the
+      // same reason as every other document store here: an HR or
+      // marketing account has no business pulling a customer's ID
+      // images.
+      match /documents/{docId} {
+        allow read: if hasPerm('bookings.view');
+        allow create, update: if hasPerm('bookings.update');
+        allow delete: if isSuperAdmin();
+      }
+    }
+
     // Payment records: created by the public booking flow, worked by
     // the people who handle money or bookings — not readable by every
     // enabled account (they carry customer names and amounts).

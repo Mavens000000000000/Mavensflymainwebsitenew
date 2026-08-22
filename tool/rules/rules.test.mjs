@@ -353,6 +353,65 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
     assertFails(getDoc(doc(watcher, 'campaignRouting/saudi-promo-tickets'))));
 }
 
+console.log('\n── 7. Confirmed bookings: staff only, and never public ──');
+{
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'confirmedBookings/MF-BKG-260822-000010'), {
+      number: 'MF-BKG-260822-000010', customerName: 'Ayesha Khan',
+      dept: 'umrah', stage: 'confirmed',
+    });
+    await setDoc(doc(db, 'staff/ops@mavensfly.dev'), {
+      email: 'ops@mavensfly.dev', department: 'umrah', enabled: true,
+      role: 'staff',
+      perms: { 'bookings.view': true, 'bookings.update': true },
+      permsConfigured: true,
+    });
+  });
+  const anon = env.unauthenticatedContext().firestore();
+  const ops = as('ops@mavensfly.dev');
+  const finance = as('asif@mavensfly.dev');
+
+  // `bookings` (the public intake form) allows create: if true. This is
+  // a DIFFERENT collection and must not — a customer who could mint one
+  // would be putting work on a department's board.
+  await check('a visitor cannot CREATE a confirmed booking', () =>
+    assertFails(setDoc(doc(anon, 'confirmedBookings/forged'),
+      { number: 'forged', stage: 'confirmed' })));
+  await check('a visitor cannot read one', () =>
+    assertFails(getDoc(doc(anon, 'confirmedBookings/MF-BKG-260822-000010'))));
+  await check('a visitor cannot enumerate them', () =>
+    assertFails(getDocs(collection(anon, 'confirmedBookings'))));
+
+  await check('operations staff read the book', () =>
+    assertSucceeds(getDoc(doc(ops, 'confirmedBookings/MF-BKG-260822-000010'))));
+  await check('…and work it', () =>
+    assertSucceeds(updateDoc(
+      doc(ops, 'confirmedBookings/MF-BKG-260822-000010'),
+      { stage: 'processing' })));
+  await check('…and append to its timeline', () =>
+    assertSucceeds(setDoc(
+      doc(ops,
+        'confirmedBookings/MF-BKG-260822-000010/timeline/e1'),
+      { what: 'Status › Processing', by: 'ops@mavensfly.dev' })));
+  await check('…but cannot rewrite history', () =>
+    assertFails(updateDoc(
+      doc(ops, 'confirmedBookings/MF-BKG-260822-000010/timeline/e1'),
+      { what: 'something else' })));
+  await check('…nor delete a booking', () =>
+    assertFails(deleteDoc(
+      doc(ops, 'confirmedBookings/MF-BKG-260822-000010'))));
+
+  // asif holds accounts + read-only CRM, and no bookings.* at all.
+  await check('an account without bookings.view is refused', () =>
+    assertFails(getDoc(
+      doc(finance, 'confirmedBookings/MF-BKG-260822-000010'))));
+  await check('a visitor cannot read a booking document', () =>
+    assertFails(getDoc(
+      doc(anon,
+        'confirmedBookings/MF-BKG-260822-000010/documents/passport'))));
+}
+
 // ── The audit hardening (Aug 2026): departments stay in their lane ─────
 {
   console.log('\n— department lanes: documents, payments, CMS writes —');
