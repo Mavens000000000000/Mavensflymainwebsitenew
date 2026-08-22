@@ -24,6 +24,7 @@ import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
+import 'booking_calendar_view.dart';
 import 'booking_detail.dart';
 import 'booking_providers.dart';
 import 'booking_reports_panel.dart';
@@ -146,6 +147,7 @@ class AdminBookingCrmSection extends ConsumerStatefulWidget {
 class _AdminBookingCrmSectionState
     extends ConsumerState<AdminBookingCrmSection> {
   BookingLens _lens = BookingLens.attention;
+  bool _calendar = false;
   String _search = '';
   String? _service;
   String? _stage;
@@ -198,6 +200,23 @@ class _AdminBookingCrmSectionState
               'the customer travels.',
           count: mine.length,
           actions: [
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.view_list_outlined, size: 16),
+                    label: Text('List')),
+                ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.calendar_month_outlined, size: 16),
+                    label: Text('Calendar')),
+              ],
+              selected: {_calendar},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) =>
+                  setState(() => _calendar = v.first),
+            ),
+            const SizedBox(width: AppSpace.sm),
             OutlinedButton.icon(
               icon: const Icon(Icons.summarize_outlined, size: 17),
               label: const Text('Reports'),
@@ -216,31 +235,38 @@ class _AdminBookingCrmSectionState
           ],
         ),
         const SizedBox(height: AppSpace.md),
-        _tiles(mine, now),
-        const SizedBox(height: AppSpace.md),
-        _filters(mine),
-        const SizedBox(height: AppSpace.sm),
-        Expanded(
-          child: rows.isEmpty
-              ? EmptyState(
-                  icon: Icons.event_available_outlined,
-                  title: _lens == BookingLens.attention
-                      ? 'Nothing needs attention'
-                      : 'Nothing here',
-                  message: _lens == BookingLens.attention
-                      ? 'No confirmed booking has an overdue task, a '
-                          'deadline inside a week, or a supplier still to '
-                          'confirm. This is the state to aim for.'
-                      : 'No booking matches this view.',
-                )
-              : ListView.separated(
-                  itemCount: rows.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpace.sm),
-                  itemBuilder: (context, i) =>
-                      _BookingRow(booking: rows[i], now: now),
-                ),
-        ),
+        // The calendar draws the same department-scoped list, NOT the
+        // lens: a saved view that silently hid two thirds of the month
+        // would be worse than no calendar at all.
+        if (_calendar)
+          Expanded(child: BookingCalendar(bookings: mine))
+        else ...[
+          _tiles(mine, now),
+          const SizedBox(height: AppSpace.md),
+          _filters(mine),
+          const SizedBox(height: AppSpace.sm),
+          Expanded(
+            child: rows.isEmpty
+                ? EmptyState(
+                    icon: Icons.event_available_outlined,
+                    title: _lens == BookingLens.attention
+                        ? 'Nothing needs attention'
+                        : 'Nothing here',
+                    message: _lens == BookingLens.attention
+                        ? 'No confirmed booking has an overdue task, a '
+                            'deadline inside a week, or a supplier still '
+                            'to confirm. This is the state to aim for.'
+                        : 'No booking matches this view.',
+                  )
+                : ListView.separated(
+                    itemCount: rows.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpace.sm),
+                    itemBuilder: (context, i) =>
+                        _BookingRow(booking: rows[i], now: now),
+                  ),
+          ),
+        ],
       ]),
     );
   }
