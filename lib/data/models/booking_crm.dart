@@ -328,7 +328,7 @@ class BookingComponent {
 
   /// The `vendors` document id, when the supplier is one of ours.
   ///
-  /// Also recorded and read by nothing today: the component editor
+  /// READ BY NOTHING today: the component editor
   /// captures the supplier by NAME, because a leg is often bought from
   /// somebody who is not in the vendor list at all. The id is here so a
   /// future pick-from-vendors control has somewhere to put its answer
@@ -775,9 +775,17 @@ class ConfirmedBooking {
 
   // ── Rolled up from the components. A CACHE, never authoritative. ───
   //
-  // They exist only so the dashboard can range-query. `rollUp()`
-  // recomputes all three from the components on every write; nothing
-  // else may set them, and nobody types them.
+  // `rollUp()` recomputes all three from the components on every write;
+  // nothing else may set them, and nobody types them.
+  //
+  // They were written to be range-queried by the dashboard, and the
+  // dashboard does not range-query them: it filters the loaded window
+  // in Dart, because composite indexes are deployed by hand here and a
+  // missing one throws for every department user at once. `travelStart`
+  // and `travelEnd` earn their keep anyway — the Sheets mirror reads
+  // both. `nextDeadlineAt` is READ BY NOTHING, and is kept because the
+  // day a range query is safe to add, the field is already correct on
+  // every document rather than needing a backfill.
   final DateTime? travelStartAt;
   final DateTime? travelEndAt;
   final DateTime? nextDeadlineAt;

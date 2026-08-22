@@ -621,6 +621,17 @@ class _TaskTile extends StatelessWidget {
           if (overdue) 'OVERDUE',
           if (t.state == TaskState.waived && t.waivedReason.isNotEmpty)
             'not required — ${t.waivedReason}',
+          // `doneAt` and `doneBy` are written by every tick and were
+          // shown nowhere, so "who signed this off, and when" — the
+          // only question anyone asks about a completed task — had no
+          // answer in the console that recorded it.
+          if (t.state == TaskState.done && t.doneAt != null)
+            'done ${_when(t.doneAt!)}'
+                '${t.doneBy.isNotEmpty ? " by ${t.doneBy}" : ""}',
+          if (t.state == TaskState.done &&
+              t.doneAt == null &&
+              t.doneBy.isNotEmpty)
+            'done by ${t.doneBy}',
           if (t.state == TaskState.blocked) 'blocked',
           if (t.owner.isNotEmpty) t.owner,
         ].join(' · '),

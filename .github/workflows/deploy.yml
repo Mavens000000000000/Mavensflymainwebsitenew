@@ -141,6 +141,16 @@ jobs:
       - name: Every companion voucher can retract itself
         run: node tool/build/check_vouchers.mjs
 
+      # A field written to Firestore, serialised, documented — and read
+      # by nothing. Harmless as data; the damage is the doc comment
+      # beside it, which describes behaviour nobody built and is read
+      # later as a description of the system. One of them claimed the
+      # panel "must not chase a balance on a document that no longer
+      # stands" while the panel did exactly that. Either the field is
+      # used, or its comment says in writing that it is not.
+      - name: No stored field is read by nothing in silence
+        run: node tool/build/check_deadfields.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 

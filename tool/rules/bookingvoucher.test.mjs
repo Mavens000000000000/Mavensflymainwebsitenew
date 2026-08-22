@@ -26,6 +26,13 @@ import {
   voucherBlockers, buildVoucherModel,
 } from "../../functions/voucher-model.js";
 
+// Resolved from THIS file, not from the shell's working directory: the
+// suite is run both from the repo root and from tool/rules, and three
+// of these tests read repo files. Bare relative paths made them pass or
+// fail on where you happened to be standing.
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
+const read = (p) => readFileSync(`${ROOT}/${p}`, 'utf8');
+
 const hotel = {
   id: "c1",
   kind: "hotel",
@@ -207,14 +214,14 @@ test("the voucher number lives OUTSIDE the components array", () => {
   // The console saves a booking by merging toMap(), which replaces the
   // whole array. A number stored in an element would be erased by the
   // next edit and the customer's link would 404.
-  const src = readFileSync("functions/booking-voucher.js", "utf8");
+  const src = read("functions/booking-voucher.js");
   assert.ok(/vouchers/.test(src));
-  const app = readFileSync("server/app.js", "utf8");
+  const app = read("server/app.js");
   assert.ok(!/voucherNumber: number2/.test(app));
   assert.ok(/vouchers: \{/.test(app),
     "the route must write the top-level vouchers map");
 
-  const dart = readFileSync("lib/data/models/booking_crm.dart", "utf8");
+  const dart = read("lib/data/models/booking_crm.dart");
   assert.ok(/final Map<String, dynamic> vouchers;/.test(dart));
   // Read on the way in, never written on the way out.
   assert.ok(/vouchers: Map<String, dynamic>\.from\(/.test(dart));
@@ -224,24 +231,23 @@ test("the voucher number lives OUTSIDE the components array", () => {
 });
 
 test("there is exactly ONE voucher document engine", () => {
-  const bv = readFileSync("functions/booking-voucher.js", "utf8");
+  const bv = read("functions/booking-voucher.js");
   for (const own of ["VOUCHER_TITLES", "buildVoucherPdf", "voucherRows"]) {
     assert.ok(!bv.includes(own),
       `booking-voucher.js defines ${own} — that is a second engine`);
   }
   assert.ok(/buildVoucherModel/.test(
-    readFileSync("server/app.js", "utf8")));
+    read("server/app.js")));
 });
 
 test("both buttons share one not-ready explanation", () => {
-  const shared = readFileSync(
-    "lib/features/admin/voucher_action.dart", "utf8");
+  const shared = read("lib/features/admin/voucher_action.dart");
   assert.ok(/VoucherNotReady/.test(shared));
   for (const caller of [
     "lib/features/admin/admin_hotel_desk.dart",
     "lib/features/admin/booking_detail.dart",
   ]) {
-    const src = readFileSync(caller, "utf8");
+    const src = read(caller);
     assert.ok(/issueAndOpenVoucher\(/.test(src), caller);
     assert.ok(!/on VoucherNotReady catch/.test(src),
       `${caller} handles the 409 itself — that is the second copy`);
