@@ -38,6 +38,17 @@
 > held for quiet hours or backed off — the change-listener cannot see
 > those, because a held document changes no more.
 >
+> **Which events are LIVE today.** The catalogue defines 32; these are
+> the ones something currently raises: `lead.new`, `lead.assigned`,
+> `lead.status`, `lead.followup`, `lead.imported`, `request.new`,
+> `vendor.quote`, `vendor.booking`, `invoice.created`,
+> `payment.received`, `booking.confirmed`, `booking.assigned`,
+> `booking.status`, `booking.cancelled`, `booking.voucher`,
+> `booking.deadline`, `booking.approaching`, `booking.docs` and
+> `task.overdue`. The rest are defined so a caller has a correct name
+> to use when that workflow ships — they are not silently broken, they
+> are simply not raised yet.
+>
 > **The honest gap.** FCM push is implemented and inert: it sends to
 > `staff/{email}.fcmTokens`, and nothing writes those tokens because no
 > mobile app exists yet. WhatsApp and the in-app centre both work

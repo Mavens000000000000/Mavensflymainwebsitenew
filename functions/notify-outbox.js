@@ -103,6 +103,17 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
   // the only one: a ticketing time limit expiring at 4am is exactly the
   // thing worth waking somebody for.
   const urgent = priority === "urgent";
+  // ALREADY HELD — checked FIRST, and the order is load-bearing.
+  //
+  // Writing `sendAfter` changes the document, which fires the very
+  // listener that put it there. Recomputing quiet hours before this
+  // check would write the same stamp again, fire again, and spin
+  // forever on a document nobody was even trying to deliver. Returning
+  // without a write is what breaks the cycle.
+  const sendAfter = Date.parse(String(n.sendAfter || ""));
+  if (Number.isFinite(sendAfter) && sendAfter > at.getTime()) {
+    return { deferred: "not yet due" };
+  }
   if (!urgent && inQuietHours(settings, at.getTime())) {
     await ref.update({
       sendAfter: new Date(quietHoursEndMs(settings, at.getTime()))
@@ -110,10 +121,6 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
       heldFor: "quiet hours",
     });
     return { deferred: "quiet hours" };
-  }
-  const sendAfter = Date.parse(String(n.sendAfter || ""));
-  if (Number.isFinite(sendAfter) && sendAfter > at.getTime()) {
-    return { deferred: "not yet due" };
   }
 
   // Per-event WhatsApp template, editable in Admin -> WhatsApp

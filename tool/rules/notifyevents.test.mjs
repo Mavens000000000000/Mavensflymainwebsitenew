@@ -489,3 +489,24 @@ test('and the Dart rule is the SAME rule', () => {
   assert.ok(!/mine\[channel\] == true/.test(dart),
     'a user turning a channel back ON is the defect this guards');
 });
+
+test('a held message does not re-hold itself for ever', async () => {
+  // Writing `sendAfter` changes the document, which fires the listener
+  // that wrote it. If the quiet-hours check ran before the already-held
+  // check, the second pass would write the same stamp again and spin —
+  // on a document nobody was trying to deliver.
+  const settings = { quietFrom: 22, quietTo: 8 };
+  let writes = 0;
+  const n = { event: 'lead.new', dept: 'umrah', at: 'x' };
+  const ref = { update: async (v) => { writes++; Object.assign(n, v); } };
+  const deps = {
+    twilioConfig: async () => twilio,
+    sendWhatsApp: async () => ({ ok: true }),
+    now: () => new Date('2026-08-22T21:40:00Z'),
+  };
+  await deliverOutbox(fakeDb(settings), null, n, ref, deps);
+  assert.equal(writes, 1, 'held once');
+  await deliverOutbox(fakeDb(settings), null, n, ref, deps);
+  await deliverOutbox(fakeDb(settings), null, n, ref, deps);
+  assert.equal(writes, 1, 'and never written again while it waits');
+});

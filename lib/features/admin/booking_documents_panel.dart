@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
+import '../../data/notifications.dart';
 import 'admin_providers.dart';
 import 'booking_documents.dart';
 import 'widgets/admin_ui.dart';
@@ -236,7 +237,7 @@ Future<void> uploadBookingDocument(
               ? 'image/webp'
               : 'image/jpeg';
   final repo = _repo(ref);
-  await runGuarded(
+  final ok = await runGuarded(
     context,
     () => repo.upload(
       booking.number,
@@ -253,6 +254,23 @@ Future<void> uploadBookingDocument(
     success: supersedes.isEmpty
         ? '${file.name} saved.'
         : '${file.name} saved. The previous version is kept.',
+  );
+  if (!ok) return;
+  // Quiet by design: the catalogue gives booking.docs the bell and
+  // nothing else. Whoever is working the booking wants to know the
+  // passport arrived; nobody wants a WhatsApp about it.
+  await pushNotification(
+    title: '${label.isEmpty ? file.name : label} — ${booking.number}',
+    body: [
+      booking.customerName,
+      file.name,
+      if (supersedes.isNotEmpty) 'replaces an earlier version',
+    ].where((s) => s.isNotEmpty).join(' · '),
+    type: 'document',
+    event: 'booking.docs',
+    dept: booking.dept,
+    toEmail: booking.assignedTo,
+    byEmail: ref.read(staffSelfProvider).value?.email ?? '',
   );
 }
 
