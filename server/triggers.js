@@ -89,6 +89,51 @@ function startListeners(db, { messaging = null, FieldValue, log,
     }
   };
 
+  // ── confirmedBookings → the owner's booking sheet ─────────────────────
+  //
+  // Every change to a confirmed booking is mirrored into "MavensFLY
+  // Confirmed Booking Data", one row per booking, forever. Three
+  // properties matter and each is deliberate:
+  //
+  //   ASYNC. Nothing here is on the console's save path. A booking must
+  //   never fail to save because a spreadsheet is unreachable — the
+  //   brief's rule, and the same rule the vendor fan-out has followed
+  //   since the incident that produced it.
+  //
+  //   BOUNDED. The query is `updatedAt > startup`, so a restart replays
+  //   nothing and the listener costs no reads on a quiet day. Anything
+  //   older that still owes the sheet a write is picked up by the heal
+  //   pass in crons.js.
+  //
+  //   SELF-TERMINATING. Recording the outcome writes to the booking,
+  //   which fires this listener again. `needsMirror` compares the
+  //   stamp's `for` to `updatedAt`, so the second event is a no-op
+  //   instead of the infinite loop it would otherwise be.
+  const bookingCutoffIso = new Date().toISOString();
+  unsubs.push(
+    db.collection("confirmedBookings")
+      .where("updatedAt", ">", bookingCutoffIso)
+      .onSnapshot((snap) => {
+        for (const change of snap.docChanges()) {
+          if (change.type === "removed") continue;
+          const doc = change.doc;
+          const data = doc.data() || {};
+          // eslint-disable-next-line global-require
+          const bm = require("../functions/booking-mirror.js");
+          if (!bm.needsMirror(data)) continue;
+          withGuard(`bookingmirror:${doc.id}:${data.updatedAt}`, async () => {
+            // eslint-disable-next-line global-require
+            const { postGateway } = require("../functions/request-fanout");
+            const settings =
+              (await db.doc("settings/integrations").get()).data() || {};
+            await bm.syncBookingToSheet(db, doc.ref, data,
+              { postGateway, settings, log });
+          });
+        }
+      }, (e) => log.error("confirmedBookings listener", {
+        error: String(e).slice(0, 300),
+      })));
+
   // ── notificationOutbox → WhatsApp + FCM ────────────────────────────────
   // The Flutter writer always sets `delivered: false`, so the marker is
   // queryable and a restart's initial snapshot contains only real work.

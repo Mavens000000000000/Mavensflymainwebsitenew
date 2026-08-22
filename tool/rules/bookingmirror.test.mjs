@@ -1,0 +1,442 @@
+// "MavensFLY Confirmed Booking Data" — one row per booking, forever.
+//
+// The brief puts one requirement in capitals and everything else is
+// downstream of it: NO DUPLICATE ROWS. So most of what follows is that
+// one property attacked from every direction a duplicate has ever
+// actually arrived from in this codebase — a retry, a re-sync, a
+// process restart, a second desk pressing save, and a mirror that
+// triggers itself.
+//
+// The rest is the contract between the two engines: the column list in
+// functions/booking-mirror.js and the one in the Gateway are pinned
+// against each other byte for byte, because a mirror whose two halves
+// disagree writes every value one cell to the left.
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { loadGateway } from './gs-sandbox.mjs';
+
+const require = createRequire(import.meta.url);
+const bm = require('../../functions/booking-mirror.js');
+const {
+  BOOKING_COLUMNS, SERVICE_COLUMNS, bookingRow, serviceRows,
+  mirrorBooking, needsMirror, syncBookingToSheet, runBookingMirrorHeal,
+} = bm;
+
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
+const read = (p) => readFileSync(`${ROOT}/${p}`, 'utf8');
+
+let pass = 0; let fail = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) { pass++; console.log(`  ok    ${name}`); }
+  else { fail++; console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ''}`); }
+};
+
+const NOW = new Date('2026-08-22T09:00:00Z');
+
+const booking = (over = {}) => ({
+  number: 'MF-BKG-260822-0001',
+  stage: 'confirmed',
+  customerName: 'Ayesha Khan',
+  phone: '+923001234567',
+  email: 'ayesha@example.com',
+  dept: 'umrah',
+  assignedTo: 'zeeshan@mavensfly.dev',
+  requestRef: 'MF-REQ-260822-0044',
+  invoiceNumber: 'MF-INV-260822-0007',
+  createdAt: '2026-08-22T04:00:00.000Z',
+  updatedAt: '2026-08-22T08:00:00.000Z',
+  travelStartAt: '2026-10-01T22:00:00.000Z',
+  travelEndAt: '2026-10-15T06:00:00.000Z',
+  components: [
+    { id: 'f1', kind: 'flight', status: 'confirmed', supplierRef: 'XKPQ7Z',
+      supplierName: 'Saudia', pax: 4, costPkr: 900000, sellPkr: 1080000,
+      startAt: '2026-10-01T22:00:00.000Z',
+      endAt: '2026-10-15T06:00:00.000Z',
+      deadlines: [{ kind: 'ticketing', at: '2026-08-25T18:00:00.000Z' }],
+      fields: { airline: 'Saudia', flightNo: 'SV-733' } },
+    { id: 'h1', kind: 'hotel', status: 'requested', pax: 4,
+      costPkr: 320000, sellPkr: 400000,
+      startAt: '2026-10-02T00:00:00.000Z',
+      endAt: '2026-10-07T00:00:00.000Z',
+      fields: { hotelName: 'Swissotel Al Maqam', city: 'Makkah' } },
+  ],
+  tasks: [
+    { code: 'issue', state: 'pending', blocking: true,
+      dueAt: '2026-09-28T00:00:00.000Z' },
+  ],
+  ...over,
+});
+
+console.log('\nA. the two engines agree on the columns');
+{
+  const rig = loadGateway({ drive: {} });
+  check('BOOKING_COLUMNS matches the Gateway byte for byte',
+    rig.gw.BOOKING_COLUMNS.join('|') === BOOKING_COLUMNS.join('|'),
+    'a mismatch writes every value one cell to the left');
+  check('SERVICE_COLUMNS matches too',
+    rig.gw.SERVICE_COLUMNS.join('|') === SERVICE_COLUMNS.join('|'));
+  check('every column the row builder emits exists in the contract',
+    Object.keys(bookingRow(booking(), { now: NOW }))
+      .every((k) => BOOKING_COLUMNS.includes(k)));
+  check('and every service column too',
+    serviceRows(booking(), { now: NOW })
+      .every((r) => Object.keys(r)
+        .every((k) => SERVICE_COLUMNS.includes(k))));
+  check('Internal Remarks is in the contract and never emitted',
+    BOOKING_COLUMNS.includes('Internal Remarks') &&
+    !('Internal Remarks' in bookingRow(booking(), { now: NOW })),
+    'the team owns that column');
+}
+
+console.log('\nB. the row says what the owner needs to sort by');
+{
+  const row = bookingRow(booking(), { now: NOW });
+  check('the booking id is the key', row['Booking ID'] ===
+    'MF-BKG-260822-0001');
+  check('status is the human label, not the enum id',
+    row.Status === 'Confirmed');
+  check('services are summarised, not listed twice',
+    row.Services === 'Air ticket, Hotel');
+  check('money adds the legs up',
+    row['Selling (PKR)'] === '1480000' &&
+    row['Cost (PKR)'] === '1220000' &&
+    row['Margin (PKR)'] === '260000' && row['Margin %'] === '18%');
+  check('dates are ISO days — sortable text no locale can re-render',
+    row['Travel Start'] === '2026-10-01' &&
+    row['Travel End'] === '2026-10-15',
+    'the "17 aug." lesson');
+  check('derived month columns are there to pivot on',
+    row['Travel Month'] === '2026-10' && row['Booked Month'] === '2026-08');
+  check('days to travel counts down', row['Days To Travel'] === '40');
+  check('the unconfirmed hotel is counted, and readiness says No',
+    row['Awaiting Supplier'] === '1' && row['Travel Ready'] === 'No');
+  check('the next deadline is a PKT display string',
+    /25 Aug 2026/.test(row['Next Deadline']), row['Next Deadline']);
+  check('a live booking has no cancellation columns filled',
+    row['Cancelled On'] === '' && row['Refund Due (PKR)'] === '');
+}
+
+console.log('\nC. a cancelled booking stops counting down and starts owing');
+{
+  const row = bookingRow(booking({
+    stage: 'cancelled',
+    cancellation: { at: '2026-08-22T06:00:00.000Z', by: 'z@m.dev',
+      reason: 'Visa refused', penaltyPkr: 140000, refundDuePkr: 460000 },
+  }), { now: NOW });
+  check('the status colours it', row.Status === 'Cancelled');
+  check('days to travel is blank — nobody is going',
+    row['Days To Travel'] === '' && row['Next Deadline'] === '');
+  check('the refund position is explicit',
+    row['Refund Due (PKR)'] === '460000' &&
+    row['Refund Paid'] === 'OUTSTANDING',
+    'a cancellation without refund tracking is a loss nobody notices');
+  const settled = bookingRow(booking({
+    stage: 'cancelled',
+    cancellation: { at: '2026-08-22T06:00:00.000Z', refundDuePkr: 460000,
+      refundPaidAt: '2026-08-24T06:00:00.000Z' },
+  }), { now: NOW });
+  check('and closes when it is paid',
+    settled['Refund Paid'] === '2026-08-24');
+}
+
+console.log('\nD. one row per SERVICE on the second tab');
+{
+  const rows = serviceRows(booking(), { now: NOW });
+  check('two components, two rows', rows.length === 2);
+  check('each key is booking + component, so two hotels are two rows',
+    rows[0]['Row Key'] === 'MF-BKG-260822-0001#f1' &&
+    rows[1]['Row Key'] === 'MF-BKG-260822-0001#h1');
+  check('the hotel row carries its own nights',
+    rows[1]['Nights/Days'] === '5');
+  check('service-specific fields ride in Details',
+    /hotelName: Swissotel Al Maqam/.test(rows[1].Details));
+  check('and the flight row is a flight', rows[0].Service === 'Air ticket');
+}
+
+console.log('\nE. the Gateway upserts and CANNOT duplicate');
+{
+  const rig = loadGateway({ drive: {} });
+  const made = rig.gw.createBookingSheet_({});
+  check('the factory creates the register',
+    made.ok === true && !!made.sheetId);
+  const again = rig.gw.createBookingSheet_({});
+  check('running it twice ADOPTS, never mints a second spreadsheet',
+    again.sheetId === made.sheetId && again.adopted === true,
+    'the createVendorSheet orphan lesson');
+
+  const tabs = rig.tabNames(made.sheetId);
+  for (const want of ['Bookings', 'Services', 'Dashboard', 'Air Tickets',
+    'Hotels', 'Visas', 'Umrah', 'Transport', 'Other Services']) {
+    check(`the "${want}" tab exists`, tabs.includes(want), tabs.join(','));
+  }
+
+  const payload = {
+    sheetId: made.sheetId,
+    row: bookingRow(booking(), { now: NOW }),
+    services: serviceRows(booking(), { now: NOW }),
+  };
+  const first = rig.gw.upsertBooking_(payload);
+  check('the first write creates the row', first.created === true);
+  const second = rig.gw.upsertBooking_(payload);
+  check('the SAME booking written again UPDATES, never appends',
+    second.created === false && second.updated === true);
+  for (let i = 0; i < 8; i++) rig.gw.upsertBooking_(payload);
+  const grid = rig.read(made.sheetId, 'Bookings');
+  check('ten writes, one data row', grid.length === 2, `${grid.length} rows`);
+  check('the header row IS the column contract',
+    grid[0].join('|') === BOOKING_COLUMNS.join('|'));
+
+  const services = rig.read(made.sheetId, 'Services');
+  check('two service rows, and re-writing did not double them',
+    services.length === 3, `${services.length}`);
+
+  console.log('\nF. an edit in the CRM rewrites the row in place');
+  const changed = booking({
+    stage: 'ready',
+    updatedAt: '2026-08-22T11:00:00.000Z',
+    components: booking().components.map((c) => (c.id === 'h1'
+      ? { ...c, status: 'confirmed', supplierRef: 'SW-88213' } : c)),
+    // Readiness is BOTH halves — every supplier confirmed AND no
+    // blocking work open. Confirming the hotel alone leaves it "No",
+    // which is the rule the console applies and the sheet must not
+    // soften.
+    tasks: [{ code: 'issue', state: 'done', blocking: true,
+      dueAt: '2026-09-28T00:00:00.000Z' }],
+  });
+  rig.gw.upsertBooking_({
+    sheetId: made.sheetId,
+    row: bookingRow(changed, { now: NOW }),
+    services: serviceRows(changed, { now: NOW }),
+  });
+  const after = rig.read(made.sheetId, 'Bookings');
+  const col = (name) => after[1][after[0].indexOf(name)];
+  check('still one row', after.length === 2);
+  check('the status followed the CRM', col('Status') === 'Ready for travel');
+  check('and so did the supplier count and the readiness',
+    col('Awaiting Supplier') === '0' && col('Travel Ready') === 'Yes' &&
+    col('Open Tasks') === '0');
+
+  const halfWay = bookingRow(booking({
+    components: booking().components.map((c) => (c.id === 'h1'
+      ? { ...c, status: 'confirmed', supplierRef: 'SW-88213' } : c)),
+  }), { now: NOW });
+  check('but confirming every supplier is NOT readiness on its own',
+    halfWay['Awaiting Supplier'] === '0' &&
+    halfWay['Travel Ready'] === 'No',
+    'blocking work still open — the console says No and so must the sheet');
+
+  console.log('\nG. the sheet is a mirror, and says so');
+  // A person typing into a machine column is overwritten on the next
+  // change. Their own column is not.
+  const statusCol = after[0].indexOf('Status') + 1;
+  const remarksCol = after[0].indexOf('Internal Remarks') + 1;
+  const sheet = rig.ss(made.sheetId).getSheetByName('Bookings');
+  sheet.getRange(2, statusCol).setValue('TYPED BY A HUMAN');
+  sheet.getRange(2, remarksCol).setValue('called the customer Tuesday');
+  rig.gw.upsertBooking_({
+    sheetId: made.sheetId,
+    row: bookingRow(changed, { now: NOW }),
+    services: serviceRows(changed, { now: NOW }),
+  });
+  const final = rig.read(made.sheetId, 'Bookings');
+  check('a typed machine cell is overwritten by the next sync',
+    final[1][statusCol - 1] === 'Ready for travel');
+  check('the team’s Internal Remarks SURVIVES',
+    final[1][remarksCol - 1] === 'called the customer Tuesday',
+    'the one column no machine may write');
+
+  console.log('\nH. a removed service is marked, never deleted');
+  const trimmed = booking({
+    updatedAt: '2026-08-22T12:00:00.000Z',
+    components: [booking().components[0]],
+  });
+  const r = rig.gw.upsertBooking_({
+    sheetId: made.sheetId,
+    row: bookingRow(trimmed, { now: NOW }),
+    services: serviceRows(trimmed, { now: NOW }),
+  });
+  check('the dropped leg is reported', r.removed === 1);
+  const srv = rig.read(made.sheetId, 'Services');
+  const statusIdx = srv[0].indexOf('Service Status');
+  const keyIdx = srv[0].indexOf('Row Key');
+  const hotel = srv.find((line) =>
+    String(line[keyIdx]).endsWith('#h1'));
+  check('its row is still there', !!hotel);
+  check('marked removed rather than deleted',
+    hotel && hotel[statusIdx] === 'removed',
+    'a row that vanishes takes its history with it');
+
+  console.log('\nI. it refuses to write anywhere else');
+  let refused = '';
+  try {
+    rig.gw.upsertBooking_({ sheetId: 'SOME-VENDOR-SHEET',
+      row: bookingRow(booking(), { now: NOW }) });
+  } catch (e) { refused = String(e); }
+  check('an unregistered sheet id is refused',
+    /not the registered Confirmed Booking Data sheet/.test(refused),
+    'this sheet carries the customer — it must be impossible to mis-aim');
+
+  let noId = '';
+  try {
+    rig.gw.upsertBooking_({ sheetId: made.sheetId, row: { Status: 'x' } });
+  } catch (e) { noId = String(e); }
+  check('a row with no Booking ID is refused',
+    /no Booking ID/.test(noId),
+    'the key IS the no-duplicates guarantee');
+}
+
+console.log('\nJ. the caller never blocks and never throws');
+{
+  const settings = { gatewayUrl: 'https://gw', sheetToken: 't',
+    bookingSheetId: 'SHEET' };
+  const boom = await mirrorBooking(settings, booking(), {
+    postGateway: async () => { throw new Error('network is down'); },
+  });
+  check('a thrown Gateway is returned, not raised',
+    boom.error === 'Error: network is down');
+  const bad = await mirrorBooking(settings, booking(), {
+    postGateway: async () => ({ ok: true, parsed: { error: 'no sheet' } }),
+  });
+  check('a refusal is returned too', bad.error === 'no sheet');
+  const off = await mirrorBooking({ bookingSheetId: '' }, booking(), {
+    postGateway: async () => ({ ok: true, parsed: { ok: true } }),
+  });
+  check('an unconfigured sheet is skipped, not an error',
+    off.skipped === 'not configured');
+  const nameless = await mirrorBooking(settings, { number: '' }, {
+    postGateway: async () => ({ ok: true, parsed: { ok: true } }),
+  });
+  check('a booking with no number never reaches the sheet',
+    nameless.error === 'booking has no number');
+
+  let sent = null;
+  const good = await mirrorBooking(settings, booking(), {
+    postGateway: async (url, p) => { sent = p; return {
+      ok: true, parsed: { ok: true, created: true, services: 2 } }; },
+    now: NOW,
+  });
+  check('a success reports what happened',
+    good.ok === true && good.created === true && good.services === 2);
+  check('the action is the UPSERT, and there is no append action',
+    sent.action === 'upsertBooking' &&
+    !read('functions/booking-mirror.js').includes('appendBooking') &&
+    !read('tool/sheets/mavensfly-gateway.gs').includes('appendBooking_'),
+    'an append action is how a retry becomes a duplicate row');
+  check('no customer document rides along',
+    !JSON.stringify(sent).includes('data:'));
+}
+
+console.log('\nK. the mirror does not trigger itself forever');
+{
+  check('a booking never mirrored needs one',
+    needsMirror({ updatedAt: '2026-08-22T08:00:00Z' }) === true);
+  check('one whose stamp matches does NOT',
+    needsMirror({ updatedAt: '2026-08-22T08:00:00Z',
+      bookingMirror: { for: '2026-08-22T08:00:00Z' } }) === false,
+    'the stamp write fires the listener again — this is what stops it');
+  check('an older stamp does',
+    needsMirror({ updatedAt: '2026-08-22T09:00:00Z',
+      bookingMirror: { for: '2026-08-22T08:00:00Z' } }) === true);
+  check('a failed attempt did NOT stamp `for`, so it is retried',
+    !read('functions/booking-mirror.js')
+      .match(/status: "error",[\s\S]{0,200}for:/),
+    'stamping a version that never reached the sheet loses it silently');
+}
+
+console.log('\nL. the outcome is recorded where somebody sees it');
+{
+  const writes = [];
+  const logged = [];
+  const ref = {
+    id: 'MF-BKG-1',
+    set: async (v) => { writes.push(v); },
+  };
+  const db = {
+    collection: () => ({ add: async (v) => { logged.push(v); } }),
+  };
+  const settings = { gatewayUrl: 'g', bookingSheetId: 'S' };
+  await syncBookingToSheet(db, ref, booking(), {
+    postGateway: async () => ({ ok: true, parsed: { ok: true } }),
+    settings, now: NOW,
+  });
+  check('a success stamps the version that reached the sheet',
+    writes[0].bookingMirror.status === 'ok' &&
+    writes[0].bookingMirror.for === '2026-08-22T08:00:00.000Z');
+  check('and logs nothing — a quiet sync is a quiet log',
+    logged.length === 0);
+
+  await syncBookingToSheet(db, ref,
+    booking({ bookingMirror: { attempts: 2 } }), {
+      postGateway: async () => ({ ok: false, body: 'gateway 500' }),
+      settings, now: NOW,
+    });
+  const failure = writes[1].bookingMirror;
+  check('a failure counts the attempt', failure.attempts === 3 &&
+    failure.status === 'error');
+  check('it does NOT claim the version reached the sheet',
+    failure.for === undefined);
+  check('and it writes an audit row somebody can query',
+    logged.length === 1 && logged[0].booking === 'MF-BKG-260822-0001' &&
+    /gateway 500/.test(logged[0].error));
+}
+
+console.log('\nM. the heal pass catches what the listener missed');
+{
+  const docs = [
+    { ref: { id: 'a', set: async () => {} },
+      data: () => booking({ updatedAt: 'u1' }) },
+    // Already mirrored: must not be written again.
+    { ref: { id: 'b', set: async () => {} },
+      data: () => booking({ number: 'MF-BKG-2', updatedAt: 'u2',
+        bookingMirror: { for: 'u2', status: 'ok' } }) },
+  ];
+  let posts = 0;
+  const db = {
+    collection: (name) => (name === 'bookingMirrorLog'
+      ? { add: async () => {} }
+      : {
+        orderBy: () => ({ limit: () => ({
+          get: async () => ({ docs, size: docs.length }) }) }),
+      }),
+  };
+  const r = await runBookingMirrorHeal(db, {
+    postGateway: async () => { posts++; return {
+      ok: true, parsed: { ok: true } }; },
+    settings: { gatewayUrl: 'g', bookingSheetId: 'S' },
+    now: () => NOW,
+  });
+  check('it scans a bounded window', r.scanned === 2);
+  check('and writes only what is behind',
+    r.synced === 1 && posts === 1,
+    'a heal pass that rewrites everything is a heal pass nobody can run');
+  const off = await runBookingMirrorHeal(db, {
+    postGateway: async () => { throw new Error('should not be called'); },
+    settings: {},
+  });
+  check('unconfigured is a skip, not an error',
+    off.skipped === 'not configured');
+}
+
+console.log('\nN. the wiring is where it says it is');
+{
+  const triggers = read('server/triggers.js');
+  check('the listener watches confirmedBookings',
+    /collection\("confirmedBookings"\)/.test(triggers));
+  check('bounded by updatedAt, so a restart replays nothing',
+    /confirmedBookings[\s\S]{0,200}where\("updatedAt", ">"/.test(triggers));
+  check('and it goes through needsMirror',
+    /needsMirror\(data\)/.test(triggers));
+  const crons = read('server/crons.js');
+  check('the heal pass runs on the sheet-sync tick',
+    /runBookingMirrorHeal/.test(crons));
+  const fanout = read('functions/request-fanout.js');
+  check('upsertBooking has a retry policy — safe because it upserts',
+    /upsertBooking: \{ timeoutMs/.test(fanout));
+  const gw = read('tool/sheets/mavensfly-gateway.gs');
+  check('the Gateway advertises v23',
+    /version: 23/.test(gw) && /v23 = the confirmed booking register/.test(gw),
+    'the health version is how anyone tells which code answers the URL');
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail > 0) process.exit(1);

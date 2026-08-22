@@ -506,6 +506,15 @@ const GATEWAY_ACTION_POLICY = {
   // can never mint a second row. The dedupe scan grows with the sheet.
   appendCentralLead: { timeoutMs: 45000, retries: 3 },
   updateCentralLeads: { timeoutMs: 60000, retries: 2 },
+  // The booking register. Retries are free here in the strongest
+  // sense available: upsertBooking is keyed on Booking ID and there is
+  // no append action at all, so a retry cannot produce a second row
+  // even if the first attempt actually succeeded and the reply was
+  // what got lost.
+  upsertBooking: { timeoutMs: 60000, retries: 3 },
+  createBookingSheet: { timeoutMs: 120000, retries: 2 },
+  setBookingSheet: { timeoutMs: 90000, retries: 2 },
+  refreshBookingSheet: { timeoutMs: 120000, retries: 2 },
   createCentralLeadsSheet: { timeoutMs: 90000, retries: 2 },
   setCentralLeadsSheet: { timeoutMs: 45000, retries: 2 },
   readQuotes: { timeoutMs: 30000, retries: 3 },

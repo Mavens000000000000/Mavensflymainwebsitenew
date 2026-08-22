@@ -636,6 +636,162 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     );
   }
 
+  /// "MavensFLY Confirmed Booking Data": the booking register.
+  ///
+  /// The sibling of the Central Leads sheet, on the other side of the
+  /// sale. One row per confirmed booking for the booking's whole life —
+  /// the write is an upsert keyed on Booking ID and there is no append
+  /// action, so no retry or re-sync can produce a duplicate.
+  ///
+  /// Nothing here sends a booking. Bookings reach the sheet from the
+  /// server the moment they change; these buttons only create, connect,
+  /// pause and repaint. A console that could write a booking row by
+  /// hand is a console that can write one the CRM does not agree with.
+  Future<void> _showBookingSheet(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Consumer(builder: (context, ref, _) {
+        final settings =
+            ref.watch(integrationSettingsProvider).value ?? const {};
+        final sheetId = (settings['bookingSheetId'] as String?) ?? '';
+        final url = (settings['bookingSheetUrl'] as String?) ?? '';
+        final enabled = settings['bookingMirrorEnabled'] != false;
+        final configured = sheetId.isNotEmpty;
+        final link = url.isEmpty
+            ? 'https://docs.google.com/spreadsheets/d/$sheetId'
+            : url;
+        return AlertDialog(
+          title: const Text('Confirmed Booking Data'),
+          content: SizedBox(
+            width: dialogWidth(context, 540),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'Every confirmed booking, one row each, updated as '
+                    'it changes. A second tab holds one row per service '
+                    'leg, and the per-service tabs are live views of it. '
+                    'It contains customer details: NEVER share it with '
+                    'any supplier.',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  Icon(
+                      configured
+                          ? (enabled
+                              ? Icons.check_circle
+                              : Icons.pause_circle_outline)
+                          : Icons.radio_button_unchecked,
+                      size: 18,
+                      color: configured && enabled
+                          ? AppColors.success
+                          : AppColors.textTertiary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        configured
+                            ? (enabled
+                                ? 'Connected — bookings sync as they '
+                                    'change, and anything missed is '
+                                    'picked up within five minutes.'
+                                : 'Connected but PAUSED — nothing is '
+                                    'being written. The CRM is '
+                                    'unaffected.')
+                            : 'Not set up yet. Nothing is lost while it '
+                                'is off: bookings are kept in the CRM '
+                                'and written to the sheet the first '
+                                'time they change after you connect it.',
+                        style: AppType.bodySmall()
+                            .copyWith(color: AppColors.textPrimary)),
+                  ),
+                ]),
+                if (configured) ...[
+                  const SizedBox(height: 6),
+                  SelectableText(link,
+                      style: AppType.bodySmall().copyWith(fontSize: 11)),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (!configured)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.add_chart, size: 16),
+                      label: const Text('Create the booking sheet'),
+                      onPressed: () => _centralAction(
+                          context,
+                          'createBookingSheet',
+                          const {},
+                          'Booking sheet created — bookings appear as '
+                          'they change'),
+                    ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.link, size: 16),
+                    label: Text(configured
+                        ? 'Connect a different sheet'
+                        : 'Connect existing sheet'),
+                    onPressed: () => _connectBookingSheet(context),
+                  ),
+                  if (configured) ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: const Text('Open sheet'),
+                      onPressed: () => openExternal(link),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('Repaint dashboard & views'),
+                      onPressed: () => _centralAction(
+                          context,
+                          'refreshBookingSheet',
+                          {'sheetId': sheetId},
+                          'Dashboard, per-service views and colours '
+                          'rebuilt. No booking data was touched.'),
+                    ),
+                    OutlinedButton.icon(
+                      icon: Icon(
+                          enabled
+                              ? Icons.pause_outlined
+                              : Icons.play_arrow_outlined,
+                          size: 16),
+                      label: Text(enabled ? 'Pause' : 'Resume'),
+                      onPressed: () async {
+                        await ref.read(adminRepoProvider).saveSettings(
+                            'integrations',
+                            {'bookingMirrorEnabled': !enabled});
+                      },
+                    ),
+                  ],
+                ]),
+                if (configured) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Text(
+                      'The one column the sheet owns is Internal '
+                      'Remarks — the CRM never writes it. Everything '
+                      'else is rewritten the next time that booking '
+                      'changes, so corrections belong in the console.',
+                      style:
+                          AppType.bodySmall(color: AppColors.textTertiary)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close')),
+          ],
+        );
+      }),
+    );
+  }
+
+  Future<void> _connectBookingSheet(BuildContext context) async {
+    final id = await _askForSheetLink(context);
+    if (id.isEmpty || !context.mounted) return;
+    await _centralAction(context, 'setBookingSheet', {'sheetId': id},
+        'Sheet connected as the Confirmed Booking Data register.');
+  }
+
   Future<void> _centralAction(BuildContext context, String action,
       Map<String, dynamic> params, String successLine) async {
     try {
@@ -654,6 +810,17 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   }
 
   Future<void> _connectCentralSheet(BuildContext context) async {
+    final id = await _askForSheetLink(context);
+    if (id.isEmpty || !context.mounted) return;
+    await _centralAction(context, 'setCentralLeadsSheet', {'sheetId': id},
+        'Sheet connected as the Central Leads register.');
+  }
+
+  /// Asks for a Google Sheet link and returns its id, or ''.
+  ///
+  /// Shared by both registers: two copies of "is this a Sheets URL"
+  /// is how one of them comes to accept a Drive folder link.
+  Future<String> _askForSheetLink(BuildContext context) async {
     final url = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -678,15 +845,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         ],
       ),
     );
-    if (ok != true || !context.mounted) return;
+    if (ok != true || !context.mounted) return '';
     final id = SheetConnection.parseSheetId(url.text.trim());
     if (id.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('That is not a Google Sheet link.')));
-      return;
+      return '';
     }
-    await _centralAction(context, 'setCentralLeadsSheet', {'sheetId': id},
-        'Sheet connected as the Central Leads register.');
+    return id;
   }
 
   /// The audit brief's §13: a REAL health check, not static text. Every
@@ -1775,6 +1941,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 onPressed: () => _showCentralLeads(context),
                 icon: const Icon(Icons.table_view_outlined, size: 16),
                 label: const Text('Central Leads'),
+              ),
+              // Its sibling on the other side of the sale: one row per
+              // confirmed booking, for the booking's whole life.
+              OutlinedButton.icon(
+                onPressed: () => _showBookingSheet(context),
+                icon: const Icon(Icons.event_note_outlined, size: 16),
+                label: const Text('Booking Data'),
               ),
               // The desk's two manuals, generated on demand so they can
               // never drift from what the buttons actually do without the

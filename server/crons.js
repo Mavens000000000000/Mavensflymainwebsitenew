@@ -230,6 +230,20 @@ function startCrons(db, { log }) {
           { postGateway, sinceIso: centralRefreshSince, settings });
         centralRefreshSince = cr.nextSince;
         if (cr.updated || cr.error) log.info("central refresh", cr);
+        // The booking register's heal pass. The listener in triggers.js
+        // covers everything that changes while this process is up; this
+        // covers the rest — a booking edited during a deploy, a Gateway
+        // outage that has since cleared, or the first sync after the
+        // owner connects the sheet. Bounded, and a no-op when every
+        // recent booking's mirror is already current.
+        // eslint-disable-next-line global-require
+        const { runBookingMirrorHeal } =
+          require("../functions/booking-mirror.js");
+        const bm = await runBookingMirrorHeal(db,
+          { postGateway, settings, log });
+        if (bm.synced || bm.failed || bm.error) {
+          log.info("booking mirror heal", bm);
+        }
       } catch (e) {
         if (isQuotaExhausted(e)) { quotaHold("sheet sync", e); }
         else {

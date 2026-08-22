@@ -304,8 +304,9 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 22**
-(it was 21).
+You can confirm it took: the Gateway health check reports **version 23**
+(it was 21). Deploying once covers Task 9 **and** Task 11 below — they
+are the same paste of the same file.
 
 **If you deploy and forget:** nothing breaks and nothing is lost from the
 existing columns. The row still arrives — it just arrives without the new
@@ -316,6 +317,49 @@ cannot shift the rest of the row sideways.
 **This is a different script from Task 6.** Task 6 is the *vendor sheet*
 script (`mavensfly-sheet-endpoint.gs`); this is the *Gateway*
 (`mavensfly-gateway.gs`). Doing one does not do the other.
+
+---
+
+## 🟡 Task 11 — Create the Confirmed Booking Data sheet (3 minutes)
+
+**Deployed 22 August 2026. Until you do this, the Booking CRM keeps
+every confirmed booking perfectly — it just does not appear in a
+spreadsheet.**
+
+Nothing is lost while this is undone. The CRM is the record; the sheet
+is a mirror of it, and any booking made before you connect it is written
+into the sheet the first time it changes afterwards (and the heal pass
+catches the rest within a few minutes).
+
+1. Deploy the Gateway script exactly as Task 9 describes — it is the
+   same file and the same paste, so if you have already done Task 9
+   since 22 August, skip to step 2.
+2. In the admin: **Google Sheets → Confirmed Booking Data → Create the
+   booking sheet**. It appears in *MavensFLY Procurement* in your Drive,
+   beside the Central Leads register.
+3. That is all. Bookings start arriving as they are created and edited.
+
+**What you get.** A *Bookings* tab with one row per booking — status,
+customer, department, travel dates, money, margin, overdue work,
+vouchers issued and the refund position. A *Services* tab with one row
+per leg, because an Umrah booking is a flight, two hotels and a visa. A
+*Dashboard* tab whose figures are live formulas, and per-service tabs
+(Air Tickets, Hotels, Visas, Umrah, Transport) that are filtered views
+of the Services tab rather than copies.
+
+**One row per booking, always.** A booking edited forty times is forty
+writes and one row. The script has no "append" action at all, so no
+retry, re-sync or double-save can produce a duplicate.
+
+**This sheet carries your customers' names and phone numbers.** Like the
+Central Leads register, it must never be shared with a supplier. The
+Gateway refuses to write booking rows into any other spreadsheet.
+
+**Typing in it.** The one column you own is *Internal Remarks* — the CRM
+never writes it and never overwrites it. Everything else is rewritten
+the next time that booking changes, so a correction typed there is lost;
+make it in the console instead. Google will warn you when you edit one
+of those cells.
 
 ---
 

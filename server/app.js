@@ -68,6 +68,12 @@ const ADMIN_GATEWAY_ACTIONS = [
   // so none of these can point customer data at a vendor sheet.
   "createCentralLeadsSheet", "setCentralLeadsSheet",
   "appendCentralLead", "updateCentralLeads",
+  // The Confirmed Booking Data register: create/adopt it, register an
+  // existing one, repaint its dashboard and views. `upsertBooking` is
+  // NOT here — bookings reach the sheet through the mirror in
+  // triggers.js, never from a browser button, so there is no path by
+  // which a console can write a booking row by hand.
+  "createBookingSheet", "setBookingSheet", "refreshBookingSheet",
   "revokeVendorAccess", "allowSheet", "rotateToken", "testGateway",
   "emailQuote",
   // §5: ask the selected supplier to hold a reservation. Server-side
@@ -115,6 +121,9 @@ const SERIALIZED_GATEWAY_ACTIONS = {
   rotateToken: () => "token",
   createCentralLeadsSheet: () => "central",
   setCentralLeadsSheet: () => "central",
+  createBookingSheet: () => "bookingsheet",
+  setBookingSheet: () => "bookingsheet",
+  refreshBookingSheet: () => "bookingsheet",
   // Same connection synced from the button while a previous button
   // press still runs = two imports racing one dedupe scan.
   syncLeadSheet: (p) => `leads:${p.connectionId || "?"}`,
@@ -1036,6 +1045,7 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           "syncLeadSheet", "readLeadsSheet",
           "createCentralLeadsSheet", "setCentralLeadsSheet",
           "appendCentralLead", "updateCentralLeads",
+          "createBookingSheet", "setBookingSheet", "refreshBookingSheet",
         ];
         allowed = !!staff && staff.enabled !== false &&
           (staff.role === "systemAdmin" ||
@@ -1646,6 +1656,19 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
             centralLeadsSheetId: String(r.parsed.sheetId),
             centralLeadsUrl: String(r.parsed.url || ""),
             centralLeadsEnabled: true,
+          }, { merge: true });
+        }
+        // Same reasoning for the booking register: the mirror listener
+        // and the heal cron read the id from settings, so it is stored
+        // the moment the Gateway confirms the sheet exists rather than
+        // being typed into a browser field.
+        if ((action === "createBookingSheet" ||
+             action === "setBookingSheet") &&
+            r.ok && r.parsed && r.parsed.sheetId) {
+          await db.doc("settings/integrations").set({
+            bookingSheetId: String(r.parsed.sheetId),
+            bookingSheetUrl: String(r.parsed.url || ""),
+            bookingMirrorEnabled: true,
           }, { merge: true });
         }
         log.info("admin gateway", { email, action, ok: r.ok,
