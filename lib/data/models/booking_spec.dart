@@ -103,6 +103,25 @@ class TaskTemplate {
   }
 }
 
+/// A document this service needs on file.
+///
+/// Named per service, because "documents" as one undifferentiated pile
+/// is how a booking travels without the passport copy nobody noticed was
+/// missing. A slot that is [required] and empty is a visible hole.
+class BookingDocSlot {
+  const BookingDocSlot(this.key, this.label,
+      {this.required = true, this.hint = ''});
+
+  final String key;
+  final String label;
+
+  /// False for something useful to keep and not worth blocking on.
+  final bool required;
+
+  /// Why it matters, for the operator who has not met this service yet.
+  final String hint;
+}
+
 /// One service's contribution to a booking.
 class BookingSpec {
   const BookingSpec({
@@ -114,6 +133,7 @@ class BookingSpec {
     this.endLabel = 'Ends',
     this.refLabel = 'Supplier reference',
     this.wantsEnd = true,
+    this.docs = const [],
   });
 
   /// Matches `ServiceCategory` ids so a booking's component and a
@@ -134,8 +154,14 @@ class BookingSpec {
   /// False for a service that happens at a single moment.
   final bool wantsEnd;
 
+  /// The paperwork this service needs on file.
+  final List<BookingDocSlot> docs;
+
   List<BookingField> get summaryFields =>
       [for (final f in fields) if (f.summary) f];
+
+  List<BookingDocSlot> get requiredDocs =>
+      [for (final d in docs) if (d.required) d];
 }
 
 // ── AIR TICKET ─────────────────────────────────────────────────────────
@@ -181,6 +207,14 @@ const kFlightSpec = BookingSpec(
         kind: BookingFieldKind.longText,
         hint: 'Requested AND reconfirmed — elderly pilgrims depend on it.'),
   ],
+  docs: [
+    BookingDocSlot('passport', 'Passport copy — every passenger',
+        hint: 'APIS is filed from it, and an airline will not board a '
+            'name that does not match.'),
+    BookingDocSlot('eticket', 'Issued e-ticket'),
+    BookingDocSlot('itinerary', 'Itinerary sent to the customer',
+        required: false),
+  ],
   tasks: [
     TaskTemplate('fare_held', 'Fare held and PNR received', blocking: true,
         anchor: 'ticketing', offsetHours: -48),
@@ -224,6 +258,13 @@ const kHotelSpec = BookingSpec(
         kind: BookingFieldKind.longText),
     BookingField('specialRequests', 'Special requests',
         kind: BookingFieldKind.longText),
+  ],
+  docs: [
+    BookingDocSlot('hotelConfirmation', 'Hotel confirmation'),
+    BookingDocSlot('voucher', 'Voucher given to the traveller'),
+    BookingDocSlot('nusuk', 'Nusuk Masar housing record', required: false,
+        hint: 'Since June 2025 an Umrah visa is not issued unless the '
+            'housing contract is documented on Nusuk.'),
   ],
   tasks: [
     TaskTemplate('confirm', 'Confirmation number received', blocking: true,
@@ -269,6 +310,17 @@ const kVisaSpec = BookingSpec(
     BookingField('flightDate', 'Flight date', kind: BookingFieldKind.date),
     BookingField('missingDocs', 'Documents still missing',
         kind: BookingFieldKind.longText),
+  ],
+  docs: [
+    BookingDocSlot('passport', 'Passport — bio page'),
+    BookingDocSlot('photo', 'Photograph to specification',
+        hint: 'A rejected photo is the commonest reason an application '
+            'comes back, and it costs the whole processing window.'),
+    BookingDocSlot('application', 'Completed application form'),
+    BookingDocSlot('visa', 'Issued visa',
+        hint: 'Uploaded once it is granted — this is what the traveller '
+            'shows at the counter.'),
+    BookingDocSlot('supporting', 'Supporting documents', required: false),
   ],
   tasks: [
     TaskTemplate('passport_in', 'Passport received', blocking: true,
@@ -325,6 +377,14 @@ const kUmrahSpec = BookingSpec(
     BookingField('exclusions', 'Exclusions',
         kind: BookingFieldKind.longText),
   ],
+  docs: [
+    BookingDocSlot('passport', 'Passport copy — every pilgrim'),
+    BookingDocSlot('visa', 'Umrah visa'),
+    BookingDocSlot('hotelVouchers', 'Hotel vouchers, both cities'),
+    BookingDocSlot('tickets', 'Air tickets'),
+    BookingDocSlot('mahram', 'Mahram / relationship proof', required: false,
+        hint: 'Asked for when a woman under 45 travels without one.'),
+  ],
   tasks: [
     TaskTemplate('confirm', 'Package confirmed with the operator',
         blocking: true, anchor: 'serviceStart', offsetHours: -504),
@@ -357,6 +417,11 @@ const kTransportSpec = BookingSpec(
     BookingField('driverContact', 'Driver contact',
         kind: BookingFieldKind.phone),
   ],
+  docs: [
+    BookingDocSlot('voucher', 'Transport voucher'),
+    BookingDocSlot('driver', 'Driver and vehicle details sent',
+        required: false),
+  ],
   tasks: [
     TaskTemplate('confirm', 'Transport confirmed', blocking: true,
         anchor: 'serviceStart', offsetHours: -72),
@@ -382,6 +447,9 @@ const kOtherSpec = BookingSpec(
         summary: true, required: true),
     BookingField('detail', 'Details', kind: BookingFieldKind.longText),
     BookingField('pax', 'People', kind: BookingFieldKind.integer),
+  ],
+  docs: [
+    BookingDocSlot('confirmation', "The supplier's confirmation"),
   ],
   tasks: [
     TaskTemplate('confirm', 'Confirmed with the supplier', blocking: true,

@@ -22,6 +22,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
+import 'booking_documents_panel.dart';
 import 'booking_providers.dart';
 import '../../data/admin_api.dart';
 import 'booking_repo.dart';
@@ -85,6 +86,8 @@ class BookingDetailDialog extends ConsumerWidget {
               _components(context, ref, repo, b, canManage),
               const SizedBox(height: AppSpace.md),
               _tasks(context, repo, b, now, canManage),
+              const SizedBox(height: AppSpace.md),
+              BookingDocumentsPanel(booking: b, canManage: canManage),
               const SizedBox(height: AppSpace.md),
               _customer(b),
               const SizedBox(height: AppSpace.md),

@@ -741,6 +741,16 @@ service cloud.firestore {
         allow read: if hasPerm('bookings.view');
         allow create, update: if hasPerm('bookings.update');
         allow delete: if isSuperAdmin();
+
+        // The bytes, one level down, so LISTING eight documents does not
+        // download eight files. Rules do not cascade, so this match is
+        // not optional — without it the metadata reads and the file
+        // never opens.
+        match /blob/{blobId} {
+          allow read: if hasPerm('bookings.view');
+          allow create, update: if hasPerm('bookings.update');
+          allow delete: if isSuperAdmin();
+        }
       }
     }
 

@@ -1,0 +1,106 @@
+/**
+ * Booking paperwork, against the real rules.
+ *
+ * Two questions, and the second one is the one that would ship broken:
+ *
+ *   1. Is a customer's passport scan behind `bookings.view`, rather than
+ *      readable by any enabled account? An HR or marketing login has no
+ *      business pulling a traveller's ID images.
+ *   2. Does the BLOB path have its own match? Firestore rules do not
+ *      cascade, so a `match /documents/{docId}` block says nothing about
+ *      `documents/{docId}/blob/main`. Without its own rule the metadata
+ *      lists fine, the checklist renders, and every Open button fails —
+ *      the kind of break that reaches production because the screen it
+ *      is on looks correct.
+ */
+import {
+  initializeTestEnvironment, assertFails, assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import { readFileSync } from 'node:fs';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+
+const env = await initializeTestEnvironment({
+  projectId: 'mavensfly-bookingdocs-test',
+  firestore: {
+    rules: readFileSync(
+      new URL('../../firestore.rules', import.meta.url), 'utf8'),
+    host: '127.0.0.1',
+    port: 8080,
+  },
+});
+await env.clearFirestore();
+
+let pass = 0; let fail = 0;
+const check = async (name, fn) => {
+  try {
+    await fn(); console.log(`  ok    ${name}`); pass++;
+  } catch (e) {
+    console.log(`  FAIL  ${name}\n        ${String(e).split('\n')[0]}`);
+    fail++;
+  }
+};
+
+const BOOKING = 'confirmedBookings/MF-BKG-260822-0001';
+const DOCUMENT = `${BOOKING}/documents/d1`;
+const BLOB = `${DOCUMENT}/blob/main`;
+
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, 'staff/umrah@mavensfly.dev'), {
+    email: 'umrah@mavensfly.dev', department: 'umrah', enabled: true,
+    role: 'staff',
+    perms: { 'bookings.view': true, 'bookings.update': true },
+    permsConfigured: true,
+  });
+  // Marketing: a real, enabled account with no business seeing a
+  // passport scan.
+  await setDoc(doc(db, 'staff/ads@mavensfly.dev'), {
+    email: 'ads@mavensfly.dev', department: 'marketing', enabled: true,
+    role: 'staff',
+    perms: { 'marketing.view': true, 'crm.view': true },
+    permsConfigured: true,
+  });
+  await setDoc(doc(db, BOOKING), { number: 'MF-BKG-260822-0001' });
+  await setDoc(doc(db, DOCUMENT), { slot: 'passport', fileName: 'p.jpg' });
+  await setDoc(doc(db, BLOB), { data: 'data:image/jpeg;base64,AAAA' });
+});
+
+const as = (email) => env.authenticatedContext(email, { email }).firestore();
+
+console.log('\n── booking documents ──');
+
+await check('the desk that owns the booking reads the metadata',
+  () => assertSucceeds(getDoc(doc(as('umrah@mavensfly.dev'), DOCUMENT))));
+
+await check('AND the bytes — rules do not cascade, so this is the one ' +
+  'that breaks',
+() => assertSucceeds(getDoc(doc(as('umrah@mavensfly.dev'), BLOB))));
+
+await check('it can upload a new one',
+  () => assertSucceeds(setDoc(
+    doc(as('umrah@mavensfly.dev'), `${BOOKING}/documents/d2`),
+    { slot: 'visa', fileName: 'v.jpg' })));
+
+await check('and the bytes that go with it',
+  () => assertSucceeds(setDoc(
+    doc(as('umrah@mavensfly.dev'), `${BOOKING}/documents/d2/blob/main`),
+    { data: 'data:image/jpeg;base64,BBBB' })));
+
+await check('marketing cannot read the metadata',
+  () => assertFails(getDoc(doc(as('ads@mavensfly.dev'), DOCUMENT))));
+
+await check('marketing cannot read the SCAN either',
+  () => assertFails(getDoc(doc(as('ads@mavensfly.dev'), BLOB))));
+
+await check('marketing cannot upload one',
+  () => assertFails(setDoc(
+    doc(as('ads@mavensfly.dev'), `${BOOKING}/documents/d3`),
+    { slot: 'passport' })));
+
+await check('an anonymous visitor gets nothing',
+  () => assertFails(
+    getDoc(doc(env.unauthenticatedContext().firestore(), BLOB))));
+
+await env.cleanup();
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail > 0) process.exit(1);
