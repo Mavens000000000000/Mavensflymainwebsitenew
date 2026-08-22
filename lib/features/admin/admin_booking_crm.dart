@@ -22,9 +22,9 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
-import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
+import 'booking_detail.dart';
 import 'booking_providers.dart';
 import 'widgets/admin_ui.dart';
 
@@ -422,10 +422,7 @@ class _BookingRow extends ConsumerWidget {
           '${(b.completion * 100).round()}%',
           style: AppType.bodySmall(color: AppColors.textTertiary),
         ),
-        onTap: () => showDialog<void>(
-          context: context,
-          builder: (_) => _BookingDetailDialog(number: b.number),
-        ),
+        onTap: () => showBookingDetail(context, b.number),
       ),
     );
   }
@@ -456,82 +453,5 @@ class _BookingRow extends ConsumerWidget {
       }
     }
     return out;
-  }
-}
-
-/// Placeholder detail dialog — replaced by the full page in the next
-/// slice. It shows the booking honestly rather than pretending to be
-/// finished.
-class _BookingDetailDialog extends ConsumerWidget {
-  const _BookingDetailDialog({required this.number});
-  final String number;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final b = ref.watch(bookingProvider(number)).value;
-    if (b == null) {
-      return const AlertDialog(content: Text('Loading…'));
-    }
-    final now = DateTime.now().toUtc();
-    return AlertDialog(
-      title: Text(b.customerName.isEmpty ? b.number : b.customerName),
-      content: SizedBox(
-        width: 620,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DetailRow('Booking', b.number),
-              DetailRow('Status', b.stage.label),
-              if (b.requestRef.isNotEmpty)
-                DetailRow('Request', b.requestRef),
-              if (b.invoiceNumber.isNotEmpty)
-                DetailRow('Invoice', b.invoiceNumber),
-              DetailRow('Phone', b.phone),
-              DetailRow('Department', Department.byId(b.dept).label),
-              DetailRow('Assigned', b.assignedTo),
-              const Divider(height: AppSpace.lg * 2),
-              Text('SERVICES',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
-              const SizedBox(height: AppSpace.sm),
-              for (final c in b.components)
-                DetailRow(
-                  bookingSpecFor(c.kind).label,
-                  [
-                    c.status.label,
-                    if (c.supplierRef.isNotEmpty) c.supplierRef,
-                    if (c.supplierName.isNotEmpty) c.supplierName,
-                    for (final f in bookingSpecFor(c.kind).summaryFields)
-                      if ((c.fields[f.key] ?? '').toString().isNotEmpty)
-                        '${c.fields[f.key]}',
-                  ].join(' · '),
-                ),
-              const Divider(height: AppSpace.lg * 2),
-              Text('WORK OUTSTANDING',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
-              const SizedBox(height: AppSpace.sm),
-              if (b.openTasks.isEmpty)
-                Text('Nothing outstanding.', style: AppType.bodySmall()),
-              for (final t in b.openTasks)
-                DetailRow(
-                  t.title,
-                  [
-                    t.state.label,
-                    if (t.blocking) 'blocks travel',
-                    if (t.isOverdue(now)) 'OVERDUE',
-                    if (t.owner.isNotEmpty) t.owner,
-                  ].join(' · '),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close')),
-      ],
-    );
   }
 }

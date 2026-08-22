@@ -277,4 +277,63 @@ void main() {
       expect(block.contains('allow create: if true'), isFalse);
     });
   });
+  _detailPageGuards();
+}
+
+// ── The detail page ──────────────────────────────────────────────────
+//
+// Source guards rather than widget tests: this page needs Firestore for
+// its timeline stream and its repository, and the assertions that
+// matter here are about what it REFUSES to do, which a widget test
+// would not reach anyway.
+void _detailPageGuards() {
+  final src =
+      File('lib/features/admin/booking_detail.dart').readAsStringSync();
+
+  group('the detail page keeps the module honest', () {
+    test('it posts nothing to the ledger', () {
+      for (final forbidden in ['autoPost(', 'FinTxn(', "collection('finTxns')",
+        'partyIdFor(']) {
+        expect(src.contains(forbidden), isFalse, reason: forbidden);
+      }
+    });
+
+    test('the money panel says where its figures come from', () {
+      expect(src.contains('read from the invoice and the ledger'), isTrue);
+      expect(src.contains('showInvoiceEditor'), isTrue,
+          reason: 'raising an invoice must go through the existing '
+              'editor, which is the only path to the ledger');
+    });
+
+    test('a waiver cannot be recorded without a reason', () {
+      // A waiver with no reason is a tick pretending to be a decision.
+      expect(src.contains('if (reason.trim().isEmpty) return;'), isTrue);
+    });
+
+    test('a deadline is a moment, never a note', () {
+      expect(src.contains('showDatePicker'), isTrue);
+      expect(src.contains('tzLabel'), isTrue,
+          reason: 'the clock it was quoted in is load-bearing — Makkah '
+              'is two hours behind Lahore');
+    });
+
+    test('every write is gated on bookings.update', () {
+      expect(src.contains("staffCan(me, 'bookings.update')"), isTrue);
+      expect(src.contains('canManage'), isTrue);
+    });
+
+    test('the component form is rendered from the SPEC', () {
+      // This is the one place `fields` is touched. If it stopped being
+      // spec-driven, a new service would need a new screen.
+      expect(src.contains('bookingSpecFor(_kind).fields'), isTrue);
+      expect(src.contains('for (final f in spec.fields) _field(f)'), isTrue);
+    });
+
+    test('the list opens the real page, not a placeholder', () {
+      final list = File('lib/features/admin/admin_booking_crm.dart')
+          .readAsStringSync();
+      expect(list.contains('showBookingDetail(context, b.number)'), isTrue);
+      expect(list.contains('Placeholder'), isFalse);
+    });
+  });
 }
