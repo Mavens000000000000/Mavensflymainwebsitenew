@@ -356,6 +356,15 @@ void _detailPageGuards() {
           reason: 'the promise and the button must both exist');
     });
 
+    test('a booking that is GONE says so, rather than spinning', () {
+      // Loading, denied and gone are three answers. A deleted booking
+      // resolves to a null value with no error — which rendered a
+      // spinner that could never stop, reachable by tapping a
+      // notification about a booking somebody has since removed.
+      expect(src.contains('async.hasValue && !async.hasError'), isTrue);
+      expect(src.contains('is not there any more'), isTrue);
+    });
+
     test('the component form is rendered from the SPEC', () {
       // This is the one place `fields` is touched. If it stopped being
       // spec-driven, a new service would need a new screen.

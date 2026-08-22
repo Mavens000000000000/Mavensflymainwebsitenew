@@ -48,13 +48,23 @@ class BookingDetailDialog extends ConsumerWidget {
     final async = ref.watch(bookingProvider(number));
     final b = async.value;
     if (b == null) {
+      // Loading, denied and GONE are three answers, and only two of
+      // them were being told apart. A booking that no longer exists
+      // resolves to a value of null with no error, which rendered a
+      // spinner that could never stop — reachable from a notification
+      // about a booking somebody has since removed.
+      final missing = async.hasValue && !async.hasError;
       return AlertDialog(
         content: SizedBox(
           width: dialogWidth(context, 720),
           child: async.hasError
               ? Text('That booking could not be loaded. '
                   '${async.error}')
-              : const Center(child: CircularProgressIndicator()),
+              : missing
+                  ? Text('$number is not there any more. It was deleted, '
+                      'or the reference that brought you here is stale.',
+                      style: AppType.bodySmall())
+                  : const Center(child: CircularProgressIndicator()),
         ),
         actions: [
           TextButton(
