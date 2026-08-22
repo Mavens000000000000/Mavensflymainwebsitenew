@@ -764,6 +764,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 ]),
                 if (configured) ...[
                   const SizedBox(height: AppSpace.md),
+                  // The audit log, where somebody sees it. A failure
+                  // recorded only on the booking document is a failure
+                  // nobody ever reads.
+                  const _BookingSyncFailures(),
+                  const SizedBox(height: AppSpace.sm),
                   Text(
                       'The one column the sheet owns is Internal '
                       'Remarks — the CRM never writes it. Everything '
@@ -7569,3 +7574,67 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
     );
   }
 }
+
+/// The booking mirror's failures, most recent first.
+///
+/// Silence here is the answer you want, and it is stated rather than
+/// implied: an empty panel that says nothing is indistinguishable from
+/// one that failed to load.
+class _BookingSyncFailures extends ConsumerWidget {
+  const _BookingSyncFailures();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(bookingMirrorFailuresProvider);
+    final rows = async.value ?? const <Map<String, dynamic>>[];
+    if (async.isLoading) {
+      return Text('Checking recent syncs…', style: AppType.bodySmall());
+    }
+    if (rows.isEmpty) {
+      return Row(children: [
+        const Icon(Icons.check_circle_outline,
+            size: 15, color: AppColors.success),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text('No sync failures recorded.',
+              style: AppType.bodySmall(color: AppColors.textSecondary)),
+        ),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('RECENT SYNC FAILURES',
+          style: AppType.eyebrow(color: AppColors.error)),
+      const SizedBox(height: 4),
+      for (final r in rows)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Text(
+              '${r['booking'] ?? ''} · attempt ${r['attempts'] ?? 1} · '
+              '${r['error'] ?? ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall().copyWith(fontSize: 11)),
+        ),
+      Text(
+          'These are retried automatically every five minutes. A booking '
+          'that keeps failing is still safe — the CRM is the record.',
+          style: AppType.bodySmall(color: AppColors.textTertiary)),
+    ]);
+  }
+}
+
+/// The last few booking-mirror failures.
+///
+/// A one-shot read, not a stream: this is a diagnostic panel opened by
+/// hand, and a live listener on a log collection is a read bill that
+/// runs whether anybody is looking or not.
+final bookingMirrorFailuresProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  if (!FirebaseBootstrap.initialized) return const [];
+  final snap = await FirebaseFirestore.instance
+      .collection('bookingMirrorLog')
+      .orderBy('at', descending: true)
+      .limit(5)
+      .get();
+  return [for (final d in snap.docs) d.data()];
+});

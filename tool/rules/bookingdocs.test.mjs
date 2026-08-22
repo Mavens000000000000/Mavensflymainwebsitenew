@@ -101,6 +101,22 @@ await check('an anonymous visitor gets nothing',
   () => assertFails(
     getDoc(doc(env.unauthenticatedContext().firestore(), BLOB))));
 
+console.log('\n── the booking mirror log ──');
+
+const LOG = 'bookingMirrorLog/e1';
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), LOG),
+    { booking: 'MF-BKG-1', error: 'gateway unreachable', attempts: 2 });
+});
+
+await check('the desk can see why the sheet is behind',
+  () => assertSucceeds(getDoc(doc(as('umrah@mavensfly.dev'), LOG))));
+
+await check('but NOBODY can write it from a client',
+  () => assertFails(setDoc(doc(as('umrah@mavensfly.dev'), LOG),
+    { error: 'looks fine to me' })),
+  );
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

@@ -754,6 +754,16 @@ service cloud.firestore {
       }
     }
 
+    // The booking mirror's failures. Written server-side with the Admin
+    // SDK (which bypasses these rules); readable in the console so a
+    // broken spreadsheet connection is visible to the person who can
+    // fix it, and writable by nobody through a client — a log a client
+    // can edit is not a log.
+    match /bookingMirrorLog/{entry} {
+      allow read: if hasPerm('bookings.view') || hasPerm('crm.edit');
+      allow write: if false;
+    }
+
     // Payment records: created by the public booking flow, worked by
     // the people who handle money or bookings — not readable by every
     // enabled account (they carry customer names and amounts).
