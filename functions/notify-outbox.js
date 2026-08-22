@@ -158,4 +158,73 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
   return { whatsapp: waResults, push: pushResults };
 }
 
-module.exports = { deliverOutbox };
+/**
+ * ENQUEUE a staff notification. The only correct way to raise one from
+ * the server.
+ *
+ * ── WHY THIS EXISTS ────────────────────────────────────────────────────
+ *
+ * Three server events wrote straight into `notificationOutbox` and left
+ * out one field: `delivered`. The listener that drains the queue is
+ *
+ *     .where("delivered", "==", false)
+ *
+ * and a Firestore equality filter DOES NOT MATCH A DOCUMENT WHERE THE
+ * FIELD IS ABSENT. So those documents were written, matched nothing, and
+ * were read by nothing — for ever. They did not reach the in-app bell
+ * either, because the outbox is only the delivery queue; the bell reads
+ * `notifications`, and none of the three wrote there.
+ *
+ * The three were: a new customer request, a vendor quote arriving, and a
+ * vendor confirming or issuing a booking. Three of the four highest-value
+ * things that happen in this business, silently going nowhere, while the
+ * code around them was correct enough to look finished.
+ *
+ * A helper rather than three added lines, because three added lines is
+ * how it happened: four call sites, four chances to forget one field.
+ * There is now one place that knows the shape, and
+ * tool/rules/staffnotify.test.mjs fails the build if a call site goes
+ * around it.
+ *
+ * Writes BOTH documents:
+ *   notifications      the in-app bell — survives a dead Twilio
+ *   notificationOutbox the delivery queue — WhatsApp and push
+ *
+ * In that order and never conditionally. A notification the desk can see
+ * when they next open the console is worth having even when every
+ * external channel is down; the reverse is not true.
+ */
+async function queueStaffNotification(db, n) {
+  const body = {
+    title: String(n.title || ""),
+    body: String(n.body || ""),
+    type: String(n.type || "general"),
+    dept: String(n.dept || ""),
+    toEmail: String(n.toEmail || ""),
+    byEmail: String(n.byEmail || "system"),
+    at: n.at || new Date().toISOString(),
+    readBy: [],
+  };
+  // A derived id, when the caller can supply one, so a retry updates
+  // rather than posting a second copy of the same news.
+  const key = n.key ? String(n.key) : "";
+  const bell = key
+    ? db.collection("notifications").doc(key)
+    : db.collection("notifications").doc();
+  const queue = key
+    ? db.collection("notificationOutbox").doc(key)
+    : db.collection("notificationOutbox").doc();
+  await Promise.all([
+    bell.set(body, { merge: true }),
+    queue.set({
+      ...body,
+      channels: ["push", "whatsapp"],
+      // THE FIELD. Without it this document is invisible to the
+      // listener that exists to deliver it.
+      delivered: false,
+    }, { merge: true }),
+  ]);
+  return { id: bell.id };
+}
+
+module.exports = { deliverOutbox, queueStaffNotification };

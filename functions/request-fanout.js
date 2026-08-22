@@ -69,6 +69,7 @@
 // the module impossible to run outside the deployed function.
 
 /** Requests are distributed from these collections. */
+const { queueStaffNotification } = require("./notify-outbox.js");
 const { inQuietHours, quietHoursEndMs } = require("./notify-policy.js");
 const { loadRegistry } = require("./service-registry.js");
 const { loadVendorTemplates, pickTemplate, templateVariables,
@@ -1466,7 +1467,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     umrah: "umrah", hajj: "umrah", visa: "visas", tour: "tours",
     groupTicket: "groupTickets",
   };
-  await db.collection("notificationOutbox").add({
+  await queueStaffNotification(db, {
+    // Derived, so a re-fanout updates one notification instead of
+    // posting a second copy of the same news.
+    key: `request_${collection}_${id}`,
     title: `New ${req.service} request — ${req.number}`,
     body: [
       req.customer.name,
@@ -1476,11 +1480,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     ].filter(Boolean).join(" · "),
     type: "lead",
     dept: deptFor[key] || "sales",
-    toEmail: "",
     byEmail: "website",
-    at: new Date().toISOString(),
-    readBy: [],
-  });
+  }).catch(() => {});
 
   const delivered = deliveries.filter((d) => d.sheet === "ok").length;
 

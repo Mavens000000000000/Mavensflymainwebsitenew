@@ -348,14 +348,22 @@ async function syncLeadSheet(db, settings, conn,
       sheetMark,
     });
     if (imported > 0) {
-      await db.collection("notifications").add({
+      // This reached the in-app bell and NOTHING else: it wrote only
+      // `notifications`, never the outbox, so a campaign's overnight
+      // leads were visible to whoever next opened the console and to
+      // nobody's phone.
+      // eslint-disable-next-line global-require
+      const { queueStaffNotification } =
+        require("../functions/notify-outbox.js");
+      await queueStaffNotification(db, {
         title: `${imported} new lead(s) from "${conn.name}"`,
         body: conn.campaign ? `Campaign: ${conn.campaign}`
           : "Google Sheet sync",
-        type: "sheet", dept: conn.dept || "sales",
-        toEmail: "", byEmail: "server",
-        at: now().toISOString(), readBy: [],
-      });
+        type: "sheet",
+        dept: conn.dept || "sales",
+        byEmail: "server",
+        at: now().toISOString(),
+      }).catch(() => {});
     }
   }
 
