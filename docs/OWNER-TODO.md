@@ -363,6 +363,64 @@ of those cells.
 
 ---
 
+## 🟡 Task 12 — Notifications: check who gets what (10 minutes)
+
+**Deployed 22 August 2026. Nothing is broken until you do this — but
+some things that used to WhatsApp everybody now do not, on purpose.**
+
+Every notification used to go out on WhatsApp AND push, to the whole
+department and to you, whatever it was — including "lead status
+changed". That is the fastest way to teach a team to ignore the phone,
+and then the message that actually mattered is ignored with the rest.
+
+Each event now has its own setting. **Admin → Settings → WhatsApp & Push
+Notifications → Event & channel matrix.** Every row is one event: who it
+reaches, how loud it is, and whether it may use WhatsApp and push.
+
+**What changed by default.** These still WhatsApp: a new lead, a new
+request, a supplier quote, a supplier booking, a booking confirmed, a
+booking cancelled, a payment received, an overdue task, and a deadline
+about to pass. These are now in-app and push only: lead status changes,
+sheet imports, invoices created, quotations created, follow-ups,
+assignments. **Anything can be switched back on in the matrix** — one
+tick, saved instantly, no deploy.
+
+**Three things worth knowing:**
+
+1. **Your staff can turn a channel DOWN, never UP.** Each person has
+   "My notifications" behind the bell icon. They can stop WhatsApp for
+   an event; they cannot start one you have switched off. The in-app
+   notification centre always receives everything, so nothing is ever
+   lost — only the interruption changes.
+2. **A staff member with an unverified mobile gets no WhatsApp at all.**
+   Verify numbers under **Admin → Users** (there is a "verified" switch
+   beside the number). This is deliberate: a WhatsApp to an unproven
+   number is a customer's details sent to a stranger.
+3. **Quiet hours now apply to your team, not only to suppliers.** Set
+   them in Admin → Settings (`quietFrom` / `quietTo`). Messages held
+   overnight are delivered when the window ends — except URGENT ones,
+   which go straight through. Today only one event is urgent: a booking
+   deadline about to pass. A ticketing time limit expiring at 4am
+   cancels a confirmed sale in silence, and that is worth a phone
+   ringing.
+
+**Two things still need YOU, and cannot be done from the code:**
+
+- **WhatsApp templates for the new events.** Twilio only delivers a
+  template Meta has approved, outside a 24-hour reply window. The new
+  booking events (deadline, cancelled, confirmed, overdue task) reuse
+  the general template today; if you want their own wording, add them
+  under **Admin → WhatsApp Templates** and submit for approval the same
+  way the vendor templates were done.
+- **Push notifications need a mobile app, and there is not one yet.**
+  The server sends FCM to `staff/{email}.fcmTokens`, and nothing writes
+  those tokens because no Android or iOS build exists. Everything marked
+  "Push" in the matrix is therefore inert until an app ships. WhatsApp
+  and the in-app centre both work today. This is stated plainly here
+  rather than left to be discovered.
+
+---
+
 ## 🔴 Task 10 — Move the tax out of your sales figures (5 minutes)
 
 **Deployed 21 August 2026. Your revenue is currently reported HIGHER than

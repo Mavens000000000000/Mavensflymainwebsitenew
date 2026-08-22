@@ -1,5 +1,48 @@
 # Notification architecture
 
+> **Updated 22 August 2026.** The routing described below is now driven
+> by a single EVENT CATALOGUE — `functions/notify-events.js`, mirrored
+> for the console in `lib/data/models/notify_events.dart` and pinned
+> between the two by `tool/rules/notifyevents.test.mjs`. Read this
+> section first; the rest of the file still describes the delivery
+> plumbing accurately.
+>
+> **One catalogue.** Every event has a stable id (`lead.new`,
+> `booking.deadline`, `payment.received`…), an audience rule, a
+> priority and the channels it may use. A screen names an event; it
+> never chooses recipients, channels or loudness, because those are
+> policy and policy belongs to the owner in one place.
+>
+> **Who decides.** The admin's matrix (Admin → Settings → Event &
+> channel matrix, stored at `settings/notifications.events`) is an
+> UPPER BOUND. Each member of staff's own preferences
+> (`staff/{email}.notify.events`, editable behind the bell) are a
+> filter INSIDE that bound: they may switch a channel off for
+> themselves and may never switch on one the owner disabled. In-app is
+> not removable by anybody — the notification centre is the record.
+>
+> **Loudness.** `urgent | high | normal | low`. Quiet hours
+> (`settings/notifications.quietFrom` / `quietTo`, Pakistan time) hold
+> everything except `urgent`, which is today only "a booking deadline
+> about to pass".
+>
+> **The alarm budget is deliberate.** Fewer than ten events use
+> WhatsApp by default and a test fails the build if that grows without
+> somebody deciding it should. Between 80% and 99% of clinical monitor
+> alarms are false or insignificant and the documented result is
+> desensitisation; a travel desk's phone works the same way.
+>
+> **Retry.** A failed send stays in `notificationOutbox` with an
+> attempt count and a backoff, and leaves after five attempts marked
+> `failed`. A three-minute cron sweep (`sweepOutbox`) releases anything
+> held for quiet hours or backed off — the change-listener cannot see
+> those, because a held document changes no more.
+>
+> **The honest gap.** FCM push is implemented and inert: it sends to
+> `staff/{email}.fcmTokens`, and nothing writes those tokens because no
+> mobile app exists yet. WhatsApp and the in-app centre both work
+> today.
+
 ## What works today (no server required)
 
 Every important event — new lead, Google Sheet import, lead assignment,
