@@ -329,6 +329,28 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
       { mode: 'manualVendors', vendorIds: ['v1'], serviceKey: 'flight' })));
   await check('the owner can list the portfolio', () =>
     assertSucceeds(getDocs(collection(owner, 'marketingPages'))));
+
+  // `marketing.view` is a real permission with a real screen behind it
+  // — the console gates the whole Marketing Pages section on it — and
+  // `list` was closed to it. The section opened and its only stream
+  // failed, so the permission that exists to let someone WATCH
+  // campaign performance showed a permission error instead.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'staff/watcher@mavensfly.dev'), {
+      email: 'watcher@mavensfly.dev', department: 'marketing',
+      enabled: true, role: 'staff',
+      perms: { 'marketing.view': true },
+      permsConfigured: true,
+    });
+  });
+  const watcher = as('watcher@mavensfly.dev');
+  await check('a marketing VIEWER can list the portfolio', () =>
+    assertSucceeds(getDocs(collection(watcher, 'marketingPages'))));
+  await check('…and still cannot change a campaign', () =>
+    assertFails(updateDoc(doc(watcher, 'marketingPages/saudi-promo-tickets'),
+      { status: 'archived' })));
+  await check('…nor see which suppliers quote it', () =>
+    assertFails(getDoc(doc(watcher, 'campaignRouting/saudi-promo-tickets'))));
 }
 
 // ── The audit hardening (Aug 2026): departments stay in their lane ─────

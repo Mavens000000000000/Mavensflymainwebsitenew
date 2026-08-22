@@ -128,7 +128,19 @@ console.log('\n3. the promo route prerenders the campaign, not the homepage');
   // timeout.
   const REST = read('tool/seo/firestore-rest.mjs');
   check('the prerenderer renders campaign routes',
-    /promoRoutes\(\)/.test(PRE) && /allRoutes/.test(PRE));
+    /promoRoutes\(/.test(PRE) && /allRoutes/.test(PRE));
+  // Campaign heads are de-duplicated against the static manifest, the
+  // same defence news posts have: check_meta hard-fails the build on a
+  // duplicate title, and Duplicate copies a campaign's seo map
+  // verbatim, so publishing the copy would have failed every deploy.
+  check('campaign titles are de-duplicated against the manifest',
+    /promoRoutes\(\{[\s\S]{0,200}takenTitles/.test(PRE) &&
+    /unique\(clampedTitle/.test(PROMO));
+  // Nothing flips `status` when a visibility window closes, so an
+  // ENDED campaign reads `published` for ever. Its fare must not stay
+  // on the crawlable page and in the held-breath splash.
+  check('an expired campaign stops advertising its fare',
+    /const ended = /.test(PROMO) && /!ended && \(c\.fareFrom/.test(PROMO));
   check('campaign content is fetched from the LIVE CMS doc',
     /firestore\.googleapis\.com/.test(REST) &&
     /'marketingPages'/.test(PROMO));
@@ -149,8 +161,8 @@ console.log('\n3. the promo route prerenders the campaign, not the homepage');
   // this repo. The seed list survives as a belt for pages that predate
   // the index.
   check('slugs are discovered from the public _index, not only hardcoded',
-    /fetchDoc\('_index'\)/.test(PROMO) &&
-    /await allSlugs\(\)/.test(PROMO));
+    /get\('_index'\)/.test(PROMO) &&
+    /await allSlugs\(get\)/.test(PROMO));
   check('index slugs are validated slug-shaped before use',
     /\^\[a-z0-9\]\[a-z0-9-\]\{1,80\}\$/.test(PROMO),
     'the index is staff-writable; a typo must not become a path');
@@ -167,7 +179,7 @@ console.log('\n3. the promo route prerenders the campaign, not the homepage');
   // come from the campaign's own CMS fields, not from code.
   const CAMPSCR = read('lib/features/marketing/campaign_screen.dart');
   check('passport slots follow the campaign switch, not a hardcoded true',
-    /collectPassports: cfg\.showPassport,/.test(CAMPSCR));
+    /collectPassports: widget\.campaign\.showPassport,/.test(CAMPSCR));
   check("the form's locked airline comes from the CMS airline field",
     /lockedAirline: s\('airlineName'\)\.isEmpty/.test(CAMPSCR));
   check('a committed snapshot is the parachute, loudly',
@@ -177,7 +189,7 @@ console.log('\n3. the promo route prerenders the campaign, not the homepage');
   check('an unpublished campaign gets no public page',
     /!== 'published'\) return null/.test(PROMO));
   check('the CMS noindex flag reaches the page',
-    /noindex: seo\.noindex === true/.test(PROMO) &&
+    /noindex: ended \|\| seo\.noindex === true/.test(PROMO) &&
     /name="robots" content="noindex"/.test(PRE));
   check('and a noindex page stays out of the sitemap',
     /allRoutes\.filter\(\(r\) => !r\.noindex\)\.map/.test(PRE));
@@ -335,7 +347,12 @@ console.log('\n7. the promo form is second, and passports stay private');
     formAt !== -1 && fareAt !== -1 && formAt < fareAt,
     `form at ${formAt}, fare at ${fareAt}`);
   check('the campaign form collects passports (per the CMS switch)',
-    /collectPassports: cfg\.showPassport,/.test(CAMP));
+    /collectPassports: widget\.campaign\.showPassport,/.test(CAMP));
+  // The form mounted is the one the campaign's SERVICE implies — every
+  // page used to show the flight itinerary form whatever it sold.
+  check('the form is chosen by the campaign service, not hardcoded',
+    /child: _serviceForm\(\),/.test(CAMP) &&
+    /marketingFormFor\(key\)/.test(CAMP));
 
   const FORM = read('lib/features/flights/flight_inquiry_section.dart');
   check('the ordinary flights form does NOT — the flag defaults off',

@@ -95,9 +95,15 @@ class MarketingPage {
   final DateTime? updatedAt;
 
   /// Whether the public page should render right now: published, and
-  /// inside the campaign window when one is set. (The same check runs
-  /// on the client renderer; scheduling flips are also enforced by the
-  /// hourly server cron so a page expires even with nobody watching.)
+  /// inside the campaign window when one is set.
+  ///
+  /// NOTHING flips `status` when a window closes — there is no server
+  /// cron for it, whatever this comment used to claim. An expired
+  /// campaign keeps `status: 'published'` for ever and is hidden only
+  /// by this getter, which means every reader has to apply the window
+  /// itself. The build-time prerenderer did not, and served an expired
+  /// campaign's fare in its crawlable HTML and its splash; it applies
+  /// the same rule now (tool/seo/promo.mjs).
   bool get liveNow {
     if (status != 'published') return false;
     final now = DateTime.now();

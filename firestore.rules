@@ -307,7 +307,15 @@ service cloud.firestore {
       // `list` is not open — the campaign portfolio, drafts and stats
       // are the marketing team's business only.
       allow get: if true;
-      allow list: if isSuperAdmin() || hasPerm('marketing.manage');
+      // `marketing.view` is a read-only marketing role — the console
+      // gates the whole Marketing Pages section on it. Without `list`
+      // here the section opened and its only stream failed, so a
+      // permission that exists specifically to let someone WATCH
+      // campaign performance showed them a permission error instead.
+      // The commercially sensitive half — which suppliers a campaign
+      // quotes with — is a different collection and stays where it is.
+      allow list: if isSuperAdmin() || hasPerm('marketing.manage') ||
+        hasPerm('marketing.view');
       allow create, update: if isSuperAdmin() || hasPerm('marketing.manage');
       allow delete: if isSuperAdmin();
     }

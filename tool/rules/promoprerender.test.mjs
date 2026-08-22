@@ -30,7 +30,11 @@ function doc(fields) {
       Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
   };
   return { fields: Object.fromEntries(
-    Object.entries(fields).map(([k, v]) => [k, enc(v)])) };
+    Object.entries(fields)
+      // An absent field is ABSENT, not a null value — that is the
+      // difference between "no end date" and "an unreadable one".
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, enc(v)])) };
 }
 
 /** A fake reader over {slug: doc}. `_index` is synthesised. */
@@ -142,3 +146,83 @@ test('the fixture reaches the code — a vacuous pass would prove nothing',
     assert.ok(routes.some((r) => r.path === '/promo/umrah-deals'),
       'the fake reader was never consulted');
   });
+
+// ── An expired campaign must not advertise its fare ──────────────────
+//
+// Nothing flips `status` when a visibility window closes — there is no
+// server cron for it, whatever the model's comment used to claim — so
+// an ended campaign reads `published` for ever. This emitter only
+// looked at `status`, so the crawlable HTML and the held-breath splash
+// of an ENDED promo still carried its fare and its booking window, for
+// the two seconds before the app painted "this promotion has ended".
+
+const withWindow = (endAt, over = {}) => doc({
+  status: 'published',
+  internalName: 'Winter Fares',
+  endAt,
+  campaign: {
+    heroTitle: 'Winter Fares',
+    heroSubtitle: 'Lahore to Jeddah.',
+    fareFrom: '115,000',
+    fareTo: '140,000',
+    fareCurrency: 'PKR',
+    bookingWindowText: 'Booking open until 31 December',
+    endedTitle: 'This promotion has ended',
+  },
+  seo: { noindex: true },
+  ...over,
+});
+
+const AFTER = new Date('2027-01-05T00:00:00Z');
+const BEFORE = new Date('2026-12-01T00:00:00Z');
+
+test('an ENDED campaign shows no fare, in the body or the splash',
+  async () => {
+    const [r] = await promoRoutes({
+      now: AFTER,
+      get: reader({ 'winter': withWindow('2026-12-31T18:59:59Z') }),
+    });
+    assert.ok(!r.body.includes('115,000'), r.body);
+    assert.ok(!r.bootExtra.includes('115,000'), r.bootExtra);
+    assert.ok(!r.body.includes('Booking open until'));
+    assert.match(r.body, /promotion has ended/i);
+  });
+
+test('and it is forced out of the index whatever the CMS says',
+  async () => {
+    const [r] = await promoRoutes({
+      now: AFTER,
+      get: reader({
+        'winter': withWindow('2026-12-31T18:59:59Z', { seo: {} }),
+      }),
+    });
+    assert.equal(r.noindex, true);
+  });
+
+test('a campaign still INSIDE its window is untouched', async () => {
+  const [r] = await promoRoutes({
+    now: BEFORE,
+    get: reader({ 'winter': withWindow('2026-12-31T18:59:59Z') }),
+  });
+  assert.ok(r.body.includes('115,000'), r.body);
+  assert.ok(r.bootExtra.includes('115,000'));
+});
+
+test('a campaign with NO end date never expires', async () => {
+  // The live Saudia promo has no visibility window set. Reading an
+  // absent date as "long past" would have blanked the fare on the one
+  // campaign that is actually running.
+  const [r] = await promoRoutes({
+    now: AFTER,
+    get: reader({ 'winter': withWindow(undefined) }),
+  });
+  assert.ok(r.body.includes('115,000'), r.body);
+});
+
+test('an unparseable end date is treated as no end date', async () => {
+  const [r] = await promoRoutes({
+    now: AFTER,
+    get: reader({ 'winter': withWindow('soon') }),
+  });
+  assert.ok(r.body.includes('115,000'), r.body);
+});

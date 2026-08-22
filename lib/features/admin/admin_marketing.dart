@@ -23,7 +23,9 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/marketing_page.dart';
+import '../../data/models/permissions.dart';
 import '../marketing/campaign_form_spec.dart';
+import 'admin_providers.dart';
 import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
 
@@ -72,6 +74,19 @@ class _AdminMarketingSectionState
     extends ConsumerState<AdminMarketingSection> {
   String _filter = 'all';
 
+  /// Whether this operator may CHANGE a campaign, as opposed to watch
+  /// one. The section itself is gated on `marketing.view`, and every
+  /// button on it wrote — so a read-only marketing hire saw Publish,
+  /// Duplicate and Archive and got a permission error from each. A
+  /// button that cannot work is worse than no button.
+  bool _canManage = false;
+
+  /// Whether the routing stream is readable at all. `campaignRouting`
+  /// needs `marketing.manage` or `procurement.view`; without either the
+  /// stream errors and every campaign rendered "NO ROUTING" — a
+  /// statement about the campaign, made from a fact about the viewer.
+  bool _routingReadable = true;
+
   @override
   Widget build(BuildContext context) {
     // Loading must not wear the empty state's clothes: while the CMS
@@ -86,7 +101,11 @@ class _AdminMarketingSectionState
           builder: (_) => const SizedBox.shrink());
     }
     final pages = pagesAsync.value!;
-    _routingBySlug = ref.watch(campaignRoutingProvider).value ?? const {};
+    _canManage = staffCan(ref.watch(staffSelfProvider).value,
+        'marketing.manage');
+    final routingAsync = ref.watch(campaignRoutingProvider);
+    _routingReadable = !routingAsync.hasError;
+    _routingBySlug = routingAsync.value ?? const {};
     final visible = [
       for (final p in pages)
         if (_filter == 'all' ||
@@ -104,11 +123,17 @@ class _AdminMarketingSectionState
               'UTM into CRM.',
           count: pages.length,
           actions: [
-            FilledButton.icon(
-              icon: const Icon(Icons.add, size: 17),
-              label: const Text('New campaign'),
-              onPressed: () => _edit(context, null),
-            ),
+            if (_canManage)
+              FilledButton.icon(
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('New campaign'),
+                onPressed: () => _edit(context, null),
+              )
+            else
+              Text('View only — campaign changes need the '
+                  '"marketing.manage" permission.',
+                  style: AppType.bodySmall(
+                      color: AppColors.textSecondary)),
           ],
         ),
         const SizedBox(height: AppSpace.sm),
@@ -130,11 +155,13 @@ class _AdminMarketingSectionState
                   message: 'The Saudi Promo Tickets page runs on its '
                       'built-in defaults until you create its campaign '
                       'here and take over the content.',
-                  action: FilledButton.icon(
-                    icon: const Icon(Icons.add, size: 17),
-                    label: const Text('Create Saudi Promo campaign'),
-                    onPressed: () => _createSaudiSeed(context),
-                  ),
+                  action: _canManage
+                      ? FilledButton.icon(
+                          icon: const Icon(Icons.add, size: 17),
+                          label: const Text('Create Saudi Promo campaign'),
+                          onPressed: () => _createSaudiSeed(context),
+                        )
+                      : null,
                 )
               : ListView.separated(
                   itemCount: visible.length,
@@ -151,6 +178,16 @@ class _AdminMarketingSectionState
   /// routed to nobody looks identical to a healthy one on every other
   /// column, so it gets its own badge rather than a line of small text.
   Widget _routingPill(MarketingPage p) {
+    if (!_routingReadable) {
+      return Tooltip(
+        message: 'Vendor routing needs the "marketing.manage" or '
+            '"procurement.view" permission. This is about your access, '
+            'not about the campaign.',
+        child: Text('routing hidden',
+            style: AppType.bodySmall(color: AppColors.textTertiary)
+                .copyWith(fontSize: 10)),
+      );
+    }
     final r = _routingBySlug[p.slug];
     final ok = r != null && r.isConfigured;
     final color = ok ? AppColors.success : AppColors.error;
@@ -180,6 +217,7 @@ class _AdminMarketingSectionState
   /// document at all, and those pages keep drawing the flight form
   /// until someone opens and re-saves them. Silently. This says so.
   Widget? _formPill(MarketingPage p) {
+    if (!_routingReadable) return null;
     final r = _routingBySlug[p.slug];
     if (r == null) return null;
     final mirrored = p.serviceKey.trim();
@@ -220,6 +258,7 @@ class _AdminMarketingSectionState
   }
 
   String _routingSummary(MarketingPage p) {
+    if (!_routingReadable) return '';
     final r = _routingBySlug[p.slug];
     if (r == null) return ' · routing not set up';
     final bits = <String>[
@@ -287,12 +326,15 @@ class _AdminMarketingSectionState
             onPressed: () => openExternal(
                 'https://mavensflytravel.com/promo/${p.slug}'),
           ),
-          IconButton(
-            tooltip: 'Edit content & settings',
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            onPressed: () => _edit(context, p),
-          ),
-          if (p.status != 'published')
+          // Preview is the only action a read-only viewer keeps: it
+          // opens the public page, which they could visit anyway.
+          if (_canManage)
+            IconButton(
+              tooltip: 'Edit content & settings',
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              onPressed: () => _edit(context, p),
+            ),
+          if (_canManage && p.status != 'published')
             IconButton(
               tooltip: 'Publish (copies draft to the live page)',
               icon: const Icon(Icons.publish_outlined,
@@ -316,27 +358,29 @@ class _AdminMarketingSectionState
                 if (go) await _setStatus(p, 'published', publish: true);
               },
             ),
-          if (p.status == 'published')
+          if (_canManage && p.status == 'published')
             IconButton(
               tooltip: 'Pause (page shows "promotion ended")',
               icon: const Icon(Icons.pause_circle_outline, size: 18),
               onPressed: () => _setStatus(p, 'paused'),
             ),
-          IconButton(
-            tooltip: 'Duplicate as a new campaign',
-            icon: const Icon(Icons.copy_all_outlined, size: 18),
-            onPressed: () => _duplicate(p),
-          ),
-          IconButton(
-            tooltip: p.status == 'archived' ? 'Restore' : 'Archive',
-            icon: Icon(
-                p.status == 'archived'
-                    ? Icons.unarchive_outlined
-                    : Icons.archive_outlined,
-                size: 18),
-            onPressed: () => _setStatus(
-                p, p.status == 'archived' ? 'draft' : 'archived'),
-          ),
+          if (_canManage)
+            IconButton(
+              tooltip: 'Duplicate as a new campaign',
+              icon: const Icon(Icons.copy_all_outlined, size: 18),
+              onPressed: () => _duplicate(p),
+            ),
+          if (_canManage)
+            IconButton(
+              tooltip: p.status == 'archived' ? 'Restore' : 'Archive',
+              icon: Icon(
+                  p.status == 'archived'
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined,
+                  size: 18),
+              onPressed: () => _setStatus(
+                  p, p.status == 'archived' ? 'draft' : 'archived'),
+            ),
         ]),
       ),
     );

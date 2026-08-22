@@ -134,21 +134,37 @@ export function campaignSeoIdentity(m) {
   };
 }
 
-function routeFrom(slug, raw) {
+function routeFrom(slug, raw, now = new Date()) {
   const m = decodeFields(raw.fields ?? {});
   const c = m.campaign ?? {};
   const seo = m.seo ?? {};
   // Unpublished campaigns get no public page — same rule the renderer
-  // applies. (A published-but-ended campaign still gets one: the app
-  // shows its ended state, and the boot copy showing the title for two
-  // seconds first misleads nobody.)
+  // applies.
   if ((m.status ?? '') !== 'published') return null;
 
+  // AN EXPIRED CAMPAIGN MUST NOT ADVERTISE ITS FARE.
+  //
+  // Nothing flips `status` when a visibility window closes — there is
+  // no server cron for it — so an ended campaign reads `published` for
+  // ever, and this emitter only looked at `status`. The result: the
+  // crawlable HTML and the held-breath splash of an ENDED promo still
+  // carried its fare and its booking window, for the two seconds
+  // before the app painted "this promotion has ended". A price shown
+  // to a visitor is a price they will hold you to.
+  //
+  // The page is still emitted — an ad link that survives its campaign
+  // must land somewhere, and the app's ended state is the right
+  // landing — but with no fare, no window, no countdown, and noindex
+  // forced on. MarketingPage.liveNow applies the same rule in Dart.
+  const at = now.getTime();
+  const end = Date.parse(m.endAt ?? '');
+  const ended = Number.isFinite(end) && at > end;
+
   const { title, desc } = campaignSeoIdentity(m);
-  const fare = (c.fareFrom || '').trim() && (c.fareTo || '').trim()
+  const fare = !ended && (c.fareFrom || '').trim() && (c.fareTo || '').trim()
     ? `${(c.fareCurrency || 'PKR').trim() || 'PKR'} ${c.fareFrom} – ${c.fareTo}`
     : '';
-  const window_ = (c.bookingWindowText || '').trim();
+  const window_ = ended ? '' : (c.bookingWindowText || '').trim();
 
   // What the held-breath splash shows: the fare and the window are the
   // two facts an ad-clicker came for, so they are on screen before any
@@ -159,9 +175,16 @@ function routeFrom(slug, raw) {
     .map((l) => `<p class="mf-boot-sub">${l}</p>`)
     .join('');
 
-  const faq = Array.isArray(c.faq) ? c.faq : [];
-  const steps = Array.isArray(c.howSteps) ? c.howSteps : [];
-  const body = [
+  const faq = ended || !Array.isArray(c.faq) ? [] : c.faq;
+  const steps = ended || !Array.isArray(c.howSteps) ? [] : c.howSteps;
+  const body = ended ? [
+    `<p>${esc((c.endedTitle || '').trim() ||
+      'This promotion has ended')}</p>`,
+    `<p>${esc((c.endedBody || '').trim() ||
+      'The offer on this page is no longer available. Talk to a ' +
+      'MavensFly consultant on WhatsApp for current fares and ' +
+      'packages.')}</p>`,
+  ].join('\n') : [
     c.badgeLine && `<p>${esc(c.badgeLine)}</p>`,
     `<p>${esc(c.heroSubtitle || desc)}</p>`,
     fare && `<p>${esc(c.fareLabel || 'Promotional fares')}: ${esc(fare)}` +
@@ -190,7 +213,10 @@ function routeFrom(slug, raw) {
     // The admin's call, not ours: this campaign is marked noindex in
     // the CMS, so the page says so and stays out of the sitemap. An
     // ad landing page is for the people who click the ad.
-    noindex: seo.noindex === true,
+    //
+    // An ENDED campaign is forced noindex regardless: leaving a dead
+    // offer in the index earns clicks the business cannot honour.
+    noindex: ended || seo.noindex === true,
   };
 }
 
@@ -202,7 +228,9 @@ export async function promoRoutes({ takenTitles = [], takenDescs = [],
   // Injectable so the rig can prove the whole shape — clamping,
   // de-duplication, the noindex flag, the published-only rule —
   // against fixtures, without reaching the owner's Firestore.
-  get = fetchDoc } = {}) {
+  get = fetchDoc,
+  // Injectable so the expiry rule can be tested without waiting.
+  now = new Date() } = {}) {
   const out = [];
   // check_meta hard-fails the WHOLE deploy on a duplicate title or
   // description, and the admin's Duplicate action copies a campaign's
@@ -241,7 +269,7 @@ export async function promoRoutes({ takenTitles = [], takenDescs = [],
       continue;
     }
     if (!raw) continue;
-    const route = routeFrom(slug, raw);
+    const route = routeFrom(slug, raw, now);
     if (!route) {
       console.error(`promo: ${slug} is not published — skipped`);
       continue;
