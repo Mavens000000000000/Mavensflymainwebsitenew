@@ -24,6 +24,8 @@
 // Two rules fall out of that and are asserted throughout:
 //   - never render a date that was not given;
 //   - never render a count that was not given.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/features/procurement/request_intake.dart';
 
@@ -289,6 +291,54 @@ void main() {
     test('every missing field drops out rather than defaulting', () {
       expect(line(hotel: 'Hilton Suites'), 'Makkah · Hilton Suites');
       expect(line(), 'Makkah');
+    });
+  });
+  // ── AND EVERY SCREEN MUST ACTUALLY CALL IT ─────────────────────────
+  //
+  // Each test above proves the pure function is right. None of them
+  // could catch the defect that was live on 21 Aug 2026, because it was
+  // in a CALL SITE: the request-detail dialog in admin_hotel_desk.dart
+  // hand-built its own hotel-shaped line and never called this function
+  // at all. On air-ticket request MF-REQ-20260817-9526 it read
+  //
+  //   Economy · Lahore › Jeddah · 3 Sep – 3 Sep 2026 (1 nights)
+  //   · 1 rooms · 3A · 0331…
+  //
+  // "1 nights" and "1 rooms" were not the customer's data — they were
+  // the model's defaults, printed unconditionally on a service where
+  // neither word means anything.
+  //
+  // A second copy of a shared decision is the recurring shape of defect
+  // in this desk, so this asserts on the SOURCE: the display line must
+  // go through requestSummaryLine, and nowhere may format nights or
+  // rooms into a sentence itself.
+  group('the desk has exactly one summary, and uses it', () {
+    final desk =
+        File('lib/features/admin/admin_hotel_desk.dart').readAsStringSync();
+
+    test('no screen formats "nights" into a display string itself', () {
+      expect(RegExp(r"\$\{[^}]*\bnights\b[^}]*\}\s*nights").hasMatch(desk),
+          isFalse,
+          reason: 'nights belongs to hotels; requestSummaryLine decides '
+              'whether the service has any');
+    });
+
+    test('nor "rooms"', () {
+      expect(RegExp(r"\$\{[^}]*\brooms\b[^}]*\}\s*rooms").hasMatch(desk),
+          isFalse,
+          reason: 'a flight has no rooms, and printing 1 is worse than '
+              'printing nothing');
+    });
+
+    test('and the shared summary is genuinely called — a guard that '
+        'matches nothing is not a guard', () {
+      expect(desk.contains('requestSummaryLine('), isTrue);
+      expect('requestSummaryLine('.allMatches(desk).length, 1,
+          reason: 'one definition of the line, one call to build it');
+      expect('_requestSummary(r)'.allMatches(desk).length,
+          greaterThanOrEqualTo(2),
+          reason: 'both the list row and the detail dialog must go '
+              'through it');
     });
   });
 }

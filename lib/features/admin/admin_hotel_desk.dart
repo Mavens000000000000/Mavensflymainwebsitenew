@@ -333,6 +333,48 @@ Future<String> _noteVendor(Vendor vendor, String error) async {
   return error;
 }
 
+/// One line a desk operator scans, in the vocabulary of the SERVICE.
+///
+/// The card used to say "1 room" on an air-ticket request, because the
+/// desk grew up around hotels. A summary in the wrong trade's words
+/// reads as a bug even when the data underneath is right.
+String _requestSummary(HotelRequest r) {
+  // The line itself is built by a pure function in request_intake.dart
+  // so it can be asserted per service. This half's only job is to say
+  // which stored values are REAL.
+  //
+  // It used to infer that from the value: `checkIn.year < 2000`. The
+  // absent-date default is `DateTime(2000)` exactly, so the guard was
+  // off by one on its own boundary and a dateless request still
+  // printed "1 Jan". The model now records presence instead of us
+  // trying to recognise a magic number.
+  return requestSummaryLine(
+    service: r.service,
+    city: r.city,
+    // ── NOTHING BUT A HOTEL NAME GOES IN THE HOTEL-NAME SLOT ──────
+    //
+    // A live request rendered as "Makkah · BB · 0 quotes". BB is the
+    // meal plan. It got there through the fallback that used to live
+    // on this line: with no hotel name it substituted `serviceType`,
+    // which for a hotel is composed as "<category> · <meal plan>" —
+    // so a request with only a meal plan filled in composed to "BB",
+    // and the desk presented a board basis as the property.
+    //
+    // There is no substitute for a hotel name. An absent one is an
+    // absent segment; the line drops it and the reader learns nothing
+    // false. For every OTHER service `hotelName` genuinely holds the
+    // subtype label (cabin, vehicle, visa type), which is what that
+    // position means there.
+    subtitle: r.hotelName,
+    checkIn: r.hasCheckIn ? r.checkIn : null,
+    checkOut: r.hasCheckOut ? r.checkOut : null,
+    rooms: r.service == 'hotel' && r.hasRooms ? r.rooms : null,
+    adults: r.hasPax ? r.adults : null,
+    children: r.hasPax ? r.children : null,
+    fmt: (d) => DateFormat('d MMM').format(d),
+  );
+}
+
 class AdminHotelDesk extends ConsumerStatefulWidget {
   const AdminHotelDesk({super.key});
 
@@ -2290,47 +2332,6 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         docSettings: docSettings);
   }
 
-  /// One line a desk operator scans, in the vocabulary of the SERVICE.
-  ///
-  /// The card used to say "1 room" on an air-ticket request, because the
-  /// desk grew up around hotels. A summary in the wrong trade's words
-  /// reads as a bug even when the data underneath is right.
-  String _requestSummary(HotelRequest r) {
-    // The line itself is built by a pure function in request_intake.dart
-    // so it can be asserted per service. This half's only job is to say
-    // which stored values are REAL.
-    //
-    // It used to infer that from the value: `checkIn.year < 2000`. The
-    // absent-date default is `DateTime(2000)` exactly, so the guard was
-    // off by one on its own boundary and a dateless request still
-    // printed "1 Jan". The model now records presence instead of us
-    // trying to recognise a magic number.
-    return requestSummaryLine(
-      service: r.service,
-      city: r.city,
-      // ── NOTHING BUT A HOTEL NAME GOES IN THE HOTEL-NAME SLOT ──────
-      //
-      // A live request rendered as "Makkah · BB · 0 quotes". BB is the
-      // meal plan. It got there through the fallback that used to live
-      // on this line: with no hotel name it substituted `serviceType`,
-      // which for a hotel is composed as "<category> · <meal plan>" —
-      // so a request with only a meal plan filled in composed to "BB",
-      // and the desk presented a board basis as the property.
-      //
-      // There is no substitute for a hotel name. An absent one is an
-      // absent segment; the line drops it and the reader learns nothing
-      // false. For every OTHER service `hotelName` genuinely holds the
-      // subtype label (cabin, vehicle, visa type), which is what that
-      // position means there.
-      subtitle: r.hotelName,
-      checkIn: r.hasCheckIn ? r.checkIn : null,
-      checkOut: r.hasCheckOut ? r.checkOut : null,
-      rooms: r.service == 'hotel' && r.hasRooms ? r.rooms : null,
-      adults: r.hasPax ? r.adults : null,
-      children: r.hasPax ? r.children : null,
-      fmt: (d) => DateFormat('d MMM').format(d),
-    );
-  }
 
   Widget _kpi(String label, int value) => Container(
         padding:
@@ -3400,16 +3401,41 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close)),
               ]),
+              // ── ONE SUMMARY, AND IT SPEAKS THE RIGHT SERVICE ──────
+              //
+              // This header hand-built a HOTEL-shaped line for every
+              // service. The desk reuses one HotelRequest model across
+              // all of them, so on an air ticket it read:
+              //
+              //   Economy · Lahore › Jeddah · 3 Sep – 3 Sep 2026
+              //   (1 nights) · 1 rooms · 3A · 0331…
+              //
+              // "1 nights" and "1 rooms" are not the customer's data —
+              // they are the model's defaults, printed because the line
+              // asked for them unconditionally. `nights` and `rooms`
+              // mean nothing on a flight, and the epoch-guarded date
+              // fields were being formatted whether or not they had
+              // been filled.
+              //
+              // _requestSummary already does this correctly — it is the
+              // same function the LIST rows use, it switches on
+              // r.service, it passes null for a field the request does
+              // not have (hasCheckIn / hasRooms / hasPax) rather than a
+              // default, and it gets the plurals right. The digest was
+              // made service-aware once and this header kept its own
+              // copy; there is now one.
+              //
+              // Stars and meal plan stay appended HERE rather than
+              // moving into the shared function: they are genuinely
+              // hotel-only, and both already render as nothing when
+              // absent.
               Text(
-                '${r.hotelName.isEmpty ? 'Best available' : r.hotelName} · '
-                '${r.city} · '
-                '${DateFormat('d MMM').format(r.checkIn)} – '
-                '${DateFormat('d MMM yyyy').format(r.checkOut)} '
-                '(${r.nights} nights) · ${r.rooms} rooms · '
-                '${r.adults}A${r.children > 0 ? ' ${r.children}C' : ''}'
-                '${r.stars > 0 ? ' · ${r.stars}-star' : ''}'
-                '${r.mealPlan.isEmpty ? '' : ' · ${r.mealPlan}'} · '
-                '${r.phone}',
+                '${_requestSummary(r)}'
+                '${r.service == 'hotel' && r.stars > 0
+                    ? ' · ${r.stars}-star' : ''}'
+                '${r.service == 'hotel' && r.mealPlan.isNotEmpty
+                    ? ' · ${r.mealPlan}' : ''}'
+                ' · ${r.phone}',
                 style: AppType.bodySmall().copyWith(fontSize: 12.5),
               ),
               Row(children: [
