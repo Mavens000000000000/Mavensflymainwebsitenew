@@ -97,7 +97,12 @@ class BookingDetailDialog extends ConsumerWidget {
         ),
       ),
       actions: [
-        if (canManage && b.stage != BookingStage.cancelled)
+        // Cancelling is not an edit. It ends a customer's arrangement
+        // and decides what they are owed back, so it takes the
+        // permission the catalogue has always had and nothing has ever
+        // checked — in the console AND in the rules.
+        if (staffCan(me, 'bookings.cancel') &&
+            b.stage != BookingStage.cancelled)
           TextButton(
             onPressed: () => _cancel(context, repo, b),
             child: const Text('Cancel booking',

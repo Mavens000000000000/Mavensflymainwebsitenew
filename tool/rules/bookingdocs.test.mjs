@@ -136,6 +136,53 @@ await check('nor edit somebody ELSE\'s preferences',
   () => assertFails(setDoc(doc(as('ads@mavensfly.dev'), ME),
     { notify: { events: {} } }, { merge: true })));
 
+console.log('\n── cancelling takes its own permission ──');
+
+const BK = 'confirmedBookings/MF-BKG-260822-0002';
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, BK), { number: 'MF-BKG-260822-0002',
+    stage: 'confirmed', customerName: 'Ayesha Khan' });
+  // A desk user who may work bookings but may not end them.
+  await setDoc(doc(db, 'staff/junior@mavensfly.dev'), {
+    email: 'junior@mavensfly.dev', department: 'umrah', enabled: true,
+    role: 'staff',
+    perms: { 'bookings.view': true, 'bookings.update': true },
+    permsConfigured: true,
+  });
+  // And one who may.
+  await setDoc(doc(db, 'staff/manager@mavensfly.dev'), {
+    email: 'manager@mavensfly.dev', department: 'umrah', enabled: true,
+    role: 'staff',
+    perms: { 'bookings.view': true, 'bookings.update': true,
+      'bookings.cancel': true },
+    permsConfigured: true,
+  });
+});
+
+await check('an ordinary edit still works with bookings.update alone',
+  () => assertSucceeds(setDoc(doc(as('junior@mavensfly.dev'), BK),
+    { assignedTo: 'junior@mavensfly.dev' }, { merge: true })));
+
+await check('but CANCELLING is refused without bookings.cancel',
+  () => assertFails(setDoc(doc(as('junior@mavensfly.dev'), BK),
+    { stage: 'cancelled' }, { merge: true })),
+  );
+
+await check('the manager may cancel',
+  () => assertSucceeds(setDoc(doc(as('manager@mavensfly.dev'), BK),
+    { stage: 'cancelled' }, { merge: true })));
+
+await check('and UN-cancelling needs it too — the same decision in '
+  + 'reverse',
+() => assertFails(setDoc(doc(as('junior@mavensfly.dev'), BK),
+  { stage: 'confirmed' }, { merge: true })));
+
+await check('while an edit to an already-cancelled booking does not',
+  () => assertSucceeds(setDoc(doc(as('junior@mavensfly.dev'), BK),
+    { notes: 'customer asked for the refund by bank transfer' },
+    { merge: true })));
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

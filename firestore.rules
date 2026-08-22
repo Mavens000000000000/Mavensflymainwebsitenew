@@ -717,10 +717,24 @@ service cloud.firestore {
     // halves were enforced nowhere until now.
     match /confirmedBookings/{number} {
       allow read: if hasPerm('bookings.view');
-      allow create, update: if hasPerm('bookings.update');
+      allow create: if hasPerm('bookings.update');
       // Cancelling is not an edit. It ends a customer's arrangement and
-      // decides what they are owed back, so it gets its own permission
-      // — the one the catalog has always had and nothing checked.
+      // decides what they are owed back, so it takes its OWN permission
+      // — the one the catalogue has always had and, until now, nothing
+      // checked anywhere. `bookings.update` still governs every other
+      // change; moving the stage INTO cancelled additionally needs
+      // `bookings.cancel`, and moving it back out of cancelled needs it
+      // too, because un-cancelling is the same decision in reverse.
+      // Spelled out rather than compared as two booleans: rules are
+      // read under pressure, and "did the cancelled-ness change" is
+      // clearer as the two states that are allowed than as an equality
+      // between two comparisons.
+      allow update: if hasPerm('bookings.update')
+        && (hasPerm('bookings.cancel')
+            || (request.resource.data.get('stage', '') != 'cancelled'
+                && resource.data.get('stage', '') != 'cancelled')
+            || (request.resource.data.get('stage', '') == 'cancelled'
+                && resource.data.get('stage', '') == 'cancelled'));
       allow delete: if isSuperAdmin();
 
       // The audit trail. Append-only from a client's point of view: a

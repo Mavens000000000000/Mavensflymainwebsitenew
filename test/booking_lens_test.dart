@@ -271,9 +271,14 @@ void main() {
       final rules = File('firestore.rules').readAsStringSync();
       final at = rules.indexOf('match /confirmedBookings/{number}');
       expect(at, greaterThan(-1));
-      final block = rules.substring(at, at + 900);
-      expect(block.contains('allow create, update: if '
-          "hasPerm('bookings.update')"), isTrue);
+      final block = rules.substring(at, at + 1400);
+      // Create and update are separate clauses now — cancelling takes
+      // its own permission — but both still start from
+      // `bookings.update`, and neither is public.
+      expect(block.contains("allow create: if hasPerm('bookings.update')"),
+          isTrue);
+      expect(block.contains("allow update: if hasPerm('bookings.update')"),
+          isTrue);
       expect(block.contains('allow create: if true'), isFalse);
     });
   });
@@ -321,6 +326,34 @@ void _detailPageGuards() {
     test('every write is gated on bookings.update', () {
       expect(src.contains("staffCan(me, 'bookings.update')"), isTrue);
       expect(src.contains('canManage'), isTrue);
+    });
+
+    test('but CANCELLING takes its own permission', () {
+      // It ends a customer's arrangement and decides what they are
+      // owed back. `bookings.cancel` sat in the catalogue and in two
+      // department defaults and was checked NOWHERE — not in the
+      // console and not in the rules.
+      expect(src.contains("staffCan(me, 'bookings.cancel')"), isTrue);
+      final rules = File('firestore.rules').readAsStringSync();
+      final block = rules.substring(
+          rules.indexOf('match /confirmedBookings/'));
+      expect(block.contains("hasPerm('bookings.cancel')"), isTrue,
+          reason: 'the console hiding a button is not enforcement');
+    });
+
+    test('the list can widen its own window', () {
+      // The stream is capped at 300 for the read bill. Without a
+      // button the 301st booking is unreachable — and the reports
+      // panel tells the operator that "Load more" widens it.
+      final list = File('lib/features/admin/admin_booking_crm.dart')
+          .readAsStringSync();
+      expect(list.contains('bookingWindowProvider.notifier'), isTrue);
+      expect(list.contains('.widen()'), isTrue);
+      final reports =
+          File('lib/features/admin/booking_reports_panel.dart')
+              .readAsStringSync();
+      expect(reports.contains('"Load more"'), isTrue,
+          reason: 'the promise and the button must both exist');
     });
 
     test('the component form is rendered from the SPEC', () {

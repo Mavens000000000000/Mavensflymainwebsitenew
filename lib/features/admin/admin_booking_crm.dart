@@ -259,11 +259,14 @@ class _AdminBookingCrmSectionState
                         : 'No booking matches this view.',
                   )
                 : ListView.separated(
-                    itemCount: rows.length,
+                    // One extra slot for the widen button, exactly as
+                    // the leads and invoices lists do it.
+                    itemCount: rows.length + 1,
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: AppSpace.sm),
-                    itemBuilder: (context, i) =>
-                        _BookingRow(booking: rows[i], now: now),
+                    itemBuilder: (context, i) => i == rows.length
+                        ? _loadOlder(mine.length)
+                        : _BookingRow(booking: rows[i], now: now),
                   ),
           ),
         ],
@@ -334,6 +337,28 @@ class _AdminBookingCrmSectionState
         tile(BookingLens.ready, Icons.check_circle_outline,
             AppColors.success),
       ]),
+    );
+  }
+
+  /// The window is bounded for the same reason every other list here
+  /// is: an unbounded stream on a collection that only grows is a read
+  /// bill that only grows, and this project has taken the API down once
+  /// by exhausting the daily quota. So the operator widens it by
+  /// asking — and the button has to EXIST, or the reports panel's
+  /// promise that "Load more widens it" is a lie the screen tells.
+  Widget _loadOlder(int loaded) {
+    final window = ref.watch(bookingWindowProvider);
+    if (loaded < window) return const SizedBox.shrink();
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+        child: OutlinedButton.icon(
+          onPressed: () =>
+              ref.read(bookingWindowProvider.notifier).widen(),
+          icon: const Icon(Icons.history, size: 16),
+          label: Text('Load older (showing the newest $window)'),
+        ),
+      ),
     );
   }
 
