@@ -147,6 +147,11 @@ function startListeners(db, { messaging = null, FieldValue, log,
             await alerts.raiseBookingAlerts(db, data, {
               queue: queueStaffNotification,
               change: { before, after: data },
+              // A booking this process has never seen is only NEW if it
+              // was created since it started watching. Without this, an
+              // edit to a three-month-old booking announces it as
+              // freshly confirmed on every deploy.
+              newSince: bookingCutoffIso,
             });
           });
         }

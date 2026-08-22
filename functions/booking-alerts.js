@@ -65,12 +65,34 @@ function label(b) {
 /**
  * The events one change to a booking implies.
  *
- * `before` is null for a newly created booking.
+ * ── WHY `newSince` EXISTS ──────────────────────────────────────────────
+ *
+ * The listener holds the previous version of each booking IN MEMORY, so
+ * a booking it has never seen arrives with `before == null` — and that
+ * is true of a brand new booking AND of a three-month-old one somebody
+ * edited a minute after a deploy. Treating both as "new" announced
+ * "Booking confirmed" for a booking confirmed in June, re-queued the
+ * WhatsApp, and reset the notification's read state on the way past.
+ *
+ * So a first sighting is only a CREATION when the booking was created
+ * since [newSince] — the moment this process started watching.
+ * Otherwise the sighting tells us nothing about what changed, and the
+ * honest answer is to raise no change events at all. The state alerts
+ * in [bookingDueAlerts] still run: those are derived from the booking
+ * as it stands and need no history.
  */
-function bookingChangeEvents(before, after) {
+function bookingChangeEvents(before, after, { newSince = null } = {}) {
   const b = after || {};
   const prev = before || null;
   const out = [];
+  if (!prev && newSince) {
+    const made = Date.parse(String(b.createdAt || ""));
+    const cutoff = Date.parse(String(newSince));
+    if (!Number.isFinite(made) || (Number.isFinite(cutoff) &&
+        made < cutoff)) {
+      return out;
+    }
+  }
   const dept = clip(b.dept, 40);
   const number = clip(b.number, 40);
   const who = label(b);
@@ -261,10 +283,12 @@ function bookingDueAlerts(booking, nowMs) {
  * stop, because a notification could not be written.
  */
 async function raiseBookingAlerts(db, booking, {
-  queue, nowMs = Date.now(), change = null,
+  queue, nowMs = Date.now(), change = null, newSince = null,
 } = {}) {
   const events = [
-    ...(change ? bookingChangeEvents(change.before, change.after) : []),
+    ...(change
+      ? bookingChangeEvents(change.before, change.after, { newSince })
+      : []),
     ...bookingDueAlerts(booking, nowMs),
   ];
   let raised = 0;

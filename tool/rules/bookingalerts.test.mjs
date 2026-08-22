@@ -266,3 +266,42 @@ test('and it is actually wired to a schedule', () => {
   assert.match(triggers, /bookingPrev/,
     'a change needs a before to be compared with');
 });
+
+test('a booking the listener has never seen is not therefore NEW', () => {
+  // The listener holds previous versions in memory, so after a deploy
+  // every booking arrives with `before == null` — including one
+  // confirmed in June that somebody just edited. Announcing that as
+  // "Booking confirmed" re-queues the WhatsApp and resets the
+  // notification's read state on the way past.
+  const cutoff = new Date(NOW).toISOString();
+  const oldOne = booking({ createdAt: days(-90) });
+  assert.deepEqual(bookingChangeEvents(null, oldOne, { newSince: cutoff }),
+    [], 'a three-month-old booking is not news');
+
+  const freshOne = booking({ createdAt: hours(0.5) });
+  assert.deepEqual(
+    ids(bookingChangeEvents(null, freshOne, { newSince: cutoff })),
+    ['booking.confirmed', 'booking.assigned']);
+});
+
+test('a booking with no creation date is not announced either', () => {
+  const cutoff = new Date(NOW).toISOString();
+  const undated = booking({ createdAt: '' });
+  assert.deepEqual(
+    bookingChangeEvents(null, undated, { newSince: cutoff }), [],
+    'unknown is not the same as new');
+});
+
+test('and a REAL change is still news, whatever its age', () => {
+  const cutoff = new Date(NOW).toISOString();
+  const before = booking({ createdAt: days(-90) });
+  const after = booking({ createdAt: days(-90), stage: 'cancelled',
+    cancellation: { at: hours(-1), reason: 'refused' } });
+  assert.deepEqual(ids(bookingChangeEvents(before, after,
+    { newSince: cutoff })), ['booking.cancelled']);
+});
+
+test('the listener passes its own cutoff', () => {
+  const triggers = read('server/triggers.js');
+  assert.match(triggers, /newSince: bookingCutoffIso/);
+});
