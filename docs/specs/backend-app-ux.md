@@ -76,3 +76,78 @@ Each wave is a commit that leaves the console working.
 - **4 · Screen by screen.** Leads, Booking CRM, Procurement, Accounts —
   each onto the kit, each with its click count recorded above.
 - **5 · Regression.** Every workflow exercised; nothing broken.
+
+---
+
+## Wave 1 — the kit
+
+Two things every section was missing because there was nowhere to put
+them.
+
+### What the audit measured
+
+| | Count |
+|---|---|
+| Console source | 41,097 lines across `lib/features/admin/` |
+| `ListTile` surfaces | 70 |
+| `Card` surfaces | 67 |
+| Real tables (`DataTable`) | **2** |
+| `EdgeInsets.all(AppSpace.lg)` | 64 |
+| `AppType.bodyDense` uses | **1** |
+| `AppType.labelSmall` uses | **1** |
+
+The shape of it: every list in the application is hand-rolled out of
+cards and tiles, so not one of them can sort, choose its columns, select
+many rows or export what is on screen. Those were not features somebody
+forgot — they were impossible to have, because there was nothing to have
+them in. And the dense type steps the scale already carries were used
+once each, which is the density problem stated as a number.
+
+### `AppTable<T>` — `lib/features/admin/widgets/app_table.dart`
+
+One table. Search, sort, column visibility, bulk select, pagination,
+quick view and export, written once. A section adopts it and gets all of
+them.
+
+Three claims it makes about itself, each pinned by a test:
+
+1. **Export is what you are looking at** — the filtered rows, the
+   visible columns. An export that quietly dumps the whole collection is
+   how a supplier receives a spreadsheet of every customer the company
+   has.
+2. **Select-all takes the FILTERED set**, never the whole dataset.
+3. **A selection the filter has hidden is still a selection, and it says
+   so** — "4 selected (2 not shown by this filter)". Acting on rows you
+   cannot see is legitimate; being silent about it is not.
+
+`appTableFilter`, `appTableSort` and `appTableCsvRows` are pure and
+top-level, so "what is on screen" has exactly one definition that the
+row count, select-all and export all read. Three call sites, one
+function, nothing to drift.
+
+State is remembered per `stateKey` — search, sort, hidden columns, page
+and selection survive leaving a section and coming back. In memory only,
+per session: a filter somebody set three weeks ago silently hiding rows
+today is a support call, not a convenience.
+
+### Two defects found while building it
+
+Both were caught by tests that BUILD the widget, which is the lesson the
+grey box taught on 23 August.
+
+**A row click that waited 300ms.** Rows had `onDoubleTap` for "open"
+alongside `onTap` for the quick view. Flutter's recognizer must hold the
+first tap to see whether a second follows, so *every single click* in
+the highest-traffic surface of the application paid the double-tap
+timeout — and in the widget test the peek never opened at all. On a
+brief whose thesis is fewer clicks and immediate feedback, buying a
+desktop shortcut nobody asked for with a lag on the most common
+interaction is a bad trade. `onDoubleTap` is gone: one click peeks, the
+Open control is the explicit way through, and that is the accessible
+path too.
+
+**A remembered column choice that un-remembered itself.** The
+first-sight test for `hiddenByDefault` stored a bare column id and
+looked up `"$stateKey/$id"`, so every visit was a first sight and a
+column the operator had deliberately unhidden was re-hidden on their
+next visit. The keys now match.
