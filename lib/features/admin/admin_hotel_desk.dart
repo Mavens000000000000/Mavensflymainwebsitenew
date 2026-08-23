@@ -6764,8 +6764,19 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         await FirebaseFirestore.instance
             .collection('vendors')
             .doc(vid)
-            .set({'sheetId': id, 'sheetUrl': url},
-                SetOptions(merge: true))
+            .set({
+              'sheetId': id,
+              'sheetUrl': url,
+              // Creating the sheet IS a tab build — the Gateway lays
+              // every ticked service's tab out to the registry in this
+              // one call. Stamping nothing left a brand new, perfectly
+              // correct sheet reading "tabs —" in the vendor list for
+              // ever, indistinguishable from one that had never been
+              // synced. All four live vendors read that way.
+              'lastTabSyncAt': DateTime.now().toUtc().toIso8601String(),
+              'syncHealthy': true,
+              'lastSyncError': '',
+            }, SetOptions(merge: true))
             .timeout(const Duration(seconds: 10));
       }
 
