@@ -290,10 +290,38 @@ void main() {
 
     test('no report ever returns a booking it was not given', () {
       for (final r in kBookingReports) {
+        if (r.aggregate) continue; // its first cell is a GROUP, not a number
         final t = buildBookingReport(r, [bk(number: 'ONLY')], now);
         for (final row in t.rows) {
           expect(row.first, 'ONLY', reason: r.id);
         }
+      }
+    });
+
+    test('an aggregate report totals the bookings it was given, and only '
+        'those', () {
+      final one = bk(
+          number: 'ONLY',
+          components: [comp(sell: 1000, cost: 400)],
+          invoice: '');
+      for (final r in kBookingReports.where((r) => r.aggregate)) {
+        final t = buildBookingReport(r, [one], now);
+        // One group, then TOTAL. Not a row per booking.
+        expect(t.rows.length, 2, reason: r.id);
+        expect(t.rows.last.first, 'TOTAL', reason: r.id);
+        expect(t.rows.last[1], '1', reason: r.id);
+        expect(t.rows.last[2], '1000', reason: r.id);
+        expect(t.rows.last[3], '400', reason: r.id);
+        expect(t.rows.last[4], '600', reason: r.id);
+        expect(t.rows.last[5], '60%', reason: r.id);
+      }
+    });
+
+    test('an aggregate report with nothing in it has no TOTAL row either',
+        () {
+      for (final r in kBookingReports.where((r) => r.aggregate)) {
+        expect(buildBookingReport(r, const [], now).rows, isEmpty,
+            reason: r.id);
       }
     });
   });

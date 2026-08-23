@@ -22,6 +22,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
+import 'booking_costing.dart';
 import 'booking_documents_panel.dart';
 import 'booking_providers.dart';
 import '../../data/admin_api.dart';
@@ -75,6 +76,7 @@ class BookingDetailDialog extends ConsumerWidget {
     }
     final me = ref.watch(staffSelfProvider).value;
     final canManage = staffCan(me, 'bookings.update');
+    final showCosts = canSeeBookingCosts(me);
     final money = ref.watch(bookingMoneyProvider(b));
     final now = DateTime.now().toUtc();
     final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
@@ -91,9 +93,13 @@ class BookingDetailDialog extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _alerts(b, now),
-              _money(context, ref, b, money, canManage),
+              _money(context, ref, b, money, canManage, showCosts),
+              if (showCosts) ...[
+                const SizedBox(height: AppSpace.md),
+                BookingCostingPanel(booking: b, canManage: canManage),
+              ],
               const SizedBox(height: AppSpace.md),
-              _components(context, ref, repo, b, canManage),
+              _components(context, ref, repo, b, canManage, showCosts),
               const SizedBox(height: AppSpace.md),
               _tasks(context, repo, b, now, canManage),
               const SizedBox(height: AppSpace.md),
@@ -221,7 +227,7 @@ class BookingDetailDialog extends ConsumerWidget {
 
   /// The financial panel — every figure derived, none of it posted.
   Widget _money(BuildContext context, WidgetRef ref, ConfirmedBooking b,
-      BookingMoney m, bool canManage) {
+      BookingMoney m, bool canManage, bool showCosts) {
     return AdminPanel(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
@@ -272,11 +278,17 @@ class BookingDetailDialog extends ConsumerWidget {
                 ),
             ]),
           const SizedBox(height: AppSpace.sm),
+          // Cost and margin are behind `accounts.costing`. The desk
+          // sells; it does not need to know what we paid, and a margin
+          // on a shared screen is one screenshot from the customer.
+          // Selling, received and outstanding are never hidden — a desk
+          // that cannot see what it sold something for cannot work.
           Wrap(spacing: AppSpace.lg, runSpacing: AppSpace.sm, children: [
             _fig('Selling', m.hasInvoice ? m.invoicedPkr : m.sellPkr),
-            _fig('Cost', m.costPkr),
-            _fig('Margin', m.marginPkr,
-                caption: '${(m.marginPct * 100).round()}%'),
+            if (showCosts) _fig('Cost', m.costPkr),
+            if (showCosts)
+              _fig('Margin', m.marginPkr,
+                  caption: '${(m.marginPct * 100).round()}%'),
             if (m.hasInvoice) _fig('Received', m.receivedPkr),
             if (m.hasInvoice)
               _fig('Outstanding', m.outstandingPkr,
@@ -304,7 +316,7 @@ class BookingDetailDialog extends ConsumerWidget {
       ]);
 
   Widget _components(BuildContext context, WidgetRef ref, BookingRepo repo,
-      ConfirmedBooking b, bool canManage) {
+      ConfirmedBooking b, bool canManage, bool showCosts) {
     return AdminPanel(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
@@ -332,7 +344,8 @@ class BookingDetailDialog extends ConsumerWidget {
               component: c,
               voucher: b.voucherFor(c.id),
               onTap: canManage
-                  ? () => _editComponent(context, repo, b, c)
+                  ? () => _editComponent(context, repo, b, c,
+                      showCosts: showCosts)
                   : null,
               // The traveller needs one document per service, so the
               // button is here and not on the header: the Makkah hotel
@@ -426,12 +439,14 @@ class BookingDetailDialog extends ConsumerWidget {
   Widget _timeline(ConfirmedBooking b) => _Timeline(number: b.number);
 
   Future<void> _editComponent(BuildContext context, BookingRepo repo,
-      ConfirmedBooking b, BookingComponent? existing) async {
+      ConfirmedBooking b, BookingComponent? existing,
+      {bool showCosts = false}) async {
     final saved = await showDialog<BookingComponent>(
       context: context,
       builder: (_) => _ComponentEditor(
         existing: existing,
         nextId: 'c${b.components.length + 1}',
+        showCosts: showCosts,
       ),
     );
     if (saved == null) return;
@@ -761,9 +776,16 @@ class _Timeline extends StatelessWidget {
 
 /// Add or edit one service, rendered entirely from its spec.
 class _ComponentEditor extends StatefulWidget {
-  const _ComponentEditor({this.existing, required this.nextId});
+  const _ComponentEditor(
+      {this.existing, required this.nextId, this.showCosts = false});
   final BookingComponent? existing;
   final String nextId;
+
+  /// Behind `accounts.costing`. When false the cost input is not drawn
+  /// and the stored figure is carried through untouched — hidden is not
+  /// the same as zeroed, and a desk editing a room type must not wipe
+  /// the cost the owner typed.
+  final bool showCosts;
 
   @override
   State<_ComponentEditor> createState() => _ComponentEditorState();
@@ -876,13 +898,15 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
                           labelText: 'Travellers', isDense: true))),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                  child: TextField(
-                      controller: _cost,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'Cost (PKR)', isDense: true))),
+              if (widget.showCosts) ...[
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                    child: TextField(
+                        controller: _cost,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Cost (PKR)', isDense: true))),
+              ],
               const SizedBox(width: AppSpace.sm),
               Expanded(
                   child: TextField(

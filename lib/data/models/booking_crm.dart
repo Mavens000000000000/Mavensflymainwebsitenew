@@ -47,6 +47,7 @@
 library;
 
 import 'booking_spec.dart';
+import 'finance_models.dart';
 
 /// The commercial state of the deal. One header value.
 ///
@@ -702,6 +703,7 @@ class ConfirmedBooking {
     this.leadCollection = '',
     this.groupId = '',
     this.components = const [],
+    this.otherCosts = const [],
     this.tasks = const [],
     this.cancellation = const BookingCancellation(),
     this.notes = '',
@@ -764,6 +766,20 @@ class ConfirmedBooking {
   final String groupId;
 
   final List<BookingComponent> components;
+
+  /// Costs that belong to the booking rather than to one service leg —
+  /// a courier, a bank charge, a correction to what a supplier finally
+  /// invoiced.
+  ///
+  /// [CostLine] is the finance module's own shape, reused rather than
+  /// copied: file costing already means `{description, vendor, amount}`
+  /// by that name, and a second three-field cost record would be two
+  /// vocabularies for one idea.
+  ///
+  /// Written ONLY behind `accounts.costing`, read by the costing panel
+  /// and the profit reports. Nothing here posts — the invoice posts.
+  final List<CostLine> otherCosts;
+
   final List<BookingTask> tasks;
   final BookingCancellation cancellation;
   final String notes;
@@ -814,8 +830,11 @@ class ConfirmedBooking {
 
   int get sellPkr =>
       components.fold(0, (a, c) => a + c.sellPkr);
+  /// Everything this booking cost us: what each leg cost, plus the
+  /// costs that belong to no leg.
   int get costPkr =>
-      components.fold(0, (a, c) => a + c.costPkr);
+      components.fold(0, (a, c) => a + c.costPkr) +
+      otherCosts.fold(0, (a, c) => a + c.amountPkr);
   int get marginPkr => sellPkr - costPkr;
 
   /// Components still owed by a supplier.
@@ -908,6 +927,7 @@ class ConfirmedBooking {
         'leadCollection': leadCollection,
         'groupId': groupId,
         'components': [for (final c in components) c.toMap()],
+        'otherCosts': [for (final c in otherCosts) c.toMap()],
         'tasks': [for (final t in tasks) t.toMap()],
         'cancellation': cancellation.toMap(),
         'notes': notes,
@@ -943,6 +963,10 @@ class ConfirmedBooking {
         components: [
           for (final c in (m['components'] as List? ?? const []))
             if (c is Map) BookingComponent.fromMap(c),
+        ],
+        otherCosts: [
+          for (final c in (m['otherCosts'] as List? ?? const []))
+            if (c is Map) CostLine.fromMap(Map<String, dynamic>.from(c)),
         ],
         tasks: [
           for (final t in (m['tasks'] as List? ?? const []))
@@ -1036,6 +1060,7 @@ class ConfirmedBooking {
     String? leadCollection,
     String? groupId,
     List<BookingComponent>? components,
+    List<CostLine>? otherCosts,
     List<BookingTask>? tasks,
     BookingCancellation? cancellation,
     String? notes,
@@ -1065,6 +1090,7 @@ class ConfirmedBooking {
         leadCollection: leadCollection ?? this.leadCollection,
         groupId: groupId ?? this.groupId,
         components: components ?? this.components,
+        otherCosts: otherCosts ?? this.otherCosts,
         tasks: tasks ?? this.tasks,
         cancellation: cancellation ?? this.cancellation,
         notes: notes ?? this.notes,

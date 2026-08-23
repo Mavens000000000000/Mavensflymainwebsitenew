@@ -219,15 +219,23 @@ const kDepartmentDefaults = <Department, List<String>>{
   // desk needs a customer's details to raise an invoice against them,
   // and needs nothing else about the sales pipeline. No procurement, no
   // group ticket inventory, no editing anyone's leads.
-  // Deliberately NOT accounts.approve, and not accounts.costing.
+  // Deliberately NOT accounts.approve.
   //
   // Approving a posting is the control on having made it — hand both to
   // everyone in the department by default and the segregation is
   // decorative. This matches the project's own 'financeOfficer' profile,
   // which grants view/post/reports and stops there; approval is a thing
   // to grant one person on purpose, not a departmental birthright.
+  //
+  // `accounts.costing` IS granted, by later owner directive: costing and
+  // accounting are the Accounts department's work and Admin's, and
+  // nobody else's. (The Booking CRM's costing panel does not rely on
+  // this line alone — it also admits the Accounts department by
+  // membership, because the accounts that exist today have saved
+  // permission maps written before the panel did.)
   Department.accounts: [
     'accounts.view', 'accounts.post', 'accounts.reports',
+    'accounts.costing',
     'invoices.view', 'invoices.create', 'invoices.edit',
     'invoices.print', 'invoices.export',
     'crm.view',
