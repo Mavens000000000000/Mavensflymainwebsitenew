@@ -504,7 +504,9 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   Future<void> _showCentralLeads(BuildContext context) async {
     await showDialog<void>(
       context: context,
-      builder: (context) => Consumer(builder: (context, ref, _) {
+      builder: (context) => StatefulBuilder(
+          builder: (context, setLocal) =>
+              Consumer(builder: (context, ref, _) {
         final settings =
             ref.watch(integrationSettingsProvider).value ?? const {};
         final sheetId =
@@ -554,6 +556,28 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                             color: AppColors.textPrimary)),
                   ),
                 ]),
+                if (_testStatus.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppSpace.sm),
+                    decoration: BoxDecoration(
+                      color: (_testOk ? AppColors.success : AppColors.error)
+                          .withValues(alpha: .08),
+                      border: Border.all(
+                          color: (_testOk
+                                  ? AppColors.success
+                                  : AppColors.error)
+                              .withValues(alpha: .45)),
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                    ),
+                    child: SelectableText(_testStatus,
+                        style: AppType.bodySmall(
+                            color: _testOk
+                                ? AppColors.success
+                                : AppColors.error)),
+                  ),
+                ],
                 if (configured) ...[
                   const SizedBox(height: 6),
                   SelectableText(
@@ -587,26 +611,38 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                           ? 'https://docs.google.com/spreadsheets/d/$sheetId'
                           : url),
                     ),
+                    // ── A SILENT WRITE BUTTON IS A DATA BUG ────────
+                    //
+                    // This wrote a row and showed NOTHING: no spinner,
+                    // no toast, no count, no error. On production it
+                    // was pressed, looked dead, and pressed again — and
+                    // the register holds the two rows to prove it:
+                    // TEST-1787174155452 and TEST-1787174192379, 37
+                    // seconds apart. Any operator does the same thing.
+                    //
+                    // It DID call ScaffoldMessenger. The snackbar was
+                    // rendering behind this dialog's modal barrier, so
+                    // the feedback existed and could not be seen —
+                    // which is why the status has to be INLINE, in the
+                    // dialog, like the Sync tabs and Verify layout
+                    // controls already are.
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.science_outlined, size: 16),
-                      label: const Text('Send test row'),
-                      onPressed: () => _centralAction(
-                          context,
-                          'appendCentralLead',
-                          {
-                            'sheetId': sheetId,
-                            'row': {
-                              'Request Number':
-                                  'TEST-${DateTime.now().millisecondsSinceEpoch}',
-                              'Date & Time': DateTime.now().toString(),
-                              'Customer Name': 'TEST ROW — safe to delete',
-                              'Service': 'test',
-                              'Source': 'desk test button',
-                              'Status': 'test',
-                            },
-                          },
-                          'Test row appended — open the sheet and '
-                          'confirm it is there'),
+                      icon: _testBusy
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2))
+                          : const Icon(Icons.science_outlined, size: 16),
+                      label: Text(_testBusy
+                          ? 'Sending test row…'
+                          : 'Send test row'),
+                      // Disabled while in flight: that is what stops the
+                      // second press, whether it comes from the mouse or
+                      // from Enter.
+                      onPressed: _testBusy
+                          ? null
+                          : () => _sendTestRow(context, setLocal, sheetId),
                     ),
                     OutlinedButton.icon(
                       icon: Icon(
@@ -632,7 +668,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 child: const Text('Close')),
           ],
         );
-      }),
+      })),
     );
   }
 
@@ -795,6 +831,66 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     if (id.isEmpty || !context.mounted) return;
     await _centralAction(context, 'setBookingSheet', {'sheetId': id},
         'Sheet connected as the Confirmed Booking Data register.');
+  }
+
+  /// Inline state for the Central Leads dialog's test-row button.
+  ///
+  /// On the widget, not inside the builder: a `StatefulBuilder`'s
+  /// closure is rebuilt on every provider tick, and state declared in
+  /// there resets under you mid-request.
+  bool _testBusy = false;
+  bool _testOk = false;
+  String _testStatus = '';
+
+  /// Writes one test row, and SAYS SO.
+  ///
+  /// Reports the row id the gateway actually returned rather than the
+  /// one we sent, so "it is in the sheet" means the sheet said so. On
+  /// failure it prints the gateway's own error string — a generic
+  /// "failed" on a write button is what makes somebody press it twice.
+  Future<void> _sendTestRow(BuildContext context,
+      void Function(void Function()) setLocal, String sheetId) async {
+    final id = 'TEST-${DateTime.now().millisecondsSinceEpoch}';
+    setLocal(() {
+      _testBusy = true;
+      _testStatus = '';
+    });
+    try {
+      final r = await adminGateway({
+        'action': 'appendCentralLead',
+        'sheetId': sheetId,
+        'row': {
+          'Request Number': id,
+          'Date & Time': DateTime.now().toString(),
+          'Customer Name': 'TEST ROW — safe to delete',
+          'Service': 'test',
+          'Source': 'desk test button',
+          'Status': 'test',
+        },
+        // The same six-minute ceiling the other Gateway controls use.
+        // Apps Script is slow from Lahore and a shorter timeout reports
+        // a failure for a write that then lands anyway — which is the
+        // other way to get two rows.
+      }).timeout(const Duration(minutes: 6));
+      final written = '${r['reference'] ?? r['requestNumber'] ?? id}';
+      final tab = '${r['tab'] ?? 'Leads'}';
+      setLocal(() {
+        _testBusy = false;
+        _testOk = true;
+        _testStatus = r['duplicate'] == true
+            ? 'Already there — $written was not written twice. The '
+                'register is idempotent on the request number.'
+            : 'Test row $written appended to the $tab tab. It is safe '
+                'to delete from the sheet whenever you like.';
+      });
+    } catch (e) {
+      setLocal(() {
+        _testBusy = false;
+        _testOk = false;
+        _testStatus = 'The Gateway refused it: $e\n\nNothing was '
+            'written. The row id would have been $id.';
+      });
+    }
   }
 
   Future<void> _centralAction(BuildContext context, String action,
@@ -1253,10 +1349,45 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         builder: (context, setLocal) {
           refresh = setLocal;
           return AlertDialog(
-            title: const Text('Diagnostics'),
+            // ── IT HAS TO SCROLL, AND IT HAS TO BE COPYABLE ──────
+            //
+            // Found on production at 1366×768: fourteen lines, taller
+            // than the viewport, and the wheel did nothing over it. No
+            // scrollbar, no drag. The line cut off was the one that
+            // mattered — "9 ORPHANS of 11 … Delete by hand in Drive:"
+            // followed by the filenames, of which one was visible and
+            // eight were unreachable. The whole purpose of that report
+            // is the list you go and act on.
+            //
+            // Two fixes, and the second is the real one: a bounded,
+            // scrolling body so nothing is unreachable, and Copy report
+            // so the text can leave the dialog entirely.
+            title: Row(children: [
+              const Expanded(child: Text('Diagnostics')),
+              TextButton.icon(
+                icon: const Icon(Icons.copy_all_outlined, size: 16),
+                label: const Text('Copy report'),
+                onPressed: () async {
+                  await Clipboard.setData(
+                      ClipboardData(text: _diagnosticsText(rows)));
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Diagnostics report copied.')));
+                },
+              ),
+            ]),
             content: SizedBox(
-              width: dialogWidth(context, 520),
-              child: Column(
+              width: dialogWidth(context, 560),
+              // Bounded to the viewport with the title and the actions
+              // pinned outside it, so the body scrolls rather than the
+              // dialog growing past the screen. Tested at 1366×768 and
+              // 1280×720.
+              height: (MediaQuery.sizeOf(context).height * .6)
+                  .clamp(240.0, 560.0),
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1301,6 +1432,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     ),
                 ],
               ),
+              ),
             ),
             actions: [
               TextButton(
@@ -1312,6 +1444,29 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       ),
     );
     refresh = null;
+  }
+
+  /// The whole report as plain text, for the clipboard.
+  ///
+  /// This is the fix that actually serves the need. The orphan-sheets
+  /// line exists so somebody can go to Drive and delete those files by
+  /// hand; a list you can see but not copy is a list you retype, and a
+  /// Drive file id retyped by hand is a Drive file id typed wrong.
+  static String _diagnosticsText(Map<String, (bool?, String)> rows) {
+    final out = StringBuffer()
+      ..writeln('MavensFLY — Procurement Desk diagnostics')
+      ..writeln(DateTime.now().toIso8601String())
+      ..writeln();
+    for (final e in rows.entries) {
+      final mark = e.value.$1 == null
+          ? '…'
+          : (e.value.$1 == true ? 'OK  ' : 'FAIL');
+      out.writeln('$mark  ${e.key}');
+      for (final line in e.value.$2.split('\n')) {
+        out.writeln('      $line');
+      }
+    }
+    return out.toString();
   }
 
   /// The desk's shared, already-configured codes as a read-only list
