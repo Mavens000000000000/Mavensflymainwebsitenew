@@ -1,0 +1,209 @@
+/**
+ * A confirmed-booking COMPONENT, projected into the shape the existing
+ * voucher engine already reads.
+ *
+ * ── WHY A PROJECTION AND NOT A SECOND ENGINE ───────────────────────────
+ *
+ * `voucher-model.js` and `voucher-pdf.js` already produce the document a
+ * traveller carries: per-service titles, the supplier-identity exemption,
+ * the no-price rule, the traveller list, the emergency line. Writing a
+ * second one for the Booking CRM would mean two definitions of "what a
+ * hotel voucher says", and the first time one of them changed the desk
+ * would be handing out two different documents for the same stay.
+ *
+ * So this file is a MAPPER, not a builder. It turns a component into the
+ * `hotelRequests`-shaped object the engine consumes, and then gets out of
+ * the way. Everything downstream — the blockers, the rows, the PDF, the
+ * price suppression — is the code that already ships.
+ *
+ * ── THE ONE THING IT ADDS ──────────────────────────────────────────────
+ *
+ * A voucher is issued per COMPONENT, not per booking. An Umrah booking
+ * is a flight, two hotels and a visa; the traveller needs four documents
+ * and the Makkah hotel must not be handed the Madinah one. So each
+ * voucher's number and access key are filed under the component id.
+ *
+ * They live in a TOP-LEVEL `vouchers` map rather than on the component
+ * object, and that is not cosmetic. The console saves a booking by
+ * merging `toMap()`, which replaces the whole `components` array — a
+ * number written inside an array element would be erased the next time
+ * anybody edited the booking, and the customer's link would 404 with
+ * nothing in the log to say why. A key the client never writes cannot
+ * be clobbered by the client.
+ */
+
+/** Booking-spec field key → the key the voucher engine reads. */
+const FIELD_MAP = {
+  flight: {
+    flightNo: "flightNumber",
+    from: "fromAirport",
+    to: "toAirport",
+    ticketNumbers: "eTicketNumbers",
+    returnFlightNo: "returnFlightNumber",
+    transit: "stopCities",
+    issuedAt: "issuedOn",
+  },
+  // The hotel spec was written against these names already.
+  hotel: {},
+  visa: {
+    nationality: "applicantNationality",
+    duration: "stayDuration",
+    // A visa voucher is an INTIMATION: it exists once the visa is
+    // issued, so the issue date is the validity the traveller shows,
+    // and the submission date is internal.
+    issuedAt: "validFrom",
+    mustEnterBy: "validUntil",
+  },
+  umrah: {
+    roomCategory: "roomType",
+  },
+  transport: {
+    dropPoint: "dropoffPoint",
+    driverContact: "driverPhone",
+    pax: "passengerCount",
+  },
+  other: {
+    description: "serviceDescription",
+    detail: "notes",
+  },
+};
+
+/**
+ * Which extracted date each component's start and end become.
+ *
+ * `null` means the component's own instant is not what that service's
+ * voucher prints — a visa's "submitted on" is an internal milestone and
+ * printing it as a validity date would be a lie on a document an
+ * immigration officer reads.
+ */
+const DATE_MAP = {
+  flight: ["departDate", "returnDepartDate"],
+  hotel: ["checkIn", "checkOut"],
+  visa: [null, null],
+  umrah: ["makkahCheckIn", "makkahCheckOut"],
+  hajj: ["makkahCheckIn", "makkahCheckOut"],
+  transport: ["serviceDate", null],
+  other: ["serviceDate", null],
+};
+
+const clip = (v, n = 300) => {
+  if (v === null || v === undefined) return "";
+  const s = String(v).trim();
+  return (s === "" || s.toLowerCase() === "null") ? "" : s.slice(0, n);
+};
+
+/** ISO instant → the `YYYY-MM-DD` the engine's rows print. */
+function isoDate(v) {
+  const s = clip(v, 40);
+  if (!s) return "";
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return d.toISOString().slice(0, 10);
+}
+
+/** The voucher record filed against one component, or an empty object. */
+function voucherOf(booking, componentId) {
+  const all = (booking || {}).vouchers || {};
+  return all[String(componentId || "")] || {};
+}
+
+/** The component with this id, or null. */
+function componentOf(booking, componentId) {
+  const list = ((booking || {}).components || []);
+  for (const c of list) {
+    if (String((c || {}).id || "") === String(componentId || "")) return c;
+  }
+  return null;
+}
+
+/**
+ * The reasons this component cannot be handed a voucher yet.
+ *
+ * Deliberately checked HERE as well as by the engine: the engine's
+ * question is "does the document have holes in it", and this one's is
+ * "does this booking actually exist yet". A component the supplier has
+ * not confirmed has no voucher to give, whatever fields happen to be
+ * filled in.
+ */
+function bookingVoucherBlockers(booking, componentId) {
+  const b = booking || {};
+  const out = [];
+  const c = componentOf(b, componentId);
+  if (!c) return ["That service is not on this booking any more."];
+  if (String(b.stage || "") === "cancelled") {
+    out.push("This booking is cancelled. Cancel the voucher instead of " +
+      "issuing one.");
+  }
+  if (!clip(b.customerName)) {
+    out.push("The booking has no customer name.");
+  }
+  if (String(c.status || "") !== "confirmed") {
+    out.push("The supplier has not confirmed this service yet — a held " +
+      "reservation is not a voucher.");
+  }
+  if (!clip(c.supplierRef)) {
+    out.push("No supplier reference on this service. The traveller " +
+      "would have nothing to quote at the counter.");
+  }
+  return out;
+}
+
+/**
+ * The `hotelRequests`-shaped object the voucher engine reads.
+ *
+ * `issuedDocument.extracted` is the channel the engine expects a
+ * supplier's own confirmation to arrive through. A Booking CRM component
+ * IS that confirmation, typed by the desk instead of read off a scan —
+ * so it goes in the same place rather than through a second path.
+ */
+function bookingVoucherRequest(booking, componentId) {
+  const b = booking || {};
+  const c = componentOf(b, componentId) || {};
+  const kind = clip(c.kind, 40) || "other";
+  const map = FIELD_MAP[kind] || FIELD_MAP.other || {};
+  const extracted = {};
+
+  for (const [k, v] of Object.entries(c.fields || {})) {
+    const key = map[k] || k;
+    const s = clip(v);
+    if (s) extracted[key] = s;
+  }
+
+  const [startKey, endKey] = DATE_MAP[kind] || DATE_MAP.other;
+  if (startKey && c.startAt && !extracted[startKey]) {
+    extracted[startKey] = isoDate(c.startAt);
+  }
+  if (endKey && c.endAt && !extracted[endKey]) {
+    extracted[endKey] = isoDate(c.endAt);
+  }
+
+  const ref = clip(c.supplierRef, 60);
+  if (ref) {
+    extracted.confirmationNumber = extracted.confirmationNumber || ref;
+    // An airline reference is a PNR wherever it is printed.
+    if (kind === "flight") extracted.pnr = extracted.pnr || ref;
+  }
+  if (clip(c.supplierName) && kind === "hotel" && !extracted.hotelName) {
+    extracted.hotelName = clip(c.supplierName, 120);
+  }
+
+  const filed = voucherOf(b, componentId);
+  return {
+    number: clip(b.number, 40),
+    serviceKey: kind,
+    customerName: clip(b.customerName, 90),
+    phone: clip(b.phone, 40),
+    email: clip(b.email, 90),
+    voucherNumber: clip(filed.number, 40),
+    voucherKey: clip(filed.key, 64),
+    issuedDocument: { reference: ref, extracted },
+    // The desk's per-voucher corrections, if it has typed any. Same
+    // precedence as everywhere else: a person beats a projection.
+    voucherFields: (c.voucherFields || {}),
+  };
+}
+
+module.exports = {
+  bookingVoucherRequest, bookingVoucherBlockers, componentOf, voucherOf,
+  FIELD_MAP, DATE_MAP,
+};

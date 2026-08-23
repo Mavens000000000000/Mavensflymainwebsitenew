@@ -1,0 +1,439 @@
+// The morning board, and the two rules that keep it worth opening.
+//
+//   1. Every tile is ZERO-ABLE. A count that can never reach zero is a
+//      report, not a tile — and putting one on the board breaks the
+//      clear-the-board habit the others create.
+//   2. The tile count and the list it opens are THE SAME FUNCTION.
+//      Two implementations of "needs attention" is how a board comes to
+//      say 3 and show 5, after which nobody believes either.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/features/admin/admin_booking_crm.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+
+final now = DateTime.utc(2026, 8, 22, 9);
+
+ConfirmedBooking b({
+  required String number,
+  BookingStage stage = BookingStage.confirmed,
+  int? departsInDays,
+  String kind = 'flight',
+  ComponentStatus status = ComponentStatus.confirmed,
+  List<BookingTask> tasks = const [],
+  String invoice = 'MF-INV-1',
+  BookingCancellation cancellation = const BookingCancellation(),
+  String dept = 'ticketing',
+  String assignedTo = '',
+}) =>
+    ConfirmedBooking(
+      number: number,
+      stage: stage,
+      dept: dept,
+      assignedTo: assignedTo,
+      invoiceNumber: invoice,
+      components: [
+        BookingComponent(
+          id: 'c1',
+          kind: kind,
+          status: status,
+          supplierRef: status == ComponentStatus.confirmed ? 'REF1' : '',
+          startAt: departsInDays == null
+              ? null
+              : now.add(Duration(days: departsInDays)),
+        ),
+      ],
+      tasks: tasks,
+      cancellation: cancellation,
+      createdAt: now,
+    ).rollUp(now: now);
+
+void main() {
+  group('every tile can reach zero', () {
+    test('an empty book shows nothing on every lens', () {
+      // The property that makes them tiles rather than reports.
+      for (final lens in BookingLens.values) {
+        expect(applyLens(const [], lens, now), isEmpty, reason: lens.id);
+      }
+    });
+
+    test('and a healthy book clears the actionable ones', () {
+      // One booking, far away, fully confirmed, invoiced, nothing open.
+      final healthy = [b(number: 'B1', departsInDays: 90)];
+      for (final lens in [
+        BookingLens.departingToday,
+        BookingLens.departingTomorrow,
+        BookingLens.next7,
+        BookingLens.overdueTasks,
+        BookingLens.unconfirmed,
+        BookingLens.unpaid,
+        BookingLens.refundOwed,
+        BookingLens.attention,
+      ]) {
+        expect(applyLens(healthy, lens, now), isEmpty, reason: lens.id);
+      }
+      // …and still appears where it should.
+      expect(applyLens(healthy, BookingLens.all, now).length, 1);
+      expect(applyLens(healthy, BookingLens.ready, now).length, 1);
+    });
+  });
+
+  group('the lenses answer the question they are labelled with', () {
+    test('departing today means today, not "soon"', () {
+      final all = [
+        b(number: 'today', departsInDays: 0),
+        b(number: 'tomorrow', departsInDays: 1),
+        b(number: 'week', departsInDays: 6),
+      ];
+      expect(applyLens(all, BookingLens.departingToday, now).single.number,
+          'today');
+      expect(
+          applyLens(all, BookingLens.departingTomorrow, now).single.number,
+          'tomorrow');
+      expect(applyLens(all, BookingLens.next7, now).length, 3);
+    });
+
+    test('a booking that already departed is not "next 7 days"', () {
+      final all = [b(number: 'gone', departsInDays: -3)];
+      expect(applyLens(all, BookingLens.next7, now), isEmpty);
+    });
+
+    test('awaiting supplier means no reference, whatever the tick says',
+        () {
+      final all = [
+        b(number: 'ok'),
+        b(number: 'waiting', status: ComponentStatus.requested),
+      ];
+      expect(applyLens(all, BookingLens.unconfirmed, now).single.number,
+          'waiting');
+    });
+
+    test('check-ins today looks at HOTELS, not departures', () {
+      final all = [
+        b(number: 'flight', kind: 'flight', departsInDays: 0),
+        b(number: 'hotel', kind: 'hotel', departsInDays: 0),
+      ];
+      expect(applyLens(all, BookingLens.checkInsToday, now).single.number,
+          'hotel');
+    });
+
+    test('refund owed survives the booking being cancelled', () {
+      // The whole reason cancellation is an object: a cancelled booking
+      // drops off every other list, and the money owed must not drop
+      // off with it.
+      final all = [
+        b(
+          number: 'refund',
+          stage: BookingStage.cancelled,
+          cancellation: BookingCancellation(at: now, refundDuePkr: 50000),
+        ),
+      ];
+      expect(applyLens(all, BookingLens.attention, now), isEmpty,
+          reason: 'a cancelled booking must not keep raising alerts');
+      expect(applyLens(all, BookingLens.refundOwed, now).length, 1,
+          reason: 'but the money it owes must stay visible');
+    });
+  });
+
+  group('a dormant booking is off every actionable board', () {
+    for (final stage in [
+      BookingStage.cancelled,
+      BookingStage.completed,
+      BookingStage.onHold,
+    ]) {
+      test('${stage.id} departing today is not chased', () {
+        // A cancelled booking that keeps appearing on the departures
+        // board teaches the desk the whole board is stale.
+        final all = [
+          b(
+            number: 'x',
+            stage: stage,
+            departsInDays: 0,
+            status: ComponentStatus.requested,
+            tasks: [
+              BookingTask(
+                  code: 't',
+                  title: 'Issue ticket',
+                  blocking: true,
+                  dueAt: now.subtract(const Duration(days: 2))),
+            ],
+          ),
+        ];
+        for (final lens in [
+          BookingLens.departingToday,
+          BookingLens.next7,
+          BookingLens.unconfirmed,
+          BookingLens.overdueTasks,
+          BookingLens.attention,
+        ]) {
+          expect(applyLens(all, lens, now), isEmpty, reason: lens.id);
+        }
+      });
+    }
+  });
+
+  group('needs attention is the union, and it is not everything', () {
+    test('an overdue task puts a booking on it', () {
+      final all = [
+        b(number: 'x', departsInDays: 40, tasks: [
+          BookingTask(
+              code: 't',
+              title: 'Get the visa',
+              dueAt: now.subtract(const Duration(days: 1))),
+        ]),
+      ];
+      expect(applyLens(all, BookingLens.attention, now).length, 1);
+    });
+
+    test('a quiet booking far out stays off it', () {
+      expect(
+          applyLens([b(number: 'x', departsInDays: 120)],
+              BookingLens.attention, now),
+          isEmpty);
+    });
+  });
+
+  group('department scoping', () {
+    const owner = StaffMember(
+        email: 'o@x.dev', name: 'O', department: Department.superAdmin);
+    const ticketing = StaffMember(
+        email: 't@x.dev', name: 'T', department: Department.ticketing);
+    const accounts = StaffMember(
+        email: 'a@x.dev', name: 'A', department: Department.accounts);
+    final all = [
+      b(number: 'tick', dept: 'ticketing'),
+      b(number: 'umrah', dept: 'umrah'),
+    ];
+
+    test('the owner sees everything', () {
+      expect(visibleBookings(all, owner).length, 2);
+    });
+
+    test('a department sees its own', () {
+      expect(visibleBookings(all, ticketing).single.number, 'tick');
+    });
+
+    test('accounts see every department, because they work the money',
+        () {
+      expect(visibleBookings(all, accounts).length, 2);
+    });
+
+    test('and a booking assigned to you personally follows you', () {
+      final mixed = [b(number: 'mine', dept: 'umrah', assignedTo: 't@x.dev')];
+      expect(visibleBookings(mixed, ticketing).single.number, 'mine');
+    });
+
+    test('signed out sees nothing', () {
+      expect(visibleBookings(all, null), isEmpty);
+    });
+  });
+
+  group('the wiring is real, not a placeholder', () {
+    final src =
+        File('lib/features/admin/admin_booking_crm.dart').readAsStringSync();
+
+    test('the tile count and the list are the same function', () {
+      // Two implementations of "needs attention" is how a board comes to
+      // say 3 and show 5.
+      expect(RegExp(r'applyLens\(').allMatches(src).length,
+          greaterThanOrEqualTo(2));
+      expect(src.contains('int n(BookingLens l) => applyLens('), isTrue);
+    });
+
+    test('the section is registered and gated on an existing permission',
+        () {
+      final dash = File('lib/features/admin/admin_dashboard.dart')
+          .readAsStringSync();
+      expect(dash.contains('AdminBookingCrmSection'), isTrue);
+      expect(dash.contains("_perm('bookings.view')"), isTrue);
+    });
+
+    test('the leads screen offers the conversion', () {
+      final leads =
+          File('lib/features/admin/admin_leads.dart').readAsStringSync();
+      expect(leads.contains('Convert to booking'), isTrue);
+      expect(leads.contains('bookingForLead'), isTrue,
+          reason: 'it must refuse to convert the same lead twice');
+      expect(leads.contains('bookingFromLead('), isTrue);
+    });
+
+    test('write actions are hidden from a viewer', () {
+      expect(src.contains("staffCan(me, 'bookings.update')"), isTrue);
+      expect(src.contains('if (canManage)'), isTrue);
+    });
+
+    test('the rules make this collection staff-only', () {
+      // `bookings` allows create: if true. This one must not — a
+      // customer who could mint a confirmed booking would be putting
+      // work on a department's board.
+      final rules = File('firestore.rules').readAsStringSync();
+      final at = rules.indexOf('match /confirmedBookings/{number}');
+      expect(at, greaterThan(-1));
+      final block = rules.substring(at, at + 1400);
+      // Create and update are separate clauses now — cancelling takes
+      // its own permission — but both still start from
+      // `bookings.update`, and neither is public.
+      expect(block.contains("allow create: if hasPerm('bookings.update')"),
+          isTrue);
+      expect(block.contains("allow update: if hasPerm('bookings.update')"),
+          isTrue);
+      expect(block.contains('allow create: if true'), isFalse);
+    });
+  });
+  _detailPageGuards();
+  _noPlaceholders();
+}
+
+// ── The detail page ──────────────────────────────────────────────────
+//
+// Source guards rather than widget tests: this page needs Firestore for
+// its timeline stream and its repository, and the assertions that
+// matter here are about what it REFUSES to do, which a widget test
+// would not reach anyway.
+void _detailPageGuards() {
+  final src =
+      File('lib/features/admin/booking_detail.dart').readAsStringSync();
+
+  group('the detail page keeps the module honest', () {
+    test('it posts nothing to the ledger', () {
+      for (final forbidden in ['autoPost(', 'FinTxn(', "collection('finTxns')",
+        'partyIdFor(']) {
+        expect(src.contains(forbidden), isFalse, reason: forbidden);
+      }
+    });
+
+    test('the money panel says where its figures come from', () {
+      expect(src.contains('read from the invoice and the ledger'), isTrue);
+      expect(src.contains('showInvoiceEditor'), isTrue,
+          reason: 'raising an invoice must go through the existing '
+              'editor, which is the only path to the ledger');
+    });
+
+    test('a waiver cannot be recorded without a reason', () {
+      // A waiver with no reason is a tick pretending to be a decision.
+      expect(src.contains('if (reason.trim().isEmpty) return;'), isTrue);
+    });
+
+    test('a deadline is a moment, never a note', () {
+      expect(src.contains('showDatePicker'), isTrue);
+      expect(src.contains('tzLabel'), isTrue,
+          reason: 'the clock it was quoted in is load-bearing — Makkah '
+              'is two hours behind Lahore');
+    });
+
+    test('every write is gated on bookings.update', () {
+      expect(src.contains("staffCan(me, 'bookings.update')"), isTrue);
+      expect(src.contains('canManage'), isTrue);
+    });
+
+    test('but CANCELLING takes its own permission', () {
+      // It ends a customer's arrangement and decides what they are
+      // owed back. `bookings.cancel` sat in the catalogue and in two
+      // department defaults and was checked NOWHERE — not in the
+      // console and not in the rules.
+      expect(src.contains("staffCan(me, 'bookings.cancel')"), isTrue);
+      final rules = File('firestore.rules').readAsStringSync();
+      final block = rules.substring(
+          rules.indexOf('match /confirmedBookings/'));
+      expect(block.contains("hasPerm('bookings.cancel')"), isTrue,
+          reason: 'the console hiding a button is not enforcement');
+    });
+
+    test('the list can widen its own window', () {
+      // The stream is capped at 300 for the read bill. Without a
+      // button the 301st booking is unreachable — and the reports
+      // panel tells the operator that "Load more" widens it.
+      final list = File('lib/features/admin/admin_booking_crm.dart')
+          .readAsStringSync();
+      expect(list.contains('bookingWindowProvider.notifier'), isTrue);
+      expect(list.contains('.widen()'), isTrue);
+      final reports =
+          File('lib/features/admin/booking_reports_panel.dart')
+              .readAsStringSync();
+      expect(reports.contains('"Load more"'), isTrue,
+          reason: 'the promise and the button must both exist');
+    });
+
+    test('a booking that is GONE says so, rather than spinning', () {
+      // Loading, denied and gone are three answers. A deleted booking
+      // resolves to a null value with no error — which rendered a
+      // spinner that could never stop, reachable by tapping a
+      // notification about a booking somebody has since removed.
+      expect(src.contains('async.hasValue && !async.hasError'), isTrue);
+      expect(src.contains('is not there any more'), isTrue);
+    });
+
+    test('the component form is rendered from the SPEC', () {
+      // This is the one place `fields` is touched. If it stopped being
+      // spec-driven, a new service would need a new screen.
+      expect(src.contains('bookingSpecFor(_kind).fields'), isTrue);
+      expect(src.contains('for (final f in spec.fields) _field(f)'), isTrue);
+    });
+
+    test('the list opens the real page, not a placeholder', () {
+      final list = File('lib/features/admin/admin_booking_crm.dart')
+          .readAsStringSync();
+      expect(list.contains('showBookingDetail(context, b.number)'), isTrue);
+      expect(list.contains('Placeholder'), isFalse);
+    });
+  });
+}
+
+// ── No placeholder buttons ───────────────────────────────────────────
+//
+// The brief is explicit: "Do not leave placeholder buttons. Do not
+// leave non-functional fields." A button that shows a snackbar
+// explaining that the feature is coming is the exact thing it forbids,
+// and it is what this screen briefly had.
+void _noPlaceholders() {
+  group('every control does what it says', () {
+    final list = File('lib/features/admin/admin_booking_crm.dart')
+        .readAsStringSync();
+    final detail =
+        File('lib/features/admin/booking_detail.dart').readAsStringSync();
+    final reports =
+        File('lib/features/admin/booking_reports_panel.dart')
+            .readAsStringSync();
+
+    test('Add booking opens a real form', () {
+      expect(list.contains('showNewBooking(context, ref)'), isTrue);
+      expect(detail.contains('class _NewBookingDialog'), isTrue);
+      expect(detail.contains('repo.create(draft)'), isTrue);
+    });
+
+    test('nothing on either screen promises a later slice', () {
+      for (final weasel in ['coming in the next slice', 'is coming',
+        'not yet implemented', 'TODO', 'Placeholder']) {
+        expect(list.contains(weasel), isFalse, reason: '$weasel in list');
+        expect(detail.contains(weasel), isFalse,
+            reason: '$weasel in detail');
+        expect(reports.contains(weasel), isFalse,
+            reason: '$weasel in reports');
+      }
+    });
+
+    test('Reports opens the reports drawer, and it exports for real', () {
+      expect(list.contains('showBookingReports(context)'), isTrue);
+      expect(reports.contains('exportCsv('), isTrue);
+      expect(reports.contains('exportPdf('), isTrue);
+    });
+
+    test('the new-booking form refuses a customer nobody can reach', () {
+      expect(detail.contains('A booking needs a name and a number'), isTrue);
+    });
+
+    test('a failed create keeps what was typed', () {
+      // The dialog stays open and names the error, rather than closing
+      // and losing the operator's work.
+      expect(detail.contains('nothing was saved'), isTrue);
+    });
+
+    test('it points a lead-shaped booking back at the conversion', () {
+      // Creating one here instead would make a second customer record
+      // and lose the request reference.
+      expect(detail.contains('convert it there'), isTrue);
+    });
+  });
+}

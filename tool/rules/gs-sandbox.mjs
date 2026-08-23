@@ -390,8 +390,9 @@ export function loadGateway({ drive = {}, now = '2026-08-16 08:30:00' } = {}) {
       },
       newConditionalFormatRule() {
         const b = {};
-        return chainable(b, ['whenFormulaSatisfied', 'setBackground',
-          'setFontColor', 'setRanges', 'build']);
+        return chainable(b, ['whenFormulaSatisfied', 'whenTextEqualTo',
+          'whenNumberGreaterThan', 'setBackground', 'setFontColor',
+          'setBold', 'setRanges', 'build']);
       },
       flush() {},
       ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' },
@@ -539,6 +540,20 @@ export function loadGateway({ drive = {}, now = '2026-08-16 08:30:00' } = {}) {
         ? appendCentralLead_ : null,
       updateCentralLeads_: typeof updateCentralLeads_ === 'function'
         ? updateCentralLeads_ : null,
+      createBookingSheet_: typeof createBookingSheet_ === 'function'
+        ? createBookingSheet_ : null,
+      setBookingSheet_: typeof setBookingSheet_ === 'function'
+        ? setBookingSheet_ : null,
+      upsertBooking_: typeof upsertBooking_ === 'function'
+        ? upsertBooking_ : null,
+      refreshBookingSheet_: typeof refreshBookingSheet_ === 'function'
+        ? refreshBookingSheet_ : null,
+      BOOKING_SHEET_COLUMNS: typeof BOOKING_SHEET_COLUMNS !== 'undefined'
+        ? BOOKING_SHEET_COLUMNS : null,
+      BOOKING_SERVICE_COLUMNS:
+        typeof BOOKING_SERVICE_COLUMNS !== 'undefined'
+          ? BOOKING_SERVICE_COLUMNS : null,
+      headersForTab_: headersForTab_,
       doPost: doPost,
       ALLOWED: typeof assertAllowedSheet_ === 'function'
         ? assertAllowedSheet_ : null,

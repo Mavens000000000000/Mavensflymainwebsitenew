@@ -323,21 +323,49 @@ class _OutboxList extends ConsumerWidget {
           final failed = wa.where((x) => x['ok'] != true).toList();
           final okCount = wa.length - failed.length;
           final skipped = r['skipped'] as String? ?? '';
+          final recipients = [
+            for (final x in (r['recipients'] as List? ?? const [])) '$x'
+          ];
+          final attempts = (r['attempts'] as num?)?.toInt() ?? 0;
+          final held = r['heldFor'] as String? ?? '';
+          final sendAfter = r['sendAfter'] as String? ?? '';
           final detail = [
+            // The event and its loudness, which is what the operator
+            // needs to change the policy rather than chase the symptom.
+            if ((r['event'] ?? '') != '')
+              '${r['event']}'
+                  '${(r['priority'] ?? '') == '' ? '' : ' · ${r['priority']}'}',
+            if (recipients.isNotEmpty)
+              'To: ${recipients.length} '
+                  '${recipients.length == 1 ? 'person' : 'people'} — '
+                  '${recipients.take(4).join(', ')}'
+                  '${recipients.length > 4 ? '…' : ''}',
             if (skipped.isNotEmpty) 'skipped: $skipped',
             if (wa.isNotEmpty)
               'WhatsApp: $okCount ok'
                   '${failed.isEmpty ? '' : ' · ${failed.length} failed'}',
             for (final f in failed)
-              '  ${_maskPhone('${f['to'] ?? ''}')}: '
+              '  ${f['who'] ?? ''} ${_maskPhone('${f['to'] ?? ''}')}: '
                   '${f['error'] ?? 'HTTP ${f['status'] ?? '?'}'}',
             for (final p in push)
               'Push: ${p['sent'] ?? 0} sent'
                   '${(p['failed'] ?? 0) == 0 ? '' : ' · ${p['failed']} failed'}',
-            if (r['delivered'] != true) 'not processed yet',
+            if (attempts > 1) 'attempt $attempts',
+            // Held and failed are different answers, and an operator
+            // told the wrong one either chases nothing or ignores a
+            // real outage.
+            if (held.isNotEmpty && r['delivered'] != true)
+              'HELD ($held) until ${_when(sendAfter)}',
+            if (held.isEmpty && sendAfter.isNotEmpty &&
+                r['delivered'] != true)
+              'retrying after ${_when(sendAfter)}',
+            if (r['failed'] == true)
+              'GAVE UP after $attempts attempts',
+            if (r['delivered'] != true && sendAfter.isEmpty)
+              'not processed yet',
           ].join('\n');
           return _logTile(
-            bad: failed.isNotEmpty,
+            bad: failed.isNotEmpty || r['failed'] == true,
             title:
                 '${r['title'] ?? r['type'] ?? '—'}'
                 '${(r['dept'] ?? '') == '' ? '' : ' · ${r['dept']}'}',

@@ -1,0 +1,56 @@
+{
+  "_why": "The title and description the build publishes for a campaign page are derived by TWO implementations: campaignSeoIdentity() in tool/seo/promo.mjs (which writes the HTML) and MarketingPage.seoTitleEffective / seoDescriptionEffective in lib/data/models/marketing_page.dart (which the admin uses to refuse a publish that would collide and fail check_meta). Both are pinned to these cases — tool/rules/campaignseo.test.mjs and test/campaign_seo_identity_test.dart — so changing one side fails that side's own test instead of drifting silently.",
+  "cases": [
+    {
+      "name": "explicit SEO fields win",
+      "page": {
+        "internalName": "Ramadan Umrah",
+        "campaign": { "heroTitle": "Hero", "heroSubtitle": "Sub" },
+        "seo": { "title": "Ramadan Umrah 2027 | MavensFly", "description": "Book early." }
+      },
+      "title": "Ramadan Umrah 2027 | MavensFly",
+      "desc": "Book early."
+    },
+    {
+      "name": "blank SEO fields fall through to the campaign content",
+      "page": {
+        "internalName": "Ramadan Umrah",
+        "campaign": { "heroTitle": "Ramadan Umrah Packages", "heroSubtitle": "Fly in the last ten nights." },
+        "seo": { "title": "   ", "description": "" }
+      },
+      "title": "Ramadan Umrah Packages | MavensFly",
+      "desc": "Fly in the last ten nights."
+    },
+    {
+      "name": "no campaign block falls through to the internal name",
+      "page": { "internalName": "Winter Deals", "seo": {} },
+      "title": "Winter Deals | MavensFly",
+      "desc": "A MavensFly Travel & Tours promotional campaign."
+    },
+    {
+      "name": "nothing at all still produces a valid title",
+      "page": {},
+      "title": "MavensFly Promotion | MavensFly",
+      "desc": "A MavensFly Travel & Tours promotional campaign."
+    },
+    {
+      "name": "a whitespace-only hero title does not produce a blank",
+      "page": { "internalName": "Eid Offer", "campaign": { "heroTitle": "  " } },
+      "title": "Eid Offer | MavensFly",
+      "desc": "A MavensFly Travel & Tours promotional campaign."
+    },
+    {
+      "name": "the SAUDIA page as it is published today",
+      "page": {
+        "internalName": "Saudi Promo Tickets",
+        "campaign": {
+          "heroTitle": "Saudi Airlines Promo 2026",
+          "heroSubtitle": "A MavensFly campaign for Saudi Airlines promotional fares."
+        },
+        "seo": { "noindex": true }
+      },
+      "title": "Saudi Airlines Promo 2026 | MavensFly",
+      "desc": "A MavensFly campaign for Saudi Airlines promotional fares."
+    }
+  ]
+}

@@ -329,6 +329,87 @@ console.log('\n── 6. Marketing Pages: public gets one, staff manage all ─�
       { mode: 'manualVendors', vendorIds: ['v1'], serviceKey: 'flight' })));
   await check('the owner can list the portfolio', () =>
     assertSucceeds(getDocs(collection(owner, 'marketingPages'))));
+
+  // `marketing.view` is a real permission with a real screen behind it
+  // — the console gates the whole Marketing Pages section on it — and
+  // `list` was closed to it. The section opened and its only stream
+  // failed, so the permission that exists to let someone WATCH
+  // campaign performance showed a permission error instead.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'staff/watcher@mavensfly.dev'), {
+      email: 'watcher@mavensfly.dev', department: 'marketing',
+      enabled: true, role: 'staff',
+      perms: { 'marketing.view': true },
+      permsConfigured: true,
+    });
+  });
+  const watcher = as('watcher@mavensfly.dev');
+  await check('a marketing VIEWER can list the portfolio', () =>
+    assertSucceeds(getDocs(collection(watcher, 'marketingPages'))));
+  await check('…and still cannot change a campaign', () =>
+    assertFails(updateDoc(doc(watcher, 'marketingPages/saudi-promo-tickets'),
+      { status: 'archived' })));
+  await check('…nor see which suppliers quote it', () =>
+    assertFails(getDoc(doc(watcher, 'campaignRouting/saudi-promo-tickets'))));
+}
+
+console.log('\n── 7. Confirmed bookings: staff only, and never public ──');
+{
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'confirmedBookings/MF-BKG-260822-000010'), {
+      number: 'MF-BKG-260822-000010', customerName: 'Ayesha Khan',
+      dept: 'umrah', stage: 'confirmed',
+    });
+    await setDoc(doc(db, 'staff/ops@mavensfly.dev'), {
+      email: 'ops@mavensfly.dev', department: 'umrah', enabled: true,
+      role: 'staff',
+      perms: { 'bookings.view': true, 'bookings.update': true },
+      permsConfigured: true,
+    });
+  });
+  const anon = env.unauthenticatedContext().firestore();
+  const ops = as('ops@mavensfly.dev');
+  const finance = as('asif@mavensfly.dev');
+
+  // `bookings` (the public intake form) allows create: if true. This is
+  // a DIFFERENT collection and must not — a customer who could mint one
+  // would be putting work on a department's board.
+  await check('a visitor cannot CREATE a confirmed booking', () =>
+    assertFails(setDoc(doc(anon, 'confirmedBookings/forged'),
+      { number: 'forged', stage: 'confirmed' })));
+  await check('a visitor cannot read one', () =>
+    assertFails(getDoc(doc(anon, 'confirmedBookings/MF-BKG-260822-000010'))));
+  await check('a visitor cannot enumerate them', () =>
+    assertFails(getDocs(collection(anon, 'confirmedBookings'))));
+
+  await check('operations staff read the book', () =>
+    assertSucceeds(getDoc(doc(ops, 'confirmedBookings/MF-BKG-260822-000010'))));
+  await check('…and work it', () =>
+    assertSucceeds(updateDoc(
+      doc(ops, 'confirmedBookings/MF-BKG-260822-000010'),
+      { stage: 'processing' })));
+  await check('…and append to its timeline', () =>
+    assertSucceeds(setDoc(
+      doc(ops,
+        'confirmedBookings/MF-BKG-260822-000010/timeline/e1'),
+      { what: 'Status › Processing', by: 'ops@mavensfly.dev' })));
+  await check('…but cannot rewrite history', () =>
+    assertFails(updateDoc(
+      doc(ops, 'confirmedBookings/MF-BKG-260822-000010/timeline/e1'),
+      { what: 'something else' })));
+  await check('…nor delete a booking', () =>
+    assertFails(deleteDoc(
+      doc(ops, 'confirmedBookings/MF-BKG-260822-000010'))));
+
+  // asif holds accounts + read-only CRM, and no bookings.* at all.
+  await check('an account without bookings.view is refused', () =>
+    assertFails(getDoc(
+      doc(finance, 'confirmedBookings/MF-BKG-260822-000010'))));
+  await check('a visitor cannot read a booking document', () =>
+    assertFails(getDoc(
+      doc(anon,
+        'confirmedBookings/MF-BKG-260822-000010/documents/passport'))));
 }
 
 // ── The audit hardening (Aug 2026): departments stay in their lane ─────

@@ -1,0 +1,476 @@
+/**
+ * "MavensFLY Confirmed Booking Data": the owner's booking register in
+ * Google Sheets.
+ *
+ * ── ONE ROW PER BOOKING, FOREVER ───────────────────────────────────────
+ *
+ * The whole point of this file is the sentence the brief puts in
+ * capitals: NO DUPLICATE ROWS. A booking is written when it is created,
+ * rewritten on every change, and occupies exactly one row for its whole
+ * life. So the write is an UPSERT keyed on Booking ID — never an append
+ * — and the Gateway refuses a row that carries no Booking ID at all.
+ *
+ * A booking edited forty times is forty writes and one row. That
+ * property does not depend on the caller being careful; it is the
+ * Gateway's behaviour, pinned by tool/rules/bookingmirror.test.mjs.
+ *
+ * ── TWO TABS, BECAUSE A BOOKING IS NOT A SERVICE ───────────────────────
+ *
+ * An Umrah booking is a flight, two hotels and a visa. Flattening that
+ * into one row means either fifty columns of "Hotel 2: …" that are empty
+ * on 90% of rows, or a second row per hotel — which breaks the rule
+ * above.
+ *
+ * So: `Bookings` carries one row per booking with the columns every
+ * service shares, and `Services` carries one row per COMPONENT with that
+ * service's own fields. The per-service tabs the brief asks for are
+ * FILTER() views over `Services`, which is why they can never disagree
+ * with it and cost nothing to keep in step.
+ *
+ * ── THE SHEET IS A MIRROR, NOT AN INPUT ────────────────────────────────
+ *
+ * Nothing here reads the sheet back. An edit made in a machine-written
+ * cell is overwritten on the booking's next change, which is why those
+ * columns are protected in the Gateway and `Internal Remarks` — the one
+ * column the team owns — is never machine-written.
+ */
+
+"use strict";
+
+const { pktDisplay } = require("./central-leads.js");
+
+/** The Bookings tab. Mirrored in mavensfly-gateway.gs (BOOKING_COLUMNS)
+ *  and pinned byte for byte by tool/rules/bookingmirror.test.mjs. */
+const BOOKING_COLUMNS = [
+  "Booking ID", "Booked On", "Status", "Customer Name", "Phone", "Email",
+  "Department", "Assigned To", "Services", "Travellers",
+  "Travel Start", "Travel End", "Days To Travel",
+  // Derived, so the owner can pivot without writing a formula. Sortable
+  // text, not a date the spreadsheet's locale can re-render.
+  "Travel Month", "Booked Month",
+  "Request Number", "Quotation Number", "Invoice Number",
+  "Selling (PKR)", "Cost (PKR)", "Margin (PKR)", "Margin %",
+  "Travel Ready", "Open Tasks", "Overdue Tasks", "Awaiting Supplier",
+  "Next Deadline", "Vouchers Issued",
+  "Cancelled On", "Cancelled By", "Cancellation Reason",
+  "Supplier Penalty (PKR)", "Refund Due (PKR)", "Refund Paid",
+  "Notes", "Last Updated", "Internal Remarks",
+];
+
+/** The Services tab: one row per component. */
+const SERVICE_COLUMNS = [
+  "Row Key", "Booking ID", "Service", "Service Status", "Customer Name",
+  "Supplier", "Supplier Reference", "Starts", "Ends", "Nights/Days",
+  "Travellers", "Cost (PKR)", "Selling (PKR)", "Next Deadline",
+  "Details", "Booking Status", "Last Updated",
+];
+
+/** The one column a machine must never write after the row exists. */
+const BOOKING_TEAM_COLUMNS = ["Internal Remarks"];
+
+/** Human labels, kept in step with lib/data/models/booking_spec.dart. */
+const SERVICE_LABELS = {
+  flight: "Air ticket", hotel: "Hotel", visa: "Visa",
+  umrah: "Umrah package", hajj: "Umrah package", transport: "Transport",
+  other: "Other service",
+};
+
+const STAGE_LABELS = {
+  confirmed: "Confirmed", processing: "Processing", ready: "Ready for travel",
+  travelling: "Travelling", travelled: "Travel completed",
+  completed: "Completed", onHold: "On hold", cancelled: "Cancelled",
+};
+
+const DORMANT_STAGES = new Set(["cancelled", "completed", "onHold"]);
+
+const clip = (v, n = 300) => {
+  const s = v === null || v === undefined ? "" : String(v);
+  // A data URI is a customer's document, not a cell value.
+  if (s.startsWith("data:")) return "";
+  return s.length > n ? `${s.slice(0, n)}…` : s;
+};
+
+/** ISO → `2026-10-01`, the one date shape that sorts as text and cannot
+ *  be re-rendered as "1 okt." by a spreadsheet in another locale. */
+function isoDay(v) {
+  const ms = Date.parse(String(v || ""));
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function isoMonth(v) {
+  const d = isoDay(v);
+  return d ? d.slice(0, 7) : "";
+}
+
+/** Whole days from `now` to `iso`, negative once it is past. */
+function daysBetween(iso, now) {
+  const ms = Date.parse(String(iso || ""));
+  if (!Number.isFinite(ms)) return "";
+  const a = Date.UTC(new Date(ms).getUTCFullYear(),
+    new Date(ms).getUTCMonth(), new Date(ms).getUTCDate());
+  const b = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(),
+    now.getUTCDate());
+  return String(Math.round((a - b) / 86400000));
+}
+
+const components = (b) => (b && Array.isArray(b.components))
+  ? b.components : [];
+const tasks = (b) => (b && Array.isArray(b.tasks)) ? b.tasks : [];
+
+function isConfirmed(c) {
+  return String((c || {}).status || "") === "confirmed" &&
+    clip((c || {}).supplierRef) !== "";
+}
+
+function taskDue(t) {
+  const ms = Date.parse(String((t || {}).dueAt || ""));
+  return Number.isFinite(ms) ? ms : null;
+}
+
+const OPEN_TASK_STATES = new Set(["pending", "blocked"]);
+
+/** Every deadline across every component, plus open task due dates. */
+function nextDeadline(b, now) {
+  let best = null;
+  for (const c of components(b)) {
+    for (const d of ((c || {}).deadlines || [])) {
+      const ms = Date.parse(String((d || {}).at || ""));
+      if (!Number.isFinite(ms) || ms < now.getTime()) continue;
+      if (best === null || ms < best) best = ms;
+    }
+  }
+  for (const t of tasks(b)) {
+    if (!OPEN_TASK_STATES.has(String((t || {}).state || "pending"))) continue;
+    const ms = taskDue(t);
+    if (ms === null) continue;
+    if (best === null || ms < best) best = ms;
+  }
+  return best === null ? "" : pktDisplay(new Date(best).toISOString());
+}
+
+/** The service summary a person reads in one cell. */
+function serviceSummary(b) {
+  const seen = [];
+  for (const c of components(b)) {
+    const label = SERVICE_LABELS[String((c || {}).kind || "")] ||
+      SERVICE_LABELS.other;
+    seen.push(label);
+  }
+  const counts = {};
+  for (const s of seen) counts[s] = (counts[s] || 0) + 1;
+  return Object.entries(counts)
+    .map(([k, n]) => (n > 1 ? `${k} ×${n}` : k))
+    .join(", ");
+}
+
+function money(b, field) {
+  let total = 0;
+  for (const c of components(b)) {
+    const v = Number((c || {})[field]);
+    if (Number.isFinite(v)) total += v;
+  }
+  return total;
+}
+
+/**
+ * One booking as a {column: value} map.
+ *
+ * Every value is a STRING. The Gateway lays them onto the sheet's own
+ * headers by name, so a column added later cannot shift a row one cell
+ * to the left, and a display string cannot be re-parsed into another
+ * locale's idea of a date.
+ */
+function bookingRow(booking, { now = new Date() } = {}) {
+  const b = booking || {};
+  const cancel = b.cancellation || {};
+  const sell = money(b, "sellPkr");
+  const cost = money(b, "costPkr");
+  const margin = sell - cost;
+  const stage = String(b.stage || "confirmed");
+  const live = !DORMANT_STAGES.has(stage);
+  const open = tasks(b).filter((t) =>
+    OPEN_TASK_STATES.has(String((t || {}).state || "pending")));
+  const overdue = open.filter((t) => {
+    const ms = taskDue(t);
+    return ms !== null && ms < now.getTime();
+  });
+  const unconfirmed = components(b).filter((c) => !isConfirmed(c));
+  const vouchers = Object.values(b.vouchers || {})
+    .map((v) => clip((v || {}).number, 40))
+    .filter(Boolean);
+
+  return {
+    "Booking ID": clip(b.number, 40),
+    "Booked On": b.createdAt ? pktDisplay(b.createdAt) : "",
+    "Status": STAGE_LABELS[stage] || stage,
+    "Customer Name": clip(b.customerName, 90),
+    "Phone": clip(b.phone, 40),
+    "Email": clip(b.email, 90),
+    "Department": clip(b.dept, 40),
+    "Assigned To": clip(b.assignedTo, 90),
+    "Services": serviceSummary(b),
+    "Travellers": String(components(b)
+      .reduce((a, c) => Math.max(a, Number((c || {}).pax) || 0), 0) || ""),
+    "Travel Start": isoDay(b.travelStartAt),
+    "Travel End": isoDay(b.travelEndAt),
+    // Only while it is still ahead of somebody. A cancelled booking
+    // counting down to a flight nobody is taking is noise on a
+    // register the owner sorts by.
+    "Days To Travel": live ? daysBetween(b.travelStartAt, now) : "",
+    "Travel Month": isoMonth(b.travelStartAt),
+    "Booked Month": isoMonth(b.createdAt),
+    "Request Number": clip(b.requestRef, 40),
+    "Quotation Number": clip(b.quotationNumber, 40),
+    "Invoice Number": clip(b.invoiceNumber, 40),
+    "Selling (PKR)": String(sell),
+    "Cost (PKR)": String(cost),
+    "Margin (PKR)": String(margin),
+    "Margin %": sell > 0 ? `${Math.round((margin / sell) * 100)}%` : "",
+    "Travel Ready": live
+      ? (unconfirmed.length === 0 &&
+          open.filter((t) => (t || {}).blocking === true).length === 0
+        ? "Yes" : "No")
+      : "",
+    "Open Tasks": String(open.length),
+    "Overdue Tasks": String(overdue.length),
+    "Awaiting Supplier": String(unconfirmed.length),
+    "Next Deadline": live ? nextDeadline(b, now) : "",
+    "Vouchers Issued": vouchers.join(", "),
+    "Cancelled On": isoDay(cancel.at),
+    "Cancelled By": clip(cancel.by, 90),
+    "Cancellation Reason": clip(cancel.reason, 300),
+    "Supplier Penalty (PKR)": cancel.at ? String(cancel.penaltyPkr || 0) : "",
+    "Refund Due (PKR)": cancel.at ? String(cancel.refundDuePkr || 0) : "",
+    "Refund Paid": cancel.refundPaidAt ? isoDay(cancel.refundPaidAt)
+      : (cancel.at && Number(cancel.refundDuePkr) > 0 ? "OUTSTANDING" : ""),
+    "Notes": clip(b.notes, 300),
+    "Last Updated": pktDisplay(
+      b.updatedAt || now.toISOString()),
+    // Never written. The team owns this column, exactly as it owns the
+    // Central Leads one — see BOOKING_TEAM_COLUMNS.
+  };
+}
+
+/** The service-specific facts, as one readable cell. */
+function serviceDetails(c) {
+  const fields = (c || {}).fields || {};
+  const parts = [];
+  for (const [k, v] of Object.entries(fields)) {
+    const text = clip(v, 120);
+    if (text === "") continue;
+    parts.push(`${k}: ${text}`);
+  }
+  return parts.join(" | ").slice(0, 1000);
+}
+
+/** One row per component, keyed so an upsert can find it again. */
+function serviceRows(booking, { now = new Date() } = {}) {
+  const b = booking || {};
+  const stage = String(b.stage || "confirmed");
+  const out = [];
+  for (const c of components(b)) {
+    const start = (c || {}).startAt;
+    const end = (c || {}).endAt;
+    const span = (isoDay(start) && isoDay(end))
+      ? String(Math.round(
+        (Date.parse(end) - Date.parse(start)) / 86400000))
+      : "";
+    let deadline = null;
+    for (const d of ((c || {}).deadlines || [])) {
+      const ms = Date.parse(String((d || {}).at || ""));
+      if (!Number.isFinite(ms) || ms < now.getTime()) continue;
+      if (deadline === null || ms < deadline) deadline = ms;
+    }
+    out.push({
+      // Booking ID + component id. The component id is unique within
+      // its booking, which is what makes two hotels two stable rows
+      // rather than one row that flips between them.
+      "Row Key": `${clip(b.number, 40)}#${clip((c || {}).id, 40)}`,
+      "Booking ID": clip(b.number, 40),
+      "Service": SERVICE_LABELS[String((c || {}).kind || "")] ||
+        SERVICE_LABELS.other,
+      "Service Status": clip((c || {}).status || "draft", 40),
+      "Customer Name": clip(b.customerName, 90),
+      "Supplier": clip((c || {}).supplierName, 120),
+      "Supplier Reference": clip((c || {}).supplierRef, 60),
+      "Starts": isoDay(start),
+      "Ends": isoDay(end),
+      "Nights/Days": span,
+      "Travellers": String(Number((c || {}).pax) || ""),
+      "Cost (PKR)": String(Number((c || {}).costPkr) || 0),
+      "Selling (PKR)": String(Number((c || {}).sellPkr) || 0),
+      "Next Deadline": deadline === null ? ""
+        : pktDisplay(new Date(deadline).toISOString()),
+      "Details": serviceDetails(c),
+      "Booking Status": STAGE_LABELS[stage] || stage,
+      "Last Updated": pktDisplay(b.updatedAt || now.toISOString()),
+    });
+  }
+  return out;
+}
+
+/**
+ * Mirror one booking through the Gateway.
+ *
+ * NEVER THROWS. A booking must not fail to save because a spreadsheet
+ * is unreachable — the brief's rule, and the same rule the vendor
+ * fan-out has followed since the incident that produced it. The failure
+ * comes back as a value so the caller can log it where somebody sees it.
+ */
+async function mirrorBooking(settings, booking, { postGateway,
+  now = new Date() } = {}) {
+  const s = settings || {};
+  const sheetId = s.bookingSheetId || "";
+  if (!sheetId || s.bookingMirrorEnabled === false) {
+    return { skipped: "not configured" };
+  }
+  const number = clip((booking || {}).number, 40);
+  if (!number) return { error: "booking has no number" };
+  try {
+    const r = await postGateway(s.gatewayUrl, {
+      token: s.sheetToken || "",
+      action: "upsertBooking",
+      sheetId,
+      row: bookingRow(booking, { now }),
+      services: serviceRows(booking, { now }),
+    });
+    if (!r.ok || !r.parsed || r.parsed.ok !== true) {
+      return {
+        error: String((r.parsed && r.parsed.error) || r.body ||
+          "gateway unreachable").slice(0, 300),
+      };
+    }
+    return {
+      ok: true,
+      created: r.parsed.created === true,
+      updated: r.parsed.updated === true,
+      services: Number(r.parsed.services || 0),
+    };
+  } catch (e) {
+    return { error: String(e).slice(0, 300) };
+  }
+}
+
+
+/**
+ * Whether this stored booking still owes the sheet a write.
+ *
+ * `bookingMirror.for` records WHICH version of the booking reached the
+ * sheet. Comparing it to `updatedAt` answers the question exactly once:
+ * the mirror's own stamp does not change `updatedAt`, so the write it
+ * causes fires the listener a second time, finds them equal, and stops.
+ * Without this the mirror would trigger itself forever.
+ */
+function needsMirror(data) {
+  const d = data || {};
+  const updated = String(d.updatedAt || "");
+  if (!updated) return true;
+  const stamp = d.bookingMirror || {};
+  return String(stamp.for || "") !== updated;
+}
+
+/**
+ * Mirror one stored booking and record the outcome ON the booking.
+ *
+ * The stamp is the audit trail the brief asks for: when it last
+ * reached the sheet, which version, and — when it did not — what the
+ * error was and how many times it has been tried. A failure ALSO
+ * writes `bookingMirrorLog`, because a per-booking field nobody
+ * queries is not a place anybody notices a broken sheet.
+ *
+ * Never throws.
+ */
+async function syncBookingToSheet(db, ref, data, {
+  postGateway, settings, now = new Date(), log = null,
+} = {}) {
+  const booking = { ...(data || {}), number: (data || {}).number ||
+    (ref && ref.id) || "" };
+  const result = await mirrorBooking(settings, booking,
+    { postGateway, now });
+  if (result.skipped) return result;
+  const at = now.toISOString();
+  const previous = ((data || {}).bookingMirror || {});
+  if (result.ok) {
+    await ref.set({
+      bookingMirror: {
+        for: String((data || {}).updatedAt || at),
+        at,
+        status: "ok",
+        attempts: 0,
+        error: "",
+      },
+    }, { merge: true }).catch(() => {});
+    return result;
+  }
+  const attempts = Number(previous.attempts || 0) + 1;
+  await ref.set({
+    bookingMirror: {
+      // Deliberately NOT stamping `for`: the version has not reached
+      // the sheet, so the heal pass must pick it up again.
+      at,
+      status: "error",
+      attempts,
+      error: String(result.error || "").slice(0, 300),
+    },
+  }, { merge: true }).catch(() => {});
+  await db.collection("bookingMirrorLog").add({
+    booking: booking.number,
+    at,
+    attempts,
+    error: String(result.error || "").slice(0, 300),
+  }).catch(() => {});
+  if (log) {
+    log.error("booking mirror failed",
+      { booking: booking.number, attempts, error: result.error });
+  }
+  return result;
+}
+
+/**
+ * The heal pass: anything whose last successful mirror is older than
+ * its last edit.
+ *
+ * The listener covers everything that changes while the process is up.
+ * This covers the rest — a booking edited during a deploy, a Gateway
+ * outage, a sheet the owner had not connected yet. Bounded by `limit`
+ * and ordered by `updatedAt` so it needs no composite index (this
+ * project deploys them by hand, and a missing one throws for every
+ * user at once).
+ */
+async function runBookingMirrorHeal(db, {
+  postGateway, settings, limit = 40, now = () => new Date(), log = null,
+} = {}) {
+  const s = settings || {};
+  if (!s.bookingSheetId || s.bookingMirrorEnabled === false) {
+    return { skipped: "not configured" };
+  }
+  let snap;
+  try {
+    snap = await db.collection("confirmedBookings")
+      .orderBy("updatedAt", "desc").limit(limit).get();
+  } catch (e) {
+    return { error: String(e).slice(0, 300) };
+  }
+  let synced = 0; let failed = 0;
+  for (const doc of snap.docs) {
+    const data = doc.data() || {};
+    if (!needsMirror(data)) continue;
+    // Serially: the Gateway is one Apps Script deployment and a burst
+    // of parallel upserts against one spreadsheet is how a lock
+    // timeout becomes a lost row.
+    const r = await syncBookingToSheet(db, doc.ref, data,
+      { postGateway, settings: s, now: now(), log });
+    if (r.ok) synced++;
+    else if (r.error) failed++;
+  }
+  return { scanned: snap.size, synced, failed };
+}
+
+module.exports = {
+  BOOKING_COLUMNS, SERVICE_COLUMNS, BOOKING_TEAM_COLUMNS,
+  SERVICE_LABELS, STAGE_LABELS,
+  bookingRow, serviceRows, serviceDetails, mirrorBooking,
+  needsMirror, syncBookingToSheet, runBookingMirrorHeal,
+  isoDay, isoMonth, daysBetween,
+};

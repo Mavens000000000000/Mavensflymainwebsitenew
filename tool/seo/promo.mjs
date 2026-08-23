@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 // prerenderer needed the same decode-fetch-retry loop; two copies is how
 // one of them ends up without the timeout.
 import { decodeFields, fetchDoc as fetchRest } from './firestore-rest.mjs';
+import { MAX_DESC, MAX_TITLE, clamp, unique } from './seo-text.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -57,9 +58,9 @@ export const PROMO_SLUGS = ['saudi-promo-tickets'];
  *  Only slug-shaped ids are accepted — the index is world-writable by
  *  marketing staff, not by the public, but a typo must not become a
  *  path traversal into the output directory. */
-async function allSlugs() {
+async function allSlugs(get = fetchDoc) {
   const slugs = new Set(PROMO_SLUGS);
-  const idx = await fetchDoc('_index');
+  const idx = await get('_index');
   if (idx.doc) {
     const m = decodeFields(idx.doc.fields ?? {});
     for (const s of Array.isArray(m.slugs) ? m.slugs : []) {
@@ -104,25 +105,66 @@ function noteContradictsFare(note, from, to) {
   return found.some((n) => !expected.has(n));
 }
 
-function routeFrom(slug, raw) {
+/**
+ * The title and description this campaign will be PUBLISHED with.
+ *
+ * Exported because the admin refuses to publish a campaign whose
+ * identity collides with another one — check_meta fails the entire
+ * deploy on a duplicate title, and Duplicate copies `seo` verbatim, so
+ * duplicate-then-publish guarantees it. The admin's copy of this rule
+ * lives in MarketingPage.seoTitleEffective / seoDescriptionEffective
+ * (lib/data/models/marketing_page.dart).
+ *
+ * Two implementations of one rule drift. Both are pinned to the same
+ * committed fixture — campaign-seo-fixture.json — so changing either
+ * side fails that side's own test.
+ *
+ * @param m a decoded marketingPages document
+ */
+export function campaignSeoIdentity(m) {
+  const c = m.campaign ?? {};
+  const seo = m.seo ?? {};
+  return {
+    title: (seo.title || '').trim() ||
+      `${(c.heroTitle || '').trim() || (m.internalName || '').trim() ||
+        'MavensFly Promotion'} | MavensFly`,
+    desc: (seo.description || '').trim() ||
+      (c.heroSubtitle || '').trim() ||
+      'A MavensFly Travel & Tours promotional campaign.',
+  };
+}
+
+function routeFrom(slug, raw, now = new Date()) {
   const m = decodeFields(raw.fields ?? {});
   const c = m.campaign ?? {};
   const seo = m.seo ?? {};
   // Unpublished campaigns get no public page — same rule the renderer
-  // applies. (A published-but-ended campaign still gets one: the app
-  // shows its ended state, and the boot copy showing the title for two
-  // seconds first misleads nobody.)
+  // applies.
   if ((m.status ?? '') !== 'published') return null;
 
-  const title = (seo.title || '').trim() ||
-    `${c.heroTitle || m.internalName || 'MavensFly Promotion'} | MavensFly`;
-  const desc = (seo.description || '').trim() ||
-    (c.heroSubtitle || '').trim() ||
-    'A MavensFly Travel & Tours promotional campaign.';
-  const fare = (c.fareFrom || '').trim() && (c.fareTo || '').trim()
+  // AN EXPIRED CAMPAIGN MUST NOT ADVERTISE ITS FARE.
+  //
+  // Nothing flips `status` when a visibility window closes — there is
+  // no server cron for it — so an ended campaign reads `published` for
+  // ever, and this emitter only looked at `status`. The result: the
+  // crawlable HTML and the held-breath splash of an ENDED promo still
+  // carried its fare and its booking window, for the two seconds
+  // before the app painted "this promotion has ended". A price shown
+  // to a visitor is a price they will hold you to.
+  //
+  // The page is still emitted — an ad link that survives its campaign
+  // must land somewhere, and the app's ended state is the right
+  // landing — but with no fare, no window, no countdown, and noindex
+  // forced on. MarketingPage.liveNow applies the same rule in Dart.
+  const at = now.getTime();
+  const end = Date.parse(m.endAt ?? '');
+  const ended = Number.isFinite(end) && at > end;
+
+  const { title, desc } = campaignSeoIdentity(m);
+  const fare = !ended && (c.fareFrom || '').trim() && (c.fareTo || '').trim()
     ? `${(c.fareCurrency || 'PKR').trim() || 'PKR'} ${c.fareFrom} – ${c.fareTo}`
     : '';
-  const window_ = (c.bookingWindowText || '').trim();
+  const window_ = ended ? '' : (c.bookingWindowText || '').trim();
 
   // What the held-breath splash shows: the fare and the window are the
   // two facts an ad-clicker came for, so they are on screen before any
@@ -133,9 +175,16 @@ function routeFrom(slug, raw) {
     .map((l) => `<p class="mf-boot-sub">${l}</p>`)
     .join('');
 
-  const faq = Array.isArray(c.faq) ? c.faq : [];
-  const steps = Array.isArray(c.howSteps) ? c.howSteps : [];
-  const body = [
+  const faq = ended || !Array.isArray(c.faq) ? [] : c.faq;
+  const steps = ended || !Array.isArray(c.howSteps) ? [] : c.howSteps;
+  const body = ended ? [
+    `<p>${esc((c.endedTitle || '').trim() ||
+      'This promotion has ended')}</p>`,
+    `<p>${esc((c.endedBody || '').trim() ||
+      'The offer on this page is no longer available. Talk to a ' +
+      'MavensFly consultant on WhatsApp for current fares and ' +
+      'packages.')}</p>`,
+  ].join('\n') : [
     c.badgeLine && `<p>${esc(c.badgeLine)}</p>`,
     `<p>${esc(c.heroSubtitle || desc)}</p>`,
     fare && `<p>${esc(c.fareLabel || 'Promotional fares')}: ${esc(fare)}` +
@@ -164,7 +213,10 @@ function routeFrom(slug, raw) {
     // The admin's call, not ours: this campaign is marked noindex in
     // the CMS, so the page says so and stays out of the sitemap. An
     // ad landing page is for the people who click the ad.
-    noindex: seo.noindex === true,
+    //
+    // An ENDED campaign is forced noindex regardless: leaving a dead
+    // offer in the index earns clicks the business cannot honour.
+    noindex: ended || seo.noindex === true,
   };
 }
 
@@ -172,10 +224,37 @@ function routeFrom(slug, raw) {
  * Prerender routes for every published campaign — live doc first,
  * committed snapshot as the parachute, loud skip as the last resort.
  */
-export async function promoRoutes() {
+export async function promoRoutes({ takenTitles = [], takenDescs = [],
+  // Injectable so the rig can prove the whole shape — clamping,
+  // de-duplication, the noindex flag, the published-only rule —
+  // against fixtures, without reaching the owner's Firestore.
+  get = fetchDoc,
+  // Injectable so the expiry rule can be tested without waiting.
+  now = new Date() } = {}) {
   const out = [];
-  for (const slug of await allSlugs()) {
-    const live = await fetchDoc(slug);
+  // check_meta hard-fails the WHOLE deploy on a duplicate title or
+  // description, and the admin's Duplicate action copies a campaign's
+  // `seo` map verbatim — so duplicate-then-publish would have broken
+  // every deploy until someone edited the copy. Same defence the news
+  // prerenderer already has: clamp, then disambiguate. A marketing
+  // person publishing a second campaign must not be able to stop a
+  // deploy.
+  const titles = new Set(takenTitles);
+  const descs = new Set(takenDescs);
+  // FETCH IN PARALLEL, RESOLVE IN ORDER.
+  //
+  // Each slug was one sequential REST round trip inside the Docker
+  // build, and firestore-rest retries up to three times with a 10s
+  // timeout — so ten campaigns on a bad network was, worst case, five
+  // minutes of a build doing nothing but waiting. The reads are
+  // independent; only the de-duplication below is not, and that runs
+  // on the settled results in slug order so the output is identical
+  // whichever request finishes first.
+  const slugs = await allSlugs(get);
+  const fetched = await Promise.all(slugs.map((slug) =>
+    get(slug).then((live) => ({ slug, live }),
+      (e) => ({ slug, live: { error: String(e) } }))));
+  for (const { slug, live } of fetched) {
     let raw = live.doc;
     let source = 'live';
     if (!raw && !live.missing) {
@@ -202,14 +281,44 @@ export async function promoRoutes() {
       continue;
     }
     if (!raw) continue;
-    const route = routeFrom(slug, raw);
+    const route = routeFrom(slug, raw, now);
     if (!route) {
       console.error(`promo: ${slug} is not published — skipped`);
       continue;
     }
+    // The slug is the qualifier: it is the one thing two campaigns can
+    // never share, and "Umrah Deals (ramadan-2027)" beats "(2)".
+    //
+    // Clamping and disambiguating are reported SEPARATELY. A clamp is
+    // routine — a long hero title trimmed to what a search result
+    // shows. A collision means two campaigns are publishing the same
+    // identity, which is a content problem only the marketing team can
+    // actually fix, and telling them "your title was trimmed" when the
+    // real message is "these two campaigns look identical to Google"
+    // is how a warning gets ignored.
+    const clampedTitle = clamp(route.title, MAX_TITLE);
+    const clampedDesc = clamp(route.desc, MAX_DESC);
+    const title = unique(clampedTitle, slug, titles, MAX_TITLE);
+    const desc = unique(clampedDesc, slug, descs, MAX_DESC);
+    if (clampedTitle !== route.title) {
+      console.log(`promo: ${slug} — title trimmed to ${MAX_TITLE} chars`);
+    }
+    if (clampedDesc !== route.desc) {
+      console.log(`promo: ${slug} — description trimmed to ${MAX_DESC}`);
+    }
+    if (title !== clampedTitle || desc !== clampedDesc) {
+      console.error(
+        `promo: ${slug} — its ${title !== clampedTitle ? 'title' : ''}` +
+        `${title !== clampedTitle && desc !== clampedDesc ? ' and ' : ''}` +
+        `${desc !== clampedDesc ? 'description' : ''} is already used by ` +
+        'another page, so the slug was appended to keep the deploy ' +
+        'valid. Give this campaign its own SEO title and description ' +
+        'in the CMS — two pages with one identity compete with each ' +
+        'other in search.');
+    }
     console.log(`promo: prerendering /promo/${slug} from ${source} doc` +
       `${route.noindex ? ' (noindex, kept out of the sitemap)' : ''}`);
-    out.push(route);
+    out.push({ ...route, title, desc });
   }
   return out;
 }

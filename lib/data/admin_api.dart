@@ -116,14 +116,33 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
 /// Throws [VoucherNotReady] when the booking is not far enough along,
 /// carrying the list of what is missing so the desk sees what to fix
 /// rather than "failed".
-Future<VoucherLink> issueVoucher(String requestId) async {
+Future<VoucherLink> issueVoucher(String requestId) =>
+    _issueVoucherAt('/admin/voucher/$requestId');
+
+/// Booking CRM — issue (or re-fetch) the voucher for ONE COMPONENT of a
+/// confirmed booking.
+///
+/// Per component, not per booking: an Umrah booking is a flight, two
+/// hotels and a visa, the traveller needs four documents, and the Makkah
+/// hotel must not be handed the Madinah one.
+///
+/// Same endpoint contract as [issueVoucher] and deliberately the same
+/// code path — a second copy of "what a 409 means" is how one of the two
+/// buttons ends up showing "failed" where the other shows what to fix.
+Future<VoucherLink> issueBookingVoucher(
+        String bookingNumber, String componentId) =>
+    _issueVoucherAt('/admin/booking-voucher/'
+        '${Uri.encodeComponent(bookingNumber)}/'
+        '${Uri.encodeComponent(componentId)}');
+
+Future<VoucherLink> _issueVoucherAt(String path) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) {
     throw Exception('Sign in as staff first.');
   }
   final idToken = await user.getIdToken();
   final r = await http.post(
-    Uri.parse('$kApiBase/admin/voucher/$requestId'),
+    Uri.parse('$kApiBase$path'),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $idToken',

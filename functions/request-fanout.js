@@ -69,6 +69,7 @@
 // the module impossible to run outside the deployed function.
 
 /** Requests are distributed from these collections. */
+const { queueStaffNotification } = require("./notify-outbox.js");
 const { inQuietHours, quietHoursEndMs } = require("./notify-policy.js");
 const { loadRegistry } = require("./service-registry.js");
 const { loadVendorTemplates, pickTemplate, templateVariables,
@@ -505,6 +506,15 @@ const GATEWAY_ACTION_POLICY = {
   // can never mint a second row. The dedupe scan grows with the sheet.
   appendCentralLead: { timeoutMs: 45000, retries: 3 },
   updateCentralLeads: { timeoutMs: 60000, retries: 2 },
+  // The booking register. Retries are free here in the strongest
+  // sense available: upsertBooking is keyed on Booking ID and there is
+  // no append action at all, so a retry cannot produce a second row
+  // even if the first attempt actually succeeded and the reply was
+  // what got lost.
+  upsertBooking: { timeoutMs: 60000, retries: 3 },
+  createBookingSheet: { timeoutMs: 120000, retries: 2 },
+  setBookingSheet: { timeoutMs: 90000, retries: 2 },
+  refreshBookingSheet: { timeoutMs: 120000, retries: 2 },
   createCentralLeadsSheet: { timeoutMs: 90000, retries: 2 },
   setCentralLeadsSheet: { timeoutMs: 45000, retries: 2 },
   readQuotes: { timeoutMs: 30000, retries: 3 },
@@ -581,6 +591,11 @@ async function loadCampaignRouting(db, campaignId) {
       // answer for that column anyway.
       name: String(r.name || "").trim(),
       serviceKey: r.serviceKey || "flight",
+      // Who works the LEAD, as opposed to who quotes it — see
+      // campaignLeadFields below.
+      leadDept: String(r.leadDept || "").trim(),
+      assignTo: Array.isArray(r.assignTo) ? r.assignTo.map(String) : [],
+      notifyOnLead: r.notifyOnLead !== false,
       mode: r.mode || "none",
       vendorIds: Array.isArray(r.vendorIds) ? r.vendorIds.map(String) : [],
       sheetId: r.sheetId || "",
@@ -597,7 +612,11 @@ async function loadCampaignRouting(db, campaignId) {
     // whole mechanism exists to prevent. Treated as unconfigured.
     return { campaignId: String(campaignId), mode: "unreadable",
       vendorIds: [], serviceKey: "", sheetId: "", sheetEnabled: false,
-      waEnabled: false };
+      waEnabled: false,
+      // A routing document we could not read tells us nothing about
+      // who should work the lead, and guessing is worse than leaving
+      // it in the department the service implies.
+      leadDept: "", assignTo: [], notifyOnLead: false };
   }
 }
 
@@ -837,6 +856,89 @@ async function repairRequestRows(db, collection, id, at = Date.now()) {
     campaign: gr.row["Campaign"], vendors: results };
 }
 
+
+/**
+ * WHO WORKS THIS LEAD — the campaign's own answer, or nothing.
+ *
+ * Everything else campaign routing decides is about SUPPLIERS. This is
+ * about our own people, and it is a separate decision: a Saudia promo
+ * is quoted by ticketing vendors but its leads might be worked by the
+ * Umrah desk, because that is who converts them.
+ *
+ * Applied HERE and nowhere else. The public form derives a department
+ * from the service and writes it; this corrects it when the campaign
+ * says otherwise. One authority, in the one place that can already
+ * read `campaignRouting` — and staff email addresses never go near a
+ * page an ad links to.
+ *
+ * Returns only the fields that would actually CHANGE. An update that
+ * rewrites a value with itself is a write nobody needed, and on a
+ * document whose own trigger is running it is a re-entry nobody wants.
+ *
+ * @returns {{dept?: string, assignedTo?: string}}
+ */
+function campaignLeadFields(campaign, data) {
+  if (!campaign) return {};
+  const out = {};
+  const dept = String(campaign.leadDept || "").trim();
+  if (dept && dept !== String(data.dept || "")) out.dept = dept;
+  const owner = Array.isArray(campaign.assignTo) && campaign.assignTo.length
+    ? String(campaign.assignTo[0] || "").trim().toLowerCase()
+    : "";
+  // An existing assignment is NEVER overwritten. Somebody on the desk
+  // may have taken the lead deliberately, and a re-fanout (a retry, an
+  // edit) must not hand their work to the campaign default.
+  if (owner && !String(data.assignedTo || "").trim()) out.assignedTo = owner;
+  return out;
+}
+
+/**
+ * The in-app notification a new campaign lead raises, as batch ops.
+ *
+ * A campaign nobody is watching is how a paid click goes unanswered
+ * until the next morning. Off with one switch, per campaign.
+ *
+ * The document id is DERIVED, not auto-generated: a re-fanout must
+ * update the same notification rather than post a second one. Everyone
+ * named in `assignTo` gets their own, plus one for the department when
+ * nobody is named — a notification addressed to no one is read by no
+ * one.
+ */
+function campaignLeadNotifications(db, campaign, req, data, collection, id) {
+  if (!campaign || campaign.notifyOnLead === false) return [];
+  const dept = String(campaign.leadDept || data.dept || "").trim();
+  const to = (Array.isArray(campaign.assignTo) ? campaign.assignTo : [])
+    .map((e) => String(e || "").trim().toLowerCase())
+    .filter(Boolean);
+  const targets = to.length ? to : [""];
+  const name = String(data.customerName || data.name || "").trim();
+  const at = new Date().toISOString();
+  const body = {
+    title: `New lead — ${campaign.name || campaign.campaignId}`,
+    // The customer's NAME and the reference, never their number: a
+    // notification is mirrored to the outbox for WhatsApp delivery, and
+    // a phone number in a broadcast is a phone number in a group chat.
+    body: [name, req.number].filter(Boolean).join(" · ") ||
+      "A campaign landing page produced a lead.",
+    type: "lead",
+    dept,
+    byEmail: "",
+    at,
+    readBy: [],
+  };
+  const ops = [];
+  targets.forEach((toEmail, i) => {
+    const key = `campaignlead_${collection}_${id}${i ? `_${i}` : ""}`;
+    ops.push({ ref: db.collection("notifications").doc(key),
+      set: { ...body, toEmail }, merge: true });
+    ops.push({ ref: db.collection("notificationOutbox").doc(key),
+      set: { ...body, toEmail, channels: ["push", "whatsapp"],
+        delivered: false },
+      merge: true });
+  });
+  return ops;
+}
+
 async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now, opts) {
   const manual = !!(opts && opts.manual);
   const at = Number.isFinite(now) ? now : Date.now();
@@ -925,10 +1027,20 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
    * older rigs' fakes — degrades to exactly what it did before.)
    */
   const writeOutcome = async (record, extra = []) => {
+    // The campaign's lead routing rides the SAME commit as `fanout`.
+    //
+    // Not a separate update: this trigger listens to the very document
+    // it is writing, and the listener skips a document only once
+    // `fanout.done` is set. A routing write that landed BEFORE that
+    // flag would re-fire the whole fan-out on itself.
+    const lead = campaignLeadFields(campaign, data);
     const ops = [
       { ref: db.collection(collection).doc(id),
-        update: { fanout: record } },
+        update: { fanout: record, ...lead } },
       ...extra,
+      ...(record.done
+        ? campaignLeadNotifications(db, campaign, req, data, collection, id)
+        : []),
       { ref: db.collection("requestFanout").doc(`${collection}_${id}`),
         set: ledgerBody(record) },
     ];
@@ -1364,7 +1476,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     umrah: "umrah", hajj: "umrah", visa: "visas", tour: "tours",
     groupTicket: "groupTickets",
   };
-  await db.collection("notificationOutbox").add({
+  await queueStaffNotification(db, {
+    // Derived, so a re-fanout updates one notification instead of
+    // posting a second copy of the same news.
+    key: `request_${collection}_${id}`,
     title: `New ${req.service} request — ${req.number}`,
     body: [
       req.customer.name,
@@ -1374,11 +1489,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     ].filter(Boolean).join(" · "),
     type: "lead",
     dept: deptFor[key] || "sales",
-    toEmail: "",
     byEmail: "website",
-    at: new Date().toISOString(),
-    readBy: [],
-  });
+  }).catch(() => {});
 
   const delivered = deliveries.filter((d) => d.sheet === "ok").length;
 
@@ -1543,6 +1655,7 @@ module.exports = {
   GATEWAY_DEFAULT_POLICY,
   repairRequestRows,
   SOURCES, fanOut, serviceKey, normalise, sheetRow, normalizePhone,
+  campaignLeadFields, campaignLeadNotifications,
   isBackfill, STALE_MS, vendorMessage, selectVendors, postGateway,
   escalateToBackups, deliverToVendor,
 };

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'firebase/firebase_bootstrap.dart';
 import 'models/cms_models.dart';
+import 'models/notify_events.dart';
 
 class AppNotification {
   const AppNotification({
@@ -29,6 +30,9 @@ class AppNotification {
     this.byEmail = '',
     this.at,
     this.readBy = const [],
+    this.event = '',
+    this.priority = '',
+    this.refPath = '',
   });
 
   final String id;
@@ -46,6 +50,19 @@ class AppNotification {
   final String byEmail;
   final DateTime? at;
   final List<String> readBy;
+
+  /// The catalogue id (`booking.deadline`, `lead.new`…). Empty on
+  /// documents written before the catalogue existed, which is why the
+  /// centre falls back to [type] rather than showing them as unknown.
+  final String event;
+
+  /// urgent | high | normal | low. Empty means the catalogue's.
+  final String priority;
+
+  /// `collection/id` of the record this is about, when there is one.
+  /// It is what makes a notification a way IN rather than a note about
+  /// something you then have to go and find.
+  final String refPath;
 
   bool readFor(String email) => readBy.contains(email);
 
@@ -65,6 +82,9 @@ class AppNotification {
         'at': at?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
         'readBy': readBy,
+        if (event.isNotEmpty) 'event': event,
+        if (priority.isNotEmpty) 'priority': priority,
+        if (refPath.isNotEmpty) 'refPath': refPath,
       };
 
   factory AppNotification.fromMap(String id, Map<String, dynamic> m) =>
@@ -78,6 +98,9 @@ class AppNotification {
         byEmail: m['byEmail'] as String? ?? '',
         at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
         readBy: List<String>.from(m['readBy'] as List? ?? const []),
+        event: m['event'] as String? ?? '',
+        priority: m['priority'] as String? ?? '',
+        refPath: m['refPath'] as String? ?? '',
       );
 }
 
@@ -125,6 +148,17 @@ Future<void> pushNotification({
   String dept = '',
   String toEmail = '',
   String byEmail = '',
+  /// `collection/id` of the record this is about, so the notification
+  /// centre can open it rather than describe it.
+  String refPath = '',
+  /// The catalogue id from `lib/data/models/notify_events.dart`.
+  ///
+  /// The server decides channels, priority and recipients from THIS,
+  /// not from [type]. Leaving it empty still works — the deliverer maps
+  /// the legacy `type` word — but a new caller should name its event,
+  /// because the mapping exists for documents already in the queue and
+  /// not as a second vocabulary to keep alive.
+  String event = '',
 }) async {
   if (!FirebaseBootstrap.initialized) return;
   final db = FirebaseFirestore.instance;
@@ -135,12 +169,23 @@ Future<void> pushNotification({
     dept: dept,
     toEmail: toEmail,
     byEmail: byEmail,
+    refPath: refPath,
   );
-  await db.collection('notifications').add(n.toMap());
-  // Outbox for future push/WhatsApp delivery by a Cloud Function.
-  await db.collection('notificationOutbox').add({
+  final def = event.isEmpty ? null : notifyEventById(event);
+  final map = {
     ...n.toMap(),
-    'channels': ['push', 'whatsapp'],
+    if (def != null) 'event': def.id,
+    if (def != null) 'priority': def.priority,
+  };
+  await db.collection('notifications').add(map);
+  // The delivery queue. `channels` is what this event MAY use before
+  // the admin's matrix and each recipient's own preferences narrow it —
+  // the server resolves it again per person at send time, so this is a
+  // record of intent rather than an instruction.
+  await db.collection('notificationOutbox').add({
+    ...map,
+    'channels': def?.channels ?? const ['inApp'],
+    'attempts': 0,
     'delivered': false,
   });
 }

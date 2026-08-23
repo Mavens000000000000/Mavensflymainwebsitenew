@@ -2365,6 +2365,415 @@ function updateCentralLeads_(p) {
   return { ok: true, updated: updated, missing: missing };
 }
 
+// ── THE CONFIRMED BOOKING REGISTER ─────────────────────────────────────
+//
+// "MavensFLY Confirmed Booking Data". One row per booking, for the
+// booking's whole life — the write is an UPSERT keyed on Booking ID and
+// there is no append action, so no retry, no double-save and no
+// re-sync can ever produce a second row for one booking.
+//
+// It carries the customer, so it is registered separately (like the
+// Central Leads sheet) and upserts are refused for any other sheetId.
+// It must never be shared with a supplier.
+//
+// The column lists mirror BOOKING_COLUMNS / SERVICE_COLUMNS in
+// functions/booking-mirror.js — renamed here because this file ALREADY
+// has a BOOKING_COLUMNS, and it is the vendor tab's booking block.
+// Shadowing it appended all 37 register columns to every supplier's
+// sheet on the next migration; the fake Apps Script caught it, and the
+// names are now distinct so it cannot happen again. tool/rules/bookingmirror.test.mjs pins
+// the two against each other, byte for byte.
+var BOOKING_SHEET_COLUMNS = [
+  "Booking ID", "Booked On", "Status", "Customer Name", "Phone", "Email",
+  "Department", "Assigned To", "Services", "Travellers",
+  "Travel Start", "Travel End", "Days To Travel",
+  "Travel Month", "Booked Month",
+  "Request Number", "Quotation Number", "Invoice Number",
+  "Selling (PKR)", "Cost (PKR)", "Margin (PKR)", "Margin %",
+  "Travel Ready", "Open Tasks", "Overdue Tasks", "Awaiting Supplier",
+  "Next Deadline", "Vouchers Issued",
+  "Cancelled On", "Cancelled By", "Cancellation Reason",
+  "Supplier Penalty (PKR)", "Refund Due (PKR)", "Refund Paid",
+  "Notes", "Last Updated", "Internal Remarks"];
+
+var BOOKING_SERVICE_COLUMNS = [
+  "Row Key", "Booking ID", "Service", "Service Status", "Customer Name",
+  "Supplier", "Supplier Reference", "Starts", "Ends", "Nights/Days",
+  "Travellers", "Cost (PKR)", "Selling (PKR)", "Next Deadline",
+  "Details", "Booking Status", "Last Updated"];
+
+// The team's column. Written once when the row is created (empty) and
+// never touched again — the same contract Internal Remarks has on the
+// Central Leads register.
+var BOOKING_TEAM_COLUMNS = ["Internal Remarks"];
+
+// The service tabs the brief asks for are FILTER views over Services,
+// not copies. A copy is a second source of truth that drifts; a view
+// cannot disagree with what it filters.
+var BOOKING_SERVICE_VIEWS = [
+  ["Air Tickets", "Air ticket"],
+  ["Hotels", "Hotel"],
+  ["Visas", "Visa"],
+  ["Umrah", "Umrah package"],
+  ["Transport", "Transport"],
+  ["Other Services", "Other service"]];
+
+/** A tab with the given headers, created or repaired. */
+function bookingTab_(ss, name, columns, index) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name, index);
+  if (sheet.getMaxColumns() < columns.length) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(),
+      columns.length - sheet.getMaxColumns());
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, columns.length)
+      .setValues([columns]).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn())
+    .getValues()[0].map(String);
+  // Append any column this build knows and the sheet does not, rather
+  // than rewriting the header row: an owner who reordered or renamed
+  // columns keeps their layout, and a value is laid on by NAME so a
+  // new column can never shift an existing one.
+  var added = [];
+  for (var i = 0; i < columns.length; i++) {
+    if (headers.indexOf(columns[i]) === -1) added.push(columns[i]);
+  }
+  if (added.length) {
+    if (sheet.getMaxColumns() < headers.length + added.length) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(),
+        headers.length + added.length - sheet.getMaxColumns());
+    }
+    sheet.getRange(1, headers.length + 1, 1, added.length)
+      .setValues([added]).setFontWeight("bold");
+    headers = headers.concat(added);
+  }
+  return { sheet: sheet, headers: headers };
+}
+
+function bookingsTab_(ss) {
+  pinSheetLocale_(ss);
+  var tab = bookingTab_(ss, "Bookings", BOOKING_SHEET_COLUMNS, 0);
+  if (tab.headers.indexOf("Booking ID") === -1) {
+    throw new Error("the Bookings tab has no 'Booking ID' column — " +
+      "this is not a Confirmed Booking Data sheet");
+  }
+  return tab;
+}
+
+function servicesTab_(ss) {
+  return bookingTab_(ss, "Services", BOOKING_SERVICE_COLUMNS, 1);
+}
+
+/** Colour by status, so the register reads at a glance. */
+function paintBookingStatus_(tab) {
+  var col = tab.headers.indexOf("Status") + 1;
+  if (col < 1) return;
+  // The whole column BELOW the header, and not one row further: Apps
+  // Script refuses a range outside the grid, and "1000 rows" on a
+  // 1000-row sheet is exactly one row too many.
+  var rows = Math.max(1, tab.sheet.getMaxRows() - 1);
+  var range = tab.sheet.getRange(2, col, rows, 1);
+  var rules = [];
+  var palette = [
+    ["Cancelled", "#FCE8E6", "#A50E0E"],
+    ["On hold", "#F1F3F4", "#5F6368"],
+    ["Completed", "#E6F4EA", "#137333"],
+    ["Ready for travel", "#E6F4EA", "#137333"],
+    ["Travelling", "#E8F0FE", "#1A56A0"],
+    ["Travel completed", "#E8F0FE", "#1A56A0"],
+    ["Processing", "#FEF7E0", "#8A6116"],
+    ["Confirmed", "#FEF7E0", "#8A6116"]];
+  for (var i = 0; i < palette.length; i++) {
+    rules.push(SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo(palette[i][0])
+      .setBackground(palette[i][1])
+      .setFontColor(palette[i][2])
+      .setRanges([range]).build());
+  }
+  // Overdue work, wherever the status says: the number that should
+  // reach somebody before the status does.
+  var overdue = tab.headers.indexOf("Overdue Tasks") + 1;
+  if (overdue > 0) {
+    rules.push(SpreadsheetApp.newConditionalFormatRule()
+      .whenNumberGreaterThan(0)
+      .setBackground("#FCE8E6").setFontColor("#A50E0E").setBold(true)
+      .setRanges([tab.sheet.getRange(2, overdue, rows, 1)]).build());
+  }
+  tab.sheet.setConditionalFormatRules(rules);
+}
+
+/**
+ * The dashboard, built out of FORMULAS rather than pushed numbers.
+ *
+ * A pushed number is stale the moment anything changes and needs its own
+ * sync path to fix; a formula over the Bookings tab is correct the
+ * instant a row lands, with nothing to keep in step.
+ */
+function bookingDashboardTab_(ss) {
+  var name = "Dashboard";
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name, 0);
+  sheet.clear();
+  var rows = [
+    ["MAVENSFLY — CONFIRMED BOOKINGS", ""],
+    ["Updated by the CRM. Do not type in this tab.", ""],
+    ["", ""],
+    ["Total bookings", '=COUNTA(Bookings!A2:A)'],
+    ["Live (not cancelled or completed)",
+      '=COUNTIFS(Bookings!C2:C,"<>Cancelled",Bookings!C2:C,"<>Completed",' +
+      'Bookings!A2:A,"<>")'],
+    ["Cancelled", '=COUNTIF(Bookings!C2:C,"Cancelled")'],
+    ["Completed", '=COUNTIF(Bookings!C2:C,"Completed")'],
+    ["", ""],
+    ["Travelling in the next 30 days",
+      '=COUNTIFS(Bookings!M2:M,">=0",Bookings!M2:M,"<=30")'],
+    ["Departing in the next 7 days",
+      '=COUNTIFS(Bookings!M2:M,">=0",Bookings!M2:M,"<=7")'],
+    ["With overdue work", '=COUNTIF(Bookings!Y2:Y,">0")'],
+    ["Awaiting a supplier", '=COUNTIF(Bookings!Z2:Z,">0")'],
+    ["Not travel ready", '=COUNTIF(Bookings!W2:W,"No")'],
+    ["", ""],
+    ["Selling total (PKR)", '=SUM(Bookings!S2:S)'],
+    ["Cost total (PKR)", '=SUM(Bookings!T2:T)'],
+    ["Margin total (PKR)", '=SUM(Bookings!U2:U)'],
+    ["Refunds outstanding",
+      '=COUNTIF(Bookings!AH2:AH,"OUTSTANDING")'],
+    ["", ""],
+    ["BY MONTH OF TRAVEL", ""]];
+  sheet.getRange(1, 1, rows.length, 2).setValues(rows);
+  sheet.getRange(1, 1).setFontSize(14).setFontWeight("bold");
+  sheet.getRange(4, 1, rows.length - 3, 1).setFontWeight("bold");
+  // A live pivot of travel months, so "how many in December" needs no
+  // report and no sync.
+  sheet.getRange(rows.length + 1, 1).setFormula(
+    '=IFERROR(QUERY(Bookings!N2:N,' +
+    '"select N, count(N) where N is not null group by N order by N ' +
+    'label count(N) \'Bookings\'",0),"")');
+  sheet.setColumnWidth(1, 300);
+  sheet.setColumnWidth(2, 140);
+  return sheet;
+}
+
+/** Per-service tabs, as live views. */
+function bookingServiceViews_(ss) {
+  for (var i = 0; i < BOOKING_SERVICE_VIEWS.length; i++) {
+    var name = BOOKING_SERVICE_VIEWS[i][0];
+    var label = BOOKING_SERVICE_VIEWS[i][1];
+    var sheet = ss.getSheetByName(name);
+    if (!sheet) sheet = ss.insertSheet(name);
+    sheet.clear();
+    sheet.getRange(1, 1, 1, BOOKING_SERVICE_COLUMNS.length)
+      .setValues([BOOKING_SERVICE_COLUMNS]).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+    sheet.getRange(2, 1).setFormula(
+      '=IFERROR(FILTER(Services!A2:Q,Services!C2:C="' + label + '"),"")');
+  }
+}
+
+/**
+ * Warn on the machine-written columns.
+ *
+ * WARNING_ONLY, not a lock: this sheet is a MIRROR, so an edit here is
+ * overwritten the next time the booking changes. The warning says that
+ * out loud, which is the honest thing — a hard lock would suggest the
+ * data is protected when what is really true is that the edit is
+ * pointless.
+ */
+function protectBookingSheet_(tab) {
+  var existing = tab.sheet.getProtections(
+    SpreadsheetApp.ProtectionType.RANGE);
+  for (var i = 0; i < existing.length; i++) {
+    if (existing[i].getDescription() === "MavensFLY CRM mirror") {
+      existing[i].remove();
+    }
+  }
+  var remarks = tab.headers.indexOf("Internal Remarks") + 1;
+  var lastCol = tab.headers.length;
+  var ranges = [];
+  if (remarks === 1) {
+    ranges.push(tab.sheet.getRange(1, 2, tab.sheet.getMaxRows(),
+      lastCol - 1));
+  } else if (remarks > 1) {
+    ranges.push(tab.sheet.getRange(1, 1, tab.sheet.getMaxRows(),
+      remarks - 1));
+    if (remarks < lastCol) {
+      ranges.push(tab.sheet.getRange(1, remarks + 1,
+        tab.sheet.getMaxRows(), lastCol - remarks));
+    }
+  } else {
+    ranges.push(tab.sheet.getRange(1, 1, tab.sheet.getMaxRows(), lastCol));
+  }
+  for (var r = 0; r < ranges.length; r++) {
+    ranges[r].protect()
+      .setDescription("MavensFLY CRM mirror")
+      .setWarningOnly(true);
+  }
+}
+
+/** Create (or adopt, idempotently) the booking register. */
+function createBookingSheet_(p) {
+  var existing = props_().getProperty("BOOKING_SHEET_ID");
+  if (existing) {
+    try {
+      var ssOld = SpreadsheetApp.openById(existing);
+      bookingsTab_(ssOld);
+      servicesTab_(ssOld);
+      return { ok: true, sheetId: existing, adopted: true,
+        url: "https://docs.google.com/spreadsheets/d/" + existing };
+    } catch (err) { /* stale registration — fall through and recreate */ }
+  }
+  var ss = SpreadsheetApp.create("MavensFLY Confirmed Booking Data");
+  var file = DriveApp.getFileById(ss.getId());
+  // Beside the Vendors folder, never inside it: this sheet carries the
+  // customer and nothing in the vendor pipeline may treat it as a
+  // vendor sheet.
+  vendorsFolder_();
+  var procIt =
+    DriveApp.getRootFolder().getFoldersByName("MavensFLY Procurement");
+  file.moveTo(procIt.hasNext() ? procIt.next() : DriveApp.getRootFolder());
+  var tab = bookingsTab_(ss);
+  servicesTab_(ss);
+  bookingDashboardTab_(ss);
+  bookingServiceViews_(ss);
+  paintBookingStatus_(tab);
+  protectBookingSheet_(tab);
+  var first = ss.getSheetByName("Sheet1");
+  if (first) ss.deleteSheet(first);
+  props_().setProperty("BOOKING_SHEET_ID", ss.getId());
+  return { ok: true, sheetId: ss.getId(), created: true,
+    url: "https://docs.google.com/spreadsheets/d/" + ss.getId() };
+}
+
+/** Register an EXISTING spreadsheet as the booking register. */
+function setBookingSheet_(p) {
+  var ss = SpreadsheetApp.openById(String(p.sheetId));
+  var tab = bookingsTab_(ss);
+  servicesTab_(ss);
+  bookingDashboardTab_(ss);
+  bookingServiceViews_(ss);
+  paintBookingStatus_(tab);
+  protectBookingSheet_(tab);
+  props_().setProperty("BOOKING_SHEET_ID", ss.getId());
+  return { ok: true, sheetId: ss.getId(),
+    url: "https://docs.google.com/spreadsheets/d/" + ss.getId() };
+}
+
+function assertBookingSheet_(sheetId) {
+  var registered = props_().getProperty("BOOKING_SHEET_ID") || "";
+  if (!registered || String(sheetId) !== registered) {
+    throw new Error("not the registered Confirmed Booking Data sheet — " +
+      "run createBookingSheet or setBookingSheet first");
+  }
+}
+
+/** Row index of `key` in `column`, or -1. Read in one call. */
+function bookingRowIndex_(tab, column, key) {
+  var col = tab.headers.indexOf(column) + 1;
+  if (col < 1) return -1;
+  var last = tab.sheet.getLastRow();
+  if (last < 2) return -1;
+  var values = tab.sheet.getRange(2, col, last - 1, 1).getValues();
+  for (var i = 0; i < values.length; i++) {
+    if (String(values[i][0]) === String(key)) return i + 2;
+  }
+  return -1;
+}
+
+/** Lay a {column: value} map onto a row, by NAME, preserving the
+ *  team's columns and anything this build does not know about. */
+function writeBookingRow_(tab, rowIdx, row, keepTeamColumns) {
+  var line = tab.sheet.getRange(rowIdx, 1, 1, tab.headers.length)
+    .getValues()[0];
+  for (var i = 0; i < tab.headers.length; i++) {
+    var h = tab.headers[i];
+    if (keepTeamColumns && BOOKING_TEAM_COLUMNS.indexOf(h) !== -1) continue;
+    if (!(h in row)) continue;
+    var v = row[h];
+    line[i] = v === undefined || v === null ? "" : String(v);
+  }
+  tab.sheet.getRange(rowIdx, 1, 1, line.length).setValues([line]);
+}
+
+/**
+ * ONE booking, written or rewritten. The only way a booking reaches
+ * this sheet.
+ *
+ * There is deliberately no `appendBooking`: an append action is how a
+ * retry becomes a duplicate row, and the brief's first rule is that
+ * duplicates must be impossible rather than merely unlikely.
+ */
+function upsertBooking_(p) {
+  assertBookingSheet_(p.sheetId);
+  var row = p.row || {};
+  var number = String(row["Booking ID"] || "");
+  if (!number) throw new Error("row has no Booking ID");
+  var ss = SpreadsheetApp.openById(String(p.sheetId));
+  var tab = bookingsTab_(ss);
+  var idx = bookingRowIndex_(tab, "Booking ID", number);
+  var created = false;
+  if (idx === -1) {
+    idx = tab.sheet.getLastRow() + 1;
+    if (idx < 2) idx = 2;
+    created = true;
+  }
+  writeBookingRow_(tab, idx, row, true);
+
+  // The service legs, upserted on their own key. A component removed
+  // from the booking is marked, never deleted — a row that vanishes
+  // takes its history with it, and nothing in this system deletes.
+  var services = p.services || [];
+  var stab = servicesTab_(ss);
+  var seen = {};
+  for (var i = 0; i < services.length; i++) {
+    var srow = services[i] || {};
+    var key = String(srow["Row Key"] || "");
+    if (!key) continue;
+    seen[key] = true;
+    var sidx = bookingRowIndex_(stab, "Row Key", key);
+    if (sidx === -1) {
+      sidx = stab.sheet.getLastRow() + 1;
+      if (sidx < 2) sidx = 2;
+    }
+    writeBookingRow_(stab, sidx, srow, false);
+  }
+  var removed = 0;
+  var keyCol = stab.headers.indexOf("Row Key") + 1;
+  var bookingCol = stab.headers.indexOf("Booking ID") + 1;
+  var statusCol = stab.headers.indexOf("Service Status") + 1;
+  var slast = stab.sheet.getLastRow();
+  if (keyCol > 0 && bookingCol > 0 && statusCol > 0 && slast > 1) {
+    var grid = stab.sheet.getRange(2, 1, slast - 1, stab.headers.length)
+      .getValues();
+    for (var g = 0; g < grid.length; g++) {
+      if (String(grid[g][bookingCol - 1]) !== number) continue;
+      var k = String(grid[g][keyCol - 1]);
+      if (seen[k]) continue;
+      if (String(grid[g][statusCol - 1]) === "removed") continue;
+      stab.sheet.getRange(g + 2, statusCol).setValue("removed");
+      removed++;
+    }
+  }
+  return { ok: true, created: created, updated: !created,
+    services: services.length, removed: removed };
+}
+
+/** Repaint the dashboard, the views, the colours and the warnings.
+ *  Safe to run at any time; changes no booking data. */
+function refreshBookingSheet_(p) {
+  assertBookingSheet_(p.sheetId);
+  var ss = SpreadsheetApp.openById(String(p.sheetId));
+  var tab = bookingsTab_(ss);
+  servicesTab_(ss);
+  bookingDashboardTab_(ss);
+  bookingServiceViews_(ss);
+  paintBookingStatus_(tab);
+  protectBookingSheet_(tab);
+  return { ok: true, rows: Math.max(0, tab.sheet.getLastRow() - 1) };
+}
+
 function doPost(e) {
   var payload;
   try { payload = JSON.parse((e && e.postData && e.postData.contents) || "{}"); }
@@ -2401,6 +2810,12 @@ function doPost(e) {
       case "setCentralLeadsSheet":
         return reply_(setCentralLeadsSheet_(payload));
       case "appendCentralLead": return reply_(appendCentralLead_(payload));
+      case "createBookingSheet":
+        return reply_(createBookingSheet_(payload));
+      case "setBookingSheet": return reply_(setBookingSheet_(payload));
+      case "upsertBooking": return reply_(upsertBooking_(payload));
+      case "refreshBookingSheet":
+        return reply_(refreshBookingSheet_(payload));
       case "updateCentralLeads": return reply_(updateCentralLeads_(payload));
       default: return reply_({ error: "unknown action: " + action });
     }
@@ -2466,6 +2881,26 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v23 = the confirmed booking register (2026-08-22): "MavensFLY
+  //      Confirmed Booking Data", one row per booking for the booking's
+  //      whole life. upsertBooking is an UPSERT keyed on Booking ID and
+  //      there is NO append action, so no retry, re-sync or double-save
+  //      can mint a second row. A second tab holds one row per service
+  //      leg (an Umrah booking is a flight, two hotels and a visa), and
+  //      the per-service tabs are FILTER views over it rather than
+  //      copies. Dashboard figures are formulas, so they are correct the
+  //      instant a row lands and have no sync path of their own.
+  //      Created or adopted by createBookingSheet/setBookingSheet;
+  //      upserts are refused for any other sheetId, because this sheet
+  //      carries the customer and must never be shared with a supplier.
+  // v22 = a departure date on Hajj and Visas (2026-08-21): "Travel
+  //      dates" on the Hajj tab and "Travel date" on the Visas tab.
+  //      Hajj sent a SEASON ("2027") and a visa sent an URGENCY
+  //      ("urgent"); neither parses as a date, so both services fell out
+  //      of every date sort, reminder and SLA view a supplier works
+  //      from. FORMAT_VERSION goes to 2, so the migration action
+  //      repaints these two tabs. Not migrating is safe and lossy: the
+  //      row still lands, minus the new cell.
   // v21 = late attachments (2026-08-20): readQuoteAttachments re-reads
   //      just the Attachment cell of named, already-pulled rows, so a
   //      screenshot the vendor pastes AFTER submitting still reaches
@@ -2542,14 +2977,6 @@ function doGet(e) {
   //      and one tab's failure no longer aborts the rest; the stranded
   //      column rescue falls back instead of throwing; money columns
   //      get thousands separators and lose their stray dropdowns.
-  // v12 = a departure date on Hajj and Visas (2026-08-21): "Travel
-  //      dates" on the Hajj tab and "Travel date" on the Visas tab.
-  //      Hajj sent a SEASON ("2027") and a visa sent an URGENCY
-  //      ("urgent"); neither parses as a date, so both services fell out
-  //      of every date sort, reminder and SLA view a supplier works
-  //      from. FORMAT_VERSION goes to 2, so the migration action
-  //      repaints these two tabs. Not migrating is safe and lossy: the
-  //      row still lands, minus the new cell.
   // v11 = per-passenger rates (2026-08-16): Rate becomes Adult rate and
   //      gains Child rate / Infant rate plus a Gateway-computed, locked
   //      "Total quoted"; headers are now placed in registry order rather
@@ -2565,7 +2992,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 22 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 23 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

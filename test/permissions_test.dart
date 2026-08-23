@@ -250,4 +250,30 @@ void main() {
       expect(staffCan(hr, 'crm.view'), isFalse);
     });
   });
+
+  group('a permission that is enforced must be grantable', () {
+    test('every desk that may UPDATE a booking may also cancel one', () {
+      // `bookings.cancel` sat in the catalogue, unenforced, for months —
+      // so in practice anybody with `bookings.update` could cancel. Now
+      // that the console and the rules both check it, leaving it out of
+      // the defaults would take the capability away from every desk
+      // overnight and hand it to admins only. It is separable, not
+      // withdrawn: the owner un-ticks it per user.
+      for (final entry in kDepartmentDefaults.entries) {
+        final perms = entry.value;
+        if (!perms.contains('bookings.update')) continue;
+        expect(perms, contains('bookings.cancel'),
+            reason: '${entry.key.id} may edit a booking but not end one');
+      }
+    });
+
+    test('and a read-only desk gets neither', () {
+      for (final entry in kDepartmentDefaults.entries) {
+        final perms = entry.value;
+        if (perms.contains('bookings.update')) continue;
+        expect(perms.contains('bookings.cancel'), isFalse,
+            reason: '${entry.key.id} could cancel what it cannot edit');
+      }
+    });
+  });
 }

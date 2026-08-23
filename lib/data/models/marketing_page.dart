@@ -24,6 +24,7 @@ class MarketingPage {
     this.published = const {},
     this.campaign,
     this.routing,
+    this.serviceKey = '',
     this.seo = const {},
     this.views = 0,
     this.waClicks = 0,
@@ -65,6 +66,24 @@ class MarketingPage {
   /// in memory alongside the page it belongs to.
   final CampaignRouting? routing;
 
+  /// WHICH SERVICE THIS CAMPAIGN SELLS — the public half of
+  /// [CampaignRouting.serviceKey], and the only part of routing that is
+  /// safe in the open.
+  ///
+  /// The public page has to know it: it decides which form the visitor
+  /// is asked to fill in, and getting it wrong is how an Umrah campaign
+  /// came to ask for a cabin class. It cannot read `campaignRouting/`
+  /// — that document is staff-only and must stay that way, because it
+  /// names the suppliers behind a promotional fare. But "hotel" reveals
+  /// nothing a visitor cannot see from the page itself.
+  ///
+  /// So the value is mirrored here, and the editor writes BOTH copies
+  /// from one expression inside one atomic batch (see `_save` in
+  /// admin_marketing.dart, guarded by campaign_service_key_test.dart).
+  /// Empty means a page saved before this field existed; the renderer
+  /// then keeps its historic behaviour rather than guessing.
+  final String serviceKey;
+
   /// title, description, canonical, ogTitle, ogDescription, ogImage,
   /// noindex (bool), keywords.
   final Map<String, dynamic> seo;
@@ -76,9 +95,15 @@ class MarketingPage {
   final DateTime? updatedAt;
 
   /// Whether the public page should render right now: published, and
-  /// inside the campaign window when one is set. (The same check runs
-  /// on the client renderer; scheduling flips are also enforced by the
-  /// hourly server cron so a page expires even with nobody watching.)
+  /// inside the campaign window when one is set.
+  ///
+  /// NOTHING flips `status` when a window closes — there is no server
+  /// cron for it, whatever this comment used to claim. An expired
+  /// campaign keeps `status: 'published'` for ever and is hidden only
+  /// by this getter, which means every reader has to apply the window
+  /// itself. The build-time prerenderer did not, and served an expired
+  /// campaign's fare in its crawlable HTML and its splash; it applies
+  /// the same rule now (tool/seo/promo.mjs).
   bool get liveNow {
     if (status != 'published') return false;
     final now = DateTime.now();
@@ -88,6 +113,52 @@ class MarketingPage {
   }
 
   double get conversionRate => views == 0 ? 0 : leads / views;
+
+  // ── The page's SEO identity, as the BUILD will publish it ──────────
+  //
+  // The prerenderer (tool/seo/promo.mjs) derives a title and a
+  // description for every published campaign, falling back through the
+  // same chain twice: explicit SEO field → campaign content → a
+  // generic sentence. The build's meta check then FAILS the whole
+  // deploy if two routes share either string.
+  //
+  // Duplicate copies `seo` verbatim, so duplicate-then-publish
+  // guarantees that collision — a red pipeline, with the cause named
+  // in a CI log nobody on the marketing side reads. The admin needs
+  // the same two strings to refuse the publish first, which means it
+  // needs the same derivation.
+  //
+  // Two implementations of one rule is the drift this codebase keeps
+  // paying for, so both read the SAME committed fixture in their
+  // tests: tool/seo/campaign-seo-fixture.json. Change one side and its
+  // own test fails.
+
+  /// The `<title>` the prerenderer will publish for this page.
+  String get seoTitleEffective {
+    final explicit = (seo['title'] as String? ?? '').trim();
+    if (explicit.isNotEmpty) return explicit;
+    final hero = (campaign?.heroTitle ?? '').trim();
+    final base = hero.isNotEmpty
+        ? hero
+        : (internalName.trim().isNotEmpty
+            ? internalName.trim()
+            : 'MavensFly Promotion');
+    return '$base | MavensFly';
+  }
+
+  /// The meta description the prerenderer will publish for this page.
+  String get seoDescriptionEffective {
+    final explicit = (seo['description'] as String? ?? '').trim();
+    if (explicit.isNotEmpty) return explicit;
+    final hero = (campaign?.heroSubtitle ?? '').trim();
+    if (hero.isNotEmpty) return hero;
+    return 'A MavensFly Travel & Tours promotional campaign.';
+  }
+
+  /// Whether the published page will ask search engines to index it.
+  /// An indexable campaign page that nothing links to fails the build's
+  /// orphan rule, so the admin refuses to publish one.
+  bool get indexable => seo['noindex'] != true;
 
   Map<String, dynamic> toMap() => {
         'slug': slug,
@@ -100,6 +171,11 @@ class MarketingPage {
         // Omitted when null so a merge-write from an older editor can
         // never blank an existing campaign block.
         if (campaign != null) 'campaign': campaign!.toMap(),
+        // Public mirror of the routing service key. Written here so the
+        // landing page can pick its form without reading the staff-only
+        // routing document. Omitted when empty so a merge-write can
+        // never blank a key an older editor did not know about.
+        if (serviceKey.isNotEmpty) 'serviceKey': serviceKey,
         'seo': seo,
         'views': views,
         'waClicks': waClicks,
@@ -123,6 +199,7 @@ class MarketingPage {
             ? CampaignConfig.fromMap(
                 Map<String, dynamic>.from(m['campaign'] as Map))
             : null,
+        serviceKey: (m['serviceKey'] as String? ?? '').trim(),
         seo: Map<String, dynamic>.from(m['seo'] as Map? ?? const {}),
         views: (m['views'] as num?)?.toInt() ?? 0,
         waClicks: (m['waClicks'] as num?)?.toInt() ?? 0,
@@ -130,6 +207,34 @@ class MarketingPage {
         createdBy: m['createdBy'] as String? ?? '',
         updatedAt: DateTime.tryParse(m['updatedAt'] as String? ?? ''),
       );
+}
+
+/// The TWO documents a campaign is, built together.
+///
+/// A campaign lives in two places on purpose: the public page at
+/// `marketingPages/{slug}`, which an ad click fetches, and the private
+/// `campaignRouting/{slug}`, which names the suppliers behind a
+/// promotional fare and must never be world-readable.
+///
+/// The service key has to appear in both — the fan-out reads it from
+/// the routing document, and the landing page needs it to choose the
+/// visitor's form. Two copies of one decision is the drift this
+/// codebase keeps paying for, so there is exactly ONE function that
+/// produces the pair, and it takes the key from the routing document.
+/// The page's own [MarketingPage.serviceKey] is ignored here: the
+/// routing is the authority.
+///
+/// Callers must write both maps in a single batch. A campaign that
+/// went live showing a hotel form while its requests still routed as
+/// flights would be the failure this shape exists to prevent.
+({Map<String, dynamic> page, Map<String, dynamic> routing})
+    campaignDocuments({
+  required MarketingPage page,
+  required CampaignRouting routing,
+}) {
+  final p = page.toMap();
+  p['serviceKey'] = routing.serviceKey;
+  return (page: p, routing: routing.toMap());
 }
 
 /// How a campaign's requests reach suppliers — and the reason this
@@ -180,6 +285,9 @@ enum CampaignRoutingMode {
 class CampaignRouting {
   const CampaignRouting({
     this.serviceKey = 'flight',
+    this.leadDept = '',
+    this.assignTo = const [],
+    this.notifyOnLead = true,
     this.mode = CampaignRoutingMode.none,
     this.vendorIds = const [],
     this.sheetId = '',
@@ -197,6 +305,33 @@ class CampaignRouting {
   /// groupTicket | other. Drives the sheet columns and the vendor-facing
   /// wording — NOT the vendor selection.
   final String serviceKey;
+
+  // ── WHERE THE LEAD GOES, as opposed to where the QUOTE REQUEST goes ──
+  //
+  // Everything else on this type is about SUPPLIERS. These three are
+  // about our own people, and they are a separate decision: a Saudia
+  // promo is quoted by ticketing vendors but its leads might be worked
+  // by the Umrah desk, because that is who converts them.
+  //
+  // Applied SERVER-SIDE, in the fan-out, and nowhere else. The public
+  // form derives a department from the service and writes it; the
+  // fan-out corrects it if this campaign says otherwise. One authority,
+  // in the one place that can already read this document — and staff
+  // email addresses never go anywhere near a public page.
+
+  /// A [Department] id, or empty to keep the department the service
+  /// implies. Overriding is the exception, so the default is "don't".
+  final String leadDept;
+
+  /// Staff emails this campaign's leads are assigned to, in order. The
+  /// first one becomes `assignedTo`; all of them are notified.
+  final List<String> assignTo;
+
+  /// Whether a new lead from this campaign raises an in-app
+  /// notification. On by default: a campaign nobody is watching is how
+  /// a paid click goes unanswered until the next morning.
+  final bool notifyOnLead;
+
   final CampaignRoutingMode mode;
 
   /// Vendor document ids, in the order the admin ticked them. Consulted
@@ -226,6 +361,9 @@ class CampaignRouting {
 
   Map<String, dynamic> toMap() => {
         'serviceKey': serviceKey,
+        'leadDept': leadDept,
+        'assignTo': assignTo,
+        'notifyOnLead': notifyOnLead,
         'mode': mode.id,
         'vendorIds': vendorIds,
         'sheetId': sheetId,
@@ -241,6 +379,13 @@ class CampaignRouting {
 
   factory CampaignRouting.fromMap(Map<String, dynamic> m) => CampaignRouting(
         serviceKey: m['serviceKey'] as String? ?? 'flight',
+        leadDept: (m['leadDept'] as String? ?? '').trim(),
+        assignTo: [
+          for (final v in (m['assignTo'] as List? ?? const []))
+            '$v'.trim().toLowerCase()
+          ,
+        ]..removeWhere((e) => e.isEmpty),
+        notifyOnLead: m['notifyOnLead'] != false,
         mode: CampaignRoutingMode.fromId(m['mode'] as String?),
         vendorIds: [
           for (final v in (m['vendorIds'] as List? ?? const []))
@@ -259,6 +404,9 @@ class CampaignRouting {
 
   CampaignRouting copyWith({
     String? serviceKey,
+    String? leadDept,
+    List<String>? assignTo,
+    bool? notifyOnLead,
     CampaignRoutingMode? mode,
     List<String>? vendorIds,
     String? sheetId,
@@ -273,6 +421,9 @@ class CampaignRouting {
   }) =>
       CampaignRouting(
         serviceKey: serviceKey ?? this.serviceKey,
+        leadDept: leadDept ?? this.leadDept,
+        assignTo: assignTo ?? this.assignTo,
+        notifyOnLead: notifyOnLead ?? this.notifyOnLead,
         mode: mode ?? this.mode,
         vendorIds: vendorIds ?? this.vendorIds,
         sheetId: sheetId ?? this.sheetId,
@@ -743,8 +894,25 @@ const CampaignConfig saudiCampaignSeed = CampaignConfig(
   ctaSecondary: 'See Campaign Details',
 );
 
-/// The content vocabulary a campaign page understands. Everything is a
-/// string unless noted; every one is editable in the admin editor.
+/// The content vocabulary a campaign page understands.
+///
+/// EVERY KEY HERE IS READ BY THE RENDERER — that is the rule, and
+/// campaign_content_keys_test.dart enforces it in both directions.
+///
+/// Eleven keys used to be in this list that the page had stopped
+/// rendering: fareCardTitle, fareBand, urgencyLine, deadline,
+/// primaryCtaLabel, secondaryCtaLabel, whyTitle, finalCtaLine,
+/// originalPrice, promoPrice, discountLabel — plus the "why-us
+/// bullets" box. They were superseded by the structured
+/// [CampaignConfig] block (fareFrom/fareTo, ctaPrimary/ctaSecondary,
+/// its own FAQ list) and nobody removed the old inputs. An operator
+/// could type a promo price into a box and publish, and the page would
+/// not change; the only feedback was the page itself, which said
+/// nothing.
+///
+/// Their stored VALUES are untouched — the editor merges over the
+/// existing draft, so nothing anyone typed is thrown away. They are
+/// simply no longer offered.
 const List<(String, String)> contentKeys = [
   ('heading', 'Main heading (H1)'),
   ('subheading', 'Subheading'),
@@ -752,22 +920,11 @@ const List<(String, String)> contentKeys = [
   ('heroImageUrl',
       'Airline artwork/logo URL (hero right side, desktop)'),
   ('airlineName', 'Airline wordmark in the hero (default SAUDIA)'),
-  ('fareCardTitle', 'Fare card title (e.g. Lahore - Jeddah, Return)'),
-  ('fareBand', 'Fare band (e.g. PKR 185,000 - 230,000, taxes included)'),
   ('fareNote', 'Fare small print'),
-  ('urgencyLine', 'Urgency line (hero)'),
-  ('deadline', 'Urgency deadline date shown in the line'),
-  ('primaryCtaLabel', 'Primary CTA label (WhatsApp)'),
-  ('secondaryCtaLabel', 'Secondary CTA label (scroll to form)'),
   ('whatsapp', 'WhatsApp number (digits, intl format)'),
   ('whatsappPrefill', 'WhatsApp pre-filled message'),
-  ('whyTitle', 'Why-us strip title'),
   ('formTitle', 'Form headline'),
-  ('finalCtaLine', 'Final CTA line'),
   ('terms', 'Terms & conditions (short)'),
-  ('originalPrice', 'Original price (display only)'),
-  ('promoPrice', 'Promo price (display only)'),
-  ('discountLabel', 'Discount label (e.g. Save 15%)'),
 ];
 
 /// The first campaign, seeded from the researched landing spec

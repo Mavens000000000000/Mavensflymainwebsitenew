@@ -107,7 +107,7 @@ function isQuotaExhausted(e) {
   return s.includes("RESOURCE_EXHAUSTED") || s.includes("Quota exceeded");
 }
 
-function startCrons(db, { log }) {
+function startCrons(db, { log, messaging = null }) {
   let lastPull = 0;
   let fastReminderGate = 0;
   let quoteFallbackGate = 0;
@@ -131,7 +131,69 @@ function startCrons(db, { log }) {
       error: String(e).slice(0, 200),
     });
   };
+  let outboxSweeping = false;
+  let bookingAlertsRunning = false;
   const jobs = [
+    // The notification queue's second chance.
+    //
+    // The listener in triggers.js fires on a document CHANGE, which
+    // covers a fresh notification and nothing else. A message held for
+    // quiet hours or backed off after a Twilio failure changes no more,
+    // so without this sweep it would sit in the queue for ever —
+    // delivered:false and nobody's job. Every three minutes, bounded,
+    // and silent when the queue is empty.
+    cron.schedule("*/3 * * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      if (outboxSweeping) return;
+      outboxSweeping = true;
+      try {
+        // eslint-disable-next-line global-require
+        const { sweepOutbox } = require("../functions/notify-outbox.js");
+        // eslint-disable-next-line global-require
+        const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
+        const r = await sweepOutbox(db, messaging,
+          { sendWhatsApp, twilioConfig });
+        if (r.sent || r.failed || r.error) log.info("outbox sweep", r);
+      } catch (e) {
+        if (isQuotaExhausted(e)) { quotaHold("outbox sweep", e); }
+        else {
+          log.error("outbox sweep failed",
+            { error: String(e).slice(0, 300) });
+        }
+      } finally {
+        outboxSweeping = false;
+      }
+    }),
+    // What a booking owes that nobody edited it into owing.
+    //
+    // A deadline nine hours away and a task that went overdue at
+    // midnight are both news, and neither is a document change — so no
+    // listener can see them. Every fifteen minutes, bounded, with
+    // derived notification ids so the same deadline is one message a
+    // day rather than ninety-six.
+    cron.schedule("7-59/15 * * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      if (bookingAlertsRunning) return;
+      bookingAlertsRunning = true;
+      try {
+        // eslint-disable-next-line global-require
+        const { runBookingAlertSweep } =
+          require("../functions/booking-alerts.js");
+        // eslint-disable-next-line global-require
+        const { queueStaffNotification } =
+          require("../functions/notify-outbox.js");
+        await runBookingAlertSweep(db,
+          { queue: queueStaffNotification, log });
+      } catch (e) {
+        if (isQuotaExhausted(e)) { quotaHold("booking alerts", e); }
+        else {
+          log.error("booking alerts failed",
+            { error: String(e).slice(0, 300) });
+        }
+      } finally {
+        bookingAlertsRunning = false;
+      }
+    }),
     // Minute tick; runs the pull when the admin-configured interval has
     // elapsed. Reading one settings doc a minute costs nothing next to
     // being 10 minutes late on a live fare.
@@ -230,6 +292,20 @@ function startCrons(db, { log }) {
           { postGateway, sinceIso: centralRefreshSince, settings });
         centralRefreshSince = cr.nextSince;
         if (cr.updated || cr.error) log.info("central refresh", cr);
+        // The booking register's heal pass. The listener in triggers.js
+        // covers everything that changes while this process is up; this
+        // covers the rest — a booking edited during a deploy, a Gateway
+        // outage that has since cleared, or the first sync after the
+        // owner connects the sheet. Bounded, and a no-op when every
+        // recent booking's mirror is already current.
+        // eslint-disable-next-line global-require
+        const { runBookingMirrorHeal } =
+          require("../functions/booking-mirror.js");
+        const bm = await runBookingMirrorHeal(db,
+          { postGateway, settings, log });
+        if (bm.synced || bm.failed || bm.error) {
+          log.info("booking mirror heal", bm);
+        }
       } catch (e) {
         if (isQuotaExhausted(e)) { quotaHold("sheet sync", e); }
         else {

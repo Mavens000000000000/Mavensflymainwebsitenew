@@ -19,9 +19,11 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/admin_api.dart';
+import '../../data/models/cms_models.dart';
 import '../../data/models/marketing_page.dart';
 import '../../data/models/vendor.dart';
 import 'admin_hotel_desk.dart' show vendorsProvider;
+import 'admin_providers.dart' show staffListProvider;
 
 /// Editable routing state for one campaign. Owned by the campaign
 /// editor so Save writes routing and content in a single document
@@ -123,6 +125,55 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
             DropdownMenuItem(value: key, child: Text(label)),
         ],
         onChanged: (v) => _set(_r.copyWith(serviceKey: v ?? 'flight')),
+      ),
+      const SizedBox(height: 14),
+
+      // ── WHERE THE LEAD GOES ────────────────────────────────────────
+      //
+      // Everything below this block is about SUPPLIERS. This block is
+      // about our own people, and it is a separate decision: a Saudia
+      // promo is quoted by ticketing vendors but its leads might be
+      // worked by the Umrah desk, because that is who converts them.
+      //
+      // Both are applied by the fan-out, server-side. The public form
+      // has never been able to read this document and still cannot —
+      // staff email addresses do not belong anywhere near a page an
+      // ad links to.
+      Text('Lead handling (our team)',
+          style: AppType.bodySmall(color: AppColors.ink700)
+              .copyWith(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        initialValue: _r.leadDept,
+        isDense: true,
+        decoration: const InputDecoration(
+          labelText: 'Department that works these leads',
+          helperText: 'Leave on "From the campaign type" unless this '
+              'campaign is worked by a different desk.',
+          helperMaxLines: 2,
+          isDense: true,
+        ),
+        items: [
+          const DropdownMenuItem(
+              value: '', child: Text('From the campaign type')),
+          for (final d in Department.values)
+            if (d != Department.superAdmin)
+              DropdownMenuItem(value: d.id, child: Text(d.label)),
+        ],
+        onChanged: (v) => _set(_r.copyWith(leadDept: v ?? '')),
+      ),
+      const SizedBox(height: 10),
+      _assignPicker(),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        value: _r.notifyOnLead,
+        onChanged: (v) => _set(_r.copyWith(notifyOnLead: v)),
+        title: const Text('Notify the team when a lead arrives'),
+        subtitle: const Text(
+            'A campaign nobody is watching is how a paid click goes '
+            'unanswered until the next morning.',
+            style: TextStyle(fontSize: 11.5)),
       ),
       const SizedBox(height: 14),
 
@@ -238,6 +289,52 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
         onChanged: (v) => _set(_r.copyWith(waEnabled: v)),
         title: const Text('Notify vendors on WhatsApp'),
       ),
+    ]);
+  }
+
+  /// Who works this campaign's leads.
+  ///
+  /// Order matters: the FIRST name becomes the lead's `assignedTo`, and
+  /// everyone picked is notified. Chips rather than a dropdown because
+  /// the common answer is one person and the useful answer is
+  /// occasionally three.
+  Widget _assignPicker() {
+    final staff = ref.watch(staffListProvider).value;
+    if (staff == null) {
+      return Text('Loading the staff list…',
+          style: AppType.bodySmall(color: AppColors.textTertiary));
+    }
+    final pickable = [
+      for (final m in staff)
+        if (m.enabled && m.email.isNotEmpty) m,
+    ]..sort((a, b) => a.email.compareTo(b.email));
+    if (pickable.isEmpty) {
+      return Text('No staff accounts to assign to yet.',
+          style: AppType.bodySmall(color: AppColors.textTertiary));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+          _r.assignTo.isEmpty
+              ? 'Assign to (nobody — the lead sits in the department '
+                  'queue)'
+              : 'Assign to · ${_r.assignTo.first} owns it',
+          style: AppType.bodySmall(color: AppColors.textSecondary)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final m in pickable)
+          FilterChip(
+            label: Text(m.email, style: const TextStyle(fontSize: 11.5)),
+            selected: _r.assignTo.contains(m.email),
+            onSelected: (on) {
+              final next = [..._r.assignTo];
+              // Append, never insert: the first name is the owner, and
+              // re-ticking someone must not silently take ownership
+              // away from whoever was picked first.
+              on ? next.add(m.email) : next.remove(m.email);
+              _set(_r.copyWith(assignTo: next));
+            },
+          ),
+      ]),
     ]);
   }
 

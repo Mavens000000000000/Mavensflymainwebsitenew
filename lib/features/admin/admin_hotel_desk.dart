@@ -44,6 +44,7 @@ import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_marketing.dart' show marketingPagesProvider;
 import 'admin_providers.dart';
+import 'voucher_action.dart';
 import 'widgets/admin_ui.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -333,6 +334,48 @@ Future<String> _noteVendor(Vendor vendor, String error) async {
   return error;
 }
 
+/// One line a desk operator scans, in the vocabulary of the SERVICE.
+///
+/// The card used to say "1 room" on an air-ticket request, because the
+/// desk grew up around hotels. A summary in the wrong trade's words
+/// reads as a bug even when the data underneath is right.
+String _requestSummary(HotelRequest r) {
+  // The line itself is built by a pure function in request_intake.dart
+  // so it can be asserted per service. This half's only job is to say
+  // which stored values are REAL.
+  //
+  // It used to infer that from the value: `checkIn.year < 2000`. The
+  // absent-date default is `DateTime(2000)` exactly, so the guard was
+  // off by one on its own boundary and a dateless request still
+  // printed "1 Jan". The model now records presence instead of us
+  // trying to recognise a magic number.
+  return requestSummaryLine(
+    service: r.service,
+    city: r.city,
+    // ── NOTHING BUT A HOTEL NAME GOES IN THE HOTEL-NAME SLOT ──────
+    //
+    // A live request rendered as "Makkah · BB · 0 quotes". BB is the
+    // meal plan. It got there through the fallback that used to live
+    // on this line: with no hotel name it substituted `serviceType`,
+    // which for a hotel is composed as "<category> · <meal plan>" —
+    // so a request with only a meal plan filled in composed to "BB",
+    // and the desk presented a board basis as the property.
+    //
+    // There is no substitute for a hotel name. An absent one is an
+    // absent segment; the line drops it and the reader learns nothing
+    // false. For every OTHER service `hotelName` genuinely holds the
+    // subtype label (cabin, vehicle, visa type), which is what that
+    // position means there.
+    subtitle: r.hotelName,
+    checkIn: r.hasCheckIn ? r.checkIn : null,
+    checkOut: r.hasCheckOut ? r.checkOut : null,
+    rooms: r.service == 'hotel' && r.hasRooms ? r.rooms : null,
+    adults: r.hasPax ? r.adults : null,
+    children: r.hasPax ? r.children : null,
+    fmt: (d) => DateFormat('d MMM').format(d),
+  );
+}
+
 class AdminHotelDesk extends ConsumerStatefulWidget {
   const AdminHotelDesk({super.key});
 
@@ -593,6 +636,167 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     );
   }
 
+  /// "MavensFLY Confirmed Booking Data": the booking register.
+  ///
+  /// The sibling of the Central Leads sheet, on the other side of the
+  /// sale. One row per confirmed booking for the booking's whole life —
+  /// the write is an upsert keyed on Booking ID and there is no append
+  /// action, so no retry or re-sync can produce a duplicate.
+  ///
+  /// Nothing here sends a booking. Bookings reach the sheet from the
+  /// server the moment they change; these buttons only create, connect,
+  /// pause and repaint. A console that could write a booking row by
+  /// hand is a console that can write one the CRM does not agree with.
+  Future<void> _showBookingSheet(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Consumer(builder: (context, ref, _) {
+        final settings =
+            ref.watch(integrationSettingsProvider).value ?? const {};
+        final sheetId = (settings['bookingSheetId'] as String?) ?? '';
+        final url = (settings['bookingSheetUrl'] as String?) ?? '';
+        final enabled = settings['bookingMirrorEnabled'] != false;
+        final configured = sheetId.isNotEmpty;
+        final link = url.isEmpty
+            ? 'https://docs.google.com/spreadsheets/d/$sheetId'
+            : url;
+        return AlertDialog(
+          title: const Text('Confirmed Booking Data'),
+          content: SizedBox(
+            width: dialogWidth(context, 540),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'Every confirmed booking, one row each, updated as '
+                    'it changes. A second tab holds one row per service '
+                    'leg, and the per-service tabs are live views of it. '
+                    'It contains customer details: NEVER share it with '
+                    'any supplier.',
+                    style: AppType.bodySmall()),
+                const SizedBox(height: AppSpace.md),
+                Row(children: [
+                  Icon(
+                      configured
+                          ? (enabled
+                              ? Icons.check_circle
+                              : Icons.pause_circle_outline)
+                          : Icons.radio_button_unchecked,
+                      size: 18,
+                      color: configured && enabled
+                          ? AppColors.success
+                          : AppColors.textTertiary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                        configured
+                            ? (enabled
+                                ? 'Connected — bookings sync as they '
+                                    'change, and anything missed is '
+                                    'picked up within five minutes.'
+                                : 'Connected but PAUSED — nothing is '
+                                    'being written. The CRM is '
+                                    'unaffected.')
+                            : 'Not set up yet. Nothing is lost while it '
+                                'is off: bookings are kept in the CRM '
+                                'and written to the sheet the first '
+                                'time they change after you connect it.',
+                        style: AppType.bodySmall()
+                            .copyWith(color: AppColors.textPrimary)),
+                  ),
+                ]),
+                if (configured) ...[
+                  const SizedBox(height: 6),
+                  SelectableText(link,
+                      style: AppType.bodySmall().copyWith(fontSize: 11)),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (!configured)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.add_chart, size: 16),
+                      label: const Text('Create the booking sheet'),
+                      onPressed: () => _centralAction(
+                          context,
+                          'createBookingSheet',
+                          const {},
+                          'Booking sheet created — bookings appear as '
+                          'they change'),
+                    ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.link, size: 16),
+                    label: Text(configured
+                        ? 'Connect a different sheet'
+                        : 'Connect existing sheet'),
+                    onPressed: () => _connectBookingSheet(context),
+                  ),
+                  if (configured) ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: const Text('Open sheet'),
+                      onPressed: () => openExternal(link),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('Repaint dashboard & views'),
+                      onPressed: () => _centralAction(
+                          context,
+                          'refreshBookingSheet',
+                          {'sheetId': sheetId},
+                          'Dashboard, per-service views and colours '
+                          'rebuilt. No booking data was touched.'),
+                    ),
+                    OutlinedButton.icon(
+                      icon: Icon(
+                          enabled
+                              ? Icons.pause_outlined
+                              : Icons.play_arrow_outlined,
+                          size: 16),
+                      label: Text(enabled ? 'Pause' : 'Resume'),
+                      onPressed: () async {
+                        await ref.read(adminRepoProvider).saveSettings(
+                            'integrations',
+                            {'bookingMirrorEnabled': !enabled});
+                      },
+                    ),
+                  ],
+                ]),
+                if (configured) ...[
+                  const SizedBox(height: AppSpace.md),
+                  // The audit log, where somebody sees it. A failure
+                  // recorded only on the booking document is a failure
+                  // nobody ever reads.
+                  const _BookingSyncFailures(),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                      'The one column the sheet owns is Internal '
+                      'Remarks — the CRM never writes it. Everything '
+                      'else is rewritten the next time that booking '
+                      'changes, so corrections belong in the console.',
+                      style:
+                          AppType.bodySmall(color: AppColors.textTertiary)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close')),
+          ],
+        );
+      }),
+    );
+  }
+
+  Future<void> _connectBookingSheet(BuildContext context) async {
+    final id = await _askForSheetLink(context);
+    if (id.isEmpty || !context.mounted) return;
+    await _centralAction(context, 'setBookingSheet', {'sheetId': id},
+        'Sheet connected as the Confirmed Booking Data register.');
+  }
+
   Future<void> _centralAction(BuildContext context, String action,
       Map<String, dynamic> params, String successLine) async {
     try {
@@ -611,6 +815,17 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   }
 
   Future<void> _connectCentralSheet(BuildContext context) async {
+    final id = await _askForSheetLink(context);
+    if (id.isEmpty || !context.mounted) return;
+    await _centralAction(context, 'setCentralLeadsSheet', {'sheetId': id},
+        'Sheet connected as the Central Leads register.');
+  }
+
+  /// Asks for a Google Sheet link and returns its id, or ''.
+  ///
+  /// Shared by both registers: two copies of "is this a Sheets URL"
+  /// is how one of them comes to accept a Drive folder link.
+  Future<String> _askForSheetLink(BuildContext context) async {
     final url = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -635,15 +850,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         ],
       ),
     );
-    if (ok != true || !context.mounted) return;
+    if (ok != true || !context.mounted) return '';
     final id = SheetConnection.parseSheetId(url.text.trim());
     if (id.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('That is not a Google Sheet link.')));
-      return;
+      return '';
     }
-    await _centralAction(context, 'setCentralLeadsSheet', {'sheetId': id},
-        'Sheet connected as the Central Leads register.');
+    return id;
   }
 
   /// The audit brief's §13: a REAL health check, not static text. Every
@@ -1733,6 +1947,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 icon: const Icon(Icons.table_view_outlined, size: 16),
                 label: const Text('Central Leads'),
               ),
+              // Its sibling on the other side of the sale: one row per
+              // confirmed booking, for the booking's whole life.
+              OutlinedButton.icon(
+                onPressed: () => _showBookingSheet(context),
+                icon: const Icon(Icons.event_note_outlined, size: 16),
+                label: const Text('Booking Data'),
+              ),
               // The desk's two manuals, generated on demand so they can
               // never drift from what the buttons actually do without the
               // code diff showing it. The supplier guide contains nothing
@@ -2290,47 +2511,6 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         docSettings: docSettings);
   }
 
-  /// One line a desk operator scans, in the vocabulary of the SERVICE.
-  ///
-  /// The card used to say "1 room" on an air-ticket request, because the
-  /// desk grew up around hotels. A summary in the wrong trade's words
-  /// reads as a bug even when the data underneath is right.
-  String _requestSummary(HotelRequest r) {
-    // The line itself is built by a pure function in request_intake.dart
-    // so it can be asserted per service. This half's only job is to say
-    // which stored values are REAL.
-    //
-    // It used to infer that from the value: `checkIn.year < 2000`. The
-    // absent-date default is `DateTime(2000)` exactly, so the guard was
-    // off by one on its own boundary and a dateless request still
-    // printed "1 Jan". The model now records presence instead of us
-    // trying to recognise a magic number.
-    return requestSummaryLine(
-      service: r.service,
-      city: r.city,
-      // ── NOTHING BUT A HOTEL NAME GOES IN THE HOTEL-NAME SLOT ──────
-      //
-      // A live request rendered as "Makkah · BB · 0 quotes". BB is the
-      // meal plan. It got there through the fallback that used to live
-      // on this line: with no hotel name it substituted `serviceType`,
-      // which for a hotel is composed as "<category> · <meal plan>" —
-      // so a request with only a meal plan filled in composed to "BB",
-      // and the desk presented a board basis as the property.
-      //
-      // There is no substitute for a hotel name. An absent one is an
-      // absent segment; the line drops it and the reader learns nothing
-      // false. For every OTHER service `hotelName` genuinely holds the
-      // subtype label (cabin, vehicle, visa type), which is what that
-      // position means there.
-      subtitle: r.hotelName,
-      checkIn: r.hasCheckIn ? r.checkIn : null,
-      checkOut: r.hasCheckOut ? r.checkOut : null,
-      rooms: r.service == 'hotel' && r.hasRooms ? r.rooms : null,
-      adults: r.hasPax ? r.adults : null,
-      children: r.hasPax ? r.children : null,
-      fmt: (d) => DateFormat('d MMM').format(d),
-    );
-  }
 
   Widget _kpi(String label, int value) => Container(
         padding:
@@ -3400,16 +3580,41 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close)),
               ]),
+              // ── ONE SUMMARY, AND IT SPEAKS THE RIGHT SERVICE ──────
+              //
+              // This header hand-built a HOTEL-shaped line for every
+              // service. The desk reuses one HotelRequest model across
+              // all of them, so on an air ticket it read:
+              //
+              //   Economy · Lahore › Jeddah · 3 Sep – 3 Sep 2026
+              //   (1 nights) · 1 rooms · 3A · 0331…
+              //
+              // "1 nights" and "1 rooms" are not the customer's data —
+              // they are the model's defaults, printed because the line
+              // asked for them unconditionally. `nights` and `rooms`
+              // mean nothing on a flight, and the epoch-guarded date
+              // fields were being formatted whether or not they had
+              // been filled.
+              //
+              // _requestSummary already does this correctly — it is the
+              // same function the LIST rows use, it switches on
+              // r.service, it passes null for a field the request does
+              // not have (hasCheckIn / hasRooms / hasPax) rather than a
+              // default, and it gets the plurals right. The digest was
+              // made service-aware once and this header kept its own
+              // copy; there is now one.
+              //
+              // Stars and meal plan stay appended HERE rather than
+              // moving into the shared function: they are genuinely
+              // hotel-only, and both already render as nothing when
+              // absent.
               Text(
-                '${r.hotelName.isEmpty ? 'Best available' : r.hotelName} · '
-                '${r.city} · '
-                '${DateFormat('d MMM').format(r.checkIn)} – '
-                '${DateFormat('d MMM yyyy').format(r.checkOut)} '
-                '(${r.nights} nights) · ${r.rooms} rooms · '
-                '${r.adults}A${r.children > 0 ? ' ${r.children}C' : ''}'
-                '${r.stars > 0 ? ' · ${r.stars}-star' : ''}'
-                '${r.mealPlan.isEmpty ? '' : ' · ${r.mealPlan}'} · '
-                '${r.phone}',
+                '${_requestSummary(r)}'
+                '${r.service == 'hotel' && r.stars > 0
+                    ? ' · ${r.stars}-star' : ''}'
+                '${r.service == 'hotel' && r.mealPlan.isNotEmpty
+                    ? ' · ${r.mealPlan}' : ''}'
+                ' · ${r.phone}',
                 style: AppType.bodySmall().copyWith(fontSize: 12.5),
               ),
               Row(children: [
@@ -3796,43 +4001,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
   /// is simply not far enough along, and the desk needs the list of what
   /// to fix rather than the word "failed".
   Future<void> _issueVoucher(HotelRequest r) async {
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _voucherBusy = r.id);
     try {
-      final link = await issueVoucher(r.id);
-      openExternal(link.url);
-      messenger.showSnackBar(SnackBar(
-          content: Text('Voucher ${link.number} for ${r.number}')));
-    } on VoucherNotReady catch (e) {
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dctx) => AlertDialog(
-          title: Text('${r.number} is not ready for a voucher'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('A voucher states what a traveller has been promised, '
-                  'so it is only issued once the booking behind it exists:',
-                  style: AppType.bodySmall()),
-              const SizedBox(height: AppSpace.sm),
-              for (final b in e.blockers)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text('- $b', style: AppType.bodySmall()),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dctx),
-                child: const Text('Close')),
-          ],
-        ),
-      );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('$e')));
+      // Shared with the Booking CRM's per-component button: the 409
+      // "not ready" case is a list of things to fix, not a failure, and
+      // one copy of that decision is enough.
+      await issueAndOpenVoucher(context,
+          subject: r.number, issue: () => issueVoucher(r.id));
     } finally {
       if (mounted) setState(() => _voucherBusy = '');
     }
@@ -7399,3 +7574,67 @@ class _HotelDialogState extends ConsumerState<_HotelDialog> {
     );
   }
 }
+
+/// The booking mirror's failures, most recent first.
+///
+/// Silence here is the answer you want, and it is stated rather than
+/// implied: an empty panel that says nothing is indistinguishable from
+/// one that failed to load.
+class _BookingSyncFailures extends ConsumerWidget {
+  const _BookingSyncFailures();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(bookingMirrorFailuresProvider);
+    final rows = async.value ?? const <Map<String, dynamic>>[];
+    if (async.isLoading) {
+      return Text('Checking recent syncs…', style: AppType.bodySmall());
+    }
+    if (rows.isEmpty) {
+      return Row(children: [
+        const Icon(Icons.check_circle_outline,
+            size: 15, color: AppColors.success),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text('No sync failures recorded.',
+              style: AppType.bodySmall(color: AppColors.textSecondary)),
+        ),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('RECENT SYNC FAILURES',
+          style: AppType.eyebrow(color: AppColors.error)),
+      const SizedBox(height: 4),
+      for (final r in rows)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Text(
+              '${r['booking'] ?? ''} · attempt ${r['attempts'] ?? 1} · '
+              '${r['error'] ?? ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall().copyWith(fontSize: 11)),
+        ),
+      Text(
+          'These are retried automatically every five minutes. A booking '
+          'that keeps failing is still safe — the CRM is the record.',
+          style: AppType.bodySmall(color: AppColors.textTertiary)),
+    ]);
+  }
+}
+
+/// The last few booking-mirror failures.
+///
+/// A one-shot read, not a stream: this is a diagnostic panel opened by
+/// hand, and a live listener on a log collection is a read bill that
+/// runs whether anybody is looking or not.
+final bookingMirrorFailuresProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  if (!FirebaseBootstrap.initialized) return const [];
+  final snap = await FirebaseFirestore.instance
+      .collection('bookingMirrorLog')
+      .orderBy('at', descending: true)
+      .limit(5)
+      .get();
+  return [for (final d in snap.docs) d.data()];
+});

@@ -307,7 +307,15 @@ service cloud.firestore {
       // `list` is not open — the campaign portfolio, drafts and stats
       // are the marketing team's business only.
       allow get: if true;
-      allow list: if isSuperAdmin() || hasPerm('marketing.manage');
+      // `marketing.view` is a read-only marketing role — the console
+      // gates the whole Marketing Pages section on it. Without `list`
+      // here the section opened and its only stream failed, so a
+      // permission that exists specifically to let someone WATCH
+      // campaign performance showed them a permission error instead.
+      // The commercially sensitive half — which suppliers a campaign
+      // quotes with — is a different collection and stays where it is.
+      allow list: if isSuperAdmin() || hasPerm('marketing.manage') ||
+        hasPerm('marketing.view');
       allow create, update: if isSuperAdmin() || hasPerm('marketing.manage');
       allow delete: if isSuperAdmin();
     }
@@ -691,6 +699,85 @@ service cloud.firestore {
         allow update, delete: if isSuperAdmin();
       }
     }
+    // ── CONFIRMED BOOKINGS — the Booking CRM ──────────────────────
+    //
+    // A DIFFERENT COLLECTION FROM `bookings` ABOVE, deliberately, and
+    // the distinction is load-bearing:
+    //
+    //   `bookings`          a public intake form. A LEAD. Anyone may
+    //                       create one, and doing so fans out to the
+    //                       vendor panel.
+    //   `confirmedBookings` the operational record AFTER the sale.
+    //                       STAFF ONLY — no public create, ever. A
+    //                       customer who could mint one would be
+    //                       putting work on a department's board.
+    //
+    // Reuses `bookings.*`, which already exists in the catalog, already
+    // sits in eight department defaults, and whose `approve`/`cancel`
+    // halves were enforced nowhere until now.
+    match /confirmedBookings/{number} {
+      allow read: if hasPerm('bookings.view');
+      allow create: if hasPerm('bookings.update');
+      // Cancelling is not an edit. It ends a customer's arrangement and
+      // decides what they are owed back, so it takes its OWN permission
+      // — the one the catalogue has always had and, until now, nothing
+      // checked anywhere. `bookings.update` still governs every other
+      // change; moving the stage INTO cancelled additionally needs
+      // `bookings.cancel`, and moving it back out of cancelled needs it
+      // too, because un-cancelling is the same decision in reverse.
+      // Spelled out rather than compared as two booleans: rules are
+      // read under pressure, and "did the cancelled-ness change" is
+      // clearer as the two states that are allowed than as an equality
+      // between two comparisons.
+      allow update: if hasPerm('bookings.update')
+        && (hasPerm('bookings.cancel')
+            || (request.resource.data.get('stage', '') != 'cancelled'
+                && resource.data.get('stage', '') != 'cancelled')
+            || (request.resource.data.get('stage', '') == 'cancelled'
+                && resource.data.get('stage', '') == 'cancelled'));
+      allow delete: if isSuperAdmin();
+
+      // The audit trail. Append-only from a client's point of view: a
+      // history that can be edited is not a history, and every entry is
+      // written by the same batch as the change it describes.
+      match /timeline/{eventId} {
+        allow read: if hasPerm('bookings.view');
+        allow create: if hasPerm('bookings.update');
+        allow update, delete: if isSuperAdmin();
+      }
+
+      // Booking documents — passports, visas, tickets, vouchers.
+      // Read-gated on bookings.view rather than bare isStaff for the
+      // same reason as every other document store here: an HR or
+      // marketing account has no business pulling a customer's ID
+      // images.
+      match /documents/{docId} {
+        allow read: if hasPerm('bookings.view');
+        allow create, update: if hasPerm('bookings.update');
+        allow delete: if isSuperAdmin();
+
+        // The bytes, one level down, so LISTING eight documents does not
+        // download eight files. Rules do not cascade, so this match is
+        // not optional — without it the metadata reads and the file
+        // never opens.
+        match /blob/{blobId} {
+          allow read: if hasPerm('bookings.view');
+          allow create, update: if hasPerm('bookings.update');
+          allow delete: if isSuperAdmin();
+        }
+      }
+    }
+
+    // The booking mirror's failures. Written server-side with the Admin
+    // SDK (which bypasses these rules); readable in the console so a
+    // broken spreadsheet connection is visible to the person who can
+    // fix it, and writable by nobody through a client — a log a client
+    // can edit is not a log.
+    match /bookingMirrorLog/{entry} {
+      allow read: if hasPerm('bookings.view') || hasPerm('crm.edit');
+      allow write: if false;
+    }
+
     // Payment records: created by the public booking flow, worked by
     // the people who handle money or bookings — not readable by every
     // enabled account (they carry customer names and amounts).
@@ -787,11 +874,19 @@ service cloud.firestore {
                       .get('users.suspend', false) == true
                     && request.resource.data.diff(resource.data)
                         .affectedKeys().hasOnly(['enabled']))))
-        // Self-service: first-login password-change flag only.
+        // Self-service, and DELIBERATELY only these two fields.
+        //
+        // `notify` is a member of staff's own notification preferences.
+        // It can only ever take a channel AWAY from them — the server's
+        // resolveChannels treats the admin's matrix as an upper bound
+        // and this map as a filter inside it — so the worst a compromised
+        // account can do to itself here is go quiet. `perms`,
+        // `department`, `enabled` and `role` stay out of reach, which is
+        // what the hasOnly() rail is for.
         || (request.auth != null
             && request.auth.token.email == email
             && request.resource.data.diff(resource.data)
-                .affectedKeys().hasOnly(['mustChangePassword']));
+                .affectedKeys().hasOnly(['mustChangePassword', 'notify']));
       allow delete: if isSuperAdmin();
     }
     match /activity/{id} {

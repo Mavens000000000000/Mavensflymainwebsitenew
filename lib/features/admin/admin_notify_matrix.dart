@@ -1,0 +1,451 @@
+/// WHO IS TOLD WHAT — the owner's matrix, and each person's own filter.
+///
+/// ── TWO SCREENS, ONE RULE ──────────────────────────────────────────────
+///
+/// The admin matrix is an UPPER BOUND: it says which channels an event
+/// may ever use. A member of staff can then switch a channel off for
+/// themselves inside that — and can never switch one back on that the
+/// owner disabled. Both panels are drawn from the same catalogue and
+/// answer through the same [notifyChannelLive], so the screen cannot
+/// promise something the server will not do.
+///
+/// In-app is not switchable anywhere. The notification centre is the
+/// record, and a system where an event can be dropped entirely cannot
+/// answer "was I told?".
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../data/models/notify_events.dart';
+import '../../data/notifications.dart';
+import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
+
+Color notifyPriorityColour(String p) => switch (p) {
+      'urgent' => AppColors.error,
+      'high' => AppColors.gold700,
+      'normal' => AppColors.ink500,
+      _ => AppColors.textTertiary,
+    };
+
+Future<void> showNotifyMatrix(BuildContext context) => showDialog<void>(
+      context: context,
+      builder: (_) => const _NotifyMatrixDialog(),
+    );
+
+class _NotifyMatrixDialog extends ConsumerStatefulWidget {
+  const _NotifyMatrixDialog();
+  @override
+  ConsumerState<_NotifyMatrixDialog> createState() =>
+      _NotifyMatrixDialogState();
+}
+
+class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
+  /// eventId -> {enabled, whatsapp, push, priority}. Only what the owner
+  /// has actually touched: an absent entry means "the catalogue's
+  /// default", which is what lets a default change later reach
+  /// everybody who never overrode it.
+  Map<String, Map<String, dynamic>> _events = {};
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(notificationSettingsProvider).value;
+    if (!_loaded && settings != null) {
+      _loaded = true;
+      final stored = (settings['events'] as Map?) ?? const {};
+      _events = {
+        for (final e in stored.entries)
+          '${e.key}': Map<String, dynamic>.from(e.value as Map? ?? const {}),
+      };
+    }
+    final matrix = {
+      'events': _events,
+      'whatsappEnabled': settings?['whatsappEnabled'] ?? true,
+      'pushEnabled': settings?['pushEnabled'] ?? true,
+    };
+    final waOff = settings?['whatsappEnabled'] == false;
+    final pushOff = settings?['pushEnabled'] == false;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.all(AppSpace.md),
+      child: SizedBox(
+        width: dialogWidth(context, 900),
+        height: MediaQuery.sizeOf(context).height * .86,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg, AppSpace.md, AppSpace.sm, 0),
+            child: Row(children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Notification events', style: AppType.h2()),
+                    Text(
+                        'What the business notifies about, and on which '
+                        'channel. Staff can switch a channel off for '
+                        'themselves — never back on.',
+                        style: AppType.bodySmall(
+                            color: AppColors.textTertiary)),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ]),
+          ),
+          if (waOff || pushOff)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg, AppSpace.sm, AppSpace.lg, 0),
+              child: Row(children: [
+                const Icon(Icons.info_outline,
+                    size: 15, color: AppColors.gold700),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                      '${waOff ? 'WhatsApp' : ''}'
+                      '${waOff && pushOff ? ' and ' : ''}'
+                      '${pushOff ? 'Push' : ''} '
+                      '${waOff && pushOff ? 'are' : 'is'} switched off '
+                      'for everything in the settings card above. These '
+                      'ticks will take effect when it is switched back '
+                      'on.',
+                      style: AppType.bodySmall(color: AppColors.gold700)),
+                ),
+              ]),
+            ),
+          const Divider(height: AppSpace.lg),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+              children: [
+                for (final g in notifyEventGroups()) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        4, AppSpace.smd, 4, AppSpace.sm),
+                    child: Text(g.group.toUpperCase(),
+                        style: AppType.eyebrow(color: AppColors.gold600)),
+                  ),
+                  for (final e in g.events) _row(e, matrix),
+                ],
+                const SizedBox(height: AppSpace.md),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                    '${_events.length} event(s) overridden. Anything not '
+                    'touched follows the built-in default, so a future '
+                    'change to that default still reaches you.',
+                    style:
+                        AppType.bodySmall(color: AppColors.textTertiary)),
+              ),
+              TextButton(
+                onPressed: _events.isEmpty
+                    ? null
+                    : () => setState(_events.clear),
+                child: const Text('Reset all to defaults'),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              FilledButton.icon(
+                icon: const Icon(Icons.save_outlined, size: 16),
+                label: const Text('Save'),
+                onPressed: _saving ? null : _save,
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _row(NotifyEvent e, Map<String, dynamic> matrix) {
+    final over = _events[e.id] ?? const {};
+    final enabled = over['enabled'] != false;
+    final priority = notifyPriority(e.id, matrix: matrix);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: AdminPanel(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.smd, vertical: 6),
+          child: Row(children: [
+            Expanded(
+              flex: 4,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(e.label,
+                      style: AppType.body().copyWith(
+                          fontSize: 13,
+                          color: enabled
+                              ? AppColors.textPrimary
+                              : AppColors.textTertiary)),
+                  Text(
+                      [
+                        kNotifyAudienceLabels[e.audience] ?? e.audience,
+                        if (e.about.isNotEmpty) e.about,
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: AppColors.textTertiary)
+                          .copyWith(fontSize: 10.5)),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            SizedBox(
+              width: 108,
+              child: DropdownButtonFormField<String>(
+                initialValue: priority,
+                isDense: true,
+                decoration: const InputDecoration(
+                    isDense: true, border: OutlineInputBorder()),
+                items: [
+                  for (final p in kNotifyPriorities)
+                    DropdownMenuItem(
+                      value: p,
+                      child: Text(p,
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              color: notifyPriorityColour(p))),
+                    ),
+                ],
+                onChanged: enabled
+                    ? (v) => _set(e.id, 'priority', v ?? e.priority)
+                    : null,
+              ),
+            ),
+            for (final ch in kNotifyChannels)
+              SizedBox(
+                width: 70,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(kNotifyChannelLabels[ch] ?? ch,
+                      style: AppType.bodySmall(
+                              color: AppColors.textTertiary)
+                          .copyWith(fontSize: 9.5)),
+                  Checkbox(
+                    value: notifyChannelLive(e.id, ch, matrix: matrix),
+                    // In-app is the record. It is shown so the row reads
+                    // completely, and it cannot be unticked.
+                    onChanged: ch == 'inApp' || !enabled
+                        ? null
+                        : (v) => _set(e.id, ch, v == true),
+                  ),
+                ]),
+              ),
+            SizedBox(
+              width: 74,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('On',
+                    style: AppType.bodySmall(color: AppColors.textTertiary)
+                        .copyWith(fontSize: 9.5)),
+                Switch(
+                  value: enabled,
+                  onChanged: (v) => _set(e.id, 'enabled', v),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _set(String id, String key, Object value) {
+    setState(() {
+      final next = Map<String, dynamic>.from(_events[id] ?? const {});
+      next[key] = value;
+      _events[id] = next;
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    await runGuarded(
+      context,
+      () => ref.read(adminRepoProvider).saveSettings('notifications', {
+        'events': _events,
+      }),
+      denied: 'Changing notification policy needs settings permission.',
+      success: 'Saved. It applies to the next notification sent, '
+          'including any still queued.',
+    );
+    if (mounted) setState(() => _saving = false);
+  }
+}
+
+// ── The other half: one person's own filter ──────────────────────────
+
+Future<void> showMyNotifications(BuildContext context) => showDialog<void>(
+      context: context,
+      builder: (_) => const _MyNotifyDialog(),
+    );
+
+class _MyNotifyDialog extends ConsumerStatefulWidget {
+  const _MyNotifyDialog();
+  @override
+  ConsumerState<_MyNotifyDialog> createState() => _MyNotifyDialogState();
+}
+
+class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
+  Map<String, Map<String, dynamic>> _mine = {};
+  bool _loaded = false;
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(staffSelfProvider).value;
+    final settings = ref.watch(notificationSettingsProvider).value ?? const {};
+    final raw = ref.watch(myNotifyPrefsProvider).value ?? const {};
+    if (!_loaded && raw.isNotEmpty) {
+      _loaded = true;
+      final stored = (raw['events'] as Map?) ?? const {};
+      _mine = {
+        for (final e in stored.entries)
+          '${e.key}': Map<String, dynamic>.from(e.value as Map? ?? const {}),
+      };
+    }
+    final matrix = {
+      'events': (settings['events'] as Map?) ?? const {},
+      'whatsappEnabled': settings['whatsappEnabled'] ?? true,
+      'pushEnabled': settings['pushEnabled'] ?? true,
+    };
+    final verified = me?.phoneVerified ?? false;
+
+    return AlertDialog(
+      title: const Text('My notifications'),
+      content: SizedBox(
+        width: dialogWidth(context, 620),
+        height: MediaQuery.sizeOf(context).height * .7,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+          Text(
+              'Switch off what you do not want. You cannot switch on a '
+              'channel the admin has disabled — those are shown greyed.',
+              style: AppType.bodySmall()),
+          const SizedBox(height: 6),
+          Row(children: [
+            Icon(verified ? Icons.check_circle : Icons.error_outline,
+                size: 15,
+                color: verified ? AppColors.success : AppColors.gold700),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                  verified
+                      ? 'WhatsApp goes to ${me?.phone ?? ''} (verified).'
+                      : 'Your mobile number is not verified, so you will '
+                          'receive no WhatsApp at all. Ask an admin to '
+                          'verify it under User Management.',
+                  style: AppType.bodySmall(
+                      color: verified
+                          ? AppColors.textSecondary
+                          : AppColors.gold700)),
+            ),
+          ]),
+          const Divider(height: AppSpace.lg),
+          Expanded(
+            child: ListView(children: [
+              for (final g in notifyEventGroups()) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, AppSpace.sm, 0, 4),
+                  child: Text(g.group.toUpperCase(),
+                      style: AppType.eyebrow(color: AppColors.gold600)),
+                ),
+                for (final e in g.events) _row(e, matrix),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close')),
+        FilledButton(
+          onPressed: _saving ? null : () => _save(me?.email ?? ''),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(NotifyEvent e, Map<String, dynamic> matrix) {
+    final user = {'events': _mine};
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Row(children: [
+        Expanded(
+          child: Text(e.label,
+              style: AppType.bodySmall().copyWith(fontSize: 12.5)),
+        ),
+        for (final ch in ['whatsapp', 'push'])
+          SizedBox(
+            width: 92,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Checkbox(
+                value: notifyChannelLive(e.id, ch,
+                    matrix: matrix, user: user),
+                // Greyed when the admin has it off: the tick is not
+                // yours to give, and pretending otherwise is how a
+                // person believes they are covered and is not.
+                onChanged: notifyChannelLive(e.id, ch, matrix: matrix)
+                    ? (v) => setState(() {
+                          final next = Map<String, dynamic>.from(
+                              _mine[e.id] ?? const {});
+                          next[ch] = v == true;
+                          _mine[e.id] = next;
+                        })
+                    : null,
+              ),
+              Text(kNotifyChannelLabels[ch] ?? ch,
+                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 10.5)),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  Future<void> _save(String email) async {
+    if (email.isEmpty) return;
+    setState(() => _saving = true);
+    await runGuarded(
+      context,
+      () => FirebaseFirestore.instance.collection('staff').doc(email).set(
+          {'notify': {'events': _mine}}, SetOptions(merge: true)),
+      denied: 'Your account could not save its own preferences.',
+      success: 'Saved.',
+    );
+    if (mounted) {
+      setState(() => _saving = false);
+      if (context.mounted) Navigator.pop(context);
+    }
+  }
+}
+
+/// The signed-in operator's own notification preferences.
+final myNotifyPrefsProvider =
+    StreamProvider<Map<String, dynamic>>((ref) {
+  final me = ref.watch(staffSelfProvider).value;
+  if (me == null || me.email.isEmpty) return Stream.value(const {});
+  return FirebaseFirestore.instance
+      .collection('staff')
+      .doc(me.email)
+      .snapshots()
+      .map((d) => Map<String, dynamic>.from(
+          (d.data()?['notify'] as Map?) ?? const {}));
+});

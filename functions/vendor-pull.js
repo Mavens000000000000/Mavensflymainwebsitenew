@@ -43,6 +43,7 @@
  */
 
 /** Rows accepted from one sheet in one pull. */
+const { queueStaffNotification } = require("./notify-outbox.js");
 const { shouldNotifyOnQuote } = require("./notify-policy.js");
 const { loadRegistry } = require("./service-registry.js");
 const { serviceForTab } = require("./sheet-model.js");
@@ -262,7 +263,10 @@ async function ingestBookings(db, {
 
     if (changed) {
       // The desk is told once per real change, not once per pull.
-      await db.collection("notificationOutbox").add({
+      await queueStaffNotification(db, {
+        // One notification per real change, not per pull, and a derived
+        // id so a re-pull updates it rather than posting a second.
+        key: `vendorbooking_${vendor.id}_${ref}${isIssue ? "_issued" : ""}`,
         title: isIssue
           ? `ISSUED — ${ref}` : `Booking received — ${ref}`,
         body: [
@@ -280,10 +284,8 @@ async function ingestBookings(db, {
         ].filter((l) => l !== "").join("\n"),
         type: "booking",
         dept: "sales",
-        toEmail: "",
         byEmail: "vendor-pull",
         at: record.at,
-        readBy: [],
       }).catch(() => {});
     }
 
@@ -913,15 +915,16 @@ async function pullQuotes(db, fetchImpl) {
           const { quotationNotifyMessage } = require("./wa-templates.js");
           const detail = quotationNotifyMessage(
             (entry && entry.name) || request.service || "", ref, quote);
-          await db.collection("notificationOutbox").add({
+          await queueStaffNotification(db, {
+            // notifyKey already deduplicates a row re-synced every
+            // fifteen minutes; carrying it into the id means a retry
+            // updates the same notification too.
+            key: `vendorquote_${v.id}_${ref}`,
             title: `Quote received — ${ref}`,
             body: detail,
             type: "quote",
             dept: "sales",
-            toEmail: "",
             byEmail: "vendor-pull",
-            at: new Date().toISOString(),
-            readBy: [],
           }).catch(() => {});
           if (settings.internalWhatsApp) {
             await db

@@ -1,0 +1,184 @@
+/// Streams and derived views for the Booking CRM.
+///
+/// ── THE MONEY IS NOT HERE ──────────────────────────────────────────────
+///
+/// [bookingMoney] is a PROJECTION of the linked invoice and the ledger.
+/// The Booking CRM posts nothing, stores no totals and owns no accounts.
+/// The reason is specific: `autoPost` dedupes on `(refNo, voucher)`, so
+/// two different references for the same sale do not collide — they
+/// double the revenue. There is already a path that turns a website
+/// booking into a sale voucher, and a second one would silently double
+/// every figure the owner reads.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/firebase/firebase_bootstrap.dart';
+import '../../data/models/booking_crm.dart';
+import '../../data/models/cms_models.dart';
+import '../../data/models/permissions.dart';
+import 'admin_providers.dart';
+
+/// How many bookings the console holds at once.
+///
+/// Windowed for the same reason the leads and invoices screens are: an
+/// unbounded stream on a collection that only grows is a read bill that
+/// only grows, and this project has already taken the API down once by
+/// exhausting the daily quota.
+class BookingWindow extends Notifier<int> {
+  @override
+  int build() => 300;
+  void widen() => state = state + 300;
+}
+
+final bookingWindowProvider =
+    NotifierProvider<BookingWindow, int>(BookingWindow.new);
+
+/// Every confirmed booking the operator may see, newest first.
+///
+/// Ordered by `updatedAt` rather than travel date: the window is about
+/// keeping recent WORK in memory, and a booking edited this morning
+/// matters more than one departing in eight months. The dashboard and
+/// the calendar filter this list in Dart.
+final confirmedBookingsProvider =
+    StreamProvider<List<ConfirmedBooking>>((ref) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
+  final limit = ref.watch(bookingWindowProvider);
+  return FirebaseFirestore.instance
+      .collection('confirmedBookings')
+      .orderBy('updatedAt', descending: true)
+      .limit(limit)
+      .snapshots()
+      .map((s) => [
+            for (final d in s.docs) ConfirmedBooking.fromMap(d.id, d.data()),
+          ]);
+});
+
+/// One booking, live. Used by the detail page so an edit made by
+/// somebody else appears without a reload.
+final bookingProvider =
+    StreamProvider.family<ConfirmedBooking?, String>((ref, number) {
+  if (!FirebaseBootstrap.initialized) return Stream.value(null);
+  return FirebaseFirestore.instance
+      .collection('confirmedBookings')
+      .doc(number)
+      .snapshots()
+      .map((d) => d.exists
+          ? ConfirmedBooking.fromMap(d.id, d.data() ?? const {})
+          : null);
+});
+
+/// What a booking is worth, and what is still owed.
+///
+/// Every field is derived. `sell` and `cost` come from the booking's own
+/// components because that is the operator's working estimate before an
+/// invoice exists; the moment one does, [invoiced] and [received] are
+/// the truth and the panel says so.
+class BookingMoney {
+  const BookingMoney({
+    required this.sellPkr,
+    required this.costPkr,
+    required this.invoicedPkr,
+    required this.receivedPkr,
+    required this.hasInvoice,
+    required this.invoiceStatus,
+  });
+
+  final int sellPkr;
+  final int costPkr;
+
+  /// The invoice total, or zero when there is no invoice yet.
+  final int invoicedPkr;
+
+  /// What the customer has actually paid, from the invoice.
+  final int receivedPkr;
+
+  final bool hasInvoice;
+  final String invoiceStatus;
+
+  int get marginPkr => sellPkr - costPkr;
+
+  /// What the customer still owes. Against the INVOICE when one exists,
+  /// because that is the document they were sent and the number the
+  /// ledger agrees with; against the component total otherwise, which
+  /// is an estimate and is labelled as one in the UI.
+  int get outstandingPkr =>
+      (hasInvoice ? invoicedPkr : sellPkr) - receivedPkr;
+
+  bool get isPaid => hasInvoice && outstandingPkr <= 0;
+
+  double get marginPct => sellPkr == 0 ? 0 : marginPkr / sellPkr;
+}
+
+/// Joins a booking to its invoice from the already-loaded invoice list.
+///
+/// A per-booking Firestore read here would be one read per row on every
+/// list render. The invoices stream is already in memory for the
+/// Accounts screens, so this is free.
+BookingMoney bookingMoney(
+    ConfirmedBooking b, List<InvoiceDoc> invoices) {
+  InvoiceDoc? inv;
+  if (b.invoiceNumber.isNotEmpty) {
+    for (final i in invoices) {
+      if (i.number == b.invoiceNumber) {
+        inv = i;
+        break;
+      }
+    }
+  }
+  // A CANCELLED invoice is not an invoice. It was stored, read by
+  // nothing, and the comment that said so was the only enforcement —
+  // so a booking whose invoice had been cancelled showed "outstanding
+  // PKR 240,000" against a document that no longer stands, and the
+  // margin report took its Selling figure from the same void total.
+  //
+  // Treated as no invoice for every FIGURE, while the status is still
+  // reported so the panel can say WHY rather than pretending none was
+  // ever raised. That is the same line the invoices screen draws for
+  // its own totals.
+  final live = inv != null && inv.status != 'cancelled';
+  return BookingMoney(
+    sellPkr: b.sellPkr,
+    costPkr: b.costPkr,
+    invoicedPkr: live ? inv.totalPkr : 0,
+    receivedPkr: live ? inv.paidPkr : 0,
+    hasInvoice: live,
+    invoiceStatus: inv?.status ?? '',
+  );
+}
+
+final bookingMoneyProvider =
+    Provider.family<BookingMoney, ConfirmedBooking>((ref, b) {
+  final invoices = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+  return bookingMoney(b, invoices);
+});
+
+/// The bookings this operator may work with, department-scoped.
+///
+/// Scoped in Dart rather than by a `.where('dept', …)` query, exactly as
+/// the leads screen is and for the same reason: composite indexes are
+/// deployed by hand in this project, and a missing one throws
+/// FAILED_PRECONDITION for every department user at once — turning a
+/// permissions decision into an outage.
+List<ConfirmedBooking> visibleBookings(
+    List<ConfirmedBooking> all, StaffMember? me) {
+  if (me == null) return const [];
+  if (me.department == Department.superAdmin ||
+      me.role == StaffRole.systemAdmin.id ||
+      // Accounts work every department's money.
+      me.department == Department.accounts) {
+    return all;
+  }
+  final mine = me.department.id;
+  return [
+    for (final b in all)
+      if (b.dept == mine || b.assignedTo == me.email) b,
+  ];
+}
+
+final myBookingsProvider = Provider<List<ConfirmedBooking>>((ref) {
+  final all = ref.watch(confirmedBookingsProvider).value ??
+      const <ConfirmedBooking>[];
+  return visibleBookings(all, ref.watch(staffSelfProvider).value);
+});

@@ -56,3 +56,19 @@ String docNumber(String prefix, {DateTime? on}) {
       '${day.year % 100}${day.month.toString().padLeft(2, '0')}'
       '${day.day.toString().padLeft(2, '0')}-$suffix';
 }
+
+/// `MF-BKG-YYMMDD-NNNNN0` — a confirmed booking.
+///
+/// Its own prefix namespace, deliberately. Deleting or cancelling an
+/// invoice sweeps the ledger with a PREFIX RANGE query
+/// (`refNo >= number && refNo < number\uf8ff`) and acts on every AUTO
+/// voucher inside it. A booking reference that shared a prefix with an
+/// invoice number — or that an invoice number was a prefix of — would be
+/// swept away by the other document's cancel. `MF-BKG-` shares a prefix
+/// with nothing: not MF-INV, not MF-VCH, not MF-VOU, not MF-FILE, not
+/// MF-REQ, not MF-QTN, not MF-STM, not JV.
+///
+/// This is a new PREFIX on the one generator, not a fifth generator.
+/// The comment at the top of this file is what happened last time
+/// somebody wrote their own.
+String newBookingNumber({DateTime? on}) => docNumber('MF-BKG', on: on);

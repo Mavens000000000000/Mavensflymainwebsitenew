@@ -23,6 +23,9 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/models/marketing_page.dart';
+import '../../data/models/permissions.dart';
+import '../marketing/campaign_form_spec.dart';
+import 'admin_providers.dart';
 import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
 
@@ -71,6 +74,19 @@ class _AdminMarketingSectionState
     extends ConsumerState<AdminMarketingSection> {
   String _filter = 'all';
 
+  /// Whether this operator may CHANGE a campaign, as opposed to watch
+  /// one. The section itself is gated on `marketing.view`, and every
+  /// button on it wrote — so a read-only marketing hire saw Publish,
+  /// Duplicate and Archive and got a permission error from each. A
+  /// button that cannot work is worse than no button.
+  bool _canManage = false;
+
+  /// Whether the routing stream is readable at all. `campaignRouting`
+  /// needs `marketing.manage` or `procurement.view`; without either the
+  /// stream errors and every campaign rendered "NO ROUTING" — a
+  /// statement about the campaign, made from a fact about the viewer.
+  bool _routingReadable = true;
+
   @override
   Widget build(BuildContext context) {
     // Loading must not wear the empty state's clothes: while the CMS
@@ -85,7 +101,11 @@ class _AdminMarketingSectionState
           builder: (_) => const SizedBox.shrink());
     }
     final pages = pagesAsync.value!;
-    _routingBySlug = ref.watch(campaignRoutingProvider).value ?? const {};
+    _canManage = staffCan(ref.watch(staffSelfProvider).value,
+        'marketing.manage');
+    final routingAsync = ref.watch(campaignRoutingProvider);
+    _routingReadable = !routingAsync.hasError;
+    _routingBySlug = routingAsync.value ?? const {};
     final visible = [
       for (final p in pages)
         if (_filter == 'all' ||
@@ -103,11 +123,17 @@ class _AdminMarketingSectionState
               'UTM into CRM.',
           count: pages.length,
           actions: [
-            FilledButton.icon(
-              icon: const Icon(Icons.add, size: 17),
-              label: const Text('New campaign'),
-              onPressed: () => _edit(context, null),
-            ),
+            if (_canManage)
+              FilledButton.icon(
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('New campaign'),
+                onPressed: () => _edit(context, null),
+              )
+            else
+              Text('View only — campaign changes need the '
+                  '"marketing.manage" permission.',
+                  style: AppType.bodySmall(
+                      color: AppColors.textSecondary)),
           ],
         ),
         const SizedBox(height: AppSpace.sm),
@@ -129,11 +155,13 @@ class _AdminMarketingSectionState
                   message: 'The Saudi Promo Tickets page runs on its '
                       'built-in defaults until you create its campaign '
                       'here and take over the content.',
-                  action: FilledButton.icon(
-                    icon: const Icon(Icons.add, size: 17),
-                    label: const Text('Create Saudi Promo campaign'),
-                    onPressed: () => _createSaudiSeed(context),
-                  ),
+                  action: _canManage
+                      ? FilledButton.icon(
+                          icon: const Icon(Icons.add, size: 17),
+                          label: const Text('Create Saudi Promo campaign'),
+                          onPressed: () => _createSaudiSeed(context),
+                        )
+                      : null,
                 )
               : ListView.separated(
                   itemCount: visible.length,
@@ -150,6 +178,16 @@ class _AdminMarketingSectionState
   /// routed to nobody looks identical to a healthy one on every other
   /// column, so it gets its own badge rather than a line of small text.
   Widget _routingPill(MarketingPage p) {
+    if (!_routingReadable) {
+      return Tooltip(
+        message: 'Vendor routing needs the "marketing.manage" or '
+            '"procurement.view" permission. This is about your access, '
+            'not about the campaign.',
+        child: Text('routing hidden',
+            style: AppType.bodySmall(color: AppColors.textTertiary)
+                .copyWith(fontSize: 10)),
+      );
+    }
     final r = _routingBySlug[p.slug];
     final ok = r != null && r.isConfigured;
     final color = ok ? AppColors.success : AppColors.error;
@@ -167,7 +205,60 @@ class _AdminMarketingSectionState
     );
   }
 
+  /// WHICH FORM THE PUBLIC PAGE WILL ACTUALLY DRAW — and a warning when
+  /// that is not the form the campaign's service implies.
+  ///
+  /// The service key lives twice on purpose: authoritatively in the
+  /// staff-only `campaignRouting/{slug}` (which the fan-out reads and
+  /// the public page may never read), and mirrored onto the page
+  /// document so the landing page can pick its form. The editor writes
+  /// both in one batch, so they cannot drift going forward — but every
+  /// campaign saved BEFORE the mirror existed has no key on its page
+  /// document at all, and those pages keep drawing the flight form
+  /// until someone opens and re-saves them. Silently. This says so.
+  Widget? _formPill(MarketingPage p) {
+    if (!_routingReadable) return null;
+    final r = _routingBySlug[p.slug];
+    if (r == null) return null;
+    final mirrored = p.serviceKey.trim();
+    final effective = mirrored.isEmpty ? 'flight' : mirrored;
+    final stale = mirrored != r.serviceKey;
+    final spec = marketingFormFor(effective);
+    final name = effective == 'flight'
+        ? 'air ticket'
+        : (spec?.serviceLabel.toLowerCase() ?? 'no form');
+    final color = stale
+        ? AppColors.error
+        : (spec == null && effective != 'flight'
+            ? AppColors.gold700
+            : AppColors.textSecondary);
+    final label = stale
+        ? 'SHOWS $name FORM — RE-SAVE'
+        : (spec == null && effective != 'flight'
+            ? 'NO FORM — WHATSAPP ONLY'
+            : '${name.toUpperCase()} FORM');
+    return Tooltip(
+      message: stale
+          ? 'This page still shows the $name form, but the campaign is '
+              'set up as "${r.serviceKey}". Open it and press Save — '
+              'nothing else needs changing.'
+          : 'The form a visitor to /promo/${p.slug} is asked to fill in.',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .10),
+          border: Border.all(color: color.withValues(alpha: .6)),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(label,
+            style: AppType.bodySmall(color: color)
+                .copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+
   String _routingSummary(MarketingPage p) {
+    if (!_routingReadable) return '';
     final r = _routingBySlug[p.slug];
     if (r == null) return ' · routing not set up';
     final bits = <String>[
@@ -202,6 +293,7 @@ class _AdminMarketingSectionState
 
   Widget _pageCard(MarketingPage p) {
     final conv = (p.conversionRate * 100).toStringAsFixed(1);
+    final formPill = _formPill(p);
     return AdminPanel(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -215,6 +307,10 @@ class _AdminMarketingSectionState
           _statusPill(p),
           const SizedBox(width: 6),
           _routingPill(p),
+          if (formPill != null) ...[
+            const SizedBox(width: 6),
+            formPill,
+          ],
         ]),
         subtitle: Text(
             '/promo/${p.slug} · ${p.views} views · ${p.waClicks} WhatsApp '
@@ -230,12 +326,15 @@ class _AdminMarketingSectionState
             onPressed: () => openExternal(
                 'https://mavensflytravel.com/promo/${p.slug}'),
           ),
-          IconButton(
-            tooltip: 'Edit content & settings',
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            onPressed: () => _edit(context, p),
-          ),
-          if (p.status != 'published')
+          // Preview is the only action a read-only viewer keeps: it
+          // opens the public page, which they could visit anyway.
+          if (_canManage)
+            IconButton(
+              tooltip: 'Edit content & settings',
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              onPressed: () => _edit(context, p),
+            ),
+          if (_canManage && p.status != 'published')
             IconButton(
               tooltip: 'Publish (copies draft to the live page)',
               icon: const Icon(Icons.publish_outlined,
@@ -259,27 +358,29 @@ class _AdminMarketingSectionState
                 if (go) await _setStatus(p, 'published', publish: true);
               },
             ),
-          if (p.status == 'published')
+          if (_canManage && p.status == 'published')
             IconButton(
               tooltip: 'Pause (page shows "promotion ended")',
               icon: const Icon(Icons.pause_circle_outline, size: 18),
               onPressed: () => _setStatus(p, 'paused'),
             ),
-          IconButton(
-            tooltip: 'Duplicate as a new campaign',
-            icon: const Icon(Icons.copy_all_outlined, size: 18),
-            onPressed: () => _duplicate(p),
-          ),
-          IconButton(
-            tooltip: p.status == 'archived' ? 'Restore' : 'Archive',
-            icon: Icon(
-                p.status == 'archived'
-                    ? Icons.unarchive_outlined
-                    : Icons.archive_outlined,
-                size: 18),
-            onPressed: () => _setStatus(
-                p, p.status == 'archived' ? 'draft' : 'archived'),
-          ),
+          if (_canManage)
+            IconButton(
+              tooltip: 'Duplicate as a new campaign',
+              icon: const Icon(Icons.copy_all_outlined, size: 18),
+              onPressed: () => _duplicate(p),
+            ),
+          if (_canManage)
+            IconButton(
+              tooltip: p.status == 'archived' ? 'Restore' : 'Archive',
+              icon: Icon(
+                  p.status == 'archived'
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined,
+                  size: 18),
+              onPressed: () => _setStatus(
+                  p, p.status == 'archived' ? 'draft' : 'archived'),
+            ),
         ]),
       ),
     );
@@ -383,17 +484,60 @@ class _AdminMarketingSectionState
       }
       return;
     }
+    // Routing is read from the source campaign, not assumed.
+    //
+    // It was simply not copied: a duplicated campaign landed with NO
+    // ROUTING AT ALL, which by design routes its requests to nobody.
+    // The copy looked complete on every column of the list except the
+    // one that decides whether a supplier is ever asked to quote.
+    //
+    // Read fresh rather than trusting the list's joined stream: the
+    // vendor panel is the commercially sensitive half, and copying a
+    // stale one to a new campaign is worse than copying none.
+    final srcRouting = await db
+        .collection('campaignRouting')
+        .doc(p.slug)
+        .get()
+        .then((d) => d.exists
+            ? CampaignRouting.fromMap(d.data() ?? const {})
+            : null)
+        .catchError((_) => null);
+    // No routing on the source (a campaign that predates routing, or
+    // one nobody configured): the copy still gets a routing document,
+    // UNCONFIGURED, carrying the source page's service. That keeps the
+    // pair complete — an unconfigured campaign routes to nobody, which
+    // is the designed safe failure, and it is honest about what the
+    // copy sells.
+    final copyRouting =
+        srcRouting ?? CampaignRouting(serviceKey: p.serviceKey);
+    final docs = campaignDocuments(
+      routing: copyRouting,
+      page: MarketingPage(
+        slug: slug,
+        internalName: '${p.internalName} (copy)',
+        status: 'draft',
+        draft: p.draft.isEmpty ? p.published : p.draft,
+        campaign: p.campaign,
+        // The SEO IDENTITY is deliberately not copied.
+        //
+        // Two published pages sharing a title or a description is
+        // what the build's meta check hard-fails on, and the
+        // prerenderer now appends the slug to keep the deploy
+        // alive — which is a rescue, not a result: two pages with
+        // one identity compete with each other in search. The
+        // operator writes the copy's own title.
+        //
+        // noindex IS carried over: it is a visibility decision
+        // about this kind of page, not an identity.
+        seo: {
+          if (p.seo['ogImage'] != null) 'ogImage': p.seo['ogImage'],
+          'noindex': p.seo['noindex'] == true,
+        },
+      ),
+    );
     final batch = db.batch()
-      ..set(
-          target,
-          MarketingPage(
-            slug: slug,
-            internalName: '${p.internalName} (copy)',
-            status: 'draft',
-            draft: p.draft.isEmpty ? p.published : p.draft,
-            campaign: p.campaign,
-            seo: p.seo,
-          ).toMap())
+      ..set(target, docs.page)
+      ..set(db.collection('campaignRouting').doc(slug), docs.routing)
       ..set(db.collection('marketingPages').doc('_index'), {
         'slugs': FieldValue.arrayUnion([slug]),
       }, SetOptions(merge: true));
@@ -407,17 +551,39 @@ class _AdminMarketingSectionState
   }
 
   Future<void> _createSaudiSeed(BuildContext context) async {
-    await FirebaseFirestore.instance
-        .collection('marketingPages')
-        .doc('saudi-promo-tickets')
-        .set(MarketingPage(
-          slug: 'saudi-promo-tickets',
-          internalName: 'Saudi Promo Tickets',
-          status: 'published',
-          draft: saudiPromoSeed,
-          published: saudiPromoSeed,
-          campaign: saudiCampaignSeed,
-        ).toMap());
+    // `_index` in the same batch as the page.
+    //
+    // The seed wrote only the campaign document, so the slug never
+    // reached the prerenderer's public slugs pointer — the one thing
+    // that gives an ad click an instant first paint instead of a blank
+    // screen while 2.5 MB of engine downloads. The page worked and was
+    // simply slow, which is the failure nobody reports.
+    final db = FirebaseFirestore.instance;
+    await (db.batch()
+          ..set(
+              db.collection('marketingPages').doc('saudi-promo-tickets'),
+              MarketingPage(
+                slug: 'saudi-promo-tickets',
+                internalName: 'Saudi Promo Tickets',
+                status: 'published',
+                draft: saudiPromoSeed,
+                published: saudiPromoSeed,
+                campaign: saudiCampaignSeed,
+                // The public mirror of the routing key: this campaign
+                // sells air tickets, and the landing page picks its
+                // form from it.
+                serviceKey: 'flight',
+                // An ad landing page is reached by the ad. Nothing on
+                // the site links to /promo/*, so an indexable one is
+                // an orphan and fails the build's SEO check.
+                seo: const {'noindex': true},
+              ).toMap(),
+              SetOptions(merge: true))
+          ..set(db.collection('marketingPages').doc('_index'), {
+            'slugs': FieldValue.arrayUnion(['saudi-promo-tickets']),
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          }, SetOptions(merge: true)))
+        .commit();
   }
 
   void _edit(BuildContext context, MarketingPage? existing) {
@@ -467,9 +633,16 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       text: widget.existing?.seo['description'] as String? ?? '');
   late final _seoOg = TextEditingController(
       text: widget.existing?.seo['ogImage'] as String? ?? '');
-  late bool _noindex = widget.existing?.seo['noindex'] == true;
-  late final _why = TextEditingController(
-      text: (_draft['whyBullets'] as List? ?? const []).join('\n'));
+  /// NEW campaigns start hidden from search. An ad landing page is
+  /// reached by the ad, not by a crawl, and nothing on this site links
+  /// to /promo/* — so an indexable campaign page is an ORPHAN by the
+  /// build's own SEO rule and fails the deploy outright. Defaulting the
+  /// other way made "create a campaign" a trap.
+  ///
+  /// An EXISTING page keeps whatever it was saved with.
+  late bool _noindex = widget.existing == null
+      ? true
+      : widget.existing!.seo['noindex'] == true;
   late final _trust = TextEditingController(
       text: (_draft['trust'] as List? ?? const []).join('\n'));
   late final _faqs = TextEditingController(
@@ -514,10 +687,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       TextEditingController(text: _cfg.fareCurrency);
   late final _campFareLabel =
       TextEditingController(text: _cfg.fareLabel);
-  late final _campCountdownTitle =
-      TextEditingController(text: _cfg.countdownTitle);
-  late final _campCountdownBody =
-      TextEditingController(text: _cfg.countdownBody);
   late bool _campShowForm = _cfg.showTicketForm;
   late bool _campShowPassport = _cfg.showPassport;
   late bool _campShowWhatsApp = _cfg.showWhatsApp;
@@ -632,8 +801,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       _campFormSubtitle, _campCountdownLabel, _campCountdownOpenLabel,
       _campFooterContact, _campEndedTitle, _campEndedBody,
       _campBookingEndsAt, _campFareFrom, _campFareTo,
-      _campFareCurrency, _campFareLabel, _campCountdownTitle,
-      _campCountdownBody,
+      _campFareCurrency, _campFareLabel,
     ]) {
       c.dispose();
     }
@@ -700,8 +868,13 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         formSubtitle: _campFormSubtitle.text.trim(),
         countdownLabel: _campCountdownLabel.text.trim(),
         countdownOpenLabel: _campCountdownOpenLabel.text.trim(),
-        countdownTitle: _campCountdownTitle.text.trim(),
-        countdownBody: _campCountdownBody.text.trim(),
+        // The dedicated countdown SECTION was removed from the page:
+        // it rendered a second live clock counting to the same moment
+        // as the hero's, ~230px below it. Its two copy fields drove
+        // nothing, so the inputs are gone — but the saved text is
+        // carried forward rather than blanked.
+        countdownTitle: _cfg.countdownTitle,
+        countdownBody: _cfg.countdownBody,
         footerContactLine: _campFooterContact.text.trim(),
         endedTitle: _campEndedTitle.text.trim(),
         endedBody: _campEndedBody.text.trim(),
@@ -717,11 +890,15 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       return;
     }
     final draft = <String, dynamic>{
+      // The EXISTING draft first, then this editor's fields on top.
+      //
+      // The map used to be rebuilt from scratch out of `contentKeys`,
+      // so the moment a key left that list its stored value was wiped
+      // on the next save. Nothing in this system deletes what someone
+      // typed — a key we no longer offer is a key we no longer show,
+      // not a key we erase.
+      ...(widget.existing?.draft ?? const {}),
       for (final (key, _) in contentKeys) key: _ctl(key).text.trim(),
-      'whyBullets': [
-        for (final l in _why.text.split('\n'))
-          if (l.trim().isNotEmpty) l.trim()
-      ],
       'trust': [
         for (final l in _trust.text.split('\n'))
           if (l.trim().isNotEmpty) l.trim()
@@ -809,7 +986,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       // the server. A save must never write back the STALE values this
       // dialog opened with — with merge:true, absent keys keep the live
       // counters. Only a brand-new page writes its zeros.
-      final pageMap = page.toMap();
+      // ONE function, TWO documents: the public page and its private
+      // routing, with the service key taken from the routing so the
+      // page's form and the fan-out's columns cannot disagree.
+      final docs = campaignDocuments(page: page, routing: _routing);
+      final pageMap = docs.page;
       if (widget.existing != null) {
         pageMap.remove('views');
         pageMap.remove('waClicks');
@@ -818,7 +999,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       final batch = db.batch()
         ..set(ref, pageMap, SetOptions(merge: true))
         ..set(db.collection('campaignRouting').doc(slug),
-            _routing.toMap(), SetOptions(merge: true))
+            docs.routing, SetOptions(merge: true))
         // The public slugs-only pointer the build-time prerenderer
         // reads (anonymous `list` is closed on this collection, and
         // slugs are already public — they are the ad URLs). Saving a
@@ -951,13 +1132,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               ),
             ),
           TextField(
-              controller: _why,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                  labelText: 'Why-us bullets (one per line)',
-                  isDense: true)),
-          const SizedBox(height: 4),
-          TextField(
               controller: _trust,
               maxLines: 4,
               decoration: const InputDecoration(
@@ -1032,14 +1206,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
               1,
               null
             ),
-            (
-              _campCountdownTitle,
-              'Countdown section title (default "The Countdown Is '
-                  'On")',
-              1,
-              null
-            ),
-            (_campCountdownBody, 'Countdown section text', 2, null),
             (
               _campFareNote,
               'Indicative fare note',
@@ -1303,11 +1469,20 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
             value: _noindex,
             onChanged: (v) => setState(() => _noindex = v),
             title: const Text('No-index (hide from search engines)'),
-            subtitle: const Text(
+            subtitle: Text(
                 'The page stays live and reachable by its link — it '
-                'only asks search engines not to list it. Use for '
-                'ad-only landing pages.',
-                style: TextStyle(fontSize: 11.5)),
+                'only asks search engines not to list it. This is the '
+                'right setting for an ad landing page: the visitor '
+                'arrives from the ad, not from a search.'
+                '${_noindex ? '' : '\n\nWARNING: nothing on the '
+                    'website links to campaign pages, so a searchable '
+                    'campaign is a page Google can find but no visitor '
+                    'can navigate to — and the deploy\'s SEO check '
+                    'refuses it. Turn this back on unless the campaign '
+                    'has been linked from the site.'}',
+                style: TextStyle(
+                    fontSize: 11.5,
+                    color: _noindex ? null : AppColors.error)),
           ),
         ]),
       ),

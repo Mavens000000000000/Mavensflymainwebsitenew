@@ -6,9 +6,21 @@ Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKL
 
 ---
 
-## 🔴 Task 0a — Five IAM roles. Nothing works without this. (3 minutes)
+## ⬛ Task 0a — SUPERSEDED. Do not do this. (0 minutes)
 
-**This is why the Procurement Desk does not work.**
+> **No longer applies as of the Coolify migration.** The backend stopped
+> being Cloud Functions and became a plain Node service on the Coolify
+> box (`server/`), precisely because deploying functions needs the Blaze
+> plan. `deploy.yml` now ships Hosting and Firestore rules only — both
+> work on Spark — and it deploys no functions at all, so the five IAM
+> roles below fix nothing. Granting a deploy account Cloud Functions
+> Admin and Artifact Registry Administrator for a pipeline that never
+> touches either is permission it does not need.
+>
+> Kept here rather than deleted so the history reads straight. The
+> original text follows.
+
+**(Historical) This is why the Procurement Desk did not work.**
 
 Your deploy pipeline has run 193 times and reported success every time.
 It has been deploying the website and the security rules correctly — and
@@ -61,7 +73,7 @@ any of this.
 
 ---
 
-## 🔴 Task 0 — Turn off the eleven test logins (10 minutes) — DO THIS TODAY
+## ✅ Task 0 — Turn off the eleven test logins — DONE 2026-08-12
 
 While the customer portal was being built, eleven test accounts were created so
 the login, booking and tracking screens could be checked end to end. They all
@@ -304,8 +316,9 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 22**
-(it was 21).
+You can confirm it took: the Gateway health check reports **version 23**
+(it was 21). Deploying once covers Task 9 **and** Task 11 below — they
+are the same paste of the same file.
 
 **If you deploy and forget:** nothing breaks and nothing is lost from the
 existing columns. The row still arrives — it just arrives without the new
@@ -316,6 +329,141 @@ cannot shift the rest of the row sideways.
 **This is a different script from Task 6.** Task 6 is the *vendor sheet*
 script (`mavensfly-sheet-endpoint.gs`); this is the *Gateway*
 (`mavensfly-gateway.gs`). Doing one does not do the other.
+
+---
+
+## 🟡 Task 11 — Create the Confirmed Booking Data sheet (3 minutes)
+
+**Deployed 22 August 2026. Until you do this, the Booking CRM keeps
+every confirmed booking perfectly — it just does not appear in a
+spreadsheet.**
+
+Nothing is lost while this is undone. The CRM is the record; the sheet
+is a mirror of it, and any booking made before you connect it is written
+into the sheet the first time it changes afterwards (and the heal pass
+catches the rest within a few minutes).
+
+1. Deploy the Gateway script exactly as Task 9 describes — it is the
+   same file and the same paste, so if you have already done Task 9
+   since 22 August, skip to step 2.
+2. In the admin: **Google Sheets → Confirmed Booking Data → Create the
+   booking sheet**. It appears in *MavensFLY Procurement* in your Drive,
+   beside the Central Leads register.
+3. That is all. Bookings start arriving as they are created and edited.
+
+**What you get.** A *Bookings* tab with one row per booking — status,
+customer, department, travel dates, money, margin, overdue work,
+vouchers issued and the refund position. A *Services* tab with one row
+per leg, because an Umrah booking is a flight, two hotels and a visa. A
+*Dashboard* tab whose figures are live formulas, and per-service tabs
+(Air Tickets, Hotels, Visas, Umrah, Transport) that are filtered views
+of the Services tab rather than copies.
+
+**One row per booking, always.** A booking edited forty times is forty
+writes and one row. The script has no "append" action at all, so no
+retry, re-sync or double-save can produce a duplicate.
+
+**This sheet carries your customers' names and phone numbers.** Like the
+Central Leads register, it must never be shared with a supplier. The
+Gateway refuses to write booking rows into any other spreadsheet.
+
+**Typing in it.** The one column you own is *Internal Remarks* — the CRM
+never writes it and never overwrites it. Everything else is rewritten
+the next time that booking changes, so a correction typed there is lost;
+make it in the console instead. Google will warn you when you edit one
+of those cells.
+
+---
+
+## 🟡 Task 13 — Who may CANCEL a booking (3 minutes)
+
+**Deployed 22 August 2026. Do this after the next deploy or only you
+will be able to cancel a booking.**
+
+Cancelling is not an edit. It ends a customer's arrangement and decides
+what they are owed back, so it now takes its own permission —
+`bookings.cancel` — in the console **and** in the database rules. Until
+today that permission existed and was checked nowhere, which meant
+anybody who could correct a room type could also end the booking.
+
+Every desk that can edit bookings is *supposed* to have it, and the
+built-in department defaults now include it. But an account whose
+permissions you have already saved by hand keeps exactly what you saved
+— and none of those saved sets contain `bookings.cancel`, because
+nothing used it.
+
+So, once: **Admin → Users**, and either
+
+- press **Apply department defaults** for the desks that should have it
+  (Sales, Umrah, Tours, Visas, Hotels, Ticketing), or
+- tick **bookings.cancel** for the individual people you want to trust
+  with it.
+
+Transport and Group Tickets are read-only on bookings by default and
+correctly get neither.
+
+**How to tell it worked:** open any confirmed booking as that user. The
+red *Cancel booking* button appears only for someone who holds the
+permission. If they press it without it, the database refuses the write
+as well — the hidden button is not the enforcement.
+
+---
+
+## 🟡 Task 12 — Notifications: check who gets what (10 minutes)
+
+**Deployed 22 August 2026. Nothing is broken until you do this — but
+some things that used to WhatsApp everybody now do not, on purpose.**
+
+Every notification used to go out on WhatsApp AND push, to the whole
+department and to you, whatever it was — including "lead status
+changed". That is the fastest way to teach a team to ignore the phone,
+and then the message that actually mattered is ignored with the rest.
+
+Each event now has its own setting. **Admin → Settings → WhatsApp & Push
+Notifications → Event & channel matrix.** Every row is one event: who it
+reaches, how loud it is, and whether it may use WhatsApp and push.
+
+**What changed by default.** These still WhatsApp: a new lead, a new
+request, a supplier quote, a supplier booking, a booking confirmed, a
+booking cancelled, a payment received, an overdue task, and a deadline
+about to pass. These are now in-app and push only: lead status changes,
+sheet imports, invoices created, quotations created, follow-ups,
+assignments. **Anything can be switched back on in the matrix** — one
+tick, saved instantly, no deploy.
+
+**Three things worth knowing:**
+
+1. **Your staff can turn a channel DOWN, never UP.** Each person has
+   "My notifications" behind the bell icon. They can stop WhatsApp for
+   an event; they cannot start one you have switched off. The in-app
+   notification centre always receives everything, so nothing is ever
+   lost — only the interruption changes.
+2. **A staff member with an unverified mobile gets no WhatsApp at all.**
+   Verify numbers under **Admin → Users** (there is a "verified" switch
+   beside the number). This is deliberate: a WhatsApp to an unproven
+   number is a customer's details sent to a stranger.
+3. **Quiet hours now apply to your team, not only to suppliers.** Set
+   them in Admin → Settings (`quietFrom` / `quietTo`). Messages held
+   overnight are delivered when the window ends — except URGENT ones,
+   which go straight through. Today only one event is urgent: a booking
+   deadline about to pass. A ticketing time limit expiring at 4am
+   cancels a confirmed sale in silence, and that is worth a phone
+   ringing.
+
+**Two things still need YOU, and cannot be done from the code:**
+
+- **WhatsApp templates for the new events.** Twilio only delivers a
+  template Meta has approved, outside a 24-hour reply window. The new
+  booking events (deadline, cancelled, confirmed, overdue task) reuse
+  the general template today; if you want their own wording, add them
+  under **Admin → WhatsApp Templates** and submit for approval the same
+  way the vendor templates were done.
+- **Push notifications need a mobile app, and there is not one yet.**
+  The server sends FCM to `staff/{email}.fcmTokens`, and nothing writes
+  those tokens because no Android or iOS build exists. Everything marked
+  "Push" in the matrix is therefore inert until an app ships. WhatsApp
+  and the in-app centre both work today. This is stated plainly here
+  rather than left to be discovered.
 
 ---
 
@@ -353,6 +501,18 @@ finds everything already correct and writes nothing. It also tells you
 what it deliberately left alone and why — a cancelled invoice, for
 instance, is skipped, because re-posting one would undo a cancellation
 somebody meant.
+
+---
+
+## 🤝 Handing this list to an assistant
+
+[`COWORK-OWNER-TASKS.md`](COWORK-OWNER-TASKS.md) is this same list
+rewritten as a brief you can paste to Cowork, or to anyone with your
+browser sessions. It carries the house rules (never delete anything in
+Drive or Firestore, never share a sheet by link, test only against ZZ
+and only to +92 325 7359610), puts the tasks in dependency order, and
+says which two decisions must come back to you rather than being made:
+the tax re-post, and whether customers get emailed a supplier's rate.
 
 ---
 
