@@ -40,6 +40,30 @@ abstract final class FirebaseBootstrap {
   static bool _initialized = false;
   static bool get initialized => _initialized;
 
+  /// Whether a connection attempt is still in flight.
+  ///
+  /// `initialized == false` used to mean two completely different
+  /// things — "still connecting" and "gave up" — and the admin screen
+  /// read it as the second one. On a Lahore mobile connection the
+  /// Firebase SDK took nine seconds to arrive, the four-second boot
+  /// timeout fired, and /admin painted "Backend not connected — admin
+  /// unavailable." while the connection was still being made.
+  static bool _connecting = false;
+  static bool get connecting => _connecting;
+
+  /// Fires whenever [initialized] or [connecting] changes, so a screen
+  /// can stop reading a static bool once at build time and never
+  /// hearing about it again. That is why the dead end sat there for
+  /// forty seconds after the backend was actually up.
+  static final ValueNotifier<int> state = ValueNotifier<int>(0);
+
+  static void _announce() => state.value++;
+
+  /// How many attempts have failed outright. The terminal message is
+  /// for the third one, not the first slow fetch.
+  static int _failures = 0;
+  static int get failures => _failures;
+
   /// `host:port` of a local Auth emulator, empty in every normal build.
   ///
   /// Set only when FIRESTORE_EMULATOR is also set, so a build can never
@@ -51,6 +75,8 @@ abstract final class FirebaseBootstrap {
   /// app keeps working on sample data.
   static Future<void> ensureInitialized() async {
     if (!isConfigured || _initialized) return;
+    _connecting = true;
+    _announce();
     try {
       await Firebase.initializeApp(
         options: const FirebaseOptions(
@@ -119,7 +145,26 @@ abstract final class FirebaseBootstrap {
       }
     } catch (e) {
       // Never let a backend hiccup take the storefront down.
+      _failures++;
       debugPrint('Firebase init failed, continuing with sample data: $e');
+    } finally {
+      _connecting = false;
+      _announce();
+    }
+  }
+
+  /// Tries again, with a widening gap between attempts.
+  ///
+  /// Three tries over about fourteen seconds. A slow CDN fetch is not a
+  /// failure, and treating one as a failure is what put a terminal
+  /// error on the screen of anybody on a normal Pakistani mobile
+  /// connection.
+  static Future<void> retryUntilUp({int attempts = 3}) async {
+    for (var i = 0; i < attempts && !_initialized; i++) {
+      if (i > 0) {
+        await Future<void>.delayed(Duration(seconds: 2 * i * i + 2));
+      }
+      await ensureInitialized();
     }
   }
 }

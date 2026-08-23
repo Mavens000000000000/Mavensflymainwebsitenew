@@ -56,7 +56,7 @@ Google's listing is the stale one), and the five package pages (all real).
 
 # ORDER MATTERS. Task 1 unblocks 6 and 7.
 
-## 1 · Gateway script → v24 (5 min) · DO THIS FIRST
+## 1 · Gateway script → v25 (5 min) · DO THIS FIRST
 
 Last round this was refused five times by *"Permission for this action
 was denied by the Claude Code auto mode classifier."* That is a guard in
@@ -72,8 +72,19 @@ your session, not in MavensFly. In order:
   deployments → pencil → Version: New version → Deploy** (same
   deployment, so the URL does not change).
 
-**Verify:** open the `/exec` URL. It must answer `"version": 24`. It
+**Verify:** open the `/exec` URL. It must answer `"version": 25`. It
 answered `21` last time. **Report the number you see.**
+
+**Then, whatever number it reports:** in the admin, open **Central sheets
+→ Confirmed Booking Data** and press **Repair & repaint**. This is safe
+at any time — it adds any per-service tab the sheet is missing, rebuilds
+the dashboard and the colours, and touches no booking data. Nothing is
+renamed and nothing is deleted. The register was missing its **Tours**
+tab; the snackbar will name any tab it adds. **Report what it says.**
+
+This step works even if the deploy above is still stuck: from v25 the
+tab list is sent WITH the request by the server, so the Apps Script no
+longer has to be redeployed for a new service to get its tab.
 
 ## 2 · Give the desks "Cancel bookings" (5 min)
 
@@ -138,11 +149,14 @@ Report:
 
 ## 6 · Create the Confirmed Booking Data sheet (5 min) · needs task 1
 
-1. **Google Sheets → Booking Data → Create the booking sheet.**
+1. **Google Sheets → Booking Data → Create the booking sheet.** If one
+   already exists this ADOPTS it and repairs it — it will not make a
+   second spreadsheet, and it will not touch any booking data.
 2. **Verify** it appears in Drive under *MavensFLY Procurement*, beside
    the Central Leads register, with tabs: `Dashboard`, `Bookings`,
-   `Services`, `Air Tickets`, `Hotels`, `Visas`, `Umrah`, `Transport`,
-   `Other Services`.
+   `Services`, `Air Tickets`, `Hotels`, `Visas`, `Umrah`, `Tours`,
+   `Transport`, `Other Services`. **`Tours` is the one that was
+   missing** — if it is there, task 1 worked.
 3. **Check its sharing is private** — it carries customer names and phone
    numbers. If it is shared with anyone, report it; do not fix it by
    deleting the file.

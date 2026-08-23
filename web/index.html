@@ -344,6 +344,65 @@
       <li><a href="/contact">Contact Us</a></li>
     </ul>
   </noscript>
-  <script src="flutter_bootstrap.js" async></script>
+  <!--
+    ── THE FIREBASE SDK IS SERVED FROM HERE, NOT FROM GOOGLE ──────────
+
+    Measured from Lahore on 23 August 2026, on the owner's own machine:
+
+      gstatic.com/…/firebase-app.js    8,908 ms
+      gstatic.com/…/firebase-auth.js   2,863 ms
+      firebase-firestore-pipelines.js  pending for many seconds
+      mavensflytravel.com/main.dart.js fast, 200  (1 MB, own origin)
+
+    Everything from our own domain was quick; everything from Google's
+    CDN was not. The four-second boot timeout fired before the SDK
+    landed and /admin painted "Backend not connected — admin
+    unavailable." It recovered by itself about forty seconds later,
+    which is long enough for any member of staff to report the system
+    as down.
+
+    `firebase_core_web` injects those scripts itself and skips doing so
+    when `window.firebase_core` is already set. So we import our own
+    copies first and set the globals it looks for. The vendored modules
+    were rewritten to import `./firebase-app.js` relatively, so nothing
+    reaches gstatic at runtime.
+
+    FAIL-SAFE BY CONSTRUCTION: the globals are only published when ALL
+    four modules load. If anything here throws, they stay unset, the
+    plugin injects from the CDN exactly as it does today, and the worst
+    case is the behaviour we already had. Flutter is booted from inside
+    both paths, so the app starts either way.
+  -->
+  <script type="module">
+    const V = './vendor/firebase/';
+    const boot = () => {
+      const s = document.createElement('script');
+      s.src = 'flutter_bootstrap.js';
+      s.async = true;
+      document.body.appendChild(s);
+    };
+    (async () => {
+      try {
+        const [app, auth, firestore, analytics] = await Promise.all([
+          import(V + 'firebase-app.js'),
+          import(V + 'firebase-auth.js'),
+          import(V + 'firebase-firestore-pipelines.js'),
+          import(V + 'firebase-analytics.js'),
+        ]);
+        // Published together or not at all — a half-set of globals
+        // would make the plugin skip the injection of the ones that
+        // ARE missing.
+        window.firebase_auth = auth;
+        window.firebase_firestore = firestore;
+        window.firebase_analytics = analytics;
+        window.firebase_core = app;
+      } catch (e) {
+        console.warn('Local Firebase SDK unavailable, falling back to '
+          + 'the CDN:', e);
+      }
+      boot();
+    })();
+  </script>
+  <noscript><script src="flutter_bootstrap.js" async></script></noscript>
 </body>
 </html>

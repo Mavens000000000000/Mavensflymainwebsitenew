@@ -85,8 +85,16 @@ Converting a lead opens the same form through
 
 `tour` gained a spec; `groupTicket` reuses the air-ticket spec;
 `groundHandling` stays on the escape hatch deliberately. Air tickets
-gained trip type and arrival; Umrah gained a travellers list. Gateway
-v24 adds the Tours view to the register.
+gained trip type and arrival; Umrah gained a travellers list.
+
+The register's per-service tabs are DERIVED from `SERVICE_LABELS` in
+`functions/booking-mirror.js` (Gateway v25) and sent with every
+create/adopt/refresh, so adding a service adds its tab with no second
+edit and no Apps Script re-deploy. Every one of those three actions
+self-heals an existing register — a missing tab is added, a drifted one
+rewritten, a correct one left alone — and answers with `tabsAdded`,
+which the console names in its snackbar. Nothing is ever renamed or
+deleted.
 
 ### Costing and accounting
 

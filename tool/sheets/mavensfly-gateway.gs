@@ -2410,6 +2410,24 @@ var BOOKING_TEAM_COLUMNS = ["Internal Remarks"];
 // The service tabs the brief asks for are FILTER views over Services,
 // not copies. A copy is a second source of truth that drifts; a view
 // cannot disagree with what it filters.
+//
+// ── THIS LIST IS A FALLBACK, NOT THE REGISTRY ──────────────────────────
+//
+// The caller sends `serviceViews`, derived from the one service
+// registry in functions/booking-mirror.js, and that is what gets built.
+// This copy is used only when an older caller sends nothing.
+//
+// It exists because of what happened on 23 August 2026: `tour` had been
+// a service in the CRM for weeks, its rows were landing on the Services
+// tab, and the live register had no `Tours` tab — this list had been
+// written once and never edited again, and no test could see the
+// difference because both halves agreed with themselves. A list that
+// arrives with the request cannot go stale between deployments, which
+// matters here more than most places: this file is pasted into the
+// Apps Script editor by hand.
+//
+// tool/rules/bookingmirror.test.mjs pins it against the registry so the
+// fallback cannot quietly diverge from what the server sends.
 var BOOKING_SERVICE_VIEWS = [
   ["Air Tickets", "Air ticket"],
   ["Hotels", "Hotel"],
@@ -2418,6 +2436,29 @@ var BOOKING_SERVICE_VIEWS = [
   ["Tours", "Tour"],
   ["Transport", "Transport"],
   ["Other Services", "Other service"]];
+
+/**
+ * The tab list to build: what the caller sent, or the fallback.
+ *
+ * Anything malformed is dropped rather than guessed at — a tab named
+ * "undefined" filtering nothing is worse than a tab that is missing,
+ * because it looks like it works.
+ */
+function bookingViewsFrom_(sent) {
+  if (!sent || !sent.length) return BOOKING_SERVICE_VIEWS;
+  var out = [];
+  var seen = {};
+  for (var i = 0; i < sent.length; i++) {
+    var pair = sent[i];
+    if (!pair || pair.length < 2) continue;
+    var name = String(pair[0] || "").trim();
+    var label = String(pair[1] || "").trim();
+    if (!name || !label || seen[name]) continue;
+    seen[name] = true;
+    out.push([name, label]);
+  }
+  return out.length ? out : BOOKING_SERVICE_VIEWS;
+}
 
 /** A tab with the given headers, created or repaired. */
 function bookingTab_(ss, name, columns, index) {
@@ -2558,20 +2599,54 @@ function bookingDashboardTab_(ss) {
   return sheet;
 }
 
-/** Per-service tabs, as live views. */
-function bookingServiceViews_(ss) {
-  for (var i = 0; i < BOOKING_SERVICE_VIEWS.length; i++) {
-    var name = BOOKING_SERVICE_VIEWS[i][0];
-    var label = BOOKING_SERVICE_VIEWS[i][1];
+/**
+ * Per-service tabs, as live views. Self-healing.
+ *
+ * Every call brings the sheet up to the list it was given: a tab that
+ * is missing is added, a tab whose header or filter has drifted is
+ * rewritten, and a tab that is already right is left completely alone —
+ * including the column widths and freezes somebody set by hand.
+ *
+ * A tab is never renamed and never deleted, not even one for a service
+ * that no longer exists. It costs nothing to leave, and its formula
+ * simply returns no rows.
+ *
+ * Returns the names of the tabs it had to create, so the caller can say
+ * what changed instead of "done".
+ */
+function bookingServiceViews_(ss, sent) {
+  var views = bookingViewsFrom_(sent);
+  var added = [];
+  for (var i = 0; i < views.length; i++) {
+    var name = views[i][0];
+    var label = views[i][1];
+    var formula =
+      '=IFERROR(FILTER(Services!A2:Q,Services!C2:C="' + label + '"),"")';
     var sheet = ss.getSheetByName(name);
-    if (!sheet) sheet = ss.insertSheet(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+      added.push(name);
+    } else if (bookingViewIsCurrent_(sheet, formula)) {
+      continue;
+    }
     sheet.clear();
     sheet.getRange(1, 1, 1, BOOKING_SERVICE_COLUMNS.length)
       .setValues([BOOKING_SERVICE_COLUMNS]).setFontWeight("bold");
     sheet.setFrozenRows(1);
-    sheet.getRange(2, 1).setFormula(
-      '=IFERROR(FILTER(Services!A2:Q,Services!C2:C="' + label + '"),"")');
+    sheet.getRange(2, 1).setFormula(formula);
   }
+  return added;
+}
+
+/** True when this tab already IS the view we would write. */
+function bookingViewIsCurrent_(sheet, formula) {
+  if (sheet.getLastColumn() < BOOKING_SERVICE_COLUMNS.length) return false;
+  var headers = sheet
+    .getRange(1, 1, 1, BOOKING_SERVICE_COLUMNS.length).getValues()[0];
+  for (var i = 0; i < BOOKING_SERVICE_COLUMNS.length; i++) {
+    if (String(headers[i]) !== BOOKING_SERVICE_COLUMNS[i]) return false;
+  }
+  return String(sheet.getRange(2, 1).getFormulas()[0][0]) === formula;
 }
 
 /**
@@ -2614,15 +2689,30 @@ function protectBookingSheet_(tab) {
   }
 }
 
-/** Create (or adopt, idempotently) the booking register. */
+/**
+ * Create (or adopt, idempotently) the booking register.
+ *
+ * ADOPTING REPAIRS. It used to touch only the two data tabs and return
+ * — which meant that once a register existed, pressing "Create booking
+ * sheet" could never add anything to it, and the only way a new service
+ * tab could appear was to make a brand new spreadsheet. That is why the
+ * live register sat without a `Tours` tab: the button that looked like
+ * it would fix it was, by construction, the one button that could not.
+ * Now the adopt path runs exactly what the refresh path runs.
+ */
 function createBookingSheet_(p) {
   var existing = props_().getProperty("BOOKING_SHEET_ID");
   if (existing) {
     try {
       var ssOld = SpreadsheetApp.openById(existing);
-      bookingsTab_(ssOld);
+      var tabOld = bookingsTab_(ssOld);
       servicesTab_(ssOld);
+      bookingDashboardTab_(ssOld);
+      var addedOld = bookingServiceViews_(ssOld, (p || {}).serviceViews);
+      paintBookingStatus_(tabOld);
+      protectBookingSheet_(tabOld);
       return { ok: true, sheetId: existing, adopted: true,
+        tabsAdded: addedOld,
         url: "https://docs.google.com/spreadsheets/d/" + existing };
     } catch (err) { /* stale registration — fall through and recreate */ }
   }
@@ -2638,13 +2728,13 @@ function createBookingSheet_(p) {
   var tab = bookingsTab_(ss);
   servicesTab_(ss);
   bookingDashboardTab_(ss);
-  bookingServiceViews_(ss);
+  var added = bookingServiceViews_(ss, (p || {}).serviceViews);
   paintBookingStatus_(tab);
   protectBookingSheet_(tab);
   var first = ss.getSheetByName("Sheet1");
   if (first) ss.deleteSheet(first);
   props_().setProperty("BOOKING_SHEET_ID", ss.getId());
-  return { ok: true, sheetId: ss.getId(), created: true,
+  return { ok: true, sheetId: ss.getId(), created: true, tabsAdded: added,
     url: "https://docs.google.com/spreadsheets/d/" + ss.getId() };
 }
 
@@ -2654,11 +2744,11 @@ function setBookingSheet_(p) {
   var tab = bookingsTab_(ss);
   servicesTab_(ss);
   bookingDashboardTab_(ss);
-  bookingServiceViews_(ss);
+  var added = bookingServiceViews_(ss, p.serviceViews);
   paintBookingStatus_(tab);
   protectBookingSheet_(tab);
   props_().setProperty("BOOKING_SHEET_ID", ss.getId());
-  return { ok: true, sheetId: ss.getId(),
+  return { ok: true, sheetId: ss.getId(), tabsAdded: added,
     url: "https://docs.google.com/spreadsheets/d/" + ss.getId() };
 }
 
@@ -2769,10 +2859,11 @@ function refreshBookingSheet_(p) {
   var tab = bookingsTab_(ss);
   servicesTab_(ss);
   bookingDashboardTab_(ss);
-  bookingServiceViews_(ss);
+  var added = bookingServiceViews_(ss, p.serviceViews);
   paintBookingStatus_(tab);
   protectBookingSheet_(tab);
-  return { ok: true, rows: Math.max(0, tab.sheet.getLastRow() - 1) };
+  return { ok: true, rows: Math.max(0, tab.sheet.getLastRow() - 1),
+    tabsAdded: added };
 }
 
 function doPost(e) {
@@ -2882,6 +2973,22 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v25 = the service tabs come from the registry, and an existing
+  //      register self-heals (2026-08-23). v24 added Tours to a list
+  //      inside this file, which fixed nothing until somebody pasted
+  //      this file into the Apps Script editor again — and the live
+  //      register still had nine tabs and no Tours while tour rows were
+  //      already landing on Services. So the tab list now arrives WITH
+  //      the request, derived from the one service registry in
+  //      functions/booking-mirror.js; the list here is a fallback for
+  //      an older caller. Adding a service adds its tab on the next
+  //      refresh, with no second edit and no re-deploy of this file.
+  //      And createBookingSheet's adopt path now runs the full repair
+  //      instead of touching two tabs and returning: the button that
+  //      looks like it fixes an existing register now does. A missing
+  //      tab is added, a drifted one rewritten, a correct one left
+  //      alone; nothing is ever renamed or deleted. Every booking-sheet
+  //      action answers with `tabsAdded`.
   // v24 = a Tours view on the booking register (2026-08-23). Tours had
   //      no spec of their own and were recorded through the "other"
   //      escape hatch, so no tour ever reached a per-service tab. The
@@ -2999,7 +3106,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 24 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 25 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

@@ -20,6 +20,7 @@ const bm = require('../../functions/booking-mirror.js');
 const {
   BOOKING_COLUMNS, SERVICE_COLUMNS, bookingRow, serviceRows,
   mirrorBooking, needsMirror, syncBookingToSheet, runBookingMirrorHeal,
+  SERVICE_LABELS, bookingServiceViews,
 } = bm;
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
@@ -185,7 +186,7 @@ console.log('\nE. the Gateway upserts and CANNOT duplicate');
 
   const tabs = rig.tabNames(made.sheetId);
   for (const want of ['Bookings', 'Services', 'Dashboard', 'Air Tickets',
-    'Hotels', 'Visas', 'Umrah', 'Transport', 'Other Services']) {
+    'Hotels', 'Visas', 'Umrah', 'Tours', 'Transport', 'Other Services']) {
     check(`the "${want}" tab exists`, tabs.includes(want), tabs.join(','));
   }
 
@@ -452,9 +453,156 @@ console.log('\nN. the wiring is where it says it is');
   check('upsertBooking has a retry policy — safe because it upserts',
     /upsertBooking: \{ timeoutMs/.test(fanout));
   const gw = read('tool/sheets/mavensfly-gateway.gs');
-  check('the Gateway advertises v24',
-    /version: 24/.test(gw) && /v24 = a Tours view on the booking register/.test(gw),
+  check('the Gateway advertises v25',
+    /version: 25/.test(gw) &&
+    /v25 = the service tabs come from the registry/.test(gw),
     'the health version is how anyone tells which code answers the URL');
+}
+
+console.log('\nN2. one service registry, and a register that heals itself');
+{
+  // ── WHAT WENT WRONG ──────────────────────────────────────────────────
+  //
+  // On 23 August 2026 the live register had nine tabs and no `Tours`.
+  // `tour` had been a service for weeks; its rows were landing on the
+  // Services tab and nothing filtered them. Two things were wrong and
+  // only one of them was the missing tab:
+  //
+  //   1. The tab list lived in the Apps Script, hand-written, so it
+  //      could disagree with the service registry and no test could
+  //      see it — both halves agreed with themselves.
+  //   2. `createBookingSheet` on an EXISTING register touched two tabs
+  //      and returned. The one button that looked like it would repair
+  //      the sheet was the one button that could not.
+  const views = bookingServiceViews();
+  const labels = [];
+  for (const l of Object.values(SERVICE_LABELS)) {
+    if (!labels.includes(l)) labels.push(l);
+  }
+  check('every service label in the registry has a tab',
+    labels.every((l) => views.some((v) => v[1] === l)),
+    labels.filter((l) => !views.some((v) => v[1] === l)).join(', '));
+  check('and no tab filters a label the registry does not have',
+    views.every((v) => labels.includes(v[1])));
+  check('two kinds sharing a label share ONE tab — hajj files under '
+    + 'Umrah, groupTicket under Air ticket',
+    views.length === labels.length && views.length === 7,
+    `${views.length} tabs for ${labels.length} labels`);
+  check('a Tours tab exists, from the registry and not from a list',
+    views.some((v) => v[0] === 'Tours' && v[1] === 'Tour'));
+  check('every tab name is distinct — two tabs cannot claim one name',
+    new Set(views.map((v) => v[0])).size === views.length);
+
+  // The property the whole change exists for. A new service must not
+  // need a second edit anywhere, least of all in a file that is pasted
+  // into the Apps Script editor by hand.
+  const before = bookingServiceViews().length;
+  SERVICE_LABELS.cruise = 'Cruise';
+  try {
+    const after = bookingServiceViews();
+    check('ADDING A SERVICE ADDS ITS TAB, with no second code change',
+      after.length === before + 1 &&
+      after.some((v) => v[0] === 'Cruises' && v[1] === 'Cruise'),
+      after.map((v) => v[0]).join(','));
+  } finally {
+    delete SERVICE_LABELS.cruise;
+  }
+  check('and removing it again takes the tab with it',
+    bookingServiceViews().length === before);
+
+  // The Gateway's own copy is a FALLBACK for an older caller. It must
+  // not be allowed to drift from what the server sends.
+  const gwSrc = read('tool/sheets/mavensfly-gateway.gs');
+  const block = /var BOOKING_SERVICE_VIEWS = \[([\s\S]*?)\];/.exec(gwSrc);
+  check('the Gateway still carries a fallback list', !!block);
+  if (block) {
+    const fallback = [...block[1].matchAll(/\["([^"]+)", "([^"]+)"\]/g)]
+      .map((m) => [m[1], m[2]]);
+    check('and it is byte for byte the registry\'s list',
+      JSON.stringify(fallback) === JSON.stringify(views),
+      `${JSON.stringify(fallback)} vs ${JSON.stringify(views)}`);
+  }
+  check('the server sends the list with every booking-sheet action',
+    /serviceViews: require\("\.\.\/functions\/booking-mirror"\)/
+      .test(read('server/app.js')));
+
+  // ── SELF-HEAL, against a register that is genuinely missing a tab ────
+  const rig = loadGateway({ drive: {} });
+  const made = rig.gw.createBookingSheet_({});
+  check('a fresh register is created', made.ok === true);
+  // Reproduce the live sheet: delete the Tours view behind the
+  // Gateway's back, the way a sheet built by an older deployment looks.
+  const ss = rig.ss(made.sheetId);
+  ss.deleteSheet(ss.getSheetByName('Tours'));
+  check('the register is now missing its Tours tab, exactly as found',
+    !rig.tabNames(made.sheetId).includes('Tours'));
+
+  // Put a row on the Services tab and a mark on a tab that IS present,
+  // so we can prove the repair adds without disturbing.
+  rig.gw.upsertBooking_({
+    sheetId: made.sheetId,
+    row: bookingRow(booking(), { now: NOW }),
+    services: serviceRows(booking(), { now: NOW }),
+  });
+  const servicesBefore = rig.read(made.sheetId, 'Services');
+  const bookingsBefore = rig.read(made.sheetId, 'Bookings');
+
+  const healed = rig.gw.createBookingSheet_({ serviceViews: views });
+  check('pressing "Create booking sheet" ADOPTS the existing register',
+    healed.adopted === true && healed.sheetId === made.sheetId);
+  check('and it REPAIRS it — the missing tab is added',
+    rig.tabNames(made.sheetId).includes('Tours'),
+    rig.tabNames(made.sheetId).join(','));
+  check('it says which tab it added, rather than "done"',
+    JSON.stringify(healed.tabsAdded) === JSON.stringify(['Tours']),
+    JSON.stringify(healed.tabsAdded));
+  check('the new tab has the same column model as the others',
+    rig.read(made.sheetId, 'Tours')[0].join('|') ===
+      SERVICE_COLUMNS.join('|'));
+  check('and it FILTERS Services rather than copying it',
+    /FILTER\(Services!A2:Q,Services!C2:C="Tour"\)/.test(
+      String(ss.getSheetByName('Tours').getRange(2, 1)
+        .getFormulas()[0][0])));
+  check('no booking data was touched',
+    JSON.stringify(rig.read(made.sheetId, 'Bookings')) ===
+      JSON.stringify(bookingsBefore) &&
+    JSON.stringify(rig.read(made.sheetId, 'Services')) ===
+      JSON.stringify(servicesBefore));
+
+  const again = rig.gw.refreshBookingSheet_(
+    { sheetId: made.sheetId, serviceViews: views });
+  check('running it a second time adds nothing — it is idempotent',
+    JSON.stringify(again.tabsAdded) === JSON.stringify([]),
+    JSON.stringify(again.tabsAdded));
+  check('and mints no duplicate tabs',
+    rig.tabNames(made.sheetId).filter((n) => n === 'Tours').length === 1);
+
+  // A tab for a service that is no longer offered stays. It costs
+  // nothing and its formula simply returns nothing; deleting a tab
+  // somebody has linked to is not this system's decision to make.
+  const kept = views.filter((v) => v[0] !== 'Visas');
+  rig.gw.refreshBookingSheet_({ sheetId: made.sheetId, serviceViews: kept });
+  check('a tab is never deleted, even for a service that is gone',
+    rig.tabNames(made.sheetId).includes('Visas'));
+
+  // A malformed list must not produce a tab called "undefined" — a tab
+  // that looks like it works and filters nothing is worse than a gap.
+  const before2 = rig.tabNames(made.sheetId).length;
+  rig.gw.refreshBookingSheet_({
+    sheetId: made.sheetId,
+    serviceViews: [['', 'Tour'], ['Cruises'], null, ['Cruises', '']],
+  });
+  check('garbage in the list is dropped, never guessed at',
+    rig.tabNames(made.sheetId).length === before2,
+    rig.tabNames(made.sheetId).join(','));
+
+  // An older server that sends nothing still gets a complete register
+  // from the Gateway's own fallback.
+  const rig2 = loadGateway({ drive: {} });
+  const old = rig2.gw.createBookingSheet_({});
+  check('a caller that sends no list still gets every tab',
+    views.every((v) => rig2.tabNames(old.sheetId).includes(v[0])),
+    rig2.tabNames(old.sheetId).join(','));
 }
 
 console.log('\nO. the register\'s columns stay OUT of the vendor sheets');

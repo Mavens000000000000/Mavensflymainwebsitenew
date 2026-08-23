@@ -20,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
+import '../../core/utils/phone.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
@@ -513,6 +514,11 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
   late Department _dept = e?.department ?? Department.sales;
   late String _role = e?.role ?? StaffRole.staff.id;
   late bool _phoneVerified = e?.phoneVerified ?? false;
+
+  /// What the mobile field currently holds, checked. Read by the field's
+  /// own error text and by the verified switch, so the two cannot
+  /// disagree about whether there is a number.
+  PhoneCheck get _phoneCheck => checkPhone(_phone.text);
   late bool _enabled = e?.enabled ?? true;
   late final Map<String, bool> _perms = {...e?.perms ?? const {}};
   String? _profile;
@@ -561,8 +567,20 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 Expanded(
                   child: TextField(
                       controller: _phone,
-                      decoration: const InputDecoration(
-                          labelText: 'Mobile number')),
+                      keyboardType: TextInputType.phone,
+                      // Re-checked on every keystroke so the state of
+                      // the verified switch below can never disagree
+                      // with the number above it.
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Mobile number',
+                        errorText: phoneFieldError(_phone.text),
+                        errorMaxLines: 3,
+                        helperText: _phoneCheck.wasNormalised
+                            ? 'Will be saved as ${_phoneCheck.e164}'
+                            : null,
+                        helperMaxLines: 2,
+                      )),
                 ),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
@@ -576,18 +594,42 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
               // WhatsApp routing gate: the delivery server only ever
               // messages VERIFIED numbers. Without this switch every
               // departmental WhatsApp fell back to the CEO number alone.
+              //
+              // ── IT CANNOT OUTLIVE THE NUMBER ──────────────────────
+              //
+              // On production, Areeba's record had this ON with the
+              // mobile field EMPTY. The record asserted a verified
+              // WhatsApp for somebody who had no number at all, which
+              // reads as "she is reachable" to every report and every
+              // send path that trusts the flag. The switch's own helper
+              // text said "confirm the number above" and there was no
+              // number above.
+              //
+              // Now the control is dead unless the field holds a
+              // deliverable number, and `_save` forces the flag off
+              // regardless — the UI is the courtesy, the save is the
+              // rule.
               SwitchListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                value: _phoneVerified,
-                onChanged: (v) => setState(() => _phoneVerified = v),
+                value: _phoneVerified && _phoneCheck.isValid,
+                onChanged: _phoneCheck.isValid
+                    ? (v) => setState(() => _phoneVerified = v)
+                    : null,
                 title: Text('Verified mobile — receives WhatsApp '
                     'notifications for their department'),
                 subtitle: Text(
-                    'Turn on only after confirming the number above is '
-                    'this person\'s own WhatsApp.',
+                    _phoneCheck.isValid
+                        ? 'Turn on only after confirming the number '
+                            'above is this person\'s own WhatsApp.'
+                        : 'Needs a deliverable mobile number above. '
+                            'A verified flag with no number tells every '
+                            'report this person is reachable when '
+                            'nobody can reach them.',
                     style: AppType.bodySmall(
-                        color: AppColors.textTertiary)),
+                        color: _phoneCheck.isValid
+                            ? AppColors.textTertiary
+                            : AppColors.warning)),
               ),
               const SizedBox(height: AppSpace.md),
               Row(children: [
@@ -727,6 +769,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     Builder(builder: (context) {
                       final perm = '${module.id}.$action';
                       final allowed = grantable(perm);
+                      final needs = permRequires(perm);
+                      final dependents = permDependents(perm);
                       return FilterChip(
                         label: Text(label,
                             style: AppType.bodySmall().copyWith(
@@ -737,9 +781,32 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                         selected: _perms[perm] ?? false,
                         visualDensity: VisualDensity.compact,
                         selectedColor: AppColors.gold100,
+                        tooltip: needs == null
+                            ? null
+                            : 'Needs "$needs" — ticking this ticks that '
+                                'too, because without it there is no '
+                                'screen to do this on.',
                         onSelected: allowed
-                            ? (v) =>
-                                setState(() => _perms[perm] = v)
+                            ? (v) => setState(() {
+                                  _perms[perm] = v;
+                                  if (v && needs != null) {
+                                    // Grant the prerequisite rather
+                                    // than refusing: the grantor meant
+                                    // "let them cancel bookings", and
+                                    // making them hunt for a second box
+                                    // is how the box gets missed.
+                                    _perms[needs] = true;
+                                  }
+                                  if (!v) {
+                                    // Removing a read right removes
+                                    // everything it was holding up —
+                                    // otherwise the map keeps rights
+                                    // that cannot be exercised.
+                                    for (final d in dependents) {
+                                      _perms[d] = false;
+                                    }
+                                  }
+                                })
                             : null,
                       );
                     }),
@@ -804,15 +871,22 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             department: _dept,
             enabled: _enabled,
             createdAt: e?.createdAt,
-            phone: _phone.text.trim(),
+            // E.164 or nothing. Storing what was typed is how
+            // "03174398143" sat in a staff record for weeks looking
+            // valid while Twilio could not deliver to it.
+            phone: _phoneCheck.e164,
             jobTitle: _jobTitle.text.trim(),
             branch: _branch.text.trim(),
             reportingManager: _manager.text.trim(),
             role: _role,
-            perms: {
+            // Prerequisites applied at the SAVE, not only in the
+            // editor. On production one account held bookings.cancel
+            // and NOT bookings.view — a right to press a button on a
+            // screen it could not open — and nothing said a word.
+            perms: withPermPrerequisites({
               for (final entry in _perms.entries)
                 if (entry.value) entry.key: true
-            },
+            }),
             // A human has now decided what this account holds, even if
             // the answer is "nothing". Without this marker an empty map
             // is indistinguishable from an account nobody has configured
@@ -821,7 +895,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             permsConfigured: true,
             mustChangePassword:
                 e == null ? true : e!.mustChangePassword,
-            phoneVerified: _phoneVerified,
+            // Enforced here as well as in the UI: validation that
+            // only exists in a widget is validation a future caller
+            // walks straight past.
+            phoneVerified: _phoneVerified && _phoneCheck.isValid,
             photoData: e?.photoData,
             createdBy: e?.createdBy.isNotEmpty == true
                 ? e!.createdBy

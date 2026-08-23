@@ -1183,5 +1183,62 @@ console.log('\n── D6. Field mapping: one field, one column ──');
   }
 }
 
+// ── A REGISTER-ONLY REQUEST NEVER ATTEMPTED A DISTRIBUTION ────────────
+//
+// Found on production, 23 Aug 2026. `MF-REQ-20260819-9644 · ZZ CENTRAL
+// TEST` was raised with Lead destination = "Register only". Correctly it
+// reached no vendor and stayed on NEW. Incorrectly it still wrote a
+// distribution row reading `0 delivered` — a record of an attempt that
+// was never made, indistinguishable in the delivery log from a genuine
+// total failure. That log has exactly one job: answering "which requests
+// failed to reach a vendor?", and this made it unable to.
+console.log('\n── 24. Register-only writes no distribution ──');
+{
+  const req = (n) => ({
+    number: `MF-REGONLY-${n}`, requestRef: `MF-REGONLY-${n}`,
+    service: 'hotel', city: 'Makkah', hotelName: 'Swissotel',
+    checkIn: '2026-09-15', checkOut: '2026-09-20', adults: 2,
+    customerName: 'ZZ CENTRAL TEST', phone: '03211234567',
+    createdAt: new Date().toISOString(),
+  });
+  settings.pipelineEnabled = true;
+  settings.autoFanout = true;
+
+  written.requestFanout.length = 0;
+  written.updates.length = 0;
+  const only = await fanOut(db, 'hotelRequests', 'ro1',
+    { ...req(1), routing: { vendors: 'none' } }, sendWhatsApp, twilioConfig);
+
+  check('it is a completed outcome, not a hold',
+    only && only.done === true && !only.held, JSON.stringify(only));
+  check('it reached no vendor',
+    (only.vendors || []).length === 0 && only.delivered === 0);
+  check('and NO distribution row was written',
+    (written.requestFanout || []).filter(
+      (x) => x.id === 'hotelRequests_ro1').length === 0,
+    `${written.requestFanout.length} row(s)`);
+
+  // The `fanout` field on the request is still written, and must be:
+  // this trigger listens to the document it is writing and skips one
+  // only once `fanout.done` is set. Without it the fan-out re-fires on
+  // itself for ever.
+  const stamped = (written.updates || []).filter(
+    (u) => u.id === 'ro1' && u.d && u.d.fanout);
+  check('but the request IS stamped done, or it would re-fire for ever',
+    stamped.length >= 1 && stamped[stamped.length - 1].d.fanout.done
+      === true,
+    JSON.stringify(stamped.map((u) => u.d.fanout)));
+
+  // The control: a normal request still logs its distribution, or this
+  // fix would have blinded the log rather than cleaned it.
+  written.requestFanout.length = 0;
+  await fanOut(db, 'hotelRequests', 'ro2', req(2), sendWhatsApp,
+    twilioConfig);
+  check('a NORMAL request still writes one',
+    (written.requestFanout || []).filter(
+      (x) => x.id === 'hotelRequests_ro2').length === 1,
+    `${written.requestFanout.length} row(s)`);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

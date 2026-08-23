@@ -24,12 +24,18 @@ class AdminScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!FirebaseBootstrap.initialized) {
-      return Scaffold(
-        body: Center(
-          child: Text('Backend not connected — admin unavailable.',
-              style: AppType.body()),
-        ),
-      );
+      // NOT a dead end, and not a static read.
+      //
+      // This used to be one line — `if (!initialized) return "Backend
+      // not connected — admin unavailable."` — read once at build time
+      // off a static bool. On the owner's own machine in Lahore the
+      // Firebase SDK took nine seconds to arrive from Google's CDN, the
+      // four-second boot timeout fired, and this painted. The backend
+      // came up moments later and the screen never heard about it,
+      // because nothing was listening: the message sat there for about
+      // forty seconds, which is long enough for any member of staff to
+      // report the system as down.
+      return const _Connecting();
     }
     final auth = ref.watch(authStateProvider);
     return auth.when(
@@ -45,6 +51,106 @@ class AdminScreen extends ConsumerWidget {
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) =>
           Scaffold(body: Center(child: Text('Auth error: $e'))),
+    );
+  }
+}
+
+/// "Still connecting", and only then "could not connect".
+///
+/// Listens to [FirebaseBootstrap.state] so it repaints the moment the
+/// backend is up, and keeps retrying with a widening gap rather than
+/// giving a verdict on one slow fetch.
+class _Connecting extends StatefulWidget {
+  const _Connecting();
+  @override
+  State<_Connecting> createState() => _ConnectingState();
+}
+
+class _ConnectingState extends State<_Connecting> {
+  @override
+  void initState() {
+    super.initState();
+    FirebaseBootstrap.state.addListener(_onChange);
+    // The boot in main() has already given up by the time this screen
+    // is reached; this is the retry the operator never had to ask for.
+    unawaited(FirebaseBootstrap.retryUntilUp());
+  }
+
+  @override
+  void dispose() {
+    FirebaseBootstrap.state.removeListener(_onChange);
+    super.dispose();
+  }
+
+  void _onChange() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _again() async {
+    await FirebaseBootstrap.retryUntilUp(attempts: 1);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trying = FirebaseBootstrap.connecting;
+    final failed = !trying && FirebaseBootstrap.failures > 0;
+    if (!FirebaseBootstrap.isConfigured) {
+      return Scaffold(
+        body: Center(
+          child: Text('This build has no backend configured.',
+              style: AppType.body()),
+        ),
+      );
+    }
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!failed) ...[
+                const SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: CircularProgressIndicator(strokeWidth: 2.5)),
+                const SizedBox(height: AppSpace.md),
+                Text('Connecting to the backend…', style: AppType.h3()),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                    'This can take a few seconds on a slow connection. '
+                    'The console opens by itself as soon as it is ready '
+                    '— nothing is wrong yet.',
+                    textAlign: TextAlign.center,
+                    style: AppType.bodySmall(
+                        color: AppColors.textSecondary)),
+              ] else ...[
+                const Icon(Icons.cloud_off_outlined,
+                    size: 38, color: AppColors.gold600),
+                const SizedBox(height: AppSpace.md),
+                Text('Could not reach the backend', style: AppType.h3()),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                    'Tried ${FirebaseBootstrap.failures} '
+                    '${FirebaseBootstrap.failures == 1 ? "time" : "times"}. '
+                    'Your sign-in and your data are unaffected — this is '
+                    'a connection problem between this browser and the '
+                    'server.',
+                    textAlign: TextAlign.center,
+                    style: AppType.bodySmall(
+                        color: AppColors.textSecondary)),
+                const SizedBox(height: AppSpace.md),
+                FilledButton.icon(
+                  onPressed: _again,
+                  icon: const Icon(Icons.refresh, size: 17),
+                  label: const Text('Try again'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

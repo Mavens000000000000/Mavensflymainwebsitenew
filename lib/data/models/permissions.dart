@@ -16,6 +16,101 @@ class PermModule {
   final List<(String, String)> actions;
 }
 
+/// Permissions that are inert without another one.
+///
+/// ── WHY THIS EXISTS ────────────────────────────────────────────────────
+///
+/// On production, one account held `bookings.cancel` and NOT
+/// `bookings.view`. Cancel without view is a right to press a button on a
+/// screen you cannot open — the UI saved it happily and said nothing, and
+/// the permission map read as though that person could cancel bookings.
+///
+/// Every module here has a read action that the write actions are
+/// meaningless without. The rule is mechanical and applies to all of
+/// them, not just the one that was noticed.
+const kPermRequires = <String, String>{
+  // Booking CRM — the one that was found.
+  'bookings.update': 'bookings.view',
+  'bookings.approve': 'bookings.view',
+  'bookings.cancel': 'bookings.view',
+  // Leads & CRM
+  'crm.create': 'crm.view',
+  'crm.edit': 'crm.view',
+  'crm.delete': 'crm.view',
+  'crm.assign': 'crm.view',
+  'crm.export': 'crm.view',
+  'crm.import': 'crm.view',
+  'crm.insights': 'crm.view',
+  // Invoices
+  'invoices.create': 'invoices.view',
+  'invoices.edit': 'invoices.view',
+  'invoices.delete': 'invoices.view',
+  'invoices.print': 'invoices.view',
+  'invoices.export': 'invoices.view',
+  // Accounts
+  'accounts.post': 'accounts.view',
+  'accounts.approve': 'accounts.view',
+  'accounts.costing': 'accounts.view',
+  'accounts.reports': 'accounts.view',
+  // Packages
+  'packages.create': 'packages.view',
+  'packages.edit': 'packages.view',
+  'packages.delete': 'packages.view',
+  'packages.publish': 'packages.view',
+  'packages.export': 'packages.view',
+  // Group tickets
+  'groupTickets.create': 'groupTickets.view',
+  'groupTickets.edit': 'groupTickets.view',
+  'groupTickets.delete': 'groupTickets.view',
+  'groupTickets.export': 'groupTickets.view',
+  // Users
+  'users.create': 'users.view',
+  'users.edit': 'users.view',
+  'users.delete': 'users.view',
+  'users.suspend': 'users.view',
+  'users.resetPassword': 'users.view',
+  // Website content
+  'content.edit': 'content.view',
+  'content.publish': 'content.view',
+  // Notifications
+  'notifications.manage': 'notifications.view',
+  // Procurement
+  'procurement.manage': 'procurement.view',
+  'procurement.vendors': 'procurement.view',
+  // Marketing
+  'marketing.manage': 'marketing.view',
+  'marketing.publish': 'marketing.view',
+  // Vouchers
+  'vouchers.issue': 'vouchers.view',
+  // Sheets
+  'sheets.sync': 'sheets.view',
+  'sheets.manage': 'sheets.view',
+};
+
+/// What [perm] cannot work without, or null when it stands alone.
+String? permRequires(String perm) => kPermRequires[perm];
+
+/// Everything that would become inert if [perm] were removed.
+List<String> permDependents(String perm) => [
+      for (final e in kPermRequires.entries)
+        if (e.value == perm) e.key,
+    ];
+
+/// Adds every prerequisite a granted permission needs.
+///
+/// Applied on SAVE, not only in the editor: validation that lives in a
+/// widget is validation the next caller walks straight past. Granting
+/// "cancel" quietly grants "view", because that is what the grantor
+/// meant — the alternative is refusing the save and making somebody
+/// hunt for a second box to tick.
+Map<String, bool> withPermPrerequisites(Map<String, bool> perms) {
+  final out = Map<String, bool>.from(perms);
+  for (final e in kPermRequires.entries) {
+    if (out[e.key] == true) out[e.value] = true;
+  }
+  return out;
+}
+
 const kPermCatalog = <PermModule>[
   PermModule('crm', 'Leads & CRM', [
     ('view', 'View leads'),
