@@ -25,6 +25,7 @@ import '../../data/models/finance_models.dart' show Party;
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/app_table.dart';
 
 final _fmt = DateFormat('d MMM y');
 
@@ -256,156 +257,80 @@ class _AdminInvoicesSectionState
           );
         final window = ref.read(invoicesWindowProvider);
         final canWiden = all.length >= window;
-        return ListView.builder(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          itemCount: docs.isEmpty ? 2 : 1 + docs.length + 1,
-          itemBuilder: (context, i) {
-            if (i == 0) return header;
-            if (docs.isEmpty) {
-              return SizedBox(
-                height: 300,
-                child: EmptyState(
-                  icon: Icons.receipt_long_outlined,
-                  title: 'No documents yet',
-                  message: 'Create your first invoice — receipts are '
-                      'issued automatically when payments are '
-                      'recorded.',
-                  action: FilledButton.icon(
-                    onPressed: () => _newDocument(context),
-                    icon: const Icon(Icons.add),
-                    label: const Text('New Invoice'),
+        return Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppTable<InvoiceDoc>(
+                        stateKey: 'invoices',
+                        rows: docs,
+                        rowId: (d) => d.id,
+                        columns: invoiceColumns(),
+                        searchHint: 'Number, customer, phone…',
+                        initialSortId: 'date',
+                        initialAscending: false,
+                        exportName: 'mavensfly-invoices',
+                        onOpen: (d) => showDialog<void>(
+                          context: context,
+                          builder: (_) => _InvoiceDetailDialog(docId: d.id),
+                        ),
+                        quickView: (context, d) => _invoicePeek(d),
+                        rowActions: (context, d) => [
+                          IconButton(
+                            tooltip: 'Delete',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.delete_outline,
+                                size: 17, color: AppColors.textTertiary),
+                            onPressed: () => _confirmDeleteDoc(context, d),
+                          ),
+                        ],
+                        emptyTitle: 'No documents yet',
+                        emptyHint: 'Create your first invoice — receipts '
+                            'are issued automatically when payments are '
+                            'recorded.',
+                      ),
+                      if (canWiden)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: AppSpace.md),
+                            child: OutlinedButton.icon(
+                              onPressed: () => ref
+                                  .read(invoicesWindowProvider.notifier)
+                                  .widen(),
+                              icon: const Icon(Icons.history, size: 16),
+                              label: Text(
+                                  'Load older (showing newest $window)'),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              );
-            }
-            if (i == docs.length + 1) {
-              // The window's honest edge: reach further back on demand
-              // instead of downloading the archive up front.
-              return canWiden
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: AppSpace.md),
-                        child: OutlinedButton.icon(
-                          onPressed: () => ref
-                              .read(invoicesWindowProvider.notifier)
-                              .widen(),
-                          icon: const Icon(Icons.history, size: 16),
-                          label: Text(
-                              'Load older (showing newest $window)'),
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink();
-            }
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.sm),
-              child: _InvoiceTile(doc: docs[i - 1]),
-            );
-          },
+              ),
+            ],
+          ),
         );
       },
     );
   }
 
-  /// Creation goes straight to a B2C invoice.
+  /// Delete a document AND the ledger entries it auto-posted.
   ///
-  /// There used to be a two-button chooser here (B2C or B2B) — removed
-  /// with the rest of the trade surface when the owner declared the
-  /// business B2C only (Aug 2026). Existing B2B documents keep
-  /// rendering in the list, the filter and the PDFs: the workflow is
-  /// gone, the records are not.
-  void _newDocument(BuildContext context) {
-    showInvoiceEditor(context, ref, partyType: 'b2c');
-  }
-
-}
-
-
-class _InvoiceTile extends ConsumerWidget {
-  const _InvoiceTile({required this.doc});
-  final InvoiceDoc doc;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isReceipt = doc.kind == 'receipt';
-    final color = _docColor(doc);
-    return AdminPanel(
-      child: ListTile(
-        onTap: () => showDialog<void>(
-            context: context,
-            builder: (_) => _InvoiceDetailDialog(docId: doc.id)),
-        contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md, vertical: 4),
-        leading: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color.withValues(alpha: .1),
-            border: Border.all(color: color),
-          ),
-          child: Icon(
-              isReceipt
-                  ? Icons.receipt_outlined
-                  : Icons.request_quote_outlined,
-              size: 19,
-              color: color),
-        ),
-        title: Row(children: [
-          Text(doc.number,
-              style: AppType.h3().copyWith(fontSize: 14.5)),
-          const SizedBox(width: 8),
-          StatusPill(
-              isReceipt ? 'receipt' : doc.status, color),
-          const SizedBox(width: 6),
-          StatusPill(doc.partyType,
-              doc.isB2b ? AppColors.ink500 : AppColors.textTertiary),
-        ]),
-        subtitle: Text(
-            '${doc.isB2b ? 'Agent: ' : ''}${doc.customerName}'
-            '${doc.agencyName.isEmpty ? '' : ' · ${doc.agencyName}'}'
-            ' · ${doc.phone} · ${Department.byId(doc.dept).label} · '
-            '${_fmt.format(doc.createdAt ?? DateTime.now())}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.bodySmall()),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(formatPkr(doc.totalPkr),
-                    style: AppType.price().copyWith(fontSize: 15)),
-                if (!isReceipt && doc.balancePkr > 0)
-                  Text('due ${formatPkr(doc.balancePkr)}',
-                      style: AppType.bodySmall(color: AppColors.error)
-                          .copyWith(fontSize: 10)),
-              ],
-            ),
-            const SizedBox(width: AppSpace.xs),
-            // The delete the owner went looking for and could not find.
-            // It removes the DOCUMENT AND its auto-posted ledger
-            // entries; a document deleted alone leaves its sale voucher
-            // inflating receivables forever.
-            IconButton(
-              tooltip: 'Delete',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.delete_outline,
-                  size: 18, color: AppColors.textTertiary),
-              onPressed: () => _confirmDelete(context, ref),
-            ),
-            const Icon(Icons.chevron_right,
-                size: 18, color: AppColors.textTertiary),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+  /// Moved off `_InvoiceTile` when the list became a table, and moved
+  /// WHOLE: a document deleted alone leaves its sale voucher inflating
+  /// receivables forever, and the confirmation says so. The generic
+  /// table confirm would have said "Delete 1 row?" — accurate and
+  /// useless. This is the one place a bespoke dialog earns its keep.
+  Future<void> _confirmDeleteDoc(
+      BuildContext context, InvoiceDoc doc) async {
     final isReceipt = doc.kind == 'receipt';
     final ok = await showDialog<bool>(
           context: context,
@@ -470,7 +395,160 @@ class _InvoiceTile extends ConsumerWidget {
       }
     }
   }
+
+  /// The peek: what is owed, and on what, without opening the document.
+  Widget _invoicePeek(InvoiceDoc d) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(d.number, style: AppType.h3().copyWith(fontSize: 15)),
+          Text(
+              d.agencyName.isNotEmpty ? d.agencyName : d.customerName,
+              style: AppType.labelSmall()),
+          const SizedBox(height: AppSpace.sm),
+          StatusPill(
+              d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
+              _docColor(d)),
+          const SizedBox(height: AppSpace.sm),
+          DetailRow('Total', 'PKR ${d.totalPkr}'),
+          DetailRow('Paid', 'PKR ${d.paidPkr}'),
+          DetailRow('Outstanding', 'PKR ${d.balancePkr}'),
+          DetailRow('Department', Department.byId(d.dept).label),
+          if ((d.paymentMethod ?? '').isNotEmpty)
+            DetailRow('Paid by', d.paymentMethod!),
+          if ((d.relatedNumber ?? '').isNotEmpty)
+            DetailRow('Related', d.relatedNumber!),
+          const SizedBox(height: AppSpace.sm),
+          Text('${d.items.length} line'
+              '${d.items.length == 1 ? '' : 's'}',
+              style: AppType.labelSmall()
+                  .copyWith(fontWeight: FontWeight.w700)),
+          for (final it in d.items.take(6))
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text('• ${it.title} — PKR ${it.totalPkr}',
+                  style: AppType.bodyDense()),
+            ),
+        ],
+      );
+
+  /// Creation goes straight to a B2C invoice.
+  ///
+  /// There used to be a two-button chooser here (B2C or B2B) — removed
+  /// with the rest of the trade surface when the owner declared the
+  /// business B2C only (Aug 2026). Existing B2B documents keep
+  /// rendering in the list, the filter and the PDFs: the workflow is
+  /// gone, the records are not.
+  void _newDocument(BuildContext context) {
+    showInvoiceEditor(context, ref, partyType: 'b2c');
+  }
+
 }
+
+
+/// The Accounts document columns.
+///
+/// This is the money surface, so the rules are stricter than elsewhere:
+/// every figure is numeric (right-aligned, tabular figures, so a column
+/// of money lines up on the decimal) and every one of them declares a
+/// `sortKey`, because a total sorted as text puts 9,000 above 480,000.
+///
+/// `Outstanding` is `balancePkr` — the model's own derivation, not a
+/// second subtraction written here. Two places computing what a
+/// customer owes is how a statement and an invoice come to disagree.
+List<AppColumn<InvoiceDoc>> invoiceColumns() => [
+      AppColumn(
+        id: 'number',
+        label: 'Number',
+        flex: 2,
+        text: (d) => d.number,
+      ),
+      AppColumn(
+        id: 'kind',
+        label: 'Type',
+        width: 96,
+        text: (d) => d.kind == 'receipt' ? 'Receipt' : 'Invoice',
+      ),
+      AppColumn(
+        id: 'customer',
+        label: 'Customer',
+        flex: 3,
+        text: (d) =>
+            d.agencyName.isNotEmpty ? d.agencyName : d.customerName,
+      ),
+      AppColumn(
+        id: 'date',
+        label: 'Raised',
+        width: 104,
+        text: (d) => d.createdAt == null
+            ? '—'
+            : DateFormat('d MMM yyyy').format(d.createdAt!),
+        sortKey: (d) => d.createdAt?.millisecondsSinceEpoch ?? 0,
+      ),
+      AppColumn(
+        id: 'total',
+        label: 'Total (PKR)',
+        width: 116,
+        numeric: true,
+        text: (d) => '${d.totalPkr}',
+        sortKey: (d) => d.totalPkr,
+      ),
+      AppColumn(
+        id: 'paid',
+        label: 'Paid (PKR)',
+        width: 112,
+        numeric: true,
+        text: (d) => '${d.paidPkr}',
+        sortKey: (d) => d.paidPkr,
+      ),
+      AppColumn(
+        id: 'outstanding',
+        label: 'Outstanding',
+        width: 116,
+        numeric: true,
+        // The model's own balance. Subtracting again here is how two
+        // screens come to disagree about what somebody owes.
+        text: (d) => '${d.balancePkr}',
+        sortKey: (d) => d.balancePkr,
+      ),
+      AppColumn(
+        id: 'status',
+        label: 'Status',
+        width: 110,
+        text: (d) => d.kind == 'receipt' ? 'receipt' : d.status,
+        cell: (context, d) => StatusPill(
+            d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
+            _docColor(d)),
+      ),
+      AppColumn(
+        id: 'dept',
+        label: 'Department',
+        flex: 2,
+        hiddenByDefault: true,
+        text: (d) => Department.byId(d.dept).label,
+      ),
+      AppColumn(
+        id: 'phone',
+        label: 'Phone',
+        flex: 2,
+        hiddenByDefault: true,
+        text: (d) => d.phone,
+      ),
+      AppColumn(
+        id: 'method',
+        label: 'Paid by',
+        hiddenByDefault: true,
+        text: (d) => d.paymentMethod ?? '',
+      ),
+      AppColumn(
+        id: 'related',
+        label: 'Related',
+        flex: 2,
+        hiddenByDefault: true,
+        text: (d) => d.relatedNumber ?? '',
+      ),
+    ];
+
 
 /// Full document view — opens on click, with every action in one place.
 class _InvoiceDetailDialog extends ConsumerWidget {
@@ -495,7 +573,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         Expanded(
             child: Text(
                 isReceipt ? 'Official Receipt' : 'Invoice',
-                style: AppType.h2())),
+                style: AppType.h2Page())),
         StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
       ]),
       content: SizedBox(

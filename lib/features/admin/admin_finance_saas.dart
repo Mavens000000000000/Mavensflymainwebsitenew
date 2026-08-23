@@ -28,7 +28,7 @@ class _AdminOnly extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.xl),
+        padding: const EdgeInsets.all(AppSpace.xl),  // density: generous
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -176,7 +176,7 @@ class PostingCenterScreen extends ConsumerWidget {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -331,7 +331,7 @@ class _ServiceCostingScreenState
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -663,7 +663,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
             .map((c) => Map<String, dynamic>.from(c as Map)));
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
         child: Column(
@@ -927,7 +927,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
       _loaded = true;
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: Column(
@@ -1159,7 +1159,7 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
     final plan = _plan;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
+        padding: const EdgeInsets.all(AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1269,7 +1269,7 @@ class FinanceUsersScreen extends ConsumerWidget {
         .toList();
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -178,7 +178,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
       _ceo.text = settings['ceoWhatsApp'] as String;
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: Column(
@@ -242,7 +242,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
               ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -307,7 +307,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
             ),
             const SizedBox(height: AppSpace.md),
             AdminPanel(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

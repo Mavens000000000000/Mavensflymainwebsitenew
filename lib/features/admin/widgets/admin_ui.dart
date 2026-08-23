@@ -177,7 +177,11 @@ class SectionToolbar extends StatelessWidget {
           Flexible(
               child: Text(title,
                   overflow: TextOverflow.ellipsis,
-                  style: AppType.h2())),
+                  // h2 is 32px — a hero size, and it sat at the top of
+                  // every section in the console pushing the first row
+                  // of actual data down the page. h2Page is 24 and was
+                  // already in the scale for exactly this.
+                  style: AppType.h2Page())),
           if (count != null) ...[
             const SizedBox(width: AppSpace.sm2),
             Container(

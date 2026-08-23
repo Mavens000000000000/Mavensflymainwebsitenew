@@ -117,6 +117,9 @@ Future<ConfirmedBooking?> showNewBooking(
   );
 }
 
+/// What pressing a Save button leaves behind.
+enum _After { close, fresh, keep }
+
 class _QuickAddDialog extends ConsumerStatefulWidget {
   const _QuickAddDialog({this.me, required this.prefill});
   final StaffMember? me;
@@ -147,6 +150,18 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   DateTime? _end;
   bool _saving = false;
   String _error = '';
+
+  /// Everything saved without leaving this panel, newest first.
+  ///
+  /// A data-entry station shows the run of work behind you. Without it
+  /// the only way to check that the last four bookings landed is to
+  /// close the form, find them, and open them again — which is the
+  /// website behaviour this panel exists to stop.
+  final _added = <ConfirmedBooking>[];
+
+  /// The confirmation line. Specific and persistent, because a toast has
+  /// gone by the time an operator looks up from the keyboard.
+  String _savedNote = '';
 
   /// The service to open on. A lead that says "hotel" opens on Hotel;
   /// otherwise the department's own trade, because a visa officer adding
@@ -182,6 +197,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   Widget build(BuildContext context) {
     final spec = _spec;
     final nights = nightsBetween(_start, _end);
+    // Room for the split view? Below this the form is the whole panel.
+    final wide = MediaQuery.sizeOf(context).width >= 1080;
     // Only Super Admin and Accounts work across departments. For
     // everybody else the answer is their own desk and the question is
     // noise on a form that is meant to be one screen.
@@ -207,10 +224,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         // once its title, its actions and its inset padding are taken
         // out.
         constraints: BoxConstraints(
-          maxWidth: dialogWidth(context, 620),
+          maxWidth: dialogWidth(context, wide ? 980 : 620),
           maxHeight: MediaQuery.sizeOf(context).height * .62,
         ),
-        child: SizedBox(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
           width: dialogWidth(context, 620),
           child: SingleChildScrollView(
           child: Column(
@@ -342,11 +360,27 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     decoration: const InputDecoration(
                         labelText: 'Notes', isDense: true)),
                 const SizedBox(height: AppSpace.sm),
-                Text(
-                    'Saving this creates the booking, its checklist and '
-                    'its deadlines — everything a ${spec.label.toLowerCase()} '
-                    'needs chasing.',
-                    style: AppType.bodySmall(color: AppColors.textTertiary)),
+                if (_savedNote.isEmpty)
+                  Text(
+                      'Saving this creates the booking, its checklist and '
+                      'its deadlines — everything a '
+                      '${spec.label.toLowerCase()} needs chasing.',
+                      style:
+                          AppType.bodySmall(color: AppColors.textTertiary))
+                else
+                  // Specific and persistent. A toast has gone by the
+                  // time an operator looks up from the keyboard, and
+                  // "did that save?" is the question this answers.
+                  Row(children: [
+                    const Icon(Icons.check_circle,
+                        size: 15, color: AppColors.success),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(_savedNote,
+                          style: AppType.bodySmall(color: AppColors.success)
+                              .copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
                 if (_error.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.sm),
                   Text(_error,
@@ -355,7 +389,19 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                 const SizedBox(height: AppSpace.md),
               ]),
           ),
-        ),
+          ),
+          // ── the run of work behind you ──────────────────────────────
+          //
+          // Only when there is room for it. On a narrow window the form
+          // is the whole panel and the saved line above the buttons
+          // carries the confirmation on its own.
+          if (wide) ...[
+            const SizedBox(width: AppSpace.md),
+            const VerticalDivider(width: 1),
+            const SizedBox(width: AppSpace.md),
+            Expanded(child: _sessionList()),
+          ],
+        ]),
       ),
       // Cancel and Save, and nothing else.
       //
@@ -368,11 +414,25 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       actions: [
         TextButton(
             onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Cancel')),
+            child: Text(_added.isEmpty ? 'Cancel' : 'Done')),
+        // Two ways to stay at the desk, and one way to leave it.
+        //
+        // Save & New empties the form; Save & Duplicate keeps every
+        // answer so the next record differs by a name and two dates.
+        // Both leave the panel open, which is the whole difference
+        // between a data-entry station and a page you keep re-opening.
+        OutlinedButton(
+          onPressed: _saving ? null : () => _save(_After.keep),
+          child: const Text('Save & Duplicate'),
+        ),
+        OutlinedButton(
+          onPressed: _saving ? null : () => _save(_After.fresh),
+          child: const Text('Save & New'),
+        ),
         FilledButton.icon(
           icon: const Icon(Icons.check, size: 17),
-          onPressed: _saving ? null : _save,
-          label: Text(_saving ? 'Saving…' : 'Save booking'),
+          onPressed: _saving ? null : () => _save(_After.close),
+          label: Text(_saving ? 'Saving…' : 'Save & Open'),
         ),
       ],
     );
@@ -408,12 +468,125 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     return all;
   }
 
+  /// Everything saved without leaving the panel, newest first.
+  ///
+  /// Each row opens the booking, and each offers "Duplicate" — which is
+  /// how the fifth Umrah family of the morning gets entered by typing a
+  /// name and two dates instead of eleven fields.
+  Widget _sessionList() {
+    if (_added.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _heading('ADDED IN THIS SITTING'),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+              'Bookings you save here stay listed, so you can check the '
+              'run of work without closing the form. "Save & New" leaves '
+              'this panel open and empties the fields; "Save & '
+              'Duplicate" leaves them filled.',
+              style: AppType.bodySmall(color: AppColors.textTertiary)),
+        ],
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _heading('ADDED IN THIS SITTING · ${_added.length}'),
+      const SizedBox(height: 4),
+      Expanded(
+        child: ListView.separated(
+          padding: EdgeInsets.zero,
+          itemCount: _added.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (_, i) {
+            final b = _added[i];
+            final c = b.components.isEmpty ? null : b.components.first;
+            return ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                  b.customerName.isEmpty ? b.number : b.customerName,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.body().copyWith(
+                      fontSize: 13, fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                  [
+                    b.number,
+                    if (c != null) bookingSpecFor(c.kind).label,
+                    if (c != null && c.sellPkr > 0) 'PKR ${c.sellPkr}',
+                  ].join(' · '),
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                      .copyWith(fontSize: 10.5)),
+              trailing: IconButton(
+                icon: const Icon(Icons.copy_all_outlined, size: 16),
+                tooltip: 'Use this one as the starting point',
+                onPressed: _saving ? null : () => _duplicateFrom(b),
+              ),
+            );
+          },
+        ),
+      ),
+    ]);
+  }
+
   Widget _heading(String s) => Padding(
         padding: const EdgeInsets.only(top: AppSpace.md, bottom: 2),
         child: Text(s, style: AppType.eyebrow(color: AppColors.gold600)),
       );
 
-  Future<void> _save() async {
+  /// Empties the form for the next record, keeping the two answers
+  /// that are almost never different twice in a row.
+  void _clearForNext() {
+    for (final c in [_name, _phone, _email, _sell, _supplier, _ref, _notes]) {
+      c.clear();
+    }
+    _start = null;
+    _end = null;
+    // Department and service stay. A visa officer entering forty visas
+    // does not want to pick "Visa" forty times.
+    _inputs.switchTo(_spec);
+  }
+
+  /// Refills the form from a booking already saved in this sitting.
+  ///
+  /// Everything EXCEPT the customer, because the whole point is a
+  /// different customer on the same arrangement. The name and number
+  /// come back empty and focused; the hotel, the room type, the meal
+  /// plan and the dates are already right.
+  void _duplicateFrom(ConfirmedBooking b) {
+    final c = b.components.isEmpty ? null : b.components.first;
+    setState(() {
+      _name.clear();
+      _phone.clear();
+      _email.clear();
+      _notes.text = b.notes;
+      _dept = b.dept.isEmpty ? _dept : b.dept;
+      _savedNote = '';
+      _error = '';
+      if (c != null) {
+        _kind = c.kind;
+        _supplier.text = c.supplierName;
+        _ref.text = '';  // a reference belongs to ONE booking
+        _start = c.startAt;
+        _end = c.endAt;
+        _sell.text = c.sellPkr > 0 ? '${c.sellPkr}' : '';
+        _inputs.switchTo(bookingSpecFor(c.kind));
+        _inputs.load(c.fields);
+      }
+    });
+  }
+
+  /// What Save leaves behind.
+  ///
+  ///   close      the classic: the booking opens and the panel goes.
+  ///   fresh      Save & New — a blank form, the department and the
+  ///              service kept, because the next one is usually the
+  ///              same kind of work.
+  ///   keep       Save & Duplicate — everything stays typed. The second
+  ///              hotel booking of the morning differs from the first by
+  ///              a name and two dates, and retyping the rest is the
+  ///              tax this removes.
+  Future<void> _save(_After after) async {
     final name = _name.text.trim();
     final sell = int.tryParse(_sell.text.trim());
     if (name.isEmpty) {
@@ -477,7 +650,19 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       );
       final result = await repo.create(draft);
       if (!mounted) return;
-      Navigator.pop(context, result.booking);
+      if (after == _After.close) {
+        Navigator.pop(context, result.booking);
+        return;
+      }
+      final at = DateTime.now();
+      setState(() {
+        _saving = false;
+        _added.insert(0, result.booking);
+        _savedNote = '${result.booking.number} saved '
+            '${at.hour.toString().padLeft(2, '0')}:'
+            '${at.minute.toString().padLeft(2, '0')}';
+        if (after == _After.fresh) _clearForNext();
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {

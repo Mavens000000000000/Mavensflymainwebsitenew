@@ -24,7 +24,7 @@ class PartyStatementsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.all(AppSpace.lg),
+      padding: EdgeInsets.all(AppSpace.md),
       child: StatementBody(),
     );
   }
@@ -41,7 +41,7 @@ void showPartyStatementDialog(BuildContext context, Party party) {
         constraints:
             const BoxConstraints(maxWidth: 960, maxHeight: 680),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: StatementBody(fixedParty: party),
         ),
       ),
@@ -185,7 +185,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   widget.fixedParty != null
                       ? 'Statement — ${widget.fixedParty!.name}'
                       : 'Account Statements',
-                  style: AppType.h2()),
+                  style: AppType.h2Page()),
             ),
             if (perms.can('post'))
               OutlinedButton.icon(

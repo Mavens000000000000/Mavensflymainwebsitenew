@@ -1,0 +1,874 @@
+/// The list as a tool, not a report.
+///
+/// ── WHAT THE AUDIT FOUND ───────────────────────────────────────────────
+///
+/// 41,000 lines of console, 70 `ListTile`s and 67 `Card`s — and two
+/// `DataTable`s. Every list in this application is hand-rolled, which is
+/// why not one of them can sort, choose its columns, select many rows,
+/// or export what is on screen. Those are not features somebody forgot
+/// once; they were impossible to have, because there was nothing to have
+/// them in.
+///
+/// So this is the one table. Search, sort, column visibility, bulk
+/// select, pagination, quick view and export live here, are written
+/// once, and every section that adopts it gets all of them.
+///
+/// ── THE PROPERTIES THAT MATTER ─────────────────────────────────────────
+///
+/// A table that lies about what it is showing is worse than a list.
+/// Three rules, each pinned by a test:
+///
+///   1. **Export exports what you are looking at** — the filtered rows,
+///      the visible columns, in the order on screen. An export that
+///      quietly dumps the whole collection is how somebody emails a
+///      supplier a spreadsheet of every customer they have.
+///   2. **Select-all selects the FILTERED set**, never the whole
+///      dataset, and the bar says how many that is.
+///   3. **A selection that the filter has hidden is still a selection,
+///      and it is declared.** Acting on rows you cannot see is
+///      legitimate — you selected them — but it must never be silent.
+///
+/// ── STATE OUTLIVES THE SCREEN ──────────────────────────────────────────
+///
+/// Give a table a `stateKey` and its search text, sort, hidden columns,
+/// page and selection survive leaving the section and coming back. That
+/// is the difference between an application and a website: you return to
+/// the desk you left, not to the front door.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+import '../../../core/utils/export/exporter.dart';
+
+/// One column: how to render it, how to sort it, and what it is worth
+/// as plain text (which is what search and export both need).
+class AppColumn<T> {
+  const AppColumn({
+    required this.id,
+    required this.label,
+    required this.text,
+    this.cell,
+    this.width,
+    this.flex = 1,
+    this.numeric = false,
+    this.hiddenByDefault = false,
+    this.sortKey,
+    this.searchable = true,
+  });
+
+  /// Stable across builds — column visibility and sort are remembered
+  /// by this, so it must not be the label (labels get reworded).
+  final String id;
+  final String label;
+
+  /// The cell as plain text. Search reads it, sort falls back to it,
+  /// and export writes exactly this. One extractor, three consumers, so
+  /// they cannot disagree about what a row says.
+  final String Function(T) text;
+
+  /// Optional rich cell — a pill, a link, an icon. When absent the
+  /// [text] is rendered. Export ALWAYS uses [text]: a CSV cell
+  /// containing a status pill is not a thing.
+  final Widget Function(BuildContext, T)? cell;
+
+  final double? width;
+  final int flex;
+  final bool numeric;
+  final bool hiddenByDefault;
+
+  /// For columns whose text does not sort the way the value does — a
+  /// date rendered `23 Aug` sorts alphabetically into nonsense.
+  final Comparable Function(T)? sortKey;
+
+  /// Set false for a column whose text is noise to search (a long note).
+  final bool searchable;
+}
+
+/// A bulk action offered when rows are selected.
+class AppBulkAction<T> {
+  const AppBulkAction({
+    required this.label,
+    required this.icon,
+    required this.onRun,
+    this.destructive = false,
+    this.confirms = true,
+  });
+
+  final String label;
+  final IconData icon;
+  final Future<void> Function(List<T>) onRun;
+
+  /// Destructive actions are visually separated, and confirm by default.
+  final bool destructive;
+
+  /// Whether the TABLE puts up the confirmation.
+  ///
+  /// Set false when the action has its own, better one. The generic
+  /// dialog can only say "Delete 4 rows?"; the Leads bulk delete counts
+  /// the inquiries and the bookings separately and warns that bookings
+  /// carry customer-uploaded passport and CNIC scans. Two dialogs in a
+  /// row is worse than either, and the generic one is the one to drop.
+  final bool confirms;
+}
+
+/// Rows matching [query] — every term must appear somewhere in the row,
+/// so "khan hotel" finds the row that is both, not every row that is
+/// either.
+///
+/// Pure and top-level on purpose: "what is on screen" is the definition
+/// that export, select-all and the row count all depend on, so it is one
+/// function three call sites share rather than three that drift.
+List<T> appTableFilter<T>(
+    List<T> rows, List<AppColumn<T>> columns, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return rows;
+  final terms = q.split(RegExp(r'\s+'));
+  return [
+    for (final r in rows)
+      if (_rowMatches(r, columns, terms)) r,
+  ];
+}
+
+bool _rowMatches<T>(T row, List<AppColumn<T>> columns, List<String> terms) {
+  // Hidden columns are searched too: a column being off the screen is a
+  // layout choice, not a claim that the data does not exist.
+  final hay = [
+    for (final c in columns)
+      if (c.searchable) c.text(row).toLowerCase(),
+  ].join('   ');
+  for (final t in terms) {
+    if (!hay.contains(t)) return false;
+  }
+  return true;
+}
+
+/// [rows] sorted by [col]. Returns a new list; the input is untouched.
+List<T> appTableSort<T>(List<T> rows, AppColumn<T>? col, bool ascending) {
+  if (col == null) return rows;
+  final out = [...rows];
+  out.sort((a, b) {
+    final ka = col.sortKey?.call(a) ?? col.text(a).toLowerCase();
+    final kb = col.sortKey?.call(b) ?? col.text(b).toLowerCase();
+    final r = Comparable.compare(ka, kb);
+    return ascending ? r : -r;
+  });
+  return out;
+}
+
+/// The CSV body for [rows] across [visible] — always the plain text,
+/// never a rendered cell, because a status pill is not a spreadsheet
+/// value.
+List<List<String>> appTableCsvRows<T>(
+        List<AppColumn<T>> visible, List<T> rows) =>
+    [
+      for (final r in rows) [for (final c in visible) c.text(r)],
+    ];
+
+/// What a table remembers between visits.
+class _Remembered {
+  String search = '';
+  String? sortId;
+  bool ascending = true;
+  Set<String> hidden = {};
+  int page = 0;
+  Set<String> selected = {};
+}
+
+/// Per-session, in-memory. Deliberately NOT persisted to disk: a filter
+/// somebody set three weeks ago silently hiding rows today is a support
+/// call, not a convenience.
+final Map<String, _Remembered> _tableMemory = {};
+
+/// Clears remembered table state. For tests, and for a sign-out.
+void resetTableMemory() => _tableMemory.clear();
+
+class AppTable<T> extends StatefulWidget {
+  const AppTable({
+    super.key,
+    required this.rows,
+    required this.columns,
+    required this.rowId,
+    this.stateKey,
+    this.onOpen,
+    this.quickView,
+    this.rowActions,
+    this.bulkActions = const [],
+    this.searchHint = 'Search',
+    this.initialSortId,
+    this.initialAscending = true,
+    this.pageSize = 50,
+    this.exportName,
+    this.emptyTitle = 'Nothing here yet',
+    this.emptyHint = '',
+    this.toolbarExtras = const [],
+    this.dense = true,
+  });
+
+  final List<T> rows;
+  final List<AppColumn<T>> columns;
+
+  /// Stable identity per row — selection and quick view hang off it.
+  final String Function(T) rowId;
+
+  /// Remembered search/sort/columns/page/selection when set.
+  final String? stateKey;
+
+  /// Primary activation: open the record properly.
+  final void Function(T)? onOpen;
+
+  /// The peek. Returns the panel content for a row; shown beside the
+  /// table on a wide window, as a sheet on a narrow one. Reading a row
+  /// should not cost a navigation.
+  final Widget Function(BuildContext, T)? quickView;
+
+  final List<Widget> Function(BuildContext, T)? rowActions;
+  final List<AppBulkAction<T>> bulkActions;
+
+  final String searchHint;
+  final String? initialSortId;
+  final bool initialAscending;
+  final int pageSize;
+
+  /// Base filename for the CSV. Null hides the export control.
+  final String? exportName;
+
+  final String emptyTitle;
+  final String emptyHint;
+  final List<Widget> toolbarExtras;
+  final bool dense;
+
+  @override
+  State<AppTable<T>> createState() => _AppTableState<T>();
+}
+
+class _AppTableState<T> extends State<AppTable<T>> {
+  late _Remembered _m;
+  late final TextEditingController _search;
+  T? _peeked;
+
+  /// ── WHY THE SEARCH IS DEBOUNCED ────────────────────────────────────
+  ///
+  /// Filtering re-sorts the list and rebuilds every visible row. The
+  /// Leads screen learned this the hard way before this table existed:
+  /// un-debounced, typing a phone number was "ten full-screen rebuilds
+  /// in a second". That fix lived in one screen; moving that screen
+  /// onto a shared table without bringing the debounce along would have
+  /// quietly reintroduced the defect it was written for — and then
+  /// spread it to every other adopter.
+  ///
+  /// 250ms is the interval that screen already used.
+  Timer? _debounce;
+  static const _debounceFor = Duration(milliseconds: 250);
+
+  @override
+  void initState() {
+    super.initState();
+    final key = widget.stateKey;
+    _m = key == null ? _Remembered() : (_tableMemory[key] ??= _Remembered());
+    _m.sortId ??= widget.initialSortId;
+    if (key == null) _m.ascending = widget.initialAscending;
+    for (final c in widget.columns) {
+      // Defaults apply once, on first sight of the column — a column
+      // the operator unhid must stay unhidden on the next visit.
+      if (c.hiddenByDefault && !_m.hidden.contains(c.id) && _isFirstSight(c)) {
+        _m.hidden.add(c.id);
+      }
+    }
+    // The SAME key `_isFirstSight` reads. Storing the bare id here
+    // while looking up "$stateKey/$id" made every visit a first sight,
+    // which re-hid a column the operator had deliberately unhidden.
+    _seen.addAll([for (final c in widget.columns) '${widget.stateKey}/${c.id}']);
+    _search = TextEditingController(text: _m.search);
+  }
+
+  static final Set<String> _seen = {};
+  bool _isFirstSight(AppColumn<T> c) =>
+      widget.stateKey == null || !_seen.contains('${widget.stateKey}/${c.id}');
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// The text is applied to the controller immediately — the field must
+  /// never feel laggy — and to the FILTER after the pause.
+  void _onSearchChanged(String v) {
+    _debounce?.cancel();
+    _debounce = Timer(_debounceFor, () {
+      if (!mounted) return;
+      _set(() {
+        _m.search = v;
+        _m.page = 0;
+      });
+    });
+  }
+
+  List<AppColumn<T>> get _visible =>
+      [for (final c in widget.columns) if (!_m.hidden.contains(c.id)) c];
+
+  /// The rows the operator is actually looking at: searched, then
+  /// sorted. Export, select-all and the count all read THIS — one
+  /// definition of "what is on screen", so they cannot drift apart.
+  List<T> get _filtered {
+    final searched = appTableFilter(widget.rows, widget.columns, _m.search);
+    final sortId = _m.sortId;
+    final col = sortId == null
+        ? null
+        : widget.columns.where((c) => c.id == sortId).firstOrNull;
+    return appTableSort(searched, col, _m.ascending);
+  }
+
+  int get _pageCount =>
+      widget.pageSize <= 0 ? 1 : (_filtered.length / widget.pageSize).ceil();
+
+  List<T> get _pageRows {
+    if (widget.pageSize <= 0) return _filtered;
+    final all = _filtered;
+    final start = (_m.page * widget.pageSize).clamp(0, all.length);
+    final end = (start + widget.pageSize).clamp(0, all.length);
+    return all.sublist(start, end);
+  }
+
+  void _set(VoidCallback f) => setState(f);
+
+  void _sortBy(AppColumn<T> c) => _set(() {
+        if (_m.sortId == c.id) {
+          _m.ascending = !_m.ascending;
+        } else {
+          _m.sortId = c.id;
+          _m.ascending = true;
+        }
+        _m.page = 0;
+      });
+
+  Future<void> _export() async {
+    final name = widget.exportName;
+    if (name == null) return;
+    final cols = _visible;
+    final rows = _filtered;
+    await exportCsv(
+      '$name-${DateTime.now().toIso8601String().substring(0, 10)}.csv',
+      [for (final c in cols) c.label],
+      appTableCsvRows(cols, rows),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Exported ${rows.length} '
+            'row${rows.length == 1 ? '' : 's'} and ${cols.length} '
+            'column${cols.length == 1 ? '' : 's'} — exactly what is on '
+            'screen, not the whole list.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _filtered;
+    // A page that no longer exists (the filter shrank the list under
+    // it) shows an empty table on a non-empty result — clamp on read
+    // rather than trying to catch every mutation.
+    if (_m.page >= _pageCount) _m.page = _pageCount == 0 ? 0 : _pageCount - 1;
+
+    final wide = MediaQuery.sizeOf(context).width >= 1180;
+    final table = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _toolbar(filtered),
+        if (_m.selected.isNotEmpty) _bulkBar(filtered),
+        const SizedBox(height: AppSpace.sm),
+        if (filtered.isEmpty)
+          _empty()
+        else ...[
+          _header(),
+          ..._pageRows.map(_row),
+          if (_pageCount > 1) _pager(filtered.length),
+        ],
+      ],
+    );
+
+    if (!wide || _peeked == null || widget.quickView == null) return table;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: table),
+        const SizedBox(width: AppSpace.md),
+        SizedBox(width: 380, child: _peekPanel(_peeked as T)),
+      ],
+    );
+  }
+
+  // ── toolbar ──────────────────────────────────────────────────────────
+
+  Widget _toolbar(List<T> filtered) {
+    return Wrap(
+      spacing: AppSpace.sm,
+      runSpacing: AppSpace.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SizedBox(
+          width: 260,
+          child: TextField(
+            controller: _search,
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: widget.searchHint,
+              prefixIcon: const Icon(Icons.search, size: 17),
+              suffixIcon: _m.search.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close, size: 15),
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        // A click, not typing: no reason to wait.
+                        _debounce?.cancel();
+                        _set(() {
+                          _m.search = '';
+                          _search.clear();
+                          _m.page = 0;
+                        });
+                      },
+                    ),
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: _onSearchChanged,
+          ),
+        ),
+        Text(
+          _m.search.trim().isEmpty
+              ? '${widget.rows.length} '
+                  'row${widget.rows.length == 1 ? '' : 's'}'
+              : '${filtered.length} of ${widget.rows.length}',
+          style: AppType.labelSmall(),
+        ),
+        ...widget.toolbarExtras,
+        _columnsMenu(),
+        if (widget.exportName != null)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.download_outlined, size: 15),
+            label: const Text('Export'),
+            onPressed: filtered.isEmpty ? null : _export,
+          ),
+      ],
+    );
+  }
+
+  Widget _columnsMenu() {
+    final hiddenCount = _m.hidden.length;
+    return PopupMenuButton<String>(
+      tooltip: 'Choose columns',
+      // The menu stays open while ticking: choosing five columns should
+      // not be five trips to the same button.
+      onSelected: (id) => _set(() {
+        if (!_m.hidden.remove(id)) _m.hidden.add(id);
+      }),
+      itemBuilder: (context) => [
+        for (final c in widget.columns)
+          CheckedPopupMenuItem(
+            value: c.id,
+            checked: !_m.hidden.contains(c.id),
+            child: Text(c.label),
+          ),
+      ],
+      child: Chip(
+        avatar: const Icon(Icons.view_column_outlined, size: 15),
+        label: Text(hiddenCount == 0
+            ? 'Columns'
+            : 'Columns · $hiddenCount hidden'),
+        labelStyle: AppType.bodySmall(),
+      ),
+    );
+  }
+
+  // ── bulk ─────────────────────────────────────────────────────────────
+
+  Widget _bulkBar(List<T> filtered) {
+    final visibleIds = {for (final r in filtered) widget.rowId(r)};
+    final offscreen =
+        _m.selected.where((id) => !visibleIds.contains(id)).length;
+    final chosen = [
+      for (final r in widget.rows)
+        if (_m.selected.contains(widget.rowId(r))) r,
+    ];
+    return Container(
+      margin: const EdgeInsets.only(top: AppSpace.sm),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.smd, vertical: AppSpace.sm),
+      decoration: BoxDecoration(
+        color: AppColors.gold100,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+      child: Wrap(
+        spacing: AppSpace.sm,
+        runSpacing: AppSpace.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            // Never silent about a selection the filter is hiding.
+            offscreen == 0
+                ? '${_m.selected.length} selected'
+                : '${_m.selected.length} selected '
+                    '($offscreen not shown by this filter)',
+            style: AppType.bodySmall(color: AppColors.ink900)
+                .copyWith(fontWeight: FontWeight.w600),
+          ),
+          TextButton(
+            onPressed: () => _set(_m.selected.clear),
+            child: const Text('Clear'),
+          ),
+          for (final a in widget.bulkActions)
+            a.destructive
+                ? OutlinedButton.icon(
+                    icon: Icon(a.icon, size: 15, color: AppColors.error),
+                    label: Text(a.label,
+                        style: const TextStyle(color: AppColors.error)),
+                    onPressed: () => _runBulk(a, chosen),
+                  )
+                : FilledButton.tonalIcon(
+                    icon: Icon(a.icon, size: 15),
+                    label: Text(a.label),
+                    onPressed: () => _runBulk(a, chosen),
+                  ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _runBulk(AppBulkAction<T> a, List<T> chosen) async {
+    if (a.destructive && a.confirms) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('${a.label} ${chosen.length} '
+              'row${chosen.length == 1 ? '' : 's'}?'),
+          content: const Text('This applies to every selected row, '
+              'including any the current filter is not showing.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(a.label)),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    await a.onRun(chosen);
+    if (mounted) _set(_m.selected.clear);
+  }
+
+  // ── grid ─────────────────────────────────────────────────────────────
+
+  static const _rowH = 38.0;
+
+  /// A fixed-width column stays fixed; everything else shares what is
+  /// left. A status column has no business growing with the window.
+  Widget _sized(AppColumn<T> c, Widget child) => c.width != null
+      ? SizedBox(width: c.width, child: child)
+      : Expanded(flex: c.flex, child: child);
+
+  Widget _header() {
+    final filtered = _filtered;
+    final allShown = filtered.isNotEmpty &&
+        filtered.every((r) => _m.selected.contains(widget.rowId(r)));
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.mist,
+        border: Border(bottom: BorderSide(color: AppColors.lineStrong)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
+      child: Row(children: [
+        if (widget.bulkActions.isNotEmpty)
+          SizedBox(
+            width: 38,
+            child: Checkbox(
+              value: allShown,
+              // Select-all takes the FILTERED set, never the whole
+              // dataset — the checkbox at the top of a search result
+              // that quietly selects 4,000 rows is a classic.
+              onChanged: (v) => _set(() {
+                for (final r in filtered) {
+                  final id = widget.rowId(r);
+                  if (v == true) {
+                    _m.selected.add(id);
+                  } else {
+                    _m.selected.remove(id);
+                  }
+                }
+              }),
+            ),
+          ),
+        for (final c in _visible) _sized(c, _headCell(c)),
+        if (widget.rowActions != null || widget.quickView != null)
+          const SizedBox(width: 76),
+      ]),
+    );
+  }
+
+  Widget _headCell(AppColumn<T> c) {
+    final sorted = _m.sortId == c.id;
+    return InkWell(
+      onTap: () => _sortBy(c),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+        child: Row(
+          mainAxisAlignment:
+              c.numeric ? MainAxisAlignment.end : MainAxisAlignment.start,
+          children: [
+            Flexible(
+              child: Text(c.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.labelSmall(color: AppColors.textSecondary)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ),
+            if (sorted)
+              Icon(
+                  _m.ascending
+                      ? Icons.arrow_upward
+                      : Icons.arrow_downward,
+                  size: 12,
+                  color: AppColors.gold700),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(T r) {
+    final id = widget.rowId(r);
+    final selected = _m.selected.contains(id);
+    final peeked = _peeked != null && widget.rowId(_peeked as T) == id;
+    return InkWell(
+      // ── NO onDoubleTap, DELIBERATELY ──────────────────────────────────
+      //
+      // Double-click-to-open is a desktop convention and it costs every
+      // SINGLE click a ~300ms wait, because the recognizer has to hold
+      // the first tap to see whether a second one follows. On a brief
+      // whose whole thesis is "reduce clicks, feel instant", making the
+      // most common interaction in the application feel laggy to buy a
+      // shortcut nobody asked for is a bad trade. Caught by a widget
+      // test: with a double-tap handler attached the peek never opened
+      // on a single tap at all.
+      //
+      // One click peeks. The Open control — in the row and in the peek —
+      // is the explicit way through, which is also the accessible one.
+      onTap: widget.quickView != null
+          ? () => _openPeek(r)
+          : (widget.onOpen == null ? null : () => widget.onOpen!(r)),
+      child: Container(
+        constraints: BoxConstraints(minHeight: widget.dense ? _rowH : 46),
+        decoration: BoxDecoration(
+          color: peeked
+              ? AppColors.gold100
+              : selected
+                  ? AppColors.mist
+                  : null,
+          border: const Border(
+              bottom: BorderSide(color: AppColors.line, width: .6)),
+        ),
+        child: Row(children: [
+          if (widget.bulkActions.isNotEmpty)
+            SizedBox(
+              width: 38,
+              child: Checkbox(
+                value: selected,
+                onChanged: (v) => _set(() {
+                  if (v == true) {
+                    _m.selected.add(id);
+                  } else {
+                    _m.selected.remove(id);
+                  }
+                }),
+              ),
+            ),
+          for (final c in _visible)
+            _sized(
+              c,
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                child: Align(
+                  alignment: c.numeric
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: c.cell != null
+                      ? c.cell!(context, r)
+                      : Text(c.text(r),
+                          overflow: TextOverflow.ellipsis,
+                          style: c.numeric
+                              // Tabular figures, so columns of money
+                              // line up on the decimal.
+                              ? AppType.bodyDense(
+                                      color: AppColors.textPrimary)
+                                  .copyWith(fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ])
+                              : AppType.bodyDense(
+                                  color: AppColors.textPrimary)),
+                ),
+              ),
+            ),
+          if (widget.rowActions != null || widget.quickView != null)
+            SizedBox(
+              width: 76,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  ...?widget.rowActions?.call(context, r),
+                  if (widget.onOpen != null)
+                    IconButton(
+                      tooltip: 'Open',
+                      icon: const Icon(Icons.open_in_new, size: 15),
+                      onPressed: () => widget.onOpen!(r),
+                    ),
+                ],
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _pager(int total) {
+    final from = _m.page * widget.pageSize + 1;
+    final to = ((_m.page + 1) * widget.pageSize).clamp(0, total);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.sm),
+      child: Row(children: [
+        Text('$from–$to of $total', style: AppType.labelSmall()),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Previous page',
+          icon: const Icon(Icons.chevron_left, size: 18),
+          onPressed: _m.page == 0 ? null : () => _set(() => _m.page--),
+        ),
+        Text('${_m.page + 1} / $_pageCount', style: AppType.labelSmall()),
+        IconButton(
+          tooltip: 'Next page',
+          icon: const Icon(Icons.chevron_right, size: 18),
+          onPressed:
+              _m.page + 1 >= _pageCount ? null : () => _set(() => _m.page++),
+        ),
+      ]),
+    );
+  }
+
+  Widget _empty() {
+    final searching = _m.search.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
+      child: Center(
+        child: Column(children: [
+          Icon(searching ? Icons.search_off : Icons.inbox_outlined,
+              size: 28, color: AppColors.textTertiary),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+              searching
+                  ? 'Nothing matches "${_m.search.trim()}"'
+                  : widget.emptyTitle,
+              style: AppType.h3()),
+          if (searching || widget.emptyHint.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
+                searching
+                    ? '${widget.rows.length} rows are loaded — the search '
+                        'is hiding them, nothing is missing.'
+                    : widget.emptyHint,
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall()),
+          ],
+          if (searching) ...[
+            const SizedBox(height: AppSpace.sm),
+            TextButton(
+              onPressed: () {
+                _debounce?.cancel();
+                _set(() {
+                  _m.search = '';
+                  _search.clear();
+                  _m.page = 0;
+                });
+              },
+              child: const Text('Clear the search'),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  // ── quick view ───────────────────────────────────────────────────────
+
+  void _openPeek(T r) {
+    if (MediaQuery.sizeOf(context).width >= 1180) {
+      _set(() => _peeked = r);
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: .82,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: _peekBody(r, sheet: true),
+        ),
+      ),
+    );
+  }
+
+  Widget _peekPanel(T r) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          border: Border.all(color: AppColors.line),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        padding: const EdgeInsets.all(AppSpace.smd),
+        child: _peekBody(r),
+      );
+
+  Widget _peekBody(T r, {bool sheet = false}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Expanded(
+                child: Text('Quick view',
+                    style: AppType.labelSmall()
+                        .copyWith(fontWeight: FontWeight.w700))),
+            IconButton(
+              tooltip: 'Close',
+              icon: const Icon(Icons.close, size: 16),
+              onPressed: () => sheet
+                  ? Navigator.pop(context)
+                  : _set(() => _peeked = null),
+            ),
+          ]),
+          const Divider(height: AppSpace.smd),
+          Flexible(
+            child: SingleChildScrollView(
+              child: widget.quickView!(context, r),
+            ),
+          ),
+          if (widget.onOpen != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.open_in_new, size: 15),
+                label: const Text('Open'),
+                onPressed: () {
+                  if (sheet) Navigator.pop(context);
+                  widget.onOpen!(r);
+                },
+              ),
+            ),
+          ],
+        ],
+      );
+}

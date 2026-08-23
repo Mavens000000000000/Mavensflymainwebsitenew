@@ -77,7 +77,7 @@ void main() {
     // The one assertion that would have caught the grey box.
     expect(t.takeException(), isNull);
     expect(find.text('Add booking'), findsOneWidget);
-    expect(find.text('Save booking'), findsOneWidget);
+    expect(find.text('Save & Open'), findsOneWidget);
   });
 
   testWidgets('it asks for the customer, the service and the price on ONE '
@@ -114,7 +114,7 @@ void main() {
   testWidgets('saving with no name and no price is refused in words',
       (t) async {
     await open(t);
-    await t.tap(find.text('Save booking'));
+    await t.tap(find.text('Save & Open'));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
     expect(find.textContaining('needs a customer name'), findsOneWidget);
@@ -127,6 +127,32 @@ void main() {
     // The height that broke it in production was not the wide one.
     await open(t, size: const Size(1366, 720));
     expect(t.takeException(), isNull);
-    expect(find.text('Save booking'), findsOneWidget);
+    expect(find.text('Save & Open'), findsOneWidget);
+  });
+
+  testWidgets('it offers the two ways to stay at the desk', (t) async {
+    await open(t);
+    // A data-entry station has to let you keep going. Both of these
+    // leave the panel open; only Save & Open leaves it.
+    expect(find.text('Save & New'), findsOneWidget);
+    expect(find.text('Save & Duplicate'), findsOneWidget);
+    expect(find.text('Save & Open'), findsOneWidget);
+  });
+
+  testWidgets('the wide layout shows the run of work beside the form',
+      (t) async {
+    await open(t, size: const Size(1600, 1000));
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('ADDED IN THIS SITTING'), findsOneWidget);
+  });
+
+  testWidgets('the narrow layout drops it rather than squeezing it',
+      (t) async {
+    await open(t, size: const Size(900, 900));
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('ADDED IN THIS SITTING'), findsNothing);
+    // The form itself is still whole.
+    expect(find.text('Customer name *'), findsOneWidget);
+    expect(find.text('Save & New'), findsOneWidget);
   });
 }

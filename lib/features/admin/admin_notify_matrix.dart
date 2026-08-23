@@ -86,7 +86,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Notification events', style: AppType.h2()),
+                    Text('Notification events', style: AppType.h2Page()),
                     Text(
                         'What the business notifies about, and on which '
                         'channel. Staff can switch a channel off for '

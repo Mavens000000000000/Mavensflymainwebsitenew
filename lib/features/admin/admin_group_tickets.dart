@@ -79,7 +79,7 @@ class _AdminGroupTicketsSectionState
         final seatsLeft =
             all.fold(0, (s, t) => s + (t.enabled ? t.seatsAvailable : 0));
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

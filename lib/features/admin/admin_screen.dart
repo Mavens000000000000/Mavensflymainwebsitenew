@@ -554,7 +554,7 @@ class _OpsPanelState extends State<_OpsPanel> {
           const Positioned.fill(
               child: GeometricPattern(opacity: 0.05, cell: 120)),
           Padding(
-            padding: const EdgeInsets.all(AppSpace.xxl),
+            padding: const EdgeInsets.all(AppSpace.xxl),  // density: generous
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -679,12 +679,12 @@ class _ForcePasswordChangeState extends State<_ForcePasswordChange> {
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.inkGradient),
         alignment: Alignment.center,
-        padding: const EdgeInsets.all(AppSpace.lg),
+        padding: const EdgeInsets.all(AppSpace.md),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Card(
             child: Padding(
-              padding: const EdgeInsets.all(AppSpace.xl),
+              padding: const EdgeInsets.all(AppSpace.xl),  // density: generous
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -694,7 +694,7 @@ class _ForcePasswordChangeState extends State<_ForcePasswordChange> {
                   const SizedBox(height: AppSpace.md),
                   Center(
                       child: Text('Set your own password',
-                          style: AppType.h2())),
+                          style: AppType.h2())),  // density: generous
                   const SizedBox(height: AppSpace.sm),
                   Text(
                     'You signed in with a temporary password. Choose '
