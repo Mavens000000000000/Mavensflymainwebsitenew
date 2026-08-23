@@ -2063,7 +2063,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       // was the widest screen in the console and the only one that
       // looked unfinished.
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
+        padding: const EdgeInsets.all(AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -3454,11 +3454,11 @@ Future<void> _showFullSubmission(
   await showDialog<void>(
     context: context,
     builder: (context) => Dialog(
-      insetPadding: const EdgeInsets.all(AppSpace.lg),
+      insetPadding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 680, maxHeight: 640),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start,
               children: [
             Row(children: [
@@ -3738,11 +3738,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     };
 
     return Dialog(
-      insetPadding: const EdgeInsets.all(AppSpace.lg),
+      insetPadding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900, maxHeight: 640),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

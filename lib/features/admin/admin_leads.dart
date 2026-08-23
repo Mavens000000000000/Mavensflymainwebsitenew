@@ -238,7 +238,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         return Column(children: [
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               itemCount: 1 + (leads.isEmpty ? 1 : leads.length + 1),
               itemBuilder: (context, i) {
                 if (i == 0) {

@@ -319,7 +319,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
             constraints: const BoxConstraints(maxWidth: 440),
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(AppSpace.xl),
+                padding: const EdgeInsets.all(AppSpace.xl),  // density: generous
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -327,7 +327,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                         color: AppColors.gold600, size: 40),
                     const SizedBox(height: AppSpace.md),
                     Text('Could not check your access',
-                        style: AppType.h2()),
+                        style: AppType.h2()),  // density: generous
                     const SizedBox(height: AppSpace.sm),
                     Text(
                       'This is a connection problem, not a permission '
@@ -358,14 +358,14 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
             constraints: const BoxConstraints(maxWidth: 440),
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(AppSpace.xl),
+                padding: const EdgeInsets.all(AppSpace.xl),  // density: generous
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(Icons.hourglass_top,
                         color: AppColors.gold600, size: 40),
                     const SizedBox(height: AppSpace.md),
-                    Text('Awaiting access', style: AppType.h2()),
+                    Text('Awaiting access', style: AppType.h2()),  // density: generous
                     const SizedBox(height: AppSpace.sm),
                     Text(
                       'Your account exists but hasn\'t been assigned a '
@@ -924,7 +924,7 @@ class _SideNavState extends State<_SideNav> {
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       boxShadow: AppShadows.rest,
                     ),
-                    child: const Center(child: BrandLogo(height: 46)),
+                    child: const Center(child: BrandLogo(height: 34)),
                   ),
                   const SizedBox(height: AppSpace.sm2),
                   Center(
@@ -1141,8 +1141,11 @@ class _NavItemState extends State<_NavItem> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: AppMotion.uiBase,
+            // 11 gave a ~46px row. At 7 it is ~38 — four more
+            // destinations visible in the same rail, and still well
+            // over the 24px hit target with the icon and label inside.
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md, vertical: 11),
+                horizontal: AppSpace.md, vertical: 7),
             decoration: BoxDecoration(
               gradient: selected ? AppColors.navSelectedGradient : null,
               color: selected

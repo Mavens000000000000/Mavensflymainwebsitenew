@@ -44,7 +44,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         .toList(growable: false);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -53,7 +53,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Services & Rates', style: AppType.h2()),
+                  Text('Services & Rates', style: AppType.h2Page()),
                   const SizedBox(height: 4),
                   Text(
                       'Categories › services › rate options. Everything '

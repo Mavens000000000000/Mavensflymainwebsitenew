@@ -316,7 +316,7 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
             )
           else
             const Padding(
-              padding: EdgeInsets.all(AppSpace.lg),
+              padding: EdgeInsets.all(AppSpace.md),
               child: Icon(Icons.picture_as_pdf_outlined, size: 44),
             ),
           const SizedBox(height: AppSpace.sm),

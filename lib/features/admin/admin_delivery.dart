@@ -205,7 +205,7 @@ class AdminDeliveryTab extends ConsumerWidget {
 
   Widget _empty(String message) => Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(AppSpace.lg),
+        padding: const EdgeInsets.all(AppSpace.md),
         decoration: BoxDecoration(
           color: AppColors.paper,
           borderRadius: BorderRadius.circular(AppRadius.md),

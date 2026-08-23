@@ -160,6 +160,9 @@ jobs:
       - name: No dialog puts a Flex child where there is no Flex
         run: node tool/build/check_dialog_actions.mjs
 
+      - name: The console stays dense
+        run: node tool/build/check_density.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 

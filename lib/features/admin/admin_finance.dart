@@ -125,7 +125,7 @@ class BankCashScreen extends ConsumerWidget {
     final total = cashAccounts.fold(
         0, (s, a) => s + accountDisplayBalance(a, txns));
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -246,7 +246,7 @@ class _OverviewTab extends ConsumerWidget {
     final fileProfit = files.fold(0, (acc, f) => acc + f.profit);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -390,7 +390,7 @@ class _PanelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -474,7 +474,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         children: [
           Row(children: [
@@ -675,7 +675,7 @@ Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
                   base64Decode(data.substring(data.indexOf(',') + 1))),
             )
           : Padding(
-              padding: const EdgeInsets.all(AppSpace.xl),
+              padding: const EdgeInsets.all(AppSpace.xl),  // density: generous
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.picture_as_pdf_outlined, size: 40),
                 const SizedBox(height: AppSpace.sm),
@@ -1518,7 +1518,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
     final typeLabel = Party.labelFor(_type);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         children: [
           Row(children: [
@@ -2277,7 +2277,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final cost = shown.fold(0, (s, f) => s + f.totalCost);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         children: [
           // Three segments, a Spacer, a margin readout that grows with
@@ -2721,7 +2721,7 @@ class _AccountsTab extends ConsumerWidget {
     final txns = txnsAsync.value!;
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         children: [
           Row(children: [
@@ -3089,7 +3089,7 @@ class _ReportsTab extends ConsumerWidget {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Wrap(
         spacing: AppSpace.md,
         runSpacing: AppSpace.md,
@@ -3102,7 +3102,7 @@ class _ReportsTab extends ConsumerWidget {
                   onTap: onTap,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   child: Padding(
-                    padding: const EdgeInsets.all(AppSpace.lg),
+                    padding: const EdgeInsets.all(AppSpace.md),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

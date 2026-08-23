@@ -257,7 +257,7 @@ class _AdminInvoicesSectionState
         final window = ref.read(invoicesWindowProvider);
         final canWiden = all.length >= window;
         return ListView.builder(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           itemCount: docs.isEmpty ? 2 : 1 + docs.length + 1,
           itemBuilder: (context, i) {
             if (i == 0) return header;
@@ -495,7 +495,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         Expanded(
             child: Text(
                 isReceipt ? 'Official Receipt' : 'Invoice',
-                style: AppType.h2())),
+                style: AppType.h2Page())),
         StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
       ]),
       content: SizedBox(

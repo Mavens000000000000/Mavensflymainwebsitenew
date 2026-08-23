@@ -79,7 +79,7 @@ class _BankReconcileScreenState
     // against the rail, with nothing between the rail and the first
     // tick box.
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child:
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Bank Reconciliation',

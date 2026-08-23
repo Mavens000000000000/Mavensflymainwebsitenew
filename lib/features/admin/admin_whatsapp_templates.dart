@@ -93,7 +93,7 @@ class _AdminWhatsAppTemplatesState
       _loadFrom(saved.value);
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

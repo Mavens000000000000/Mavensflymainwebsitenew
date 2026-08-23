@@ -96,7 +96,7 @@ class _BookingReportsDialogState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Booking reports', style: AppType.h2()),
+                    Text('Booking reports', style: AppType.h2Page()),
                     Text(
                         'Run over the ${bookings.length} bookings loaded '
                         'in this console, within your department.',

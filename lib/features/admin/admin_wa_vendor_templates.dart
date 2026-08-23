@@ -537,7 +537,7 @@ class _AdminVendorWaTemplatesState
             '$evLabel · ${e.value}',
     ];
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.lg),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 860),
         child: Column(
@@ -699,7 +699,7 @@ class _AdminVendorWaTemplatesState
             const SizedBox(height: AppSpace.md),
             if (templates.isEmpty)
               AdminPanel(
-                padding: const EdgeInsets.all(AppSpace.lg),
+                padding: const EdgeInsets.all(AppSpace.md),
                 child: Text(
                     'Nothing registered yet. Approve a template in '
                     'Twilio Console › Content Template Builder, then '
