@@ -1,13 +1,11 @@
-# The owner's outstanding tasks, written for an assistant — round 2
+# The owner's outstanding tasks, written for an assistant — round 3
 
-Round 1 was run and reported. Three tasks came back **done** (tax repair,
-supplier list, tour prices/pages), two were **blocked** by a permission
-guard in the assistant's own session, and six failed because **the brief
-described screens that only exist in unmerged pull request #207**. That
-was the brief's fault, not the assistant's.
+**PR #207 is merged.** Everything round 2 deferred is now live on the
+console. This brief supersedes both earlier ones.
 
-This version fixes it. Everything in PART 1 exists on the LIVE console
-today. PART 2 is explicitly deferred — do not attempt it.
+Round 1 closed four tasks (tax repair, supplier list, tour prices, the
+five package pages) — they are not repeated here. Round 2 corrected the
+navigation, and its corrections are folded in below.
 
 Copy from the line below. It is written to be pasted whole.
 
@@ -25,143 +23,172 @@ Copy from the line below. It is written to be pasted whole.
 4. **Never put a customer's name, phone or passport number** into a
    vendor sheet, a WhatsApp template, or anywhere outside the console.
 5. **If a screen does not match this brief, stop that task and report
-   what you actually saw.** You did exactly that last time and it was
-   the right call.
+   what you actually saw.** That has been the right call twice now.
 
-## Already done — do NOT repeat
+## Before you start
 
-- **Tax posting repair** — "Nothing to repair. 0 invoices." Closed.
-- **Supplier list move** — no banner, 4 vendors. Closed.
-- **Tour prices** — the site's figures are correct (Baku 240,000 / 5
-  days; 4 Countries 475,000 / 10 days). Google's listing is the stale
-  one. Closed.
-- **The five package pages** — all five load real content. Closed.
+The console was redeployed. **Hard-refresh it** (Ctrl/Cmd + Shift + R)
+before the first task, or you will be looking at yesterday's build and
+half of this brief will appear to be missing.
 
-## Where things actually live (this is what went wrong last time)
+## Already closed — do NOT repeat
 
-| You looked for | It is actually |
+Tax posting repair ("Nothing to repair. 0 invoices"), the supplier list
+move (no banner, 4 vendors), the two tour prices (**the site's figures
+are correct** — Baku 240,000 / 5 days, 4 Countries 475,000 / 10 days;
+Google's listing is the stale one), and the five package pages (all real).
+
+## Where things live — memorise this, it caused six failures in round 1
+
+| Looking for | It is at |
 |---|---|
-| Sheet migration, Booking Data, Vendor pipeline, on **Google Sheets** | The sidebar's **Google Sheets** is ONLY the campaign lead-import connector. Everything to do with vendor sheets and the Gateway lives in **Procurement Desk**. |
-| **Settings → WhatsApp & Push Notifications** | Does not exist. There is **Twilio / WhatsApp Setup** in the sidebar, and **Vendor pipeline** inside Procurement Desk's settings. |
-| **Apply department defaults** on User Management | Correct screen — but the button only appears when some account has NO permission map at all. All four are configured, so it is hidden on purpose. Edit a user instead; the permission chips are in that dialog. |
+| Vendor sheets, the Gateway, Create sheet, Verify layout, migrations | **Procurement Desk** (the sidebar's *Google Sheets* is only the campaign lead-import connector) |
+| Quiet hours, the Gateway URL and token, the customer-email switch | **Procurement Desk → settings button → Vendor pipeline** |
+| Per-user permissions | **User Management → click a user → Edit** — the chips are in that dialog |
+| The notification event matrix | **Settings → Event & channel matrix** (new in this release) |
+| The booking sheet | **Google Sheets → Booking Data** (new in this release) |
 
 ---
 
-# PART 1 — do these today
+# ORDER MATTERS. Task 1 unblocks 5 and 6.
 
-## 1 · Gateway script → v23 (5 min) · everything else waits on this
+## 1 · Gateway script → v23 (5 min) · DO THIS FIRST
 
-Last time this was refused five times by *"Permission for this action was
-denied by the Claude Code auto mode classifier."* That is a guard in your
-session, not in MavensFly. Try in this order and report which one worked:
+Last round this was refused five times by *"Permission for this action
+was denied by the Claude Code auto mode classifier."* That is a guard in
+your session, not in MavensFly. In order:
 
-- **a.** Re-run this task in a session where you can approve browser
-  actions manually (auto mode off), and approve the Apps Script save.
+- **a.** Re-run in a session where you can approve browser actions
+  manually (auto mode off), and approve the Apps Script save.
 - **b.** If it refuses again, **stop and hand step c to the owner.** Do
   not keep retrying.
-- **c.** *For the owner, 2 minutes:* open the master sheet →
-  **Extensions → Apps Script** → select all → delete → paste the whole of
-  `tool/sheets/mavensfly-gateway.gs` from branch
-  `claude/homepage-travel-redesign-lceb3b` → **Deploy → Manage
+- **c.** *For the owner, 2 minutes:* master sheet → **Extensions → Apps
+  Script** → select all → delete → paste the whole of
+  `tool/sheets/mavensfly-gateway.gs` from `main` → **Deploy → Manage
   deployments → pencil → Version: New version → Deploy** (same
   deployment, so the URL does not change).
 
-**Verify either way:** open the `/exec` URL. It must answer
-`"version": 23`. It currently answers `21`. Report the number you see.
-
-Nothing breaks while it stays at 21 — the new actions simply are not
-there.
+**Verify:** open the `/exec` URL. It must answer `"version": 23`. It
+answered `21` last time. **Report the number you see.**
 
 ## 2 · Give the desks "Cancel bookings" (5 min)
 
-This permission already exists on the live console.
-
-1. **User Management** → click a user → **Edit**.
-2. In the permission chips, find the **BOOKINGS** group and tick
-   **Cancel bookings**. Save.
-3. Do it for the Sales, Umrah, Tours, Visas, Hotels and Ticketing people.
+1. **User Management** → a user → **Edit** → the **BOOKINGS** chips →
+   tick **Cancel bookings** → Save.
+2. Do it for Sales, Umrah, Tours, Visas, Hotels and Ticketing people.
    **Leave Transport and Group Tickets without it.**
-4. **Report** which of the four users you changed, and paste back the
-   BOOKINGS chips you saw so the owner knows what each person now holds.
+3. If a gold **"Apply department defaults (N)"** button is now showing at
+   the top of User Management, press it instead — it does all of the
+   above for any account that has no permission map. It stays hidden when
+   every account already has one, which is why you could not find it.
+4. **Verify:** open any confirmed booking as one of those users. The red
+   **Cancel booking** button should appear. It must NOT appear for
+   someone without the permission.
 
 ## 3 · Fix the three WhatsApp numbers (5 min) · REPORT, DO NOT GUESS
 
-From your own last report: only **Miss Ufaq (+923046905791)** is verified.
+Only **Miss Ufaq (+923046905791)** is verified.
 
-- **Sohaib — 03174398143** is in local format and will never send. It
-  should be **+923174398143**. Fix the FORMAT only, and only if the
-  digits after the leading 0 match exactly. Do not mark it verified.
-- **Asif Anjum — +923025430342** — format is fine, just unverified.
-- **Areeba — no number.** Leave blank. Ask the owner for it.
+- **Sohaib — 03174398143** is local format and will never send. It should
+  be **+923174398143**. Fix the FORMAT only, and only if the digits after
+  the leading 0 match exactly. **Do not mark it verified.**
+- **Asif Anjum — +923025430342** — format fine, unverified.
+- **Areeba — no number.** Leave blank; ask the owner.
 
-**Never verify a number you have not confirmed belongs to that person.**
+Never verify a number you have not confirmed belongs to that person.
 Report the final state of all four.
 
 ## 4 · Read back the Vendor pipeline settings (5 min) · READ ONLY
 
-**Procurement Desk** → the settings button → **Vendor pipeline**. Change
-nothing. Report the state of each of these:
+**Procurement Desk → settings → Vendor pipeline.** Change nothing.
+Report:
 
 - Stop sending anything at all (master switch) — on or off?
 - The Sheet Gateway URL and shared token — set, or empty?
 - **Email the customer when a rate is approved** — expected OFF. Confirm,
   and **do not turn it on**; it would email the customer the supplier's
   raw rate.
-- Quiet hours — the two times, in Pakistan time.
+- Quiet hours — the two times, Pakistan time.
 - How many suppliers one request may reach.
 
-## 5 · Tell us what Procurement Desk actually shows (5 min)
+## 5 · Create the Confirmed Booking Data sheet (5 min) · needs task 1
 
-You reported "zero sheets, including ZZ staging", which does not match
-what we expect. Open **Procurement Desk → Vendors** and report, per
-vendor: the name, whether a **Sheet link** is filled in, and whether a
-**Sheet endpoint URL (…/exec)** is filled in. A screenshot of the list is
-enough. This decides whether task 6 has anything to do at all.
+1. **Google Sheets → Booking Data → Create the booking sheet.**
+2. **Verify** it appears in Drive under *MavensFLY Procurement*, beside
+   the Central Leads register, with tabs: `Dashboard`, `Bookings`,
+   `Services`, `Air Tickets`, `Hotels`, `Visas`, `Umrah`, `Transport`,
+   `Other Services`.
+3. **Check its sharing is private** — it carries customer names and phone
+   numbers. If it is shared with anyone, report it; do not fix it by
+   deleting the file.
+4. Send a screenshot of the Dashboard tab.
 
-## 6 · Vendor sheets — only if task 5 found any (5 min each)
+Nothing is lost while this is undone: bookings live in the CRM, and any
+existing booking reaches the sheet the first time it changes afterwards.
 
-Needs task 1 done first. Start with **ZZ staging and nothing else**, and
-report before touching a second sheet.
+## 6 · Vendor sheets (5 min each) · needs task 1
+
+First report what **Procurement Desk → Vendors** actually shows, per
+vendor: name, whether a **Sheet link** is filled in, whether a **Sheet
+endpoint URL (…/exec)** is filled in. You reported "zero sheets" last
+round and that does not match what we expect — a screenshot of the list
+is enough, and it decides whether the rest of this task exists.
+
+If sheets do exist, start with **ZZ staging and nothing else**, and
+report before touching a second one:
 
 1. Sheet → **Extensions → Apps Script** → replace everything with
    `tool/sheets/mavensfly-sheet-endpoint.gs` → **Deploy → Manage
    deployments → pencil → New version → Deploy**.
-2. Back in the vendor's dialog press **Verify layout**. Report what it
-   says.
-3. Then **Plan migration (dry run)** — this writes nothing. Report the
-   number it plans to change, and **STOP**. Do not apply it.
+2. Press **Verify layout** in the vendor's dialog. Report what it says.
+3. Press **Plan migration (dry run)** — writes nothing. Report the number
+   it plans to change and **STOP**. Do not apply it.
 
----
+## 7 · Review the notification matrix (10 min)
 
-# PART 2 — NOT YET. Do not attempt these.
+**Settings → Event & channel matrix.** 32 events, each with the channels
+it may use.
 
-These screens are in pull request #207, which is still a draft and is not
-on the live site. Attempting them will waste your time exactly as it did
-last round.
+1. Still on WhatsApp by default: new lead, new request, supplier quote,
+   supplier booking, booking confirmed, booking cancelled, payment
+   received, overdue task, deadline about to pass. Now in-app and push
+   only: lead status changes, sheet imports, invoices created, quotations
+   created, follow-ups, assignments.
+2. Turn back on whatever the business wants loud. **Save.**
+3. **Verify:** reopen the dialog and confirm the ticks persisted.
+4. Report which events you changed.
 
-- The **Confirmed Booking Data** sheet (Booking Data → Create the booking
-  sheet)
-- The **Event & channel matrix** for notifications
-- **Apply department defaults** including the new booking permissions
-- WhatsApp templates for the new booking events (booking confirmed,
-  booking cancelled, deadline about to pass, task overdue)
+Two things to know while you are in there. **The admin matrix is a
+ceiling**: a person may switch a channel off for themselves, and can
+never switch on one you disabled here. And **quiet hours now apply to
+staff**, not only suppliers — except for urgent events, which today means
+a booking deadline about to pass.
 
-When the owner says #207 has shipped, ask for the round-3 brief.
+## 8 · WhatsApp templates for the booking events (30 min + Meta's clock)
 
-## Two things NOBODY should do
+Optional — the booking events currently reuse the general template.
 
-- **Do not merge pull request #207.** It is a draft awaiting the owner.
-- **Do not grant the five IAM roles in OWNER-TODO Task 0a.** Superseded —
-  the backend is no longer Cloud Functions and those roles fix nothing.
+1. **WhatsApp Templates** → add one per event the owner wants its own
+   wording for: booking confirmed, booking cancelled, deadline about to
+   pass, task overdue. Placeholders: `{title}` `{body}` `{department}`
+   `{by}` `{date}`.
+2. Submit for approval as the vendor templates were done, and register
+   the approved SID back in that screen.
+3. **Test only to +92 325 7359610.**
 
-## One thing that cannot be done at all yet
+Approval is Meta's clock. Report the SIDs and their state.
+
+## Still true
 
 **Push notifications are inert.** The server sends them to
 `staff/{email}.fcmTokens` and nothing writes those tokens, because no
-mobile app exists. WhatsApp and the in-app centre both work today.
+mobile app exists. Ticking "Push" in the matrix is harmless and does
+nothing until an app ships. WhatsApp and the in-app centre both work.
+
+**Do not grant the five IAM roles in OWNER-TODO Task 0a.** Superseded —
+the backend is no longer Cloud Functions and those roles fix nothing.
 
 ## What to report back
 
 Per task: **done / not done / blocked**, and the number or message the
-screen actually showed. Your last report was exactly the right shape —
-same again.
+screen actually showed. Your last report was exactly the right shape.
