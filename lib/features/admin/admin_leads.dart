@@ -19,6 +19,8 @@ import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_spec.dart';
+import 'booking_detail.dart' show showBookingDetail;
+import 'booking_quick_add.dart';
 import 'booking_repo.dart';
 import '../../core/marketing/attribution_labels.dart';
 import '../../core/utils/export/exporter.dart';
@@ -1723,76 +1725,31 @@ Future<void> _convertToBooking(
   }
 
   if (!context.mounted) return;
-  // The service decides the fields, the checklist and the deadlines, so
-  // it is the one thing that must be right before the booking exists.
-  final guess = departmentServiceGuess(lead.service);
-  final kind = await showDialog<String>(
-    context: context,
-    builder: (context) {
-      var picked = guess;
-      return StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: const Text('Convert to booking'),
-          content: SizedBox(
-            width: dialogWidth(context, 420),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                  'Everything on the lead comes across — name, contact, '
-                  'department, owner, value and the request reference. '
-                  'Choose what was actually sold.',
-                  style: AppType.bodySmall()),
-              const SizedBox(height: AppSpace.md),
-              DropdownButtonFormField<String>(
-                initialValue: picked,
-                decoration: const InputDecoration(
-                    labelText: 'Service booked', isDense: true),
-                items: [
-                  for (final e in kBookingSpecs.entries)
-                    DropdownMenuItem(
-                        value: e.key, child: Text(e.value.label)),
-                ],
-                onChanged: (v) => setLocal(() => picked = v ?? 'other'),
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-                onPressed: () => Navigator.pop(context, picked),
-                child: const Text('Create booking')),
-          ],
-        ),
-      );
-    },
+  // The FULL booking form, prefilled from the lead.
+  //
+  // It used to be a one-question dialog — "which service?" — followed by
+  // a booking with an empty component and a message telling the operator
+  // to go and finish it somewhere else. That message was the two-step
+  // this module was asked to remove. Everything the lead knows is handed
+  // to the form, so nothing is retyped and the request reference, the
+  // lead id and the collection all survive.
+  final made = await showNewBooking(
+    context,
+    ref,
+    prefill: BookingPrefill.fromLead(lead,
+        kind: departmentServiceGuess(lead.service)),
   );
-  if (kind == null || !context.mounted) return;
+  if (made == null || !context.mounted) return;
 
-  try {
-    final draft = bookingFromLead(lead,
-        serviceKind: kind, assignedTo: me?.email ?? '');
-    final result = await repo.create(draft);
-    // The lead becomes WON through its own choke point, not by a
-    // parallel write — that method owns the note, the activity entry
-    // and the notification.
-    if (lead.status != LeadStatus.won) {
-      await ref.read(adminRepoProvider).setLeadStatus(lead, LeadStatus.won);
-    }
-    if (!context.mounted) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(result.alreadyExisted
-            ? 'Already booking ${result.booking.number}.'
-            : 'Booking ${result.booking.number} created — open the '
-                'Booking CRM to add the supplier reference and dates.')));
-  } catch (e) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: AppColors.error,
-        content: Text('Could not create the booking. Nothing was '
-            'changed. $e')));
+  // The lead becomes WON through its own choke point, not by a parallel
+  // write — that method owns the note, the activity entry and the
+  // notification.
+  if (lead.status != LeadStatus.won) {
+    await ref.read(adminRepoProvider).setLeadStatus(lead, LeadStatus.won);
   }
+  if (!context.mounted) return;
+  Navigator.pop(context);
+  await showBookingDetail(context, made.number);
 }
 
 /// Maps a lead's free-text service to a booking spec key.

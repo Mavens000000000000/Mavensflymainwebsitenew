@@ -16,12 +16,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
-import '../../data/doc_numbers.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
+import 'booking_costing.dart';
 import 'booking_documents_panel.dart';
 import 'booking_providers.dart';
 import '../../data/admin_api.dart';
@@ -75,6 +75,7 @@ class BookingDetailDialog extends ConsumerWidget {
     }
     final me = ref.watch(staffSelfProvider).value;
     final canManage = staffCan(me, 'bookings.update');
+    final showCosts = canSeeBookingCosts(me);
     final money = ref.watch(bookingMoneyProvider(b));
     final now = DateTime.now().toUtc();
     final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
@@ -91,9 +92,13 @@ class BookingDetailDialog extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _alerts(b, now),
-              _money(context, ref, b, money, canManage),
+              _money(context, ref, b, money, canManage, showCosts),
+              if (showCosts) ...[
+                const SizedBox(height: AppSpace.md),
+                BookingCostingPanel(booking: b, canManage: canManage),
+              ],
               const SizedBox(height: AppSpace.md),
-              _components(context, ref, repo, b, canManage),
+              _components(context, ref, repo, b, canManage, showCosts),
               const SizedBox(height: AppSpace.md),
               _tasks(context, repo, b, now, canManage),
               const SizedBox(height: AppSpace.md),
@@ -221,7 +226,7 @@ class BookingDetailDialog extends ConsumerWidget {
 
   /// The financial panel — every figure derived, none of it posted.
   Widget _money(BuildContext context, WidgetRef ref, ConfirmedBooking b,
-      BookingMoney m, bool canManage) {
+      BookingMoney m, bool canManage, bool showCosts) {
     return AdminPanel(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
@@ -272,11 +277,17 @@ class BookingDetailDialog extends ConsumerWidget {
                 ),
             ]),
           const SizedBox(height: AppSpace.sm),
+          // Cost and margin are behind `accounts.costing`. The desk
+          // sells; it does not need to know what we paid, and a margin
+          // on a shared screen is one screenshot from the customer.
+          // Selling, received and outstanding are never hidden — a desk
+          // that cannot see what it sold something for cannot work.
           Wrap(spacing: AppSpace.lg, runSpacing: AppSpace.sm, children: [
             _fig('Selling', m.hasInvoice ? m.invoicedPkr : m.sellPkr),
-            _fig('Cost', m.costPkr),
-            _fig('Margin', m.marginPkr,
-                caption: '${(m.marginPct * 100).round()}%'),
+            if (showCosts) _fig('Cost', m.costPkr),
+            if (showCosts)
+              _fig('Margin', m.marginPkr,
+                  caption: '${(m.marginPct * 100).round()}%'),
             if (m.hasInvoice) _fig('Received', m.receivedPkr),
             if (m.hasInvoice)
               _fig('Outstanding', m.outstandingPkr,
@@ -304,7 +315,7 @@ class BookingDetailDialog extends ConsumerWidget {
       ]);
 
   Widget _components(BuildContext context, WidgetRef ref, BookingRepo repo,
-      ConfirmedBooking b, bool canManage) {
+      ConfirmedBooking b, bool canManage, bool showCosts) {
     return AdminPanel(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
@@ -332,7 +343,8 @@ class BookingDetailDialog extends ConsumerWidget {
               component: c,
               voucher: b.voucherFor(c.id),
               onTap: canManage
-                  ? () => _editComponent(context, repo, b, c)
+                  ? () => _editComponent(context, repo, b, c,
+                      showCosts: showCosts)
                   : null,
               // The traveller needs one document per service, so the
               // button is here and not on the header: the Makkah hotel
@@ -426,12 +438,14 @@ class BookingDetailDialog extends ConsumerWidget {
   Widget _timeline(ConfirmedBooking b) => _Timeline(number: b.number);
 
   Future<void> _editComponent(BuildContext context, BookingRepo repo,
-      ConfirmedBooking b, BookingComponent? existing) async {
+      ConfirmedBooking b, BookingComponent? existing,
+      {bool showCosts = false}) async {
     final saved = await showDialog<BookingComponent>(
       context: context,
       builder: (_) => _ComponentEditor(
         existing: existing,
         nextId: 'c${b.components.length + 1}',
+        showCosts: showCosts,
       ),
     );
     if (saved == null) return;
@@ -761,9 +775,16 @@ class _Timeline extends StatelessWidget {
 
 /// Add or edit one service, rendered entirely from its spec.
 class _ComponentEditor extends StatefulWidget {
-  const _ComponentEditor({this.existing, required this.nextId});
+  const _ComponentEditor(
+      {this.existing, required this.nextId, this.showCosts = false});
   final BookingComponent? existing;
   final String nextId;
+
+  /// Behind `accounts.costing`. When false the cost input is not drawn
+  /// and the stored figure is carried through untouched — hidden is not
+  /// the same as zeroed, and a desk editing a room type must not wipe
+  /// the cost the owner typed.
+  final bool showCosts;
 
   @override
   State<_ComponentEditor> createState() => _ComponentEditorState();
@@ -876,13 +897,15 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
                           labelText: 'Travellers', isDense: true))),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                  child: TextField(
-                      controller: _cost,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'Cost (PKR)', isDense: true))),
+              if (widget.showCosts) ...[
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                    child: TextField(
+                        controller: _cost,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Cost (PKR)', isDense: true))),
+              ],
               const SizedBox(width: AppSpace.sm),
               Expanded(
                   child: TextField(
@@ -1120,180 +1143,5 @@ class _ComponentEditorState extends State<_ComponentEditor> {
           : null,
     );
     Navigator.pop(context, c);
-  }
-}
-
-/// + ADD BOOKING — a confirmed booking with no lead behind it.
-///
-/// Walk-ins, phone bookings, and anything sold before it was ever a
-/// lead. Deliberately short: name, phone, department, and the service.
-/// Everything else — the checklist, the deadlines, the fields — comes
-/// from the service spec the moment the first component is added, and
-/// asking for it up front would be a form nobody finishes.
-Future<void> showNewBooking(BuildContext context, WidgetRef ref) async {
-  final me = ref.read(staffSelfProvider).value;
-  if (!staffCan(me, 'bookings.update')) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        backgroundColor: AppColors.error,
-        content: Text('Creating a booking needs the "bookings.update" '
-            'permission.')));
-    return;
-  }
-  final created = await showDialog<ConfirmedBooking>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _NewBookingDialog(me: me),
-  );
-  if (created == null || !context.mounted) return;
-  await showBookingDetail(context, created.number);
-}
-
-class _NewBookingDialog extends ConsumerStatefulWidget {
-  const _NewBookingDialog({this.me});
-  final StaffMember? me;
-  @override
-  ConsumerState<_NewBookingDialog> createState() =>
-      _NewBookingDialogState();
-}
-
-class _NewBookingDialogState extends ConsumerState<_NewBookingDialog> {
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
-  final _email = TextEditingController();
-  final _notes = TextEditingController();
-  late String _dept =
-      (widget.me?.department ?? Department.sales).id;
-  String _kind = 'flight';
-  bool _saving = false;
-  String _error = '';
-
-  @override
-  void dispose() {
-    for (final c in [_name, _phone, _email, _notes]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('New confirmed booking'),
-      content: SizedBox(
-        width: dialogWidth(context, 460),
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-                'For a booking that never was a lead — a walk-in or a '
-                'phone sale. If it came from a lead, convert it there '
-                'instead: that carries the request reference across and '
-                'keeps one customer as one customer.',
-                style: AppType.bodySmall(color: AppColors.textSecondary)),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-                controller: _name,
-                autofocus: true,
-                decoration: const InputDecoration(
-                    labelText: 'Customer name *', isDense: true)),
-            TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                    labelText: 'WhatsApp number *', isDense: true)),
-            TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                    labelText: 'Email', isDense: true)),
-            DropdownButtonFormField<String>(
-              initialValue: _dept,
-              decoration: const InputDecoration(
-                  labelText: 'Department that works it', isDense: true),
-              items: [
-                for (final d in Department.values)
-                  if (d != Department.superAdmin)
-                    DropdownMenuItem(value: d.id, child: Text(d.label)),
-              ],
-              onChanged: (v) => setState(() => _dept = v ?? _dept),
-            ),
-            DropdownButtonFormField<String>(
-              initialValue: _kind,
-              decoration: const InputDecoration(
-                  labelText: 'Service booked',
-                  helperText: 'Decides the fields, the checklist and the '
-                      'deadlines. More services can be added after.',
-                  helperMaxLines: 2,
-                  isDense: true),
-              items: [
-                for (final e in kBookingSpecs.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value.label)),
-              ],
-              onChanged: (v) => setState(() => _kind = v ?? 'other'),
-            ),
-            TextField(
-                controller: _notes,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                    labelText: 'Notes', isDense: true)),
-            if (_error.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.sm),
-              Text(_error, style: AppType.bodySmall(color: AppColors.error)),
-            ],
-          ]),
-        ),
-      ),
-      actions: [
-        TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Cancel')),
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Creating…' : 'Create booking'),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _save() async {
-    if (_name.text.trim().isEmpty || _phone.text.trim().isEmpty) {
-      setState(() => _error =
-          'A booking needs a name and a number — it is how the desk '
-          'reaches the customer, and how the same person is recognised '
-          'next time.');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = '';
-    });
-    try {
-      final me = widget.me;
-      final repo =
-          BookingRepo(FirebaseFirestore.instance, me?.email ?? '');
-      final now = DateTime.now().toUtc();
-      final draft = ConfirmedBooking(
-        number: newBookingNumber(on: now),
-        customerName: _name.text.trim(),
-        phone: _phone.text.trim(),
-        email: _email.text.trim(),
-        dept: _dept,
-        assignedTo: me?.email ?? '',
-        notes: _notes.text.trim(),
-        components: [BookingComponent(id: 'c1', kind: _kind)],
-        confirmedAt: now,
-        createdAt: now,
-      );
-      final result = await repo.create(draft);
-      if (!mounted) return;
-      Navigator.pop(context, result.booking);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        // Named, never swallowed. The dialog stays open so the typed
-        // details are not thrown away on a failed write.
-        _error = 'Could not create the booking, and nothing was saved. $e';
-      });
-    }
   }
 }

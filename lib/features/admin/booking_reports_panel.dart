@@ -56,6 +56,13 @@ class _BookingReportsDialogState
     // Department-scoped, exactly as the list is. A report is the
     // easiest place to leak another desk's bookings, because nobody
     // reads a CSV expecting it to be filtered.
+    // Costing is Accounts' and Admin's. Every report that needs what we
+    // PAID disappears from the list for everyone else — including the
+    // one the dialog opened on, if a caller asked for it by id.
+    final showCosts = ref.watch(bookingCostsVisibleProvider);
+    if (_report.needsCosts && !showCosts) {
+      _report = kBookingReports.firstWhere((r) => !r.needsCosts);
+    }
     final bookings = ref.watch(myBookingsProvider);
     final invoices =
         ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
@@ -119,18 +126,18 @@ class _BookingReportsDialogState
   }
 
   Widget _picker() {
+    final showCosts = ref.watch(bookingCostsVisibleProvider);
+    const moneyIds = {
+      'margin', 'profitService', 'profitDay', 'profitMonth',
+      'nopaper', 'refunds', 'cancelled',
+    };
     final operational = [
       for (final r in kBookingReports)
-        if (!r.isServiceReport &&
-            !const {'margin', 'cancelled', 'refunds', 'nopaper'}
-                .contains(r.id))
-          r,
+        if (!r.isServiceReport && !moneyIds.contains(r.id)) r,
     ];
     final money = [
       for (final r in kBookingReports)
-        if (const {'margin', 'nopaper', 'refunds', 'cancelled'}
-            .contains(r.id))
-          r,
+        if (moneyIds.contains(r.id) && (showCosts || !r.needsCosts)) r,
     ];
     final services = [
       for (final r in kBookingReports)

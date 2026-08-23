@@ -177,6 +177,41 @@ List<ConfirmedBooking> visibleBookings(
   ];
 }
 
+/// Whether this operator may see what a booking COST us.
+///
+/// ── ACCOUNTS, OR THE OWNER. NOBODY ELSE. ───────────────────────────────
+///
+/// Owner directive: costing and accounting belong to the Accounts
+/// department and to Admin. So the answer is yes for three people and no
+/// for everyone else:
+///
+///   the Accounts department   by membership, not by a ticked box — the
+///                             desk that owns the money should not be one
+///                             un-ticked chip away from losing its own
+///                             screens, and the four accounts that exist
+///                             today already have saved permission maps
+///                             that predate this panel.
+///   Super Admin / sysadmin    through [staffCan]'s own bypass.
+///   anybody explicitly given  `accounts.costing`, which has been in the
+///                             catalogue all along. Reusing it beat
+///                             minting `bookings.costs`: two gates on one
+///                             secret is how one of them ends up open.
+///
+/// What it hides: the supplier cost, the margin, the margin %, the cost
+/// input and the whole costing panel. What it never hides: the SELLING
+/// price, what the customer has paid and what they still owe. A desk that
+/// cannot see what it sold something for cannot do its job; a desk that
+/// can see the margin is one screenshot away from the customer knowing
+/// it.
+bool canSeeBookingCosts(StaffMember? me) {
+  if (me == null || !me.enabled) return false;
+  if (me.department == Department.accounts) return true;
+  return staffCan(me, 'accounts.costing');
+}
+
+final bookingCostsVisibleProvider = Provider<bool>((ref) =>
+    canSeeBookingCosts(ref.watch(staffSelfProvider).value));
+
 final myBookingsProvider = Provider<List<ConfirmedBooking>>((ref) {
   final all = ref.watch(confirmedBookingsProvider).value ??
       const <ConfirmedBooking>[];

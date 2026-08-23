@@ -269,6 +269,49 @@ void main() {
       }
     });
 
+    test('every service the desks actually sell has a spec of its own',
+        () {
+      // A service without a spec falls to the escape hatch and is
+      // recorded as free text — which is why no tour ever reached a
+      // report with its destination in a column.
+      for (final id in ['flight', 'hotel', 'visa', 'umrah', 'hajj',
+        'tour', 'groupTicket', 'transport']) {
+        expect(bookingSpecFor(id), isNot(same(kOtherSpec)), reason: id);
+      }
+    });
+
+    test('a group ticket is an air ticket, and says so', () {
+      // What differs is who is buying, and that is the department, not
+      // the service. A near-identical second spec would be the one that
+      // drifts.
+      expect(bookingSpecFor('groupTicket'), same(bookingSpecFor('flight')));
+      expect(bookingSpecFor('hajj'), same(bookingSpecFor('umrah')));
+    });
+
+    test('ground handling stays on the escape hatch on purpose', () {
+      // Meet-and-greet has no dates of its own and no reference to
+      // chase. Five invented fields would be five empty cells on every
+      // report.
+      expect(bookingSpecFor('groundHandling'), same(kOtherSpec));
+    });
+
+    test('a tour asks the questions a tour has', () {
+      final keys = [for (final f in bookingSpecFor('tour').fields) f.key];
+      for (final k in ['destination', 'accommodation', 'transport',
+        'travellers', 'nights']) {
+        expect(keys, contains(k), reason: k);
+      }
+      // And not the ones it does not: nobody asks a Baku traveller
+      // about a mahram or which Makkah hotel they are in.
+      expect(keys, isNot(contains('makkahHotel')));
+    });
+
+    test('an air ticket records the trip type and when it lands', () {
+      final keys = [for (final f in bookingSpecFor('flight').fields) f.key];
+      expect(keys, contains('tripType'));
+      expect(keys, contains('arriveAt'));
+    });
+
     test('an unknown kind gets the escape hatch, never a crash', () {
       // Refusing to display a component the system already stores is
       // worse than displaying it generically.

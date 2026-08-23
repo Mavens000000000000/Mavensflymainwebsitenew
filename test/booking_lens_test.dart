@@ -51,6 +51,7 @@ ConfirmedBooking b({
     ).rollUp(now: now);
 
 void main() {
+  _filters();
   group('every tile can reach zero', () {
     test('an empty book shows nothing on every lens', () {
       // The property that makes them tiles rather than reports.
@@ -256,7 +257,10 @@ void main() {
       expect(leads.contains('Convert to booking'), isTrue);
       expect(leads.contains('bookingForLead'), isTrue,
           reason: 'it must refuse to convert the same lead twice');
-      expect(leads.contains('bookingFromLead('), isTrue);
+      expect(leads.contains('BookingPrefill.fromLead('), isTrue,
+          reason: 'the conversion opens the full form, prefilled — the '
+              'one-question dialog it replaced left an empty booking '
+              'and a message telling the operator to go and finish it');
     });
 
     test('write actions are hidden from a viewer', () {
@@ -396,11 +400,32 @@ void _noPlaceholders() {
     final reports =
         File('lib/features/admin/booking_reports_panel.dart')
             .readAsStringSync();
+    final quick =
+        File('lib/features/admin/booking_quick_add.dart').readAsStringSync();
 
     test('Add booking opens a real form', () {
       expect(list.contains('showNewBooking(context, ref)'), isTrue);
-      expect(detail.contains('class _NewBookingDialog'), isTrue);
-      expect(detail.contains('repo.create(draft)'), isTrue);
+      expect(quick.contains('repo.create(draft)'), isTrue);
+    });
+
+    test('Add booking is ONE step, not five', () {
+      // The old dialog created a booking with an EMPTY service on it and
+      // sent the operator off to fill it in. The form now carries the
+      // service's own fields and the price, and writes once.
+      expect(quick.contains('_inputs.values()'), isTrue,
+          reason: 'the service fields must reach the component');
+      expect(quick.contains('sellPkr: sell'), isTrue,
+          reason: 'the price must reach the component');
+      expect('repo.create('.allMatches(quick).length, 1,
+          reason: 'one write, at the end');
+      // And nothing is left behind by a form somebody abandons.
+      expect(quick.contains('BookingComponent(id: \'c1\')'), isFalse);
+    });
+
+    test('the desk is never asked what a booking cost', () {
+      for (final leak in ['costPkr:', 'Cost (PKR)', 'marginPkr']) {
+        expect(quick.contains(leak), isFalse, reason: leak);
+      }
     });
 
     test('nothing on either screen promises a later slice', () {
@@ -420,20 +445,126 @@ void _noPlaceholders() {
       expect(reports.contains('exportPdf('), isTrue);
     });
 
-    test('the new-booking form refuses a customer nobody can reach', () {
-      expect(detail.contains('A booking needs a name and a number'), isTrue);
+    test('the form refuses a booking with no name and no price', () {
+      // The phone number is optional by owner directive — a walk-in who
+      // will not give one is still a sale. A name and a price are not
+      // optional: one is how the customer is recognised next time, the
+      // other is what nobody would ever chase.
+      expect(quick.contains('needs a customer name'), isTrue);
+      expect(quick.contains('what the customer is paying'), isTrue);
+      expect(quick.contains("labelText: 'WhatsApp number'"), isTrue,
+          reason: 'the phone field carries no asterisk');
+    });
+
+    test('a required service field stops the save and says which', () {
+      expect(quick.contains('_inputs.missing()'), isTrue);
+      expect(quick.contains('still needs:'), isTrue);
     });
 
     test('a failed create keeps what was typed', () {
       // The dialog stays open and names the error, rather than closing
-      // and losing the operator's work.
-      expect(detail.contains('nothing was saved'), isTrue);
+      // and losing a whole form.
+      expect(quick.contains('nothing was written'), isTrue);
     });
 
-    test('it points a lead-shaped booking back at the conversion', () {
-      // Creating one here instead would make a second customer record
-      // and lose the request reference.
-      expect(detail.contains('convert it there'), isTrue);
+    test('a lead can hand the form everything it already knows', () {
+      // Retyping a name and a number the system has had all along is how
+      // one customer becomes two with one digit different.
+      expect(quick.contains('class BookingPrefill'), isTrue);
+      for (final carried in ['customerName', 'phone', 'leadId',
+        'requestRef', 'quotationNumber']) {
+        expect(quick.contains(carried), isTrue, reason: carried);
+      }
+    });
+  });
+}
+
+/// The two axes the stage enum deliberately does not carry.
+void _filters() {
+  ConfirmedBooking travelling(int inDays) => ConfirmedBooking(
+        number: 'MF-BKG-1',
+        components: [
+          BookingComponent(
+            id: 'c1',
+            kind: 'flight',
+            startAt: DateTime.utc(2026, 8, 23).add(Duration(days: inDays)),
+          ),
+        ],
+      ).rollUp(now: DateTime.utc(2026, 8, 23));
+
+  final now = DateTime.utc(2026, 8, 23);
+
+  group('payment is its own axis, not a booking stage', () {
+    BookingMoney money({
+      bool invoice = true,
+      int total = 1000,
+      int paid = 0,
+    }) =>
+        BookingMoney(
+          sellPkr: 1000,
+          costPkr: 0,
+          invoicedPkr: invoice ? total : 0,
+          receivedPkr: invoice ? paid : 0,
+          hasInvoice: invoice,
+          invoiceStatus: invoice ? 'sent' : '',
+        );
+
+    test('no invoice is not the same as unpaid', () {
+      // The desk chases these two differently: one needs an invoice
+      // raising, the other needs a customer telephoning.
+      expect(PaymentFilter.noInvoice.matches(money(invoice: false)), isTrue);
+      expect(PaymentFilter.unpaid.matches(money(invoice: false)), isFalse);
+      expect(PaymentFilter.unpaid.matches(money()), isTrue);
+    });
+
+    test('part paid is strictly between nothing and all of it', () {
+      expect(PaymentFilter.part.matches(money(paid: 400)), isTrue);
+      expect(PaymentFilter.part.matches(money(paid: 0)), isFalse);
+      expect(PaymentFilter.part.matches(money(paid: 1000)), isFalse);
+    });
+
+    test('overpaid still counts as paid', () {
+      // A customer who paid too much is not one to chase for money.
+      expect(PaymentFilter.paid.matches(money(paid: 1200)), isTrue);
+    });
+
+    test('All really means all of them', () {
+      for (final m in [money(), money(invoice: false), money(paid: 1000)]) {
+        expect(PaymentFilter.any.matches(m), isTrue);
+      }
+    });
+  });
+
+  group('the travel window filters on when they FLY', () {
+    test('the windows nest, soonest inside furthest', () {
+      final soon = travelling(3);
+      expect(TravelWindow.week.matches(soon, now), isTrue);
+      expect(TravelWindow.month.matches(soon, now), isTrue);
+      expect(TravelWindow.quarter.matches(soon, now), isTrue);
+      expect(TravelWindow.past.matches(soon, now), isFalse);
+    });
+
+    test('a departure next month is not in the next 7 days', () {
+      final later = travelling(45);
+      expect(TravelWindow.week.matches(later, now), isFalse);
+      expect(TravelWindow.month.matches(later, now), isFalse);
+      expect(TravelWindow.quarter.matches(later, now), isTrue);
+    });
+
+    test('already travelled is its own answer', () {
+      final gone = travelling(-10);
+      expect(TravelWindow.past.matches(gone, now), isTrue);
+      expect(TravelWindow.week.matches(gone, now), isFalse);
+    });
+
+    test('a booking with no travel date is findable, not lost', () {
+      // Undated bookings are the ones most likely to be wrong, so there
+      // has to be a way to list exactly them.
+      const undated = ConfirmedBooking(number: 'MF-BKG-2');
+      expect(TravelWindow.undated.matches(undated, now), isTrue);
+      expect(TravelWindow.week.matches(undated, now), isFalse);
+      expect(TravelWindow.past.matches(undated, now), isFalse);
+      expect(TravelWindow.any.matches(undated, now), isTrue);
     });
   });
 }

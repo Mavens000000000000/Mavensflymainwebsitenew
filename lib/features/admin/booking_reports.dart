@@ -27,6 +27,8 @@ class BookingReport {
     required this.blurb,
     required this.select,
     this.serviceKind = '',
+    this.needsCosts = false,
+    this.aggregate = false,
   });
 
   final String id;
@@ -43,6 +45,19 @@ class BookingReport {
   /// COMPONENTS rather than whole bookings, and the columns come from
   /// its spec.
   final String serviceKind;
+
+  /// True when a row is a GROUP — a service, a day, a month — rather
+  /// than a booking. The first column is the group, not a booking
+  /// number, and there is a TOTAL row at the bottom.
+  final bool aggregate;
+
+  /// True for a report that cannot be drawn without what we PAID.
+  ///
+  /// Those are Accounts' and Admin's alone, so the picker drops them
+  /// entirely for everyone else rather than showing a title that opens
+  /// an emptied table. A report you can see but not read is worse than
+  /// one that is not offered.
+  final bool needsCosts;
 
   bool get isServiceReport => serviceKind.isNotEmpty;
 }
@@ -223,10 +238,38 @@ final kBookingReports = <BookingReport>[
   ),
   BookingReport(
     id: 'margin',
-    title: 'Profit and margin',
+    title: 'Profit and margin — per booking',
     blurb: 'Selling, cost and margin per booking, from the components. '
         'Where an invoice exists its total is the selling figure.',
     select: (b, now) => b.stage != BookingStage.cancelled,
+    needsCosts: true,
+  ),
+  BookingReport(
+    id: 'profitService',
+    aggregate: true,
+    title: 'Profit by service',
+    blurb: 'One row per service — what each line of business sold, what '
+        'it cost, and what it kept. Cancelled bookings excluded.',
+    select: (b, now) => b.stage != BookingStage.cancelled,
+    needsCosts: true,
+  ),
+  BookingReport(
+    id: 'profitDay',
+    aggregate: true,
+    title: 'Profit by day',
+    blurb: 'One row per day the bookings were TAKEN, not travelled. '
+        'Narrow it with the period filter.',
+    select: (b, now) => b.stage != BookingStage.cancelled,
+    needsCosts: true,
+  ),
+  BookingReport(
+    id: 'profitMonth',
+    aggregate: true,
+    title: 'Profit by month',
+    blurb: 'One row per calendar month the bookings were taken. Set the '
+        'period to "Any time" for the full year.',
+    select: (b, now) => b.stage != BookingStage.cancelled,
+    needsCosts: true,
   ),
   // The two the research put first and no brief asks for, because you
   // only learn to ask after one has cost you.
@@ -322,6 +365,27 @@ ReportTable buildBookingReport(
   }
   if (report.id == 'margin') {
     return _marginTable(selected, invoiceTotals, invoicePaid);
+  }
+  if (report.id == 'profitService') {
+    return _profitBy(selected, invoiceTotals,
+        key: (b) => [
+              for (final c in b.components) bookingSpecFor(c.kind).label,
+            ].join(', '),
+        keyHeader: 'Service(s)');
+  }
+  if (report.id == 'profitDay' || report.id == 'profitMonth') {
+    final byMonth = report.id == 'profitMonth';
+    return _profitBy(selected, invoiceTotals,
+        key: (b) {
+          final d = b.createdAt?.toLocal();
+          if (d == null) return 'Undated';
+          final m = d.month.toString().padLeft(2, '0');
+          return byMonth
+              ? '${d.year}-$m'
+              : '${d.year}-$m-${d.day.toString().padLeft(2, '0')}';
+        },
+        keyHeader: byMonth ? 'Month' : 'Day',
+        sortKeys: true);
   }
   if (report.id == 'cancelled' || report.id == 'refunds') {
     return _cancellationTable(selected);
@@ -441,6 +505,70 @@ ReportTable _marginTable(List<ConfirmedBooking> bookings,
           ];
         }(),
     ],
+  );
+}
+
+/// Sales, cost and profit grouped by whatever [key] returns.
+///
+/// One aggregator for all three profit breakdowns, because the arithmetic
+/// is identical and three copies of "selling minus cost" is three places
+/// for it to disagree. The selling figure follows the same rule as
+/// everywhere else in this module: the INVOICE total when there is one,
+/// the components' total when there is not.
+///
+/// A TOTAL row is appended, so "profit this year" is the bottom line of
+/// the monthly table rather than a fourth report.
+ReportTable _profitBy(
+  List<ConfirmedBooking> bookings,
+  Map<String, int> invoiceTotals, {
+  required String Function(ConfirmedBooking b) key,
+  required String keyHeader,
+  bool sortKeys = false,
+}) {
+  final count = <String, int>{};
+  final sell = <String, int>{};
+  final cost = <String, int>{};
+  for (final b in bookings) {
+    final k = key(b);
+    final invoiced = invoiceTotals[b.invoiceNumber] ?? 0;
+    count[k] = (count[k] ?? 0) + 1;
+    sell[k] = (sell[k] ?? 0) + (invoiced > 0 ? invoiced : b.sellPkr);
+    cost[k] = (cost[k] ?? 0) + b.costPkr;
+  }
+  final keys = count.keys.toList();
+  if (sortKeys) {
+    // Newest first. The keys are zero-padded ISO-ish strings precisely so
+    // that a string sort IS a date sort.
+    keys.sort((a, b) => b.compareTo(a));
+  } else {
+    keys.sort((a, b) => (sell[b] ?? 0).compareTo(sell[a] ?? 0));
+  }
+
+  String pct(int s, int p) => s == 0 ? '' : '${(p / s * 100).round()}%';
+  final rows = <List<String>>[
+    for (final k in keys)
+      () {
+        final s = sell[k] ?? 0;
+        final c = cost[k] ?? 0;
+        return [k, '${count[k]}', '$s', '$c', '${s - c}', pct(s, s - c)];
+      }(),
+  ];
+  final totalSell = sell.values.fold(0, (a, b) => a + b);
+  final totalCost = cost.values.fold(0, (a, b) => a + b);
+  final totalCount = count.values.fold(0, (a, b) => a + b);
+  if (rows.isNotEmpty) {
+    rows.add([
+      'TOTAL',
+      '$totalCount',
+      '$totalSell',
+      '$totalCost',
+      '${totalSell - totalCost}',
+      pct(totalSell, totalSell - totalCost),
+    ]);
+  }
+  return ReportTable(
+    [keyHeader, 'Bookings', 'Selling', 'Cost', 'Profit', 'Margin %'],
+    rows,
   );
 }
 

@@ -316,9 +316,10 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 23**
+You can confirm it took: the Gateway health check reports **version 24**
 (it was 21). Deploying once covers Task 9 **and** Task 11 below — they
-are the same paste of the same file.
+are the same paste of the same file, and v24 also adds the **Tours** view
+to the booking register.
 
 **If you deploy and forget:** nothing breaks and nothing is lost from the
 existing columns. The row still arrives — it just arrives without the new
