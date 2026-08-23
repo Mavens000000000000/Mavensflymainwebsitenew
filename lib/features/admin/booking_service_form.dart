@@ -30,6 +30,11 @@ class BookingFieldInputs {
   final _text = <String, TextEditingController>{};
   final _choices = <String, String>{};
 
+  /// Fills the inputs from a map, for "duplicate this record". Values
+  /// the current spec does not have a field for are ignored — a hotel's
+  /// meal plan means nothing on an air ticket.
+  void load(Map<String, dynamic> initial) => _load(initial);
+
   void _load(Map<String, dynamic> initial) {
     for (final f in spec.fields) {
       final v = '${initial[f.key] ?? ''}';
@@ -38,6 +43,11 @@ class BookingFieldInputs {
         // spec would otherwise sit in the dropdown as an option of one,
         // and Flutter asserts on a value that is not in its items.
         if (f.choices.contains(v)) _choices[f.key] = v;
+      } else if (_text.containsKey(f.key)) {
+        // Re-loading into inputs that already exist — "duplicate the
+        // last record" — sets the text rather than leaking a second
+        // controller for the same field.
+        _text[f.key]!.text = v;
       } else {
         _text[f.key] = TextEditingController(text: v);
       }
