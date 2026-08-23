@@ -276,3 +276,70 @@ past it, as a person does without thinking about it.
 selection role and the screen's own debounced search field — all
 unreferenced once the table landed. `_pickDept` and `_pickStaff` were
 lifted to top level so they survive `_BulkBar`'s deletion.
+
+---
+
+## Wave 4c — the procurement board onto the kit
+
+The board's whole job is to tell a desk which requests are in trouble.
+It was doing that in the `trailing` edge of a `ListTile`.
+
+### What was there
+
+Every state rendered as a pill competing for whatever width was left
+after the customer's name: NO VENDOR MATCHED, HELD, PIPELINE OFF,
+DELIVERY FAILED, EMAILED, EMAIL FAILED, WHATSAPP OK, WHATSAPP FAILED —
+plus a quotes chip and four icon buttons.
+
+Two problems, and only one of them is layout. The layout one: below a
+wide desktop the row runs out of room and the state, the entire point of
+the board, is the first thing to go. The real one: **a state you cannot
+sort by is a state you have to hunt for.** "Show me everything that
+failed to reach a supplier" was a scroll-and-squint across four hundred
+rows.
+
+### What it is now
+
+`lib/features/admin/request_state.dart` derives two states — did it
+reach a *supplier*, did it reach the *customer* — as pure functions
+returning a label, a tone, a sort rank and the explanation. They are
+columns. One click on `To suppliers` groups every broken request at the
+top.
+
+**Sorted by rank, not alphabetically.** `DELIVERED 3` sorts above `HELD`
+as text, which buries the request that needs a human under the ones that
+are finished. Rank puts broken first, then waiting, then done — a test
+asserts exactly that, and asserts the alphabetical order would be wrong.
+
+**The branch order is the old `if` chain's order, and that is tested.**
+A request that is both held and delivery-failed reads HELD, because it
+never ran; no-vendor beats everything. This was a move, not a redesign,
+and the tests are what make that claim checkable.
+
+**`failed: true` with `delivered > 0` is not a failure.** Some sheets
+took the row. Reporting DELIVERY FAILED there sends a desk chasing a
+non-problem — pinned by its own test.
+
+The tooltips are no longer the only place the explanation lives: the
+quick view spells out *why* a request is in the state it is, which a
+tooltip only tells somebody already hovering the right pill.
+
+### Kept
+
+All four row actions — send/re-send, internal costing PDF,
+communications log, delete — plus the conditional send-to-vendors,
+repair-row and retry-customer buttons, each still conditional on exactly
+the same state, now read from the shared derivation instead of re-tested
+inline. The board's Excel and PDF exports are untouched and the table's
+own export stays off: `_requestHeaders`/`_requestRow` already exist so
+the two cannot drift.
+
+### Click counts
+
+| Workflow | Before | After |
+|---|---|---|
+| Find every request that reached no supplier | scroll 400 rows, read pills | **1 click** on the column header |
+| Find every quotation that failed to reach the customer | not possible | **1 click** |
+| See why a request is held | hover the exact pill | **1 click** — quick view says it in words |
+| Sort by quote count | not possible | **1 click** |
+| See check-in dates on the board | open each request | **1 click** to unhide |
