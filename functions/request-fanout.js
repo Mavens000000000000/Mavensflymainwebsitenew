@@ -1026,7 +1026,23 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
    * than being swallowed. (It also means a `db` without `batch()` — the
    * older rigs' fakes — degrades to exactly what it did before.)
    */
-  const writeOutcome = async (record, extra = []) => {
+  /**
+   * `ledger: false` records the outcome on the REQUEST without writing a
+   * distribution row.
+   *
+   * Exactly one caller wants that: a register-only request never
+   * attempted a distribution, so logging one — `0 delivered` — is a
+   * record of something that did not happen. On production it made the
+   * delivery log useless for its only real question, "which requests
+   * failed to reach a vendor?", because a deliberate register-only
+   * request and a genuine total failure were both `0 delivered`.
+   *
+   * The `fanout` field on the request is still written, and must be:
+   * this trigger listens to the document it is writing and skips one
+   * only once `fanout.done` is set. Dropping that would re-fire the
+   * whole fan-out on itself.
+   */
+  const writeOutcome = async (record, extra = [], { ledger = true } = {}) => {
     // The campaign's lead routing rides the SAME commit as `fanout`.
     //
     // Not a separate update: this trigger listens to the very document
@@ -1041,8 +1057,10 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       ...(record.done
         ? campaignLeadNotifications(db, campaign, req, data, collection, id)
         : []),
-      { ref: db.collection("requestFanout").doc(`${collection}_${id}`),
-        set: ledgerBody(record) },
+      ...(ledger
+        ? [{ ref: db.collection("requestFanout").doc(`${collection}_${id}`),
+            set: ledgerBody(record) }]
+        : []),
     ];
     try {
       const batch = db.batch();
@@ -1117,7 +1135,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       done: true, at: new Date(at).toISOString(), serviceKey: key,
       vendors: [], delivered: 0, deliveryFailed: false,
       skipped: "central register only (lead destination)",
-    });
+    }, [], { ledger: false });
   }
 
   if (settings.pipelineEnabled === false) {
