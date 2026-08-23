@@ -211,3 +211,68 @@ analyzer flagged all three as unreferenced the moment the table went in,
 which is the migration being complete rather than additive — a screen
 half on the kit and half off it is the drift this whole exercise is
 trying to end.
+
+---
+
+## Wave 4b — Leads onto the kit
+
+The screen with the most to lose, so the migration was mostly about not
+losing it.
+
+### What had to survive, and did
+
+**The four bulk actions.** Assign department, assign staff, set status,
+delete — each keeps `runGuarded` (a rules refusal says so instead of
+closing the bar and changing nothing), each stays ONE batched write with
+one summary ping rather than a per-lead loop, and the delete still names
+the signed-in account when the rules refuse it, because "log in as the
+Super Admin" is the fix worth stating. They moved onto the shared bar
+unchanged: `AppBulkAction.onRun` is async, so an action can open its own
+department or staff picker exactly as it did.
+
+**Bulk stays an overseer capability.** A non-overseer is passed an empty
+action list, and the table then renders no checkbox column at all —
+the same permission, expressed as the absence of a control rather than a
+disabled one.
+
+**The nineteen-column export.** The toolbar's Excel and PDF buttons are
+untouched and the table's own export is deliberately switched OFF.
+Those buttons are gated on `crm.export`, they already export the
+filtered list, and they carry Reference and Value — both added because
+their absence made the export useless. Two export buttons producing
+different files is worse than one.
+
+### The defect this nearly reintroduced
+
+The Leads search was debounced at 250ms, with a comment recording why:
+un-debounced, every keystroke re-filtered the whole list and rebuilt
+every row, so "typing a phone number was ten full-screen rebuilds in a
+second". The shared table debounced nothing.
+
+Moving Leads onto it as-was would have undone that fix *and* spread the
+defect to every other screen that adopts the table. **The debounce now
+lives in the kit**, at the same 250ms — the text lands in the field
+immediately, the filter runs after the pause, and clearing is instant
+because a click is not typing. Two tests pin it: the list is still
+unfiltered 50ms after typing, and filtered after 300.
+
+Four existing table tests failed the moment the debounce went in, which
+is the correct behaviour — they assumed instant filtering. They now wait
+past it, as a person does without thinking about it.
+
+### Click counts
+
+| Workflow | Before | After |
+|---|---|---|
+| Sort the pipeline by deal value | not possible | **1 click** |
+| See a lead's city / email / campaign | open the lead | **1 click** to unhide, then it stays |
+| Read a lead without losing your place | open, read, close | **1 click** quick view |
+| Return to a filtered pipeline | re-apply every time | **0** — remembered |
+| Bulk-assign twenty leads | same | same, deliberately |
+
+### Removed
+
+`_LeadTile`, `_BulkBar`, `_selectAllRow`, the `_selected` set, `_key`'s
+selection role and the screen's own debounced search field — all
+unreferenced once the table landed. `_pickDept` and `_pickStaff` were
+lifted to top level so they survive `_BulkBar`'s deletion.

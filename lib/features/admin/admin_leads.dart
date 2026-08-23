@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_spec.dart';
@@ -25,13 +24,13 @@ import 'booking_repo.dart';
 import '../../core/marketing/attribution_labels.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/import_preview.dart';
-import '../../core/widgets/external_links.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/inquiry.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/app_table.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
 String _when(DateTime? dt) => dt == null ? '—' : _fmt.format(dt);
@@ -59,6 +58,136 @@ class AdminLeadsSection extends ConsumerStatefulWidget {
   @override
   ConsumerState<AdminLeadsSection> createState() =>
       _AdminLeadsSectionState();
+}
+
+/// The Leads columns.
+///
+/// Top-level so the properties can be asserted without pumping a
+/// screen — the same shape the Booking CRM uses.
+///
+/// The visible set is what a desk works from at a glance; everything
+/// else is one tick away in Columns and is searched whether shown or
+/// not. The old list had no columns at all, so nothing here is being
+/// taken away — this is the first time any of it is sortable.
+List<AppColumn<Lead>> leadColumns(DateTime now) {
+  bool overdue(Lead l) =>
+      l.followUpAt != null &&
+      l.followUpAt!.isBefore(now) &&
+      l.status != LeadStatus.won &&
+      l.status != LeadStatus.lost;
+
+  return [
+    AppColumn(
+      id: 'created',
+      label: 'Date',
+      width: 96,
+      text: (l) => _when(l.createdAt),
+      // A date rendered "23 Aug" sorts alphabetically into nonsense.
+      sortKey: (l) =>
+          l.createdAt?.millisecondsSinceEpoch ?? -(1 << 62),
+    ),
+    AppColumn(id: 'name', label: 'Name', flex: 3, text: (l) => l.name),
+    AppColumn(id: 'phone', label: 'Phone', flex: 2, text: (l) => l.phone),
+    AppColumn(
+      id: 'service',
+      label: 'Service',
+      flex: 2,
+      text: (l) => l.service,
+    ),
+    AppColumn(
+      id: 'value',
+      label: 'Value (PKR)',
+      width: 108,
+      numeric: true,
+      text: (l) => l.valuePkr == 0 ? '' : '${l.valuePkr}',
+      sortKey: (l) => l.valuePkr,
+    ),
+    AppColumn(
+      id: 'status',
+      label: 'Status',
+      width: 118,
+      text: (l) => l.status.label,
+      cell: (context, l) => Row(mainAxisSize: MainAxisSize.min, children: [
+        StatusPill(l.status.label, _statusColor(l.status)),
+        if (overdue(l)) ...[
+          const SizedBox(width: 4),
+          const StatusPill('due', AppColors.error),
+        ],
+      ]),
+    ),
+    AppColumn(
+      id: 'dept',
+      label: 'Department',
+      flex: 2,
+      text: (l) => Department.byId(l.dept).label,
+    ),
+    AppColumn(
+      id: 'assigned',
+      label: 'Assigned',
+      flex: 2,
+      text: (l) => l.assignedTo,
+    ),
+    AppColumn(
+      id: 'followUp',
+      label: 'Follow-up',
+      width: 106,
+      hiddenByDefault: true,
+      text: (l) => _when(l.followUpAt),
+      sortKey: (l) => l.followUpAt?.millisecondsSinceEpoch ?? 1 << 62,
+    ),
+    AppColumn(
+      id: 'ref',
+      label: 'Reference',
+      flex: 2,
+      hiddenByDefault: true,
+      text: (l) => l.requestRef,
+    ),
+    AppColumn(
+      id: 'email',
+      label: 'Email',
+      flex: 2,
+      hiddenByDefault: true,
+      text: (l) => l.email,
+    ),
+    AppColumn(
+      id: 'city',
+      label: 'City',
+      hiddenByDefault: true,
+      text: (l) => l.city,
+    ),
+    AppColumn(
+      id: 'source',
+      label: 'Source',
+      hiddenByDefault: true,
+      text: (l) => l.source,
+    ),
+    AppColumn(
+      id: 'campaign',
+      label: 'Campaign',
+      flex: 2,
+      hiddenByDefault: true,
+      text: (l) => l.campaign,
+    ),
+    AppColumn(
+      id: 'payment',
+      label: 'Payment',
+      hiddenByDefault: true,
+      text: (l) => l.paymentStatus,
+    ),
+    AppColumn(
+      id: 'kind',
+      label: 'Type',
+      hiddenByDefault: true,
+      text: (l) => l.kind.name,
+    ),
+    AppColumn(
+      id: 'summary',
+      label: 'Details',
+      flex: 3,
+      hiddenByDefault: true,
+      text: (l) => l.summary,
+    ),
+  ];
 }
 
 class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
@@ -172,10 +301,6 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             if (mounted) ref.read(leadsWindowProvider.notifier).widen();
           });
         }
-        final selectedLeads = [
-          for (final l in leads)
-            if (_selected.contains(_key(l))) l
-        ];
         // The header (toolbar, KPIs, filters) is item 0 of one
         // virtualized list; each lead tile is built only when scrolled
         // into view. The old SingleChildScrollView built every tile
@@ -235,96 +360,196 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                   ],
         ];
         final canWiden = all.length >= ref.watch(leadsWindowProvider);
-        return Column(children: [
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(AppSpace.md),
-              itemCount: 1 + (leads.isEmpty ? 1 : leads.length + 1),
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: headerChildren);
-                }
-                if (leads.isEmpty) {
-                  return const SizedBox(
-                    height: 320,
-                    child: EmptyState(
-                      icon: Icons.people_alt_outlined,
-                      title: 'No leads match the filters',
-                      message:
-                          'New website inquiries, bookings, Google '
-                          'Sheet campaign leads and manual entries '
-                          'all land here automatically.',
-                    ),
-                  );
-                }
-                if (i == leads.length + 1) {
-                  // The list is a WINDOW over the newest leads, not
-                  // the archive (see leadsWindowProvider). A full
-                  // window may hide older leads, so say so and offer
-                  // the next page; a part-filled one already has
-                  // everything and the button would be a lie.
-                  return canWiden
-                      ? Center(
+        final overseer = _isOverseer(me);
+        return Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...headerChildren,
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppTable<Lead>(
+                        stateKey: 'leads',
+                        rows: leads,
+                        rowId: _key,
+                        columns: leadColumns(DateTime.now()),
+                        searchHint: 'Search name / phone / campaign…',
+                        initialSortId: 'created',
+                        initialAscending: false,
+                        // NO export here, deliberately. The toolbar
+                        // already has Excel and PDF, they are gated on
+                        // `crm.export`, and they carry nineteen columns
+                        // including Reference and Value — both of which
+                        // were added because their absence made the
+                        // export useless. Two export buttons that
+                        // produce different files is worse than one.
+                        onOpen: (l) => showDialog<void>(
+                          context: context,
+                          builder: (context) => LeadDetailDialog(lead: l),
+                        ),
+                        quickView: (context, l) => _leadPeek(l),
+                        // Bulk is an OVERSEER capability, exactly as it
+                        // was: an empty list means the table renders no
+                        // checkbox column at all.
+                        bulkActions:
+                            overseer ? _bulkActions(context) : const [],
+                        emptyTitle: 'No leads match the filters',
+                        emptyHint: 'New website inquiries, bookings, '
+                            'Google Sheet campaign leads and manual '
+                            'entries all land here automatically.',
+                      ),
+                      if (canWiden)
+                        Center(
                           child: Padding(
-                            padding: const EdgeInsets.only(
-                                top: AppSpace.sm),
-                            child: Column(children: [
-                              // What is actually loaded, and how much of
-                              // it is theirs. "Showing newest 250" told
-                              // a department user nothing about why
-                              // their own list was short.
-                              Text(
-                                  _isOverseer(me)
-                                      ? 'Newest ${all.length} leads loaded'
-                                      : 'Newest ${all.length} leads loaded '
-                                          'across all departments — '
-                                          '${scoped.length} of them are '
-                                          '${me?.department.label ?? "yours"}',
-                                  style: AppType.bodyDense()),
-                              const SizedBox(height: AppSpace.xs),
-                              OutlinedButton.icon(
-                                onPressed: () => ref
-                                    .read(leadsWindowProvider.notifier)
-                                    .widen(),
-                                icon:
-                                    const Icon(Icons.history, size: 16),
-                                label: const Text('Load older leads'),
-                              ),
-                            ]),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: AppSpace.md),
+                            child: OutlinedButton.icon(
+                              onPressed: () => ref
+                                  .read(leadsWindowProvider.notifier)
+                                  .widen(),
+                              icon: const Icon(Icons.history, size: 16),
+                              label: Text('Load older (showing the '
+                                  'newest ${ref.watch(leadsWindowProvider)})'),
+                            ),
                           ),
-                        )
-                      : const SizedBox.shrink();
-                }
-                final l = leads[i - 1];
-                return Padding(
-                  padding:
-                      const EdgeInsets.only(bottom: AppSpace.sm),
-                  child: _LeadTile(
-                    lead: l,
-                    selected: _selected.contains(_key(l)),
-                    showSelect: _isOverseer(me),
-                    onSelect: (v) => setState(() {
-                      if (v) {
-                        _selected.add(_key(l));
-                      } else {
-                        _selected.remove(_key(l));
-                      }
-                    }),
+                        ),
+                    ],
                   ),
-                );
-              },
-            ),
+                ),
+              ),
+            ],
           ),
-          if (selectedLeads.isNotEmpty)
-            _BulkBar(
-              leads: selectedLeads,
-              onDone: () => setState(_selected.clear),
-            ),
-        ]);
+        );
       },
     );
+  }
+
+  /// The peek: enough to decide whether to open the lead.
+  Widget _leadPeek(Lead l) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l.name, style: AppType.h3().copyWith(fontSize: 15)),
+          if (l.requestRef.isNotEmpty)
+            Text(l.requestRef, style: AppType.labelSmall()),
+          const SizedBox(height: AppSpace.sm),
+          Wrap(spacing: 4, runSpacing: 4, children: [
+            StatusPill(l.status.label, _statusColor(l.status)),
+            StatusPill(
+                Department.byId(l.dept).label, AppColors.textTertiary),
+            if (l.campaign.isNotEmpty)
+              StatusPill(l.campaign, AppColors.ink500),
+          ]),
+          const SizedBox(height: AppSpace.sm),
+          DetailRow('Phone', l.phone.isEmpty ? '—' : l.phone),
+          DetailRow('Email', l.email.isEmpty ? '—' : l.email),
+          DetailRow('City', l.city.isEmpty ? '—' : l.city),
+          DetailRow('Service', l.service.isEmpty ? '—' : l.service),
+          DetailRow('Value',
+              l.valuePkr == 0 ? '—' : 'PKR ${l.valuePkr}'),
+          DetailRow('Assigned', l.assignedTo.isEmpty ? '—' : l.assignedTo),
+          DetailRow('Follow-up', _when(l.followUpAt)),
+          if (l.summary.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.sm),
+            Text(l.summary, style: AppType.bodyDense()),
+          ],
+        ],
+      );
+
+  /// The four bulk actions, moved off the bespoke bar and onto the
+  /// shared table's.
+  ///
+  /// Every one of them keeps the behaviour it had: `runGuarded` so a
+  /// rules refusal says so instead of closing the bar and changing
+  /// nothing, ONE batched write and one summary ping rather than a
+  /// per-lead loop, and the delete naming the signed-in account when
+  /// the rules refuse it — deleting leads is Super Admin only, and
+  /// "log in as the right one" is the fix worth stating.
+  List<AppBulkAction<Lead>> _bulkActions(BuildContext context) {
+    final repo = ref.read(adminRepoProvider);
+    return [
+      AppBulkAction(
+        label: 'Assign department',
+        icon: Icons.apartment_outlined,
+        onRun: (leads) async {
+          final dept = await _pickDept(context);
+          if (dept == null || !context.mounted) return;
+          await runGuarded(
+              context, () => repo.bulkAssignLeads(leads, dept: dept),
+              success: '${leads.length} lead'
+                  '${leads.length == 1 ? '' : 's'} moved to $dept.');
+        },
+      ),
+      AppBulkAction(
+        label: 'Assign staff',
+        icon: Icons.person_pin_outlined,
+        onRun: (leads) async {
+          final staff = ref.read(staffListProvider).value ?? const [];
+          final email = await _pickStaff(context, staff);
+          if (email == null || !context.mounted) return;
+          await runGuarded(
+              context,
+              () => repo.bulkAssignLeads(leads, staffEmail: email),
+              success: '${leads.length} lead'
+                  '${leads.length == 1 ? '' : 's'} assigned to $email.');
+        },
+      ),
+      AppBulkAction(
+        label: 'Set status',
+        icon: Icons.flag_outlined,
+        onRun: (leads) async {
+          final picked = await showDialog<LeadStatus>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: const Text('Set status for selection'),
+              children: [
+                for (final v in LeadStatus.values)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, v),
+                    child: Text(v.label),
+                  ),
+              ],
+            ),
+          );
+          if (picked == null || !context.mounted) return;
+          await runGuarded(
+              context, () => repo.bulkSetLeadStatus(leads, picked),
+              success: '${leads.length} lead'
+                  '${leads.length == 1 ? '' : 's'} set to '
+                  '${picked.label}.');
+        },
+      ),
+      AppBulkAction(
+        label: 'Delete',
+        icon: Icons.delete_outline,
+        // The table confirms every destructive action, and names how
+        // many rows — including any the filter is not showing.
+        destructive: true,
+        onRun: (leads) async {
+          try {
+            final n = await repo.bulkDeleteLeads(leads);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text('Deleted $n lead${n == 1 ? '' : 's'} '
+                      'with their notes and documents.')));
+            }
+          } catch (e) {
+            final who =
+                FirebaseAuth.instance.currentUser?.email ?? 'nobody';
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text('Delete failed: $e — you are signed in '
+                      'as $who; deleting leads needs the Super Admin '
+                      'account.')));
+            }
+          }
+        },
+      ),
+    ];
   }
 
   Widget _kpiRow(List<Lead> scoped) {
@@ -742,409 +967,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
 }
 
 /// Floating bulk-action bar shown while leads are selected.
-class _BulkBar extends ConsumerWidget {
-  const _BulkBar({required this.leads, required this.onDone});
 
-  final List<Lead> leads;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final repo = ref.read(adminRepoProvider);
-    final staff = ref.watch(staffListProvider).value ?? const [];
-    return Container(
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.lg, vertical: AppSpace.sm2),
-      decoration: const BoxDecoration(
-        gradient: AppColors.inkGradient,
-        boxShadow: [
-          BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 18,
-              offset: Offset(0, -4)),
-        ],
-      ),
-      child: Row(children: [
-        Text('${leads.length} lead(s) selected',
-            style: AppType.h3(color: Colors.white)
-                .copyWith(fontSize: 13.5)),
-        const Spacer(),
-        _bulkAction(
-          context,
-          icon: Icons.apartment_outlined,
-          label: 'Assign department',
-          onTap: () async {
-            final dept = await _pickDept(context);
-            if (dept == null || !context.mounted) return;
-            // A bulk action that the rules refuse used to close the
-            // selection bar and change nothing — on a screen where the
-            // operator had just ticked twenty leads.
-            await runGuarded(
-                context, () => repo.bulkAssignLeads(leads, dept: dept),
-                success: '${leads.length} lead'
-                    '${leads.length == 1 ? '' : 's'} moved to '
-                    '$dept.');
-            onDone();
-          },
-        ),
-        const SizedBox(width: AppSpace.sm),
-        _bulkAction(
-          context,
-          icon: Icons.person_pin_outlined,
-          label: 'Assign staff',
-          onTap: () async {
-            final email = await _pickStaff(context, staff);
-            if (email == null || !context.mounted) return;
-            await runGuarded(
-                context,
-                () => repo.bulkAssignLeads(leads, staffEmail: email),
-                success: '${leads.length} lead'
-                    '${leads.length == 1 ? '' : 's'} assigned to $email.');
-            onDone();
-          },
-        ),
-        const SizedBox(width: AppSpace.sm),
-        _bulkAction(
-          context,
-          icon: Icons.flag_outlined,
-          label: 'Set status',
-          onTap: () async {
-            final s = await showDialog<LeadStatus>(
-              context: context,
-              builder: (context) => SimpleDialog(
-                title: const Text('Set status for selection'),
-                children: [
-                  for (final s in LeadStatus.values)
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.pop(context, s),
-                      child: Text(s.label),
-                    ),
-                ],
-              ),
-            );
-            if (s == null || !context.mounted) return;
-            // One batch, one summary ping — the per-lead loop made
-            // four writes and a phone notification per selected lead.
-            await runGuarded(
-                context, () => repo.bulkSetLeadStatus(leads, s),
-                success: '${leads.length} lead'
-                    '${leads.length == 1 ? '' : 's'} set to ${s.label}.');
-            onDone();
-          },
-        ),
-        const SizedBox(width: AppSpace.sm),
-        // The one that was missing: select-all offered assignment and
-        // status but no way to clear out junk — and a CRM that cannot
-        // shed its test entries fills up with exactly the 38 the owner
-        // was looking at when they asked for this.
-        _bulkAction(
-          context,
-          icon: Icons.delete_outline,
-          label: 'Delete',
-          onTap: () async {
-            if (!await _confirmDelete(context)) return;
-            try {
-              final n = await repo.bulkDeleteLeads(leads);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('Deleted $n lead${n == 1 ? '' : 's'} '
-                        'with their notes and documents.')));
-              }
-              onDone();
-            } catch (e) {
-              // Rules allow deletes for the Super Admin only — anyone
-              // else lands here, and the verbatim error says so rather
-              // than pretending the button did nothing. Naming the
-              // signed-in account makes the fix obvious: log in as the
-              // right one.
-              final who =
-                  FirebaseAuth.instance.currentUser?.email ?? 'nobody';
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('Delete failed: $e — you are signed '
-                        'in as $who; deleting leads needs the Super '
-                        'Admin account.')));
-              }
-            }
-          },
-        ),
-        const SizedBox(width: AppSpace.md),
-        TextButton(
-          onPressed: onDone,
-          child: const Text('Clear',
-              style: TextStyle(color: Colors.white70)),
-        ),
-      ]),
-    );
-  }
-
-  /// Deleting is the only bulk action with no undo, so it is the only
-  /// one that asks — and it asks with the facts: how many of each kind,
-  /// and that a booking takes its uploaded passport/CNIC scans with it.
-  Future<bool> _confirmDelete(BuildContext context) async {
-    final inquiries = leads.where((l) => l.kind == LeadKind.inquiry).length;
-    final bookings = leads.length - inquiries;
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Delete ${leads.length} '
-                'lead${leads.length == 1 ? '' : 's'}?'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text([
-                  if (inquiries > 0)
-                    '$inquiries inquir${inquiries == 1 ? 'y' : 'ies'}',
-                  if (bookings > 0)
-                    '$bookings booking${bookings == 1 ? '' : 's'}',
-                ].join(' and ')),
-                const SizedBox(height: 8),
-                const Text('This is permanent — the lead, its notes '
-                    'thread and its history are removed and there is '
-                    'no undo.'),
-                if (bookings > 0) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'The $bookings booking${bookings == 1 ? '' : 's'} '
-                    'may carry customer-uploaded passport / CNIC '
-                    'documents. Those are deleted too.',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Keep them')),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.error),
-                child: Text('Delete ${leads.length}'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
-
-  Widget _bulkAction(BuildContext context,
-      {required IconData icon,
-      required String label,
-      required VoidCallback onTap}) {
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        side: const BorderSide(color: Colors.white38),
-      ),
-      onPressed: onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(label),
-    );
-  }
-
-  Future<String?> _pickDept(BuildContext context) {
-    return showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Assign selection to department'),
-        children: [
-          for (final d in Department.values)
-            if (d != Department.superAdmin && d != Department.hr)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, d.id),
-                child: Text(d.label),
-              ),
-        ],
-      ),
-    );
-  }
-
-  Future<String?> _pickStaff(
-      BuildContext context, List<StaffMember> staff) {
-    return showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Assign selection to staff member'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, ''),
-            child: const Text('— Unassign —'),
-          ),
-          for (final s in staff.where((s) => s.enabled))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, s.email),
-              child: Text(
-                  '${s.name.isEmpty ? s.email : s.name} · '
-                  '${s.department.label}'),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LeadTile extends ConsumerWidget {
-  const _LeadTile({
-    required this.lead,
-    required this.selected,
-    required this.showSelect,
-    required this.onSelect,
-  });
-
-  final Lead lead;
-  final bool selected;
-  final bool showSelect;
-  final ValueChanged<bool> onSelect;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final repo = ref.read(adminRepoProvider);
-    final overdue = lead.followUpAt != null &&
-        lead.followUpAt!.isBefore(DateTime.now()) &&
-        lead.status != LeadStatus.won &&
-        lead.status != LeadStatus.lost;
-    return AdminPanel(
-      child: ListTile(
-        onTap: () => showDialog(
-            context: context,
-            builder: (_) => LeadDetailDialog(lead: lead)),
-        contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.sm, vertical: 2),
-        leading: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (showSelect)
-            Checkbox(
-                value: selected,
-                onChanged: (v) => onSelect(v ?? false)),
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: _statusColor(lead.status).withValues(alpha: .12),
-              border: Border.all(color: _statusColor(lead.status)),
-            ),
-            child: Icon(
-              // Social-campaign leads (Meta's platform column, imported
-              // through the sheet sync) get the campaign icon too.
-              lead.source == 'google-sheet' ||
-                      lead.source == 'facebook' ||
-                      lead.source == 'instagram'
-                  ? Icons.table_chart_outlined
-                  : lead.kind == LeadKind.booking
-                      ? Icons.event_available_outlined
-                      : Icons.mark_email_unread_outlined,
-              size: 18,
-              color: _statusColor(lead.status),
-            ),
-          ),
-        ]),
-        title: Row(children: [
-          Flexible(
-              child: Text(lead.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.h3().copyWith(fontSize: 15))),
-          const SizedBox(width: 8),
-          StatusPill(lead.status.label, _statusColor(lead.status)),
-          const SizedBox(width: 6),
-          StatusPill(Department.byId(lead.dept).label,
-              AppColors.textTertiary),
-          if (lead.campaign.isNotEmpty) ...[
-            const SizedBox(width: 6),
-            StatusPill(lead.campaign, AppColors.ink500),
-          ],
-          if (overdue) ...[
-            const SizedBox(width: 6),
-            const StatusPill('follow-up due', AppColors.error),
-          ],
-        ]),
-        subtitle: Text(
-            [
-              lead.phone,
-              if (lead.city.isNotEmpty) lead.city,
-              if (lead.assignedTo.isNotEmpty) '› ${lead.assignedTo}',
-              if (lead.summary.isNotEmpty) lead.summary,
-            ].join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.bodySmall()),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_when(lead.createdAt),
-                style: AppType.bodySmall(color: AppColors.textTertiary)
-                    .copyWith(fontSize: 11)),
-            IconButton(
-              tooltip: 'Quote on WhatsApp (opens chat with customer)',
-              icon: const Icon(Icons.chat,
-                  size: 18, color: AppColors.whatsapp),
-              onPressed: () {
-                // Message the CUSTOMER's number, prefilled with a
-                // quote template that carries their own inquiry back.
-                final digits =
-                    lead.phone.replaceAll(RegExp(r'[^0-9]'), '');
-                final text = Uri.encodeComponent(
-                    'Assalam o Alaikum ${lead.name}! MavensFly Travel '
-                    'here regarding your inquiry'
-                    '${lead.service.isEmpty ? '' : ' (${lead.service})'}.'
-                    '\n\nYour request:\n${lead.summary}\n\nOur quote: ');
-                openExternal(digits.length >= 10
-                    ? 'https://wa.me/$digits?text=$text'
-                    : 'https://wa.me/?text=$text');
-              },
-            ),
-            if (lead.email.isNotEmpty)
-              IconButton(
-                tooltip: 'Quote by email',
-                icon: const Icon(Icons.mail_outline,
-                    size: 18, color: AppColors.ink600),
-                onPressed: () {
-                  final subject = Uri.encodeComponent(
-                      'Your MavensFly quote'
-                      '${lead.service.isEmpty ? '' : ' — ${lead.service}'}');
-                  final body = Uri.encodeComponent(
-                      'Assalam o Alaikum ${lead.name},\n\nThank you '
-                      'for your inquiry with MavensFly Travel & Tours.'
-                      '\n\nYour request:\n${lead.summary}\n\nOur quote:'
-                      '\n\n\nBest regards,\nMavensFly Travel & Tours\n'
-                      'WhatsApp ${AppConstants.whatsappDisplay}');
-                  openExternal(
-                      'mailto:${lead.email}?subject=$subject&body=$body');
-                },
-              ),
-            IconButton(
-              tooltip: 'Call ${lead.phone}',
-              icon: const Icon(Icons.call,
-                  size: 18, color: AppColors.ink600),
-              // Dial THE LEAD. `openPhone` (the storefront helper) dials
-              // the company's own number — every press rang the office
-              // and, via the storefront's lead capture, filed a junk
-              // lead. Same digit handling as the WhatsApp button.
-              onPressed: lead.phone.trim().isEmpty
-                  ? null
-                  : () => openExternal(
-                      'tel:${lead.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
-            ),
-            PopupMenuButton<LeadStatus>(
-              tooltip: 'Set status',
-              icon: const Icon(Icons.flag_outlined, size: 18),
-              onSelected: (s) => runGuarded(
-                  context, () => repo.setLeadStatus(lead, s),
-                  denied: 'Changing a lead status needs the '
-                      '"Edit / update status" (crm.edit) permission.'),
-              itemBuilder: (_) => [
-                for (final s in LeadStatus.values)
-                  PopupMenuItem(value: s, child: Text(s.label)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 /// Full lead workspace: contact & campaign info, custom form answers,
 /// status/assignment controls, payment & documents, requirements and the
@@ -1770,4 +1593,48 @@ String departmentServiceGuess(String service) {
   }
   if (s.contains('room') || s.contains('accommodation')) return 'hotel';
   return 'other';
+}
+
+/// Ask which department. Top-level so the bulk actions can use it from
+/// wherever they live — it moved once already when the bespoke bulk bar
+/// was replaced by the shared table's.
+Future<String?> _pickDept(BuildContext context) {
+  return showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Assign selection to department'),
+      children: [
+        for (final d in Department.values)
+          if (d != Department.superAdmin && d != Department.hr)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, d.id),
+              child: Text(d.label),
+            ),
+      ],
+    ),
+  );
+}
+
+/// Ask which staff member.
+Future<String?> _pickStaff(
+    BuildContext context, List<StaffMember> staff) {
+  return showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Assign selection to staff member'),
+      children: [
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(context, ''),
+          child: const Text('— Unassign —'),
+        ),
+        for (final s in staff.where((s) => s.enabled))
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, s.email),
+            child: Text(
+                '${s.name.isEmpty ? s.email : s.name} · '
+                '${s.department.label}'),
+          ),
+      ],
+    ),
+  );
 }

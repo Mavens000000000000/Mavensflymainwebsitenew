@@ -55,6 +55,14 @@ Widget _host(Widget child, {Size size = const Size(1400, 900)}) =>
       ),
     );
 
+/// The table's search is debounced, so a test that types and then
+/// settles sees the OLD list. Waiting past the debounce is what a
+/// person does without thinking about it.
+Future<void> _settleSearch(WidgetTester t) async {
+  await t.pump(const Duration(milliseconds: 300));
+  await t.pumpAndSettle();
+}
+
 void main() {
   setUp(resetTableMemory);
 
@@ -143,7 +151,7 @@ void main() {
         rowId: (r) => r.id,
       )));
       await t.enterText(find.byType(TextField).first, 'khan');
-      await t.pumpAndSettle();
+      await _settleSearch(t);
       expect(find.text('Ayesha Khan'), findsOneWidget);
       expect(find.text('Bilal Ahmed'), findsNothing);
       expect(find.text('2 of 4'), findsOneWidget);
@@ -157,11 +165,56 @@ void main() {
         rowId: (r) => r.id,
       )));
       await t.enterText(find.byType(TextField).first, 'zzzz');
-      await t.pumpAndSettle();
+      await _settleSearch(t);
       expect(find.textContaining('Nothing matches'), findsOneWidget);
       // An empty table that does not say WHY reads as data loss.
       expect(find.textContaining('4 rows are loaded'), findsOneWidget);
       expect(find.text('Clear the search'), findsOneWidget);
+    });
+
+    testWidgets('the search is DEBOUNCED, so typing does not re-filter '
+        'on every keystroke', (t) async {
+      // The Leads screen learned this before the shared table existed:
+      // un-debounced, filtering re-sorted the list and rebuilt every
+      // row per keystroke — "ten full-screen rebuilds in a second"
+      // while typing a phone number. Moving that screen onto this table
+      // without bringing the debounce would have reintroduced the
+      // defect AND spread it to every other adopter.
+      await t.pumpWidget(_host(AppTable<_Row>(
+        rows: _rows,
+        columns: _columns(),
+        rowId: (r) => r.id,
+      )));
+      await t.enterText(find.byType(TextField).first, 'khan');
+
+      // Immediately after typing, the list is still the old one.
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('4 rows'), findsOneWidget,
+          reason: 'the filter has not run yet');
+      expect(find.text('Bilal Ahmed'), findsOneWidget);
+
+      // Once the pause elapses, it has.
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      expect(find.text('2 of 4'), findsOneWidget);
+      expect(find.text('Bilal Ahmed'), findsNothing);
+    });
+
+    testWidgets('clearing the search is immediate — a click is not typing',
+        (t) async {
+      await t.pumpWidget(_host(AppTable<_Row>(
+        rows: _rows,
+        columns: _columns(),
+        rowId: (r) => r.id,
+      )));
+      await t.enterText(find.byType(TextField).first, 'khan');
+      await _settleSearch(t);
+      expect(find.text('2 of 4'), findsOneWidget);
+
+      await t.tap(find.byTooltip('Clear search'));
+      await t.pump();
+      expect(find.text('4 rows'), findsOneWidget,
+          reason: 'no reason to make somebody wait for a button press');
     });
 
     testWidgets('an empty dataset is a different message from an empty '
@@ -195,7 +248,7 @@ void main() {
         ],
       )));
       await t.enterText(find.byType(TextField).first, 'khan');
-      await t.pumpAndSettle();
+      await _settleSearch(t);
       // The header checkbox is the first one on screen.
       await t.tap(find.byType(Checkbox).first);
       await t.pumpAndSettle();
@@ -227,7 +280,7 @@ void main() {
       expect(find.text('4 selected'), findsOneWidget);
 
       await t.enterText(find.byType(TextField).first, 'khan');
-      await t.pumpAndSettle();
+      await _settleSearch(t);
       // Acting on rows you cannot see is legitimate — you selected
       // them — but it must never be silent.
       expect(find.text('4 selected (2 not shown by this filter)'),
@@ -309,7 +362,7 @@ void main() {
       expect(find.text('21–25 of 25'), findsOneWidget);
 
       await t.enterText(find.byType(TextField).first, 'visa');
-      await t.pumpAndSettle();
+      await _settleSearch(t);
       expect(find.text('Person 24'), findsOneWidget,
           reason: 'the match is on screen, not stranded on a dead page');
     });
@@ -326,7 +379,7 @@ void main() {
           ));
       await t.pumpWidget(table());
       await t.enterText(find.byType(TextField).first, 'khan');
-      await t.pumpAndSettle();
+      await _settleSearch(t);
       expect(find.text('2 of 4'), findsOneWidget);
 
       // Leave the section entirely, then come back.
@@ -348,7 +401,7 @@ void main() {
           ));
       await t.pumpWidget(table());
       await t.enterText(find.byType(TextField).first, 'khan');
-      await t.pumpAndSettle();
+      await _settleSearch(t);
       await t.pumpWidget(_host(const Text('elsewhere')));
       await t.pumpAndSettle();
       await t.pumpWidget(table());
