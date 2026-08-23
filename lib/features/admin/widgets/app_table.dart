@@ -36,6 +36,8 @@
 /// the desk you left, not to the front door.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/design/tokens.dart';
@@ -238,6 +240,20 @@ class _AppTableState<T> extends State<AppTable<T>> {
   late final TextEditingController _search;
   T? _peeked;
 
+  /// ── WHY THE SEARCH IS DEBOUNCED ────────────────────────────────────
+  ///
+  /// Filtering re-sorts the list and rebuilds every visible row. The
+  /// Leads screen learned this the hard way before this table existed:
+  /// un-debounced, typing a phone number was "ten full-screen rebuilds
+  /// in a second". That fix lived in one screen; moving that screen
+  /// onto a shared table without bringing the debounce along would have
+  /// quietly reintroduced the defect it was written for — and then
+  /// spread it to every other adopter.
+  ///
+  /// 250ms is the interval that screen already used.
+  Timer? _debounce;
+  static const _debounceFor = Duration(milliseconds: 250);
+
   @override
   void initState() {
     super.initState();
@@ -265,8 +281,22 @@ class _AppTableState<T> extends State<AppTable<T>> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  /// The text is applied to the controller immediately — the field must
+  /// never feel laggy — and to the FILTER after the pause.
+  void _onSearchChanged(String v) {
+    _debounce?.cancel();
+    _debounce = Timer(_debounceFor, () {
+      if (!mounted) return;
+      _set(() {
+        _m.search = v;
+        _m.page = 0;
+      });
+    });
   }
 
   List<AppColumn<T>> get _visible =>
@@ -383,18 +413,19 @@ class _AppTableState<T> extends State<AppTable<T>> {
                   : IconButton(
                       icon: const Icon(Icons.close, size: 15),
                       tooltip: 'Clear search',
-                      onPressed: () => _set(() {
-                        _m.search = '';
-                        _search.clear();
-                        _m.page = 0;
-                      }),
+                      onPressed: () {
+                        // A click, not typing: no reason to wait.
+                        _debounce?.cancel();
+                        _set(() {
+                          _m.search = '';
+                          _search.clear();
+                          _m.page = 0;
+                        });
+                      },
                     ),
               border: const OutlineInputBorder(),
             ),
-            onChanged: (v) => _set(() {
-              _m.search = v;
-              _m.page = 0;
-            }),
+            onChanged: _onSearchChanged,
           ),
         ),
         Text(
@@ -745,10 +776,14 @@ class _AppTableState<T> extends State<AppTable<T>> {
           if (searching) ...[
             const SizedBox(height: AppSpace.sm),
             TextButton(
-              onPressed: () => _set(() {
-                _m.search = '';
-                _search.clear();
-              }),
+              onPressed: () {
+                _debounce?.cancel();
+                _set(() {
+                  _m.search = '';
+                  _search.clear();
+                  _m.page = 0;
+                });
+              },
               child: const Text('Clear the search'),
             ),
           ],
