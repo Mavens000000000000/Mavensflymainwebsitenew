@@ -200,10 +200,19 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       ]),
       contentPadding: const EdgeInsets.fromLTRB(
           AppSpace.lg, AppSpace.sm, AppSpace.lg, 0),
-      content: SizedBox(
-        width: dialogWidth(context, 620),
-        height: MediaQuery.sizeOf(context).height * .7,
-        child: SingleChildScrollView(
+      content: ConstrainedBox(
+        // A bounded WIDTH so every child has one to wrap inside, and a
+        // maximum height rather than a fixed one — a fixed 70% is taller
+        // than the space an AlertDialog actually gets on a short window,
+        // once its title, its actions and its inset padding are taken
+        // out.
+        constraints: BoxConstraints(
+          maxWidth: dialogWidth(context, 620),
+          maxHeight: MediaQuery.sizeOf(context).height * .62,
+        ),
+        child: SizedBox(
+          width: dialogWidth(context, 620),
+          child: SingleChildScrollView(
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -332,6 +341,12 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     maxLines: 2,
                     decoration: const InputDecoration(
                         labelText: 'Notes', isDense: true)),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                    'Saving this creates the booking, its checklist and '
+                    'its deadlines — everything a ${spec.label.toLowerCase()} '
+                    'needs chasing.',
+                    style: AppType.bodySmall(color: AppColors.textTertiary)),
                 if (_error.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.sm),
                   Text(_error,
@@ -339,14 +354,18 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                 ],
                 const SizedBox(height: AppSpace.md),
               ]),
+          ),
         ),
       ),
+      // Cancel and Save, and nothing else.
+      //
+      // `AlertDialog.actions` is an OverflowBar, NOT a Flex. A `Spacer`
+      // here is an `Expanded` with no Flex parent, which throws at
+      // layout time — and Flutter paints a thrown layout as a grey
+      // rectangle, so the whole form vanished behind one. The sentence
+      // that used to live here is in the content now, where it can
+      // wrap inside a bounded width.
       actions: [
-        Text(
-            'The checklist and the deadlines for a '
-            '${spec.label.toLowerCase()} come with it.',
-            style: AppType.bodySmall(color: AppColors.textTertiary)),
-        const Spacer(),
         TextButton(
             onPressed: _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
