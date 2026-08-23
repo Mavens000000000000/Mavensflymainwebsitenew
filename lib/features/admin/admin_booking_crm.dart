@@ -27,6 +27,7 @@ import 'admin_providers.dart';
 import 'booking_calendar_view.dart';
 import 'booking_detail.dart';
 import 'booking_providers.dart';
+import 'booking_quick_add.dart';
 import 'booking_reports_panel.dart';
 import 'widgets/admin_ui.dart';
 
@@ -227,7 +228,12 @@ class _AdminBookingCrmSectionState
               FilledButton.icon(
                 icon: const Icon(Icons.add, size: 17),
                 label: const Text('Add booking'),
-                onPressed: () => showNewBooking(context, ref),
+                onPressed: () async {
+                  final made = await showNewBooking(context, ref);
+                  if (made != null && context.mounted) {
+                    await showBookingDetail(context, made.number);
+                  }
+                },
               )
             else
               Text('View only — changes need "bookings.update".',
