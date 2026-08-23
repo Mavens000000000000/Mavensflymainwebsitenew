@@ -31,6 +31,7 @@ import 'booking_providers.dart';
 import 'booking_quick_add.dart';
 import 'booking_reports_panel.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/app_table.dart';
 
 /// The saved views the tiles open. Each is a QUESTION, and each can be
 /// answered with an empty list — that is what makes it a tile.
@@ -222,7 +223,6 @@ class _AdminBookingCrmSectionState
     extends ConsumerState<AdminBookingCrmSection> {
   BookingLens _lens = BookingLens.attention;
   bool _calendar = false;
-  String _search = '';
   String? _service;
   String? _stage;
   PaymentFilter _payment = PaymentFilter.any;
@@ -257,21 +257,26 @@ class _AdminBookingCrmSectionState
     if (_travel != TravelWindow.any) {
       rows = [for (final b in rows) if (_travel.matches(b, now)) b];
     }
+    // Hoisted out of the payment filter: every money column reads it
+    // too, and this is the same single in-memory list the Accounts
+    // screens already hold — no per-row read.
+    final invoices =
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     if (_payment != PaymentFilter.any) {
-      // The invoices are already in memory for the Accounts screens, so
-      // this costs nothing beyond the join it was always doing.
-      final invoices =
-          ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
       rows = [
         for (final b in rows)
           if (_payment.matches(bookingMoney(b, invoices))) b,
       ];
     }
-    if (_search.isNotEmpty) {
-      final q = _search.toLowerCase();
-      rows = [for (final b in rows) if (_matches(b, q)) b];
-    }
-    // Soonest first — the whole point is what is about to happen.
+    // Search is the table's now. The deep haystack `_matches` used to
+    // walk — PNRs, supplier references, every service field value —
+    // rides along as a hidden searchable column, so the table's one
+    // search box finds everything the old box found and nothing had to
+    // learn a second search.
+    //
+    // Soonest first — the whole point is what is about to happen. This
+    // is the table's INITIAL order; the operator can sort by any
+    // column from the header and the table remembers which.
     rows.sort((a, b) {
       final x = a.travelStartAt, y = b.travelStartAt;
       if (x == null && y == null) return 0;
@@ -340,52 +345,39 @@ class _AdminBookingCrmSectionState
           _filters(mine),
           const SizedBox(height: AppSpace.sm),
           Expanded(
-            child: rows.isEmpty
-                ? EmptyState(
-                    icon: Icons.event_available_outlined,
-                    title: _lens == BookingLens.attention
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppTable<ConfirmedBooking>(
+                    stateKey: 'booking-crm',
+                    rows: rows,
+                    rowId: (b) => b.number,
+                    columns: bookingCrmColumns(now, invoices),
+                    searchHint: 'Booking, customer, PNR, invoice…',
+                    exportName: 'mavensfly-bookings',
+                    onOpen: (b) => showBookingDetail(context, b.number),
+                    quickView: (context, b) =>
+                        bookingCrmPeek(b, now, invoices),
+                    emptyTitle: _lens == BookingLens.attention
                         ? 'Nothing needs attention'
                         : 'Nothing here',
-                    message: _lens == BookingLens.attention
+                    emptyHint: _lens == BookingLens.attention
                         ? 'No confirmed booking has an overdue task, a '
                             'deadline inside a week, or a supplier still '
                             'to confirm. This is the state to aim for.'
                         : 'No booking matches this view.',
-                  )
-                : ListView.separated(
-                    // One extra slot for the widen button, exactly as
-                    // the leads and invoices lists do it.
-                    itemCount: rows.length + 1,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: AppSpace.sm),
-                    itemBuilder: (context, i) => i == rows.length
-                        ? _loadOlder(mine.length)
-                        : _BookingRow(booking: rows[i], now: now),
                   ),
+                  _loadOlder(mine.length),
+                ],
+              ),
+            ),
           ),
         ],
       ]),
     );
   }
 
-  bool _matches(ConfirmedBooking b, String q) {
-    if (b.number.toLowerCase().contains(q)) return true;
-    if (b.customerName.toLowerCase().contains(q)) return true;
-    if (b.phone.contains(q)) return true;
-    if (b.requestRef.toLowerCase().contains(q)) return true;
-    if (b.invoiceNumber.toLowerCase().contains(q)) return true;
-    if (b.quotationNumber.toLowerCase().contains(q)) return true;
-    for (final c in b.components) {
-      // A PNR, a hotel confirmation number, a visa number. The desk
-      // searches by whatever the customer read down the phone.
-      if (c.supplierRef.toLowerCase().contains(q)) return true;
-      if (c.supplierName.toLowerCase().contains(q)) return true;
-      for (final v in c.fields.values) {
-        if ('$v'.toLowerCase().contains(q)) return true;
-      }
-    }
-    return false;
-  }
 
   /// The morning board.
   Widget _tiles(List<ConfirmedBooking> all, DateTime now) {
@@ -456,6 +448,9 @@ class _AdminBookingCrmSectionState
     );
   }
 
+
+
+
   Widget _filters(List<ConfirmedBooking> all) {
     final services = {
       for (final b in all)
@@ -506,132 +501,246 @@ class _AdminBookingCrmSectionState
         display: (t) => t.label,
         onChanged: (v) => setState(() => _travel = v),
       ),
-      SizedBox(
-        width: 280,
-        child: ToolbarSearch(
-          hint: 'Booking, customer, PNR, invoice…',
-          onChanged: (v) => setState(() => _search = v.trim()),
-        ),
-      ),
     ]);
   }
 
 
 }
 
-/// One row: who, when, what is wrong, and how far along.
-class _BookingRow extends ConsumerWidget {
-  const _BookingRow({required this.booking, required this.now});
-  final ConfirmedBooking booking;
-  final DateTime now;
+/// The Booking CRM's columns.
+///
+/// Top-level, not a method on the State, so the properties that matter
+/// can be asserted without pumping a screen — above all that a PNR
+/// still finds its booking.
+///
+/// Order is the reading order of the row this replaced: when it
+/// travels, who it is, where it is up to, what it sold for.
+List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
+    DateTime now, List<InvoiceDoc> invoices) {
+  String days(ConfirmedBooking b) {
+    final d = b.daysToTravel(now);
+    return d == null ? '—' : (d < 0 ? 'gone' : '$d');
+  }
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final b = booking;
-    final tier = b.tierAt(now);
-    final days = b.daysToTravel(now);
-    final money = ref.watch(bookingMoneyProvider(b));
-    return AdminPanel(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md, vertical: 6),
-        leading: Container(
-          width: 44,
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          decoration: BoxDecoration(
-            color: tierColour(tier).withValues(alpha: .10),
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: tierColour(tier).withValues(alpha: .5)),
+  return [
+    AppColumn(
+      id: 'days',
+      label: 'In',
+      width: 62,
+      text: days,
+      // Sorts by the NUMBER of days, not by the string — "gone",
+      // "—" and "9" do not order themselves. No date sorts last,
+      // because a booking with no travel date is not imminent.
+      sortKey: (b) => b.daysToTravel(now) ?? 1 << 30,
+      cell: (context, b) {
+        final tier = b.tierAt(now);
+        return Text(days(b),
+            style: AppType.bodyDense(color: tierColour(tier))
+                .copyWith(fontWeight: FontWeight.w700));
+      },
+    ),
+    AppColumn(
+      id: 'customer',
+      label: 'Customer',
+      flex: 3,
+      text: (b) => b.customerName.isEmpty ? b.number : b.customerName,
+    ),
+    AppColumn(
+      id: 'number',
+      label: 'Booking',
+      flex: 2,
+      text: (b) => b.number,
+    ),
+    AppColumn(
+      id: 'stage',
+      label: 'Status',
+      width: 132,
+      text: (b) => b.stage.label,
+      cell: (context, b) => Row(mainAxisSize: MainAxisSize.min, children: [
+        StatusPill(b.stage.label, stageColour(b.stage)),
+        if (b.isTravelReady) ...[
+          const SizedBox(width: 4),
+          const StatusPill('READY', AppColors.success),
+        ],
+      ]),
+    ),
+    AppColumn(
+      id: 'services',
+      label: 'Services',
+      flex: 2,
+      text: (b) => [
+        for (final c in b.components) bookingSpecFor(c.kind).label,
+      ].join(', '),
+    ),
+    AppColumn(
+      id: 'problems',
+      label: 'Needs doing',
+      flex: 3,
+      // The point of a list is to answer without opening the record.
+      // A row that is merely coloured makes the operator open it to
+      // find out what is wrong.
+      text: (b) => bookingProblems(b, now).join(' · '),
+      cell: (context, b) {
+        final p = bookingProblems(b, now);
+        if (p.isEmpty) {
+          return Text('—',
+              style: AppType.bodyDense(color: AppColors.textTertiary));
+        }
+        return Text(p.join(' · '),
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodyDense(color: AppColors.error));
+      },
+    ),
+    AppColumn(
+      id: 'assigned',
+      label: 'Assigned',
+      flex: 2,
+      hiddenByDefault: true,
+      text: (b) => b.assignedTo,
+    ),
+    AppColumn(
+      id: 'phone',
+      label: 'Phone',
+      flex: 2,
+      hiddenByDefault: true,
+      text: (b) => b.phone,
+    ),
+    AppColumn(
+      id: 'selling',
+      label: 'Selling (PKR)',
+      width: 116,
+      numeric: true,
+      // The selling figure is never hidden from anybody — it is the
+      // one number the desk is accountable for. What it COST stays
+      // behind `accounts.costing`, on the booking itself.
+      text: (b) {
+        final m = bookingMoney(b, invoices);
+        return '${m.hasInvoice ? m.invoicedPkr : m.sellPkr}';
+      },
+      sortKey: (b) {
+        final m = bookingMoney(b, invoices);
+        return m.hasInvoice ? m.invoicedPkr : m.sellPkr;
+      },
+    ),
+    AppColumn(
+      id: 'outstanding',
+      label: 'Outstanding',
+      width: 116,
+      numeric: true,
+      hiddenByDefault: true,
+      text: (b) {
+        final m = bookingMoney(b, invoices);
+        return m.hasInvoice ? '${m.outstandingPkr}' : 'no invoice';
+      },
+      sortKey: (b) => bookingMoney(b, invoices).outstandingPkr,
+    ),
+    AppColumn(
+      id: 'done',
+      label: 'Done',
+      width: 70,
+      numeric: true,
+      text: (b) => '${(b.completion * 100).round()}%',
+      sortKey: (b) => b.completion,
+    ),
+    // ── NOT A COLUMN, A SEARCH INDEX ─────────────────────────────────
+    //
+    // The old list had its own `_matches`, which walked every
+    // component for a PNR, a hotel confirmation number, a visa
+    // number, a supplier name — whatever the customer reads down the
+    // phone. Column-text search would have quietly lost all of it,
+    // and nobody would notice until a desk could not find a booking
+    // by its PNR.
+    //
+    // So the haystack rides along as a hidden column. It is never
+    // shown and never exported (it is not in the visible set), and
+    // the table's one search box finds everything the old one did.
+    AppColumn(
+      id: '_deep',
+      label: 'Reference (search)',
+      hiddenByDefault: true,
+      text: (b) => [
+        b.requestRef,
+        b.invoiceNumber,
+        b.quotationNumber,
+        for (final c in b.components) ...[
+          c.supplierRef,
+          c.supplierName,
+          for (final v in c.fields.values) '$v',
+        ],
+      ].where((v) => v.isNotEmpty).join(' '),
+    ),
+  ];
+}
+
+/// What is actually wrong with a booking, in words, not a colour.
+List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
+  final out = <String>[];
+  final overdue = b.overdueTasks(now);
+  if (overdue.isNotEmpty) {
+    out.add('${overdue.length} overdue: ${overdue.first.title}');
+  }
+  if (b.unconfirmed.isNotEmpty) {
+    out.add('${b.unconfirmed.length} awaiting supplier');
+  }
+  if (b.unprovenConfirmations.isNotEmpty) {
+    out.add('confirmed with no reference');
+  }
+  if (b.cancellation.refundOutstanding) {
+    out.add('refund PKR ${b.cancellation.refundDuePkr} owed');
+  }
+  for (final d in b.allDeadlines()) {
+    if (d.tierAt(now) == AlertTier.critical) {
+      out.add('${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"}');
+      break;
+    }
+  }
+  return out;
+}
+
+/// The peek: enough to decide whether to open it.
+Widget bookingCrmPeek(
+    ConfirmedBooking b, DateTime now, List<InvoiceDoc> invoices) {
+  final m = bookingMoney(b, invoices);
+  final problems = bookingProblems(b, now);
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(b.customerName.isEmpty ? b.number : b.customerName,
+          style: AppType.h3().copyWith(fontSize: 15)),
+      const SizedBox(height: 2),
+      Text(b.number, style: AppType.labelSmall()),
+      const SizedBox(height: AppSpace.sm),
+      Wrap(spacing: 4, runSpacing: 4, children: [
+        StatusPill(b.stage.label, stageColour(b.stage)),
+        if (b.isTravelReady)
+          const StatusPill('READY', AppColors.success),
+        for (final c in b.components)
+          StatusPill(bookingSpecFor(c.kind).label,
+              AppColors.textTertiary),
+      ]),
+      const SizedBox(height: AppSpace.sm),
+      DetailRow('Phone', b.phone.isEmpty ? '—' : b.phone),
+      DetailRow('Assigned', b.assignedTo.isEmpty ? '—' : b.assignedTo),
+      DetailRow('Travels in',
+          b.daysToTravel(now) == null ? '—' : '${b.daysToTravel(now)} days'),
+      DetailRow('Selling',
+          'PKR ${m.hasInvoice ? m.invoicedPkr : m.sellPkr}'),
+      DetailRow('Outstanding',
+          m.hasInvoice ? 'PKR ${m.outstandingPkr}' : 'no invoice raised'),
+      DetailRow('Progress', '${(b.completion * 100).round()}% done'),
+      if (problems.isNotEmpty) ...[
+        const SizedBox(height: AppSpace.sm),
+        Text('Needs doing',
+            style: AppType.labelSmall()
+                .copyWith(fontWeight: FontWeight.w700)),
+        for (final p in problems)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text('• $p',
+                style: AppType.bodyDense(color: AppColors.error)),
           ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-              days == null ? '—' : (days < 0 ? 'gone' : '$days'),
-              style: AppType.h3(color: tierColour(tier))
-                  .copyWith(fontSize: 16),
-            ),
-            Text(days == null ? 'no date' : 'days',
-                style: AppType.bodySmall(color: AppColors.textTertiary)
-                    .copyWith(fontSize: 9)),
-          ]),
-        ),
-        title: Row(children: [
-          Flexible(
-              child: Text(b.customerName.isEmpty ? b.number : b.customerName,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.h3().copyWith(fontSize: 15))),
-          const SizedBox(width: 8),
-          StatusPill(b.stage.label, stageColour(b.stage)),
-          if (b.isTravelReady) ...[
-            const SizedBox(width: 6),
-            const StatusPill('READY', AppColors.success),
-          ],
-          for (final c in b.components.take(3)) ...[
-            const SizedBox(width: 6),
-            StatusPill(bookingSpecFor(c.kind).label, AppColors.textTertiary),
-          ],
-        ]),
-        subtitle: Text(
-          [
-            b.number,
-            if (b.phone.isNotEmpty) b.phone,
-            if (b.assignedTo.isNotEmpty) '› ${b.assignedTo}',
-            if (money.hasInvoice && money.outstandingPkr > 0)
-              'outstanding PKR ${money.outstandingPkr}',
-            if (!money.hasInvoice) 'no invoice',
-            ..._problems(b),
-          ].join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppType.bodySmall().copyWith(fontSize: 11.5),
-        ),
-        // What it sold for, and how far along it is. The selling
-        // figure is never hidden from anybody — it is the one number
-        // the desk is accountable for. What it COST is behind
-        // `accounts.costing`, on the booking itself.
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-                'PKR ${money.hasInvoice ? money.invoicedPkr : money.sellPkr}',
-                style: AppType.h3(color: AppColors.ink800)
-                    .copyWith(fontSize: 13)),
-            Text('${(b.completion * 100).round()}% done',
-                style: AppType.bodySmall(color: AppColors.textTertiary)
-                    .copyWith(fontSize: 10)),
-          ],
-        ),
-        onTap: () => showBookingDetail(context, b.number),
-      ),
-    );
-  }
-
-  /// What is actually wrong, in words, not a colour.
-  ///
-  /// A row that is red and says nothing makes the operator open it to
-  /// find out. The point of the list is to answer without opening.
-  List<String> _problems(ConfirmedBooking b) {
-    final out = <String>[];
-    final overdue = b.overdueTasks(now);
-    if (overdue.isNotEmpty) {
-      out.add('${overdue.length} overdue: ${overdue.first.title}');
-    }
-    if (b.unconfirmed.isNotEmpty) {
-      out.add('${b.unconfirmed.length} awaiting supplier');
-    }
-    if (b.unprovenConfirmations.isNotEmpty) {
-      out.add('confirmed with no reference');
-    }
-    if (b.cancellation.refundOutstanding) {
-      out.add('refund PKR ${b.cancellation.refundDuePkr} owed');
-    }
-    for (final d in b.allDeadlines()) {
-      if (d.tierAt(now) == AlertTier.critical) {
-        out.add('${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"}');
-        break;
-      }
-    }
-    return out;
-  }
+      ],
+    ],
+  );
 }

@@ -151,3 +151,63 @@ first-sight test for `hiddenByDefault` stored a bare column id and
 looked up `"$stateKey/$id"`, so every visit was a first sight and a
 column the operator had deliberately unhidden was re-hidden on their
 next visit. The keys now match.
+
+---
+
+## Wave 4a — Booking CRM onto the kit
+
+The reference migration. What the screen gained, and what it had to be
+careful not to lose.
+
+### Gained
+
+Sort on any column, choose columns, select many rows, page, export, and
+a quick view that answers "should I open this?" without navigating.
+None of these were written for Booking CRM — it adopted the table and
+they arrived.
+
+Two columns exist because a list should answer without being opened:
+**Needs doing** spells out the overdue task, the supplier who has not
+confirmed, the confirmation with no reference, the refund still owed;
+and **In** counts the days to travel, coloured by tier.
+
+### The risk, and what was done about it
+
+The old list had its own `_matches`, walking every component for a PNR,
+a hotel confirmation number, a visa number, a supplier name — whatever
+the customer reads down the phone. The shared table searches column
+text, so a naive swap would have dropped all of it silently, and nobody
+would have found out until a desk could not look up a booking by its PNR
+with the customer on the line.
+
+The haystack is now a hidden, searchable column (`_deep`). It is never
+rendered and, because export takes only the VISIBLE columns, never
+exported — a cell holding every reference concatenated is not something
+to hand somebody in a spreadsheet. `test/booking_crm_table_test.dart`
+asserts the PNR, the supplier name and a service field value all still
+find their booking, and that `_deep` stays out of the CSV.
+
+Sorting carried the same class of risk. "Days to travel" rendered as
+`9`, `45`, `gone`, `—` sorts as text into nonsense, and a booking with
+no travel date is not imminent — it sorts last, not first. Every numeric
+column declares a `sortKey`, and a test asserts that generically rather
+than one column at a time.
+
+### Click counts
+
+| Workflow | Before | After |
+|---|---|---|
+| Read a booking's state | open the record (1 click + a screen change) → read → back | **1 click**, quick view beside the list, list keeps its place |
+| Find a booking by PNR | type in the list's own search box | same 1 action — deliberately unchanged, and tested |
+| Sort by what sold most | not possible | **1 click** on the column header |
+| Get this view into Excel | not possible | **1 click**, and it exports what is filtered, not everything |
+| See outstanding money per row | open each record | **1 click** to unhide the column, then it stays |
+| Come back to a filtered list | re-apply the filter every time | **0** — search, sort, columns and page are remembered |
+
+### Removed
+
+`_BookingRow`, `_matches` and the screen's own `_search` field. The
+analyzer flagged all three as unreferenced the moment the table went in,
+which is the migration being complete rather than additive — a screen
+half on the kit and half off it is the drift this whole exercise is
+trying to end.
