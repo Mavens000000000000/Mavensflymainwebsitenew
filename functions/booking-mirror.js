@@ -176,6 +176,25 @@ function money(b, field) {
 }
 
 /**
+ * What the booking cost us: every leg, plus the costs that belong to no
+ * leg — a courier, a bank charge, a supplier's final invoice disagreeing
+ * with its quote.
+ *
+ * Summed the same way `ConfirmedBooking.costPkr` does it in Dart. A
+ * register whose Margin column disagrees with the console's is a
+ * register the owner stops trusting, and there is no error to catch it.
+ */
+function totalCost(b) {
+  let total = money(b, "costPkr");
+  const other = Array.isArray((b || {}).otherCosts) ? b.otherCosts : [];
+  for (const line of other) {
+    const v = Number((line || {}).amountPkr);
+    if (Number.isFinite(v)) total += v;
+  }
+  return total;
+}
+
+/**
  * One booking as a {column: value} map.
  *
  * Every value is a STRING. The Gateway lays them onto the sheet's own
@@ -187,7 +206,7 @@ function bookingRow(booking, { now = new Date() } = {}) {
   const b = booking || {};
   const cancel = b.cancellation || {};
   const sell = money(b, "sellPkr");
-  const cost = money(b, "costPkr");
+  const cost = totalCost(b);
   const margin = sell - cost;
   const stage = String(b.stage || "confirmed");
   const live = !DORMANT_STAGES.has(stage);

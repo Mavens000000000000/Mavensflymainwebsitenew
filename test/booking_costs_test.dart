@@ -10,7 +10,9 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/booking_reports.dart';
 
@@ -129,6 +131,65 @@ void main() {
               reason: '${r.id} exposes $h');
         }
       }
+    });
+  });
+
+  group('a booking costs what its legs cost, plus what they do not', () {
+    ConfirmedBooking withCosts(List<CostLine> other) => ConfirmedBooking(
+          number: 'MF-BKG-1',
+          components: const [
+            BookingComponent(
+                id: 'c1', kind: 'flight', costPkr: 100000, sellPkr: 140000),
+            BookingComponent(
+                id: 'c2', kind: 'hotel', costPkr: 60000, sellPkr: 80000),
+          ],
+          otherCosts: other,
+        );
+
+    test('with no extra costs it is just the legs', () {
+      final b = withCosts(const []);
+      expect(b.costPkr, 160000);
+      expect(b.sellPkr, 220000);
+      expect(b.marginPkr, 60000);
+    });
+
+    test('a courier and a bank charge come off the margin', () {
+      final b = withCosts(const [
+        CostLine(description: 'Courier', vendor: 'TCS', amountPkr: 2000),
+        CostLine(description: 'Bank charge', amountPkr: 500),
+      ]);
+      expect(b.costPkr, 162500);
+      expect(b.marginPkr, 57500);
+    });
+
+    test('a negative line is a correction downwards, not an error', () {
+      // A supplier who finally invoiced less than the quote.
+      final b = withCosts(const [
+        CostLine(description: 'Supplier correction', amountPkr: -5000),
+      ]);
+      expect(b.costPkr, 155000);
+      expect(b.marginPkr, 65000);
+    });
+
+    test('they survive a round trip through Firestore', () {
+      final b = withCosts(const [
+        CostLine(description: 'Courier', vendor: 'TCS', amountPkr: 2000),
+      ]);
+      final back = ConfirmedBooking.fromMap(b.number, b.toMap());
+      expect(back.otherCosts.length, 1);
+      expect(back.otherCosts.single.description, 'Courier');
+      expect(back.otherCosts.single.vendor, 'TCS');
+      expect(back.otherCosts.single.amountPkr, 2000);
+      expect(back.costPkr, b.costPkr);
+    });
+
+    test('copyWith can replace them without touching anything else', () {
+      final b = withCosts(const []);
+      final edited = b.copyWith(
+          otherCosts: const [CostLine(description: 'X', amountPkr: 10)]);
+      expect(edited.otherCosts.single.amountPkr, 10);
+      expect(edited.components.length, 2);
+      expect(edited.sellPkr, b.sellPkr);
     });
   });
 }

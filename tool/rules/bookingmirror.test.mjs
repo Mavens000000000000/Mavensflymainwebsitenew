@@ -101,6 +101,25 @@ console.log('\nB. the row says what the owner needs to sort by');
     row['Selling (PKR)'] === '1480000' &&
     row['Cost (PKR)'] === '1220000' &&
     row['Margin (PKR)'] === '260000' && row['Margin %'] === '18%');
+  // A cost that belongs to no leg — a courier, a bank charge, the
+  // correction when a supplier's final invoice disagreed with its quote.
+  // Dart's ConfirmedBooking.costPkr counts these; if the mirror did not,
+  // the register's Margin column would quietly disagree with the console
+  // and there would be no error to catch it.
+  const withExtras = bookingRow(booking({
+    otherCosts: [
+      { description: 'Courier', vendor: 'TCS', amountPkr: 2000 },
+      { description: 'Supplier correction', amountPkr: -500 },
+      { description: 'Not a number', amountPkr: 'oops' },
+    ],
+  }), { now: NOW });
+  check('costs that belong to no leg still reach the register',
+    withExtras['Cost (PKR)'] === '1221500' &&
+    withExtras['Margin (PKR)'] === '258500',
+    `${withExtras['Cost (PKR)']} / ${withExtras['Margin (PKR)']}`);
+  check('a cost line with no number is ignored, not counted as NaN',
+    withExtras['Margin %'] === '17%', withExtras['Margin %']);
+
   check('dates are ISO days — sortable text no locale can re-render',
     row['Travel Start'] === '2026-10-01' &&
     row['Travel End'] === '2026-10-15',
