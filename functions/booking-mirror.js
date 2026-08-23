@@ -70,8 +70,10 @@ const BOOKING_TEAM_COLUMNS = ["Internal Remarks"];
 
 /** Human labels, kept in step with lib/data/models/booking_spec.dart. */
 const SERVICE_LABELS = {
-  flight: "Air ticket", hotel: "Hotel", visa: "Visa",
-  umrah: "Umrah package", hajj: "Umrah package", transport: "Transport",
+  flight: "Air ticket", groupTicket: "Air ticket",
+  hotel: "Hotel", visa: "Visa",
+  umrah: "Umrah package", hajj: "Umrah package",
+  tour: "Tour", transport: "Transport",
   other: "Other service",
 };
 

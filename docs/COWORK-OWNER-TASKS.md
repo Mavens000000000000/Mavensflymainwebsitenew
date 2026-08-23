@@ -52,7 +52,7 @@ Google's listing is the stale one), and the five package pages (all real).
 
 # ORDER MATTERS. Task 1 unblocks 5 and 6.
 
-## 1 · Gateway script → v23 (5 min) · DO THIS FIRST
+## 1 · Gateway script → v24 (5 min) · DO THIS FIRST
 
 Last round this was refused five times by *"Permission for this action
 was denied by the Claude Code auto mode classifier."* That is a guard in
@@ -68,7 +68,7 @@ your session, not in MavensFly. In order:
   deployments → pencil → Version: New version → Deploy** (same
   deployment, so the URL does not change).
 
-**Verify:** open the `/exec` URL. It must answer `"version": 23`. It
+**Verify:** open the `/exec` URL. It must answer `"version": 24`. It
 answered `21` last time. **Report the number you see.**
 
 ## 2 · Give the desks "Cancel bookings" (5 min)

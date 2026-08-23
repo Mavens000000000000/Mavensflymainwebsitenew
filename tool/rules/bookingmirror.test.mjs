@@ -433,8 +433,8 @@ console.log('\nN. the wiring is where it says it is');
   check('upsertBooking has a retry policy — safe because it upserts',
     /upsertBooking: \{ timeoutMs/.test(fanout));
   const gw = read('tool/sheets/mavensfly-gateway.gs');
-  check('the Gateway advertises v23',
-    /version: 23/.test(gw) && /v23 = the confirmed booking register/.test(gw),
+  check('the Gateway advertises v24',
+    /version: 24/.test(gw) && /v24 = a Tours view on the booking register/.test(gw),
     'the health version is how anyone tells which code answers the URL');
 }
 

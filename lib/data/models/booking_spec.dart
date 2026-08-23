@@ -192,9 +192,17 @@ const kFlightSpec = BookingSpec(
   refLabel: 'PNR / airline locator',
   fields: [
     BookingField('airline', 'Airline', summary: true, required: true),
+    BookingField('tripType', 'Trip type',
+        kind: BookingFieldKind.choice, summary: true,
+        choices: ['One way', 'Return', 'Multi-city']),
     BookingField('flightNo', 'Flight number', summary: true),
     BookingField('from', 'From', summary: true, required: true),
     BookingField('to', 'To', summary: true, required: true),
+    // Departure is the component's own `startAt` and the return is its
+    // `endAt`; ARRIVAL is neither, and a pilgrim's family meeting them
+    // at Jeddah needs it more than the desk does.
+    BookingField('arriveAt', 'Arrives (local time)',
+        kind: BookingFieldKind.dateTime),
     BookingField('ticketNumbers', 'Ticket number(s)',
         kind: BookingFieldKind.longText,
         hint: 'One per passenger. The 13-digit e-ticket number.'),
@@ -384,6 +392,11 @@ const kUmrahSpec = BookingSpec(
         kind: BookingFieldKind.choice, choices: ['Yes', 'No']),
     BookingField('ziyaratIncluded', 'Ziyarat included',
         kind: BookingFieldKind.choice, choices: ['Yes', 'No']),
+    BookingField('travellers', 'Travellers',
+        kind: BookingFieldKind.longText,
+        hint: 'One per line, as printed in the passport. This is the '
+            'list the visa, the ticket and the hotel must all agree '
+            'with.'),
     BookingField('inclusions', 'Inclusions',
         kind: BookingFieldKind.longText),
     BookingField('exclusions', 'Exclusions',
@@ -444,6 +457,73 @@ const kTransportSpec = BookingSpec(
   ],
 );
 
+// ── INTERNATIONAL TOURS ────────────────────────────────────────────────
+//
+// Sold as one package the way an Umrah package is, but the questions are
+// different: nobody asks an Umrah pilgrim which cities they want, and
+// nobody asks a Baku traveller about a mahram. Until now a tour was
+// recorded through the `other` escape hatch as free text, which is why
+// no tour has ever appeared in a report with its destination in a
+// column.
+const kTourSpec = BookingSpec(
+  kind: 'tour',
+  label: 'Tour',
+  startLabel: 'Travel date',
+  endLabel: 'Return date',
+  refLabel: 'Operator reference',
+  fields: [
+    BookingField('destination', 'Destination', summary: true,
+        required: true, hint: 'Country, or the cities in order.'),
+    BookingField('packageName', 'Package', summary: true),
+    BookingField('adults', 'Adults', kind: BookingFieldKind.integer),
+    BookingField('children', 'Children', kind: BookingFieldKind.integer),
+    BookingField('infants', 'Infants', kind: BookingFieldKind.integer),
+    BookingField('nights', 'Nights', kind: BookingFieldKind.integer),
+    BookingField('accommodation', 'Accommodation',
+        kind: BookingFieldKind.longText, summary: true,
+        hint: 'Hotel, city and nights for each stop.'),
+    BookingField('roomType', 'Room type'),
+    BookingField('mealPlan', 'Meal plan', kind: BookingFieldKind.choice,
+        choices: ['Room only', 'Breakfast', 'Half board', 'Full board']),
+    BookingField('transport', 'Transport',
+        kind: BookingFieldKind.longText,
+        hint: 'Transfers, intercity travel, day tours.'),
+    BookingField('flightsIncluded', 'Flights included',
+        kind: BookingFieldKind.choice, choices: ['Yes', 'No']),
+    BookingField('visaIncluded', 'Visa included',
+        kind: BookingFieldKind.choice, choices: ['Yes', 'No']),
+    BookingField('travellers', 'Travellers',
+        kind: BookingFieldKind.longText,
+        hint: 'One per line, as printed in the passport.'),
+    BookingField('inclusions', 'Inclusions',
+        kind: BookingFieldKind.longText),
+    BookingField('exclusions', 'Exclusions',
+        kind: BookingFieldKind.longText),
+  ],
+  docs: [
+    BookingDocSlot('passport', 'Passport copy — every traveller'),
+    BookingDocSlot('visa', 'Visa for the destination', required: false,
+        hint: 'Not every destination needs one; the ones that do refuse '
+            'boarding without it.'),
+    BookingDocSlot('itinerary', 'Itinerary sent to the customer'),
+    BookingDocSlot('vouchers', 'Hotel and transfer vouchers'),
+  ],
+  tasks: [
+    TaskTemplate('confirm', 'Package confirmed with the operator',
+        blocking: true, anchor: 'serviceStart', offsetHours: -504),
+    TaskTemplate('visa', 'Visas issued where the destination needs one',
+        blocking: true, anchor: 'serviceStart', offsetHours: -336),
+    TaskTemplate('hotels', 'Accommodation confirmed for every stop',
+        blocking: true, anchor: 'serviceStart', offsetHours: -336),
+    TaskTemplate('tickets', 'Tickets issued', blocking: true,
+        anchor: 'serviceStart', offsetHours: -240),
+    TaskTemplate('transfers', 'Transfers and day tours arranged',
+        anchor: 'serviceStart', offsetHours: -168),
+    TaskTemplate('pack', 'Travel pack sent to the customer',
+        anchor: 'serviceStart', offsetHours: -72),
+  ],
+);
+
 // ── THE ESCAPE HATCH ───────────────────────────────────────────────────
 //
 // Everything a spec has not been written for. Ziyarat, a Nusuk permit,
@@ -474,12 +554,29 @@ const kOtherSpec = BookingSpec(
 /// Hajj deliberately reuses the Umrah shape: operationally they are the
 /// same booking with a different season and a different visa, and a
 /// near-identical copy would be the one that drifts.
+///
+/// The keys are `ServiceCategory` ids, so a booking's component and a
+/// request's service are the same word. Three of those ids used to fall
+/// through to the escape hatch:
+///
+///   `tour`            now has its own spec — a tour recorded as free
+///                     text is a tour that never appears in a report
+///                     with its destination in a column.
+///   `groupTicket`     reuses the air-ticket shape. It IS an air ticket;
+///                     what differs is who is buying, and that is the
+///                     department, not the service.
+///   `groundHandling`  stays on the escape hatch on purpose. Meet-and-
+///                     greet has no dates of its own and no reference to
+///                     chase, and inventing five fields for it would be
+///                     five empty cells on every report.
 const kBookingSpecs = <String, BookingSpec>{
   'flight': kFlightSpec,
+  'groupTicket': kFlightSpec,
   'hotel': kHotelSpec,
   'visa': kVisaSpec,
   'umrah': kUmrahSpec,
   'hajj': kUmrahSpec,
+  'tour': kTourSpec,
   'transport': kTransportSpec,
   'other': kOtherSpec,
 };

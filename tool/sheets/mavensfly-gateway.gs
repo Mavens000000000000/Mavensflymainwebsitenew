@@ -2415,6 +2415,7 @@ var BOOKING_SERVICE_VIEWS = [
   ["Hotels", "Hotel"],
   ["Visas", "Visa"],
   ["Umrah", "Umrah package"],
+  ["Tours", "Tour"],
   ["Transport", "Transport"],
   ["Other Services", "Other service"]];
 
@@ -2881,6 +2882,12 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v24 = a Tours view on the booking register (2026-08-23). Tours had
+  //      no spec of their own and were recorded through the "other"
+  //      escape hatch, so no tour ever reached a per-service tab. The
+  //      register now carries a Tours view beside Air Tickets, Hotels,
+  //      Visas, Umrah and Transport. Views are FILTER formulas over the
+  //      Services tab, so this adds a tab and copies nothing.
   // v23 = the confirmed booking register (2026-08-22): "MavensFLY
   //      Confirmed Booking Data", one row per booking for the booking's
   //      whole life. upsertBooking is an UPSERT keyed on Booking ID and
@@ -2992,7 +2999,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 23 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 24 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
