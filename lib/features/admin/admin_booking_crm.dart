@@ -470,6 +470,12 @@ class _AdminBookingCrmSectionState
         display: (l) => l.label,
         onChanged: (v) => setState(() => _lens = v),
       ),
+      const InfoHint(
+          'This list shows your department\'s bookings and any assigned '
+          'to you. "Needs attention" is everything with an overdue task, '
+          'a supplier who has not confirmed, a confirmation with no '
+          'reference, a deadline about to pass or a refund still owed — '
+          'the rest of the views narrow it further.'),
       if (services.isNotEmpty)
         FilterDropdown<String?>(
           label: 'Service',

@@ -42,3 +42,65 @@ and because the money path is involved.
   brief and the ledger agrees with it.
 - **Nothing new posts to the ledger.** The costing panel records; the
   invoice posts. That boundary is the reason revenue is not doubled.
+
+---
+
+## What shipped
+
+### The desk sells; Accounts and Admin see the cost
+
+`canSeeBookingCosts(me)` is true for the **Accounts department by
+membership**, for Super Admin and system admins through `staffCan`'s own
+bypass, and for anyone explicitly granted `accounts.costing`. Membership
+as well as the chip, because the four accounts that exist today have
+saved permission maps written before this panel did.
+
+Behind it: the Cost and Margin figures, the cost input in the component
+editor, the costing panel, and four profit reports. Never behind it: the
+selling price, what the customer has paid, what they still owe.
+
+Hidden is not zeroed — the cost controller carries the stored figure
+through an edit made by someone who cannot see it.
+
+**Not touched:** the Procurement Desk still shows supplier cost and
+margin to the desk that does the buying. That is where the buying
+happens and hiding it there would break the job; §2 of the brief is
+about the Booking CRM.
+
+### One-click Add Booking
+
+`booking_quick_add.dart`. Customer → phone (optional) → service → that
+service's own fields → selling price → save, and one write at the end.
+Nothing is created until Save, so an abandoned form leaves nothing
+behind; the old flow left a list of empty shells.
+
+`booking_service_form.dart` holds the inputs, so the quick form and the
+component editor cannot drift apart when a field is added to a spec.
+
+Converting a lead opens the same form through
+`BookingPrefill.fromLead`, which reads its answer off the draft
+`bookingFromLead` builds — the rules about a lead stay in one place.
+
+### Services
+
+`tour` gained a spec; `groupTicket` reuses the air-ticket spec;
+`groundHandling` stays on the escape hatch deliberately. Air tickets
+gained trip type and arrival; Umrah gained a travellers list. Gateway
+v24 adds the Tours view to the register.
+
+### Costing and accounting
+
+`BookingCostingPanel` records per-leg supplier costs and
+`ConfirmedBooking.otherCosts` (the finance module's own `CostLine`).
+Totals, gross profit and margin are derived. **Nothing posts** — the
+invoice remains the only path to the ledger.
+
+Reports, all behind the same gate: profit per booking, by service, by
+day, by month, each with a TOTAL row.
+
+### The console
+
+A search on the rail that filters what is drawn rather than what exists;
+a group heading only when something under it survived; the department
+named in the footer. Payment and travel-window filters on the booking
+list, and the selling figure on every row.
