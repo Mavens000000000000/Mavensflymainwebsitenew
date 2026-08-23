@@ -149,11 +149,14 @@ Report:
 
 ## 6 · Create the Confirmed Booking Data sheet (5 min) · needs task 1
 
-1. **Google Sheets → Booking Data → Create the booking sheet.**
+1. **Google Sheets → Booking Data → Create the booking sheet.** If one
+   already exists this ADOPTS it and repairs it — it will not make a
+   second spreadsheet, and it will not touch any booking data.
 2. **Verify** it appears in Drive under *MavensFLY Procurement*, beside
    the Central Leads register, with tabs: `Dashboard`, `Bookings`,
-   `Services`, `Air Tickets`, `Hotels`, `Visas`, `Umrah`, `Transport`,
-   `Other Services`.
+   `Services`, `Air Tickets`, `Hotels`, `Visas`, `Umrah`, `Tours`,
+   `Transport`, `Other Services`. **`Tours` is the one that was
+   missing** — if it is there, task 1 worked.
 3. **Check its sharing is private** — it carries customer names and phone
    numbers. If it is shared with anyone, report it; do not fix it by
    deleting the file.
