@@ -746,6 +746,15 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   const SizedBox(height: 6),
                   SelectableText(link,
                       style: AppType.bodySmall().copyWith(fontSize: 11)),
+                  const SizedBox(height: 6),
+                  Text(
+                      'Repair & repaint is safe to press at any time. It '
+                      'adds any per-service tab the sheet is missing, '
+                      'rebuilds the dashboard and the colours, and '
+                      'touches no booking data. Nothing is ever renamed '
+                      'or deleted.',
+                      style: AppType.bodySmall()
+                          .copyWith(color: AppColors.textTertiary)),
                 ],
                 const SizedBox(height: AppSpace.md),
                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -775,7 +784,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     ),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.refresh, size: 16),
-                      label: const Text('Repaint dashboard & views'),
+                      label: const Text('Repair & repaint'),
                       onPressed: () => _centralAction(
                           context,
                           'refreshBookingSheet',
@@ -898,10 +907,22 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     try {
       final r = await adminGateway({'action': action, ...params});
       if (!context.mounted) return;
+      // What the run actually CHANGED, not what the button is for. A
+      // repair that added a tab and a repair that found nothing to do
+      // used to read identically, which is how a register sat without
+      // its Tours tab while the button said "rebuilt" every time.
+      final added = (r['tabsAdded'] as List?)
+              ?.map((t) => '$t')
+              .where((t) => t.isNotEmpty)
+              .toList() ??
+          const <String>[];
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(r['duplicate'] == true
               ? 'That row already exists (the register is idempotent).'
-              : successLine)));
+              : added.isEmpty
+                  ? successLine
+                  : '$successLine Added the '
+                      '${added.join(', ')} tab${added.length > 1 ? 's' : ''}.')));
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)

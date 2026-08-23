@@ -1622,10 +1622,27 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
                 error: String(result.error || "sync failed") });
           return;
         }
+        // The booking register's per-service tabs are DERIVED from the
+        // one service registry and sent with the request, rather than
+        // being a list the Apps Script carries. The Gateway is deployed
+        // by hand; a list living there goes stale the moment a service
+        // is added and nobody remembers to redeploy — which is exactly
+        // how the live sheet ended up with no `Tours` tab while tour
+        // bookings were already landing on Services. Sending it means
+        // adding a service to SERVICE_LABELS adds its tab on the next
+        // refresh, with no second edit and no Apps Script deployment.
+        const bookingSheetActions = ["createBookingSheet",
+          "setBookingSheet", "refreshBookingSheet"];
+        const extra = bookingSheetActions.includes(String(action))
+          // eslint-disable-next-line global-require
+          ? { serviceViews: require("../functions/booking-mirror")
+              .bookingServiceViews() }
+          : {};
         const r = await postGateway(settings.gatewayUrl, {
           token: settings.sheetToken || "",
           action,
           ...params,
+          ...extra,
         });
         if (action === "rotateToken" && r.ok) {
           await db.doc("settings/integrations")

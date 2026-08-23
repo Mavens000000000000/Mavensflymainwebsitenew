@@ -316,10 +316,20 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 24**
+You can confirm it took: the Gateway health check reports **version 25**
 (it was 21). Deploying once covers Task 9 **and** Task 11 below — they
-are the same paste of the same file, and v24 also adds the **Tours** view
-to the booking register.
+are the same paste of the same file.
+
+**About the booking register's Tours tab.** v24 added it to a list
+inside the script, which fixed nothing until the script was pasted in
+again — and the live register still had nine tabs and no *Tours* while
+tour bookings were landing on the Services tab. From v25 the tab list is
+sent **with the request** by the server, derived from the one service
+registry, so adding a service adds its tab on the next refresh with no
+re-deploy of this file. To repair the existing sheet now: admin →
+**Central sheets → Confirmed Booking Data → Repair & repaint**. It adds
+what is missing, renames nothing, deletes nothing and touches no booking
+data, and it names any tab it added.
 
 **If you deploy and forget:** nothing breaks and nothing is lost from the
 existing columns. The row still arrives — it just arrives without the new
