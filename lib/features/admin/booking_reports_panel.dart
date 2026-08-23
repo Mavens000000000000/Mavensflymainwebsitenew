@@ -234,7 +234,7 @@ class _BookingReportsDialogState
             label: const Text('Excel / CSV'),
             onPressed: table.isEmpty || _busy
                 ? null
-                : () => _export(() => exportCsv(
+                : () => _export(() => exportSheet(
                     reportFileName(_report, _period, now),
                     table.headers,
                     table.rows)),

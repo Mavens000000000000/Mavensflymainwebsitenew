@@ -509,7 +509,7 @@ void main() {
     test('it exports through the shared branded writers', () {
       expect(panel.contains("import '../../core/utils/export/exporter.dart'"),
           isTrue);
-      expect(panel.contains('exportCsv('), isTrue);
+      expect(panel.contains('exportSheet('), isTrue);
       expect(panel.contains('exportPdf('), isTrue);
     });
 

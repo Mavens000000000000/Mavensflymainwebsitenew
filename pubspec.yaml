@@ -25,6 +25,11 @@ dependencies:
   firebase_auth: ^6.5.4
   file_selector: ^1.0.3
   http: ^1.5.0
+  # Declared EXPLICITLY, not leaned on as a transitive of `pdf`: the
+  # Excel exporter builds a real .xlsx, which is a zip of XML parts, and
+  # a direct import of a package nothing declares breaks the day the
+  # package that pulled it in drops it.
+  archive: ^4.0.9
   pdf: ^3.11.3
   printing: ^5.14.2
   web: ^1.1.1

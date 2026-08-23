@@ -441,7 +441,7 @@ void _noPlaceholders() {
 
     test('Reports opens the reports drawer, and it exports for real', () {
       expect(list.contains('showBookingReports(context)'), isTrue);
-      expect(reports.contains('exportCsv('), isTrue);
+      expect(reports.contains('exportSheet('), isTrue);
       expect(reports.contains('exportPdf('), isTrue);
     });
 

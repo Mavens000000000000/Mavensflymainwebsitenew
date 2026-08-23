@@ -2303,7 +2303,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       const SizedBox(width: 6),
                       IconButton(
                         tooltip: 'Export these ${visible.length} to CSV',
-                        onPressed: () => exportCsv(
+                        onPressed: () => exportSheet(
                           'mavensfly-requests',
                           _requestHeaders,
                           [for (final r in visible) _requestRow(r, quotes)],
@@ -5370,13 +5370,13 @@ class _VendorsTab extends ConsumerWidget {
         // reading it off a screen and retyping it is not a workflow.
         if (vendors.isNotEmpty) ...[
           OutlinedButton.icon(
-            onPressed: () => exportCsv(
+            onPressed: () => exportSheet(
               'mavensfly-vendors',
               _vendorHeaders,
               [for (final v in vendors) _vendorRow(v)],
             ),
             icon: const Icon(Icons.table_view_outlined, size: 16),
-            label: const Text('CSV'),
+            label: const Text('Excel'),
           ),
           const SizedBox(width: 6),
           OutlinedButton.icon(

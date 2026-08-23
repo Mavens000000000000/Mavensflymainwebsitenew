@@ -217,7 +217,7 @@ class AdminCrmInsights extends ConsumerWidget {
           IconButton(
             tooltip: 'Export Excel',
             icon: const Icon(Icons.grid_on, size: 16),
-            onPressed: () => exportCsv(
+            onPressed: () => exportSheet(
                 'mavensfly-${title.toLowerCase().replaceAll(' ', '-')}.csv',
                 headers,
                 rows()),

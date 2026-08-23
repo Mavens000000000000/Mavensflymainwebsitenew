@@ -97,7 +97,7 @@ class _AdminInvoicesSectionState
         ]
     ];
     return csv
-        ? exportCsv('mavensfly-invoices.csv', headers, rows)
+        ? exportSheet('mavensfly-invoices.csv', headers, rows)
         : exportPdf('Invoices & Receipts', headers, rows);
   }
 
@@ -655,7 +655,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         IconButton(
           tooltip: 'Export this document to Excel',
           icon: const Icon(Icons.grid_on),
-          onPressed: () => exportCsv(
+          onPressed: () => exportSheet(
             '${doc.number}.csv',
             const ['Item', 'Qty', 'Unit PKR', 'Total PKR'],
             [

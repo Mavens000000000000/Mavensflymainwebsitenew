@@ -323,7 +323,7 @@ class _AdminGroupTicketsSectionState
       if (seesCost) 'Cost price', 'Selling price', 'Currency', 'Status',
       'Notes'
     ];
-    return exportCsv('mavensfly-group-tickets.csv', headers, [
+    return exportSheet('mavensfly-group-tickets.csv', headers, [
       for (final t in tickets)
         [
           t.tripType.label,

@@ -20,3 +20,20 @@ Future<void> downloadTextFile(
   anchor.click();
   web.URL.revokeObjectURL(url);
 }
+
+/// Triggers a browser download of raw [bytes] — an .xlsx is a zip, and
+/// a UTF-8 BOM in front of a zip makes it an unopenable file, so this
+/// deliberately does NOT reuse the text path.
+Future<void> downloadBytesFile(
+    String filename, Uint8List bytes, String mime) async {
+  final blob = web.Blob(
+    [bytes.toJS].toJS,
+    web.BlobPropertyBag(type: mime),
+  );
+  final url = web.URL.createObjectURL(blob);
+  final anchor = web.HTMLAnchorElement()
+    ..href = url
+    ..download = filename;
+  anchor.click();
+  web.URL.revokeObjectURL(url);
+}

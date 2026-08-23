@@ -576,7 +576,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
               ),
             if (perms.can('export')) ...[
               IconButton(
-                tooltip: 'Export CSV (Excel)',
+                tooltip: 'Export to Excel (.xlsx)',
                 onPressed: () =>
                     _export(shown, byId, partyById, csv: true),
                 icon: const Icon(Icons.grid_on_outlined, size: 20),
@@ -642,7 +642,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
         ]
     ];
     return csv
-        ? exportCsv('mavensfly-vouchers.csv', headers, rows)
+        ? exportSheet('mavensfly-vouchers.csv', headers, rows)
         : exportPdf('Voucher Register', headers, rows);
   }
 }
@@ -1547,7 +1547,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
               ),
             if (perms.can('export')) ...[
               IconButton(
-                tooltip: 'Export CSV (Excel)',
+                tooltip: 'Export to Excel (.xlsx)',
                 onPressed: () => _exportParties(csv: true),
                 icon: const Icon(Icons.grid_on_outlined, size: 20),
               ),
@@ -1694,7 +1694,7 @@ extension on _PartiesTabState {
     ];
     final label = '${Party.labelFor(_type)}s';
     if (csv) {
-      await exportCsv(
+      await exportSheet(
           'mavensfly-${label.toLowerCase()}.csv', headers, rows);
     } else {
       await exportPdf(label, headers, rows);
@@ -2043,12 +2043,12 @@ class _PartyStatementDialog extends ConsumerWidget {
       ),
       actions: [
         TextButton.icon(
-          onPressed: () => exportCsv(
+          onPressed: () => exportSheet(
               'ledger-${party.name.toLowerCase().replaceAll(' ', '-')}.csv',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
               rows),
           icon: const Icon(Icons.grid_on_outlined, size: 16),
-          label: const Text('CSV'),
+          label: const Text('Excel'),
         ),
         TextButton.icon(
           onPressed: () => exportPdf(
@@ -2964,12 +2964,12 @@ class _LedgerDialog extends ConsumerWidget {
       ),
       actions: [
         TextButton.icon(
-          onPressed: () => exportCsv(
+          onPressed: () => exportSheet(
               'ledger-${account.name.toLowerCase().replaceAll(' ', '-')}.csv',
               headers,
               rows),
           icon: const Icon(Icons.grid_on_outlined, size: 16),
-          label: const Text('CSV'),
+          label: const Text('Excel'),
         ),
         TextButton.icon(
           onPressed: () => exportPdf(
@@ -3505,12 +3505,12 @@ class _ReportsTab extends ConsumerWidget {
         ),
         actions: [
           TextButton.icon(
-            onPressed: () => exportCsv(
+            onPressed: () => exportSheet(
                 '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}.csv',
                 headers,
                 rows),
             icon: const Icon(Icons.grid_on_outlined, size: 16),
-            label: const Text('CSV'),
+            label: const Text('Excel'),
           ),
           TextButton.icon(
             onPressed: () =>
