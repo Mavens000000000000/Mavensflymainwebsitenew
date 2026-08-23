@@ -434,6 +434,69 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
     super.dispose();
   }
 
+  /// Says out loud when the mute list is swallowing deliveries.
+  ///
+  /// Three states, because they are three different problems:
+  ///
+  ///   everything muted  the system is silent. This is the one that ran
+  ///                     on production for days behind two switches that
+  ///                     both said ON.
+  ///   some muted        useful information, not an alarm.
+  ///   none muted        nothing to say.
+  Widget _muteBanner() {
+    final muted = _mutedTypes.length;
+    if (muted == 0) return const SizedBox.shrink();
+    final all = muted >= kNotificationEvents.length;
+    final channelsOn = _whatsappEnabled || _pushEnabled;
+    final colour = all ? AppColors.error : AppColors.warning;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.smd),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: .08),
+        border: Border.all(color: colour.withValues(alpha: .45)),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(all ? Icons.notifications_off : Icons.warning_amber_rounded,
+            size: 18, color: colour),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    all
+                        ? 'Every event type is muted. NOTHING is being '
+                            'delivered — not WhatsApp, not push, not the '
+                            'in-app centre.'
+                        : '$muted of ${kNotificationEvents.length} event '
+                            'types are muted. Those are not delivered on '
+                            'any channel.',
+                    style: AppType.bodySmall(color: colour)
+                        .copyWith(fontWeight: FontWeight.w700)),
+                if (channelsOn) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                      'The switches above say '
+                      '${[
+                        if (_whatsappEnabled) 'WhatsApp',
+                        if (_pushEnabled) 'push',
+                      ].join(' and ')} '
+                      '${_whatsappEnabled && _pushEnabled ? "are" : "is"} '
+                      'on. A channel switch cannot override a mute — the '
+                      'mute wins, silently, and that is what this banner '
+                      'exists to stop.',
+                      style: AppType.bodySmall(color: AppColors.textSecondary)
+                          .copyWith(fontSize: 12)),
+                ],
+              ]),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(notificationSettingsProvider).value;
@@ -503,11 +566,32 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             // ENTIRELY (WhatsApp, push and outbox) — stronger than the
             // per-template WhatsApp switch, which only silences that
             // one channel.
+            //
+            // ── WHY THIS SECTION SHOUTS ─────────────────────────────
+            //
+            // On 23 August 2026 every one of these twenty chips was
+            // selected on production, while the WhatsApp switch above
+            // said ON and the push switch said ON. The switches
+            // promised delivery; the mute list swallowed all of it, and
+            // nothing on the screen said so.
+            //
+            // `mutedTypes` is seeded NOWHERE in this codebase — it
+            // reads as `[]` when absent, so no migration and no default
+            // wrote that state. It was typed, on this screen, by
+            // somebody who reasonably read a row of selected chips as
+            // "these are the ones I want".
+            //
+            // The list is not changed here. WHICH events go loud is the
+            // owner's decision. What is fixed is that the screen can no
+            // longer let anybody believe notifications are on while
+            // everything is muted.
+            _muteBanner(),
             Text('Muted event types', style: AppType.body()),
             const SizedBox(height: 4),
             Text(
-                'Muted events are not delivered on ANY channel. '
-                'Selected = muted.',
+                'A muted event is not delivered on ANY channel — not '
+                'WhatsApp, not push, not the in-app centre. The '
+                'switches above cannot override this.',
                 style:
                     AppType.bodySmall(color: AppColors.textTertiary)),
             const SizedBox(height: AppSpace.sm),
@@ -516,20 +600,62 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
               runSpacing: 6,
               children: [
                 for (final ev in kNotificationEvents)
-                  FilterChip(
-                    label: Text(ev.label,
-                        style: const TextStyle(fontSize: 12)),
-                    selected: _mutedTypes.contains(ev.id),
-                    onSelected: (v) => setState(() {
-                      if (v) {
-                        _mutedTypes.add(ev.id);
-                      } else {
-                        _mutedTypes.remove(ev.id);
-                      }
-                    }),
-                  ),
+                  () {
+                    final muted = _mutedTypes.contains(ev.id);
+                    // The chip says what it IS, not what selecting it
+                    // would do. A bare label plus a highlight is the
+                    // ambiguity that caused this.
+                    return FilterChip(
+                      avatar: Icon(
+                          muted
+                              ? Icons.notifications_off
+                              : Icons.notifications_active_outlined,
+                          size: 15,
+                          color: muted
+                              ? AppColors.error
+                              : AppColors.success),
+                      label: Text('${ev.label} — ${muted ? "MUTED" : "on"}',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: muted
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: muted
+                                  ? AppColors.error
+                                  : AppColors.textSecondary)),
+                      selected: muted,
+                      selectedColor: AppColors.error.withValues(alpha: .10),
+                      checkmarkColor: AppColors.error,
+                      showCheckmark: false,
+                      tooltip: muted
+                          ? 'Nothing is delivered for "${ev.label}". '
+                              'Click to deliver it again.'
+                          : 'Delivered normally. Click to mute it.',
+                      onSelected: (v) => setState(() {
+                        if (v) {
+                          _mutedTypes.add(ev.id);
+                        } else {
+                          _mutedTypes.remove(ev.id);
+                        }
+                      }),
+                    );
+                  }(),
               ],
             ),
+            const SizedBox(height: AppSpace.sm),
+            // "Everything else" is a LITERAL type, not a catch-all.
+            //
+            // `general` is the default `type` on `pushNotification`, so
+            // muting it silences notifications that carry that word and
+            // nothing else. It is ALSO the fallback `notificationEventById`
+            // returns for an unknown id, which is how it came to read as
+            // "and all the rest" — two jobs, one label, and the label
+            // describes the wrong one.
+            Text(
+                '"Everything else" is one type, not a catch-all: it '
+                'covers notifications stamped "general" and no others. '
+                'Muting it does not mute the nineteen above.',
+                style: AppType.bodySmall(color: AppColors.textTertiary)),
             const SizedBox(height: AppSpace.md),
             FilledButton.icon(
               onPressed: _saving
