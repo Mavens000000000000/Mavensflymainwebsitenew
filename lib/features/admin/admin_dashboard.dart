@@ -237,6 +237,42 @@ class AdminDashboard extends ConsumerStatefulWidget {
 }
 
 class _AdminDashboardState extends ConsumerState<AdminDashboard> {
+  /// Where the operator has been, and where they were going.
+  ///
+  /// An application has Back. A website has the browser's, which leaves
+  /// /admin entirely and drops the operator on the marketing site — so
+  /// the console keeps its own trail. Indices into the VISIBLE section
+  /// list, which is stable for a given signed-in person.
+  final _back = <int>[];
+  final _forward = <int>[];
+
+  void _go(int i) {
+    if (i == _index) return;
+    setState(() {
+      _back.add(_index);
+      // A new destination ends the forward trail, exactly as a browser
+      // does — otherwise Forward walks into a branch nobody took.
+      _forward.clear();
+      _index = i;
+    });
+  }
+
+  void _goBack() {
+    if (_back.isEmpty) return;
+    setState(() {
+      _forward.add(_index);
+      _index = _back.removeLast();
+    });
+  }
+
+  void _goForward() {
+    if (_forward.isEmpty) return;
+    setState(() {
+      _back.add(_index);
+      _index = _forward.removeLast();
+    });
+  }
+
   int _index = 0;
   bool _remindersSent = false;
 
@@ -364,7 +400,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       sections: visible,
       selected: index,
       onSelect: (i) {
-        setState(() => _index = i);
+        _go(i);
         if (!wide) Navigator.of(context).maybePop(); // close drawer
       },
     );
@@ -382,9 +418,21 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                 // silently dying (wedged Firestore persistence).
                 const FirestoreHealthBanner(),
                 _TopBar(
-                    title: visible[index].label,
-                    me: me,
-                    showMenu: !wide),
+                  title: visible[index].label,
+                  group: visible[index].group,
+                  me: me,
+                  showMenu: !wide,
+                  onBack: _back.isEmpty ? null : _goBack,
+                  onForward: _forward.isEmpty ? null : _goForward,
+                  // The breadcrumb's group jumps to the first section in
+                  // it — a crumb you cannot click is a label wearing a
+                  // navigation costume.
+                  onGroup: () {
+                    final i = visible
+                        .indexWhere((s) => s.group == visible[index].group);
+                    if (i >= 0) _go(i);
+                  },
+                ),
                 const Divider(height: 1),
                 Expanded(child: visible[index].builder()),
               ],
@@ -399,12 +447,26 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
 /// SaaS-grade top bar: breadcrumb trail, notification bell, avatar with
 /// name + role chip, website & sign-out actions.
 class _TopBar extends ConsumerWidget {
-  const _TopBar(
-      {required this.title, required this.me, required this.showMenu});
+  const _TopBar({
+    required this.title,
+    required this.group,
+    required this.me,
+    required this.showMenu,
+    this.onBack,
+    this.onForward,
+    this.onGroup,
+  });
 
   final String title;
+  final String group;
   final StaffMember me;
   final bool showMenu;
+
+  /// Null when there is nowhere to go — a disabled control that says so
+  /// beats one that looks live and does nothing.
+  final VoidCallback? onBack;
+  final VoidCallback? onForward;
+  final VoidCallback? onGroup;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -418,9 +480,11 @@ class _TopBar extends ConsumerWidget {
     final dueCount =
         notifications.where((n) => !n.readFor(me.email)).length;
     return Container(
-      height: 62,
+      // 52, not 62. Ten pixels of chrome on every screen is ten pixels
+      // of rows an operator cannot see.
+      height: 52,
       color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
       child: Row(
         children: [
           if (showMenu)
@@ -428,20 +492,43 @@ class _TopBar extends ConsumerWidget {
               onPressed: () => Scaffold.of(context).openDrawer(),
               icon: const Icon(Icons.menu, color: AppColors.ink800),
             ),
-          // Breadcrumb trail.
-          const Icon(Icons.home_outlined,
-              size: 16, color: AppColors.textTertiary),
-          const SizedBox(width: 6),
-          Text('Admin',
-              style: AppType.bodySmall(color: AppColors.textTertiary)
-                  .copyWith(fontSize: 12.5)),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 6),
-            child: Icon(Icons.chevron_right,
-                size: 15, color: AppColors.textTertiary),
+          // ── the trail ───────────────────────────────────────────────
+          IconButton(
+            tooltip: onBack == null ? 'Nothing to go back to' : 'Back',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            onPressed: onBack,
+            icon: const Icon(Icons.arrow_back),
           ),
-          Text(title,
-              style: AppType.h3().copyWith(fontSize: 14.5)),
+          IconButton(
+            tooltip: onForward == null ? 'Nothing ahead' : 'Forward',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            onPressed: onForward,
+            icon: const Icon(Icons.arrow_forward),
+          ),
+          const SizedBox(width: 4),
+          // Breadcrumb trail. The group crumb navigates.
+          if (wide && group.isNotEmpty) ...[
+            InkWell(
+              onTap: onGroup,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 6, vertical: 3),
+                child: Text(group,
+                    style: AppType.labelSmall(color: AppColors.textTertiary)),
+              ),
+            ),
+            const Icon(Icons.chevron_right,
+                size: 14, color: AppColors.textTertiary),
+            const SizedBox(width: 2),
+          ],
+          Flexible(
+            child: Text(title,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.h3().copyWith(fontSize: 14.5)),
+          ),
           const Spacer(),
           // Notification center bell with unread badge.
           Stack(children: [
