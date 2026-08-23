@@ -151,6 +151,15 @@ jobs:
       - name: No stored field is read by nothing in silence
         run: node tool/build/check_deadfields.mjs
 
+      # `AlertDialog.actions` is an OverflowBar, not a Row. A Spacer in
+      # it is an Expanded with no Flex parent, which throws at LAYOUT
+      # time — invisible to the compiler, the analyzer and every test
+      # that reads source. Flutter paints a thrown layout as a plain
+      # grey rectangle, so the brand-new Add booking form reached
+      # production as a grey box stretched off the side of the screen.
+      - name: No dialog puts a Flex child where there is no Flex
+        run: node tool/build/check_dialog_actions.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 
