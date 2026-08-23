@@ -82,8 +82,15 @@ console.log('\n2. bulk delete exists, and deletes the WHOLE lead');
     'two delete paths means one of them forgets the subcollections');
 
   check('the bulk bar has the Delete action', /label: 'Delete',/.test(LEADS));
+  // The dialog moved off the bespoke bulk bar onto the screen when the
+  // list became a shared table, so it takes the selection as an
+  // argument now. What it SAYS is asserted below and is unchanged —
+  // that is the part that protects a customer's passport scan.
   check('deleting asks first — the only bulk action with no undo',
-    /_confirmDelete\(context\)/.test(LEADS));
+    /_confirmDeleteLeads\(context, leads\)/.test(LEADS) &&
+    // and the table's generic "Delete N rows?" is suppressed, so the
+    // operator sees the one that counts each kind, not two dialogs.
+    /confirms: false,/.test(LEADS));
   check('the confirmation counts each kind',
     /inquir\$\{inquiries == 1 \? 'y' : 'ies'\}/.test(LEADS));
   check('and warns that bookings carry uploaded documents',
@@ -318,9 +325,10 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
     'a partial delete is corrupted books');
 
   const INV2 = read('lib/features/admin/admin_invoices.dart');
+  // Same move: off _InvoiceTile, onto the screen, taking the document.
   check('every row carries the delete button',
     /tooltip: 'Delete',/.test(INV2) &&
-    /_confirmDelete\(context, ref\)/.test(INV2));
+    /_confirmDeleteDoc\(context, d\)/.test(INV2));
   check('the confirmation explains the ledger consequence',
     /receivables and revenue go back/.test(INV2));
   check('a PAID invoice names its separate receipt document',

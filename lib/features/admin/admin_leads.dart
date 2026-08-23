@@ -412,8 +412,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                                   .read(leadsWindowProvider.notifier)
                                   .widen(),
                               icon: const Icon(Icons.history, size: 16),
-                              label: Text('Load older (showing the '
-                                  'newest ${ref.watch(leadsWindowProvider)})'),
+                              label: const Text('Load older leads'),
                             ),
                           ),
                         ),
@@ -426,6 +425,62 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         );
       },
     );
+  }
+
+  /// Deleting leads asks first — the only bulk action with no undo.
+  ///
+  /// Moved off `_BulkBar` when the list became a table, and moved
+  /// WHOLE. It counts each kind and names the documents that go with a
+  /// booking, because "Delete 4 rows?" does not tell somebody that four
+  /// customers' passport scans are about to go with them.
+  Future<bool> _confirmDeleteLeads(
+      BuildContext context, List<Lead> leads) async {
+    final inquiries = leads.where((l) => l.kind == LeadKind.inquiry).length;
+    final bookings = leads.length - inquiries;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Delete ${leads.length} '
+                'lead${leads.length == 1 ? '' : 's'}?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text([
+                  if (inquiries > 0)
+                    '$inquiries inquir${inquiries == 1 ? 'y' : 'ies'}',
+                  if (bookings > 0)
+                    '$bookings booking${bookings == 1 ? '' : 's'}',
+                ].join(' and ')),
+                const SizedBox(height: 8),
+                const Text('This is permanent — the lead, its notes '
+                    'thread and its history are removed and there is '
+                    'no undo.'),
+                if (bookings > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'The $bookings booking${bookings == 1 ? '' : 's'} '
+                    'may carry customer-uploaded passport / CNIC '
+                    'documents. Those are deleted too.',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Keep them')),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.error),
+                child: Text('Delete ${leads.length}'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   /// The peek: enough to decide whether to open the lead.
@@ -526,10 +581,16 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
       AppBulkAction(
         label: 'Delete',
         icon: Icons.delete_outline,
-        // The table confirms every destructive action, and names how
-        // many rows — including any the filter is not showing.
         destructive: true,
+        // The table's generic confirm can only say "Delete 4 rows?".
+        // This one counts the inquiries and the bookings separately and
+        // warns that bookings carry customer-uploaded passport and CNIC
+        // scans, which are deleted with them. That is not a detail to
+        // trade for consistency.
+        confirms: false,
         onRun: (leads) async {
+          if (!await _confirmDeleteLeads(context, leads)) return;
+          if (!context.mounted) return;
           try {
             final n = await repo.bulkDeleteLeads(leads);
             if (context.mounted) {

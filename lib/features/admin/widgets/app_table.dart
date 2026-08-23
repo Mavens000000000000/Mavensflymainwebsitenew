@@ -95,14 +95,24 @@ class AppBulkAction<T> {
     required this.icon,
     required this.onRun,
     this.destructive = false,
+    this.confirms = true,
   });
 
   final String label;
   final IconData icon;
   final Future<void> Function(List<T>) onRun;
 
-  /// Destructive actions are visually separated and always confirm.
+  /// Destructive actions are visually separated, and confirm by default.
   final bool destructive;
+
+  /// Whether the TABLE puts up the confirmation.
+  ///
+  /// Set false when the action has its own, better one. The generic
+  /// dialog can only say "Delete 4 rows?"; the Leads bulk delete counts
+  /// the inquiries and the bookings separately and warns that bookings
+  /// carry customer-uploaded passport and CNIC scans. Two dialogs in a
+  /// row is worse than either, and the generic one is the one to drop.
+  final bool confirms;
 }
 
 /// Rows matching [query] — every term must appear somewhere in the row,
@@ -529,7 +539,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
   }
 
   Future<void> _runBulk(AppBulkAction<T> a, List<T> chosen) async {
-    if (a.destructive) {
+    if (a.destructive && a.confirms) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(

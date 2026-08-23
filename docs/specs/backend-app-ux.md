@@ -343,3 +343,68 @@ the two cannot drift.
 | See why a request is held | hover the exact pill | **1 click** — quick view says it in words |
 | Sort by quote count | not possible | **1 click** |
 | See check-in dates on the board | open each request | **1 click** to unhide |
+
+---
+
+## Wave 4d — Accounts onto the kit
+
+The money surface, so the column rules are stricter. Every figure is
+numeric — right-aligned, tabular figures, so a column of money lines up
+on the decimal — and every one declares a `sortKey`, because a total
+sorted as text puts 9,000 above 480,000. A test asserts that
+generically, so the next money column added cannot quietly sort as text.
+
+`Outstanding` reads the model's own `balancePkr` rather than subtracting
+again here: two places computing what a customer owes is how a statement
+and an invoice come to disagree. An overpayment shows as a negative
+rather than clamping to zero, because clamping hides a real bookkeeping
+problem — both pinned.
+
+A receipt is labelled a receipt and does not report an invoice status.
+A `paid` receipt showing UNPAID because the status field was rendered
+blindly is the kind of thing nobody notices until a customer asks.
+
+---
+
+## Wave 5 — the full regression, and what it caught
+
+`flutter analyze` clean · **934 Dart tests** · **174 node suites**
+against the Firestore emulator · **14 build guards**.
+
+### It caught two real regressions of my own
+
+`tool/rules/b2cspeed.test.mjs` went from 90/90 on `main` to 85/90 on
+this branch. Both failures were behaviour I had deleted along with a row
+widget, and both were the kind that costs a customer something:
+
+**The invoice delete.** `_InvoiceTile` carried the delete button *and*
+its confirmation — the one that says the document AND its auto-posted
+ledger entries go together, because a document deleted alone leaves its
+sale voucher inflating receivables forever, and that a PAID invoice's
+receipt is a separate document that stays. Deleting the tile deleted all
+of it. Restored whole, as a row action.
+
+**The leads bulk delete.** Its confirmation counted the inquiries and
+the bookings separately and warned that bookings carry
+customer-uploaded passport and CNIC scans which are deleted with them.
+I had replaced it with the table's generic "Delete 4 rows?" — accurate
+and useless. Restored, and `AppBulkAction.confirms: false` now lets an
+action suppress the generic dialog when it has a better one of its own,
+because two dialogs in a row is worse than either.
+
+Two source-grep assertions were updated rather than satisfied: they
+matched `_confirmDelete(context)` and `_confirmDelete(context, ref)`,
+and those signatures legitimately changed when the dialogs moved off row
+widgets onto their screens. Every *behavioural* assertion around them —
+counts each kind, names the passport documents, explains the ledger
+consequence, names the Super Admin requirement — passes unchanged, which
+is the part that actually protects somebody.
+
+### The lesson worth keeping
+
+A migration that deletes a widget deletes everything that lived inside
+it, including the parts nobody remembered were there. The analyzer says
+"unreferenced" and it is telling the truth — the reference is gone
+because the caller is gone, not because the behaviour was unwanted.
+**Read what a widget does before deleting it, not just whether anything
+still points at it.**
