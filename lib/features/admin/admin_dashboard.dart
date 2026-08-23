@@ -773,6 +773,42 @@ class _SideNavState extends State<_SideNav> {
   /// index into the sections list, so hiding rows never moves it.
   final Set<String> _collapsed = {};
 
+  /// What the operator has typed into the rail's search box.
+  ///
+  /// Thirty-five modules is more than anybody scans. Search is the only
+  /// control here that makes a large console feel small, and it filters
+  /// which rows are DRAWN — never which exist, because selection is an
+  /// index into the full list and a filtered list would move it.
+  final _search = TextEditingController();
+  String _q = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _matches(int i) =>
+      _q.isEmpty ||
+      sections[i].label.toLowerCase().contains(_q) ||
+      sections[i].group.toLowerCase().contains(_q);
+
+  /// Whether any row under this group survives the search, so an empty
+  /// group heading is never left hanging over nothing.
+  bool _anyMatch() {
+    for (var i = 0; i < sections.length; i++) {
+      if (_matches(i)) return true;
+    }
+    return false;
+  }
+
+  bool _groupHasMatch(String group) {
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i].group == group && _matches(i)) return true;
+    }
+    return false;
+  }
+
   StaffMember get me => widget.me;
   List<_Section> get sections => widget.sections;
   int get selected => widget.selected;
@@ -818,14 +854,65 @@ class _SideNavState extends State<_SideNav> {
                 margin:
                     const EdgeInsets.symmetric(horizontal: AppSpace.md),
                 color: Colors.white.withValues(alpha: .08)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+              child: TextField(
+                controller: _search,
+                onChanged: (v) =>
+                    setState(() => _q = v.trim().toLowerCase()),
+                style: AppType.body(color: Colors.white)
+                    .copyWith(fontSize: 12.5),
+                cursorColor: AppColors.gold600,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Search the console',
+                  hintStyle: AppType.bodySmall(color: AppColors.navGroup)
+                      .copyWith(fontSize: 12),
+                  prefixIcon: const Icon(Icons.search,
+                      size: 16, color: AppColors.navGroup),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 30, minHeight: 30),
+                  suffixIcon: _q.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close,
+                              size: 14, color: AppColors.navGroup),
+                          tooltip: 'Clear',
+                          onPressed: () => setState(() {
+                            _search.clear();
+                            _q = '';
+                          }),
+                        ),
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: .06),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 9),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: AppSpace.sm),
             Expanded(
               child: ListView(
                 padding:
                     const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                 children: [
+                  if (_q.isNotEmpty && !_anyMatch())
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpace.md),
+                      child: Text(
+                          'Nothing here matches "$_q". It may belong to '
+                          'a department you do not work in.',
+                          style: AppType.bodySmall(
+                              color: AppColors.navGroup)),
+                    ),
                   for (var i = 0; i < sections.length; i++) ...[
                     if (sections[i].group.isNotEmpty &&
+                        _groupHasMatch(sections[i].group) &&
                         (i == 0 ||
                             sections[i - 1].group != sections[i].group))
                       InkWell(
@@ -861,9 +948,14 @@ class _SideNavState extends State<_SideNav> {
                         ),
                       ),
                     // A collapsed group hides its rows — except the one
-                    // you are ON, so the rail always shows where you are.
-                    if (!_collapsed.contains(sections[i].group) ||
-                        i == selected)
+                    // you are ON, so the rail always shows where you
+                    // are. A search overrides the collapse: hiding a
+                    // result because its group happens to be shut is
+                    // the search failing at its one job.
+                    if (_matches(i) &&
+                        (_q.isNotEmpty ||
+                            !_collapsed.contains(sections[i].group) ||
+                            i == selected))
                       _NavItem(
                         icon: sections[i].icon,
                         label: sections[i].label,
@@ -896,12 +988,30 @@ class _SideNavState extends State<_SideNav> {
                   ),
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
-                    child: Text(me.email,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(
-                                color: AppColors.navIcon)
-                            .copyWith(fontSize: 11)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(me.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.bodySmall(
+                                    color: AppColors.navIcon)
+                                .copyWith(fontSize: 11)),
+                        // Which desk this console belongs to. The rail
+                        // already shows only that department's modules;
+                        // saying so out loud is the difference between
+                        // "there is nothing here" and "this is not
+                        // mine".
+                        Text(me.department.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.eyebrow(
+                                    color: AppColors.navGroup)
+                                .copyWith(fontSize: 8.5,
+                                    letterSpacing: 1.4)),
+                      ],
+                    ),
                   ),
                 ],
               ),

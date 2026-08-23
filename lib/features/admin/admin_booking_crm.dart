@@ -22,6 +22,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
+import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'booking_calendar_view.dart';
@@ -49,6 +50,78 @@ enum BookingLens {
   const BookingLens(this.id, this.label);
   final String id;
   final String label;
+}
+
+/// Where the customer stands on paying.
+///
+/// A separate axis from [BookingStage] on purpose: a booking can be
+/// CONFIRMED and unpaid, cancelled and refunded, completed and still
+/// owing. Folding payment into the stage enum is how a desk ends up
+/// chasing a customer who paid last week.
+enum PaymentFilter {
+  any('any', 'All'),
+  noInvoice('none', 'No invoice yet'),
+  unpaid('unpaid', 'Nothing paid'),
+  part('part', 'Part paid'),
+  paid('paid', 'Paid in full');
+
+  const PaymentFilter(this.id, this.label);
+  final String id;
+  final String label;
+
+  bool matches(BookingMoney m) {
+    switch (this) {
+      case PaymentFilter.any:
+        return true;
+      case PaymentFilter.noInvoice:
+        return !m.hasInvoice;
+      case PaymentFilter.unpaid:
+        return m.hasInvoice && m.receivedPkr <= 0;
+      case PaymentFilter.part:
+        return m.hasInvoice &&
+            m.receivedPkr > 0 &&
+            m.outstandingPkr > 0;
+      case PaymentFilter.paid:
+        return m.hasInvoice && m.outstandingPkr <= 0;
+    }
+  }
+}
+
+/// When they travel. Measured against `travelStartAt`, which is rolled
+/// up from the components and excludes a visa submission — filing an
+/// application is not travelling.
+enum TravelWindow {
+  any('any', 'Any date'),
+  week('week', 'Next 7 days'),
+  month('month', 'Next 30 days'),
+  quarter('quarter', 'Next 90 days'),
+  past('past', 'Already travelled'),
+  undated('undated', 'No travel date');
+
+  const TravelWindow(this.id, this.label);
+  final String id;
+  final String label;
+
+  bool matches(ConfirmedBooking b, DateTime now) {
+    final t = b.travelStartAt;
+    if (this == TravelWindow.any) return true;
+    if (this == TravelWindow.undated) return t == null;
+    if (t == null) return false;
+    final days = t.difference(now).inHours / 24;
+    switch (this) {
+      case TravelWindow.week:
+        return days >= -1 && days <= 7;
+      case TravelWindow.month:
+        return days >= -1 && days <= 30;
+      case TravelWindow.quarter:
+        return days >= -1 && days <= 90;
+      case TravelWindow.past:
+        return days < -1;
+      case TravelWindow.any:
+      case TravelWindow.undated:
+        return true;
+    }
+  }
 }
 
 /// Applies a lens. Pure, so the tile counts and the list can never
@@ -152,6 +225,8 @@ class _AdminBookingCrmSectionState
   String _search = '';
   String? _service;
   String? _stage;
+  PaymentFilter _payment = PaymentFilter.any;
+  TravelWindow _travel = TravelWindow.any;
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +253,19 @@ class _AdminBookingCrmSectionState
     }
     if (_stage != null) {
       rows = [for (final b in rows) if (b.stage.id == _stage) b];
+    }
+    if (_travel != TravelWindow.any) {
+      rows = [for (final b in rows) if (_travel.matches(b, now)) b];
+    }
+    if (_payment != PaymentFilter.any) {
+      // The invoices are already in memory for the Accounts screens, so
+      // this costs nothing beyond the join it was always doing.
+      final invoices =
+          ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+      rows = [
+        for (final b in rows)
+          if (_payment.matches(bookingMoney(b, invoices))) b,
+      ];
     }
     if (_search.isNotEmpty) {
       final q = _search.toLowerCase();
@@ -398,6 +486,20 @@ class _AdminBookingCrmSectionState
             s == null ? 'All' : BookingStage.byId(s).label,
         onChanged: (v) => setState(() => _stage = v),
       ),
+      FilterDropdown<PaymentFilter>(
+        label: 'Payment',
+        value: _payment,
+        items: PaymentFilter.values,
+        display: (p) => p.label,
+        onChanged: (v) => setState(() => _payment = v),
+      ),
+      FilterDropdown<TravelWindow>(
+        label: 'Travel',
+        value: _travel,
+        items: TravelWindow.values,
+        display: (t) => t.label,
+        onChanged: (v) => setState(() => _travel = v),
+      ),
       SizedBox(
         width: 280,
         child: ToolbarSearch(
@@ -476,9 +578,23 @@ class _BookingRow extends ConsumerWidget {
           overflow: TextOverflow.ellipsis,
           style: AppType.bodySmall().copyWith(fontSize: 11.5),
         ),
-        trailing: Text(
-          '${(b.completion * 100).round()}%',
-          style: AppType.bodySmall(color: AppColors.textTertiary),
+        // What it sold for, and how far along it is. The selling
+        // figure is never hidden from anybody — it is the one number
+        // the desk is accountable for. What it COST is behind
+        // `accounts.costing`, on the booking itself.
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+                'PKR ${money.hasInvoice ? money.invoicedPkr : money.sellPkr}',
+                style: AppType.h3(color: AppColors.ink800)
+                    .copyWith(fontSize: 13)),
+            Text('${(b.completion * 100).round()}% done',
+                style: AppType.bodySmall(color: AppColors.textTertiary)
+                    .copyWith(fontSize: 10)),
+          ],
         ),
         onTap: () => showBookingDetail(context, b.number),
       ),

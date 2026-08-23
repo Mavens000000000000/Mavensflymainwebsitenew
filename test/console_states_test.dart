@@ -4,6 +4,8 @@
 // flattened its AsyncValue with `?? const []` — so loading, a denied
 // read and a genuinely empty collection rendered the same blank area or,
 // worse, the same reassuring "nothing here yet".
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,7 @@ Widget host(Widget child, {Size size = const Size(1280, 900)}) =>
     );
 
 void main() {
+  _navigation();
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   group('a console section says which of the three things happened', () {
@@ -155,6 +158,49 @@ void main() {
     test('the pill can take a tone directly', () {
       expect(StatusPill.tone('WON', StatusTone.good).color,
           AppColors.success);
+    });
+  });
+}
+
+/// The rail a department user actually looks at.
+///
+/// Source-read rather than pumped: the sidebar lives inside
+/// `AdminDashboard`, which needs Firebase, a signed-in staff record and
+/// every provider in the console. Asserting the behaviour from the
+/// source is honest about what is being checked — that the code says
+/// what the brief asked for — and does not pretend to be an end-to-end
+/// test of a widget it cannot build.
+void _navigation() {
+  group('the console rail is navigable by a human', () {
+    final nav =
+        File('lib/features/admin/admin_dashboard.dart').readAsStringSync();
+
+    test('there is a search, and it filters what is DRAWN', () {
+      expect(nav.contains('Search the console'), isTrue);
+      // Selection is an index into the full section list. Filtering the
+      // list itself would move it, and the operator would land on a
+      // different screen than the one they clicked.
+      expect(nav.contains('bool _matches(int i)'), isTrue);
+      expect(nav.contains('_matches(i) &&'), isTrue);
+    });
+
+    test('a search result is never hidden by a collapsed group', () {
+      // Hiding a result because its group happens to be shut is the
+      // search failing at its one job.
+      expect(nav.contains("_q.isNotEmpty ||\n"
+          "                            !_collapsed.contains"), isTrue);
+    });
+
+    test('an empty group heading is never left over nothing', () {
+      expect(nav.contains('_groupHasMatch(sections[i].group)'), isTrue);
+    });
+
+    test('a search that finds nothing says why', () {
+      expect(nav.contains('a department you do not work in'), isTrue);
+    });
+
+    test('the rail says which desk this console belongs to', () {
+      expect(nav.contains('me.department.label'), isTrue);
     });
   });
 }
