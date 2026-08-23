@@ -1,7 +1,9 @@
-# The owner's outstanding tasks, written for an assistant — round 3
+# The owner's outstanding tasks, written for an assistant — round 4
 
-**PR #207 is merged.** Everything round 2 deferred is now live on the
-console. This brief supersedes both earlier ones.
+**PR #207 and #208 are both merged and deployed.** The Booking CRM UX
+work is live too: one-click Add Booking, costing visible only to Accounts
+and Admin, profit reports, a searchable console rail. This brief
+supersedes all three earlier ones.
 
 Round 1 closed four tasks (tax repair, supplier list, tour prices, the
 five package pages) — they are not repeated here. Round 2 corrected the
@@ -45,14 +47,16 @@ Google's listing is the stale one), and the five package pages (all real).
 | Vendor sheets, the Gateway, Create sheet, Verify layout, migrations | **Procurement Desk** (the sidebar's *Google Sheets* is only the campaign lead-import connector) |
 | Quiet hours, the Gateway URL and token, the customer-email switch | **Procurement Desk → settings button → Vendor pipeline** |
 | Per-user permissions | **User Management → click a user → Edit** — the chips are in that dialog |
-| The notification event matrix | **Settings → Event & channel matrix** (new in this release) |
-| The booking sheet | **Google Sheets → Booking Data** (new in this release) |
+| The notification event matrix | **Settings → Event & channel matrix** |
+| The booking sheet | **Google Sheets → Booking Data** |
+| A booking's cost and profit | **the booking itself** — a COSTING & PROFIT panel, visible only to Accounts and Admin |
+| Any module, when you cannot find it | **the search box at the top of the left rail** |
 
 ---
 
-# ORDER MATTERS. Task 1 unblocks 5 and 6.
+# ORDER MATTERS. Task 1 unblocks 6 and 7.
 
-## 1 · Gateway script → v24 (5 min) · DO THIS FIRST
+## 1 · Gateway script → v25 (5 min) · DO THIS FIRST
 
 Last round this was refused five times by *"Permission for this action
 was denied by the Claude Code auto mode classifier."* That is a guard in
@@ -68,8 +72,19 @@ your session, not in MavensFly. In order:
   deployments → pencil → Version: New version → Deploy** (same
   deployment, so the URL does not change).
 
-**Verify:** open the `/exec` URL. It must answer `"version": 24`. It
+**Verify:** open the `/exec` URL. It must answer `"version": 25`. It
 answered `21` last time. **Report the number you see.**
+
+**Then, whatever number it reports:** in the admin, open **Central sheets
+→ Confirmed Booking Data** and press **Repair & repaint**. This is safe
+at any time — it adds any per-service tab the sheet is missing, rebuilds
+the dashboard and the colours, and touches no booking data. Nothing is
+renamed and nothing is deleted. The register was missing its **Tours**
+tab; the snackbar will name any tab it adds. **Report what it says.**
+
+This step works even if the deploy above is still stuck: from v25 the
+tab list is sent WITH the request by the server, so the Apps Script no
+longer has to be redeployed for a new service to get its tab.
 
 ## 2 · Give the desks "Cancel bookings" (5 min)
 
@@ -85,7 +100,28 @@ answered `21` last time. **Report the number you see.**
    **Cancel booking** button should appear. It must NOT appear for
    someone without the permission.
 
-## 3 · Fix the three WhatsApp numbers (5 min) · REPORT, DO NOT GUESS
+## 3 · Confirm who may see what a booking COST (5 min) · READ, THEN ASK
+
+New rule, live now: a department user records what a booking was SOLD
+for and sees nothing about cost, supplier cost, profit or margin. Costing
+belongs to the **Accounts department** and to **Admin**.
+
+Nothing needs switching on for that to work — the Accounts department
+passes by membership. What needs checking is whether anybody OUTSIDE
+Accounts should also see it.
+
+1. **User Management** → for each user, note their department.
+2. Report the list back and **ask the owner** whether anyone outside
+   Accounts should see costing — a branch manager, for instance.
+3. Only if the owner names someone: open that user → **Edit** → the
+   **ACCOUNTS & FINANCE** chips → tick **View & manage costing** → Save.
+   Do not tick it for a whole department.
+4. **Verify** by opening any confirmed booking: an Accounts or Admin
+   login shows a **COSTING & PROFIT** panel under the money figures; a
+   sales or Umrah login shows no such panel and no Cost or Margin
+   figure anywhere.
+
+## 4 · Fix the three WhatsApp numbers (5 min) · REPORT, DO NOT GUESS
 
 Only **Miss Ufaq (+923046905791)** is verified.
 
@@ -98,7 +134,7 @@ Only **Miss Ufaq (+923046905791)** is verified.
 Never verify a number you have not confirmed belongs to that person.
 Report the final state of all four.
 
-## 4 · Read back the Vendor pipeline settings (5 min) · READ ONLY
+## 5 · Read back the Vendor pipeline settings (5 min) · READ ONLY
 
 **Procurement Desk → settings → Vendor pipeline.** Change nothing.
 Report:
@@ -111,13 +147,16 @@ Report:
 - Quiet hours — the two times, Pakistan time.
 - How many suppliers one request may reach.
 
-## 5 · Create the Confirmed Booking Data sheet (5 min) · needs task 1
+## 6 · Create the Confirmed Booking Data sheet (5 min) · needs task 1
 
-1. **Google Sheets → Booking Data → Create the booking sheet.**
+1. **Google Sheets → Booking Data → Create the booking sheet.** If one
+   already exists this ADOPTS it and repairs it — it will not make a
+   second spreadsheet, and it will not touch any booking data.
 2. **Verify** it appears in Drive under *MavensFLY Procurement*, beside
    the Central Leads register, with tabs: `Dashboard`, `Bookings`,
-   `Services`, `Air Tickets`, `Hotels`, `Visas`, `Umrah`, `Transport`,
-   `Other Services`.
+   `Services`, `Air Tickets`, `Hotels`, `Visas`, `Umrah`, `Tours`,
+   `Transport`, `Other Services`. **`Tours` is the one that was
+   missing** — if it is there, task 1 worked.
 3. **Check its sharing is private** — it carries customer names and phone
    numbers. If it is shared with anyone, report it; do not fix it by
    deleting the file.
@@ -126,7 +165,7 @@ Report:
 Nothing is lost while this is undone: bookings live in the CRM, and any
 existing booking reaches the sheet the first time it changes afterwards.
 
-## 6 · Vendor sheets (5 min each) · needs task 1
+## 7 · Vendor sheets (5 min each) · needs task 1
 
 First report what **Procurement Desk → Vendors** actually shows, per
 vendor: name, whether a **Sheet link** is filled in, whether a **Sheet
@@ -144,7 +183,7 @@ report before touching a second one:
 3. Press **Plan migration (dry run)** — writes nothing. Report the number
    it plans to change and **STOP**. Do not apply it.
 
-## 7 · Review the notification matrix (10 min)
+## 8 · Review the notification matrix (10 min)
 
 **Settings → Event & channel matrix.** 32 events, each with the channels
 it may use.
@@ -164,7 +203,7 @@ never switch on one you disabled here. And **quiet hours now apply to
 staff**, not only suppliers — except for urgent events, which today means
 a booking deadline about to pass.
 
-## 8 · WhatsApp templates for the booking events (30 min + Meta's clock)
+## 9 · WhatsApp templates for the booking events (30 min + Meta's clock)
 
 Optional — the booking events currently reuse the general template.
 
@@ -177,6 +216,23 @@ Optional — the booking events currently reuse the general template.
 3. **Test only to +92 325 7359610.**
 
 Approval is Meta's clock. Report the SIDs and their state.
+
+## 10 · Try the new booking form once (5 min) · ZZ / test data only
+
+The point of the change: recording a sale is now ONE form instead of
+five screens.
+
+1. **Booking CRM → Add booking.**
+2. Type a made-up customer name (something obviously fake — "ZZ Test"),
+   leave the phone blank, pick **Air ticket**, and watch the fields
+   below the picker change when you switch to **Hotel** and back.
+3. Enter a selling price and Save. It should land straight on the
+   booking, with the service, the dates and the price already on it.
+4. Report whether the checklist and the deadlines appeared by
+   themselves, and whether you were asked for a cost anywhere. **You
+   should not have been** — that panel is Accounts' and Admin's.
+5. Leave the test booking in place. **Do not delete it**; tell the owner
+   its number so they can decide.
 
 ## Still true
 

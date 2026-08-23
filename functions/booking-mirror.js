@@ -77,6 +77,51 @@ const SERVICE_LABELS = {
   other: "Other service",
 };
 
+/**
+ * The service tabs the booking register carries.
+ *
+ * ── ONE REGISTRY, NOT TWO ──────────────────────────────────────────────
+ *
+ * These are DERIVED from `SERVICE_LABELS` above. The Gateway used to
+ * carry its own hand-written list of tabs, and on 23 August 2026 the
+ * live register had nine tabs and no `Tours` — `tour` had been a
+ * service in the CRM for weeks, its rows were landing on Services, and
+ * the tab that should have filtered them did not exist. Nothing was
+ * broken; the second list had simply never been edited.
+ *
+ * So there is no second list any more. Adding a service to
+ * `SERVICE_LABELS` adds its tab, with no other change anywhere: the
+ * server sends this list with every create/adopt/refresh, and the
+ * Gateway builds exactly the tabs it is given.
+ *
+ * The names below are OVERRIDES, and only for tabs that already exist
+ * on the live sheet under a name that is not `label + "s"`. A new
+ * service needs no entry here — it gets the plural and that is that. A
+ * name is never changed for an existing tab, because renaming a tab in
+ * a spreadsheet somebody has bookmarked, filtered and linked is a
+ * different and much ruder operation than adding one.
+ */
+const SERVICE_TAB_NAMES = {
+  "Air ticket": "Air Tickets",
+  "Umrah package": "Umrah",
+  "Transport": "Transport",
+  "Other service": "Other Services",
+};
+
+/** `[[tab name, the Service value it filters], …]`, in registry order. */
+function bookingServiceViews() {
+  const out = [];
+  const seen = new Set();
+  for (const label of Object.values(SERVICE_LABELS)) {
+    // Two kinds can share one label — `hajj` files under Umrah package,
+    // `groupTicket` under Air ticket — and that is one tab, not two.
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    out.push([SERVICE_TAB_NAMES[label] || `${label}s`, label]);
+  }
+  return out;
+}
+
 const STAGE_LABELS = {
   confirmed: "Confirmed", processing: "Processing", ready: "Ready for travel",
   travelling: "Travelling", travelled: "Travel completed",
@@ -490,7 +535,7 @@ async function runBookingMirrorHeal(db, {
 
 module.exports = {
   BOOKING_COLUMNS, SERVICE_COLUMNS, BOOKING_TEAM_COLUMNS,
-  SERVICE_LABELS, STAGE_LABELS,
+  SERVICE_LABELS, SERVICE_TAB_NAMES, STAGE_LABELS, bookingServiceViews,
   bookingRow, serviceRows, serviceDetails, mirrorBooking,
   needsMirror, syncBookingToSheet, runBookingMirrorHeal,
   isoDay, isoMonth, daysBetween,
