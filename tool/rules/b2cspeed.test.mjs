@@ -357,10 +357,14 @@ console.log('\n7. the promo form is second, and passports stay private');
   check('the campaign form collects passports (per the CMS switch)',
     /collectPassports: widget\.campaign\.showPassport,/.test(CAMP));
   // The form mounted is the one the campaign's SERVICE implies — every
-  // page used to show the flight itinerary form whatever it sold.
+  // page used to show the flight itinerary form whatever it sold. And
+  // now the campaign's OWN questions when marketing has edited them:
+  // `campaignForm` is the single resolver the public page, the admin
+  // preview and the form builder all go through, so they cannot
+  // disagree about which spec is in force.
   check('the form is chosen by the campaign service, not hardcoded',
     /child: _serviceForm\(\),/.test(CAMP) &&
-    /marketingFormFor\(key\)/.test(CAMP));
+    /campaignForm\(widget\.form, key\)/.test(CAMP));
 
   const FORM = read('lib/features/flights/flight_inquiry_section.dart');
   check('the ordinary flights form does NOT — the flag defaults off',

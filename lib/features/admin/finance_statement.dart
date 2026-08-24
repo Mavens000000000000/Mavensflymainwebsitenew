@@ -198,8 +198,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               IconButton(
                 tooltip: 'Export CSV',
                 icon: const Icon(Icons.table_view_outlined, size: 20),
-                onPressed: () => exportCsv(
-                  // Slugged + .csv, like every other exportCsv caller:
+                onPressed: () => exportSheet(
+                  // Slugged, like every other exportSheet caller:
                   // the raw party name produced extensionless files
                   // with spaces that some viewers refuse to open.
                   'statement-${party.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}.csv',
@@ -516,7 +516,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       ),
     );
     if (proceed == 'template') {
-      await exportCsv('visa-entries-template', headers, [
+      await exportSheet('visa-entries-template', headers, [
         [
           '14/07/2026',
           'Al Noor Travels',

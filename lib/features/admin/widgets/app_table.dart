@@ -352,7 +352,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
     if (name == null) return;
     final cols = _visible;
     final rows = _filtered;
-    await exportCsv(
+    await exportSheet(
       '$name-${DateTime.now().toIso8601String().substring(0, 10)}.csv',
       [for (final c in cols) c.label],
       appTableCsvRows(cols, rows),

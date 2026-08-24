@@ -666,6 +666,34 @@ class _FlightInquirySectionState
                   source: (widget.campaignId ?? '').isEmpty
                       ? 'website'
                       : 'campaign',
+                  // Written onto the procurement request since the
+                  // routing fork was built, and never onto the lead —
+                  // so the campaign's leadDept and its assign-to-a-
+                  // person applied to a document Leads & CRM does not
+                  // read. This is the live Saudia promo's own path.
+                  campaignId: widget.campaignId ?? '',
+                  // The itinerary as the customer gave it, keyed by the
+                  // question. `_composeMessage()` is one prose block —
+                  // right for WhatsApp, useless to filter or export by.
+                  formAnswers: <String, String>{
+                    'Trip type': switch (_trip) {
+                      _TripType.oneWay => 'One Way',
+                      _TripType.roundTrip => 'Round Trip',
+                      _TripType.multiCity => 'Multi-City',
+                    },
+                    'Route': route,
+                    if (first.date != null)
+                      'Departure date': _fmt(first.date),
+                    if (_returnDate != null)
+                      'Return date': _fmt(_returnDate),
+                    'Adults': '$_adults',
+                    if (_children > 0) 'Children': '$_children',
+                    if (_infants > 0) 'Infants': '$_infants',
+                    'Cabin': _travelClass,
+                    if (widget.campaign != null &&
+                        widget.campaign!.isNotEmpty)
+                      'Campaign': widget.campaign!,
+                  },
                   message: _composeMessage(),
                 )),
       );

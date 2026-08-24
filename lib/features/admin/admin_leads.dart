@@ -1019,7 +1019,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     if (pdf) {
       await exportPdf('Leads & CRM Report', headers, rows);
     } else {
-      await exportCsv(
+      await exportSheet(
           'mavensfly-leads-${DateTime.now().toString().substring(0, 10)}.csv',
           headers,
           rows);

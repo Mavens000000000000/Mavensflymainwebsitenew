@@ -316,9 +316,18 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 25**
+You can confirm it took: the Gateway health check reports **version 26**
 (it was 21). Deploying once covers Task 9 **and** Task 11 below — they
 are the same paste of the same file.
+
+**Also in this paste (v26): infants on an Umrah request.** The public
+Umrah form has asked *"Infants (under 2)"* since it was written and the
+Umrah tab had no column for the answer, so it reached nobody — every
+supplier has been quoting Umrah packages as though the party had no
+infants. An infant needs a visa and a transport seat even without a bed.
+After deploying, run **Verify layout** on each vendor sheet that quotes
+Umrah to add the column. It is additive: nothing is renamed, nothing is
+deleted, and existing rows keep every value they have.
 
 **About the booking register's Tours tab.** v24 added it to a list
 inside the script, which fixed nothing until the script was pasted in

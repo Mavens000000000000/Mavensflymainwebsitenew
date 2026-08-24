@@ -43,7 +43,7 @@ String? optionalNumber(String v) =>
 /// Downloads the sample template for a module (headers + example row).
 Future<void> downloadImportTemplate(
         String filename, List<ImportColumn> columns) =>
-    exportCsv(filename, [for (final c in columns) c.header],
+    exportSheet(filename, [for (final c in columns) c.header],
         [
           [for (final c in columns) c.example]
         ]);

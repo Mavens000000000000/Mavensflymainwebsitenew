@@ -1,24 +1,60 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import 'csv_download_stub.dart'
-    if (dart.library.js_interop) 'csv_download_web.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
+import 'xlsx.dart';
 
-/// Excel-compatible CSV download.
-Future<void> exportCsv(
-    String filename, List<String> headers, List<List<String>> rows) {
-  String cell(String v) => '"${v.replaceAll('"', '""')}"';
-  final content = [
-    headers.map(cell).join(','),
-    for (final row in rows) row.map(cell).join(','),
-  ].join('\r\n');
-  // The extension decides what a double-click opens, and several
-  // callers passed a bare name — guaranteed here, once, instead of at
+/// The Excel download — a real `.xlsx`.
+///
+/// ── WHY THIS IS NOT A CSV ANY MORE ─────────────────────────────────────
+///
+/// It was, and on 24 August the owner opened one: a row five hundred
+/// pixels tall, every column the same default width, eighteen columns
+/// that looked empty because the nineteenth had pushed them off screen.
+///
+/// None of that is fixable in CSV. A lead's summary is genuinely
+/// multi-line, and a CSV cell containing newlines IS a tall row — the
+/// format carries no column widths, no wrap setting, no alignment and
+/// no cell types, so there is nowhere to say otherwise. Every one of
+/// these exports had the same problem waiting in it.
+///
+/// So the format changed rather than the data. See `xlsx.dart`.
+///
+/// Column types are INFERRED from the headings and the values, so all
+/// eighteen call sites improved without eighteen edits — and a caller
+/// that knows better can still pass [types].
+Future<void> exportSheet(
+    String filename, List<String> headers, List<List<String>> rows,
+    {String? sheetName, String? title, List<XlsxType>? types}) {
+  // Callers passed `.csv` names for years; the extension decides what a
+  // double-click opens, so it is corrected here once rather than at
   // every call site.
-  final name = filename.endsWith('.csv') ? filename : '$filename.csv';
-  return downloadTextFile(name, content, 'text/csv');
+  final base = filename.endsWith('.csv')
+      ? filename.substring(0, filename.length - 4)
+      : filename;
+  return exportXlsx(
+    base,
+    XlsxSheet(
+      name: safeSheetName(sheetName ?? _sheetNameFrom(base)),
+      title: title ?? '',
+      headers: headers,
+      rows: rows,
+      types: types ?? inferTypes(headers, rows),
+    ),
+  );
+}
+
+/// `mavensfly-leads-2026-08-24` → `Leads`. A tab called
+/// `mavensfly-leads-2026-08-24` is 26 characters of noise on a tab that
+/// has room for 31.
+String _sheetNameFrom(String filename) {
+  var s = filename.split('/').last;
+  s = s.replaceFirst(RegExp(r'^mavensfly[-_]'), '');
+  s = s.replaceFirst(RegExp(r'[-_]\d{4}-\d{2}-\d{2}$'), '');
+  s = s.replaceAll(RegExp(r'[-_]+'), ' ').trim();
+  if (s.isEmpty) return 'Data';
+  return s[0].toUpperCase() + s.substring(1);
 }
 
 /// Branded PDF table → opens the browser print/save dialog.

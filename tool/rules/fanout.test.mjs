@@ -513,7 +513,7 @@ console.log('\n── 16. Per-service payload completeness (DEFECT 1) ──');
       pickupTime: '14:00', days: 3, ziyarat: 'Yes' },
     umrah: { departureCity: 'Lahore', travelMonth: 'Ramadan 2027',
       makkahNights: 7, madinahNights: 5, hotelCategory: '4-star',
-      adults: 2, children: 2, visaIncluded: 'Yes',
+      adults: 2, children: 2, infants: 1, visaIncluded: 'Yes',
       transportIncluded: 'Yes', mealPlan: 'HB' },
     hajj: { year: '2027', travelDate: '2027-05-20',
       packageTier: 'Executive', pax: 2,

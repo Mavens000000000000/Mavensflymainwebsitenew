@@ -318,7 +318,7 @@ class _AdminPackagesSectionState
         ]
     ];
     return csv
-        ? exportCsv('mavensfly-packages.csv', headers, rows)
+        ? exportSheet('mavensfly-packages.csv', headers, rows)
         : exportPdf(
             'Packages & Services Catalogue',
             [

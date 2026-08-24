@@ -165,7 +165,12 @@ test('NOTHING writes the outbox by hand any more', () => {
 test('the batch exception still sets the field itself', () => {
   const src = readFileSync(
     new URL('../../functions/request-fanout.js', import.meta.url), 'utf8');
-  const at = src.indexOf('campaignLeadNotifications');
+  // The DEFINITION, not the first mention of the name. `indexOf` on the
+  // bare identifier landed on whichever comment happened to discuss the
+  // function first, and read 3000 characters of prose instead of code —
+  // a guard that passes or fails on where somebody put a paragraph.
+  const at = src.indexOf('function campaignLeadNotifications(');
+  assert.ok(at > 0, 'campaignLeadNotifications was renamed or removed');
   const body = src.slice(at, at + 3000);
   assert.match(body, /delivered: false/,
     'the one hand-built outbox write must still carry the field');

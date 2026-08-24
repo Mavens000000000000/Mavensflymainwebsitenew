@@ -12,6 +12,8 @@
 /// and restore undoes it.
 library;
 
+import '../../features/marketing/campaign_form_spec.dart';
+
 class MarketingPage {
   const MarketingPage({
     this.id = '',
@@ -24,6 +26,7 @@ class MarketingPage {
     this.published = const {},
     this.campaign,
     this.routing,
+    this.form,
     this.serviceKey = '',
     this.seo = const {},
     this.views = 0,
@@ -65,6 +68,31 @@ class MarketingPage {
   /// `campaignRouting/{slug}` collection instead, and merely carried
   /// in memory alongside the page it belongs to.
   final CampaignRouting? routing;
+
+  /// THE QUESTIONS THIS PAGE ASKS — as data on the document.
+  ///
+  /// Until this field existed, the form was `const` Dart in
+  /// `campaign_form_spec.dart`: one spec per service, identical on every
+  /// campaign selling that service, and changeable only by a deploy.
+  /// Everything the admin could edit — 15 keys on this document and 41
+  /// on the campaign block — was copy, colour, dates and SEO. Not one
+  /// was a form field. So "let marketing add a question, drop one,
+  /// reorder them or reword a label" was never a missing button; it was
+  /// a missing place to put the answer.
+  ///
+  /// Null means "use the built-in spec for [serviceKey]", which is what
+  /// every existing campaign does and keeps doing. Saving the form
+  /// builder writes the current spec out in full, so the campaign stops
+  /// tracking the default from that moment — deliberately: an admin who
+  /// has reworded a question does not want a later code change to
+  /// silently reword it back.
+  ///
+  /// It belongs on THIS document rather than `campaignRouting/{slug}`
+  /// because the public page has to read it, and this document is the
+  /// one the ad click can fetch. That is safe in a way routing is not:
+  /// the questions are shown to every visitor by definition, while the
+  /// supplier panel behind a promotional fare is not.
+  final MarketingFormSpec? form;
 
   /// WHICH SERVICE THIS CAMPAIGN SELLS — the public half of
   /// [CampaignRouting.serviceKey], and the only part of routing that is
@@ -171,6 +199,10 @@ class MarketingPage {
         // Omitted when null so a merge-write from an older editor can
         // never blank an existing campaign block.
         if (campaign != null) 'campaign': campaign!.toMap(),
+        // Omitted when null so a merge-write from an editor that does
+        // not know about the form builder can never blank a form
+        // somebody customised.
+        if (form != null) 'form': form!.toMap(),
         // Public mirror of the routing service key. Written here so the
         // landing page can pick its form without reading the staff-only
         // routing document. Omitted when empty so a merge-write can
@@ -199,6 +231,7 @@ class MarketingPage {
             ? CampaignConfig.fromMap(
                 Map<String, dynamic>.from(m['campaign'] as Map))
             : null,
+        form: MarketingFormSpec.fromMap(m['form']),
         serviceKey: (m['serviceKey'] as String? ?? '').trim(),
         seo: Map<String, dynamic>.from(m['seo'] as Map? ?? const {}),
         views: (m['views'] as num?)?.toInt() ?? 0,
@@ -234,7 +267,13 @@ class MarketingPage {
 }) {
   final p = page.toMap();
   p['serviceKey'] = routing.serviceKey;
-  return (page: p, routing: routing.toMap());
+  final r = routing.toMap();
+  // Symmetric to the line above, and for the same reason: the fan-out
+  // reads the ROUTING document and the admin types the name on the
+  // PAGE. Copying it here is what stops "New lead — saudi-promo-tickets"
+  // — the slug, because the name it wanted had never been written.
+  r['name'] = page.internalName;
+  return (page: p, routing: r);
 }
 
 /// How a campaign's requests reach suppliers — and the reason this
@@ -285,6 +324,7 @@ enum CampaignRoutingMode {
 class CampaignRouting {
   const CampaignRouting({
     this.serviceKey = 'flight',
+    this.name = '',
     this.leadDept = '',
     this.assignTo = const [],
     this.notifyOnLead = true,
@@ -318,6 +358,19 @@ class CampaignRouting {
   // fan-out corrects it if this campaign says otherwise. One authority,
   // in the one place that can already read this document — and staff
   // email addresses never go anywhere near a public page.
+
+  /// The campaign's display name, mirrored here from the page's
+  /// `internalName` so the SERVER can read it.
+  ///
+  /// The fan-out only ever loads this document — the page is a separate
+  /// doc it has no reason to fetch — and it already reads `r.name`. The
+  /// write side was never built, so the name was always empty and the
+  /// notification title fell back to the slug: staff were told "New lead
+  /// — saudi-promo-tickets". A slug is an address, not a name.
+  ///
+  /// Stamped by [campaignDocuments] from the page rather than typed
+  /// again here, so the two cannot drift apart.
+  final String name;
 
   /// A [Department] id, or empty to keep the department the service
   /// implies. Overriding is the exception, so the default is "don't".
@@ -361,6 +414,7 @@ class CampaignRouting {
 
   Map<String, dynamic> toMap() => {
         'serviceKey': serviceKey,
+        'name': name,
         'leadDept': leadDept,
         'assignTo': assignTo,
         'notifyOnLead': notifyOnLead,
@@ -379,6 +433,7 @@ class CampaignRouting {
 
   factory CampaignRouting.fromMap(Map<String, dynamic> m) => CampaignRouting(
         serviceKey: m['serviceKey'] as String? ?? 'flight',
+        name: (m['name'] as String? ?? '').trim(),
         leadDept: (m['leadDept'] as String? ?? '').trim(),
         assignTo: [
           for (final v in (m['assignTo'] as List? ?? const []))
@@ -404,6 +459,7 @@ class CampaignRouting {
 
   CampaignRouting copyWith({
     String? serviceKey,
+    String? name,
     String? leadDept,
     List<String>? assignTo,
     bool? notifyOnLead,
@@ -421,6 +477,7 @@ class CampaignRouting {
   }) =>
       CampaignRouting(
         serviceKey: serviceKey ?? this.serviceKey,
+        name: name ?? this.name,
         leadDept: leadDept ?? this.leadDept,
         assignTo: assignTo ?? this.assignTo,
         notifyOnLead: notifyOnLead ?? this.notifyOnLead,

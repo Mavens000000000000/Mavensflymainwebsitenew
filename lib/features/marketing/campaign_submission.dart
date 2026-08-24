@@ -37,11 +37,21 @@ import '../../core/marketing/attribution.dart';
 import 'campaign_form_spec.dart';
 
 /// What a submission becomes.
+///
+/// This used to carry a third member, `inquiryFields` — a complete CRM
+/// field map, of which exactly one key was ever read, because the form
+/// builds a typed `Inquiry` and not a map. A map nobody can use is a map
+/// that drifts out of step with the model in silence, and it had: it
+/// carried `attribution`, which the lead then went on not to receive.
+/// The CRM half is exposed as the typed values the form actually passes.
 class MarketingSubmission {
   const MarketingSubmission({
     required this.requestFields,
-    required this.inquiryFields,
-    required this.vendorDetails,
+    required this.formAnswers,
+    required this.attributionMap,
+    required this.leadSource,
+    required this.leadDept,
+    required this.leadService,
     required this.summary,
   });
 
@@ -49,12 +59,23 @@ class MarketingSubmission {
   /// `HotelRequest.toMap()` produced.
   final Map<String, dynamic> requestFields;
 
-  /// The CRM lead's fields — an `Inquiry` in map form.
-  final Map<String, dynamic> inquiryFields;
+  /// The customer's answers keyed by the question they were asked, for
+  /// the CRM lead and the Central Leads register. Contact details are
+  /// absent by construction.
+  final Map<String, String> formAnswers;
 
-  /// The customer's answers as the vendor should see them. Contact
-  /// details and ad identifiers are deliberately absent.
-  final Map<String, String> vendorDetails;
+  /// The raw arrival — utm map, click id, referrer, landing path. Empty
+  /// for an organic visit.
+  final Map<String, dynamic> attributionMap;
+
+  /// One of `kLeadSources`.
+  final String leadSource;
+
+  /// Department id for both halves of the submission.
+  final String leadDept;
+
+  /// The free-text service the CRM shows, e.g. "Air Ticketing".
+  final String leadService;
 
   /// A one-line human digest, for the desk and the confirmation.
   final String summary;
@@ -105,17 +126,44 @@ MarketingSubmission composeMarketingSubmission({
     return int.tryParse(raw);
   }
 
-  // ── The vendor's view: service answers only ────────────────────────
+  // ── The service answers, twice, because two readers need two keys ──
   //
   // Contact details never reach a vendor sheet — that is a standing
   // rule in this business, and the fan-out's PII guard enforces it
-  // independently. Excluding them here means the guard never has to
-  // fire, rather than relying on it to catch us.
+  // independently. Iterating `spec.fields` rather than `spec.allFields`
+  // leaves name/phone/email out by construction, so the guard never has
+  // to fire rather than being relied on to catch us.
+  //
+  // ── AND WHY THERE ARE TWO MAPS ─────────────────────────────────────
+  //
+  // There used to be one, keyed by the human LABEL, and that quietly
+  // hollowed out every vendor row. `vendor-row.js` builds a supplier's
+  // requirements by field KEY — `pick(d, "roomType")`, `d.makkahNights`,
+  // `pick(d, "cabin")` — so a map keyed "Room type" and "Nights in
+  // Makkah" resolved to nothing. Room type, meal plan, star rating,
+  // preferred hotel, hotel category and both visa/transport flags all
+  // arrived blank. Worse than blank: `emptyRequirementPayload` did not
+  // catch it, because adults, children and the dates ARE top-level and
+  // populated — so the fan-out reported the delivery a success and the
+  // supplier quoted against a row missing half the question.
+  //
+  // The labels are not junk though. The Central Leads register flattens
+  // them into its Requirements column and the CRM lead dialog renders
+  // them verbatim, and both want the words the customer was actually
+  // shown. `flatRequirements` in central-leads.js already walks a
+  // `formAnswers` map by name — the server side was built for this and
+  // nothing had ever populated it.
+  //
+  // So: keys for the machines, labels for the people, one source.
   final details = <String, String>{
+    for (final f in spec.fields)
+      if (v(f.key).isNotEmpty) f.key: v(f.key),
+  };
+  final formAnswers = <String, String>{
     for (final f in spec.fields)
       if (v(f.key).isNotEmpty) f.label: v(f.key),
   };
-  if (campaignName.isNotEmpty) details['Campaign'] = campaignName;
+  if (campaignName.isNotEmpty) formAnswers['Campaign'] = campaignName;
 
   // ── The typed fields the desk and its summary read ─────────────────
   //
@@ -168,33 +216,28 @@ MarketingSubmission composeMarketingSubmission({
     'phone': v('phone'),
     'email': v('email'),
     'notes': v('notes'),
-    'details': details,
+    // `vendorSafe` here rather than nowhere. This map is spread into the
+    // vendor row builders server-side, so it is the one path where an
+    // ad-platform id in an answer would make the Gateway's PII guard
+    // read a 15-digit run as a phone number and refuse the ENTIRE row —
+    // a request accepted from the public page then reaching nobody,
+    // silently. The guard was written for this and was never applied to
+    // anything.
+    'details': vendorSafe(details),
+    'formAnswers': formAnswers,
     ...typed,
     // Attribution rides on the REQUEST as well as the lead. It never
     // reaches the vendor sheet: the sheet is built from `details`.
     if (!attribution.isEmpty) 'attribution': attribution.toMap(),
   };
 
-  // ── The CRM lead ───────────────────────────────────────────────────
-  final inquiryFields = <String, dynamic>{
-    'name': v('name'),
-    'phone': v('phone'),
-    'email': v('email'),
-    'service': spec.serviceLabel,
-    'dept': dept.id,
-    'campaign': campaignName,
-    'source': attribution.source.isEmpty ? 'website' : attribution.source,
-    if (!attribution.isEmpty) 'attribution': attribution.toMap(),
-    'status': 'new',
-    'paymentStatus': 'pending',
-    'docsStatus': 'pending',
-    'handled': false,
-  };
-
   return MarketingSubmission(
     requestFields: requestFields,
-    inquiryFields: inquiryFields,
-    vendorDetails: vendorSafe(details),
+    formAnswers: formAnswers,
+    attributionMap: attribution.isEmpty ? const {} : attribution.toMap(),
+    leadSource: attribution.source.isEmpty ? 'website' : attribution.source,
+    leadDept: dept.id,
+    leadService: spec.serviceLabel,
     summary: _summarise(spec, answers),
   );
 }

@@ -197,7 +197,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         }
       }
     }
-    return exportCsv('mavensfly-services-rates.csv', headers, rows);
+    return exportSheet('mavensfly-services-rates.csv', headers, rows);
   }
 
   /// Import: categories and services are created (or matched by title,
