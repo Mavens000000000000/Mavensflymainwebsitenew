@@ -150,6 +150,61 @@ void main() {
           reason: 'an empty map is not worth a field on every lead');
     });
 
+    test('but the EVIDENCE is attached anyway — this is the one that '
+        'lost every paid lead', () {
+      // The guard above used to return the lead whole, attribution and
+      // all. Every campaign submission sets BOTH a campaign and a
+      // non-website source, so both clauses fired together and the raw
+      // arrival was discarded for precisely the leads that cost money.
+      // `Lead.attribution` and the panel built to render it were empty
+      // on the only leads that had any.
+      final a = from('$site/?utm_source=facebook&utm_medium=cpc'
+          '&utm_campaign=120210987654321&fbclid=IwAR9xyz');
+      final out = withAttribution(
+          lead(source: 'campaign', campaign: 'Saudia Promo 2026'), a);
+      // Labels: still the caller's.
+      expect(out.source, 'campaign');
+      expect(out.campaign, 'Saudia Promo 2026');
+      // Evidence: now present.
+      expect(out.attribution['utm'], containsPair('utm_source', 'facebook'));
+      expect(out.attribution['clickId'], contains('IwAR9xyz'));
+      expect(out.toMap()['attribution'], isNotNull);
+    });
+
+    test('an attribution the caller supplied itself is never overwritten',
+        () {
+      final mine = <String, dynamic>{'utm': {'utm_source': 'mine'}};
+      final out = withAttribution(
+          Inquiry(
+            name: 'A', phone: '1', message: 'm',
+            source: 'campaign', campaign: 'c', attribution: mine,
+          ),
+          from('$site/?utm_source=facebook'));
+      expect((out.attribution['utm'] as Map)['utm_source'], 'mine');
+    });
+
+    test('the routing key and the answers survive the stamp', () {
+      // Both were added for campaign leads; dropping either here would
+      // put the lead back in the wrong queue with a blank detail view.
+      final out = withAttribution(
+          Inquiry(
+            name: 'A', phone: '1', message: 'm',
+            campaignId: 'saudi-promo-tickets',
+            formAnswers: const {'Cabin': 'Economy'},
+          ),
+          from('$site/?gclid=abc'));
+      expect(out.campaignId, 'saudi-promo-tickets');
+      expect(out.formAnswers['Cabin'], 'Economy');
+      expect(out.toMap()['campaignId'], 'saudi-promo-tickets');
+      expect(out.toMap()['formAnswers'], containsPair('Cabin', 'Economy'));
+    });
+
+    test('and neither key exists on an organic lead', () {
+      final m = Inquiry(name: 'A', phone: '1', message: 'm').toMap();
+      expect(m.containsKey('campaignId'), isFalse);
+      expect(m.containsKey('formAnswers'), isFalse);
+    });
+
     test('the reference the customer was shown is preserved, not '
         're-minted', () {
       final original = lead();

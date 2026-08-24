@@ -216,6 +216,11 @@ const BUILDERS = {
     "Hotel category": pick(d, "hotelCategory", "packageTier"),
     "Adults": num(d.adults) || num(d.pax),
     "Children": num(d.children),
+    // An infant is not a rounding error on an Umrah package: they need
+    // a visa and a transport seat even without a bed. The form has asked
+    // for the number since it was written and the tab had nowhere to put
+    // it, so every supplier quoted as though there were none.
+    "Infants": num(d.infants),
     "Visa needed?": pick(d, "visaIncluded"),
     "Transport needed?": pick(d, "transportIncluded"),
     "Meal plan": pick(d, "mealPlan"),

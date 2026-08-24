@@ -163,6 +163,17 @@ jobs:
       - name: The console stays dense
         run: node tool/build/check_density.mjs
 
+      # A campaign form asked "Room type" and the vendor row builders
+      # look answers up by field KEY, so the whole map — keyed by the
+      # human label — resolved to nothing. The supplier received a row
+      # with half the question missing, and the fan-out still reported
+      # a successful delivery, because `emptyRequirementPayload` only
+      # fires on an entirely empty payload and the dates and pax counts
+      # are top-level. Two languages, no shared type; this walks the gap
+      # so a new field cannot be added without deciding where it goes.
+      - name: Every campaign form field reaches somebody
+        run: node tool/build/check_campaign_fields.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 

@@ -53,7 +53,7 @@ var SERVICE_TABS = {
   "Transport": ["City / Sector", "Route", "Vehicle type", "Pax",
     "Pickup date", "Pickup time", "Days", "Ziyarat included?"],
   "Umrah": ["Departure city", "Travel dates", "Nights Makkah",
-    "Nights Madinah", "Hotel category", "Adults", "Children",
+    "Nights Madinah", "Hotel category", "Adults", "Children", "Infants",
     "Visa needed?", "Transport needed?", "Meal plan"],
   // "Travel dates" / "Travel date" added Aug 2026. Hajj carried a YEAR
   // and no date; a visa carried an URGENCY and no date. Both reached the
@@ -2973,6 +2973,13 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v26 = an Umrah supplier is told about infants (2026-08-24). The
+  //   public Umrah form has asked "Infants (under 2)" since it was
+  //   written and the Umrah tab had no column for the answer, so it
+  //   reached nobody: every supplier quoted a package as though the
+  //   party had none. An infant needs a visa and a transport seat even
+  //   without a bed. Additive — run Verify layout on each vendor sheet
+  //   to add the column; existing rows keep their values.
   // v25 = the service tabs come from the registry, and an existing
   //      register self-heals (2026-08-23). v24 added Tours to a list
   //      inside this file, which fixed nothing until somebody pasted
@@ -3106,7 +3113,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 25 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 26 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

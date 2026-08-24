@@ -24,6 +24,8 @@ class Inquiry {
     this.campaign = '',
     this.source = 'website',
     this.attribution = const {},
+    this.campaignId = '',
+    this.formAnswers = const {},
     this.packageId,
     this.packageTitle,
     this.handled = false,
@@ -66,6 +68,29 @@ class Inquiry {
   /// string somebody concatenated. Empty for an organic visit.
   final Map<String, dynamic> attribution;
 
+  /// The campaign SLUG — the `marketingPages` document id — when this
+  /// lead came from a landing page.
+  ///
+  /// Distinct from [campaign], which is the human display tag. The slug
+  /// is the routing key: `loadCampaignRouting` looks up
+  /// `campaignRouting/{slug}` by it, and a lead without it is a lead the
+  /// fan-out cannot route. It was written onto the procurement request
+  /// and NOT onto the CRM lead, so a campaign's configured department
+  /// and its "assign to this person" both applied to a document Leads &
+  /// CRM never reads — the admin panel promised routing that, on the
+  /// half anyone looked at, silently did nothing.
+  final String campaignId;
+
+  /// The campaign form's answers, keyed by the QUESTION as the customer
+  /// was asked it — "Room type", "Nights in Makkah".
+  ///
+  /// Human-keyed on purpose. This is the display copy: the lead dialog
+  /// renders it verbatim and the Central Leads register flattens it into
+  /// Requirements, and both want the words a person recognises. The
+  /// machine-keyed twin lives on the procurement request's `details`,
+  /// where the vendor row builders look up field keys.
+  final Map<String, String> formAnswers;
+
   final String message;
   final String? packageId;
   final String? packageTitle;
@@ -82,6 +107,11 @@ class Inquiry {
         'campaign': campaign,
         'source': source,
         if (attribution.isNotEmpty) 'attribution': attribution,
+        // Absent rather than empty when there is no campaign: the
+        // fan-out reads `d.campaignId || ""` either way, and an empty
+        // string on every organic lead is a field that means nothing.
+        if (campaignId.isNotEmpty) 'campaignId': campaignId,
+        if (formAnswers.isNotEmpty) 'formAnswers': formAnswers,
         'message': message,
         'packageId': packageId,
         'packageTitle': packageTitle,
@@ -106,6 +136,11 @@ class Inquiry {
         source: map['source'] as String? ?? 'website',
         attribution:
             Map<String, dynamic>.from(map['attribution'] as Map? ?? const {}),
+        campaignId: map['campaignId'] as String? ?? '',
+        formAnswers: {
+          for (final e in (map['formAnswers'] as Map? ?? const {}).entries)
+            '${e.key}': '${e.value}',
+        },
         message: map['message'] as String? ?? '',
         packageId: map['packageId'] as String?,
         packageTitle: map['packageTitle'] as String?,
@@ -115,19 +150,41 @@ class Inquiry {
       );
 }
 
-/// Stamps a lead with where the visitor came from — unless the caller
-/// already knew.
+/// Stamps a lead with where the visitor came from.
 ///
-/// "Already knew" is deliberately narrow: the source is still the
-/// untouched default `'website'` AND no campaign was named. The campaign
-/// landing page names its own campaign, and a staff member typing a
-/// walk-in into the console must not be relabelled `google-ads` because
-/// that browser once clicked an ad.
+/// ── TWO QUESTIONS, AND CONFLATING THEM LOST EVERY PAID LEAD ────────────
+///
+/// This used to ask one question — "did the caller already know?" — and
+/// on a yes it returned the lead untouched, attribution and all. That is
+/// right for one half of the job and wrong for the other.
+///
+/// The LABELS — `source` and `campaign` — are a claim about who this lead
+/// belongs to, and the caller may genuinely know better. A staff member
+/// typing a walk-in into the console must not be relabelled `google-ads`
+/// because that browser once clicked an ad. So they are still stamped
+/// only when the caller left them at their defaults. That guard was
+/// correct and is unchanged.
+///
+/// The EVIDENCE — the raw `utm_*` map, the ad platform's click id, the
+/// referring host, the landing path — is not a claim. It is what the
+/// browser arrived carrying, and it stays true whatever the lead ends up
+/// labelled. Throwing it away because a campaign was named discarded it
+/// for precisely the leads that were PAID FOR: every campaign submission
+/// sets `campaign` and a non-`website` `source`, so both guards fired
+/// together and `Lead.attribution` — and the attribution panel built to
+/// read it — was empty on the only leads that had any.
+///
+/// So: labels stay narrow, evidence is always attached. An attribution
+/// the caller supplied itself still wins; nothing is overwritten.
 Inquiry withAttribution(Inquiry inquiry, Attribution a) {
   if (a.isEmpty) return inquiry;
-  if (inquiry.source != 'website' || inquiry.campaign.isNotEmpty) {
-    return inquiry;
-  }
+
+  final callerNamedIt =
+      inquiry.source != 'website' || inquiry.campaign.isNotEmpty;
+  // Nothing to add: the caller labelled it AND already carries the raw
+  // arrival. Returning the same object keeps this a no-op.
+  if (callerNamedIt && inquiry.attribution.isNotEmpty) return inquiry;
+
   return Inquiry(
     id: inquiry.id,
     // Preserved rather than re-minted: this record already has the
@@ -139,9 +196,12 @@ Inquiry withAttribution(Inquiry inquiry, Attribution a) {
     email: inquiry.email,
     city: inquiry.city,
     service: inquiry.service,
-    campaign: a.campaign,
-    source: a.source,
-    attribution: a.toMap(),
+    campaign: callerNamedIt ? inquiry.campaign : a.campaign,
+    source: callerNamedIt ? inquiry.source : a.source,
+    attribution:
+        inquiry.attribution.isNotEmpty ? inquiry.attribution : a.toMap(),
+    campaignId: inquiry.campaignId,
+    formAnswers: inquiry.formAnswers,
     packageId: inquiry.packageId,
     packageTitle: inquiry.packageTitle,
     handled: inquiry.handled,

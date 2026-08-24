@@ -161,11 +161,26 @@ class _MarketingLeadFormState extends ConsumerState<MarketingLeadForm> {
               name: _answers['name'] ?? '',
               phone: _answers['phone'] ?? '',
               email: _answers['email'] ?? '',
-              service: widget.spec.serviceLabel,
-              dept: widget.spec.department.id,
+              city: _answers['city'] ?? '',
+              service: composed.leadService,
+              dept: composed.leadDept,
               campaign: widget.campaignName,
-              source: composed.inquiryFields['source'] as String? ??
-                  'website',
+              source: composed.leadSource,
+              // The routing key, on the document Leads & CRM actually
+              // reads. The campaign's configured department and its
+              // "assign this to me" both hang off `campaignRouting/
+              // {slug}`, which the fan-out can only look up if the lead
+              // carries the slug — and only the procurement request
+              // did. So the admin set a department, the panel said
+              // "applied server-side", and on the half anyone opened
+              // the lead kept whatever the service implied.
+              campaignId: widget.campaignSlug,
+              // The answers, keyed as they were asked. The lead dialog
+              // has rendered `formAnswers` since it was written and no
+              // path had ever written it, so every campaign lead's
+              // detail view was one flattened sentence.
+              formAnswers: composed.formAnswers,
+              attribution: composed.attributionMap,
               message: (_answers['notes'] ?? '').isEmpty
                   ? composed.summary
                   : '${composed.summary} — ${_answers['notes']}',

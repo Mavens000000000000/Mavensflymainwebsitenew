@@ -1114,7 +1114,30 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   if (!mirrorsTwin) {
     // eslint-disable-next-line global-require
     const { appendCentralLead } = require("./central-leads");
-    const central = await appendCentralLead(settings, req, {
+    // The campaign's routing override, applied to the ROW rather than
+    // waited for.
+    //
+    // `centralRow` reads "Assigned Department" from `d.dept` and
+    // "Assigned To" from `d.assignedTo` — both off the request document.
+    // Those are rewritten by `campaignLeadFields`, but that write rides
+    // the `fanout` commit in `writeOutcome`, which happens after this
+    // append. So the register recorded the department the FORM implied
+    // and never the one the campaign was configured with: an admin sets
+    // "send Saudia promo leads to Ticketing", the request document duly
+    // says ticketing, and the master sheet the desk actually works from
+    // says something else.
+    //
+    // Reordering was the wrong fix. The comment above is load-bearing —
+    // the register goes first precisely so a held, pipeline-off or
+    // no-vendor campaign still lands a row, and moving the append below
+    // the vendor gates would trade this defect for a worse one. The
+    // override is already resolved here (`campaign` was loaded at the
+    // top of fanOut), so the row can simply be built from it.
+    const overrideNow = campaignLeadFields(campaign, data);
+    const central = await appendCentralLead(settings, {
+      ...req,
+      details: { ...(req.details || {}), ...overrideNow },
+    }, {
       documents: Number((data.passports || {}).count || 0),
     }, { postGateway });
     if (!central.skipped) {

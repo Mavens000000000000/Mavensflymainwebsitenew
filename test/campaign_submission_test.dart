@@ -55,28 +55,32 @@ void main() {
     test('a HOTEL submission produces CRM lead fields', () {
       final s = composeMarketingSubmission(
           spec: kHotelForm, answers: hotelAnswers);
-      expect(s.inquiryFields['name'], 'Ayesha Khan');
-      expect(s.inquiryFields['phone'], '03001234567');
-      expect(s.inquiryFields['service'], 'Hotel Booking');
-      expect(s.inquiryFields['status'], 'new');
+      expect(s.leadService, 'Hotel Booking');
+      // Name and phone are the caller's own controllers — the composer
+      // no longer restates them into a map nobody read. What it owes
+      // the CRM half is the routing and the answers.
+      expect(s.formAnswers['Preferred hotel (optional)'],
+          'Swissotel Al Maqam');
     });
 
     test('and it routes to the Hotels desk, not to triage', () {
       final s = composeMarketingSubmission(
           spec: kHotelForm, answers: hotelAnswers);
-      expect(s.inquiryFields['dept'], Department.hotels.id);
+      expect(s.leadDept, Department.hotels.id);
+      // Both halves, from one value — they used to be computed twice.
+      expect(s.requestFields['dept'], Department.hotels.id);
     });
 
     test('the same is true for air tickets and Umrah', () {
       expect(
           composeMarketingSubmission(
               spec: kAirTicketForm,
-              answers: {'name': 'A', 'phone': '1'}).inquiryFields['dept'],
+              answers: {'name': 'A', 'phone': '1'}).leadDept,
           Department.ticketing.id);
       expect(
           composeMarketingSubmission(
               spec: kUmrahForm,
-              answers: {'name': 'A', 'phone': '1'}).inquiryFields['dept'],
+              answers: {'name': 'A', 'phone': '1'}).leadDept,
           Department.umrah.id);
     });
   });
@@ -120,7 +124,7 @@ void main() {
         attribution: metaAttribution);
 
     test('the CRM lead carries the utm map', () {
-      final attr = s.inquiryFields['attribution'] as Map<String, dynamic>;
+      final attr = s.attributionMap;
       expect((attr['utm'] as Map)['utm_source'], 'facebook');
       expect(attr['clickId'], 'fbclid=IwAR9xyz');
       expect(attr['landingPath'], '/promo/umrah-december');
@@ -135,7 +139,7 @@ void main() {
 
     test('source comes from the ad click, not a hardcoded literal', () {
       expect(s.requestFields['source'], 'meta-ads');
-      expect(s.inquiryFields['source'], 'meta-ads');
+      expect(s.leadSource, 'meta-ads');
     });
 
     test('with no attribution, source falls back to website and the '
@@ -144,7 +148,75 @@ void main() {
           spec: kUmrahForm, answers: {'name': 'A', 'phone': '1'});
       expect(plain.requestFields['source'], 'website');
       expect(plain.requestFields.containsKey('attribution'), isFalse);
-      expect(plain.inquiryFields.containsKey('attribution'), isFalse);
+      expect(plain.attributionMap, isEmpty);
+    });
+  });
+
+  group('the answers are keyed for BOTH readers', () {
+    // The defect: one map, keyed by the human label. `vendor-row.js`
+    // builds a supplier's requirements by field KEY — pick(d, "roomType")
+    // — so a map keyed "Room type" resolved to nothing and the vendor
+    // got a row with half the question missing. And it reported SUCCESS,
+    // because `emptyRequirementPayload` only sees an entirely empty
+    // payload and adults/children/dates are top-level and populated.
+    final s = composeMarketingSubmission(
+        spec: kHotelForm,
+        answers: hotelAnswers,
+        campaignName: 'Makkah Hotel Deals');
+    final details = s.requestFields['details'] as Map<String, String>;
+
+    test('details is keyed by FIELD KEY, which is what the vendor row '
+        'builders look up', () {
+      expect(details['roomType'], isNull,
+          reason: 'roomType is not in these answers');
+      expect(details['stars'], '5-star');
+      expect(details['mealPlan'], 'Breakfast');
+      expect(details['hotelName'], 'Swissotel Al Maqam');
+      // And NOT by label — the whole point.
+      expect(details.containsKey('Hotel category'), isFalse);
+      expect(details.containsKey('Preferred hotel (optional)'), isFalse);
+    });
+
+    test('every key in details is a real FormFieldSpec key', () {
+      // Generic, so the next field added cannot be keyed by its label
+      // and quietly hollow the row again.
+      final keys = {for (final f in kHotelForm.fields) f.key};
+      for (final k in details.keys) {
+        expect(keys, contains(k), reason: '"$k" is not a field key');
+      }
+    });
+
+    test('formAnswers is keyed by the QUESTION, which is what a person '
+        'reads', () {
+      expect(s.formAnswers['Hotel category'], '5-star');
+      expect(s.formAnswers['Preferred hotel (optional)'],
+          'Swissotel Al Maqam');
+      expect(s.formAnswers['Meals'], 'Breakfast');
+    });
+
+    test('the campaign NAME rides on formAnswers, not on details', () {
+      // central-leads.js flattens formAnswers into Requirements, so the
+      // register reads exactly as it did when details carried the label.
+      expect(s.formAnswers['Campaign'], 'Makkah Hotel Deals');
+      expect(details.containsKey('Campaign'), isFalse);
+    });
+
+    test('both maps hold the same answers — one source, two keyings', () {
+      expect(details.length, s.formAnswers.length - 1,
+          reason: 'formAnswers additionally carries Campaign');
+      expect(details.values.toSet(),
+          s.formAnswers.values.toSet().difference({'Makkah Hotel Deals'}));
+    });
+
+    test('neither map carries a contact field', () {
+      // `spec.fields` excludes them by construction; `allFields` would
+      // not. Pinned so a future edit to either cannot leak one.
+      for (final m in [details, s.formAnswers]) {
+        final joined = '${m.keys.join(" ")} ${m.values.join(" ")}';
+        expect(joined.contains('Ayesha'), isFalse);
+        expect(joined.contains('03001234567'), isFalse);
+        expect(joined.contains('@example.com'), isFalse);
+      }
     });
   });
 
@@ -180,7 +252,7 @@ void main() {
       expect(safe['Campaign'], 'Makkah Hotel Deals');
     });
 
-    test('the composed vendor map carries the campaign NAME, never an '
+    test('the vendor-facing map carries the campaign NAME, never an '
         'id, and no attribution at all', () {
       final s = composeMarketingSubmission(
           spec: kHotelForm,
@@ -188,19 +260,26 @@ void main() {
           campaignSlug: 'makkah-deals',
           campaignName: 'Makkah Hotel Deals',
           attribution: metaAttribution);
-      expect(s.vendorDetails['Campaign'], 'Makkah Hotel Deals');
-      final joined = s.vendorDetails.values.join(' ');
+      // The name reaches the sheet's Campaign column from the top-level
+      // field — `vendor-row.js` reads `req.campaign || req.campaignId`,
+      // so the slug is only ever the fallback.
+      expect(s.requestFields['campaign'], 'Makkah Hotel Deals');
+      final details = s.requestFields['details'] as Map<String, String>;
+      final joined = details.values.join(' ');
       expect(joined.contains('120210987654321'), isFalse,
           reason: 'this single value would make the Gateway refuse the '
               'entire row and the request would reach nobody');
       expect(joined.contains('fbclid'), isFalse);
       expect(joined.contains('facebook'), isFalse);
+      // The slug must not reach a vendor either — it is an address.
+      expect(joined.contains('makkah-deals'), isFalse);
     });
 
     test('and no contact detail either', () {
       final s = composeMarketingSubmission(
           spec: kHotelForm, answers: hotelAnswers);
-      final joined = s.vendorDetails.values.join(' ');
+      final details = s.requestFields['details'] as Map<String, String>;
+      final joined = details.values.join(' ');
       expect(joined.contains('Ayesha'), isFalse);
       expect(joined.contains('03001234567'), isFalse);
       expect(joined.contains('ayesha@example.com'), isFalse);

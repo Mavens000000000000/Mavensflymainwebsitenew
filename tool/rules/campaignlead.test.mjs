@@ -14,9 +14,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import {
   campaignLeadFields, campaignLeadNotifications,
 } from '../../functions/request-fanout.js';
+
+// central-leads.js is CommonJS, like the rest of functions/.
+const require_ = createRequire(import.meta.url);
 
 const campaign = {
   campaignId: 'umrah-december',
@@ -149,3 +153,65 @@ test('the fan-out applies both in ONE commit with fanout.done', () => {
   assert.ok(body.includes('record.done'),
     'a HELD request has not produced a workable lead yet');
 });
+
+// ── The master register carries the override too ─────────────────────
+//
+// `centralRow` reads "Assigned Department" from `d.dept` and "Assigned
+// To" from `d.assignedTo`, both off the request document. Those are
+// rewritten by `campaignLeadFields` — but that write rides the `fanout`
+// commit in `writeOutcome`, which happens AFTER the register append.
+// So the row recorded the department the FORM implied and never the one
+// the campaign was configured with: the admin sets "Saudia promo leads
+// go to Ticketing", the request document duly says ticketing, and the
+// master sheet the desk works from says something else.
+//
+// Reordering the append was the wrong fix — it goes first precisely so
+// a held, pipeline-off or no-vendor campaign still lands a row. The
+// override is already resolved by then, so the ROW is built from it.
+
+test('the register row carries the campaign department, not the '
+  + 'form-derived one', () => {
+    const { centralRow } = require_('../../functions/central-leads.js');
+    const data = { dept: 'ticketing', assignedTo: '' };
+    const override = campaignLeadFields(campaign, data);
+    const row = centralRow({
+      number: 'MF-REQ-20260824-0001',
+      at: '2026-08-24T06:00:00.000Z',
+      customer: { name: 'A', phone: '+923001234567', email: '', city: '' },
+      service: 'flight',
+      campaign: 'Umrah December',
+      details: { ...data, ...override },
+    });
+    assert.equal(row['Assigned Department'], 'umrah');
+    assert.equal(row['Assigned To'], 'zeeshan@mavensfly.dev');
+  });
+
+test('and without a campaign the row is unchanged', () => {
+  const { centralRow } = require_('../../functions/central-leads.js');
+  const data = { dept: 'ticketing' };
+  const row = centralRow({
+    number: 'MF-REQ-20260824-0002',
+    at: '2026-08-24T06:00:00.000Z',
+    customer: { name: 'A', phone: '+923001234567', email: '', city: '' },
+    service: 'flight',
+    details: { ...data, ...campaignLeadFields(null, data) },
+  });
+  assert.equal(row['Assigned Department'], 'ticketing');
+});
+
+test('the append is built from the override, and still runs BEFORE the '
+  + 'vendor gates', () => {
+    // Both halves matter. Applying the override is the fix; keeping the
+    // append ahead of the gates is the thing the fix must not break.
+    const src = readFileSync(
+      new URL('../../functions/request-fanout.js', import.meta.url), 'utf8');
+    const at = src.indexOf('const { appendCentralLead } = require');
+    assert.ok(at > 0, 'the register append moved');
+    const body = src.slice(at, at + 2000);
+    assert.match(body, /campaignLeadFields\(campaign, data\)/,
+      'the row must be built from the resolved override');
+    assert.match(body, /details: \{ \.\.\.\(req\.details \|\| \{\}\), \.\.\./);
+    // The "vendors" gate and the "none" destination both come after.
+    assert.ok(at < src.indexOf('.vendors || "auto") === "none"'),
+      'the register must still land before the vendor destination gate');
+  });

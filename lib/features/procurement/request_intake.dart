@@ -91,6 +91,10 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('pax', 'Adult pilgrims',
         hint: 'adults only — children below'),
     IntakeField('children', 'Children', hint: '2'),
+    // The public Umrah form has always asked; the tab had no column, so
+    // the answer reached nobody. The desk needs the same field or the
+    // column it now has can only ever be filled from the website.
+    IntakeField('infants', 'Infants (under 2)', hint: '1'),
     IntakeField('mealPlan', 'Meal plan', hint: 'Half board'),
     IntakeField('visaIncluded', 'Visa included?', hint: 'yes / no'),
     IntakeField('transportIncluded', 'Transport included?', hint: 'yes / no'),

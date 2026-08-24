@@ -46,7 +46,7 @@ const SERVICE_TABS = {
   umrah: {
     tab: "Umrah",
     columns: ["Departure city", "Travel dates", "Nights Makkah",
-      "Nights Madinah", "Hotel category", "Adults", "Children",
+      "Nights Madinah", "Hotel category", "Adults", "Children", "Infants",
       "Visa needed?", "Transport needed?", "Meal plan"],
   },
   hajj: {

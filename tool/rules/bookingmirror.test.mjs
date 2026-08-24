@@ -453,10 +453,19 @@ console.log('\nN. the wiring is where it says it is');
   check('upsertBooking has a retry policy — safe because it upserts',
     /upsertBooking: \{ timeoutMs/.test(fanout));
   const gw = read('tool/sheets/mavensfly-gateway.gs');
-  check('the Gateway advertises v25',
-    /version: 25/.test(gw) &&
+  // Not `version: 25` literally. That pinned a number this suite has no
+  // opinion about and tripped on the next unrelated bump, which teaches
+  // whoever hits it to edit the assertion rather than read it.
+  // gatewayversion.test.mjs already owns "the log names the version
+  // served"; what THIS suite needs is that the registry-driven tab
+  // change shipped and carries a version at least as new as the one it
+  // landed in.
+  const served = Number((gw.match(/version:\s*(\d+)\s*\}/) || [])[1]);
+  check('the Gateway ships the registry-driven service tabs, at v25 or '
+    + 'later',
+  served >= 25 &&
     /v25 = the service tabs come from the registry/.test(gw),
-    'the health version is how anyone tells which code answers the URL');
+  'the health version is how anyone tells which code answers the URL');
 }
 
 console.log('\nN2. one service registry, and a register that heals itself');
