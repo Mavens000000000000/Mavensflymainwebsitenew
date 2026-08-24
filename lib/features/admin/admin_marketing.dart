@@ -26,6 +26,7 @@ import '../../data/models/marketing_page.dart';
 import '../../data/models/permissions.dart';
 import '../marketing/campaign_form_spec.dart';
 import 'admin_providers.dart';
+import 'campaign_form_panel.dart';
 import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
 
@@ -634,6 +635,10 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   bool _saving = false;
   /// Edited in the routing panel, written by _save in the SAME document
   /// write as the content — two writes would let one land and one die.
+  /// The campaign's own questions, or null while it still tracks the
+  /// service's built-in form. Written by _save in the SAME document
+  /// write as the copy and the routing.
+  late MarketingFormSpec? _form = widget.existing?.form;
   late CampaignRouting _routing = widget.existing?.routing ??
       _routingBySlug[widget.existing?.slug ?? ''] ??
       const CampaignRouting();
@@ -965,6 +970,12 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     final page = MarketingPage(
       slug: slug,
       internalName: _name.text.trim(),
+      // Null until the form builder is actually used, so a campaign
+      // keeps tracking the service's built-in questions and a later
+      // improvement to them still reaches it. `toMap` omits the key
+      // when null, and the write is a merge, so an untouched campaign
+      // never gains an empty `form`.
+      form: _form,
       status: widget.existing?.status ?? 'draft',
       startAt: startAt,
       endAt: endAt,
@@ -1137,7 +1148,16 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           CampaignRoutingPanel(
             slug: widget.existing?.slug ?? _slug.text.trim(),
             initial: _routing,
-            onChanged: (r) => _routing = r,
+            onChanged: (r) => setState(() => _routing = r),
+          ),
+          const Divider(height: 24),
+          // Right below routing, because the service chosen there is
+          // what decides which questions these are — and changing it
+          // resets them.
+          CampaignFormPanel(
+            serviceKey: _routing.serviceKey,
+            initial: _form,
+            onChanged: (f) => _form = f,
           ),
           const Divider(height: 24),
           Align(

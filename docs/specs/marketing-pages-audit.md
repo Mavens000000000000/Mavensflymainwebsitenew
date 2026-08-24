@@ -276,11 +276,45 @@ register keep working. Add a guard asserting every `FormFieldSpec.key` used
 by a service resolves in that service's builder — this defect class must
 not be reachable again.
 
-**Wave C — the form becomes data (the headline finding, plus §2.1-2.3, 2.6).**
-A persisted field-spec model on the campaign document, seeded from today's
-constants so nothing changes on day one; then add/remove/reorder/relabel,
-required toggles, `showIf` conditionals, and forms for the six services
-that have none.
+**Wave C — the form becomes data (the headline finding, plus §2.1-2.3).**
+Shipped:
+
+- `MarketingPage.form` persists a `MarketingFormSpec`. **Null means "track
+  the service's built-in spec"**, which is what every existing campaign
+  does and keeps doing — deliberately, rather than stamping a copy onto
+  each campaign at creation. A copy looks tidier and freezes every
+  campaign against the constants as they stood that day, so improving a
+  question centrally would reach none of them. Once an admin *does* edit,
+  the campaign stops tracking, equally deliberately: nobody wants a later
+  deploy quietly rewording their question back.
+- `campaignForm(saved, serviceKey)` is the one resolver the public page,
+  the preview and the builder share. A saved form whose `serviceKey` no
+  longer matches is **ignored** — changing the service changes what the
+  supplier quotes, and carrying the old questions over is how a hotel
+  campaign came to ask for a cabin class.
+- `FieldCondition` — one dependency, one comparison, no rule engine. The
+  renderer reads `visibleFields`, validation reads it too (**a required
+  field hidden by its own rule must not block the submit button**, or the
+  form refuses to send and cannot say which question is unanswered), and
+  `prune` drops an answer that was given and then hidden, so a supplier
+  never quotes the leg the customer abandoned.
+- **Five of the six formless services now have forms** — visa, transport,
+  tour, hajj, group tickets — each built from that service's vendor sheet
+  columns reduced to what a customer can answer, and each verified by
+  `check_campaign_fields.mjs`. `other` and `groundHandling` still show
+  WhatsApp and still say so.
+- The builder (`campaign_form_panel.dart`) reorders, relabels, toggles
+  required, removes, adds back and edits conditions. It will **not** let
+  anyone type a field KEY: the key is the contract `vendor-row.js` reads
+  by, the CI guard can only check keys that exist in source, and a key
+  invented in a dialog would be a blank supplier column with no error
+  anywhere.
+
+Two defects this wave surfaced, both fixed: long choice labels overflowed
+the dropdown at 390px (the width most of this traffic arrives on) —
+`isExpanded` plus ellipsis, so the next long option cannot do it again;
+and a choice's `onChanged` did not `setState`, so a conditional field
+would not have appeared until something else happened to rebuild.
 
 **Wave D — the honest gaps (W4, W6, §2.7).** Fix the campaign-sheet button
 or remove it rather than leave a button that cannot work; persist

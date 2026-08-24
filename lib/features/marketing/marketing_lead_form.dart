@@ -112,7 +112,10 @@ class _MarketingLeadFormState extends ConsumerState<MarketingLeadForm> {
     try {
       final composed = composeMarketingSubmission(
         spec: widget.spec,
-        answers: _answers,
+        // Pruned: an answer given and then hidden by a later change of
+        // mind — a return date typed before switching to One Way — must
+        // not travel to a supplier, who would quote the abandoned leg.
+        answers: widget.spec.prune(_answers),
         campaignSlug: widget.campaignSlug,
         campaignName: widget.campaignName,
         attribution: currentAttribution(),
@@ -220,7 +223,13 @@ class _MarketingLeadFormState extends ConsumerState<MarketingLeadForm> {
             Text(widget.subtitle, style: AppType.bodySmall()),
           ],
           const SizedBox(height: AppSpace.md),
-          for (final f in widget.spec.allFields) ...[
+          // visibleFields, not allFields: a question whose premise has
+          // not been established is not asked. A One Way trip does not
+          // get a Return date box — and an empty Return date on the
+          // vendor row is indistinguishable from one the customer
+          // forgot, so the supplier quotes a leg nobody wanted or
+          // writes back to ask.
+          for (final f in widget.spec.visibleFields(_answers)) ...[
             _field(f),
             const SizedBox(height: AppSpace.smd),
           ],
@@ -258,11 +267,23 @@ class _MarketingLeadFormState extends ConsumerState<MarketingLeadForm> {
         return DropdownButtonFormField<String>(
           initialValue: _answers[f.key],
           decoration: _dec(f),
+          // isExpanded, or a long option overflows the field instead of
+          // ellipsising. Caught at 390px — the width most of this
+          // traffic actually arrives on — by a choice reading "GMC /
+          // SUV (up to 6)". A dropdown that paints a yellow-and-black
+          // overflow stripe across an ad landing page costs the lead.
+          isExpanded: true,
           items: [
             for (final c in f.choices)
-              DropdownMenuItem(value: c, child: Text(c)),
+              DropdownMenuItem(
+                value: c,
+                child: Text(c, overflow: TextOverflow.ellipsis),
+              ),
           ],
-          onChanged: (v) => _answers[f.key] = v ?? '',
+          // setState, because a choice is what other fields depend on.
+          // Without it, switching to Round Trip left the Return date
+          // hidden until something else happened to rebuild.
+          onChanged: (v) => setState(() => _answers[f.key] = v ?? ''),
         );
       case FieldKind.date:
         return _DateField(

@@ -128,14 +128,25 @@ void main() {
       expect(marketingFormFor('flight'), same(kAirTicketForm));
     });
 
+    test('every service that HAS a form resolves to its own', () {
+      // Five of the six that used to return null — visa, transport,
+      // tour, hajj and group tickets — now have forms built from their
+      // vendor sheet columns. Asserted by identity, so a copy-paste
+      // that left kTourForm pointing at the hotel spec fails here.
+      for (final e in kMarketingForms.entries) {
+        expect(marketingFormFor(e.key)?.serviceKey, e.key, reason: e.key);
+      }
+    });
+
     test('a service with no form yet returns NULL, not the flight form',
         () {
       // This is the whole defect, stated as a rule: falling back to the
       // flight form is how an Umrah visitor came to be asked for a
       // cabin class. A campaign whose service has no form must be
-      // refused at publish time, not quietly mis-served.
-      for (final unbuilt in ['visa', 'transport', 'tour', 'hajj',
-        'groupTicket', 'other']) {
+      // refused at publish time, not quietly mis-served. `other` and
+      // `groundHandling` are the two left, and neither has ever been
+      // sold from a landing page.
+      for (final unbuilt in ['other', 'groundHandling']) {
         expect(marketingFormFor(unbuilt), isNull, reason: unbuilt);
       }
     });

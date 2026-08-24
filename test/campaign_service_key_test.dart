@@ -112,15 +112,34 @@ void main() {
     });
   });
 
-  group('a service with no form is told the truth', () {
-    for (final unbuilt in ['visa', 'transport', 'tour', 'hajj', 'other']) {
+  group('a service is never shown the wrong form', () {
+    // Five of the six services that used to fall through to WhatsApp —
+    // visa, transport, tour, hajj and group tickets — now have forms of
+    // their own, built from their vendor sheet columns. The invariant
+    // this group has always been about is unchanged and is asserted
+    // both ways below: a visitor is shown their OWN questions, or none,
+    // and never somebody else's.
+    for (final built in [
+      'visa', 'transport', 'tour', 'hajj', 'groupTicket',
+    ]) {
+      testWidgets('$built asks its own questions', (tester) async {
+        final errors = await pumpPromo(tester, serviceKey: built);
+        expect(errors, isEmpty, reason: errors.join('\n---\n'));
+        expect(find.byType(FlightInquirySection), findsNothing,
+            reason: 'falling back to the flight form is the whole '
+                'defect: it asks a $built visitor for a cabin class');
+        expect(find.byType(MarketingLeadForm), findsOneWidget);
+      });
+    }
+
+    // `other` and `groundHandling` still have none, and still say so.
+    // A wrong form loses the lead more quietly than no form does.
+    for (final unbuilt in ['other', 'groundHandling']) {
       testWidgets('$unbuilt shows WhatsApp, never the wrong form',
           (tester) async {
         final errors = await pumpPromo(tester, serviceKey: unbuilt);
         expect(errors, isEmpty, reason: errors.join('\n---\n'));
-        expect(find.byType(FlightInquirySection), findsNothing,
-            reason: 'falling back to the flight form is the whole '
-                'defect: it asks a $unbuilt visitor for a cabin class');
+        expect(find.byType(FlightInquirySection), findsNothing);
         expect(find.byType(MarketingLeadForm), findsNothing);
         expect(find.text('Message us on WhatsApp'), findsOneWidget);
       });
@@ -182,12 +201,16 @@ void main() {
       //   CampaignRouting(serviceKey: …) builds the ROUTING side, which
       //   is the authority the pair is derived from;
       //   the seed button writes a page with no routing document at
-      //   all, so there is no second copy to disagree with.
+      //   all, so there is no second copy to disagree with;
+      //   and a widget handed `_routing.serviceKey` is READING the
+      //   authority, not minting a second copy of it — the form panel
+      //   needs to know which service's questions to show.
       final byHand = [
         for (final m in RegExp('serviceKey: ').allMatches(src))
           src.substring(m.start, m.end + 24)
       ]
           .where((x) => !x.startsWith("serviceKey: 'flight'"))
+          .where((x) => !x.startsWith('serviceKey: _routing.serviceKey'))
           .where((x) => !src.substring(0, src.indexOf(x))
               .endsWith('CampaignRouting('))
           .toList();

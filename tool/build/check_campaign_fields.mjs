@@ -38,14 +38,11 @@ const fanout = readFileSync('functions/request-fanout.js', 'utf8');
 // the defect above looked like from here.
 const CUSTOMER_ONLY = {
   flexibleDates: 'a negotiating position, not a requirement — telling a '
-    + 'supplier the dates are flexible invites a worse fare',
-  baggage: 'quoted per airline after the fare is chosen, not before',
-  notes: 'carried by VENDOR_FIELDS as free text; not a column',
-  tripType: 'derived by tripTypeOf() from the segments, not read as a '
-    + 'field',
-  days: 'the desk derives the package length from the nights',
-  visaIncluded: 'read by the umrah builder only',
-  transportIncluded: 'read by the umrah builder only',
+    + 'supplier the dates are flexible before they quote invites a worse '
+    + 'fare, so the desk decides when to mention it',
+  days: 'the umrah builder derives the package length from the Makkah '
+    + 'and Madinah nights; the transport builder DOES read this one, and '
+    + 'is matched above',
 };
 
 function serviceForms() {

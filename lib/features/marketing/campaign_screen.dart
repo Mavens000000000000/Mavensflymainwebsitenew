@@ -159,6 +159,7 @@ class CampaignScreen extends StatelessWidget {
                     : const CampaignConfig()),
             live: page.liveNow,
             pageOpensAtIso: preStart ? startAt.toIso8601String() : '',
+            form: page.form,
             seo: page.seo,
             utm: utm);
       },
@@ -177,6 +178,7 @@ class CampaignPageView extends StatefulWidget {
     required this.content,
     this.campaign = const CampaignConfig(),
     this.serviceKey = '',
+    this.form,
     this.live = true,
     this.pageOpensAtIso = '',
     this.seo = const {},
@@ -192,6 +194,10 @@ class CampaignPageView extends StatefulWidget {
   /// [_CampaignPageViewState._serviceForm]. Empty means a page saved
   /// before the field existed, and keeps the historic flight form.
   final String serviceKey;
+
+  /// This campaign's own questions, when marketing has edited them.
+  /// Null keeps the built-in spec for [serviceKey] — see [campaignForm].
+  final MarketingFormSpec? form;
 
   final bool live;
 
@@ -379,7 +385,7 @@ class _CampaignPageViewState extends State<CampaignPageView> {
             'written confirmation.'),
       );
     }
-    final spec = marketingFormFor(key);
+    final spec = campaignForm(widget.form, key);
     if (spec == null) return _NoFormYet(onWhatsApp: _openCampaignWhatsApp);
     return MarketingLeadForm(
       spec: spec,
