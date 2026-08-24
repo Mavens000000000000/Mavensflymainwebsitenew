@@ -15,6 +15,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
@@ -103,7 +104,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
     final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Campaign routing',
-          style: AppType.eyebrow(color: AppColors.ink500)),
+          style: AppType.eyebrow(color: cc.ink500)),
       const SizedBox(height: 6),
       _statusBanner(),
       const SizedBox(height: 10),
@@ -140,7 +141,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
       // staff email addresses do not belong anywhere near a page an
       // ad links to.
       Text('Lead handling (our team)',
-          style: AppType.bodySmall(color: AppColors.ink700)
+          style: AppType.bodySmall(color: cc.ink700)
               .copyWith(fontWeight: FontWeight.w700)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
@@ -177,7 +178,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
       ),
       const SizedBox(height: 14),
 
-      Text('Vendor routing', style: AppType.bodySmall(color: AppColors.ink700)
+      Text('Vendor routing', style: AppType.bodySmall(color: cc.ink700)
           .copyWith(fontWeight: FontWeight.w700)),
       for (final mode in CampaignRoutingMode.values)
         RadioListTile<CampaignRoutingMode>(
@@ -190,7 +191,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
           contentPadding: EdgeInsets.zero,
           title: Text(mode.label, style: AppType.bodySmall()),
           subtitle: Text(_modeBlurb(mode),
-              style: AppType.bodySmall(color: AppColors.ink500)),
+              style: AppType.bodySmall(color: cc.ink500)),
         ),
 
       // ── Campaign-specific vendors: the campaign's own book.
@@ -203,20 +204,20 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
       if (_r.mode.usesExplicitVendors) ...[
         const SizedBox(height: 12),
         Text('Vendors for this campaign (${_r.vendorIds.length} selected)',
-            style: AppType.bodySmall(color: AppColors.ink700)
+            style: AppType.bodySmall(color: cc.ink700)
                 .copyWith(fontWeight: FontWeight.w700)),
         Text('Only these suppliers receive this campaign. Nothing here '
             'is inferred from the campaign type.',
-            style: AppType.bodySmall(color: AppColors.ink500)),
+            style: AppType.bodySmall(color: cc.ink500)),
         const SizedBox(height: 6),
         if (vendors.isEmpty)
           Text('No vendors found. Add them in Procurement Desk › Vendors.',
-              style: AppType.bodySmall(color: AppColors.error))
+              style: AppType.bodySmall(color: cc.error))
         else
           Container(
             constraints: const BoxConstraints(maxHeight: 220),
             decoration: BoxDecoration(
-              border: Border.all(color: AppColors.ink200),
+              border: Border.all(color: cc.ink200),
               borderRadius: BorderRadius.circular(8),
             ),
             child: ListView(shrinkWrap: true, children: [
@@ -241,7 +242,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
                         if (!v.enabled) 'INACTIVE',
                         if (v.sheetId.isEmpty) 'no sheet',
                       ].join(' · '),
-                      style: AppType.bodySmall(color: AppColors.ink500)),
+                      style: AppType.bodySmall(color: cc.ink500)),
                 ),
             ]),
           ),
@@ -302,7 +303,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
     final staff = ref.watch(staffListProvider).value;
     if (staff == null) {
       return Text('Loading the staff list…',
-          style: AppType.bodySmall(color: AppColors.textTertiary));
+          style: AppType.bodySmall(color: cc.textTertiary));
     }
     final pickable = [
       for (final m in staff)
@@ -310,7 +311,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
     ]..sort((a, b) => a.email.compareTo(b.email));
     if (pickable.isEmpty) {
       return Text('No staff accounts to assign to yet.',
-          style: AppType.bodySmall(color: AppColors.textTertiary));
+          style: AppType.bodySmall(color: cc.textTertiary));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
@@ -318,7 +319,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
               ? 'Assign to (nobody — the lead sits in the department '
                   'queue)'
               : 'Assign to · ${_r.assignTo.first} owns it',
-          style: AppType.bodySmall(color: AppColors.textSecondary)),
+          style: AppType.bodySmall(color: cc.textSecondary)),
       const SizedBox(height: 6),
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final m in pickable)
@@ -353,7 +354,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
 
   Widget _statusBanner() {
     final configured = _r.isConfigured;
-    final color = configured ? AppColors.success : AppColors.error;
+    final color = configured ? cc.success : cc.error;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(10),
@@ -374,7 +375,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
                     '${_r.mode.usesExplicitVendors ? ', ${_r.vendorIds.length} vendor(s)' : ''}.'
                 : 'Vendor routing is not configured. Requests will be '
                     'stored in the system but will NOT be sent to vendors.',
-            style: AppType.bodySmall(color: AppColors.ink700)
+            style: AppType.bodySmall(color: cc.ink700)
                 .copyWith(fontWeight: FontWeight.w600),
           ),
         ),
@@ -387,19 +388,19 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.ink50,
+        color: cc.ink50,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Campaign Google Sheet',
-            style: AppType.bodySmall(color: AppColors.ink700)
+            style: AppType.bodySmall(color: cc.ink700)
                 .copyWith(fontWeight: FontWeight.w700)),
         Text(
             has
                 ? 'Every selected vendor quotes into this one book.'
                 : 'Not connected. Create a sheet, or paste an existing '
                     'sheet id below.',
-            style: AppType.bodySmall(color: AppColors.ink500)),
+            style: AppType.bodySmall(color: cc.ink500)),
         const SizedBox(height: 8),
         TextFormField(
           key: ValueKey('campaign-sheet-${_r.sheetId}'),
@@ -439,7 +440,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
           const SizedBox(height: 8),
           Text(_sheetResult,
               style: AppType.bodySmall(
-                  color: _sheetOk ? AppColors.success : AppColors.error)),
+                  color: _sheetOk ? cc.success : cc.error)),
         ],
       ]),
     );

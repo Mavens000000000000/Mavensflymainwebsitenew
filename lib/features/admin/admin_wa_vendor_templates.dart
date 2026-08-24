@@ -26,6 +26,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
@@ -198,7 +199,7 @@ class _AdminVendorWaTemplatesState
                 decoration: BoxDecoration(
                   color: const Color(0xFFF2F6FA),
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: AppColors.line),
+                  border: Border.all(color: cc.line),
                 ),
                 child: Text(
                     '{{1}} = ${_previewVars?['1'] ?? '…'}\n'
@@ -214,7 +215,7 @@ class _AdminVendorWaTemplatesState
                   'email can appear: the variables are built from '
                   'operational fields only.',
                   style: AppType.bodySmall(
-                      color: AppColors.textSecondary)),
+                      color: cc.textSecondary)),
             ],
           ),
         ),
@@ -597,8 +598,8 @@ class _AdminVendorWaTemplatesState
                             ? Icons.verified_outlined
                             : Icons.info_outline,
                         color: gaps.isEmpty
-                            ? AppColors.success
-                            : AppColors.gold700),
+                            ? cc.success
+                            : cc.gold700),
                     const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: Text(
@@ -620,7 +621,7 @@ class _AdminVendorWaTemplatesState
                       padding: const EdgeInsets.only(top: 4, left: 28),
                       child: Text('· $g',
                           style: AppType.bodySmall(
-                                  color: AppColors.textSecondary)
+                                  color: cc.textSecondary)
                               .copyWith(fontSize: 11.5)),
                     ),
                   if (unapproved.isNotEmpty)
@@ -631,7 +632,7 @@ class _AdminVendorWaTemplatesState
                           '${unapproved.take(6).join(' · ')}'
                           '${unapproved.length > 6 ? ' …' : ''}. '
                           'Press "Validate all".',
-                          style: AppType.bodySmall(color: AppColors.gold700)
+                          style: AppType.bodySmall(color: cc.gold700)
                               .copyWith(fontSize: 11.5)),
                     ),
                 ],
@@ -675,7 +676,7 @@ class _AdminVendorWaTemplatesState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('TEMPLATE VARIABLES — the fixed contract',
-                      style: AppType.eyebrow(color: AppColors.gold600)),
+                      style: AppType.eyebrow(color: cc.gold600)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'Build every template body in Twilio\'s Content '
@@ -705,7 +706,7 @@ class _AdminVendorWaTemplatesState
                     'Twilio Console › Content Template Builder, then '
                     'press "Register template" and paste its HX… SID.',
                     style: AppType.bodySmall(
-                        color: AppColors.textSecondary)),
+                        color: cc.textSecondary)),
               )
             else
               for (final t in templates)
@@ -713,12 +714,12 @@ class _AdminVendorWaTemplatesState
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(AppSpace.md),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: cc.surface,
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
                         color: t['enabled'] != false
-                            ? AppColors.line
-                            : AppColors.gold700),
+                            ? cc.line
+                            : cc.gold700),
                   ),
                   child: Row(children: [
                     Expanded(
@@ -735,8 +736,8 @@ class _AdminVendorWaTemplatesState
                                     ? 'ACTIVE'
                                     : 'DISABLED — sends blocked',
                                 t['enabled'] != false
-                                    ? AppColors.success
-                                    : AppColors.gold700),
+                                    ? cc.success
+                                    : cc.gold700),
                             const SizedBox(width: AppSpace.sm),
                             // Live verdict from the last Validate run:
                             // configured and will-deliver are
@@ -761,16 +762,16 @@ class _AdminVendorWaTemplatesState
                                   _ => 'NOT VALIDATED',
                                 },
                                 switch (s) {
-                                  'approved' || 'valid' => AppColors.success,
+                                  'approved' || 'valid' => cc.success,
                                   'pending' ||
                                   'unapproved' ||
                                   'error' =>
-                                    AppColors.gold700,
+                                    cc.gold700,
                                   'rejected' ||
                                   'missing' ||
                                   'invalid' =>
-                                    AppColors.error,
-                                  _ => AppColors.textTertiary,
+                                    cc.error,
+                                  _ => cc.textTertiary,
                                 },
                               );
                             }(),
@@ -781,7 +782,7 @@ class _AdminVendorWaTemplatesState
                               ' · ${vendorWaEventLabel('${t['event'] ?? ''}')}'
                               ' · ${_maskSid('${t['sid'] ?? ''}')}',
                               style: AppType.bodySmall(
-                                      color: AppColors.textSecondary)
+                                      color: cc.textSecondary)
                                   .copyWith(fontSize: 11.5)),
                           // The rejection reason is Meta's own sentence
                           // and the only actionable thing in a
@@ -796,7 +797,7 @@ class _AdminVendorWaTemplatesState
                               padding: const EdgeInsets.only(top: 4),
                               child: Text('Meta says: $why',
                                   style: AppType.bodySmall(
-                                          color: AppColors.error)
+                                          color: cc.error)
                                       .copyWith(fontSize: 11.5)),
                             );
                           }(),

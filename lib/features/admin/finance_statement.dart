@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
@@ -352,7 +353,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               child: Text(
                   'Select a party to build their visa statement.',
                   style:
-                      AppType.body(color: AppColors.textTertiary)),
+                      AppType.body(color: cc.textTertiary)),
             ),
           )
         else ...[
@@ -376,20 +377,20 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         'No ${_visasOnly ? 'visa ' : ''}vouchers for '
                         '${party.name} in this period.',
                         style: AppType.bodySmall(
-                            color: AppColors.textTertiary)),
+                            color: cc.textTertiary)),
                   )
                 : Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: cc.surface,
                       borderRadius:
                           BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: AppColors.ink100),
+                      border: Border.all(color: cc.ink100),
                     ),
                     child: ListView.separated(
                       padding: const EdgeInsets.all(AppSpace.sm),
                       itemCount: lines.length,
-                      separatorBuilder: (_, _) => const Divider(
-                          height: 1, color: AppColors.ink50),
+                      separatorBuilder: (_, _) => Divider(
+                          height: 1, color: cc.ink50),
                       itemBuilder: (context, i) {
                         final l = lines[i];
                         return Padding(
@@ -442,7 +443,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                                     textAlign: TextAlign.right,
                                     style: AppType.bodySmall(
                                             color:
-                                                AppColors.success)
+                                                cc.success)
                                         .copyWith(fontSize: 11.5)),
                               ),
                               SizedBox(
@@ -659,7 +660,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(e,
                               style: AppType.bodySmall(
-                                  color: AppColors.error)),
+                                  color: cc.error)),
                         ),
                     ],
                   ),
@@ -679,23 +680,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.md, vertical: 8),
       decoration: BoxDecoration(
-        color: strong ? AppColors.gold100 : AppColors.ink50,
+        color: strong ? cc.gold100 : cc.ink50,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(
-            color: strong ? AppColors.gold300 : AppColors.ink100),
+            color: strong ? cc.gold300 : cc.ink100),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label.toUpperCase(),
-              style: AppType.eyebrow(color: AppColors.textTertiary)
+              style: AppType.eyebrow(color: cc.textTertiary)
                   .copyWith(fontSize: 8.5, letterSpacing: 1.4)),
           Text(value,
               style: AppType.h3().copyWith(
                   fontSize: strong ? 16 : 14,
                   color: strong
-                      ? AppColors.ink500
-                      : AppColors.textPrimary)),
+                      ? cc.ink500
+                      : cc.textPrimary)),
         ],
       ),
     );

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -95,28 +96,28 @@ class AdminCrmInsights extends ConsumerWidget {
                       label: 'Pending',
                       value: '${total.pending}',
                       icon: Icons.pending_actions_outlined,
-                      color: AppColors.ink500),
+                      color: cc.ink500),
                   StatCard(
                       label: 'Converted',
                       value: '${total.won}',
                       icon: Icons.emoji_events_outlined,
-                      color: AppColors.success),
+                      color: cc.success),
                   StatCard(
                       label: 'Lost',
                       value: '${total.lost}',
                       icon: Icons.trending_down,
-                      color: AppColors.textTertiary),
+                      color: cc.textTertiary),
                   StatCard(
                       label: 'Conversion',
                       value:
                           '${total.conversion.toStringAsFixed(1)}%',
                       icon: Icons.percent,
-                      color: AppColors.gold600),
+                      color: cc.gold600),
                   StatCard(
                       label: 'Actions today',
                       value: '${handledToday.length}',
                       icon: Icons.bolt_outlined,
-                      color: AppColors.ink800,
+                      color: cc.ink800,
                       caption: 'status changes, notes, assignments'),
                 ],
               ),
@@ -134,7 +135,7 @@ class AdminCrmInsights extends ConsumerWidget {
                   byStaff, staffName),
               const SizedBox(height: AppSpace.lg),
               Text('TEAM ACTIVITY — TODAY',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
+                  style: AppType.eyebrow(color: cc.gold600)),
               const SizedBox(height: AppSpace.sm),
               AdminPanel(
                 padding: const EdgeInsets.all(AppSpace.sm),
@@ -148,17 +149,17 @@ class AdminCrmInsights extends ConsumerWidget {
                         for (final a in handledToday.take(30))
                           ListTile(
                             dense: true,
-                            leading: const Icon(Icons.bolt_outlined,
-                                size: 16, color: AppColors.gold600),
+                            leading: Icon(Icons.bolt_outlined,
+                                size: 16, color: cc.gold600),
                             title: Text(a.summary,
                                 style: AppType.bodySmall().copyWith(
-                                    color: AppColors.textPrimary)),
+                                    color: cc.textPrimary)),
                             subtitle: Text(
                                 '${staffName(a.byEmail)} · '
                                 '${Department.byId(a.dept).label} · '
                                 '${a.at == null ? '' : _dayFmt.format(a.at!)}',
                                 style: AppType.bodySmall(
-                                        color: AppColors.textTertiary)
+                                        color: cc.textTertiary)
                                     .copyWith(fontSize: 10.5)),
                           ),
                       ]),
@@ -213,7 +214,7 @@ class AdminCrmInsights extends ConsumerWidget {
         Row(children: [
           Expanded(
               child: Text(title.toUpperCase(),
-                  style: AppType.eyebrow(color: AppColors.gold600))),
+                  style: AppType.eyebrow(color: cc.gold600))),
           IconButton(
             tooltip: 'Export Excel',
             icon: const Icon(Icons.grid_on, size: 16),
@@ -261,7 +262,7 @@ class AdminCrmInsights extends ConsumerWidget {
                         DataRow(cells: [
                           DataCell(Text(r.first,
                               style: AppType.bodySmall().copyWith(
-                                  color: AppColors.textPrimary,
+                                  color: cc.textPrimary,
                                   fontWeight: FontWeight.w600))),
                           for (final v in r.skip(1))
                             DataCell(Text(v,

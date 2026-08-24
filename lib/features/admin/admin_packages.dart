@@ -10,6 +10,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -189,12 +190,12 @@ class _AdminPackagesSectionState
           height: 42,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: (p.enabled ? AppColors.gold600 : AppColors.textTertiary)
+            color: (p.enabled ? cc.gold600 : cc.textTertiary)
                 .withValues(alpha: .1),
             border: Border.all(
                 color: p.enabled
-                    ? AppColors.gold600
-                    : AppColors.textTertiary),
+                    ? cc.gold600
+                    : cc.textTertiary),
           ),
           child: Icon(
               p.category == PackageCategory.umrah
@@ -202,8 +203,8 @@ class _AdminPackagesSectionState
                   : Icons.travel_explore_outlined,
               size: 19,
               color: p.enabled
-                  ? AppColors.gold600
-                  : AppColors.textTertiary),
+                  ? cc.gold600
+                  : cc.textTertiary),
         ),
         title: Row(children: [
           Flexible(
@@ -211,14 +212,14 @@ class _AdminPackagesSectionState
                   overflow: TextOverflow.ellipsis,
                   style: AppType.h3().copyWith(fontSize: 15))),
           const SizedBox(width: 8),
-          StatusPill(p.typeLabel, AppColors.ink500),
+          StatusPill(p.typeLabel, cc.ink500),
           if (p.featured) ...[
             const SizedBox(width: 6),
-            const StatusPill('featured', AppColors.gold600),
+            StatusPill('featured', cc.gold600),
           ],
           if (!p.enabled) ...[
             const SizedBox(width: 6),
-            const StatusPill('hidden', AppColors.error),
+            StatusPill('hidden', cc.error),
           ],
         ]),
         subtitle: Text(
@@ -261,8 +262,8 @@ class _AdminPackagesSectionState
                     : Icons.visibility_off_outlined,
                 size: 18,
                 color: p.enabled
-                    ? AppColors.success
-                    : AppColors.textTertiary),
+                    ? cc.success
+                    : cc.textTertiary),
             onPressed: () => repo.saveDoc(
                 'packages', p.id, {'enabled': !p.enabled},
                 logAs:
@@ -270,8 +271,8 @@ class _AdminPackagesSectionState
           ),
           IconButton(
             tooltip: 'Delete',
-            icon: const Icon(Icons.delete_outline,
-                size: 18, color: AppColors.error),
+            icon: Icon(Icons.delete_outline,
+                size: 18, color: cc.error),
             onPressed: () async {
               final ok = await confirmDialog(context,
                   title: 'Delete "${p.title}"?',
@@ -785,7 +786,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: AppType.eyebrow(color: AppColors.gold600)),
+        Text(title, style: AppType.eyebrow(color: cc.gold600)),
         const SizedBox(height: AppSpace.sm),
         for (final (i, row) in rows.indexed)
           Padding(

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 
@@ -18,7 +19,7 @@ class StatCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
-    this.color = AppColors.gold600,
+    this.color,
     this.caption,
     this.onTap,
   });
@@ -26,12 +27,17 @@ class StatCard extends StatelessWidget {
   final String label;
   final String value;
   final IconData icon;
-  final Color color;
+
+  /// Nullable so the DEFAULT can be resolved at build time. A default
+  /// parameter value must be a compile-time constant, and the accent is
+  /// no longer one — it depends on which brightness the console is in.
+  final Color? color;
   final String? caption;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? cc.gold600;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -39,9 +45,9 @@ class StatCard extends StatelessWidget {
         width: 190,
         padding: const EdgeInsets.all(AppSpace.md),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: cc.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: cc.line),
           boxShadow: AppShadows.rest,
         ),
         child: Column(
@@ -61,7 +67,7 @@ class StatCard extends StatelessWidget {
                 child: Text(label.toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                    style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 9, letterSpacing: 1.2)),
               ),
             ]),
@@ -73,7 +79,7 @@ class StatCard extends StatelessWidget {
               Text(caption!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                  style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
             ],
           ],
@@ -89,7 +95,7 @@ class StatCard extends StatelessWidget {
 /// agreed, and the places they did not were the ones that mattered:
 /// "needs review" on the hotel desk was gold700 while "fresh" on the
 /// leads board was gold600 — two different blues for two different
-/// meanings that a glance reads as one. And `AppColors.warning`, added
+/// meanings that a glance reads as one. And `cc.warning`, added
 /// precisely so that "awaiting a human" would stop borrowing a colour
 /// that means something else, was defined and then never used by
 /// anything.
@@ -117,12 +123,12 @@ enum StatusTone {
   idle;
 
   Color get color => switch (this) {
-        StatusTone.waiting => AppColors.gold600,
-        StatusTone.working => AppColors.ink500,
-        StatusTone.needsReview => AppColors.warning,
-        StatusTone.good => AppColors.success,
-        StatusTone.bad => AppColors.error,
-        StatusTone.idle => AppColors.textTertiary,
+        StatusTone.waiting => cc.gold600,
+        StatusTone.working => cc.ink500,
+        StatusTone.needsReview => cc.warning,
+        StatusTone.good => cc.success,
+        StatusTone.bad => cc.error,
+        StatusTone.idle => cc.textTertiary,
       };
 }
 
@@ -195,10 +201,10 @@ class AppMeter extends StatelessWidget {
     final p = percent.clamp(0, 100);
     final c = tone ??
         (p >= 100
-            ? AppColors.success
+            ? cc.success
             : p >= 50
-                ? AppColors.ink500
-                : AppColors.warning);
+                ? cc.ink500
+                : cc.warning);
     // ── THE BAR YIELDS, THE NUMBER NEVER DOES ─────────────────────────
     //
     // A table column is as wide as the caller made it, and this one
@@ -222,7 +228,7 @@ class AppMeter extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: p / 100,
                 minHeight: 5,
-                backgroundColor: AppColors.line,
+                backgroundColor: cc.line,
                 valueColor: AlwaysStoppedAnimation(c),
               ),
             ),
@@ -230,7 +236,7 @@ class AppMeter extends StatelessWidget {
         ),
         const SizedBox(width: 7),
         Text('$p%',
-            style: AppType.labelSmall(color: AppColors.textPrimary)
+            style: AppType.labelSmall(color: cc.textPrimary)
                 .copyWith(fontFeatures: const [
               FontFeature.tabularFigures(),
             ])),
@@ -274,11 +280,11 @@ class SectionToolbar extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
               decoration: BoxDecoration(
-                color: AppColors.gold100,
+                color: cc.gold100,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               child: Text('$count',
-                  style: AppType.h3(color: AppColors.gold700)
+                  style: AppType.h3(color: cc.gold700)
                       .copyWith(fontSize: 12)),
             ),
           ],
@@ -287,7 +293,7 @@ class SectionToolbar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(subtitle!,
-                style: AppType.bodySmall(color: AppColors.textTertiary)),
+                style: AppType.bodySmall(color: cc.textTertiary)),
           ),
       ],
     );
@@ -351,8 +357,8 @@ class AsyncSection<T> extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off_outlined,
-                size: 36, color: AppColors.textTertiary),
+            Icon(Icons.cloud_off_outlined,
+                size: 36, color: cc.textTertiary),
             const SizedBox(height: AppSpace.md),
             Text('Could not load $what', style: AppType.h3()),
             const SizedBox(height: 4),
@@ -405,9 +411,9 @@ class FilterDropdown<T> extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        color: Colors.white,
+        color: cc.surface,
       ),
       child: DropdownButton<T>(
         value: value,
@@ -421,7 +427,7 @@ class FilterDropdown<T> extends StatelessWidget {
                 value: item,
                 child: Text('$label: ${display(item)}',
                     style: AppType.bodySmall()
-                        .copyWith(color: AppColors.textPrimary))),
+                        .copyWith(color: cc.textPrimary))),
         ],
         onChanged: (v) => onChanged(v as T),
       ),
@@ -481,10 +487,10 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: AppColors.gold100,
+                color: cc.gold100,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 34, color: AppColors.gold600),
+              child: Icon(icon, size: 34, color: cc.gold600),
             ),
             const SizedBox(height: AppSpace.md),
             Text(title, style: AppType.h3(), textAlign: TextAlign.center),
@@ -492,7 +498,7 @@ class EmptyState extends StatelessWidget {
             Text(message,
                 textAlign: TextAlign.center,
                 style:
-                    AppType.bodySmall(color: AppColors.textTertiary)),
+                    AppType.bodySmall(color: cc.textTertiary)),
             if (action != null) ...[
               const SizedBox(height: AppSpace.md),
               action!,
@@ -516,9 +522,9 @@ class AdminPanel extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
         boxShadow: AppShadows.rest,
       ),
       child: child,
@@ -543,7 +549,7 @@ Future<bool> confirmDialog(BuildContext context,
             child: const Text('Cancel')),
         FilledButton(
           style: destructive
-              ? FilledButton.styleFrom(backgroundColor: AppColors.error)
+              ? FilledButton.styleFrom(backgroundColor: cc.error)
               : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(confirmLabel),
@@ -576,7 +582,7 @@ Future<bool> runGuarded(
     if (context.mounted) {
       final isDenied = e.toString().contains('permission-denied');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: AppColors.error,
+        backgroundColor: cc.error,
         content: Text(isDenied
             ? (denied ??
                 'Your account does not have permission for this action. '
@@ -602,10 +608,10 @@ class InfoHint extends StatelessWidget {
       message: message,
       waitDuration: const Duration(milliseconds: 250),
       constraints: const BoxConstraints(maxWidth: 340),
-      child: const Padding(
+      child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 4),
         child: Icon(Icons.info_outline,
-            size: 15, color: AppColors.textTertiary),
+            size: 15, color: cc.textTertiary),
       ),
     );
   }
@@ -629,13 +635,13 @@ class DetailRow extends StatelessWidget {
           SizedBox(
             width: 150,
             child: Text(label,
-                style: AppType.bodySmall(color: AppColors.textTertiary)
+                style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11.5)),
           ),
           Expanded(
               child: SelectableText(value,
                   style: AppType.bodySmall()
-                      .copyWith(color: AppColors.textPrimary))),
+                      .copyWith(color: cc.textPrimary))),
         ],
       ),
     );

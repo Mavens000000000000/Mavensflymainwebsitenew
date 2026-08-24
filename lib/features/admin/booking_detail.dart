@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
@@ -120,8 +121,8 @@ class BookingDetailDialog extends ConsumerWidget {
             b.stage != BookingStage.cancelled)
           TextButton(
             onPressed: () => _cancel(context, repo, b),
-            child: const Text('Cancel booking',
-                style: TextStyle(color: AppColors.error)),
+            child: Text('Cancel booking',
+                style: TextStyle(color: cc.error)),
           ),
         TextButton(
             onPressed: () => Navigator.pop(context),
@@ -153,10 +154,10 @@ class BookingDetailDialog extends ConsumerWidget {
       Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment:
           WrapCrossAlignment.center, children: [
         Text(b.number,
-            style: AppType.bodySmall(color: AppColors.textTertiary)),
+            style: AppType.bodySmall(color: cc.textTertiary)),
         StatusPill(b.stage.label, _stageColour(b.stage)),
         if (b.isTravelReady)
-          const StatusPill('READY TO TRAVEL', AppColors.success),
+          StatusPill('READY TO TRAVEL', cc.success),
         if (days != null)
           StatusPill(
               days < 0
@@ -164,7 +165,7 @@ class BookingDetailDialog extends ConsumerWidget {
                   : days == 0
                       ? 'TRAVELS TODAY'
                       : '$days days',
-              days <= 2 && days >= 0 ? AppColors.error : AppColors.ink500),
+              days <= 2 && days >= 0 ? cc.error : cc.ink500),
       ]),
     ]);
   }
@@ -173,7 +174,7 @@ class BookingDetailDialog extends ConsumerWidget {
   Widget _alerts(ConfirmedBooking b, DateTime now) {
     final lines = <(String, Color)>[];
     for (final t in b.overdueTasks(now)) {
-      lines.add(('Overdue: ${t.title}', AppColors.error));
+      lines.add(('Overdue: ${t.title}', cc.error));
     }
     for (final c in b.components) {
       for (final d in c.deadlines) {
@@ -182,7 +183,7 @@ class BookingDetailDialog extends ConsumerWidget {
         lines.add((
           '${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"} '
               '${_when(d.at)} ${d.tzLabel}',
-          tier == AlertTier.critical ? AppColors.error : AppColors.gold700,
+          tier == AlertTier.critical ? cc.error : cc.gold700,
         ));
       }
     }
@@ -191,14 +192,14 @@ class BookingDetailDialog extends ConsumerWidget {
         '${bookingSpecFor(c.kind).label} is marked confirmed with no '
             'supplier reference — there is nothing to prove the booking '
             'exists.',
-        AppColors.error,
+        cc.error,
       ));
     }
     if (b.cancellation.refundOutstanding) {
       lines.add((
         'Refund of PKR ${b.cancellation.refundDuePkr} is owed and has '
             'not been paid.',
-        AppColors.error,
+        cc.error,
       ));
     }
     if (lines.isEmpty) return const SizedBox.shrink();
@@ -233,7 +234,7 @@ class BookingDetailDialog extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
           Row(children: [
-            Text('MONEY', style: AppType.eyebrow(color: AppColors.gold600)),
+            Text('MONEY', style: AppType.eyebrow(color: cc.gold600)),
             const SizedBox(width: 6),
             const InfoHint(
                 'These figures are read from the invoice and the ledger. '
@@ -257,7 +258,7 @@ class BookingDetailDialog extends ConsumerWidget {
                             : 'Invoice ${b.invoiceNumber} is not in the '
                                 'loaded window — open Invoices to see it.',
                     style:
-                        AppType.bodySmall(color: AppColors.textSecondary)),
+                        AppType.bodySmall(color: cc.textSecondary)),
               ),
               if (canManage &&
                   (b.invoiceNumber.isEmpty ||
@@ -292,8 +293,8 @@ class BookingDetailDialog extends ConsumerWidget {
             if (m.hasInvoice)
               _fig('Outstanding', m.outstandingPkr,
                   colour: m.outstandingPkr > 0
-                      ? AppColors.error
-                      : AppColors.success),
+                      ? cc.error
+                      : cc.success),
           ]),
         ]),
       ),
@@ -303,14 +304,14 @@ class BookingDetailDialog extends ConsumerWidget {
   Widget _fig(String label, int pkr, {String? caption, Color? colour}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
-            style: AppType.eyebrow(color: AppColors.textTertiary)
+            style: AppType.eyebrow(color: cc.textTertiary)
                 .copyWith(fontSize: 9)),
         Text('PKR $pkr',
-            style: AppType.h3(color: colour ?? AppColors.ink800)
+            style: AppType.h3(color: colour ?? cc.ink800)
                 .copyWith(fontSize: 15)),
         if (caption != null)
           Text(caption,
-              style: AppType.bodySmall(color: AppColors.textTertiary)
+              style: AppType.bodySmall(color: cc.textTertiary)
                   .copyWith(fontSize: 10)),
       ]);
 
@@ -323,7 +324,7 @@ class BookingDetailDialog extends ConsumerWidget {
             children: [
           Row(children: [
             Text('SERVICES',
-                style: AppType.eyebrow(color: AppColors.gold600)),
+                style: AppType.eyebrow(color: cc.gold600)),
             const Spacer(),
             if (canManage)
               TextButton.icon(
@@ -337,7 +338,7 @@ class BookingDetailDialog extends ConsumerWidget {
                 'Nothing recorded yet. Add the flight, hotel or visa that '
                 'was actually booked — the checklist and the deadlines '
                 'come with it.',
-                style: AppType.bodySmall(color: AppColors.textSecondary)),
+                style: AppType.bodySmall(color: cc.textSecondary)),
           for (final c in b.components)
             _ComponentTile(
               component: c,
@@ -372,7 +373,7 @@ class BookingDetailDialog extends ConsumerWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
           Row(children: [
-            Text('WORK', style: AppType.eyebrow(color: AppColors.gold600)),
+            Text('WORK', style: AppType.eyebrow(color: cc.gold600)),
             const SizedBox(width: 6),
             const InfoHint(
                 'Readiness waits on the BLOCKING items only. A booking at '
@@ -382,12 +383,12 @@ class BookingDetailDialog extends ConsumerWidget {
             const Spacer(),
             Text('${(b.completion * 100).round()}% · ${b.blockers.length} '
                 'blocking',
-                style: AppType.bodySmall(color: AppColors.textTertiary)),
+                style: AppType.bodySmall(color: cc.textTertiary)),
           ]),
           const SizedBox(height: AppSpace.sm),
           if (b.tasks.isEmpty)
             Text('Add a service and its checklist appears here.',
-                style: AppType.bodySmall(color: AppColors.textSecondary)),
+                style: AppType.bodySmall(color: cc.textSecondary)),
           for (final t in [...open, ...done])
             _TaskTile(
               task: t,
@@ -408,7 +409,7 @@ class BookingDetailDialog extends ConsumerWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start,
               children: [
             Text('CUSTOMER & LINKS',
-                style: AppType.eyebrow(color: AppColors.gold600)),
+                style: AppType.eyebrow(color: cc.gold600)),
             const SizedBox(height: AppSpace.sm),
             DetailRow('Name', b.customerName),
             DetailRow('Phone', b.phone),
@@ -500,7 +501,7 @@ class BookingDetailDialog extends ConsumerWidget {
               child: const Text('Keep it')),
           FilledButton(
               style:
-                  FilledButton.styleFrom(backgroundColor: AppColors.error),
+                  FilledButton.styleFrom(backgroundColor: cc.error),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Cancel booking')),
         ],
@@ -517,11 +518,11 @@ class BookingDetailDialog extends ConsumerWidget {
 }
 
 Color _stageColour(BookingStage s) => switch (s) {
-      BookingStage.cancelled => AppColors.error,
-      BookingStage.onHold => AppColors.textTertiary,
-      BookingStage.completed || BookingStage.ready => AppColors.success,
-      BookingStage.travelling => AppColors.ink500,
-      _ => AppColors.gold700,
+      BookingStage.cancelled => cc.error,
+      BookingStage.onHold => cc.textTertiary,
+      BookingStage.completed || BookingStage.ready => cc.success,
+      BookingStage.travelling => cc.ink500,
+      _ => cc.gold700,
     };
 
 String _when(DateTime utc) {
@@ -563,10 +564,10 @@ class _ComponentTile extends StatelessWidget {
         StatusPill(
             c.status.label,
             c.isConfirmed
-                ? AppColors.success
+                ? cc.success
                 : c.confirmationUnproven
-                    ? AppColors.error
-                    : AppColors.gold700),
+                    ? cc.error
+                    : cc.gold700),
       ]),
       subtitle: Text(
         [
@@ -624,7 +625,7 @@ class _TaskTile extends StatelessWidget {
                 ? TextDecoration.lineThrough
                 : null,
             color: t.state == TaskState.waived
-                ? AppColors.textTertiary
+                ? cc.textTertiary
                 : null,
           )),
       subtitle: Text(
@@ -650,7 +651,7 @@ class _TaskTile extends StatelessWidget {
           if (t.owner.isNotEmpty) t.owner,
         ].join(' · '),
         style: AppType.bodySmall(
-                color: overdue ? AppColors.error : AppColors.textTertiary)
+                color: overdue ? cc.error : cc.textTertiary)
             .copyWith(fontSize: 10.5),
       ),
       trailing: onSet == null
@@ -722,7 +723,7 @@ class _Timeline extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpace.md),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-          Text('HISTORY', style: AppType.eyebrow(color: AppColors.gold600)),
+          Text('HISTORY', style: AppType.eyebrow(color: cc.gold600)),
           const SizedBox(height: AppSpace.sm),
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance
@@ -1013,7 +1014,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   Widget _deadlineEditor() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Text('DEADLINES', style: AppType.eyebrow(color: AppColors.gold600)),
+        Text('DEADLINES', style: AppType.eyebrow(color: cc.gold600)),
         const SizedBox(width: 6),
         const InfoHint(
             'Stored as a moment, so the system can chase it. A hotel\'s '
@@ -1028,7 +1029,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       ]),
       if (_deadlines.isEmpty)
         Text('None recorded.',
-            style: AppType.bodySmall(color: AppColors.textSecondary)),
+            style: AppType.bodySmall(color: cc.textSecondary)),
       for (final d in _deadlines)
         ListTile(
           dense: true,

@@ -36,8 +36,8 @@ library;
 
 import 'dart:convert';
 
-import 'attribution_store_stub.dart'
-    if (dart.library.js_interop) 'attribution_store_web.dart';
+import '../storage/local_store_stub.dart'
+    if (dart.library.js_interop) '../storage/local_store_web.dart';
 
 /// The parameters worth keeping, in the order a report reads them.
 ///
@@ -272,7 +272,7 @@ Attribution captureAttribution(Uri uri, {String referrer = ''}) {
   }
   _memory = arriving;
   try {
-    writeAttributionRaw(_storageKey, json.encode(arriving.toMap()));
+    writeLocal(_storageKey, json.encode(arriving.toMap()));
   } catch (_) {
     // Private window, storage disabled, quota — the session copy stands.
   }
@@ -288,7 +288,7 @@ Attribution? _memory;
 Attribution? _stored() {
   if (_memory != null) return _memory;
   try {
-    final raw = readAttributionRaw(_storageKey);
+    final raw = readLocal(_storageKey);
     if (raw == null || raw.isEmpty) return null;
     final decoded = json.decode(raw);
     if (decoded is! Map) return null;

@@ -32,6 +32,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
@@ -77,7 +78,7 @@ class BookingCostingPanel extends ConsumerWidget {
             children: [
               Row(children: [
                 Text('COSTING & PROFIT',
-                    style: AppType.eyebrow(color: AppColors.gold600)),
+                    style: AppType.eyebrow(color: cc.gold600)),
                 const SizedBox(width: 6),
                 const InfoHint(
                     'Only staff with "View & manage costing" see this '
@@ -97,7 +98,7 @@ class BookingCostingPanel extends ConsumerWidget {
               // ── What each leg cost ──────────────────────────────────
               if (b.components.isNotEmpty) ...[
                 Text('PER SERVICE',
-                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                    style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 9)),
                 for (final c in b.components)
                   _line(
@@ -111,7 +112,7 @@ class BookingCostingPanel extends ConsumerWidget {
               // ── Everything that belongs to no leg ───────────────────
               Row(children: [
                 Text('OTHER COSTS',
-                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                    style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 9)),
                 const SizedBox(width: 6),
                 const InfoHint(
@@ -121,7 +122,7 @@ class BookingCostingPanel extends ConsumerWidget {
               ]),
               if (b.otherCosts.isEmpty)
                 Text('None recorded.',
-                    style: AppType.bodySmall(color: AppColors.textTertiary))
+                    style: AppType.bodySmall(color: cc.textTertiary))
               else
                 for (var i = 0; i < b.otherCosts.length; i++)
                   _line(
@@ -146,7 +147,7 @@ class BookingCostingPanel extends ConsumerWidget {
                 _fig('Total cost', cost),
                 _fig('Gross profit', profit,
                     caption: '$pct%',
-                    colour: profit < 0 ? AppColors.error : AppColors.success),
+                    colour: profit < 0 ? cc.error : cc.success),
               ]),
               if (profit < 0)
                 Padding(
@@ -155,7 +156,7 @@ class BookingCostingPanel extends ConsumerWidget {
                       'This booking is being sold below what it cost. '
                       'That is either a mistake in the figures or a loss '
                       'somebody decided to take — worth knowing which.',
-                      style: AppType.bodySmall(color: AppColors.error)),
+                      style: AppType.bodySmall(color: cc.error)),
                 ),
             ]),
       ),
@@ -169,7 +170,7 @@ class BookingCostingPanel extends ConsumerWidget {
           Expanded(
             child: Text('$what · $who',
                 overflow: TextOverflow.ellipsis,
-                style: AppType.bodySmall(color: AppColors.textSecondary)),
+                style: AppType.bodySmall(color: cc.textSecondary)),
           ),
           Text('PKR $pkr', style: AppType.bodySmall()),
           if (onRemove != null)
@@ -185,14 +186,14 @@ class BookingCostingPanel extends ConsumerWidget {
   Widget _fig(String label, int pkr, {String? caption, Color? colour}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(),
-            style: AppType.eyebrow(color: AppColors.textTertiary)
+            style: AppType.eyebrow(color: cc.textTertiary)
                 .copyWith(fontSize: 9)),
         Text('PKR $pkr',
-            style: AppType.h3(color: colour ?? AppColors.ink800)
+            style: AppType.h3(color: colour ?? cc.ink800)
                 .copyWith(fontSize: 15)),
         if (caption != null)
           Text(caption,
-              style: AppType.bodySmall(color: AppColors.textTertiary)
+              style: AppType.bodySmall(color: cc.textTertiary)
                   .copyWith(fontSize: 10)),
       ]);
 
@@ -269,7 +270,7 @@ class _CostLineDialogState extends State<_CostLineDialog> {
                     isDense: true)),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
-              Text(_error, style: AppType.bodySmall(color: AppColors.error)),
+              Text(_error, style: AppType.bodySmall(color: cc.error)),
             ],
           ]),
         ),

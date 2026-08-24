@@ -45,7 +45,7 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../core/design/tokens.dart';
+import '../../core/design/console_palette.dart';
 import '../../core/design/typography.dart';
 import '../marketing/campaign_form_spec.dart';
 
@@ -130,7 +130,7 @@ class _CampaignFormPanelState extends State<CampaignFormPanel> {
         'instead, which is honest but converts a fraction as well. '
         'Adding one is an entry in kMarketingForms — in code, where the '
         'build can check that every question reaches a supplier.',
-        tone: AppColors.warning,
+        tone: cc.warning,
       );
     }
     final fields = spec.fields;
@@ -139,12 +139,12 @@ class _CampaignFormPanelState extends State<CampaignFormPanel> {
       children: [
         Row(children: [
           Text('The questions this page asks',
-              style: AppType.eyebrow(color: AppColors.ink500)),
+              style: AppType.eyebrow(color: cc.ink500)),
           const SizedBox(width: 8),
           if (_isCustom)
-            const _Pill('EDITED FOR THIS CAMPAIGN', AppColors.gold700)
+            _Pill('EDITED FOR THIS CAMPAIGN', cc.gold700)
           else
-            const _Pill('DEFAULT FOR THIS SERVICE', AppColors.ink400),
+            _Pill('DEFAULT FOR THIS SERVICE', cc.ink400),
           const Spacer(),
           if (_isCustom)
             TextButton(
@@ -161,7 +161,7 @@ class _CampaignFormPanelState extends State<CampaignFormPanel> {
               : 'Editing anything here gives this campaign its own copy. '
                   'Until then it follows the standard '
                   '${spec.serviceLabel.toLowerCase()} form.',
-          style: AppType.bodySmall(color: AppColors.ink500),
+          style: AppType.bodySmall(color: cc.ink500),
         ),
         const SizedBox(height: 8),
         for (var i = 0; i < fields.length; i++)
@@ -239,7 +239,7 @@ class _FieldRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Column(
@@ -426,6 +426,6 @@ class _Note extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Text(text,
-            style: AppType.bodySmall(color: tone ?? AppColors.ink500)),
+            style: AppType.bodySmall(color: tone ?? cc.ink500)),
       );
 }

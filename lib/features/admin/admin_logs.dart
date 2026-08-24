@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
@@ -101,9 +102,9 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
           TabBar(
             controller: _tabs,
             isScrollable: true,
-            labelColor: AppColors.ink800,
-            unselectedLabelColor: AppColors.textTertiary,
-            indicatorColor: AppColors.gold600,
+            labelColor: cc.ink800,
+            unselectedLabelColor: cc.textTertiary,
+            indicatorColor: cc.gold600,
             tabs: const [
               Tab(text: 'EMAIL'),
               Tab(text: 'GATEWAY JOBS'),
@@ -133,12 +134,12 @@ Widget _emptyNote(String message) => Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: AppColors.paper,
+        color: cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
       ),
       child: Text(message,
-          style: AppType.bodySmall(color: AppColors.textSecondary)),
+          style: AppType.bodySmall(color: cc.textSecondary)),
     );
 
 Widget _logTile({
@@ -151,9 +152,9 @@ Widget _logTile({
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: bad ? const Color(0x0BB3442E) : Colors.white,
+        color: bad ? const Color(0x0BB3442E) : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: bad ? AppColors.error : AppColors.line),
+        border: Border.all(color: bad ? cc.error : cc.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,14 +162,14 @@ Widget _logTile({
           Row(children: [
             Icon(bad ? Icons.error_outline : Icons.check_circle_outline,
                 size: 16,
-                color: bad ? AppColors.error : AppColors.success),
+                color: bad ? cc.error : cc.success),
             const SizedBox(width: AppSpace.sm),
             Expanded(
               child: Text(title,
                   style: AppType.h3().copyWith(fontSize: 13)),
             ),
             Text(meta,
-                style: AppType.bodySmall(color: AppColors.textTertiary)
+                style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11)),
           ]),
           if (detail.isNotEmpty) ...[
@@ -176,8 +177,8 @@ Widget _logTile({
             Text(detail,
                 style: AppType.bodySmall(
                         color: bad
-                            ? AppColors.error
-                            : AppColors.textSecondary)
+                            ? cc.error
+                            : cc.textSecondary)
                     .copyWith(fontSize: 11.5)),
           ],
         ],

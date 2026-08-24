@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/format.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
@@ -50,10 +51,10 @@ const _rows = [
 ];
 
 Color _stageColour(String s) => switch (s) {
-      'Cancelled' => AppColors.error,
-      'Ready for travel' => AppColors.success,
-      'Travelling' => AppColors.ink500,
-      _ => AppColors.warning,
+      'Cancelled' => cc.error,
+      'Ready for travel' => cc.success,
+      'Travelling' => cc.ink500,
+      _ => cc.warning,
     };
 
 List<AppColumn<_B>> _columns() => [
@@ -116,21 +117,29 @@ List<AppColumn<_B>> _columns() => [
       ),
     ];
 
-Widget _screen({required bool withPeek}) => MaterialApp(
+/// The real app theme, so the picture is honest about colour and control
+/// shapes and not just about layout — and the real CONSOLE theme in the
+/// dark case, which is what a dialog and a tonal button paint from.
+///
+/// `fontFamily` is overridden on top of either because widgets that do
+/// not go through AppType — a TextField's hint, a button's label —
+/// otherwise fall back to a family that is not registered in a test and
+/// paint as boxes.
+ThemeData _theme(bool dark) {
+  final t = dark
+      ? consoleTheme(ConsolePalette.night, AppTheme.light)
+      : AppTheme.light;
+  return t.copyWith(
+      textTheme: t.textTheme.apply(fontFamily: 'Nunito_400'));
+}
+
+Widget _screen({required bool withPeek, bool dark = false}) => MaterialApp(
       debugShowCheckedModeBanner: false,
-      // The REAL app theme, so the picture is honest about colour and
-      // control shapes and not just about layout. `fontFamily` is
-      // overridden on top of it because widgets that do not go through
-      // AppType — a TextField's hint, a button's label — otherwise fall
-      // back to a family that is not registered in a test and paint as
-      // boxes.
-      theme: AppTheme.light.copyWith(
-        textTheme: AppTheme.light.textTheme.apply(fontFamily: 'Nunito_400'),
-      ),
+      theme: _theme(dark),
       home: MediaQuery(
         data: const MediaQueryData(size: Size(1440, 900)),
         child: Scaffold(
-          backgroundColor: AppColors.paper,
+          backgroundColor: cc.paper,
           body: Padding(
             padding: const EdgeInsets.all(AppSpace.md),
             child: Column(
@@ -274,6 +283,26 @@ void main() {
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('goldens/console-booking-list.png'));
+  });
+
+  // The same table, the other brightness. This one is the whole point
+  // of the dark work being LOOKED at rather than asserted about: the
+  // contrast guard proves every token clears WCAG on every ground it is
+  // painted on, and proves nothing whatsoever about whether a table of
+  // forty rows reads as one surface or as a pile of separate cards.
+  testWidgets('the booking list in the dark console', (t) async {
+    consoleBrightness.value = true;
+    addTearDown(() => consoleBrightness.value = false);
+    await t.binding.setSurfaceSize(const Size(1440, 900));
+    await t.pumpWidget(_screen(withPeek: true, dark: true));
+    await t.pumpAndSettle();
+    final boxes = find.byType(Checkbox);
+    await t.tap(boxes.at(1));
+    await t.pump();
+    await t.tap(find.text('Bilal Ahmed'));
+    await t.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp),
+        matchesGoldenFile('goldens/console-booking-dark.png'));
   });
 
   testWidgets('the same list with a row selected and the quick view open',

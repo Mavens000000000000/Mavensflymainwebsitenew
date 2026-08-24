@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/notification_templates.dart';
@@ -158,15 +159,15 @@ class _AdminWhatsAppTemplatesState
                           StatusPill(
                               e.id,
                               (_enabled[e.id] ?? true)
-                                  ? AppColors.success
-                                  : AppColors.textTertiary),
+                                  ? cc.success
+                                  : cc.textTertiary),
                         ]),
                       ),
                       Text('Send on WhatsApp',
                           style: AppType.bodySmall()),
                       Switch(
                         value: _enabled[e.id] ?? true,
-                        activeThumbColor: AppColors.gold600,
+                        activeThumbColor: cc.gold600,
                         onChanged: (v) =>
                             setState(() => _enabled[e.id] = v),
                       ),
@@ -187,7 +188,7 @@ class _AdminWhatsAppTemplatesState
                             controller: _controllers[e.id],
                             maxLines: 4,
                             style: AppType.bodySmall().copyWith(
-                                color: AppColors.textPrimary,
+                                color: cc.textPrimary,
                                 fontSize: 12.5),
                             decoration: const InputDecoration(
                                 isDense: true,

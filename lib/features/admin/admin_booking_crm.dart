@@ -18,6 +18,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
@@ -197,19 +198,19 @@ bool _sameDay(DateTime a, DateTime b) {
 }
 
 Color tierColour(AlertTier t) => switch (t) {
-      AlertTier.critical => AppColors.error,
-      AlertTier.high => AppColors.gold700,
-      AlertTier.watch => AppColors.ink500,
-      AlertTier.none => AppColors.textTertiary,
+      AlertTier.critical => cc.error,
+      AlertTier.high => cc.gold700,
+      AlertTier.watch => cc.ink500,
+      AlertTier.none => cc.textTertiary,
     };
 
 Color stageColour(BookingStage s) => switch (s) {
-      BookingStage.cancelled => AppColors.error,
-      BookingStage.onHold => AppColors.textTertiary,
-      BookingStage.completed => AppColors.success,
-      BookingStage.ready => AppColors.success,
-      BookingStage.travelling => AppColors.ink500,
-      _ => AppColors.gold700,
+      BookingStage.cancelled => cc.error,
+      BookingStage.onHold => cc.textTertiary,
+      BookingStage.completed => cc.success,
+      BookingStage.ready => cc.success,
+      BookingStage.travelling => cc.ink500,
+      _ => cc.gold700,
     };
 
 class AdminBookingCrmSection extends ConsumerStatefulWidget {
@@ -330,7 +331,7 @@ class _AdminBookingCrmSectionState
               )
             else
               Text('View only — changes need "bookings.update".',
-                  style: AppType.bodySmall(color: AppColors.textSecondary)),
+                  style: AppType.bodySmall(color: cc.textSecondary)),
           ],
         ),
         const SizedBox(height: AppSpace.md),
@@ -397,31 +398,31 @@ class _AdminBookingCrmSectionState
       child: Row(children: [
         // Ordered by what can still be prevented, not by recency.
         tile(BookingLens.departingToday, Icons.flight_takeoff,
-            AppColors.error),
+            cc.error),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.departingTomorrow, Icons.today_outlined,
-            AppColors.error),
+            cc.error),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.overdueTasks, Icons.warning_amber_outlined,
-            AppColors.error),
+            cc.error),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.unconfirmed, Icons.pending_outlined,
-            AppColors.gold700, caption: 'no supplier reference yet'),
+            cc.gold700, caption: 'no supplier reference yet'),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.checkInsToday, Icons.hotel_outlined,
-            AppColors.gold700),
+            cc.gold700),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.next7, Icons.date_range_outlined,
-            AppColors.ink500),
+            cc.ink500),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.unpaid, Icons.payments_outlined,
-            AppColors.gold700, caption: 'no invoice raised'),
+            cc.gold700, caption: 'no invoice raised'),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.refundOwed, Icons.undo_outlined,
-            AppColors.error, caption: 'cancelled, not repaid'),
+            cc.error, caption: 'cancelled, not repaid'),
         const SizedBox(width: AppSpace.sm),
         tile(BookingLens.ready, Icons.check_circle_outline,
-            AppColors.success),
+            cc.success),
       ]),
     );
   }
@@ -560,7 +561,7 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
         StatusPill(b.stage.label, stageColour(b.stage)),
         if (b.isTravelReady) ...[
           const SizedBox(width: 4),
-          const StatusPill('READY', AppColors.success),
+          StatusPill('READY', cc.success),
         ],
       ]),
     ),
@@ -584,11 +585,11 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
         final p = bookingProblems(b, now);
         if (p.isEmpty) {
           return Text('—',
-              style: AppType.bodyDense(color: AppColors.textTertiary));
+              style: AppType.bodyDense(color: cc.textTertiary));
         }
         return Text(p.join(' · '),
             overflow: TextOverflow.ellipsis,
-            style: AppType.bodyDense(color: AppColors.error));
+            style: AppType.bodyDense(color: cc.error));
       },
     ),
     AppColumn(
@@ -714,10 +715,10 @@ Widget bookingCrmPeek(
       Wrap(spacing: 4, runSpacing: 4, children: [
         StatusPill(b.stage.label, stageColour(b.stage)),
         if (b.isTravelReady)
-          const StatusPill('READY', AppColors.success),
+          StatusPill('READY', cc.success),
         for (final c in b.components)
           StatusPill(bookingSpecFor(c.kind).label,
-              AppColors.textTertiary),
+              cc.textTertiary),
       ]),
       const SizedBox(height: AppSpace.sm),
       DetailRow('Phone', b.phone.isEmpty ? '—' : b.phone),
@@ -738,7 +739,7 @@ Widget bookingCrmPeek(
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text('• $p',
-                style: AppType.bodyDense(color: AppColors.error)),
+                style: AppType.bodyDense(color: cc.error)),
           ),
       ],
     ],

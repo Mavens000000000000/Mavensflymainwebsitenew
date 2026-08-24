@@ -1,9 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'tokens.dart';
+import 'console_palette.dart';
 
 /// Typography.
+///
+/// ── WHY THE COLOUR DEFAULTS RESOLVE AT CALL TIME ───────────────────────
+///
+/// They used to be compile-time constants — `{Color color =
+/// AppColors.textPrimary}` — which is why the first dark console had a
+/// navy page title on a navy ground. 399 console call sites take the
+/// default rather than naming a colour, and no amount of swapping
+/// `AppColors` for the palette at those call sites helps when the colour
+/// is baked into the signature.
+///
+/// So the default is `null` and is resolved against [cc] in the body.
+/// Outside the console `cc` is `ConsolePalette.light`, whose slots ARE
+/// the `AppColors` constants these defaults used to name, so the public
+/// site is unchanged — and the console's 399 unannotated calls follow
+/// its brightness without one of them being edited.
 ///
 /// BOTH FACES ARE THE ONES THE OWNER'S OWN SITE USES.
 ///
@@ -32,7 +47,7 @@ import 'tokens.dart';
 /// not a change of typeface, and it is the difference between the right
 /// font and the right typography.
 abstract final class AppType {
-  static TextStyle display({Color color = AppColors.textPrimary}) =>
+  static TextStyle display({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 60,
         // w800, not the builder's w600. At 60px on a photographic hero,
@@ -43,38 +58,38 @@ abstract final class AppType {
         // Montserrat is geometric and wide; at display size it needs the
         // negative tracking a serif does not.
         letterSpacing: -1.4,
-        color: color,
+        color: color ?? cc.textPrimary,
       );
 
-  static TextStyle displayMobile({Color color = AppColors.textPrimary}) =>
+  static TextStyle displayMobile({Color? color}) =>
       display(color: color)
           .copyWith(fontSize: 34, height: 1.14, letterSpacing: -0.7);
 
-  static TextStyle h1({Color color = AppColors.textPrimary}) =>
+  static TextStyle h1({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 42,
         fontWeight: FontWeight.w800,
         height: 1.1,
         letterSpacing: -1.0,
-        color: color,
+        color: color ?? cc.textPrimary,
       );
 
-  static TextStyle h2({Color color = AppColors.textPrimary}) =>
+  static TextStyle h2({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 32,
         fontWeight: FontWeight.w700,
         height: 1.15,
         letterSpacing: -0.6,
-        color: color,
+        color: color ?? cc.textPrimary,
       );
 
-  static TextStyle h3({Color color = AppColors.textPrimary}) =>
+  static TextStyle h3({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         height: 1.3,
         letterSpacing: -0.1,
-        color: color,
+        color: color ?? cc.textPrimary,
       );
 
   /// The page title of a CONSOLE screen — the step that was missing.
@@ -87,13 +102,13 @@ abstract final class AppType {
   ///
   /// 32 is a marketing headline; on a dense screen with a toolbar and a
   /// table under it, it is a banner. 24 is a page title.
-  static TextStyle h2Page({Color color = AppColors.textPrimary}) =>
+  static TextStyle h2Page({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 24,
         fontWeight: FontWeight.w700,
         height: 1.25,
         letterSpacing: -0.3,
-        color: color,
+        color: color ?? cc.textPrimary,
       );
 
   // Running copy sat at w600 — semi-bold. That reads as emphasis rather
@@ -101,14 +116,14 @@ abstract final class AppType {
   // can be. The reference export sets body at Nunito w400/16px; w500 is
   // one step up from that, which keeps the extra weight this palette
   // needs on a light ground without the whole page shouting.
-  static TextStyle body({Color color = AppColors.textSecondary}) =>
+  static TextStyle body({Color? color}) =>
       GoogleFonts.nunito(
-          fontSize: 16.5, height: 1.75, color: color,
+          fontSize: 16.5, height: 1.75, color: color ?? cc.textSecondary,
           fontWeight: FontWeight.w500);
 
-  static TextStyle bodySmall({Color color = AppColors.textSecondary}) =>
+  static TextStyle bodySmall({Color? color}) =>
       GoogleFonts.nunito(
-          fontSize: 14.5, height: 1.65, color: color,
+          fontSize: 14.5, height: 1.65, color: color ?? cc.textSecondary,
           fontWeight: FontWeight.w500);
 
   /// The text size a dense table row is actually set at.
@@ -117,9 +132,9 @@ abstract final class AppType {
   /// grid of twelve columns. The console wrote 11, 11.5 and 12 by hand
   /// **105 times** rather than use it. This is that size, named, with the
   /// tighter leading a row wants.
-  static TextStyle bodyDense({Color color = AppColors.textSecondary}) =>
+  static TextStyle bodyDense({Color? color}) =>
       GoogleFonts.nunito(
-          fontSize: 11.5, height: 1.4, color: color,
+          fontSize: 11.5, height: 1.4, color: color ?? cc.textSecondary,
           fontWeight: FontWeight.w500);
 
   /// A column header, a chip, a unit suffix — the smallest type in the
@@ -128,22 +143,22 @@ abstract final class AppType {
   ///
   /// Weight and tracking do the work that size cannot: at 9px, w700 with
   /// open letter-spacing stays legible where a regular weight does not.
-  static TextStyle labelSmall({Color color = AppColors.textTertiary}) =>
+  static TextStyle labelSmall({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 9,
         fontWeight: FontWeight.w700,
         height: 1.3,
         letterSpacing: 0.8,
-        color: color,
+        color: color ?? cc.textTertiary,
       );
 
   /// Uppercase gold section label, e.g. "OUR SERVICES".
-  static TextStyle eyebrow({Color color = AppColors.gold600}) =>
+  static TextStyle eyebrow({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 3.0,
-        color: color,
+        color: color ?? cc.gold600,
       );
 
   static TextStyle button() => GoogleFonts.montserrat(
@@ -159,12 +174,12 @@ abstract final class AppType {
   /// never aligns on its decimal, and a counting-up number visibly
   /// jitters as each digit changes — the "1" is far narrower than the
   /// "8" beside it. Fixed-width digits hold the layout still.
-  static TextStyle price({Color color = AppColors.textPrimary}) =>
+  static TextStyle price({Color? color}) =>
       GoogleFonts.montserrat(
         fontSize: 26,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.5,
-        color: color,
+        color: color ?? cc.textPrimary,
         fontFeatures: const [FontFeature.tabularFigures()],
       );
 

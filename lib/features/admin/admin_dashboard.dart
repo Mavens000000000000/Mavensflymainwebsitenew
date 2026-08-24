@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/brand_logo.dart';
@@ -286,7 +287,50 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   bool _remindersSent = false;
 
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    // Before the first paint, not lazily on the first `cc` read: a
+    // console that renders light for one frame and then flips to dark
+    // reads as a rendering fault, not as a remembered preference.
+    loadConsoleBrightness();
+  }
+
+  @override
+  void dispose() {
+    // Brightness is global — `cc` has no BuildContext and cannot be —
+    // and the console is not the only thing that reads it any more:
+    // AppType resolves its colour defaults through the same palette, so
+    // a dark console left switched on would follow the operator out to
+    // the marketing site when they click "View website" and paint a
+    // white page in light-on-white type.
+    //
+    // Scoping it to this widget's lifetime is what makes the global
+    // safe. The preference itself is in localStorage and comes back in
+    // initState; what resets here is only the live value.
+    consoleBrightness.value = false;
+    super.dispose();
+  }
+
+  /// The console's root, and the ONE place its brightness is applied.
+  ///
+  /// Two things happen here and they are not the same thing. The
+  /// [ValueListenableBuilder] rebuilds this subtree when the preference
+  /// changes, which is what makes the ~850 `cc.*` reads below resolve
+  /// against the other palette. The [Theme] handles what `cc` cannot
+  /// reach: a dialog's background, a dropdown's sheet, a text field's
+  /// cursor — Material paints those from `Theme.of(context)` no matter
+  /// what this codebase does, and without this wrapper they would stay
+  /// white over a dark console.
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: consoleBrightness,
+        builder: (context, _, _) => Theme(
+          data: consoleTheme(cc, Theme.of(context)),
+          child: _console(context),
+        ),
+      );
+
+  Widget _console(BuildContext context) {
     final self = ref.watch(staffSelfProvider);
     final me = self.value;
     // Fire follow-up-due reminders once per console session, as soon
@@ -332,8 +376,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.cloud_off_outlined,
-                        color: AppColors.gold600, size: 40),
+                    Icon(Icons.cloud_off_outlined,
+                        color: cc.gold600, size: 40),
                     const SizedBox(height: AppSpace.md),
                     Text('Could not check your access',
                         style: AppType.h2()),  // density: generous
@@ -371,8 +415,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.hourglass_top,
-                        color: AppColors.gold600, size: 40),
+                    Icon(Icons.hourglass_top,
+                        color: cc.gold600, size: 40),
                     const SizedBox(height: AppSpace.md),
                     Text('Awaiting access', style: AppType.h2()),  // density: generous
                     const SizedBox(height: AppSpace.sm),
@@ -415,7 +459,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.paper,
+      backgroundColor: cc.paper,
       drawer: wide ? null : Drawer(width: 264, child: sideNav),
       body: Row(
         children: [
@@ -492,14 +536,14 @@ class _TopBar extends ConsumerWidget {
       // 52, not 62. Ten pixels of chrome on every screen is ten pixels
       // of rows an operator cannot see.
       height: 52,
-      color: Colors.white,
+      color: cc.surface,
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
       child: Row(
         children: [
           if (showMenu)
             IconButton(
               onPressed: () => Scaffold.of(context).openDrawer(),
-              icon: const Icon(Icons.menu, color: AppColors.ink800),
+              icon: Icon(Icons.menu, color: cc.ink800),
             ),
           // ── the trail ───────────────────────────────────────────────
           IconButton(
@@ -526,11 +570,11 @@ class _TopBar extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 6, vertical: 3),
                 child: Text(group,
-                    style: AppType.labelSmall(color: AppColors.textTertiary)),
+                    style: AppType.labelSmall(color: cc.textTertiary)),
               ),
             ),
-            const Icon(Icons.chevron_right,
-                size: 14, color: AppColors.textTertiary),
+            Icon(Icons.chevron_right,
+                size: 14, color: cc.textTertiary),
             const SizedBox(width: 2),
           ],
           Flexible(
@@ -547,8 +591,8 @@ class _TopBar extends ConsumerWidget {
                   : '$dueCount unread notifications',
               onPressed: () => _openNotifications(
                   context, me, notifications),
-              icon: const Icon(Icons.notifications_none,
-                  color: AppColors.ink800),
+              icon: Icon(Icons.notifications_none,
+                  color: cc.ink800),
             ),
             if (dueCount > 0)
               Positioned(
@@ -556,29 +600,38 @@ class _TopBar extends ConsumerWidget {
                 top: 9,
                 child: Container(
                   padding: const EdgeInsets.all(3),
-                  decoration: const BoxDecoration(
-                      color: AppColors.error, shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                      color: cc.error, shape: BoxShape.circle),
                   constraints:
                       const BoxConstraints(minWidth: 15, minHeight: 15),
                   child: Text('$dueCount',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Colors.white,
+                      style: TextStyle(
+                          color: cc.onAccent,
                           fontSize: 8.5,
                           fontWeight: FontWeight.w800)),
                 ),
               ),
           ]),
           IconButton(
+            tooltip: cc.dark ? 'Switch to light' : 'Switch to dark',
+            onPressed: () => setConsoleBrightness(!cc.dark),
+            icon: Icon(
+                cc.dark
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
+                color: cc.ink800),
+          ),
+          IconButton(
             tooltip: 'View website',
             onPressed: () => context.go('/'),
-            icon: const Icon(Icons.storefront_outlined,
-                color: AppColors.ink800),
+            icon: Icon(Icons.storefront_outlined,
+                color: cc.ink800),
           ),
           IconButton(
             tooltip: 'Sign out',
             onPressed: () => FirebaseAuth.instance.signOut(),
-            icon: const Icon(Icons.logout, color: AppColors.ink800),
+            icon: Icon(Icons.logout, color: cc.ink800),
           ),
           const SizedBox(width: 4),
           // Identity: avatar + name + role chip.
@@ -586,7 +639,7 @@ class _TopBar extends ConsumerWidget {
             padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: AppColors.mist,
+              color: cc.mist,
               borderRadius: BorderRadius.circular(AppRadius.pill),
             ),
             child: Row(children: [
@@ -615,7 +668,7 @@ class _TopBar extends ConsumerWidget {
                             : me.email.split('@').first,
                         style: AppType.h3().copyWith(fontSize: 12.5)),
                     Text(isSuper ? 'CEO / SUPER ADMIN' : me.department.label.toUpperCase(),
-                        style: AppType.eyebrow(color: AppColors.gold700)
+                        style: AppType.eyebrow(color: cc.gold700)
                             .copyWith(fontSize: 8, letterSpacing: 1.2)),
                   ],
                 ),
@@ -788,15 +841,15 @@ class _NotificationCentreState extends State<_NotificationCentre> {
         },
         size: 18,
         color: unread
-            ? (loud ? notifyPriorityColour(priority) : AppColors.gold600)
-            : AppColors.textTertiary,
+            ? (loud ? notifyPriorityColour(priority) : cc.gold600)
+            : cc.textTertiary,
       ),
       title: Row(children: [
         Flexible(
           child: Text(n.title,
               overflow: TextOverflow.ellipsis,
               style: AppType.bodySmall().copyWith(
-                  color: AppColors.textPrimary,
+                  color: cc.textPrimary,
                   fontWeight:
                       unread ? FontWeight.w700 : FontWeight.w500)),
         ),
@@ -817,14 +870,14 @@ class _NotificationCentreState extends State<_NotificationCentre> {
           ].join(' · '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: AppType.bodySmall(color: AppColors.textTertiary)
+          style: AppType.bodySmall(color: cc.textTertiary)
               .copyWith(fontSize: 10.5)),
       trailing: unread
           ? Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
-                  color: AppColors.gold500, shape: BoxShape.circle))
+              decoration: BoxDecoration(
+                  color: cc.gold500, shape: BoxShape.circle))
           : null,
     );
   }
@@ -959,7 +1012,7 @@ class _SideNavState extends State<_SideNav> {
                     setState(() => _q = v.trim().toLowerCase()),
                 style: AppType.body(color: Colors.white)
                     .copyWith(fontSize: 12.5),
-                cursorColor: AppColors.gold600,
+                cursorColor: cc.gold600,
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'Search the console',

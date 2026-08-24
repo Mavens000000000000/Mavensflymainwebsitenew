@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/cms_providers.dart';
@@ -32,8 +33,8 @@ class _AdminOnly extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.lock_outline,
-                size: 40, color: AppColors.textTertiary),
+            Icon(Icons.lock_outline,
+                size: 40, color: cc.textTertiary),
             const SizedBox(height: AppSpace.md),
             Text('Accounts Admin only', style: AppType.h3()),
             const SizedBox(height: 4),
@@ -192,7 +193,7 @@ class PostingCenterScreen extends ConsumerWidget {
               padding: const EdgeInsets.only(
                   top: AppSpace.md, bottom: AppSpace.sm),
               child: Text(title,
-                  style: AppType.eyebrow(color: AppColors.gold600)),
+                  style: AppType.eyebrow(color: cc.gold600)),
             ),
             Wrap(
               spacing: AppSpace.md,
@@ -220,7 +221,7 @@ class PostingCenterScreen extends ConsumerWidget {
                                       AppRadius.sm),
                                 ),
                                 child: Icon(icon,
-                                    size: 19, color: AppColors.gold300),
+                                    size: 19, color: cc.gold300),
                               ),
                               const SizedBox(width: AppSpace.md),
                               Expanded(
@@ -354,7 +355,7 @@ class _ServiceCostingScreenState
             Text(
                 '$costedCount/${shown.length} costed · '
                 'margin ${_rs(totalSell - totalCost)}',
-                style: AppType.bodySmall(color: AppColors.textPrimary)
+                style: AppType.bodySmall(color: cc.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
           ]),
           const SizedBox(height: AppSpace.sm),
@@ -419,10 +420,10 @@ class _ServiceCostingScreenState
                                       style: AppType.h3().copyWith(
                                           fontSize: 13,
                                           color: cost == null
-                                              ? AppColors.textTertiary
+                                              ? cc.textTertiary
                                               : margin >= 0
-                                                  ? AppColors.success
-                                                  : AppColors.error)),
+                                                  ? cc.success
+                                                  : cc.error)),
                                 ],
                               ),
                               const SizedBox(width: AppSpace.sm),
@@ -492,8 +493,8 @@ class _ServiceCostingScreenState
                   '${item.sellPkr == 0 ? '' : ' (${(margin * 100 / item.sellPkr).toStringAsFixed(1)}%)'}',
                   style: AppType.h3(
                       color: margin >= 0
-                          ? AppColors.success
-                          : AppColors.error)),
+                          ? cc.success
+                          : cc.error)),
             ]),
             content: SizedBox(
               width: dialogWidth(context, 560),
@@ -510,7 +511,7 @@ class _ServiceCostingScreenState
                     Row(children: [
                       Text('COST BREAKDOWN',
                           style: AppType.eyebrow(
-                              color: AppColors.gold600)),
+                              color: cc.gold600)),
                       const Spacer(),
                       OutlinedButton.icon(
                         onPressed: () => setDialogState(() => lines.add((
@@ -698,7 +699,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
             const SizedBox(height: AppSpace.lg),
             Row(children: [
               Text('CUSTOM CHARGES',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
+                  style: AppType.eyebrow(color: cc.gold600)),
               const Spacer(),
               OutlinedButton.icon(
                 onPressed: () => _editCharge(context, charges, null),
@@ -752,8 +753,8 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                                       {'charges': charges}),
                               success: 'Charge removed.');
                         },
-                        icon: const Icon(Icons.delete_outline,
-                            color: AppColors.error),
+                        icon: Icon(Icons.delete_outline,
+                            color: cc.error),
                       ),
                     ]),
                   ),
@@ -1179,13 +1180,13 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.md),
                 child: Text('Nothing was changed: $_error',
-                    style: AppType.bodySmall(color: AppColors.error)),
+                    style: AppType.bodySmall(color: cc.error)),
               ),
             if (_done != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.md),
                 child: Text(_done!,
-                    style: AppType.bodySmall(color: AppColors.success)),
+                    style: AppType.bodySmall(color: cc.success)),
               ),
             if (plan != null) ...[
               if (plan.isEmpty)
@@ -1193,7 +1194,7 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
                     'Nothing to repair. ${plan.alreadyCorrect} '
                     'invoice${plan.alreadyCorrect == 1 ? '' : 's'} '
                     'already split, ${plan.noTax} with no tax on them.',
-                    style: AppType.bodySmall(color: AppColors.success))
+                    style: AppType.bodySmall(color: cc.success))
               else ...[
                 Text('${plan.count} invoice'
                     '${plan.count == 1 ? '' : 's'} to re-post',
@@ -1217,11 +1218,11 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
                 // tidiness.
                 Text('Left alone:',
                     style: AppType.bodySmall(
-                        color: AppColors.textTertiary)),
+                        color: cc.textTertiary)),
                 for (final sk in plan.skipped)
                   Text('  ${sk.number} — ${sk.why}',
                       style: AppType.bodySmall(
-                          color: AppColors.textTertiary)),
+                          color: cc.textTertiary)),
               ],
               const SizedBox(height: AppSpace.md),
             ],
@@ -1313,16 +1314,16 @@ class FinanceUsersScreen extends ConsumerWidget {
                           leading: CircleAvatar(
                             radius: 16,
                             backgroundColor: u.admin
-                                ? AppColors.gold100
-                                : AppColors.ink100,
+                                ? cc.gold100
+                                : cc.ink100,
                             child: Icon(
                                 u.admin
                                     ? Icons.admin_panel_settings_outlined
                                     : Icons.person_outline,
                                 size: 16,
                                 color: u.admin
-                                    ? AppColors.gold700
-                                    : AppColors.ink800),
+                                    ? cc.gold700
+                                    : cc.ink800),
                           ),
                           title: Text(u.email,
                               style:
@@ -1431,7 +1432,7 @@ class FinanceUsersScreen extends ConsumerWidget {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     value: enabled,
-                    activeThumbColor: AppColors.gold600,
+                    activeThumbColor: cc.gold600,
                     onChanged: (v) =>
                         setDialogState(() => enabled = v),
                     title: Text('Account enabled',
@@ -1441,7 +1442,7 @@ class FinanceUsersScreen extends ConsumerWidget {
                     const Divider(height: AppSpace.lg * 2),
                     Text('PERMISSIONS',
                         style:
-                            AppType.eyebrow(color: AppColors.gold600)),
+                            AppType.eyebrow(color: cc.gold600)),
                     const SizedBox(height: AppSpace.sm),
                     for (final (key, label) in FinanceUser.allPerms)
                       CheckboxListTile(
@@ -1454,7 +1455,7 @@ class FinanceUsersScreen extends ConsumerWidget {
                         }),
                         title: Text(label,
                             style: AppType.bodySmall(
-                                color: AppColors.textPrimary)),
+                                color: cc.textPrimary)),
                       ),
                   ],
                 ],

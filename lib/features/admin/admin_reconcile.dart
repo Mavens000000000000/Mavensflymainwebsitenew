@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/finance_providers.dart';
@@ -127,12 +128,12 @@ class _BankReconcileScreenState
         if (account != null) ...[
           const SizedBox(height: AppSpace.md),
           Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-            _chip('Book balance', _rs(book), AppColors.ink700),
-            _chip('Cleared balance', _rs(cleared), AppColors.gold700),
+            _chip('Book balance', _rs(book), cc.ink700),
+            _chip('Cleared balance', _rs(cleared), cc.gold700),
             _chip(
                 'Difference',
                 _rs(diff.abs()),
-                diff == 0 ? AppColors.success : AppColors.error,
+                diff == 0 ? cc.success : cc.error,
                 strong: true),
             if (diff == 0 && statement != 0)
               Container(
@@ -143,7 +144,7 @@ class _BankReconcileScreenState
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text('RECONCILED',
-                    style: AppType.eyebrow(color: AppColors.success)
+                    style: AppType.eyebrow(color: cc.success)
                         .copyWith(fontSize: 10, letterSpacing: 1.6)),
               ),
           ]),
@@ -185,8 +186,8 @@ class _BankReconcileScreenState
                             '${isIn ? '+' : '−'}${_rs(t.amountPkr)}',
                             style: AppType.price(
                                     color: isIn
-                                        ? AppColors.success
-                                        : AppColors.error)
+                                        ? cc.success
+                                        : cc.error)
                                 .copyWith(fontSize: 14)),
                       );
                     },
@@ -208,16 +209,16 @@ class _BankReconcileScreenState
         padding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: cc.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(
-              color: strong ? color : AppColors.line,
+              color: strong ? color : cc.line,
               width: strong ? 1.4 : 1),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label.toUpperCase(),
-                  style: AppType.eyebrow(color: AppColors.textTertiary)
+                  style: AppType.eyebrow(color: cc.textTertiary)
                       .copyWith(fontSize: 8.5, letterSpacing: 1.4)),
               Text(value,
                   style: AppType.h3(color: color)

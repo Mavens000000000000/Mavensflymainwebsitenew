@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/cms_models.dart';
@@ -133,7 +134,7 @@ class _AdminSheetsSectionState
                           '${r['skipped'] ?? 0} already in CRM'
                           '${(r['unusable'] ?? 0) != 0 ? ' · ${r['unusable']} unusable (no name/phone)' : ''}',
                           style: AppType.bodySmall().copyWith(
-                              color: AppColors.textPrimary,
+                              color: cc.textPrimary,
                               fontWeight: FontWeight.w600)),
                       const SizedBox(height: AppSpace.sm),
                       if ((r['truncated'] ?? false) == true)
@@ -142,14 +143,14 @@ class _AdminSheetsSectionState
                             'read window — older rows beyond it are not '
                             'imported.',
                             style: AppType.bodySmall()
-                                .copyWith(color: AppColors.error)),
+                                .copyWith(color: cc.error)),
                       Text('Column mapping in effect:',
                           style: AppType.bodySmall()),
                       const SizedBox(height: 4),
                       if (mapped.isEmpty)
                         Text('— none recognised; open Column mapping —',
                             style: AppType.bodySmall()
-                                .copyWith(color: AppColors.error)),
+                                .copyWith(color: cc.error)),
                       for (final e in mapped.entries)
                         Text('  ${e.key}  ‹  "${e.value}"',
                             style: AppType.bodySmall()),
@@ -265,18 +266,18 @@ class _AdminSheetsSectionState
           height: 42,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: (c.enabled ? AppColors.success : AppColors.textTertiary)
+            color: (c.enabled ? cc.success : cc.textTertiary)
                 .withValues(alpha: .1),
             border: Border.all(
                 color: c.enabled
-                    ? AppColors.success
-                    : AppColors.textTertiary),
+                    ? cc.success
+                    : cc.textTertiary),
           ),
           child: Icon(Icons.table_chart_outlined,
               size: 19,
               color: c.enabled
-                  ? AppColors.success
-                  : AppColors.textTertiary),
+                  ? cc.success
+                  : cc.textTertiary),
         ),
         title: Row(children: [
           Flexible(
@@ -286,16 +287,16 @@ class _AdminSheetsSectionState
           const SizedBox(width: 8),
           StatusPill(
               c.enabled ? (c.autoSync ? 'auto-sync' : 'manual') : 'off',
-              c.enabled ? AppColors.success : AppColors.textTertiary),
+              c.enabled ? cc.success : cc.textTertiary),
           const SizedBox(width: 6),
           // Health is a VERIFIED fact, not a saved form: CONNECTED only
           // after a sync actually read the sheet and came back clean.
           if (hasError)
-            const StatusPill('sync error', AppColors.error)
+            StatusPill('sync error', cc.error)
           else if (c.lastSyncAt == null)
-            const StatusPill('never synced', AppColors.textTertiary)
+            StatusPill('never synced', cc.textTertiary)
           else
-            const StatusPill('connected', AppColors.success),
+            StatusPill('connected', cc.success),
         ]),
         subtitle: Text(
           [
@@ -352,8 +353,8 @@ class _AdminSheetsSectionState
                     : Icons.toggle_off_outlined,
                 size: 20,
                 color: c.enabled
-                    ? AppColors.success
-                    : AppColors.textTertiary),
+                    ? cc.success
+                    : cc.textTertiary),
           ),
           IconButton(
             tooltip: 'Remove',
@@ -371,8 +372,8 @@ class _AdminSheetsSectionState
                       logAs: 'Sheet connection "${c.name}" removed'),
                   success: '"${c.name}" disconnected.');
             },
-            icon: const Icon(Icons.delete_outline,
-                size: 18, color: AppColors.error),
+            icon: Icon(Icons.delete_outline,
+                size: 18, color: cc.error),
           ),
         ]),
       ),
@@ -649,7 +650,7 @@ class _AdminSheetsSectionState
                             width: 160,
                             child: Text(label,
                                 style: AppType.bodySmall().copyWith(
-                                    color: AppColors.textPrimary,
+                                    color: cc.textPrimary,
                                     fontWeight: FontWeight.w600))),
                         Expanded(
                           child:

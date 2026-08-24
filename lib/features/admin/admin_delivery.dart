@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
@@ -161,7 +162,7 @@ class AdminDeliveryTab extends ConsumerWidget {
             'Every supplier, whether their sheet is reachable, and the '
             'exact reason if it is not. A supplier with no endpoint looks '
             'the same as one who has not replied — until you look here.',
-            style: AppType.bodySmall(color: AppColors.textSecondary)
+            style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 12)),
         const SizedBox(height: AppSpace.md),
         if (vendors.isEmpty)
@@ -175,7 +176,7 @@ class AdminDeliveryTab extends ConsumerWidget {
         Text(
             'One row per request that went out. "Delivered" means that '
             'supplier\'s sheet accepted the row.',
-            style: AppType.bodySmall(color: AppColors.textSecondary)
+            style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 12)),
         const SizedBox(height: AppSpace.md),
         if (fanouts.isEmpty)
@@ -191,7 +192,7 @@ class AdminDeliveryTab extends ConsumerWidget {
             'Every scheduled read of the supplier sheets. A quiet '
             'supplier and a broken sheet look identical on the desk — '
             'this is where they differ.',
-            style: AppType.bodySmall(color: AppColors.textSecondary)
+            style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 12)),
         const SizedBox(height: AppSpace.md),
         if (pulls.isEmpty)
@@ -207,12 +208,12 @@ class AdminDeliveryTab extends ConsumerWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpace.md),
         decoration: BoxDecoration(
-          color: AppColors.paper,
+          color: cc.paper,
           borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: cc.line),
         ),
         child: Text(message,
-            style: AppType.bodySmall(color: AppColors.textSecondary)),
+            style: AppType.bodySmall(color: cc.textSecondary)),
       );
 
   Widget _vendorHealth(Vendor v) {
@@ -222,12 +223,12 @@ class AdminDeliveryTab extends ConsumerWidget {
     final (icon, colour, line) = switch (v) {
       _ when !v.enabled => (
           Icons.pause_circle_outline,
-          AppColors.textTertiary,
+          cc.textTertiary,
           'Disabled — receives nothing',
         ),
       _ when v.sheetWebhookUrl.isEmpty => (
           Icons.link_off,
-          AppColors.gold700,
+          cc.gold700,
           'No sheet endpoint set — requests reach them by WhatsApp only, '
               'and no quote can come back',
         ),
@@ -238,24 +239,24 @@ class AdminDeliveryTab extends ConsumerWidget {
       // status or error body) may claim the vendor is broken.
       _ when isTransientVendorError(v.lastError) => (
           Icons.sync_problem,
-          AppColors.textTertiary,
+          cc.textTertiary,
           'Unknown — the last read was cut off mid-flight (connection '
               'blip, not the supplier). Retries automatically on the '
               'next pull.',
         ),
       _ when v.lastError.isNotEmpty => (
           Icons.error_outline,
-          AppColors.error,
+          cc.error,
           v.lastError,
         ),
       _ when v.lastSyncAt == null => (
           Icons.schedule,
-          AppColors.textTertiary,
+          cc.textTertiary,
           'Configured, not yet contacted',
         ),
       _ => (
           Icons.check_circle_outline,
-          AppColors.success,
+          cc.success,
           'Reachable — last read ${_when(v.lastSyncAt)}',
         ),
     };
@@ -263,9 +264,9 @@ class AdminDeliveryTab extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, size: 18, color: colour),
@@ -281,7 +282,7 @@ class AdminDeliveryTab extends ConsumerWidget {
                 ),
                 if (v.serviceKeys.isNotEmpty)
                   Text(v.serviceKeys.join(' · '),
-                      style: AppType.bodySmall(color: AppColors.textTertiary)
+                      style: AppType.bodySmall(color: cc.textTertiary)
                           .copyWith(fontSize: 11)),
               ]),
               const SizedBox(height: 2),
@@ -304,9 +305,9 @@ class AdminDeliveryTab extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: bad ? const Color(0x0BB3442E) : Colors.white,
+        color: bad ? const Color(0x0BB3442E) : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: bad ? AppColors.error : AppColors.line),
+        border: Border.all(color: bad ? cc.error : cc.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -320,7 +321,7 @@ class AdminDeliveryTab extends ConsumerWidget {
                   style: AppType.h3().copyWith(fontSize: 13)),
             ),
             Text(_when(p.at),
-                style: AppType.bodySmall(color: AppColors.textTertiary)
+                style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11)),
           ]),
           // Same rule as distributions: only the failures expand.
@@ -328,7 +329,7 @@ class AdminDeliveryTab extends ConsumerWidget {
             if ('${v['result']}'.startsWith('failed')) ...[
               const SizedBox(height: 3),
               Text('  ${v['name'] ?? v['vendor']}: ${v['result']}',
-                  style: AppType.bodySmall(color: AppColors.error)
+                  style: AppType.bodySmall(color: cc.error)
                       .copyWith(fontSize: 11)),
             ],
         ],
@@ -348,11 +349,11 @@ class AdminDeliveryTab extends ConsumerWidget {
       decoration: BoxDecoration(
         color: bad
             ? const Color(0x0BB3442E)
-            : heldOnly ? AppColors.gold100 : Colors.white,
+            : heldOnly ? cc.gold100 : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: bad
-            ? AppColors.error
-            : heldOnly ? AppColors.gold500 : AppColors.line),
+            ? cc.error
+            : heldOnly ? cc.gold500 : cc.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -365,17 +366,17 @@ class AdminDeliveryTab extends ConsumerWidget {
                   style: AppType.h3().copyWith(fontSize: 13)),
             ),
             Text(_when(f.at),
-                style: AppType.bodySmall(color: AppColors.textTertiary)
+                style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11)),
           ]),
           const SizedBox(height: 4),
           if (f.held.isNotEmpty)
             Text('HELD — nothing sent: ${f.held}',
-                style: AppType.bodySmall(color: AppColors.gold700)
+                style: AppType.bodySmall(color: cc.gold700)
                     .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700))
           else if (f.error.isNotEmpty)
             Text('FAILED: ${f.error}',
-                style: AppType.bodySmall(color: AppColors.error)
+                style: AppType.bodySmall(color: cc.error)
                     .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700))
           else
           Text(
@@ -384,7 +385,7 @@ class AdminDeliveryTab extends ConsumerWidget {
               '${f.unconfigured > 0 ? ' · ${f.unconfigured} unconfigured' : ''}'
               '${f.master.isEmpty ? '' : ' · master sheet ${f.master}'}',
               style: AppType.bodySmall(
-                      color: bad ? AppColors.error : AppColors.textSecondary)
+                      color: bad ? cc.error : cc.textSecondary)
                   .copyWith(fontSize: 11.5)),
           // Only the failures are expanded. A list of twelve "ok" lines
           // buries the one that matters.
@@ -392,7 +393,7 @@ class AdminDeliveryTab extends ConsumerWidget {
             if ('${v['sheet']}'.startsWith('failed')) ...[
               const SizedBox(height: 3),
               Text('  ${v['name'] ?? v['vendor']}: ${v['sheet']}',
-                  style: AppType.bodySmall(color: AppColors.error)
+                  style: AppType.bodySmall(color: cc.error)
                       .copyWith(fontSize: 11)),
             ],
         ],

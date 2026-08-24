@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
@@ -222,7 +223,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                     smtpConfigured
                         ? 'mailbox saved · $smtpUser'
                         : 'mailbox not saved',
-                    smtpConfigured ? AppColors.success : AppColors.error),
+                    smtpConfigured ? cc.success : cc.error),
               ],
             ),
             const SizedBox(height: AppSpace.md),
@@ -235,8 +236,8 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                       ? Icons.cloud_off_outlined
                       : Icons.monitor_heart_outlined,
                   color: _health == null
-                      ? AppColors.error
-                      : AppColors.success,
+                      ? cc.error
+                      : cc.success,
                 ),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
@@ -266,7 +267,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('COMPANY MAILBOX (SMTP)',
-                      style: AppType.eyebrow(color: AppColors.gold600)),
+                      style: AppType.eyebrow(color: cc.gold600)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'Customer quotations send from this mailbox. The '
@@ -339,8 +340,8 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                     Text(_testResult!,
                         style: AppType.bodySmall(
                             color: _testResult!.startsWith('Failed')
-                                ? AppColors.error
-                                : AppColors.success)),
+                                ? cc.error
+                                : cc.success)),
                   ],
                 ],
               ),
@@ -355,15 +356,15 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                   Row(children: [
                     Text('AI TICKET EXTRACTION',
                         style:
-                            AppType.eyebrow(color: AppColors.gold600)),
+                            AppType.eyebrow(color: cc.gold600)),
                     const Spacer(),
                     StatusPill(
                         aiConfigured
                             ? 'key saved · $aiModel'
                             : 'no key saved',
                         aiConfigured
-                            ? AppColors.success
-                            : AppColors.textTertiary),
+                            ? cc.success
+                            : cc.textTertiary),
                   ]),
                   const SizedBox(height: AppSpace.sm),
                   Text(
@@ -407,7 +408,7 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('HOW DELIVERY CHOOSES A CHANNEL',
-                      style: AppType.eyebrow(color: AppColors.gold600)),
+                      style: AppType.eyebrow(color: cc.gold600)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       '1. Company mailbox (SMTP) — used whenever the '
