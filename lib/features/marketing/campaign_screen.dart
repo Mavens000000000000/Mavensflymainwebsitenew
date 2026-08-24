@@ -167,6 +167,83 @@ class CampaignScreen extends StatelessWidget {
   }
 }
 
+/// The hero, as two columns on a laptop and one on a phone.
+///
+/// ── WHY IT IS NOT ONE COLUMN ANY MORE ──────────────────────────────────
+///
+/// Everything in this hero was stacked in a single left-aligned column
+/// inside a 980px shell, with the subtitle capped at 620. On a 1440
+/// viewport that left the right-hand third of the hero empty — the
+/// headline, the fare and both buttons all hugging the left edge with a
+/// dark void beside them. Nothing was broken and nothing overflowed; it
+/// simply read as a phone layout that had been allowed to grow wider,
+/// which is exactly what "basic" looks like on a desktop.
+///
+/// The split is along the meaning, not down the middle. The NARRATIVE —
+/// who is selling, what the campaign is, the promise — stays on the
+/// left where reading starts. The OFFER — the fare, the booking window,
+/// the countdown, the two buttons — becomes an object on the right: the
+/// thing a visitor came to act on, in a container that says so.
+///
+/// On a phone there is no room for two of anything, so the same two
+/// lists render as one column in the same order and the layout is
+/// unchanged from what shipped.
+class _HeroLayout extends StatelessWidget {
+  const _HeroLayout({
+    required this.narrow,
+    required this.narrative,
+    required this.offer,
+  });
+
+  final bool narrow;
+  final List<Widget> narrative;
+  final List<Widget> offer;
+
+  @override
+  Widget build(BuildContext context) {
+    if (narrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [...narrative, ...offer],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: narrative,
+          ),
+        ),
+        const SizedBox(width: 56),
+        Expanded(
+          flex: 5,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg, vertical: AppSpace.lg),
+            decoration: BoxDecoration(
+              // Glass over the photograph rather than a solid panel: the
+              // hero image is the reason this page feels like travel,
+              // and a filled card here would punch a hole in it.
+              color: Colors.white.withValues(alpha: .08),
+              border: Border.all(color: AppColors.lineOnDark),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: offer,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// The rendered campaign page, decoupled from Firestore so it can be
 /// built directly (tests, previews). [live] false shows the friendly
 /// "promotion ended" state — paused/archived/out-of-window pages never
@@ -1252,9 +1329,9 @@ class _CampaignHeroState extends State<_CampaignHero>
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 980),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                child: _HeroLayout(
+                  narrow: narrow,
+                  narrative: [
                     // ── Who is selling, then what is being sold ──────
                     //
                     // The largest brand element in this hero used to be
@@ -1336,6 +1413,8 @@ class _CampaignHeroState extends State<_CampaignHero>
                         ),
                       ),
                     ],
+                  ],
+                  offer: [
                     // ── The offer, above the fold ────────────────────
                     if (widget.fareRange.isNotEmpty) ...[
                       SizedBox(height: narrow ? 22 : 28),
@@ -1475,13 +1554,24 @@ class _CampaignHeroState extends State<_CampaignHero>
                               style: AppType.button()
                                   .copyWith(color: Colors.white)),
                         );
-                        if (!narrow) {
-                          return Wrap(
-                              spacing: AppSpace.md,
-                              runSpacing: AppSpace.sm + 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [primary, secondary]);
-                        }
+                        // ── ALWAYS STACKED, ALWAYS EQUAL ──────────
+                        //
+                        // These used to be a Wrap on a wide screen,
+                        // where they sat side by side across the full
+                        // 980, and a Column of full-width bars on a
+                        // phone. The offer card changed the question:
+                        // on a laptop they are now inside a ~380px
+                        // panel, and a Wrap in that space put them on
+                        // two rows at their INTRINSIC widths — a gold
+                        // bar ending at 65% above an outlined one
+                        // ending at 60%.
+                        //
+                        // Which is precisely the ragged edge the phone
+                        // branch was written to remove, arriving on
+                        // desktop by another route. Same answer, so the
+                        // same code: two equal full-width bars with
+                        // flush edges, in a column that is a column all
+                        // the way down.
                         return Column(children: [
                           SizedBox(
                               width: double.infinity,
@@ -1895,15 +1985,47 @@ class _FareShowcase extends StatelessWidget {
                         .copyWith(fontSize: 12, letterSpacing: 3)),
               ]),
               SizedBox(height: narrow ? 18 : 26),
-              Wrap(
-                spacing: narrow ? 32 : 72,
-                runSpacing: AppSpace.md,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  fare('FROM', from),
-                  if (to.isNotEmpty) fare('TO', to),
-                ],
-              ),
+              // ── A RANGE, NOT TWO NUMBERS THAT HAPPEN TO BE ADJACENT ──
+              //
+              // FROM and TO sat in a Wrap, which sizes each to its own
+              // content and leaves whatever is over — on a laptop the
+              // pair ended a little past halfway and the right of the
+              // band was empty, so the loudest figures on the page were
+              // huddled in one corner of a full-width dark section.
+              //
+              // Given equal thirds they read as the two ends of one
+              // range, which is what they are, and the band is used.
+              // Still a Wrap underneath on a phone, where two 40px
+              // figures cannot share a row.
+              if (narrow || to.isEmpty)
+                Wrap(
+                  spacing: 32,
+                  runSpacing: AppSpace.md,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  children: [
+                    fare('FROM', from),
+                    if (to.isNotEmpty) fare('TO', to),
+                  ],
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: fare('FROM', from)),
+                    // The gap between the ends of a range, drawn. It
+                    // reads as "to" without spending a third figure's
+                    // worth of attention saying so.
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: Container(
+                          width: 46,
+                          height: 1,
+                          color: _campaignGoldSoft.withValues(alpha: .5)),
+                    ),
+                    const SizedBox(width: 28),
+                    Expanded(child: fare('TO', to)),
+                  ],
+                ),
               if (disclaimer.isNotEmpty) ...[
                 SizedBox(height: narrow ? 14 : 20),
                 ConstrainedBox(
