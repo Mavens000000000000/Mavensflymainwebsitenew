@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/utils/format.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 import 'package:mavensfly/features/admin/widgets/app_table.dart';
 
@@ -99,15 +100,18 @@ List<AppColumn<_B>> _columns() => [
         label: 'Selling (PKR)',
         width: 110,
         numeric: true,
-        text: (b) => '${b.sell}',
+        text: (b) => money(b.sell),
         sortKey: (b) => b.sell,
       ),
       AppColumn(
         id: 'done',
         label: 'Done',
-        width: 62,
+        // A meter needs room to be a meter. 62 left the bar 8px wide,
+        // which is a dash, not a reading.
+        width: 104,
         numeric: true,
         text: (b) => '${b.done}%',
+        cell: (_, b) => AppMeter(b.done),
         sortKey: (b) => b.done,
       ),
     ];
@@ -163,7 +167,7 @@ Widget _screen({required bool withPeek}) => MaterialApp(
                                   const SizedBox(height: AppSpace.sm),
                                   DetailRow('Service', b.service),
                                   DetailRow('Travels in', '${b.days} days'),
-                                  DetailRow('Selling', 'PKR ${b.sell}'),
+                                  DetailRow('Selling', moneyPkr(b.sell)),
                                   DetailRow('Progress', '${b.done}% done'),
                                 ],
                               )
@@ -229,6 +233,38 @@ void main() {
       700: 'Nunito-Bold.ttf',
       800: 'Nunito-ExtraBold.ttf',
     });
+
+    // ── AND THE ICONS ──────────────────────────────────────────────
+    //
+    // The text faces were loaded and the ICON face was not, so every
+    // icon in these screenshots rendered as an empty box: the search
+    // affordance, Columns, Export, the row checkboxes, the peek's
+    // close and Open buttons. Production was fine — flutter_test simply
+    // does not put MaterialIcons in the bundle.
+    //
+    // That made the pictures actively misleading in the one way that
+    // matters, because their whole purpose is to be LOOKED at: a
+    // toolbar of three unlabelled boxes reads as broken, and a real
+    // defect sitting next to it reads as more of the same. Judging
+    // spacing and weight from a screenshot with no icons in it is
+    // judging a different screen.
+    //
+    // Resolved from the SDK cache rather than vendored: it is the same
+    // file the build ships, and copying it into the repo would be a
+    // second copy to keep in step with the toolchain.
+    for (final dir in [
+      '${Platform.environment['FLUTTER_ROOT'] ?? ''}'
+          '/bin/cache/artifacts/material_fonts',
+      '${Platform.environment['HOME'] ?? ''}'
+          '/flutter-sdk/bin/cache/artifacts/material_fonts',
+    ]) {
+      final f = File('$dir/MaterialIcons-Regular.otf');
+      if (!f.existsSync()) continue;
+      final loader = FontLoader('MaterialIcons')
+        ..addFont(Future.value(ByteData.sublistView(await f.readAsBytes())));
+      await loader.load();
+      break;
+    }
   });
   setUp(resetTableMemory);
 

@@ -262,16 +262,50 @@ void main() {
     expect(primary.width, greaterThan(300));
   });
 
-  testWidgets('on desktop they stay side by side at their own widths',
-      (tester) async {
+  testWidgets('on desktop they are equal bars in the offer card, not a '
+      'ragged pair', (tester) async {
+    // ── THIS ASSERTION CHANGED, AND ON PURPOSE ────────────────────────
+    //
+    // It used to require the two CTAs on ONE LINE at their own widths,
+    // which was right while the hero was a single 980-wide column. The
+    // hero is now two columns — narrative left, the offer as a card on
+    // the right — and inside a ~380px card a side-by-side pair wraps to
+    // two rows at their INTRINSIC widths: a gold bar ending at 65%
+    // above an outlined one ending at 60%.
+    //
+    // That ragged edge is the exact defect the phone layout was written
+    // to remove, and the property worth pinning was never "one line" —
+    // it was "these two agree". So the rule is the same rule at both
+    // sizes now: equal width, flush edges, stacked.
     final errors = await pumpCampaign(tester,
         size: const Size(1280, 900), campaign: fullCampaign);
     expect(errors, isEmpty, reason: errors.join('\n---\n'));
     // .first: the hero pair. The closing band repeats the primary CTA.
-    final a = tester.getRect(find.text('Reserve My Seats').first);
-    final b = tester.getRect(find.text('See Campaign Details').first);
-    expect(a.top, closeTo(b.top, 4),
-        reason: 'a wide screen puts them on one line');
+    final primary = tester.getSize(find.ancestor(
+        of: find.text('Reserve My Seats').first,
+        matching: find.byType(SizedBox)).first);
+    final secondary = tester.getSize(find.ancestor(
+        of: find.text('See Campaign Details').first,
+        matching: find.byType(SizedBox)).first);
+    expect(primary.width, secondary.width,
+        reason: 'two CTAs at different widths is the ragged edge');
+    expect(primary.height, secondary.height);
+    // The BARS, not the labels. The primary carries an icon and the
+    // secondary does not, so their centred text sits 30px apart inside
+    // buttons whose edges line up exactly — comparing the words would
+    // fail on a layout that is correct.
+    final aBox = tester.getRect(find.ancestor(
+        of: find.text('Reserve My Seats').first,
+        matching: find.byType(SizedBox)).first);
+    final bBox = tester.getRect(find.ancestor(
+        of: find.text('See Campaign Details').first,
+        matching: find.byType(SizedBox)).first);
+    expect(aBox.left, closeTo(bBox.left, 1),
+        reason: 'stacked bars share a left edge');
+    expect(aBox.right, closeTo(bBox.right, 1),
+        reason: 'and a right edge');
+    expect(bBox.top, greaterThan(aBox.top),
+        reason: 'primary first, secondary under it');
   });
 
   testWidgets('with the form off, WhatsApp takes the whole bar rather '

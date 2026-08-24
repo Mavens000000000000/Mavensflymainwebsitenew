@@ -381,13 +381,52 @@ class _AppTableState<T> extends State<AppTable<T>> {
         _toolbar(filtered),
         if (_m.selected.isNotEmpty) _bulkBar(filtered),
         const SizedBox(height: AppSpace.sm),
-        if (filtered.isEmpty)
-          _empty()
-        else ...[
-          _header(),
-          ..._pageRows.map(_row),
-          if (_pageCount > 1) _pager(filtered.length),
-        ],
+        // ── THE TABLE IS AN OBJECT, NOT A REGION OF THE PAGE ──────────
+        //
+        // The header band, the rows and the pager were laid straight
+        // onto the page background with nothing around them. Where the
+        // rows ran out, the list simply stopped and a wash of page
+        // colour continued to the bottom of the window — which reads as
+        // a screen that failed to finish rendering rather than a list
+        // that has seven rows in it.
+        //
+        // A surface, a hairline and a radius are what say "this is the
+        // table, and it ends here". Clipped so the header's fill and the
+        // last row's border are cut by the same corner instead of
+        // squaring off inside a rounded box.
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.line),
+            boxShadow: const [
+              // One soft, close shadow. Anything heavier turns a data
+              // table into a floating card and starts competing with
+              // the dialogs, which are the things that genuinely sit
+              // above the page.
+              BoxShadow(
+                color: Color(0x0A0B1B2B),
+                blurRadius: 10,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (filtered.isEmpty)
+                  _empty()
+                else ...[
+                  _header(),
+                  ..._pageRows.map(_row),
+                  if (_pageCount > 1) _pager(filtered.length),
+                ],
+              ],
+            ),
+          ),
+        ),
       ],
     );
 
@@ -404,6 +443,19 @@ class _AppTableState<T> extends State<AppTable<T>> {
 
   // ── toolbar ──────────────────────────────────────────────────────────
 
+  /// Every control in the toolbar stands the same height.
+  ///
+  /// The search field, the Columns chip and the Export button were
+  /// three different heights sitting on one line — the field noticeably
+  /// the tallest, because a bordered `TextField` with a prefix icon
+  /// sizes itself larger than a button does whatever `isDense` says.
+  /// Nothing overlapped and nothing was misaligned; it simply looked
+  /// like three controls that had never been in a room together.
+  ///
+  /// A row of controls reads as designed when their heights agree, and
+  /// as assembled when they do not. This is the number they agree on.
+  static const _control = 38.0;
+
   Widget _toolbar(List<T> filtered) {
     return Wrap(
       spacing: AppSpace.sm,
@@ -412,12 +464,19 @@ class _AppTableState<T> extends State<AppTable<T>> {
       children: [
         SizedBox(
           width: 260,
+          height: _control,
           child: TextField(
             controller: _search,
+            style: AppType.bodyDense(color: AppColors.textPrimary),
             decoration: InputDecoration(
               isDense: true,
+              // The field is height-constrained now, so its own vertical
+              // padding has to come off or the text is clipped.
+              contentPadding: const EdgeInsets.symmetric(vertical: 0),
               hintText: widget.searchHint,
               prefixIcon: const Icon(Icons.search, size: 17),
+              prefixIconConstraints:
+                  const BoxConstraints(minWidth: 34, minHeight: 34),
               suffixIcon: _m.search.isEmpty
                   ? null
                   : IconButton(
@@ -433,7 +492,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
                         });
                       },
                     ),
-              border: const OutlineInputBorder(),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
             ),
             onChanged: _onSearchChanged,
           ),
@@ -451,6 +512,20 @@ class _AppTableState<T> extends State<AppTable<T>> {
           OutlinedButton.icon(
             icon: const Icon(Icons.download_outlined, size: 15),
             label: const Text('Export'),
+            // Height through the button's OWN style, not a SizedBox
+            // around it. Wrapping it constrained the Row that holds the
+            // icon and the label, and the label was the part that lost
+            // — the toolbar came back with a lone download glyph and no
+            // word next to it. A Material button already knows how to
+            // be a given height; it does not know how to be squeezed.
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, _control),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+            ),
             onPressed: filtered.isEmpty ? null : _export,
           ),
       ],
@@ -480,6 +555,18 @@ class _AppTableState<T> extends State<AppTable<T>> {
             ? 'Columns'
             : 'Columns · $hiddenCount hidden'),
         labelStyle: AppType.bodySmall(),
+        // A Chip defaults to a pill and to whatever height its content
+        // implies. Pinned to the same height and the same corner as the
+        // field and the button beside it.
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          side: const BorderSide(color: AppColors.line),
+        ),
+        backgroundColor: AppColors.surface,
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.xs, vertical: 9),
       ),
     );
   }
@@ -494,13 +581,26 @@ class _AppTableState<T> extends State<AppTable<T>> {
       for (final r in widget.rows)
         if (_m.selected.contains(widget.rowId(r))) r,
     ];
+    // ── FULL WIDTH, AND THE SAME CONTROL HEIGHT AS THE TOOLBAR ────────
+    //
+    // This bar shrink-wrapped its contents, so it ended two thirds of
+    // the way across while the table below ran the full width — a
+    // floating tab with nothing beneath its right edge. And its buttons
+    // took their default Material size, which is noticeably taller than
+    // the 38 the toolbar directly above had just settled on, so the two
+    // rows of controls disagreed with each other on the same screen.
+    //
+    // Full width lines its edges up with the table it acts on, which is
+    // also what says the two are the same object.
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.only(top: AppSpace.sm),
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.smd, vertical: AppSpace.sm),
+          horizontal: AppSpace.smd, vertical: AppSpace.xs),
       decoration: BoxDecoration(
         color: AppColors.gold100,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: AppColors.gold700.withValues(alpha: .22)),
       ),
       child: Wrap(
         spacing: AppSpace.sm,
@@ -526,11 +626,29 @@ class _AppTableState<T> extends State<AppTable<T>> {
                     icon: Icon(a.icon, size: 15, color: AppColors.error),
                     label: Text(a.label,
                         style: const TextStyle(color: AppColors.error)),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, _control),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.smd),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                    ),
                     onPressed: () => _runBulk(a, chosen),
                   )
                 : FilledButton.tonalIcon(
                     icon: Icon(a.icon, size: 15),
                     label: Text(a.label),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, _control),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.smd),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                    ),
                     onPressed: () => _runBulk(a, chosen),
                   ),
         ],
@@ -661,6 +779,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
       onTap: widget.quickView != null
           ? () => _openPeek(r)
           : (widget.onOpen == null ? null : () => widget.onOpen!(r)),
+      // A row you can click should say so before you click it. Without
+      // a hover state the only feedback is the peek panel appearing,
+      // which is after the fact — and on a list of near-identical rows
+      // it is also how you lose track of which one you are pointing at.
+      hoverColor: AppColors.mist.withValues(alpha: .55),
       child: Container(
         constraints: BoxConstraints(minHeight: widget.dense ? _rowH : 46),
         decoration: BoxDecoration(
