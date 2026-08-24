@@ -399,17 +399,12 @@ class _AppTableState<T> extends State<AppTable<T>> {
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: AppColors.line),
-            boxShadow: const [
-              // One soft, close shadow. Anything heavier turns a data
-              // table into a floating card and starts competing with
-              // the dialogs, which are the things that genuinely sit
-              // above the page.
-              BoxShadow(
-                color: Color(0x0A0B1B2B),
-                blurRadius: 10,
-                offset: Offset(0, 2),
-              ),
-            ],
+            // e1 — attached. One soft, close shadow: anything heavier
+            // turns a data table into a floating card and starts
+            // competing with the dialogs, which are the things that
+            // genuinely sit above the page. This used to be an inline
+            // hex here, which is a token without a name.
+            boxShadow: AppShadows.e1,
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.md),

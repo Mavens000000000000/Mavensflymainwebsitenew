@@ -244,6 +244,46 @@ abstract final class AppRadius {
 /// means fewer first-scroll shader-compile hitches. The two kept layers
 /// carry the falloff weight the note above argues for.
 abstract final class AppShadows {
+  /// ── AN ELEVATION SCALE, BECAUSE TWO SHADOWS ARE NOT A SYSTEM ────────
+  ///
+  /// This class held exactly `rest`, `hover` and a glow — a marketing
+  /// card at rest and the same card under a cursor. Everything else in
+  /// the product that needed to sit above its background either reused
+  /// `rest` (far too heavy for a data table: two shadows, 20px blur,
+  /// 8px down) or invented a hex inline. The console's own table did
+  /// exactly that, and an inline `Color(0x0A0B1B2B)` is a token that
+  /// exists without a name.
+  ///
+  /// Three tiers, and the tier is chosen by WHAT THE THING IS rather
+  /// than by how it should look:
+  ///
+  ///   e1 — attached. A table, a panel, a card in a grid. It sits ON the
+  ///        page and the shadow only separates it from the wash.
+  ///   e2 — lifted. A menu, a popover, a sticky bar. Above the page but
+  ///        still part of it.
+  ///   e3 — over. A dialog. Something the page cannot be used behind.
+  ///
+  /// Blur grows faster than offset on purpose: a large offset with a
+  /// tight blur reads as a drop shadow from a 2010 UI kit, and the thing
+  /// that makes elevation feel expensive is a wide, faint penumbra.
+  ///
+  /// All four are the ink hue, never neutral black. A grey shadow on a
+  /// blue-tinted page (`paper` is #F2F6FC) goes muddy; tinting it with
+  /// the brand navy keeps the whole surface one temperature.
+  static const e1 = [
+    BoxShadow(color: Color(0x0F004577), blurRadius: 10, offset: Offset(0, 2)),
+  ];
+
+  static const e2 = [
+    BoxShadow(color: Color(0x14004577), blurRadius: 18, offset: Offset(0, 5)),
+    BoxShadow(color: Color(0x0A004577), blurRadius: 4, offset: Offset(0, 1)),
+  ];
+
+  static const e3 = [
+    BoxShadow(color: Color(0x24004577), blurRadius: 44, offset: Offset(0, 18)),
+    BoxShadow(color: Color(0x14004577), blurRadius: 12, offset: Offset(0, 4)),
+  ];
+
   static const rest = [
     BoxShadow(color: Color(0x14004577), blurRadius: 8, offset: Offset(0, 3)),
     BoxShadow(color: Color(0x1F004577), blurRadius: 20, offset: Offset(0, 8)),

@@ -181,6 +181,20 @@ abstract final class AppTheme {
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.xs),
           )),
+          // ── WHERE THE KEYBOARD IS ─────────────────────────────────
+          //
+          // Every button in the console took Material's default focus
+          // treatment, which on a filled button is a barely-visible
+          // overlay tint. Tabbing through a dialog of six controls, you
+          // could not tell which one Enter would press.
+          //
+          // A 2px ring in the accent, drawn OUTSIDE the button, so it
+          // reads at a glance and does not reflow the row by changing
+          // the button's own size.
+          side: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.focused)
+                  ? const BorderSide(color: AppColors.ink800, width: 2)
+                  : BorderSide.none),
           animationDuration: AppMotion.uiFast,
         ),
       ),
@@ -194,10 +208,15 @@ abstract final class AppTheme {
           )),
           side: WidgetStateProperty.resolveWith(
             (states) => BorderSide(
-              color: states.contains(WidgetState.hovered)
-                  ? AppColors.gold600
-                  : AppColors.lineStrong,
-              width: 1.2,
+              // Focus outranks hover: a pointer resting on one button
+              // while the keyboard is on another must not hide where
+              // Enter goes.
+              color: states.contains(WidgetState.focused)
+                  ? AppColors.ink800
+                  : states.contains(WidgetState.hovered)
+                      ? AppColors.gold600
+                      : AppColors.lineStrong,
+              width: states.contains(WidgetState.focused) ? 2 : 1.2,
             ),
           ),
           animationDuration: AppMotion.uiFast,
@@ -240,10 +259,22 @@ abstract final class AppTheme {
       // snackbars and every list tile in the console were rendering at
       // Material's defaults — grey, rounded to 28, in Roboto. Styling
       // them here fixes all of them at once and costs no call site.
+      // ── A DIALOG WITH NO SHADOW IS A RECTANGLE ────────────────────
+      //
+      // `elevation: 0` with a transparent tint was set to escape
+      // Material 3's surface-tint wash, which was the right call — but
+      // it also removed the only thing separating a dialog from the
+      // page behind it, leaving a white box with a hairline on a
+      // near-white page. Ninety-five dialogs in this console.
+      //
+      // The tint stays off; the elevation comes back as a real shadow
+      // through `shadowColor`, so it is the ink penumbra of AppShadows
+      // .e3 rather than Material's neutral grey.
       dialogTheme: DialogThemeData(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        shadowColor: const Color(0x33004577),
+        elevation: 18,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           side: const BorderSide(color: AppColors.lineStrong, width: 0.8),
