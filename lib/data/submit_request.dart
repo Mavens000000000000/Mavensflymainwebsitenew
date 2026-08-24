@@ -114,13 +114,31 @@ Future<SubmitOutcome> submitProcurementRequest({
   if (deferred != null) {
     unawaited(deferred(number).then((_) {}, onError: (_) {}));
   }
-  // The measurement the admin reads to find slow services — written
-  // onto the request itself so the desk can sort by it.
-  unawaited(docRef
-      .set({
-        'perf': {'submitMs': elapsed, 'at': at.toUtc().toIso8601String()},
-      }, SetOptions(merge: true))
-      .then((_) {}, onError: (_) {}));
+  // ── THE PERF STAMP THAT USED TO BE HERE ────────────────────────────
+  //
+  // A merge-set of `{'perf': {...}}` onto the document just created,
+  // with a comment calling it "the measurement the admin reads to find
+  // slow services — written onto the request itself so the desk can
+  // sort by it". Both halves of that sentence were false.
+  //
+  // It could not be written. A merge-set on an EXISTING document is an
+  // update, and `firestore.rules` allows an update on hotelRequests
+  // only with `procurement.manage`. Every public submission — which is
+  // every submission this measurement was for — was denied, and the
+  // denial was swallowed by `onError: (_) {}`.
+  //
+  // And nothing read it. There is no desk column, no sort, no chart:
+  // grep finds `perf` written here and referenced nowhere in lib/,
+  // functions/ or server/. On the one path where the write DID succeed
+  // — a staff member submitting from the desk, who holds the
+  // permission — it produced a field no screen has ever shown.
+  //
+  // So it was a denied write on the hot path, feeding a feature that
+  // was never built, described by a comment read as if it had been.
+  // The elapsed time is still returned on [SubmitOutcome.elapsedMs] for
+  // any caller that wants it. If submit latency should be visible to
+  // the desk, that is a column and a sort somebody decides to build,
+  // not a field quietly accumulating where nobody looks.
 
   return SubmitOutcome(
       number: number, offline: false, elapsedMs: elapsed, docId: docRef.id);

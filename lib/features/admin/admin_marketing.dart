@@ -579,6 +579,30 @@ class _AdminMarketingSectionState
                 seo: const {'noindex': true},
               ).toMap(),
               SetOptions(merge: true))
+          // ── AND ITS ROUTING DOCUMENT, UNCONFIGURED ────────────────
+          //
+          // The seed wrote only the page, and `loadCampaignRouting`
+          // returns null when `campaignRouting/{slug}` does not exist —
+          // not "unconfigured", null. `campaignLeadNotifications` then
+          // returns an empty op list, so a lead from the one live
+          // campaign raised NO notification at all until somebody
+          // happened to open the routing panel and press save. A paid
+          // click waiting until the next morning is the exact failure
+          // `notifyOnLead` defaults to true to prevent, and that
+          // default lives in Dart where the server cannot see it.
+          //
+          // Unconfigured, deliberately: `mode: none` means requests are
+          // stored and shown on the desk but sent to no supplier, which
+          // is the designed safe failure. What it is NOT allowed to be
+          // is silent. merge:true so re-running the seed never
+          // overwrites routing somebody has since configured.
+          ..set(
+              db.collection('campaignRouting').doc('saudi-promo-tickets'),
+              const CampaignRouting(
+                serviceKey: 'flight',
+                name: 'Saudi Promo Tickets',
+              ).toMap(),
+              SetOptions(merge: true))
           ..set(db.collection('marketingPages').doc('_index'), {
             'slugs': FieldValue.arrayUnion(['saudi-promo-tickets']),
             'updatedAt': DateTime.now().toUtc().toIso8601String(),

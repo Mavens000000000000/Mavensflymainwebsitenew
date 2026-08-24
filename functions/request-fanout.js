@@ -578,7 +578,52 @@ async function loadCampaignRouting(db, campaignId) {
       await db.collection("campaignRouting")
         .doc(String(campaignId)).get());
     const r = snap.data();
-    if (!r || !r.mode) return null;
+    // ── A MISSING ROUTING DOCUMENT IS "UNCONFIGURED", NOT "NOT A
+    //    CAMPAIGN" ───────────────────────────────────────────────────
+    //
+    // This returned null, and null is consumed downstream as "an
+    // ordinary service request": `if (campaign) {...} else
+    // ({chosen: vendors} = selectVendors(all, key, cap))`. So a campaign
+    // whose routing document did not exist had its request sent to the
+    // ENTIRE service vendor panel — which is the one outcome
+    // CampaignRoutingMode exists to prevent, in its own words: "a
+    // promotional fare is a specific commercial arrangement with
+    // specific suppliers, and blasting it to the whole ticketing panel
+    // leaks the campaign and wastes supplier goodwill. So the category
+    // and the routing are deliberately separate decisions, and routing
+    // starts UNCONFIGURED."
+    //
+    // It also took the campaign's own-side routing with it:
+    // `campaignLeadNotifications` returns [] on a null campaign, so a
+    // lead from such a page announced itself to nobody and waited until
+    // somebody happened to look. The seed created exactly this state —
+    // it wrote the page and never the routing document.
+    //
+    // `mode: "none"` is the designed safe failure: stored, shown on the
+    // desk, sent to no supplier, and reported with a named reason the
+    // desk can act on. Silence was never the safe failure.
+    //
+    // null is still returned above when there is no campaignId at all,
+    // which is the real "this is not a campaign request".
+    if (!r || !r.mode) {
+      return {
+        campaignId: String(campaignId),
+        name: "",
+        serviceKey: "",
+        leadDept: "",
+        assignTo: [],
+        notifyOnLead: true,
+        mode: "none",
+        vendorIds: [],
+        sheetId: "",
+        sheetTab: "",
+        maxVendors: 0,
+        slaHours: 0,
+        sheetEnabled: true,
+        waEnabled: true,
+        marginPct: 0,
+      };
+    }
     return {
       campaignId: String(campaignId),
       // The campaign's DISPLAY name, or nothing.

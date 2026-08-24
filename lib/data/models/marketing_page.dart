@@ -234,7 +234,13 @@ class MarketingPage {
 }) {
   final p = page.toMap();
   p['serviceKey'] = routing.serviceKey;
-  return (page: p, routing: routing.toMap());
+  final r = routing.toMap();
+  // Symmetric to the line above, and for the same reason: the fan-out
+  // reads the ROUTING document and the admin types the name on the
+  // PAGE. Copying it here is what stops "New lead — saudi-promo-tickets"
+  // — the slug, because the name it wanted had never been written.
+  r['name'] = page.internalName;
+  return (page: p, routing: r);
 }
 
 /// How a campaign's requests reach suppliers — and the reason this
@@ -285,6 +291,7 @@ enum CampaignRoutingMode {
 class CampaignRouting {
   const CampaignRouting({
     this.serviceKey = 'flight',
+    this.name = '',
     this.leadDept = '',
     this.assignTo = const [],
     this.notifyOnLead = true,
@@ -318,6 +325,19 @@ class CampaignRouting {
   // fan-out corrects it if this campaign says otherwise. One authority,
   // in the one place that can already read this document — and staff
   // email addresses never go anywhere near a public page.
+
+  /// The campaign's display name, mirrored here from the page's
+  /// `internalName` so the SERVER can read it.
+  ///
+  /// The fan-out only ever loads this document — the page is a separate
+  /// doc it has no reason to fetch — and it already reads `r.name`. The
+  /// write side was never built, so the name was always empty and the
+  /// notification title fell back to the slug: staff were told "New lead
+  /// — saudi-promo-tickets". A slug is an address, not a name.
+  ///
+  /// Stamped by [campaignDocuments] from the page rather than typed
+  /// again here, so the two cannot drift apart.
+  final String name;
 
   /// A [Department] id, or empty to keep the department the service
   /// implies. Overriding is the exception, so the default is "don't".
@@ -361,6 +381,7 @@ class CampaignRouting {
 
   Map<String, dynamic> toMap() => {
         'serviceKey': serviceKey,
+        'name': name,
         'leadDept': leadDept,
         'assignTo': assignTo,
         'notifyOnLead': notifyOnLead,
@@ -379,6 +400,7 @@ class CampaignRouting {
 
   factory CampaignRouting.fromMap(Map<String, dynamic> m) => CampaignRouting(
         serviceKey: m['serviceKey'] as String? ?? 'flight',
+        name: (m['name'] as String? ?? '').trim(),
         leadDept: (m['leadDept'] as String? ?? '').trim(),
         assignTo: [
           for (final v in (m['assignTo'] as List? ?? const []))
@@ -404,6 +426,7 @@ class CampaignRouting {
 
   CampaignRouting copyWith({
     String? serviceKey,
+    String? name,
     String? leadDept,
     List<String>? assignTo,
     bool? notifyOnLead,
@@ -421,6 +444,7 @@ class CampaignRouting {
   }) =>
       CampaignRouting(
         serviceKey: serviceKey ?? this.serviceKey,
+        name: name ?? this.name,
         leadDept: leadDept ?? this.leadDept,
         assignTo: assignTo ?? this.assignTo,
         notifyOnLead: notifyOnLead ?? this.notifyOnLead,

@@ -122,7 +122,16 @@ final _sections = <_Section>[
       () => const AdminMarketingSection(), _perm('marketing.view'),
       group: 'OPERATIONS'),
   _Section(Icons.table_chart_outlined, 'Google Sheets',
-      () => const AdminSheetsSection(), _superOnly,
+      // `sheets.view` was defined, prerequisite-linked to sheets.manage
+      // and sheets.sync, enforced in firestore.rules and granted by the
+      // departmentAdmin profile — and never checked here, so the screen
+      // was super-admin-only and a holder of sheets.sync could not
+      // reach the thing they had been given permission to do. Exactly
+      // the marketing.view defect above, on the next row down.
+      //
+      // The permission, not the department: a super admin holds every
+      // key by definition (see staffCan), so nothing is taken away.
+      () => const AdminSheetsSection(), _perm('sheets.view'),
       group: 'OPERATIONS'),
   _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
       () => const AdminInvoicesSection(), _perm('invoices.view'),

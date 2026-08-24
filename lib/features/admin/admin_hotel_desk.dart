@@ -2120,11 +2120,25 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 label: const Text('Diagnostics'),
               ),
               // The internal master register — every lead, one row each.
-              OutlinedButton.icon(
-                onPressed: () => _showCentralLeads(context),
-                icon: const Icon(Icons.table_view_outlined, size: 16),
-                label: const Text('Central Leads'),
-              ),
+              //
+              // Gated on `crm.edit`, which is what the SERVER requires:
+              // server/app.js puts createCentralLeadsSheet,
+              // setCentralLeadsSheet, appendCentralLead,
+              // updateCentralLeads and syncLeadSheet in `crmActions` and
+              // checks `perms["crm.edit"]`, while every other button on
+              // this desk is checked against `procurement.manage`. The
+              // register is a CRM artefact that happens to live on the
+              // procurement screen, so the server gate is right and the
+              // UI was the half that did not know: a hotels or transport
+              // operator — `procurement.manage` yes, `crm.edit` no —
+              // saw the button, pressed it, and got a refusal from the
+              // API. A button that cannot work should not be offered.
+              if (staffCan(ref.watch(staffSelfProvider).value, 'crm.edit'))
+                OutlinedButton.icon(
+                  onPressed: () => _showCentralLeads(context),
+                  icon: const Icon(Icons.table_view_outlined, size: 16),
+                  label: const Text('Central Leads'),
+                ),
               // Its sibling on the other side of the sale: one row per
               // confirmed booking, for the booking's whole life.
               OutlinedButton.icon(

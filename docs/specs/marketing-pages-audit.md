@@ -147,20 +147,65 @@ renders it (`admin_leads.dart:1062`), documented as "campaign form extras".
 Nothing on this path ever writes it; the form flattens everything into one
 `message` line.
 
-**W6 — A campaign published without opening the routing panel notifies
-nobody.** `loadCampaignRouting` returns `null` when the doc is absent, so
-`campaignLeadNotifications` returns `[]`. The `notifyOnLead: true` default
-lives in Dart and is only persisted when someone saves routing.
+**W6 — corrected during implementation, and it is worse than reported.**
+
+The audit said "a campaign published without opening the routing panel
+notifies nobody". Checked properly, that is not how it happens:
+`CampaignRoutingMode.none` has id `'none'`, a truthy string, so
+`if (!r || !r.mode) return null` does **not** fire for an unconfigured
+routing document — and every campaign created through the UI writes one.
+Notifications do fire for those.
+
+The real trigger is a **missing** routing document, which is exactly what
+the seed produced: it wrote `marketingPages/saudi-promo-tickets` and the
+`_index` pointer, and no `campaignRouting/` document at all. So it lands
+on the one campaign that is actually live.
+
+And the notification is the smaller half. `null` is consumed downstream
+as *"this is an ordinary service request"*:
+
+```js
+if (campaign) { … } else { ({chosen: vendors} = selectVendors(all, key, cap)); }
+```
+
+So a campaign with no routing document sent its request to the **entire
+service vendor panel** — the one outcome `CampaignRoutingMode` exists to
+prevent, in its own words: *"a promotional fare is a specific commercial
+arrangement with specific suppliers, and blasting it to the whole
+ticketing panel leaks the campaign and wastes supplier goodwill. So the
+category and the routing are deliberately separate decisions, and routing
+starts UNCONFIGURED."*
+
+Fixed at `loadCampaignRouting`: no `campaignId` still returns `null` —
+that is the genuine "not a campaign" — but a campaignId whose document is
+absent now resolves to an unconfigured campaign (`mode: 'none'`). That is
+the designed safe failure: stored, shown on the desk, sent to no
+supplier, reported by name as *"campaign routing not configured"*, and
+announced. The seed writes its routing document now too.
+
+**One behaviour change for the owner to look at.** If a live campaign has
+no `campaignRouting/{slug}` document today, its requests have been going
+to every vendor for that service. After this they go to none until
+routing is configured, and the desk says so by name. That is the intended
+design and the safer of the two, but it changes what suppliers receive,
+so it should not arrive as a surprise.
 
 **W7 — Central Leads "Assigned Department" ignores the campaign override.**
 `appendCentralLead` runs at `:1117`; `campaignLeadFields` commits at
 `:1052-1055`, *after*. The row carries the form-derived dept.
 
-**W8 — The client perf stamp is rules-denied.** `submit_request.dart:119`
-merge-sets onto an existing `hotelRequests` doc as an anonymous caller;
-that is an `update`, which requires `procurement.manage`
-(`firestore.rules:218-220`). It fails, is swallowed, and public submission
-latency is never recorded.
+**W8 — The client perf stamp is rules-denied, AND read by nobody.**
+`submit_request.dart:119` merge-sets onto an existing `hotelRequests` doc
+as an anonymous caller; that is an `update`, which requires
+`procurement.manage` (`firestore.rules:218-220`). It fails and is
+swallowed. Its comment called it *"the measurement the admin reads to
+find slow services — written onto the request itself so the desk can sort
+by it"*; grep finds no reader in `lib/`, `functions/` or `server/`. So on
+the one path where the write succeeds — a staff member who holds the
+permission — it produced a field no screen has ever shown. A denied write
+on the hot path, feeding a feature nobody built, described by a comment
+read as though they had. Removed; the elapsed time is still returned on
+`SubmitOutcome.elapsedMs`.
 
 **W9 — Permission/UI mismatches.**
 - Google Sheets nav is `_superOnly` (`admin_dashboard.dart:126-127`) while

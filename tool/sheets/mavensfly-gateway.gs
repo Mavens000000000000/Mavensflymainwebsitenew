@@ -1676,14 +1676,32 @@ function markPulled_(p) {
 
 /**
  * The Sheet Factory: one admin click creates a vendor's whole sheet.
- * Blocks without a vendor email — link-sharing is not access control.
+ *
+ * ── THE EMAIL CHECK THAT USED TO BE HERE ───────────────────────────────
+ *
+ * This refused to run without a vendor email, on the reasoning that
+ * link-sharing is not access control. That reasoning is still right —
+ * but the sharing it guarded no longer happens here. It was moved out
+ * deliberately (see the comment above the return): create-then-share was
+ * inverted so the most irreversible step, granting a third party Editor
+ * access to a file of supplier rates, comes after the caller has stored
+ * the id. `reshareVendorSheet_` does the sharing and requires the email
+ * itself, which is where the check belongs and where it now lives alone.
+ *
+ * So the check here guarded nothing, and it was not harmless. The
+ * campaign panel calls this action to create a campaign's own quoting
+ * book — an INTERNAL sheet with no external vendor and therefore no
+ * email to send — so "Create campaign sheet" could never succeed. It
+ * returned an error, the id came back empty, and the panel threw "the
+ * Gateway returned no sheet id" every time it was pressed.
+ *
+ * Creating an unshared spreadsheet in the company's own Drive folder is
+ * not a disclosure. Sharing one is, and that is still gated.
  */
 function createVendorSheet_(p) {
   var name = String(p.vendorName || "").trim();
   var services = p.services || [];
-  var email = String(p.email || "").trim();
   if (!name) return { error: "vendorName required" };
-  if (!email) return { error: "vendor email required — add one to the vendor record first" };
   if (!services.length) return { error: "tick at least one service first" };
 
   var title = "MavensFLY — " + name + " — Vendor Sheet";
