@@ -14,7 +14,7 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../core/design/tokens.dart';
+import '../../core/design/console_palette.dart';
 import '../../data/models/booking_spec.dart';
 
 /// Holds a text controller per field and the chosen value per dropdown.
@@ -185,7 +185,7 @@ class BookingDateField extends StatelessWidget {
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(label,
-          style: const TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+          style: TextStyle(fontSize: 12, color: cc.textTertiary)),
       subtitle: Text(shown, style: const TextStyle(fontSize: 13)),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (value != null)

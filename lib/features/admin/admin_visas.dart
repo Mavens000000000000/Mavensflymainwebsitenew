@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
@@ -43,7 +44,7 @@ class AdminVisasScreen extends ConsumerWidget {
                     'see changes instantly. "Visa is charged as per '
                     'number of days" — manage the day tiers per visa.',
                     style: AppType.bodySmall(
-                        color: AppColors.textTertiary)),
+                        color: cc.textTertiary)),
               ),
               const SizedBox(width: AppSpace.md),
               FilledButton.icon(
@@ -70,8 +71,8 @@ class AdminVisasScreen extends ConsumerWidget {
                         ? Icons.approval_outlined
                         : Icons.visibility_off_outlined,
                     color: v.enabled
-                        ? AppColors.ink600
-                        : AppColors.textTertiary),
+                        ? cc.ink600
+                        : cc.textTertiary),
                 title: Row(
                   children: [
                     Flexible(
@@ -85,13 +86,13 @@ class AdminVisasScreen extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
-                          color: AppColors.gold100,
+                          color: cc.gold100,
                           borderRadius:
                               BorderRadius.circular(AppRadius.pill),
                         ),
                         child: Text('POPULAR',
                             style: AppType.eyebrow(
-                                    color: AppColors.gold700)
+                                    color: cc.gold700)
                                 .copyWith(fontSize: 8.5)),
                       ),
                     ],
@@ -179,7 +180,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
                   Row(children: [
                     Switch(
                         value: _popular,
-                        activeThumbColor: AppColors.gold600,
+                        activeThumbColor: cc.gold600,
                         onChanged: (x) =>
                             setState(() => _popular = x)),
                     const Text('Popular'),
@@ -246,8 +247,8 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
                         success: '${v!.country} reset to defaults.');
                     if (reset && context.mounted) Navigator.pop(context);
                   },
-            child: const Text('Reset to defaults',
-                style: TextStyle(color: AppColors.error)),
+            child: Text('Reset to defaults',
+                style: TextStyle(color: cc.error)),
           ),
         TextButton(
             onPressed: () => Navigator.pop(context),

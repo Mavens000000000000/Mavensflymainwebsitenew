@@ -35,7 +35,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/design/tokens.dart';
+import '../../core/design/console_palette.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/page_reload_stub.dart'
     if (dart.library.js_interop) '../../core/utils/page_reload_web.dart';
@@ -117,24 +117,24 @@ class _FirestoreHealthBannerState extends State<FirestoreHealthBanner> {
     if (!_wedged) return const SizedBox.shrink();
     return Container(
       width: double.infinity,
-      color: AppColors.error,
+      color: cc.error,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(children: [
-        const Icon(Icons.cloud_off, color: Colors.white, size: 18),
+        Icon(Icons.cloud_off, color: cc.onAccent, size: 18),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
               'Cannot reach the database — this tab has failed to write '
               'for several minutes, so anything you save may not be '
               'stored. Check your connection, then retry.',
-              style: AppType.bodySmall(color: Colors.white)
+              style: AppType.bodySmall(color: cc.onAccent)
                   .copyWith(fontWeight: FontWeight.w700)),
         ),
         const SizedBox(width: 10),
         OutlinedButton(
           style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Colors.white70),
+              foregroundColor: cc.onAccent,
+              side: BorderSide(color: cc.onAccent.withValues(alpha: .7)),
               visualDensity: VisualDensity.compact),
           onPressed: reloadPage,
           child: const Text('Reload now'),

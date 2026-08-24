@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -130,19 +131,19 @@ class _AdminGroupTicketsSectionState
                       label: 'Seats available',
                       value: '$seatsLeft',
                       icon: Icons.event_seat_outlined,
-                      color: AppColors.success),
+                      color: cc.success),
                   StatCard(
                       label: 'Filling fast',
                       value:
                           '${all.where((t) => t.status == 'filling').length}',
                       icon: Icons.local_fire_department_outlined,
-                      color: AppColors.gold600),
+                      color: cc.gold600),
                   StatCard(
                       label: 'Sold out',
                       value:
                           '${all.where((t) => t.status == 'soldOut').length}',
                       icon: Icons.block_outlined,
-                      color: AppColors.error),
+                      color: cc.error),
                 ],
               ),
               const SizedBox(height: AppSpace.md),
@@ -238,10 +239,10 @@ class _AdminGroupTicketsSectionState
           StatusPill(GroupTicket.statusLabel(t.status),
               _ticketStatusColor(t.status)),
           const SizedBox(width: 6),
-          StatusPill(t.tripType.label, AppColors.textTertiary),
+          StatusPill(t.tripType.label, cc.textTertiary),
           if (!t.enabled) ...[
             const SizedBox(width: 6),
-            const StatusPill('hidden', AppColors.error),
+            StatusPill('hidden', cc.error),
           ],
         ]),
         subtitle: Text(
@@ -266,7 +267,7 @@ class _AdminGroupTicketsSectionState
               if (seesCost && t.costPrice > 0)
                 Text('cost ${_money.format(t.costPrice)}',
                     style: AppType.bodySmall(
-                            color: AppColors.textTertiary)
+                            color: cc.textTertiary)
                         .copyWith(fontSize: 10)),
             ],
           ),
@@ -284,8 +285,8 @@ class _AdminGroupTicketsSectionState
                     : Icons.visibility_off_outlined,
                 size: 18,
                 color: t.enabled
-                    ? AppColors.success
-                    : AppColors.textTertiary),
+                    ? cc.success
+                    : cc.textTertiary),
             onPressed: () => repo.saveDoc(
                 'groupTickets', t.id, {'enabled': !t.enabled},
                 logAs:
@@ -293,8 +294,8 @@ class _AdminGroupTicketsSectionState
           ),
           IconButton(
             tooltip: 'Delete',
-            icon: const Icon(Icons.delete_outline,
-                size: 18, color: AppColors.error),
+            icon: Icon(Icons.delete_outline,
+                size: 18, color: cc.error),
             onPressed: () async {
               final ok = await confirmDialog(context,
                   title: 'Delete group ticket?',
@@ -656,16 +657,16 @@ class _GroupTicketEditorState
               ]),
               const SizedBox(height: AppSpace.md),
               Text('FLIGHT SEGMENTS',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
+                  style: AppType.eyebrow(color: cc.gold600)),
               const SizedBox(height: AppSpace.sm),
               for (final (i, s) in _segments.indexed) ...[
                 Container(
                   padding: const EdgeInsets.all(AppSpace.sm),
                   margin: const EdgeInsets.only(bottom: AppSpace.sm),
                   decoration: BoxDecoration(
-                    color: AppColors.paper,
+                    color: cc.paper,
                     borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(color: AppColors.line),
+                    border: Border.all(color: cc.line),
                   ),
                   child: Column(children: [
                     Row(children: [
@@ -674,7 +675,7 @@ class _GroupTicketEditorState
                               ? (i == 0 ? 'OUTBOUND' : 'RETURN')
                               : 'SEGMENT ${i + 1}',
                           style: AppType.eyebrow(
-                                  color: AppColors.textTertiary)
+                                  color: cc.textTertiary)
                               .copyWith(fontSize: 9)),
                       const Spacer(),
                       if (_segments.length > 1)

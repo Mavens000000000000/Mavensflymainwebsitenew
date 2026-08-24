@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/utils/phone.dart';
 import '../../core/design/typography.dart';
@@ -208,14 +209,14 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
         leading: CircleAvatar(
           radius: 21,
           backgroundColor: u.enabled
-              ? AppColors.gold100
-              : AppColors.mist,
+              ? cc.gold100
+              : cc.mist,
           child: Text(
               (u.name.isNotEmpty ? u.name : u.email)[0].toUpperCase(),
               style: AppType.h3(
                   color: u.enabled
-                      ? AppColors.gold700
-                      : AppColors.textTertiary)),
+                      ? cc.gold700
+                      : cc.textTertiary)),
         ),
         title: Row(children: [
           Flexible(
@@ -223,20 +224,20 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                   overflow: TextOverflow.ellipsis,
                   style: AppType.h3().copyWith(fontSize: 15))),
           const SizedBox(width: 8),
-          StatusPill(u.department.label, AppColors.ink500),
+          StatusPill(u.department.label, cc.ink500),
           const SizedBox(width: 6),
           StatusPill(
               role.label,
               role == StaffRole.systemAdmin
-                  ? AppColors.gold600
-                  : AppColors.textTertiary),
+                  ? cc.gold600
+                  : cc.textTertiary),
           if (!u.enabled) ...[
             const SizedBox(width: 6),
-            const StatusPill('suspended', AppColors.error),
+            StatusPill('suspended', cc.error),
           ],
           if (u.isTestAccount) ...[
             const SizedBox(width: 6),
-            const StatusPill('TEST — dev only', AppColors.error),
+            StatusPill('TEST — dev only', cc.error),
           ],
         ]),
         subtitle: Text(
@@ -292,8 +293,8 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                       : Icons.toggle_off_outlined,
                   size: 20,
                   color: u.enabled
-                      ? AppColors.success
-                      : AppColors.textTertiary),
+                      ? cc.success
+                      : cc.textTertiary),
               onPressed: () => repo.saveDoc(
                   'staff', u.email, {'enabled': !u.enabled},
                   logAs:
@@ -302,8 +303,8 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
           if (isSuper)
             IconButton(
               tooltip: 'Delete',
-              icon: const Icon(Icons.delete_outline,
-                  size: 18, color: AppColors.error),
+              icon: Icon(Icons.delete_outline,
+                  size: 18, color: cc.error),
               onPressed: () async {
                 final ok = await confirmDialog(context,
                     title: 'Delete ${u.email}?',
@@ -628,8 +629,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             'nobody can reach them.',
                     style: AppType.bodySmall(
                         color: _phoneCheck.isValid
-                            ? AppColors.textTertiary
-                            : AppColors.warning)),
+                            ? cc.textTertiary
+                            : cc.warning)),
               ),
               const SizedBox(height: AppSpace.md),
               Row(children: [
@@ -733,7 +734,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
               ],
               const SizedBox(height: AppSpace.lg),
               Text('PERMISSION PROFILE',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
+                  style: AppType.eyebrow(color: cc.gold600)),
               const SizedBox(height: AppSpace.sm),
               DropdownButtonFormField<String>(
                 initialValue: _profile,
@@ -761,7 +762,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       top: AppSpace.sm, bottom: 4),
                   child: Text(module.label.toUpperCase(),
                       style: AppType.eyebrow(
-                              color: AppColors.textTertiary)
+                              color: cc.textTertiary)
                           .copyWith(fontSize: 9)),
                 ),
                 Wrap(spacing: 4, runSpacing: 4, children: [
@@ -776,11 +777,11 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             style: AppType.bodySmall().copyWith(
                                 fontSize: 11,
                                 color: allowed
-                                    ? AppColors.textPrimary
-                                    : AppColors.textTertiary)),
+                                    ? cc.textPrimary
+                                    : cc.textTertiary)),
                         selected: _perms[perm] ?? false,
                         visualDensity: VisualDensity.compact,
-                        selectedColor: AppColors.gold100,
+                        selectedColor: cc.gold100,
                         tooltip: needs == null
                             ? null
                             : 'Needs "$needs" — ticking this ticks that '
@@ -819,7 +820,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       'You can only grant permissions you hold '
                       'yourself, inside your own department.',
                       style: AppType.bodySmall(
-                          color: AppColors.textTertiary)),
+                          color: cc.textTertiary)),
                 ),
             ],
           ),

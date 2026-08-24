@@ -26,6 +26,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/doc_numbers.dart';
@@ -104,8 +105,8 @@ Future<ConfirmedBooking?> showNewBooking(
 }) async {
   final me = ref.read(staffSelfProvider).value;
   if (!staffCan(me, 'bookings.update')) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        backgroundColor: AppColors.error,
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: cc.error,
         content: Text('Creating a booking needs the "bookings.update" '
             'permission.')));
     return null;
@@ -316,7 +317,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       '$nights ${nights == 1 ? "night" : "nights"} — '
                       'counted from the dates, never typed.',
                       style:
-                          AppType.bodySmall(color: AppColors.textTertiary)),
+                          AppType.bodySmall(color: cc.textTertiary)),
                 Row(children: [
                   Expanded(
                       child: TextField(
@@ -366,25 +367,25 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       'its deadlines — everything a '
                       '${spec.label.toLowerCase()} needs chasing.',
                       style:
-                          AppType.bodySmall(color: AppColors.textTertiary))
+                          AppType.bodySmall(color: cc.textTertiary))
                 else
                   // Specific and persistent. A toast has gone by the
                   // time an operator looks up from the keyboard, and
                   // "did that save?" is the question this answers.
                   Row(children: [
-                    const Icon(Icons.check_circle,
-                        size: 15, color: AppColors.success),
+                    Icon(Icons.check_circle,
+                        size: 15, color: cc.success),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(_savedNote,
-                          style: AppType.bodySmall(color: AppColors.success)
+                          style: AppType.bodySmall(color: cc.success)
                               .copyWith(fontWeight: FontWeight.w700)),
                     ),
                   ]),
                 if (_error.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.sm),
                   Text(_error,
-                      style: AppType.bodySmall(color: AppColors.error)),
+                      style: AppType.bodySmall(color: cc.error)),
                 ],
                 const SizedBox(height: AppSpace.md),
               ]),
@@ -485,7 +486,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
               'run of work without closing the form. "Save & New" leaves '
               'this panel open and empties the fields; "Save & '
               'Duplicate" leaves them filled.',
-              style: AppType.bodySmall(color: AppColors.textTertiary)),
+              style: AppType.bodySmall(color: cc.textTertiary)),
         ],
       );
     }
@@ -515,7 +516,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     if (c != null && c.sellPkr > 0) 'PKR ${c.sellPkr}',
                   ].join(' · '),
                   overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                  style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
               trailing: IconButton(
                 icon: const Icon(Icons.copy_all_outlined, size: 16),
@@ -531,7 +532,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
 
   Widget _heading(String s) => Padding(
         padding: const EdgeInsets.only(top: AppSpace.md, bottom: 2),
-        child: Text(s, style: AppType.eyebrow(color: AppColors.gold600)),
+        child: Text(s, style: AppType.eyebrow(color: cc.gold600)),
       );
 
   /// Empties the form for the next record, keeping the two answers

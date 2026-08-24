@@ -29,6 +29,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/sheets/sheets_sync.dart';
@@ -204,7 +205,7 @@ Future<void> showProcurementSettings(
                       'panel holds it. Nothing has moved — this only '
                       'says where to look.',
                       style: AppType.bodySmall(
-                          color: AppColors.textSecondary)),
+                          color: cc.textSecondary)),
                   const SizedBox(height: AppSpace.md),
                   for (final g in _groups) ...[
                     // The DESK's context and ref, not the dialog's: the
@@ -247,7 +248,7 @@ Future<void> showProcurementSettings(
                       'the supplier cannot mean different things by the '
                       'same word.',
                       style: AppType.bodySmall(
-                          color: AppColors.textSecondary)),
+                          color: cc.textSecondary)),
                   const SizedBox(height: AppSpace.md),
                   Text('WHAT THE SUPPLIER\'S SHEET SAYS',
                       style: AppType.eyebrow().copyWith(fontSize: 10)),
@@ -280,20 +281,20 @@ Widget _groupTile(BuildContext context, BuildContext deskContext,
     Container(
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: AppColors.paper,
+        color: cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(g.icon, size: 17, color: AppColors.ink800),
+          Icon(g.icon, size: 17, color: cc.ink800),
           const SizedBox(width: 8),
           Expanded(
               child: Text(g.title,
                   style: AppType.h3().copyWith(fontSize: 13.5))),
           FilledButton(
             style: FilledButton.styleFrom(
-                backgroundColor: AppColors.ink800,
+                backgroundColor: cc.ink800,
                 visualDensity: VisualDensity.compact),
             onPressed: () {
               Navigator.pop(context);
@@ -312,7 +313,7 @@ Widget _groupTile(BuildContext context, BuildContext deskContext,
               const Text('· '),
               Expanded(
                   child: Text(a,
-                      style: AppType.bodySmall(color: AppColors.textSecondary)
+                      style: AppType.bodySmall(color: cc.textSecondary)
                           .copyWith(fontSize: 11.5))),
             ]),
           ),
@@ -328,12 +329,12 @@ Widget _simpleTile({
     Container(
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: AppColors.paper,
+        color: cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
       ),
       child: Row(children: [
-        Icon(icon, size: 17, color: AppColors.ink800),
+        Icon(icon, size: 17, color: cc.ink800),
         const SizedBox(width: 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -358,7 +359,7 @@ Widget _term(String term, String meaning) => Padding(
             style: AppType.bodySmall()
                 .copyWith(fontWeight: FontWeight.w800, fontSize: 12)),
         Text(meaning,
-            style: AppType.bodySmall(color: AppColors.textSecondary)
+            style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 11.5, height: 1.45)),
       ]),
     );

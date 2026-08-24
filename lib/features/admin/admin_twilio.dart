@@ -12,6 +12,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
@@ -194,7 +195,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                     configured
                         ? 'configured · SID …$sidTail'
                         : 'not configured',
-                    configured ? AppColors.success : AppColors.error),
+                    configured ? cc.success : cc.error),
               ],
             ),
             const SizedBox(height: AppSpace.md),
@@ -205,8 +206,8 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      const Icon(Icons.verified_outlined,
-                          color: AppColors.success),
+                      Icon(Icons.verified_outlined,
+                          color: cc.success),
                       const SizedBox(width: AppSpace.sm),
                       Expanded(
                         child: Text(
@@ -234,8 +235,8 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                       Text(_testResult!,
                           style: AppType.bodySmall(
                               color: _testResult!.startsWith('Failed')
-                                  ? AppColors.error
-                                  : AppColors.success)),
+                                  ? cc.error
+                                  : cc.success)),
                     ],
                   ],
                 ),
@@ -248,7 +249,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                 children: [
                   Text('CREDENTIALS',
                       style:
-                          AppType.eyebrow(color: AppColors.gold600)),
+                          AppType.eyebrow(color: cc.gold600)),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'From console.twilio.com › dashboard. They are '
@@ -313,7 +314,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                 children: [
                   Text('SETUP GUIDE',
                       style:
-                          AppType.eyebrow(color: AppColors.gold600)),
+                          AppType.eyebrow(color: cc.gold600)),
                   const SizedBox(height: AppSpace.sm),
                   for (final (i, step) in const [
                     'Create a free account at twilio.com/try-twilio '
@@ -344,10 +345,10 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                         children: [
                           CircleAvatar(
                             radius: 11,
-                            backgroundColor: AppColors.gold100,
+                            backgroundColor: cc.gold100,
                             child: Text('${i + 1}',
                                 style: AppType.h3(
-                                        color: AppColors.gold700)
+                                        color: cc.gold700)
                                     .copyWith(fontSize: 11)),
                           ),
                           const SizedBox(width: AppSpace.sm),
@@ -363,7 +364,7 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                       'Templates. Channel on/off switches: Settings › '
                       'WhatsApp & Push Notifications.',
                       style: AppType.bodySmall(
-                          color: AppColors.textTertiary)),
+                          color: cc.textTertiary)),
                 ],
               ),
             ),

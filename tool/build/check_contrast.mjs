@@ -33,8 +33,22 @@ const ratio = (a, b) => {
 
 // Read the palette from tokens.dart so the check cannot drift from it.
 const src = readFileSync(TOKENS, 'utf8');
-const hex = (name, depth = 0) => {
-  const literal = src.match(
+/** The body of one `abstract final class X { ... }`, for scoped lookups. */
+const classBody = (cls) => {
+  const m = src.match(
+    new RegExp(`abstract final class ${cls} \\{([\\s\\S]*?)\\n\\}`));
+  if (!m) throw new Error(`class ${cls} not found in tokens.dart`);
+  return m[1];
+};
+
+// `cls` scopes the search to one token class. ConsoleDark deliberately
+// REUSES the light names — textPrimary, lineStrong, success — because
+// they are the same semantic slots at a different brightness, so an
+// unscoped regex would happily return the light value and report the
+// dark palette as passing on numbers it never uses.
+const hex = (name, depth = 0, cls = null) => {
+  const where = cls ? classBody(cls) : src;
+  const literal = where.match(
     new RegExp(`static const ${name} = Color\\(0x(?:FF)?([0-9A-Fa-f]{6})\\)`));
   if (literal) return literal[1].toUpperCase();
   // A token defined as ANOTHER token — `lineStrong = ink300`,
@@ -42,9 +56,9 @@ const hex = (name, depth = 0) => {
   // ink300 and its selected item IS gold600, and writing the hex twice
   // is how the two drift apart. Followed rather than rejected, with a
   // depth cap so a circular alias is an error and not a hang.
-  const alias = src.match(
+  const alias = where.match(
     new RegExp(`static const ${name} = ([A-Za-z][A-Za-z0-9]*);`));
-  if (alias && depth < 4) return hex(alias[1], depth + 1);
+  if (alias && depth < 4) return hex(alias[1], depth + 1, cls);
   throw new Error(`token ${name} not found in tokens.dart`);
 };
 
@@ -188,6 +202,71 @@ for (const [name, kind] of CONSOLE_FOREGROUNDS) {
   rows.push(`  ${name.padEnd(14)} #${fg}  worst ${worst.toFixed(2)}:1 on ${worstOn}  (needs ${min})`);
   if (worst < min) {
     fail.push(`${name} (#${fg}) is ${worst.toFixed(2)}:1 on ${worstOn} — needs ${min}:1`);
+  }
+}
+
+// ── THE DARK CONSOLE ─────────────────────────────────────────────────
+//
+// A second palette is a second chance to ship something unreadable, and
+// dark is the easier one to get wrong: light-on-dark flatters itself in
+// a screenshot and falls apart at a real brightness. So every dark pair
+// is computed here on every build, exactly like the light ones — the
+// palette was chosen against these numbers rather than measured after
+// somebody had already committed to the colours.
+//
+// `lineStrong` is the one that has to be argued for. On a dark card it
+// is the border of a table, which WCAG 1.4.11 asks 3:1 of, and the
+// obvious navy-grey choices all land near 2.5. It is deliberately
+// lighter than it "looks right" for that reason.
+const DARK_GROUNDS = [
+  ['dark page ground', hex('paper', 0, 'ConsoleDark')],
+  ['dark card surface', hex('surface', 0, 'ConsoleDark')],
+  ['dark subtle fill', hex('mist', 0, 'ConsoleDark')],
+  // The inverted ramps' low end. In the light console ink50 and gold100
+  // are the tinted fills a selected row or a highlighted card is made
+  // of, and text sits ON them; they are grounds in the dark console for
+  // exactly the same reason.
+  ['dark ink tint', hex('ink50', 0, 'ConsoleDark')],
+  ['dark ink fill', hex('ink100', 0, 'ConsoleDark')],
+  ['dark accent tint', hex('gold100', 0, 'ConsoleDark')],
+];
+
+// Every slot the console can paint a LETTER or an ICON in, at the dark
+// brightness. The ramps are in here and not just the semantic four
+// because the sweep that made the console dark resolves `ink700` and
+// `gold500` through this palette too — a scale that is only checked at
+// its anchors is a scale with unchecked colours in the middle, and the
+// middle is where a heading's supporting line lives.
+const DARK_FOREGROUNDS = [
+  ['textPrimary', 'text'], ['textSecondary', 'text'],
+  ['textTertiary', 'text'], ['accent', 'text'], ['accentStrong', 'text'],
+  ['success', 'text'], ['error', 'text'], ['warning', 'text'],
+  ['info', 'text'],
+  // The ink ramp, at the end that is a foreground.
+  ['ink950', 'text'], ['ink900', 'text'], ['ink800', 'text'],
+  ['ink700', 'text'], ['ink600', 'text'], ['ink500', 'text'],
+  ['ink400', 'text'], ['ink300', 'icon'],
+  // The accent ramp, at the end that is a foreground.
+  ['gold700', 'text'], ['gold600', 'text'], ['gold500', 'text'],
+  ['gold400', 'icon'],
+  // Structure, not decoration — see above.
+  ['lineStrong', 'icon'],
+];
+
+rows.push('  — dark console —');
+for (const [name, kind] of DARK_FOREGROUNDS) {
+  const fg = hex(name, 0, 'ConsoleDark');
+  const min = kind === 'text' ? 4.5 : 3.0;
+  let worst = Infinity; let worstOn = '';
+  for (const [gname, bg] of DARK_GROUNDS) {
+    const r = ratio(fg, bg);
+    if (r < worst) { worst = r; worstOn = gname; }
+  }
+  rows.push(`  ${('dark.' + name).padEnd(14)} #${fg}  worst ` +
+    `${worst.toFixed(2)}:1 on ${worstOn}  (needs ${min})`);
+  if (worst < min) {
+    fail.push(`ConsoleDark.${name} (#${fg}) is ${worst.toFixed(2)}:1 on ` +
+      `${worstOn} — needs ${min}:1`);
   }
 }
 

@@ -18,6 +18,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
@@ -134,7 +135,7 @@ class _AdminMarketingSectionState
               Text('View only — campaign changes need the '
                   '"marketing.manage" permission.',
                   style: AppType.bodySmall(
-                      color: AppColors.textSecondary)),
+                      color: cc.textSecondary)),
           ],
         ),
         const SizedBox(height: AppSpace.sm),
@@ -185,13 +186,13 @@ class _AdminMarketingSectionState
             '"procurement.view" permission. This is about your access, '
             'not about the campaign.',
         child: Text('routing hidden',
-            style: AppType.bodySmall(color: AppColors.textTertiary)
+            style: AppType.bodySmall(color: cc.textTertiary)
                 .copyWith(fontSize: 10)),
       );
     }
     final r = _routingBySlug[p.slug];
     final ok = r != null && r.isConfigured;
-    final color = ok ? AppColors.success : AppColors.error;
+    final color = ok ? cc.success : cc.error;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
@@ -229,10 +230,10 @@ class _AdminMarketingSectionState
         ? 'air ticket'
         : (spec?.serviceLabel.toLowerCase() ?? 'no form');
     final color = stale
-        ? AppColors.error
+        ? cc.error
         : (spec == null && effective != 'flight'
-            ? AppColors.gold700
-            : AppColors.textSecondary);
+            ? cc.gold700
+            : cc.textSecondary);
     final label = stale
         ? 'SHOWS $name FORM — RE-SAVE'
         : (spec == null && effective != 'flight'
@@ -272,13 +273,13 @@ class _AdminMarketingSectionState
 
   Widget _statusPill(MarketingPage p) {
     final (label, color) = p.liveNow
-        ? ('LIVE', AppColors.success)
+        ? ('LIVE', cc.success)
         : switch (p.status) {
-            'draft' => ('DRAFT', AppColors.textTertiary),
-            'published' => ('SCHEDULED / WINDOW', AppColors.gold700),
-            'paused' => ('PAUSED', AppColors.error),
-            'archived' => ('ARCHIVED', AppColors.textTertiary),
-            _ => (p.status.toUpperCase(), AppColors.textSecondary),
+            'draft' => ('DRAFT', cc.textTertiary),
+            'published' => ('SCHEDULED / WINDOW', cc.gold700),
+            'paused' => ('PAUSED', cc.error),
+            'archived' => ('ARCHIVED', cc.textTertiary),
+            _ => (p.status.toUpperCase(), cc.textSecondary),
           };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -338,8 +339,8 @@ class _AdminMarketingSectionState
           if (_canManage && p.status != 'published')
             IconButton(
               tooltip: 'Publish (copies draft to the live page)',
-              icon: const Icon(Icons.publish_outlined,
-                  size: 18, color: AppColors.success),
+              icon: Icon(Icons.publish_outlined,
+                  size: 18, color: cc.success),
               // Publishing puts a fare on a PAID-ADS landing page —
               // one unconfirmed click was too little ceremony for the
               // highest-stakes action on this screen. The confirm
@@ -416,7 +417,7 @@ class _AdminMarketingSectionState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: AppColors.error,
+            backgroundColor: cc.error,
             content:
                 Text('${p.slug} › $status FAILED — the live page is '
                     'unchanged. $e')));
@@ -468,8 +469,8 @@ class _AdminMarketingSectionState
     );
     if (slug == null || slug.isEmpty || !mounted) return;
     if (!RegExp(r'^[a-z0-9-]{3,60}$').hasMatch(slug)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          backgroundColor: AppColors.error,
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
           content: Text('Slug must be 3-60 lowercase letters, numbers '
               'or dashes.')));
       return;
@@ -479,7 +480,7 @@ class _AdminMarketingSectionState
     if ((await target.get()).exists) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: AppColors.error,
+            backgroundColor: cc.error,
             content: Text('"$slug" already exists — pick another slug '
                 'so the live campaign is not overwritten.')));
       }
@@ -1069,8 +1070,8 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       }
     } on TimeoutException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            backgroundColor: AppColors.error,
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
             duration: Duration(seconds: 10),
             content: Text('Save NOT confirmed by the server — nothing '
                 'was lost from this form. Check your connection, close '
@@ -1080,7 +1081,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: AppColors.error,
+            backgroundColor: cc.error,
             duration: const Duration(seconds: 10),
             content: Text('Save failed: $e')));
       }
@@ -1163,7 +1164,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           Align(
               alignment: Alignment.centerLeft,
               child: Text('Page content',
-                  style: AppType.eyebrow(color: AppColors.ink500))),
+                  style: AppType.eyebrow(color: cc.ink500))),
           const SizedBox(height: 6),
           for (final (key, label) in contentKeys)
             Padding(
@@ -1192,7 +1193,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           Align(
               alignment: Alignment.centerLeft,
               child: Text('Campaign content',
-                  style: AppType.eyebrow(color: AppColors.ink500))),
+                  style: AppType.eyebrow(color: cc.ink500))),
           const SizedBox(height: 2),
           Text(
               'Drives the premium sections of /promo/${_slug.text.isEmpty ? '<slug>' : _slug.text}: '
@@ -1494,7 +1495,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           Align(
               alignment: Alignment.centerLeft,
               child: Text('SEO',
-                  style: AppType.eyebrow(color: AppColors.ink500))),
+                  style: AppType.eyebrow(color: cc.ink500))),
           TextField(
               controller: _seoTitle,
               decoration: const InputDecoration(
@@ -1526,7 +1527,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                     'has been linked from the site.'}',
                 style: TextStyle(
                     fontSize: 11.5,
-                    color: _noindex ? null : AppColors.error)),
+                    color: _noindex ? null : cc.error)),
           ),
         ]),
       ),

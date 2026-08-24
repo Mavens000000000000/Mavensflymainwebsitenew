@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -540,8 +541,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                           : Icons.radio_button_unchecked,
                       size: 18,
                       color: configured && enabled
-                          ? AppColors.success
-                          : AppColors.textTertiary),
+                          ? cc.success
+                          : cc.textTertiary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -555,7 +556,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                             : 'Not set up yet. Create the sheet (one '
                                 'click) or connect an existing one.',
                         style: AppType.bodySmall().copyWith(
-                            color: AppColors.textPrimary)),
+                            color: cc.textPrimary)),
                   ),
                 ]),
                 if (_testStatus.isNotEmpty) ...[
@@ -564,20 +565,20 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(AppSpace.sm),
                     decoration: BoxDecoration(
-                      color: (_testOk ? AppColors.success : AppColors.error)
+                      color: (_testOk ? cc.success : cc.error)
                           .withValues(alpha: .08),
                       border: Border.all(
                           color: (_testOk
-                                  ? AppColors.success
-                                  : AppColors.error)
+                                  ? cc.success
+                                  : cc.error)
                               .withValues(alpha: .45)),
                       borderRadius: BorderRadius.circular(AppRadius.xs),
                     ),
                     child: SelectableText(_testStatus,
                         style: AppType.bodySmall(
                             color: _testOk
-                                ? AppColors.success
-                                : AppColors.error)),
+                                ? cc.success
+                                : cc.error)),
                   ),
                 ],
                 if (configured) ...[
@@ -723,8 +724,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                           : Icons.radio_button_unchecked,
                       size: 18,
                       color: configured && enabled
-                          ? AppColors.success
-                          : AppColors.textTertiary),
+                          ? cc.success
+                          : cc.textTertiary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -741,7 +742,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                 'and written to the sheet the first '
                                 'time they change after you connect it.',
                         style: AppType.bodySmall()
-                            .copyWith(color: AppColors.textPrimary)),
+                            .copyWith(color: cc.textPrimary)),
                   ),
                 ]),
                 if (configured) ...[
@@ -756,7 +757,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       'touches no booking data. Nothing is ever renamed '
                       'or deleted.',
                       style: AppType.bodySmall()
-                          .copyWith(color: AppColors.textTertiary)),
+                          .copyWith(color: cc.textTertiary)),
                 ],
                 const SizedBox(height: AppSpace.md),
                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -822,7 +823,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       'else is rewritten the next time that booking '
                       'changes, so corrections belong in the console.',
                       style:
-                          AppType.bodySmall(color: AppColors.textTertiary)),
+                          AppType.bodySmall(color: cc.textTertiary)),
                 ],
               ],
             ),
@@ -1437,8 +1438,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                       : Icons.error,
                                   size: 16,
                                   color: e.value.$1 == true
-                                      ? AppColors.success
-                                      : AppColors.error),
+                                      ? cc.success
+                                      : cc.error),
                           const SizedBox(width: AppSpace.sm),
                           SizedBox(
                               width: 130,
@@ -1560,7 +1561,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 'The codes shared by every vendor sheet, exactly as '
                 'configured today. Copy what you need — changing them '
                 'still happens in Vendor pipeline and Settings.',
-                style: AppType.bodySmall(color: AppColors.textSecondary),
+                style: AppType.bodySmall(color: cc.textSecondary),
               ),
               const SizedBox(height: AppSpace.md),
               for (final (label, full, shown) in codes)
@@ -1580,7 +1581,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         overflow: TextOverflow.ellipsis,
                         style: shown.isEmpty
                             ? AppType.bodySmall(
-                                color: AppColors.textTertiary)
+                                color: cc.textTertiary)
                             : AppType.bodySmall(),
                       ),
                     ),
@@ -1805,7 +1806,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         style: AppType.bodySmall()),
                     const SizedBox(height: AppSpace.md),
                     Text('HOUSE DEFAULT',
-                        style: AppType.eyebrow(color: AppColors.gold600)),
+                        style: AppType.eyebrow(color: cc.gold600)),
                     const SizedBox(height: AppSpace.sm),
                     Row(children: [
                       for (final k in MarginKind.values)
@@ -1847,11 +1848,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     ),
                     const SizedBox(height: AppSpace.lg),
                     Text('PER SERVICE (overrides the default)',
-                        style: AppType.eyebrow(color: AppColors.gold600)),
+                        style: AppType.eyebrow(color: cc.gold600)),
                     const SizedBox(height: 2),
                     Text('Leave the margin blank to use the house default.',
                         style: AppType.bodySmall(
-                            color: AppColors.textTertiary)),
+                            color: cc.textTertiary)),
                     const SizedBox(height: AppSpace.sm),
                     for (final k in svcRows.keys)
                       ruleRow(
@@ -1861,7 +1862,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                               svcRows[k] = (v, svcRows[k]!.$2, svcRows[k]!.$3))),
                     const SizedBox(height: AppSpace.md),
                     Text('PER SUPPLIER (negotiated deals — beat everything)',
-                        style: AppType.eyebrow(color: AppColors.gold600)),
+                        style: AppType.eyebrow(color: cc.gold600)),
                     const SizedBox(height: AppSpace.sm),
                     for (final id in vendorRows.keys.toList())
                       ruleRow(
@@ -1903,14 +1904,14 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       ),
                     const SizedBox(height: AppSpace.lg),
                     Text('CURRENCY › PKR (foreign supplier quotes)',
-                        style: AppType.eyebrow(color: AppColors.gold600)),
+                        style: AppType.eyebrow(color: cc.gold600)),
                     const SizedBox(height: 2),
                     Text(
                         'A supplier quoting in one of these converts at '
                         'the rate below. A currency not listed converts '
                         'at 0 — visibly wrong on the desk on purpose.',
                         style: AppType.bodySmall(
-                            color: AppColors.textTertiary)),
+                            color: cc.textTertiary)),
                     const SizedBox(height: AppSpace.sm),
                     for (final code in fxRows.keys.toList())
                       Padding(
@@ -2204,13 +2205,13 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               FilledButton.icon(
                 onPressed: _syncing ? null : _syncAll,
                 style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.ink800),
+                    backgroundColor: cc.ink800),
                 icon: _syncing
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 15,
                         height: 15,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
+                            strokeWidth: 2, color: cc.onAccent))
                     : const Icon(Icons.sync, size: 17),
                 label: const Text('Sync all vendor sheets'),
               ),
@@ -2269,10 +2270,10 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   ]);
             }),
             const SizedBox(height: AppSpace.md),
-            const TabBar(
+            TabBar(
               isScrollable: true,
-              labelColor: AppColors.ink900,
-              indicatorColor: AppColors.gold500,
+              labelColor: cc.ink900,
+              indicatorColor: cc.gold500,
               tabs: [
                 Tab(text: 'REQUESTS'),
                 Tab(text: 'VENDORS'),
@@ -2352,7 +2353,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                           'Showing the latest 400 requests — older ones '
                           'are not on this board or in its search.',
                           style: AppType.bodySmall(
-                              color: AppColors.textTertiary)),
+                              color: cc.textTertiary)),
                     ),
                   const SizedBox(height: AppSpace.sm),
                   Expanded(
@@ -2522,8 +2523,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       IconButton(
         tooltip: 'Delete request',
         visualDensity: VisualDensity.compact,
-        icon: const Icon(Icons.delete_outline,
-            size: 17, color: AppColors.textTertiary),
+        icon: Icon(Icons.delete_outline,
+            size: 17, color: cc.textTertiary),
         onPressed: () => _confirmDeleteRequest(context, r),
       ),
     ];
@@ -2579,16 +2580,16 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         padding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: cc.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: cc.line),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('$value',
                   style: AppType.price().copyWith(fontSize: 22)),
               Text(label.toUpperCase(),
-                  style: AppType.eyebrow(color: AppColors.textTertiary)
+                  style: AppType.eyebrow(color: cc.textTertiary)
                       .copyWith(fontSize: 9, letterSpacing: 1.4)),
             ]),
       );
@@ -2652,7 +2653,7 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
         final st = requestDeliveryState(r);
         if (st.label == '—') {
           return Text('—',
-              style: AppType.bodyDense(color: AppColors.textTertiary));
+              style: AppType.bodyDense(color: cc.textTertiary));
         }
         return Tooltip(
           message: st.detail,
@@ -2710,10 +2711,10 @@ List<AppColumn<HotelRequest>> requestColumns(List<VendorQuote> quotes) {
 }
 
 Color _toneColour(RequestTone t) => switch (t) {
-      RequestTone.bad => AppColors.error,
-      RequestTone.warn => AppColors.gold700,
-      RequestTone.good => AppColors.success,
-      RequestTone.quiet => AppColors.ink500,
+      RequestTone.bad => cc.error,
+      RequestTone.warn => cc.gold700,
+      RequestTone.good => cc.success,
+      RequestTone.quiet => cc.ink500,
     };
 
 /// Columns for the request exports — one definition for CSV and PDF, so
@@ -2746,9 +2747,9 @@ Widget _stat(String label, String value, {String? hint}) {
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.md, vertical: AppSpace.sm),
       decoration: BoxDecoration(
-        color: AppColors.paper,
+        color: cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2756,7 +2757,7 @@ Widget _stat(String label, String value, {String? hint}) {
         children: [
           Text(value, style: AppType.h3().copyWith(fontSize: 16)),
           Text(label,
-              style: AppType.bodySmall(color: AppColors.textSecondary)
+              style: AppType.bodySmall(color: cc.textSecondary)
                   .copyWith(fontSize: 11)),
         ],
       ),
@@ -2917,7 +2918,7 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
   Widget _waiting(bool channelError) {
     if (_timedOut) {
       return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Icon(Icons.schedule, size: 15, color: AppColors.gold700),
+        Icon(Icons.schedule, size: 15, color: cc.gold700),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
@@ -2926,7 +2927,7 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
               'fan-out. Check Recent distributions, or Diagnostics if '
               'the backend looks down; the result appears there when it '
               'lands.',
-              style: AppType.bodySmall(color: AppColors.gold700)),
+              style: AppType.bodySmall(color: cc.gold700)),
         ),
       ]);
     }
@@ -2963,7 +2964,7 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                     'No enabled vendor covers "${r.service}". Add one '
                     'under Vendor pipeline, or tick the service on an '
                     'existing vendor, then send.',
-                    style: AppType.bodySmall(color: AppColors.error))
+                    style: AppType.bodySmall(color: cc.error))
               else ...[
                 Text(
                     'This will deliver to '
@@ -2991,7 +2992,7 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                       'change is stamped in "Last updated", and the '
                       'vendor\'s quote is untouched.',
                       style:
-                          AppType.bodySmall(color: AppColors.textSecondary)),
+                          AppType.bodySmall(color: cc.textSecondary)),
                 ],
               ],
               if (sent) ...[
@@ -3037,8 +3038,8 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                       return Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.pause_circle_outline,
-                                size: 15, color: AppColors.gold700),
+                            Icon(Icons.pause_circle_outline,
+                                size: 15, color: cc.gold700),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -3047,7 +3048,7 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                                       '(${missing.join(', ')})'}. '
                                   'Nothing reached any vendor.',
                                   style: AppType.bodySmall(
-                                      color: AppColors.gold700)),
+                                      color: cc.gold700)),
                             ),
                           ]);
                     }
@@ -3066,7 +3067,7 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                                       'the request fields first.'
                                   : 'FAILED: $error',
                               style:
-                                  AppType.bodySmall(color: AppColors.error)),
+                                  AppType.bodySmall(color: cc.error)),
                         for (final v in rows)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 2),
@@ -3077,8 +3078,8 @@ class _SendToVendorsDialogState extends State<_SendToVendorsDialog> {
                                       : Icons.error_outline,
                                   size: 14,
                                   color: v['sheet'] == 'ok'
-                                      ? AppColors.success
-                                      : AppColors.error),
+                                      ? cc.success
+                                      : cc.error),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
@@ -3177,7 +3178,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                               : Icons.error_outline,
                           size: 15,
                           color:
-                              ok ? AppColors.success : AppColors.error),
+                              ok ? cc.success : cc.error),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Column(
@@ -3190,8 +3191,8 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
                               Text(detail,
                                   style: AppType.bodySmall(
                                           color: ok
-                                              ? AppColors.textTertiary
-                                              : AppColors.error)
+                                              ? cc.textTertiary
+                                              : cc.error)
                                       .copyWith(fontSize: 11)),
                           ],
                         ),
@@ -3202,7 +3203,7 @@ Future<void> showCommsLogDialog(BuildContext context, HotelRequest r) {
             Widget heading(String t) => Padding(
                   padding: const EdgeInsets.only(top: 10, bottom: 6),
                   child: Text(t,
-                      style: AppType.eyebrow(color: AppColors.gold600)),
+                      style: AppType.eyebrow(color: cc.gold600)),
                 );
             final sheetRows = [
               for (final v in (fanout['vendors'] as List? ?? const []))
@@ -3330,7 +3331,7 @@ Widget _repairRowButton(String requestId) => Builder(
           } catch (e) {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: AppColors.error,
+                  backgroundColor: cc.error,
                   duration: const Duration(seconds: 10),
                   content: Text('NOT queued — $e')));
             }
@@ -3367,8 +3368,8 @@ Widget _sendToVendorsButton(String requestId) => Builder(
             }
           } on TimeoutException {
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  backgroundColor: AppColors.error,
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  backgroundColor: cc.error,
                   duration: Duration(seconds: 10),
                   content: Text('NOT sent — the database did not respond '
                       'within 10 seconds. Nothing was queued. Check '
@@ -3377,7 +3378,7 @@ Widget _sendToVendorsButton(String requestId) => Builder(
           } catch (e) {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: AppColors.error,
+                  backgroundColor: cc.error,
                   duration: const Duration(seconds: 10),
                   content: Text('NOT sent — $e')));
             }
@@ -3425,7 +3426,7 @@ Future<void> _showFullSubmission(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title.toUpperCase(),
-                  style: AppType.eyebrow(color: AppColors.ink500)
+                  style: AppType.eyebrow(color: cc.ink500)
                       .copyWith(fontSize: 10.5)),
               const SizedBox(height: 6),
               ...children,
@@ -3441,12 +3442,12 @@ Future<void> _showFullSubmission(
                 width: 150,
                 child: Text(k,
                     style: AppType.bodySmall(
-                            color: AppColors.textTertiary)
+                            color: cc.textTertiary)
                         .copyWith(fontSize: 11.5))),
             Expanded(
                 child: SelectableText(show(v),
                     style: AppType.bodySmall().copyWith(
-                        fontSize: 12, color: AppColors.textPrimary))),
+                        fontSize: 12, color: cc.textPrimary))),
           ]),
         );
 
@@ -3550,7 +3551,7 @@ Widget _documentTile(BuildContext context, Map<String, dynamic> d) {
         ].join(' · '),
         style: AppType.bodySmall().copyWith(
             fontSize: 12.5,
-            color: AppColors.textPrimary,
+            color: cc.textPrimary,
             fontWeight: FontWeight.w600)),
     subtitle: Text(
         [
@@ -3601,7 +3602,7 @@ Future<void> _confirmDeleteRequest(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel')),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+          style: FilledButton.styleFrom(backgroundColor: cc.error),
           onPressed: () => Navigator.pop(context, true),
           child: const Text('Delete'),
         ),
@@ -3655,10 +3656,10 @@ Future<void> _confirmDeleteRequest(
 
 Widget _statusPill(RequestStatus s) {
   final (bg, fg) = switch (s) {
-    RequestStatus.cancelled => (const Color(0x22B3442E), AppColors.error),
+    RequestStatus.cancelled => (const Color(0x22B3442E), cc.error),
     RequestStatus.completed || RequestStatus.confirmed =>
-      (const Color(0x221E8E5A), AppColors.success),
-    _ => (AppColors.gold100, AppColors.gold700),
+      (const Color(0x221E8E5A), cc.success),
+    _ => (cc.gold100, cc.gold700),
   };
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -3919,7 +3920,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     }
                   },
                   style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.ink800,
+                      backgroundColor: cc.ink800,
                       visualDensity: VisualDensity.compact),
                   icon: const Icon(Icons.price_check, size: 15),
                   label: const Text('Set final rate',
@@ -4049,9 +4050,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.md, vertical: AppSpace.sm),
       decoration: BoxDecoration(
-        color: AppColors.gold300.withValues(alpha: 0.12),
+        color: cc.gold300.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: AppColors.gold300.withValues(alpha: 0.45)),
+        border: Border.all(color: cc.gold300.withValues(alpha: 0.45)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -4285,7 +4286,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 'sheet updated and WhatsApp sent.'
             : '$vendor: sheet updated, but WhatsApp did NOT go out'
                 '${waWhy.isEmpty ? '' : ' ($waWhy)'} — call them.'),
-        backgroundColor: waOk ? null : AppColors.ink800,
+        backgroundColor: waOk ? null : cc.ink800,
         duration: Duration(seconds: waOk ? 5 : 12),
       ));
     } on Exception catch (e) {
@@ -4323,14 +4324,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       'Supplier cost ${_rs(insight.quotation.costPkr)} · '
                       'your margin ${_rs(insight.quotation.marginPkr)}'
                       '${insight.quotation.rule.source.isEmpty ? '' : ' (${insight.quotation.rule.source})'}',
-                      style: AppType.bodySmall(color: AppColors.textSecondary)
+                      style: AppType.bodySmall(color: cc.textSecondary)
                           .copyWith(fontSize: 12)),
                 const SizedBox(height: AppSpace.sm),
                 if (delta > 0)
                   Text(
                       'This is ${_rs(delta)} more than the cheapest quote '
                       'on this request.',
-                      style: AppType.body(color: AppColors.error)
+                      style: AppType.body(color: cc.error)
                           .copyWith(fontWeight: FontWeight.w700))
                 else if (insight?.isCheapest == true)
                   Text('This is the cheapest quote on this request.',
@@ -4338,27 +4339,27 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 for (final f in flags) ...[
                   const SizedBox(height: 6),
                   Row(children: [
-                    const Icon(Icons.info_outline,
-                        size: 14, color: AppColors.error),
+                    Icon(Icons.info_outline,
+                        size: 14, color: cc.error),
                     const SizedBox(width: 6),
                     Expanded(
                         child: Text(f,
                             style:
-                                AppType.bodySmall(color: AppColors.error))),
+                                AppType.bodySmall(color: cc.error))),
                   ]),
                 ],
                 const SizedBox(height: AppSpace.md),
                 Text(
                     'Every other supplier on this request will be marked '
                     'rejected, and a bill will be posted to the ledger.',
-                    style: AppType.bodySmall(color: AppColors.textSecondary)
+                    style: AppType.bodySmall(color: cc.textSecondary)
                         .copyWith(fontSize: 12)),
                 const SizedBox(height: 6),
                 Text(
                     '${_rs(insight?.quotation.sellingPkr ?? q.rate)} will '
                     'show on the customer\'s tracker. The supplier\'s '
                     'cost and your margin stay internal.',
-                    style: AppType.bodySmall(color: AppColors.gold700)
+                    style: AppType.bodySmall(color: cc.gold700)
                         .copyWith(
                             fontSize: 12, fontWeight: FontWeight.w700)),
               ],
@@ -4370,7 +4371,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               FilledButton(
                   onPressed: () => Navigator.pop(dctx, true),
                   style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.ink800),
+                      backgroundColor: cc.ink800),
                   child: const Text('Approve')),
             ],
           ),
@@ -4422,7 +4423,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         'Their existing quote stays on the record until a '
                         'new one arrives, and they drop out of the '
                         'comparison in the meantime.',
-                        style: AppType.bodySmall(color: AppColors.textSecondary)
+                        style: AppType.bodySmall(color: cc.textSecondary)
                             .copyWith(fontSize: 12)),
                   ],
                 ],
@@ -4436,8 +4437,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   onPressed: () => Navigator.pop(dctx, true),
                   style: FilledButton.styleFrom(
                       backgroundColor: to == ReviewDecision.rejected
-                          ? AppColors.error
-                          : AppColors.ink800),
+                          ? cc.error
+                          : cc.ink800),
                   child: Text(switch (to) {
                     ReviewDecision.revision => 'Send request',
                     ReviewDecision.rejected => 'Reject',
@@ -4497,15 +4498,15 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         color: approved
             ? const Color(0x111E8E5A)
             : recommended
-                ? AppColors.gold100.withValues(alpha: .5)
-                : AppColors.paper,
+                ? cc.gold100.withValues(alpha: .5)
+                : cc.paper,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(
             color: approved
-                ? AppColors.success
+                ? cc.success
                 : recommended
-                    ? AppColors.gold500
-                    : AppColors.line),
+                    ? cc.gold500
+                    : cc.line),
       ),
       child: Row(children: [
         Expanded(
@@ -4544,7 +4545,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: AppColors.ink100,
+                      color: cc.ink100,
                       borderRadius:
                           BorderRadius.circular(AppRadius.pill),
                     ),
@@ -4557,13 +4558,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                             fontSize: 8.5,
                             letterSpacing: 1.1,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.ink700)),
+                            color: cc.ink700)),
                   ),
                 ],
                 if (approved) ...[
                   const SizedBox(width: 8),
-                  const Icon(Icons.verified,
-                      size: 15, color: AppColors.success),
+                  Icon(Icons.verified,
+                      size: 15, color: cc.success),
                 ],
               ]),
               const SizedBox(height: 3),
@@ -4580,7 +4581,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               // has to defend the decision to a customer later.
               if ((insight?.reason ?? '').isNotEmpty)
                 Text(insight!.reason,
-                    style: AppType.bodySmall(color: AppColors.gold700)
+                    style: AppType.bodySmall(color: cc.gold700)
                         .copyWith(
                             fontSize: 11.5, fontWeight: FontWeight.w700)),
               // What a person should look at before approving. Never
@@ -4588,12 +4589,12 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               // hidden either.
               for (final f in insight?.flags ?? const <String>[])
                 Row(children: [
-                  const Icon(Icons.info_outline,
-                      size: 12, color: AppColors.error),
+                  Icon(Icons.info_outline,
+                      size: 12, color: cc.error),
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(f,
-                        style: AppType.bodySmall(color: AppColors.error)
+                        style: AppType.bodySmall(color: cc.error)
                             .copyWith(fontSize: 11)),
                   ),
                 ]),
@@ -4609,8 +4610,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               // functions/drive-url.js.
               if (q.attachmentUrl == 'floating-image')
                 Row(children: [
-                  const Icon(Icons.image_not_supported_outlined,
-                      size: 14, color: AppColors.error),
+                  Icon(Icons.image_not_supported_outlined,
+                      size: 14, color: cc.error),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -4618,7 +4619,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         'the sheet — unreadable. Ask them to use '
                         "Insert > Image > 'in cell' on the Attachment "
                         'link cell, then sync again.',
-                        style: AppType.bodySmall(color: AppColors.error)
+                        style: AppType.bodySmall(color: cc.error)
                             .copyWith(fontSize: 11)),
                   ),
                 ])
@@ -4659,7 +4660,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   if (q.archivedUrl.isEmpty) ...[
                     const SizedBox(width: 6),
                     Text('not filed yet',
-                        style: AppType.bodySmall(color: AppColors.textTertiary)
+                        style: AppType.bodySmall(color: cc.textTertiary)
                             .copyWith(fontSize: 10.5)),
                   ],
                   const Spacer(),
@@ -4759,14 +4760,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               Text(
                   'cost ${_rs(insight.quotation.costPkr)}'
                   ' · margin ${_rs(insight.quotation.marginPkr)}',
-                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                  style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
             // What choosing this one instead of the cheapest costs, in
             // rupees. A percentage is easier to wave away than a number
             // somebody has to pay.
             if ((insight?.deltaFromCheapestPkr ?? 0) > 0)
               Text('+${_rs(insight!.deltaFromCheapestPkr)} for the customer',
-                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                  style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 11)),
           ],
         ),
@@ -4889,7 +4890,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ),
           TextButton(
             onPressed: () => _review(context, q, ReviewDecision.rejected),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            style: TextButton.styleFrom(foregroundColor: cc.error),
             child: const Text('Reject', style: TextStyle(fontSize: 12)),
           ),
           const SizedBox(width: 4),
@@ -5039,7 +5040,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     } catch (e) {
                       messenger.hideCurrentSnackBar();
                       messenger.showSnackBar(SnackBar(
-                          backgroundColor: AppColors.error,
+                          backgroundColor: cc.error,
                           content: Text(e
                                   .toString()
                                   .contains('permission-denied')
@@ -5051,7 +5052,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                   }
                 : null,
             style: FilledButton.styleFrom(
-                backgroundColor: AppColors.ink800,
+                backgroundColor: cc.ink800,
                 visualDensity: VisualDensity.compact),
             child: const Text('Approve',
                 style: TextStyle(fontSize: 12)),
@@ -5157,13 +5158,13 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpace.sm),
                   child: Row(children: [
-                    const Icon(Icons.info_outline,
-                        size: 14, color: AppColors.gold700),
+                    Icon(Icons.info_outline,
+                        size: 14, color: cc.gold700),
                     const SizedBox(width: 6),
                     Expanded(
                         child: Text(q.extractNote,
                             style: AppType.bodySmall(
-                                    color: AppColors.gold700)
+                                    color: cc.gold700)
                                 .copyWith(fontSize: 11.5))),
                   ]),
                 ),
@@ -5267,7 +5268,7 @@ class _MigrateVendorsBannerState
         content: Text('$copied supplier(s) moved across'
             '${skipped > 0 ? ', $skipped already there' : ''}. '
             'The old list is untouched.'),
-        backgroundColor: AppColors.success,
+        backgroundColor: cc.success,
         duration: const Duration(seconds: 8),
       ));
     } catch (e) {
@@ -5277,7 +5278,7 @@ class _MigrateVendorsBannerState
       // the least useful thing to show them.
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Could not migrate: $e'),
-        backgroundColor: AppColors.error,
+        backgroundColor: cc.error,
         duration: const Duration(seconds: 10),
       ));
     } finally {
@@ -5291,12 +5292,12 @@ class _MigrateVendorsBannerState
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: AppColors.gold100,
+        color: cc.gold100,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.gold500),
+        border: Border.all(color: cc.gold500),
       ),
       child: Row(children: [
-        const Icon(Icons.move_down, size: 20, color: AppColors.gold700),
+        Icon(Icons.move_down, size: 20, color: cc.gold700),
         const SizedBox(width: AppSpace.sm + 4),
         Expanded(
           child: Column(
@@ -5317,14 +5318,14 @@ class _MigrateVendorsBannerState
         FilledButton.icon(
           onPressed: _busy ? null : _run,
           style: FilledButton.styleFrom(
-              backgroundColor: AppColors.ink800,
+              backgroundColor: cc.ink800,
               visualDensity: VisualDensity.compact),
           icon: _busy
-              ? const SizedBox(
+              ? SizedBox(
                   width: 14,
                   height: 14,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Colors.white))
+                      strokeWidth: 2, color: cc.onAccent))
               : const Icon(Icons.move_down, size: 15),
           label: Text(_busy ? 'Moving…' : 'Move them across',
               style: const TextStyle(fontSize: 12)),
@@ -5411,7 +5412,7 @@ class _VendorsTab extends ConsumerWidget {
               context: context,
               builder: (_) => const _VendorDialog()),
           style:
-              FilledButton.styleFrom(backgroundColor: AppColors.ink800),
+              FilledButton.styleFrom(backgroundColor: cc.ink800),
           icon: const Icon(Icons.add, size: 16),
           label: const Text('Add vendor'),
         ),
@@ -5430,7 +5431,7 @@ class _VendorsTab extends ConsumerWidget {
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor:
-                          v.enabled ? AppColors.ink50 : AppColors.mist,
+                          v.enabled ? cc.ink50 : cc.mist,
                       child: Text(v.name.isEmpty ? '?' : v.name[0],
                           style: AppType.h3().copyWith(fontSize: 15)),
                     ),
@@ -5452,7 +5453,7 @@ class _VendorsTab extends ConsumerWidget {
                               ? 'The last tab sync failed.'
                               : v.lastSyncError,
                           child:
-                              _deskPill('SYNC FAILING', AppColors.error),
+                              _deskPill('SYNC FAILING', cc.error),
                         ),
                       ],
                     ]),
@@ -5491,7 +5492,7 @@ class _VendorsTab extends ConsumerWidget {
                                 size: 19,
                                 color: v.tokenOk
                                     ? null
-                                    : AppColors.error),
+                                    : cc.error),
                           ),
                           IconButton(
                             tooltip: 'Sync this sheet now',
@@ -5533,8 +5534,8 @@ class _VendorsTab extends ConsumerWidget {
                             tooltip: 'Delete vendor',
                             onPressed: () => _confirmDeleteVendor(
                                 context, ref, v),
-                            icon: const Icon(Icons.delete_outline,
-                                size: 19, color: AppColors.error),
+                            icon: Icon(Icons.delete_outline,
+                                size: 19, color: cc.error),
                           ),
                         ]),
                   );
@@ -5676,7 +5677,7 @@ Future<void> _confirmDeleteVendor(
             onPressed: () => Navigator.pop(c, false),
             child: const Text('Cancel')),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+          style: FilledButton.styleFrom(backgroundColor: cc.error),
           onPressed: () => Navigator.pop(c, true),
           child: const Text('Delete permanently'),
         ),
@@ -5817,10 +5818,10 @@ class _VendorDetailDialog extends ConsumerWidget {
             padding:
                 const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-                color: AppColors.mist,
+                color: cc.mist,
                 borderRadius: BorderRadius.circular(AppRadius.pill)),
             child: Text('INACTIVE',
-                style: AppType.eyebrow(color: AppColors.textTertiary)
+                style: AppType.eyebrow(color: cc.textTertiary)
                     .copyWith(fontSize: 9)),
           ),
       ]),
@@ -5862,7 +5863,7 @@ class _VendorDetailDialog extends ConsumerWidget {
               if (quotes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
                 Text('RECENT QUOTES',
-                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                    style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 9, letterSpacing: 1.4)),
                 const SizedBox(height: 4),
                 for (final q in quotes.take(8))
@@ -5910,8 +5911,8 @@ class _VendorDetailDialog extends ConsumerWidget {
                                       : Icons.error_outline,
                                   size: 18,
                                   color: ok
-                                      ? AppColors.success
-                                      : AppColors.error),
+                                      ? cc.success
+                                      : cc.error),
                               const SizedBox(width: 8),
                               Expanded(
                                   child: SelectableText(msg,
@@ -5963,14 +5964,14 @@ class _VendorDetailDialog extends ConsumerWidget {
           SizedBox(
             width: 170,
             child: Text(k,
-                style: AppType.bodySmall(color: AppColors.textTertiary)
+                style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 12)),
           ),
           Expanded(
             child: SelectableText(
               v,
               style: AppType.bodySmall(
-                      color: warn ? AppColors.error : AppColors.textPrimary)
+                      color: warn ? cc.error : cc.textPrimary)
                   .copyWith(
                       fontSize: 12.5,
                       fontWeight:
@@ -6901,7 +6902,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               FilledButton(
                   onPressed: () => Navigator.pop(context, true),
                   style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.error),
+                      backgroundColor: cc.error),
                   child: const Text('Turn it off')),
             ],
           ),
@@ -6939,10 +6940,10 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
         ? 'this vendor'
         : (sheet.length > 14 ? '${sheet.substring(0, 12)}…' : sheet);
     final bg = _gwBusy
-        ? AppColors.ink800.withValues(alpha: 0.06)
+        ? cc.ink800.withValues(alpha: 0.06)
         : (_gwResultOk
-            ? AppColors.success.withValues(alpha: 0.10)
-            : AppColors.error.withValues(alpha: 0.10));
+            ? cc.success.withValues(alpha: 0.10)
+            : cc.error.withValues(alpha: 0.10));
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 48),
@@ -6974,7 +6975,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               Icon(_gwResultOk ? Icons.check_circle : Icons.error_outline,
                   size: 15,
                   color:
-                      _gwResultOk ? AppColors.success : AppColors.error),
+                      _gwResultOk ? cc.success : cc.error),
               const SizedBox(width: 8),
               Expanded(
                 // Bounded, and scrollable inside its own box: a
@@ -6988,8 +6989,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                     child: SelectableText(_gwResult,
                         style: AppType.bodySmall(
                                 color: _gwResultOk
-                                    ? AppColors.success
-                                    : AppColors.error)
+                                    ? cc.success
+                                    : cc.error)
                             .copyWith(
                                 fontSize: 11.5,
                                 height: 1.35,
@@ -7162,8 +7163,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                     : Icons.shield_outlined,
                 size: 16,
                 color: _waVerified
-                    ? AppColors.success
-                    : AppColors.textTertiary),
+                    ? cc.success
+                    : cc.textTertiary),
             const SizedBox(width: 6),
             // The state was shown; its CONSEQUENCE was not, so nobody
             // could tell whether an unverified number meant "messages
@@ -7182,8 +7183,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                           'supplier.',
                   style: AppType.bodySmall(
                       color: _waVerified
-                          ? AppColors.success
-                          : AppColors.textTertiary)),
+                          ? cc.success
+                          : cc.textTertiary)),
             ),
             const Spacer(),
             if (widget.existing != null && !_waVerified) ...[
@@ -7255,7 +7256,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             margin: const EdgeInsets.symmetric(vertical: 6),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: cc.line),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Column(children: [
@@ -7296,7 +7297,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: Text('Sheet Gateway',
-                style: AppType.eyebrow(color: AppColors.ink500)),
+                style: AppType.eyebrow(color: cc.ink500)),
           ),
           TextField(
             controller: _sheetId,
@@ -7425,7 +7426,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               return Row(children: [
                 Icon(ok ? Icons.check_circle : Icons.error_outline,
                     size: 14,
-                    color: ok ? AppColors.success : AppColors.error),
+                    color: ok ? cc.success : cc.error),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -7436,7 +7437,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
                             '(${DateFormat('d MMM, HH:mm').format(v.lastSyncAt!)}): '
                             '${v.lastError}',
                     style: AppType.bodySmall(
-                            color: ok ? AppColors.success : AppColors.error)
+                            color: ok ? cc.success : cc.error)
                         .copyWith(fontSize: 11.5),
                   ),
                 ),
@@ -7503,17 +7504,17 @@ class _VendorSubtitleState extends State<_VendorSubtitle> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(_open ? Icons.expand_less : Icons.expand_more,
-                  size: 14, color: AppColors.error),
+                  size: 14, color: cc.error),
               Expanded(
                 child: _open
                     // Selectable once open: an operator asked to send us
                     // the error cannot retype a stack trace.
                     ? SelectableText(widget.error,
-                        style: small.copyWith(color: AppColors.error))
+                        style: small.copyWith(color: cc.error))
                     : Text('error: ${widget.error}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: small.copyWith(color: AppColors.error)),
+                        style: small.copyWith(color: cc.error)),
               ),
               if (_open)
                 IconButton(
@@ -7581,7 +7582,7 @@ class _HotelsTab extends ConsumerWidget {
           onPressed: () => showDialog<void>(
               context: context, builder: (_) => const _HotelDialog()),
           style:
-              FilledButton.styleFrom(backgroundColor: AppColors.ink800),
+              FilledButton.styleFrom(backgroundColor: cc.ink800),
           icon: const Icon(Icons.add, size: 16),
           label: const Text('Add hotel'),
         ),
@@ -7600,9 +7601,9 @@ class _HotelsTab extends ConsumerWidget {
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor:
-                          h.enabled ? AppColors.ink50 : AppColors.mist,
-                      child: const Icon(Icons.hotel_outlined,
-                          size: 18, color: AppColors.ink700),
+                          h.enabled ? cc.ink50 : cc.mist,
+                      child: Icon(Icons.hotel_outlined,
+                          size: 18, color: cc.ink700),
                     ),
                     title: Text(
                         '${h.name}${h.stars > 0 ? ' · ${h.stars}-star' : ''}',
@@ -7788,18 +7789,18 @@ class _BookingSyncFailures extends ConsumerWidget {
     }
     if (rows.isEmpty) {
       return Row(children: [
-        const Icon(Icons.check_circle_outline,
-            size: 15, color: AppColors.success),
+        Icon(Icons.check_circle_outline,
+            size: 15, color: cc.success),
         const SizedBox(width: 6),
         Expanded(
           child: Text('No sync failures recorded.',
-              style: AppType.bodySmall(color: AppColors.textSecondary)),
+              style: AppType.bodySmall(color: cc.textSecondary)),
         ),
       ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('RECENT SYNC FAILURES',
-          style: AppType.eyebrow(color: AppColors.error)),
+          style: AppType.eyebrow(color: cc.error)),
       const SizedBox(height: 4),
       for (final r in rows)
         Padding(
@@ -7814,7 +7815,7 @@ class _BookingSyncFailures extends ConsumerWidget {
       Text(
           'These are retried automatically every five minutes. A booking '
           'that keeps failing is still safe — the CRM is the record.',
-          style: AppType.bodySmall(color: AppColors.textTertiary)),
+          style: AppType.bodySmall(color: cc.textTertiary)),
     ]);
   }
 }

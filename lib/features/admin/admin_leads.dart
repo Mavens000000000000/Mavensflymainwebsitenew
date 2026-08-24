@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_spec.dart';
@@ -111,7 +112,7 @@ List<AppColumn<Lead>> leadColumns(DateTime now) {
         StatusPill(l.status.label, _statusColor(l.status)),
         if (overdue(l)) ...[
           const SizedBox(width: 4),
-          const StatusPill('due', AppColors.error),
+          StatusPill('due', cc.error),
         ],
       ]),
     ),
@@ -474,7 +475,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
                 style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.error),
+                    backgroundColor: cc.error),
                 child: Text('Delete ${leads.length}'),
               ),
             ],
@@ -495,9 +496,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           Wrap(spacing: 4, runSpacing: 4, children: [
             StatusPill(l.status.label, _statusColor(l.status)),
             StatusPill(
-                Department.byId(l.dept).label, AppColors.textTertiary),
+                Department.byId(l.dept).label, cc.textTertiary),
             if (l.campaign.isNotEmpty)
-              StatusPill(l.campaign, AppColors.ink500),
+              StatusPill(l.campaign, cc.ink500),
           ]),
           const SizedBox(height: AppSpace.sm),
           DetailRow('Phone', l.phone.isEmpty ? '—' : l.phone),
@@ -635,29 +636,29 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             value:
                 '${scoped.where((l) => l.status == LeadStatus.fresh).length}',
             icon: Icons.fiber_new_outlined,
-            color: AppColors.gold600),
+            color: cc.gold600),
         StatCard(
             label: 'Follow-ups due',
             value: '${followupsDue.length}',
             icon: Icons.alarm_outlined,
-            color: AppColors.error),
+            color: cc.error),
         StatCard(
             label: 'Converted',
             value:
                 '${scoped.where((l) => l.status == LeadStatus.won).length}',
             icon: Icons.emoji_events_outlined,
-            color: AppColors.success),
+            color: cc.success),
         StatCard(
             label: 'Lost',
             value:
                 '${scoped.where((l) => l.status == LeadStatus.lost).length}',
             icon: Icons.trending_down,
-            color: AppColors.textTertiary),
+            color: cc.textTertiary),
         StatCard(
             label: 'Payment pending',
             value: '${scoped.where((l) => l.paymentPending).length}',
             icon: Icons.hourglass_bottom_outlined,
-            color: AppColors.ink500),
+            color: cc.ink500),
       ],
     );
   }
@@ -770,7 +771,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
       if (_selected.isNotEmpty) ...[
         const SizedBox(width: AppSpace.md),
         Text('${_selected.length} selected',
-            style: AppType.bodySmall(color: AppColors.gold700)
+            style: AppType.bodySmall(color: cc.gold700)
                 .copyWith(fontWeight: FontWeight.w700)),
       ],
     ]);
@@ -1066,7 +1067,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
         Expanded(child: Text(lead.name)),
         StatusPill(
             lead.kind == LeadKind.booking ? 'booking' : 'inquiry',
-            AppColors.gold600),
+            cc.gold600),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 600),
@@ -1096,7 +1097,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               if (attribution.isNotEmpty) ...[
                 const Divider(height: AppSpace.lg * 2),
                 Text('WHERE THIS LEAD CAME FROM',
-                    style: AppType.eyebrow(color: AppColors.gold600)),
+                    style: AppType.eyebrow(color: cc.gold600)),
                 const SizedBox(height: AppSpace.sm),
                 for (final r in attribution)
                   DetailRow(r.label, r.value),
@@ -1104,7 +1105,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               if (answers.isNotEmpty) ...[
                 const Divider(height: AppSpace.lg * 2),
                 Text('FORM QUESTIONS & ANSWERS',
-                    style: AppType.eyebrow(color: AppColors.gold600)),
+                    style: AppType.eyebrow(color: cc.gold600)),
                 const SizedBox(height: AppSpace.sm),
                 for (final e in answers.entries)
                   DetailRow(e.key, e.value),
@@ -1263,8 +1264,8 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                             : Icons.paid_outlined,
                         size: 16,
                         color: lead.paymentStatus == 'received'
-                            ? AppColors.success
-                            : AppColors.error),
+                            ? cc.success
+                            : cc.error),
                     label: Text(lead.paymentStatus == 'received'
                         ? 'Payment received'
                         : 'Payment pending'),
@@ -1284,8 +1285,8 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                             : Icons.task_outlined,
                         size: 16,
                         color: lead.docsStatus == 'received'
-                            ? AppColors.success
-                            : AppColors.error),
+                            ? cc.success
+                            : cc.error),
                     label: Text(lead.docsStatus == 'received'
                         ? 'Docs received'
                         : 'Docs pending'),
@@ -1347,7 +1348,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
               ),
               const Divider(height: AppSpace.lg * 2),
               Text('HISTORY & NOTES',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
+                  style: AppType.eyebrow(color: cc.gold600)),
               const SizedBox(height: AppSpace.sm),
               Row(children: [
                 Expanded(
@@ -1382,21 +1383,21 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                         ? 'Your account cannot read this lead\'s notes.'
                         : 'Could not load the notes — a connection '
                             'problem, not lost notes.',
-                    style: AppType.bodySmall(color: AppColors.error)),
+                    style: AppType.bodySmall(color: cc.error)),
                 data: (items) => Column(
                   children: [
                     for (final n in items)
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(
+                        leading: Icon(
                             Icons.history_outlined,
                             size: 16,
-                            color: AppColors.gold600),
+                            color: cc.gold600),
                         title: Text(n.text, style: AppType.bodySmall()),
                         subtitle: Text('${n.byEmail} · ${_when(n.at)}',
                             style: AppType.bodySmall(
-                                    color: AppColors.textTertiary)
+                                    color: cc.textTertiary)
                                 .copyWith(fontSize: 10.5)),
                       ),
                   ],
@@ -1423,8 +1424,8 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                   success: '"${lead.name}" deleted.');
               if (gone && context.mounted) Navigator.pop(context);
             },
-            child: const Text('Delete',
-                style: TextStyle(color: AppColors.error)),
+            child: Text('Delete',
+                style: TextStyle(color: cc.error)),
           ),
         TextButton(
             onPressed: () => Navigator.pop(context),
@@ -1469,7 +1470,7 @@ class _EditableFieldState extends State<_EditableField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(widget.label,
-            style: AppType.eyebrow(color: AppColors.gold600)),
+            style: AppType.eyebrow(color: cc.gold600)),
         const SizedBox(height: 6),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
@@ -1537,7 +1538,7 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
                           isImage
                               ? Icons.image_outlined
                               : Icons.picture_as_pdf_outlined,
-                          color: AppColors.gold600),
+                          color: cc.gold600),
                       title: Text(data['title'] as String? ?? 'Document',
                           style: AppType.h3().copyWith(fontSize: 14)),
                       subtitle: Text(data['fileName'] as String? ?? '',
@@ -1590,8 +1591,8 @@ Future<void> _convertToBooking(
     BuildContext context, WidgetRef ref, Lead lead) async {
   final me = ref.read(staffSelfProvider).value;
   if (!staffCan(me, 'bookings.update')) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        backgroundColor: AppColors.error,
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: cc.error,
         content: Text('Creating a booking needs the "bookings.update" '
             'permission.')));
     return;

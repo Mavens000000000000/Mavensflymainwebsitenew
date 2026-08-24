@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/doc_numbers.dart';
@@ -124,7 +125,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: AppColors.error,
+            backgroundColor: cc.error,
             content: Text(e.toString().contains('permission-denied')
                 ? 'Posting needs finance posting rights — ask your '
                     'Accounts Admin (Finance Users).'
@@ -154,8 +155,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     if (!perms.can('journal') && !perms.can('post')) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.lock_outline,
-              size: 40, color: AppColors.textTertiary),
+          Icon(Icons.lock_outline,
+              size: 40, color: cc.textTertiary),
           const SizedBox(height: AppSpace.md),
           Text('Journal posting is restricted', style: AppType.h3()),
           const SizedBox(height: 4),
@@ -173,8 +174,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     if (_savedRef != null) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.check_circle,
-              size: 52, color: AppColors.success),
+          Icon(Icons.check_circle,
+              size: 52, color: cc.success),
           const SizedBox(height: AppSpace.md),
           Text('Journal $_savedRef posted',
               style: AppType.h2().copyWith(fontSize: 22)),
@@ -185,7 +186,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           FilledButton.icon(
             onPressed: _reset,
             style: FilledButton.styleFrom(
-                backgroundColor: AppColors.ink800),
+                backgroundColor: cc.ink800),
             icon: const Icon(Icons.add, size: 17),
             label: const Text('New journal entry'),
           ),
@@ -238,11 +239,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           child: Container(
             padding: const EdgeInsets.all(AppSpace.sm + 4),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: cc.surface,
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                   color:
-                      l.debit ? AppColors.ink200 : AppColors.gold400),
+                      l.debit ? cc.ink200 : cc.gold400),
             ),
             child: Wrap(
               spacing: AppSpace.sm,
@@ -273,7 +274,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             child: Text('${a.name} (${a.type.label})',
                                 overflow: TextOverflow.ellipsis,
                                 style: AppType.body(
-                                        color: AppColors.ink900)
+                                        color: cc.ink900)
                                     .copyWith(fontSize: 13.5))),
                     ],
                     onChanged: (v) =>
@@ -335,8 +336,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                     : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}',
                 style: AppType.eyebrow(
                         color: _balanced
-                            ? AppColors.success
-                            : AppColors.error)
+                            ? cc.success
+                            : cc.error)
                     .copyWith(fontSize: 10, letterSpacing: 1.4)),
           ),
           if (_saving)
@@ -349,7 +350,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               onPressed:
                   _balanced ? () => _save(accounts) : null,
               style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.ink800,
+                  backgroundColor: cc.ink800,
                   padding: const EdgeInsets.symmetric(
                       horizontal: 24, vertical: 15)),
               icon: const Icon(Icons.post_add, size: 17),

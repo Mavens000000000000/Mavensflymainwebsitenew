@@ -18,6 +18,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/notify_events.dart';
@@ -26,10 +27,10 @@ import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
 Color notifyPriorityColour(String p) => switch (p) {
-      'urgent' => AppColors.error,
-      'high' => AppColors.gold700,
-      'normal' => AppColors.ink500,
-      _ => AppColors.textTertiary,
+      'urgent' => cc.error,
+      'high' => cc.gold700,
+      'normal' => cc.ink500,
+      _ => cc.textTertiary,
     };
 
 Future<void> showNotifyMatrix(BuildContext context) => showDialog<void>(
@@ -92,7 +93,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                         'channel. Staff can switch a channel off for '
                         'themselves — never back on.',
                         style: AppType.bodySmall(
-                            color: AppColors.textTertiary)),
+                            color: cc.textTertiary)),
                   ],
                 ),
               ),
@@ -107,8 +108,8 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
               padding: const EdgeInsets.fromLTRB(
                   AppSpace.lg, AppSpace.sm, AppSpace.lg, 0),
               child: Row(children: [
-                const Icon(Icons.info_outline,
-                    size: 15, color: AppColors.gold700),
+                Icon(Icons.info_outline,
+                    size: 15, color: cc.gold700),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -119,7 +120,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                       'for everything in the settings card above. These '
                       'ticks will take effect when it is switched back '
                       'on.',
-                      style: AppType.bodySmall(color: AppColors.gold700)),
+                      style: AppType.bodySmall(color: cc.gold700)),
                 ),
               ]),
             ),
@@ -133,7 +134,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                     padding: const EdgeInsets.fromLTRB(
                         4, AppSpace.smd, 4, AppSpace.sm),
                     child: Text(g.group.toUpperCase(),
-                        style: AppType.eyebrow(color: AppColors.gold600)),
+                        style: AppType.eyebrow(color: cc.gold600)),
                   ),
                   for (final e in g.events) _row(e, matrix),
                 ],
@@ -151,7 +152,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                     'touched follows the built-in default, so a future '
                     'change to that default still reaches you.',
                     style:
-                        AppType.bodySmall(color: AppColors.textTertiary)),
+                        AppType.bodySmall(color: cc.textTertiary)),
               ),
               TextButton(
                 onPressed: _events.isEmpty
@@ -192,8 +193,8 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                       style: AppType.body().copyWith(
                           fontSize: 13,
                           color: enabled
-                              ? AppColors.textPrimary
-                              : AppColors.textTertiary)),
+                              ? cc.textPrimary
+                              : cc.textTertiary)),
                   Text(
                       [
                         kNotifyAudienceLabels[e.audience] ?? e.audience,
@@ -201,7 +202,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                       ].join(' · '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppType.bodySmall(color: AppColors.textTertiary)
+                      style: AppType.bodySmall(color: cc.textTertiary)
                           .copyWith(fontSize: 10.5)),
                 ],
               ),
@@ -235,7 +236,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(kNotifyChannelLabels[ch] ?? ch,
                       style: AppType.bodySmall(
-                              color: AppColors.textTertiary)
+                              color: cc.textTertiary)
                           .copyWith(fontSize: 9.5)),
                   Checkbox(
                     value: notifyChannelLive(e.id, ch, matrix: matrix),
@@ -251,7 +252,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
               width: 74,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text('On',
-                    style: AppType.bodySmall(color: AppColors.textTertiary)
+                    style: AppType.bodySmall(color: cc.textTertiary)
                         .copyWith(fontSize: 9.5)),
                 Switch(
                   value: enabled,
@@ -341,7 +342,7 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
           Row(children: [
             Icon(verified ? Icons.check_circle : Icons.error_outline,
                 size: 15,
-                color: verified ? AppColors.success : AppColors.gold700),
+                color: verified ? cc.success : cc.gold700),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -352,8 +353,8 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
                           'verify it under User Management.',
                   style: AppType.bodySmall(
                       color: verified
-                          ? AppColors.textSecondary
-                          : AppColors.gold700)),
+                          ? cc.textSecondary
+                          : cc.gold700)),
             ),
           ]),
           const Divider(height: AppSpace.lg),
@@ -363,7 +364,7 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(0, AppSpace.sm, 0, 4),
                   child: Text(g.group.toUpperCase(),
-                      style: AppType.eyebrow(color: AppColors.gold600)),
+                      style: AppType.eyebrow(color: cc.gold600)),
                 ),
                 for (final e in g.events) _row(e, matrix),
               ],
@@ -412,7 +413,7 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
                     : null,
               ),
               Text(kNotifyChannelLabels[ch] ?? ch,
-                  style: AppType.bodySmall(color: AppColors.textTertiary)
+                  style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
             ]),
           ),

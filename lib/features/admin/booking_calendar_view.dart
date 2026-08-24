@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
@@ -85,7 +86,7 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
           child: const Text('Today'),
         ),
         Text('$count ${count == 1 ? "event" : "events"} loaded',
-            style: AppType.bodySmall(color: AppColors.textTertiary)),
+            style: AppType.bodySmall(color: cc.textTertiary)),
         const InfoHint(
             'One booking puts several events on the calendar — a '
             'departure, each check-in and check-out, every deadline and '
@@ -137,7 +138,7 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
               width: cellW,
               child: Text(kDayNames[i],
                   textAlign: TextAlign.center,
-                  style: AppType.eyebrow(color: AppColors.textTertiary)),
+                  style: AppType.eyebrow(color: cc.textTertiary)),
             ),
         ]),
         const SizedBox(height: 4),
@@ -171,10 +172,10 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
     return Container(
       margin: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: otherMonth ? AppColors.paper : Colors.white,
+        color: otherMonth ? cc.paper : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.sm),
         border: Border.all(
-            color: isToday ? AppColors.gold700 : AppColors.line,
+            color: isToday ? cc.gold700 : cc.line,
             width: isToday ? 1.6 : 1),
       ),
       padding: const EdgeInsets.all(5),
@@ -182,10 +183,10 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
         Text('${day.day}',
             style: AppType.bodySmall(
                     color: otherMonth
-                        ? AppColors.textTertiary
+                        ? cc.textTertiary
                         : (isToday
-                            ? AppColors.gold700
-                            : AppColors.textSecondary))
+                            ? cc.gold700
+                            : cc.textSecondary))
                 .copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 2),
         Expanded(
@@ -227,8 +228,8 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
               overflow: TextOverflow.ellipsis,
               style: AppType.bodySmall(
                       color: e.done
-                          ? AppColors.textTertiary
-                          : AppColors.textSecondary)
+                          ? cc.textTertiary
+                          : cc.textSecondary)
                   .copyWith(
                       fontSize: 10.5,
                       decoration:
@@ -283,10 +284,10 @@ class _BookingCalendarState extends ConsumerState<BookingCalendar> {
 }
 
 Color _kindColour(BookingEventKind k) => switch (k) {
-      BookingEventKind.serviceStart => AppColors.ink500,
-      BookingEventKind.serviceEnd => AppColors.textTertiary,
-      BookingEventKind.deadline => AppColors.error,
-      BookingEventKind.task => AppColors.gold700,
+      BookingEventKind.serviceStart => cc.ink500,
+      BookingEventKind.serviceEnd => cc.textTertiary,
+      BookingEventKind.deadline => cc.error,
+      BookingEventKind.task => cc.gold700,
     };
 
 /// Urgency wins over category: a deadline that has passed and a task

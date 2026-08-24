@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/finance_providers.dart';
@@ -140,6 +141,12 @@ class AdminDashboardHome extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: AppSpace.xl, vertical: AppSpace.xl),
                 decoration: BoxDecoration(
+                  // Deliberately `AppColors` and not `cc`: this banner
+                  // is a BRAND surface, dark in both console
+                  // brightnesses exactly like the navigation rail, and
+                  // its label is white on it either way. Resolving it
+                  // through the palette would invert it into a
+                  // near-white slab with white type on it.
                   gradient: const LinearGradient(
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
@@ -178,11 +185,11 @@ class AdminDashboardHome extends ConsumerWidget {
                             child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                       Icons
                                           .workspace_premium_outlined,
                                       size: 12,
-                                      color: AppColors.gold300),
+                                      color: cc.gold300),
                                   const SizedBox(width: 5),
                                   Text(
                                       isSuper
@@ -191,7 +198,7 @@ class AdminDashboardHome extends ConsumerWidget {
                                               .toUpperCase(),
                                       style: AppType.eyebrow(
                                               color:
-                                                  AppColors.gold300)
+                                                  cc.gold300)
                                           .copyWith(
                                               fontSize: 9,
                                               letterSpacing: 1.6)),
@@ -206,9 +213,9 @@ class AdminDashboardHome extends ConsumerWidget {
                                 TextSpan(text: '$greeting, '),
                                 TextSpan(
                                     text: firstName,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontStyle: FontStyle.italic,
-                                        color: AppColors.gold200)),
+                                        color: cc.gold200)),
                               ],
                             ),
                           ),
@@ -309,17 +316,17 @@ class AdminDashboardHome extends ConsumerWidget {
                       runSpacing: AppSpace.md,
                       children: [
                         kpi('Leads today', '$leadsToday',
-                            AppColors.gold700, Icons.today_outlined),
+                            cc.gold700, Icons.today_outlined),
                         kpi('New leads', '${count(LeadStatus.fresh)}',
-                            AppColors.gold600, Icons.bolt_outlined),
+                            cc.gold600, Icons.bolt_outlined),
                         kpi('Contacted',
                             '${count(LeadStatus.contacted)}',
-                            AppColors.ink500, Icons.chat_outlined),
+                            cc.ink500, Icons.chat_outlined),
                         kpi('Quoted', '${count(LeadStatus.quoted)}',
-                            AppColors.ink800,
+                            cc.ink800,
                             Icons.request_quote_outlined),
                         kpi('Won this month', '$wonThisMonth',
-                            AppColors.success,
+                            cc.success,
                             Icons.emoji_events_outlined),
                       ],
                     ),
@@ -334,13 +341,13 @@ class AdminDashboardHome extends ConsumerWidget {
                       children: [
                         kpi('Converted (all)',
                             '${count(LeadStatus.won)}',
-                            AppColors.success, Icons.verified_outlined),
+                            cc.success, Icons.verified_outlined),
                         kpi('Lost', '${count(LeadStatus.lost)}',
-                            AppColors.error, Icons.trending_down),
+                            cc.error, Icons.trending_down),
                         kpi('Payment pending', '$paymentPending',
-                            AppColors.error, Icons.paid_outlined),
+                            cc.error, Icons.paid_outlined),
                         kpi('Follow-ups due', '${dueFollowUps.length}',
-                            AppColors.error, Icons.alarm),
+                            cc.error, Icons.alarm),
                       ],
                     ),
                   ],
@@ -466,8 +473,8 @@ class AdminDashboardHome extends ConsumerWidget {
                                 ListTile(
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
-                                  leading: const Icon(Icons.alarm,
-                                      size: 16, color: AppColors.error),
+                                  leading: Icon(Icons.alarm,
+                                      size: 16, color: cc.error),
                                   title: Text(l.name,
                                       style: AppType.h3()
                                           .copyWith(fontSize: 13.5)),
@@ -536,10 +543,10 @@ class AdminDashboardHome extends ConsumerWidget {
                                   ListTile(
                                     dense: true,
                                     contentPadding: EdgeInsets.zero,
-                                    leading: const Icon(
+                                    leading: Icon(
                                         Icons.history,
                                         size: 15,
-                                        color: AppColors.gold600),
+                                        color: cc.gold600),
                                     title: Text(a.summary,
                                         maxLines: 1,
                                         overflow:
@@ -585,7 +592,7 @@ class _GroupHeader extends StatelessWidget {
         height: 30,
         decoration: const BoxDecoration(
             gradient: AppColors.inkGradient, shape: BoxShape.circle),
-        child: Icon(icon, size: 15, color: AppColors.gold300),
+        child: Icon(icon, size: 15, color: cc.gold300),
       ),
       const SizedBox(width: AppSpace.sm2),
       Text(title, style: AppType.h3().copyWith(fontSize: 17)),
@@ -611,9 +618,9 @@ class _KpiCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpace.md + 2),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
         boxShadow: AppShadows.rest,
       ),
       child: Row(
@@ -626,7 +633,7 @@ class _KpiCard extends StatelessWidget {
                 Text(label.toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(color: AppColors.textTertiary)
+                    style: AppType.eyebrow(color: cc.textTertiary)
                         .copyWith(fontSize: 9, letterSpacing: 1.4)),
                 const SizedBox(height: 6),
                 Text(value,
@@ -739,19 +746,19 @@ class _ProcurementPulse extends ConsumerWidget {
           (
             label: 'New requests',
             value: '${m.byStatus[RequestStatus.newRequest] ?? 0}',
-            color: AppColors.gold600,
+            color: cc.gold600,
             icon: Icons.fiber_new_outlined
           ),
           (
             label: 'Awaiting vendors',
             value: '${m.awaitingVendors}',
-            color: AppColors.ink500,
+            color: cc.ink500,
             icon: Icons.hourglass_top_outlined
           ),
           (
             label: 'Need booking',
             value: '$needBooking',
-            color: AppColors.gold700,
+            color: cc.gold700,
             icon: Icons.event_available_outlined
           ),
           (
@@ -767,7 +774,7 @@ class _ProcurementPulse extends ConsumerWidget {
             // and it can no longer be read as the CRM number.
             label: 'Awaiting payment',
             value: '${m.byStatus[RequestStatus.paymentPending] ?? 0}',
-            color: AppColors.error,
+            color: cc.error,
             icon: Icons.paid_outlined
           ),
           (
@@ -775,7 +782,7 @@ class _ProcurementPulse extends ConsumerWidget {
             value: m.responseRate == null
                 ? '—'
                 : '${(m.responseRate! * 100).round()}%',
-            color: AppColors.success,
+            color: cc.success,
             icon: Icons.percent_outlined
           ),
         ]),
@@ -858,25 +865,25 @@ class _AccountsPulse extends ConsumerWidget {
           (
             label: 'Sales today',
             value: rs(sumToday(VoucherType.sale)),
-            color: AppColors.gold700,
+            color: cc.gold700,
             icon: Icons.point_of_sale_outlined
           ),
           (
             label: 'Received today',
             value: rs(sumToday(VoucherType.receipt)),
-            color: AppColors.success,
+            color: cc.success,
             icon: Icons.call_received
           ),
           (
             label: 'Outstanding',
             value: rs(receivable),
-            color: AppColors.error,
+            color: cc.error,
             icon: Icons.pending_actions_outlined
           ),
           (
             label: 'Bank & cash',
             value: rs(cash),
-            color: AppColors.ink500,
+            color: cc.ink500,
             icon: Icons.account_balance_wallet_outlined
           ),
         ]),
@@ -899,7 +906,7 @@ class _Panel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title.toUpperCase(),
-                style: AppType.eyebrow(color: AppColors.gold600)),
+                style: AppType.eyebrow(color: cc.gold600)),
             const SizedBox(height: AppSpace.md),
             child,
           ],

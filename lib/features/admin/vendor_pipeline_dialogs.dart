@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
@@ -263,7 +264,7 @@ Future<void> showServiceRegistryDialog(
                 // not close the dialog and look like a landed one.
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: AppColors.error,
+                      backgroundColor: cc.error,
                       content: Text('Nothing was saved: $e')));
                 }
               });
@@ -720,9 +721,9 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                     margin: const EdgeInsets.only(top: AppSpace.sm),
                     padding: const EdgeInsets.all(AppSpace.sm2),
                     decoration: BoxDecoration(
-                      color: AppColors.gold100,
+                      color: cc.gold100,
                       borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: AppColors.gold500),
+                      border: Border.all(color: cc.gold500),
                     ),
                     // Turning this on starts sending mail to real
                     // people on the next approval. Saying so once,
@@ -732,7 +733,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                         'approval. The rate the customer is quoted is '
                         'whatever is on the request — check that it is '
                         'your selling price, not the supplier\'s.',
-                        style: AppType.bodySmall(color: AppColors.gold700)
+                        style: AppType.bodySmall(color: cc.gold700)
                             .copyWith(fontSize: 11.5)),
                   ),
               ],
@@ -825,7 +826,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                 // that failed must not LOOK like a save that landed.
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: AppColors.error,
+                      backgroundColor: cc.error,
                       content: Text('$e')));
                 }
                 return;
@@ -967,7 +968,7 @@ Future<void> showNotificationPipelinesDialog(
                               'WhatsApp OFF',
                           ].join(' · '),
                           style: AppType.bodySmall(
-                                  color: AppColors.gold700)
+                                  color: cc.gold700)
                               .copyWith(fontSize: 11)),
                     ),
                 ]),
@@ -1009,7 +1010,7 @@ Future<void> showNotificationPipelinesDialog(
                           style: const TextStyle(fontSize: 13)),
                       subtitle: Text(help,
                           style: AppType.bodySmall(
-                                  color: AppColors.textTertiary)
+                                  color: cc.textTertiary)
                               .copyWith(fontSize: 11)),
                     ),
                   // Two fixed-width fields (190 + 150) plus a gap need
@@ -1155,7 +1156,7 @@ Future<void> showNotificationPipelinesDialog(
               }).catchError((e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: AppColors.error,
+                      backgroundColor: cc.error,
                       content: Text('Nothing was saved: $e')));
                 }
               });

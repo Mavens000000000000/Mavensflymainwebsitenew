@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -516,8 +517,8 @@ class _EntityColumn<T> extends ConsumerWidget {
           IconButton(
             tooltip: 'Add',
             onPressed: () => onAddEdit(null),
-            icon: const Icon(Icons.add_circle_outline,
-                color: AppColors.gold600),
+            icon: Icon(Icons.add_circle_outline,
+                color: cc.gold600),
           ),
         ]),
         const SizedBox(height: AppSpace.sm),
@@ -534,7 +535,7 @@ class _EntityColumn<T> extends ConsumerWidget {
                     final id = idOf(item);
                     final selected = id == selectedId;
                     return Card(
-                      color: selected ? AppColors.gold100 : Colors.white,
+                      color: selected ? cc.gold100 : cc.surface,
                       child: ListTile(
                         dense: true,
                         onTap: () => onSelect(id),
@@ -542,8 +543,8 @@ class _EntityColumn<T> extends ConsumerWidget {
                             style: AppType.h3().copyWith(
                                 fontSize: 14,
                                 color: enabledOf(item)
-                                    ? AppColors.textPrimary
-                                    : AppColors.textTertiary)),
+                                    ? cc.textPrimary
+                                    : cc.textTertiary)),
                         subtitle: detailOf(item).isEmpty
                             ? null
                             : Text(detailOf(item),
@@ -599,8 +600,8 @@ class _EntityColumn<T> extends ConsumerWidget {
                                           '$collection "${labelOf(item)}" deleted');
                                 }
                               },
-                              icon: const Icon(Icons.delete_outline,
-                                  color: AppColors.error),
+                              icon: Icon(Icons.delete_outline,
+                                  color: cc.error),
                             ),
                           ],
                         ),

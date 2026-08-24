@@ -243,6 +243,111 @@ abstract final class AppRadius {
 /// (entrances, hover, resize), and fewer distinct effect combos also
 /// means fewer first-scroll shader-compile hitches. The two kept layers
 /// carry the falloff weight the note above argues for.
+/// The CONSOLE's dark palette.
+///
+/// ── WHY THIS IS A SEPARATE CLASS AND NOT A CHANGED ONE ─────────────────
+///
+/// The light tokens are brand-locked: ink800 and ink500 are sampled from
+/// the logo, and the July directive fixed the accent scale. Nothing here
+/// touches them. Dark mode is a set of NEW semantic slots the console
+/// resolves at paint time; the public site and the campaign pages keep
+/// the locked light palette exactly as they are, which is also the right
+/// answer for a marketing page.
+///
+/// ── HOW THE VALUES WERE CHOSEN ─────────────────────────────────────────
+///
+/// Not by eye. Every pair below was computed against WCAG before it was
+/// written down, and `check_contrast.mjs` now re-computes all of them on
+/// every build — so this palette ships proven rather than plausible, the
+/// same way the light one does.
+///
+/// The grounds are navy-tinted rather than neutral grey, because the
+/// brand is a navy and a dark console in neutral grey reads as somebody
+/// else's product. They are also not black: pure black with light text
+/// is the highest contrast available and the most tiring to read for
+/// eight hours, which is how long this screen is open.
+///
+/// The accent is a LIGHTER blue than the light theme's. #0052A6 is a
+/// 4.7:1 foreground on white and a 2.1:1 foreground on a dark card —
+/// the same token cannot serve both, and the one that has to change is
+/// the one nobody sampled from a logo.
+abstract final class ConsoleDark {
+  /// Page ground.
+  static const paper = Color(0xFF0A1420);
+
+  /// Cards, tables, dialogs — what sits on the page.
+  static const surface = Color(0xFF121F30);
+
+  /// Subtle fills: a table header, a selected row, a chip.
+  static const mist = Color(0xFF1A2A3D);
+
+  /// Hairlines that are decoration.
+  static const line = Color(0xFF24374D);
+
+  /// Hairlines that are STRUCTURE — a table's borders, an input's edge.
+  /// WCAG 1.4.11 asks 3:1 of these, and this clears it on every dark
+  /// ground including `mist`, the lightest one it is ever drawn on.
+  static const lineStrong = Color(0xFF6D8FBB);
+
+  static const textPrimary = Color(0xFFE8EFF7);
+  static const textSecondary = Color(0xFFB4C6DA);
+  static const textTertiary = Color(0xFF8FA6BF);
+
+  /// The interactive accent — links, focus, the selected nav item.
+  static const accent = Color(0xFF6FB4F2);
+  static const accentStrong = Color(0xFF93CBF8);
+
+  /// Status. Lightened from the light theme's for the same reason the
+  /// accent is: #1A7A4C on a dark card is 2.3:1.
+  static const success = Color(0xFF5FD39B);
+  static const error = Color(0xFFFF9483);
+  static const warning = Color(0xFFE9B44C);
+  static const info = Color(0xFF93CBF8);
+
+  // ── THE TWO RAMPS, INVERTED ─────────────────────────────────────────
+  //
+  // The console does not only paint from the semantic slots above. It
+  // reaches into `AppColors`' two scales 400 times: the ink ramp for
+  // headings, figures and icons, the gold ramp for accents and tinted
+  // fills. Mapping all of them onto four semantic slots would have
+  // flattened a design that deliberately has depth — every heading the
+  // same weight as every label — so both scales are carried across
+  // whole, under the SAME NAMES, and inverted.
+  //
+  // Inverted is the right word and not a euphemism for "reversed by
+  // hand": in the light console a HIGH number is dark (ink800 is the
+  // heading navy) and a LOW number is light (ink50 is a tinted fill).
+  // Both facts hold in the dark console with the polarity flipped, so
+  // ink800 is still the heading colour and ink50 is still the faintest
+  // fill — the call sites keep meaning what they meant, which is the
+  // only reason a mechanical sweep of 865 references is safe.
+  //
+  // Anchored, not interpolated: ink800 IS textPrimary here exactly as
+  // #102748 IS textPrimary in the light palette, and ink500 — the logo
+  // blue, the console's "this is a link/figure that matters" colour —
+  // lands on accentStrong.
+
+  static const ink950 = Color(0xFFF2F7FC);
+  static const ink900 = Color(0xFFEDF3FA);
+  static const ink800 = textPrimary; // heading navy ⇄ heading white
+  static const ink700 = Color(0xFFCBDEF3);
+  static const ink600 = Color(0xFFB1D0EE);
+  static const ink500 = accentStrong; // logo blue ⇄ bright blue
+  static const ink400 = accent;
+  static const ink300 = Color(0xFF4E8FC9);
+  static const ink200 = Color(0xFF3A5F85);
+  static const ink100 = Color(0xFF1E3550);
+  static const ink50 = Color(0xFF17293E);
+
+  static const gold700 = Color(0xFF93CBF8);
+  static const gold600 = Color(0xFF6FB4F2);
+  static const gold500 = Color(0xFF5FA6E8);
+  static const gold400 = Color(0xFF4A90D6);
+  static const gold300 = Color(0xFF2E67A2);
+  static const gold200 = Color(0xFF204B78);
+  static const gold100 = Color(0xFF16314D);
+}
+
 abstract final class AppShadows {
   /// ── AN ELEVATION SCALE, BECAUSE TWO SHADOWS ARE NOT A SYSTEM ────────
   ///

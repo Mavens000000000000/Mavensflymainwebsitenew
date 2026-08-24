@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -191,12 +192,12 @@ class _AdminInvoicesSectionState
                       label: 'Outstanding',
                       value: formatPkr(outstanding),
                       icon: Icons.hourglass_bottom_outlined,
-                      color: AppColors.error),
+                      color: cc.error),
                   StatCard(
                       label: 'Collected (receipts)',
                       value: formatPkr(collectedTotal),
                       icon: Icons.payments_outlined,
-                      color: AppColors.success),
+                      color: cc.success),
                   StatCard(
                       label: 'Invoices',
                       value: '${invoices.length}',
@@ -286,8 +287,8 @@ class _AdminInvoicesSectionState
                           IconButton(
                             tooltip: 'Delete',
                             visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.delete_outline,
-                                size: 17, color: AppColors.textTertiary),
+                            icon: Icon(Icons.delete_outline,
+                                size: 17, color: cc.textTertiary),
                             onPressed: () => _confirmDeleteDoc(context, d),
                           ),
                         ],
@@ -367,7 +368,7 @@ class _AdminInvoicesSectionState
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
                 style:
-                    FilledButton.styleFrom(backgroundColor: AppColors.error),
+                    FilledButton.styleFrom(backgroundColor: cc.error),
                 child: const Text('Delete'),
               ),
             ],
@@ -602,7 +603,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
               DetailRow('Against invoice', doc.relatedNumber ?? ''),
               const Divider(height: AppSpace.lg * 2),
               Text('LINE ITEMS',
-                  style: AppType.eyebrow(color: AppColors.gold600)),
+                  style: AppType.eyebrow(color: cc.gold600)),
               const SizedBox(height: AppSpace.sm),
               for (final item in doc.items)
                 Padding(
@@ -611,7 +612,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                     Expanded(
                         child: Text(item.title,
                             style: AppType.bodySmall().copyWith(
-                                color: AppColors.textPrimary))),
+                                color: cc.textPrimary))),
                     Text(
                         '${item.qty} × ${formatPkr(item.unitPkr)}'
                         '  =  ${formatPkr(item.totalPkr)}',
@@ -633,8 +634,8 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                 _totalRow('Balance', doc.balancePkr,
                     bold: true,
                     color: doc.balancePkr > 0
-                        ? AppColors.error
-                        : AppColors.success),
+                        ? cc.error
+                        : cc.success),
               ],
               if (doc.notes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
@@ -712,7 +713,7 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                 messenger.showSnackBar(SnackBar(
                     content: Text('${doc.number} not marked paid — '
                         '${e is StateError ? e.message : e}'),
-                    backgroundColor: AppColors.error));
+                    backgroundColor: cc.error));
                 return;
               }
               if (context.mounted) Navigator.pop(context);
@@ -725,10 +726,10 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         // and returns received money through a proper refund posting.
         if (!isReceipt && doc.status != 'cancelled')
           TextButton.icon(
-            icon: const Icon(Icons.block_outlined,
-                size: 15, color: AppColors.error),
-            label: const Text('Cancel invoice',
-                style: TextStyle(color: AppColors.error)),
+            icon: Icon(Icons.block_outlined,
+                size: 15, color: cc.error),
+            label: Text('Cancel invoice',
+                style: TextStyle(color: cc.error)),
             onPressed: () async {
               final refundable = doc.paidPkr > 0;
               final ok = await confirmDialog(context,
@@ -775,8 +776,8 @@ class _InvoiceDetailDialog extends ConsumerWidget {
               await repo.deleteInvoiceDoc(doc);
               if (context.mounted) Navigator.pop(context);
             },
-            child: const Text('Delete',
-                style: TextStyle(color: AppColors.error)),
+            child: Text('Delete',
+                style: TextStyle(color: cc.error)),
           ),
         TextButton(
             onPressed: () => Navigator.pop(context),
@@ -803,8 +804,8 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                       fontSize: bold ? 14 : 12,
                       color: color ??
                           (bold
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary))),
+                              ? cc.textPrimary
+                              : cc.textSecondary))),
         ),
       ]),
     );
@@ -909,7 +910,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 : 'Edit ${existing.number}'),
           ),
           StatusPill(isB2b ? 'b2b — agent' : 'b2c — customer',
-              isB2b ? AppColors.ink500 : AppColors.gold600),
+              isB2b ? cc.ink500 : cc.gold600),
         ]),
         content: SizedBox(
           width: dialogWidth(context, 640),
@@ -1021,7 +1022,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                   alignment: Alignment.centerLeft,
                   child: Text('LINE ITEMS',
                       style:
-                          AppType.eyebrow(color: AppColors.gold600)),
+                          AppType.eyebrow(color: cc.gold600)),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 for (final (i, row) in items.indexed)
@@ -1200,8 +1201,8 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   backgroundColor: saved.ledgerPosted
-                      ? AppColors.success
-                      : AppColors.error,
+                      ? cc.success
+                      : cc.error,
                   duration: Duration(
                       seconds: saved.ledgerPosted ? 3 : 10),
                   content: Text(saved.ledgerPosted
@@ -1217,7 +1218,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 setLocal(() => saving = false);
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: AppColors.error,
+                  backgroundColor: cc.error,
                   content: Text('Invoice not saved: $e'),
                 ));
               }

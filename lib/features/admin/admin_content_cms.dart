@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/cms_providers.dart';
@@ -22,10 +23,10 @@ class AdminContentCms extends StatelessWidget {
       length: 10,
       child: Column(
         children: [
-          const TabBar(
+          TabBar(
             isScrollable: true,
-            labelColor: AppColors.ink900,
-            indicatorColor: AppColors.gold500,
+            labelColor: cc.ink900,
+            indicatorColor: cc.gold500,
             tabs: [
               Tab(text: 'Reviews'),
               Tab(text: 'FAQs'),
@@ -131,7 +132,7 @@ class _BotTabState extends ConsumerState<_BotTab> {
                     const Spacer(),
                     Switch(
                       value: enabled,
-                      activeThumbColor: AppColors.gold600,
+                      activeThumbColor: cc.gold600,
                       onChanged: (v) =>
                           repo.saveSettings('bot', {'enabled': v}),
                     ),
@@ -180,7 +181,7 @@ class _BotTabState extends ConsumerState<_BotTab> {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context)
                                     .showSnackBar(SnackBar(
-                                        backgroundColor: AppColors.error,
+                                        backgroundColor: cc.error,
                                         content:
                                             Text('Nothing was saved: $e')));
                               }
@@ -315,8 +316,8 @@ class _CrudList<T> extends ConsumerWidget {
                                 style: AppType.h3().copyWith(
                                     fontSize: 14,
                                     color: enabledOf(item)
-                                        ? AppColors.textPrimary
-                                        : AppColors.textTertiary)),
+                                        ? cc.textPrimary
+                                        : cc.textTertiary)),
                             subtitle: Text(detailOf(item),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -364,9 +365,9 @@ class _CrudList<T> extends ConsumerWidget {
                                           collection, idOf(item));
                                     }
                                   },
-                                  icon: const Icon(
+                                  icon: Icon(
                                       Icons.delete_outline,
-                                      color: AppColors.error),
+                                      color: cc.error),
                                 ),
                               ],
                             ),
@@ -882,7 +883,7 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
                         // took"; these copies never got it.
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                              backgroundColor: AppColors.error,
+                              backgroundColor: cc.error,
                               content: Text('Nothing was saved: $e')));
                         }
                       } finally {
@@ -1127,7 +1128,7 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
                         // took"; these copies never got it.
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                              backgroundColor: AppColors.error,
+                              backgroundColor: cc.error,
                               content: Text('Nothing was saved: $e')));
                         }
                       } finally {

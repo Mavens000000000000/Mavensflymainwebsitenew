@@ -18,6 +18,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
@@ -51,7 +52,7 @@ class BookingDocumentsPanel extends ConsumerWidget {
             children: [
           Row(children: [
             Text('DOCUMENTS',
-                style: AppType.eyebrow(color: AppColors.gold600)),
+                style: AppType.eyebrow(color: cc.gold600)),
             const SizedBox(width: 6),
             const InfoHint(
                 'The required list comes from the services on this '
@@ -59,18 +60,18 @@ class BookingDocumentsPanel extends ConsumerWidget {
                 'document trail is evidence, and nothing here deletes.'),
             const Spacer(),
             if (missing.isNotEmpty)
-              StatusPill('${missing.length} MISSING', AppColors.error)
+              StatusPill('${missing.length} MISSING', cc.error)
             else if (slots.isNotEmpty)
-              const StatusPill('COMPLETE', AppColors.success),
+              StatusPill('COMPLETE', cc.success),
           ]),
           const SizedBox(height: AppSpace.sm),
           if (async.hasError)
             Text('Could not load the documents: ${async.error}',
-                style: AppType.bodySmall(color: AppColors.error)),
+                style: AppType.bodySmall(color: cc.error)),
           if (slots.isEmpty && loose.isEmpty)
             Text(
                 'Add a service and the paperwork it needs appears here.',
-                style: AppType.bodySmall(color: AppColors.textSecondary)),
+                style: AppType.bodySmall(color: cc.textSecondary)),
           for (final s in slots)
             _SlotRow(
               booking: booking,
@@ -80,7 +81,7 @@ class BookingDocumentsPanel extends ConsumerWidget {
           if (loose.isNotEmpty) ...[
             const SizedBox(height: AppSpace.sm),
             Text('ALSO ON FILE',
-                style: AppType.eyebrow(color: AppColors.textTertiary)),
+                style: AppType.eyebrow(color: cc.textTertiary)),
             for (final d in loose)
               _FileLine(booking: booking, doc: d),
           ],
@@ -113,8 +114,8 @@ class _SlotRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = state;
     final colour = s.filled
-        ? AppColors.success
-        : (s.slot.required ? AppColors.error : AppColors.textTertiary);
+        ? cc.success
+        : (s.slot.required ? cc.error : cc.textTertiary);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -145,7 +146,7 @@ class _SlotRow extends ConsumerWidget {
                         '${s.history.length == 1 ? '' : 's'}',
                   if (!s.filled && s.slot.hint.isNotEmpty) s.slot.hint,
                 ].join(' · '),
-                style: AppType.bodySmall(color: AppColors.textTertiary)
+                style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11)),
           ]),
         ),
@@ -180,8 +181,8 @@ class _FileLine extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(children: [
-          const Icon(Icons.insert_drive_file_outlined,
-              size: 15, color: AppColors.textTertiary),
+          Icon(Icons.insert_drive_file_outlined,
+              size: 15, color: cc.textTertiary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(doc.fileName,
@@ -221,7 +222,7 @@ Future<void> uploadBookingDocument(
   if (!context.mounted) return;
   if (bytes.length > kBookingDocMaxBytes) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: AppColors.error,
+        backgroundColor: cc.error,
         content: Text(
             '${file.name} is ${(bytes.length / 1024).round()} KB. The '
             'limit is ${kBookingDocMaxBytes ~/ 1024} KB — photograph the '
@@ -305,7 +306,7 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
                 if (doc.sizeBytes > 0) '${(doc.sizeBytes / 1024).round()} KB',
                 if (doc.uploadedBy.isNotEmpty) doc.uploadedBy,
               ].join(' · '),
-              style: AppType.bodySmall(color: AppColors.textTertiary)),
+              style: AppType.bodySmall(color: cc.textTertiary)),
           const SizedBox(height: AppSpace.sm),
           if (isImage)
             Flexible(

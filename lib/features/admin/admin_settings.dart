@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -220,7 +221,7 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
               ),
               Switch(
                 value: (settings?['cardEnabled'] as bool?) ?? false,
-                activeThumbColor: AppColors.gold600,
+                activeThumbColor: cc.gold600,
                 onChanged: (v) => ref
                     .read(adminRepoProvider)
                     .savePayment({'cardEnabled': v}),
@@ -334,7 +335,7 @@ class _AdminSettingsSectionState
                       Container(
                         padding: const EdgeInsets.all(AppSpace.md),
                         decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.line),
+                          border: Border.all(color: cc.line),
                           borderRadius:
                               BorderRadius.circular(AppRadius.sm),
                         ),
@@ -371,7 +372,7 @@ class _AdminSettingsSectionState
                     const SizedBox(height: AppSpace.md),
                     Text(_message!,
                         style: AppType.bodySmall(
-                            color: AppColors.ink600)),
+                            color: cc.ink600)),
                   ],
                 ],
               ),
@@ -448,7 +449,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
     if (muted == 0) return const SizedBox.shrink();
     final all = muted >= kNotificationEvents.length;
     final channelsOn = _whatsappEnabled || _pushEnabled;
-    final colour = all ? AppColors.error : AppColors.warning;
+    final colour = all ? cc.error : cc.warning;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: AppSpace.md),
@@ -488,7 +489,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                       'on. A channel switch cannot override a mute — the '
                       'mute wins, silently, and that is what this banner '
                       'exists to stop.',
-                      style: AppType.bodySmall(color: AppColors.textSecondary)
+                      style: AppType.bodySmall(color: cc.textSecondary)
                           .copyWith(fontSize: 12)),
                 ],
               ]),
@@ -593,7 +594,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                 'WhatsApp, not push, not the in-app centre. The '
                 'switches above cannot override this.',
                 style:
-                    AppType.bodySmall(color: AppColors.textTertiary)),
+                    AppType.bodySmall(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.sm),
             Wrap(
               spacing: 6,
@@ -612,8 +613,8 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                               : Icons.notifications_active_outlined,
                           size: 15,
                           color: muted
-                              ? AppColors.error
-                              : AppColors.success),
+                              ? cc.error
+                              : cc.success),
                       label: Text('${ev.label} — ${muted ? "MUTED" : "on"}',
                           style: TextStyle(
                               fontSize: 12,
@@ -621,11 +622,11 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                                   ? FontWeight.w700
                                   : FontWeight.w500,
                               color: muted
-                                  ? AppColors.error
-                                  : AppColors.textSecondary)),
+                                  ? cc.error
+                                  : cc.textSecondary)),
                       selected: muted,
-                      selectedColor: AppColors.error.withValues(alpha: .10),
-                      checkmarkColor: AppColors.error,
+                      selectedColor: cc.error.withValues(alpha: .10),
+                      checkmarkColor: cc.error,
                       showCheckmark: false,
                       tooltip: muted
                           ? 'Nothing is delivered for "${ev.label}". '
@@ -655,7 +656,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                 '"Everything else" is one type, not a catch-all: it '
                 'covers notifications stamped "general" and no others. '
                 'Muting it does not mute the nineteen above.',
-                style: AppType.bodySmall(color: AppColors.textTertiary)),
+                style: AppType.bodySmall(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.md),
             FilledButton.icon(
               onPressed: _saving
@@ -739,15 +740,15 @@ class _MarketingTrackingCardState
     // (Was r'...\$' — a raw string, so the backslash-dollar matched a
     // LITERAL dollar sign and no real container ID could ever pass.)
     if (gtm.isNotEmpty && !RegExp(r'^GTM-[A-Z0-9]{4,10}$').hasMatch(gtm)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          backgroundColor: AppColors.error,
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
           content: Text('A GTM container ID looks like GTM-XXXXXXX — copy '
               'it from Tag Manager.')));
       return;
     }
     if (id.isNotEmpty && !RegExp(r'^[0-9]{5,20}$').hasMatch(id)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          backgroundColor: AppColors.error,
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
           content: Text('A Meta Pixel ID is numbers only — copy it from '
               'Meta Events Manager.')));
       return;
@@ -784,8 +785,8 @@ class _MarketingTrackingCardState
       }
     } on TimeoutException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            backgroundColor: AppColors.error,
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
             duration: Duration(seconds: 10),
             // Persistence is disabled app-wide, so the multi-tab lock
             // wedge this used to describe cannot occur — telling the
@@ -799,7 +800,7 @@ class _MarketingTrackingCardState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: AppColors.error,
+            backgroundColor: cc.error,
             duration: const Duration(seconds: 10),
             content: Text('Save FAILED: $e')));
       }

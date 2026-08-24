@@ -17,6 +17,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
@@ -101,7 +102,7 @@ class _BookingReportsDialogState
                         'Run over the ${bookings.length} bookings loaded '
                         'in this console, within your department.',
                         style:
-                            AppType.bodySmall(color: AppColors.textTertiary)),
+                            AppType.bodySmall(color: cc.textTertiary)),
                   ],
                 ),
               ),
@@ -160,7 +161,7 @@ class _BookingReportsDialogState
         padding: const EdgeInsets.fromLTRB(
             AppSpace.md, AppSpace.smd, AppSpace.md, 4),
         child: Text(s.toUpperCase(),
-            style: AppType.eyebrow(color: AppColors.gold600)),
+            style: AppType.eyebrow(color: cc.gold600)),
       );
 
   Widget _tile(BookingReport r) {
@@ -171,10 +172,10 @@ class _BookingReportsDialogState
         width: double.infinity,
         padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md, vertical: 9),
-        color: on ? AppColors.gold100 : null,
+        color: on ? cc.gold100 : null,
         child: Text(r.title,
             style: AppType.body(
-                color: on ? AppColors.ink800 : AppColors.textSecondary)
+                color: on ? cc.ink800 : cc.textSecondary)
                 .copyWith(
                     fontSize: 13,
                     fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
@@ -194,7 +195,7 @@ class _BookingReportsDialogState
                 Text(_report.title, style: AppType.h3()),
                 const SizedBox(height: 2),
                 Text(_report.blurb,
-                    style: AppType.bodySmall(color: AppColors.textTertiary)),
+                    style: AppType.bodySmall(color: cc.textTertiary)),
               ],
             ),
           ),
@@ -219,7 +220,7 @@ class _BookingReportsDialogState
                     '${table.rows.length} '
                     '${table.rows.length == 1 ? "row" : "rows"}',
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.h3(color: AppColors.gold700)
+                    style: AppType.h3(color: cc.gold700)
                         .copyWith(fontSize: 15)),
               ),
               const InfoHint(
@@ -283,7 +284,7 @@ class _BookingReportsDialogState
                     DataColumn(
                         label: Text(h,
                             style: AppType.bodySmall(
-                                    color: AppColors.textSecondary)
+                                    color: cc.textSecondary)
                                 .copyWith(fontWeight: FontWeight.w700))),
                 ],
                 rows: [
@@ -305,7 +306,7 @@ class _BookingReportsDialogState
         Text(
             'Showing the first ${shown.length} of ${table.rows.length}. '
             'The export contains all of them.',
-            style: AppType.bodySmall(color: AppColors.textTertiary)),
+            style: AppType.bodySmall(color: cc.textTertiary)),
       ],
     ]);
   }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
@@ -133,7 +134,7 @@ class BankCashScreen extends ConsumerWidget {
             Text('Bank & Cash Accounts', style: AppType.h3()),
             const SizedBox(width: AppSpace.md),
             Text('Total ${_rs(total)}',
-                style: AppType.bodySmall(color: AppColors.textPrimary)
+                style: AppType.bodySmall(color: cc.textPrimary)
                     .copyWith(fontWeight: FontWeight.w800)),
             const Spacer(),
             if (perms.can('post'))
@@ -176,7 +177,7 @@ class BankCashScreen extends ConsumerWidget {
                           a.name.toLowerCase().contains('bank')
                               ? Icons.account_balance_outlined
                               : Icons.payments_outlined,
-                          color: AppColors.gold300,
+                          color: cc.gold300,
                           size: 20),
                     ),
                     title: Text(a.name,
@@ -189,8 +190,8 @@ class BankCashScreen extends ConsumerWidget {
                         style: AppType.h3().copyWith(
                             fontSize: 16,
                             color: bal >= 0
-                                ? AppColors.textPrimary
-                                : AppColors.error)),
+                                ? cc.textPrimary
+                                : cc.error)),
                   ),
                 );
               },
@@ -255,21 +256,21 @@ class _OverviewTab extends ConsumerWidget {
             runSpacing: AppSpace.md,
             children: [
               _Kpi('Cash & Bank', _rs(cashTotal),
-                  Icons.account_balance_wallet_outlined, AppColors.ink500),
+                  Icons.account_balance_wallet_outlined, cc.ink500),
               _Kpi('Receivable (customers owe)', _rs(receivable),
-                  Icons.call_received, AppColors.success),
+                  Icons.call_received, cc.success),
               _Kpi('Payable (we owe vendors)', _rs(payable),
-                  Icons.call_made, AppColors.error),
+                  Icons.call_made, cc.error),
               _Kpi('Income · this month', _rs(pnl.totalIncome),
-                  Icons.trending_up, AppColors.success),
+                  Icons.trending_up, cc.success),
               _Kpi('Expenses · this month', _rs(pnl.totalExpenses),
-                  Icons.trending_down, AppColors.error),
+                  Icons.trending_down, cc.error),
               _Kpi('Net profit · this month', _rs(pnl.netProfit),
-                  Icons.equalizer, AppColors.gold700),
+                  Icons.equalizer, cc.gold700),
               _Kpi('Open files', '${openFiles.length}',
-                  Icons.folder_open_outlined, AppColors.ink800),
+                  Icons.folder_open_outlined, cc.ink800),
               _Kpi('Margin on all files', _rs(fileProfit),
-                  Icons.pie_chart_outline, AppColors.gold700),
+                  Icons.pie_chart_outline, cc.gold700),
             ],
           ),
           const SizedBox(height: AppSpace.lg),
@@ -340,9 +341,9 @@ class _Kpi extends StatelessWidget {
       width: 250,
       padding: const EdgeInsets.all(AppSpace.md + 2),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
         boxShadow: AppShadows.rest,
       ),
       child: Row(
@@ -356,7 +357,7 @@ class _Kpi extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.eyebrow(
-                            color: AppColors.textTertiary)
+                            color: cc.textTertiary)
                         .copyWith(fontSize: 8.5, letterSpacing: 1.2)),
                 const SizedBox(height: 6),
                 Text(value,
@@ -392,15 +393,15 @@ class _PanelCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: cc.line),
         boxShadow: AppShadows.rest,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: AppType.eyebrow(color: AppColors.gold600)),
+          Text(title, style: AppType.eyebrow(color: cc.gold600)),
           const SizedBox(height: AppSpace.sm),
           child,
         ],
@@ -565,8 +566,8 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
               icon: Icon(Icons.date_range,
                   size: 20,
                   color: _range == null
-                      ? AppColors.textSecondary
-                      : AppColors.gold600),
+                      ? cc.textSecondary
+                      : cc.gold600),
             ),
             if (_range != null)
               IconButton(
@@ -688,13 +689,13 @@ Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
 }
 
 Color _voucherColor(VoucherType t) => switch (t) {
-      VoucherType.sale => AppColors.success,
-      VoucherType.receipt => AppColors.ink500,
-      VoucherType.bill => AppColors.error,
-      VoucherType.payment => AppColors.gold700,
-      VoucherType.expense => AppColors.error,
-      VoucherType.transfer => AppColors.ink800,
-      VoucherType.journal => AppColors.textTertiary,
+      VoucherType.sale => cc.success,
+      VoucherType.receipt => cc.ink500,
+      VoucherType.bill => cc.error,
+      VoucherType.payment => cc.gold700,
+      VoucherType.expense => cc.error,
+      VoucherType.transfer => cc.ink800,
+      VoucherType.journal => cc.textTertiary,
     };
 
 class _VoucherTile extends ConsumerWidget {
@@ -754,13 +755,13 @@ class _VoucherTile extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: .08),
+                  color: cc.error.withValues(alpha: .08),
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                   border: Border.all(
-                      color: AppColors.error.withValues(alpha: .4)),
+                      color: cc.error.withValues(alpha: .4)),
                 ),
                 child: Text('PENDING',
-                    style: AppType.eyebrow(color: AppColors.error)
+                    style: AppType.eyebrow(color: cc.error)
                         .copyWith(fontSize: 8.5, letterSpacing: 1)),
               ),
             ),
@@ -770,15 +771,15 @@ class _VoucherTile extends ConsumerWidget {
               iconSize: 16,
               tooltip: 'View attachment (${txn.attachmentName})',
               onPressed: () => _viewAttachment(context, txn),
-              icon: const Icon(Icons.attach_file,
-                  color: AppColors.ink500),
+              icon: Icon(Icons.attach_file,
+                  color: cc.ink500),
             ),
           Text(_rs(txn.amountPkr),
               style: AppType.h3().copyWith(
                   fontSize: 15,
                   color: txn.voided
-                      ? AppColors.textTertiary
-                      : AppColors.textPrimary,
+                      ? cc.textTertiary
+                      : cc.textPrimary,
                   decoration:
                       txn.voided ? TextDecoration.lineThrough : null)),
           if (!txn.approved &&
@@ -790,7 +791,7 @@ class _VoucherTile extends ConsumerWidget {
               onPressed: () => ref.read(adminRepoProvider).saveDoc(
                   'finTxns', txn.id, {'approved': true},
                   logAs: 'Voucher ${txn.refNo} approved'),
-              icon: const Icon(Icons.task_alt, color: AppColors.success),
+              icon: Icon(Icons.task_alt, color: cc.success),
             ),
           if (!txn.voided && ref.watch(finPermsProvider).can('void'))
             IconButton(
@@ -825,7 +826,7 @@ class _VoucherTile extends ConsumerWidget {
                   ],
                 ),
               ),
-              icon: const Icon(Icons.block, color: AppColors.error),
+              icon: Icon(Icons.block, color: cc.error),
             ),
         ]),
       ),
@@ -1038,7 +1039,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                                     dense: true,
                                     title: Text(p.name,
                                         style: AppType.bodySmall().copyWith(
-                                            color: AppColors.textPrimary)),
+                                            color: cc.textPrimary)),
                                     subtitle: p.phone.isEmpty
                                         ? null
                                         : Text(p.phone,
@@ -1231,8 +1232,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   _fxNote(),
                   style: AppType.bodySmall(
                       color: _fxAgrees()
-                          ? AppColors.textTertiary
-                          : AppColors.error),
+                          ? cc.textTertiary
+                          : cc.error),
                 ),
               ],
               const SizedBox(height: AppSpace.md),
@@ -1300,7 +1301,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 Text(
                     'Your entries post as PENDING until an approver '
                     'confirms them.',
-                    style: AppType.bodySmall(color: AppColors.error)
+                    style: AppType.bodySmall(color: cc.error)
                         .copyWith(fontSize: 11)),
               ],
             ],
@@ -1459,7 +1460,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: AppColors.error,
+            backgroundColor: cc.error,
             content: Text(e.toString().contains('permission-denied')
                 ? 'Posting this voucher needs finance posting rights.'
                 : 'Voucher failed: $e')));
@@ -1602,9 +1603,9 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                   _PartyStatementDialog(party: p)),
                           leading: CircleAvatar(
                             radius: 16,
-                            backgroundColor: AppColors.ink100,
+                            backgroundColor: cc.ink100,
                             child: Text(p.name.isEmpty ? '?' : p.name[0],
-                                style: AppType.h3(color: AppColors.ink800)
+                                style: AppType.h3(color: cc.ink800)
                                     .copyWith(fontSize: 13)),
                           ),
                           title: Text(p.name,
@@ -1634,8 +1635,8 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                           fontSize: 15,
                                           color: bal > 0
                                               ? (p.isReceivable
-                                                  ? AppColors.success
-                                                  : AppColors.error)
+                                                  ? cc.success
+                                                  : cc.error)
                                               : AppColors
                                                   .textTertiary)),
                                   Text(
@@ -1796,7 +1797,7 @@ extension on _PartiesTabState {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor:
-              tally.errors.isEmpty ? null : AppColors.error,
+              tally.errors.isEmpty ? null : cc.error,
           content: Text(tally.errors.isEmpty
               ? tally.summary
               : '${tally.summary} — ${tally.errors.first}')));
@@ -1930,7 +1931,7 @@ Future<String?> showPartyDialog(
             } catch (e) {
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                backgroundColor: AppColors.error,
+                backgroundColor: cc.error,
                 content: Text('Could not save $typeLabel: $e'),
               ));
               return;
@@ -1993,9 +1994,9 @@ class _PartyStatementDialog extends ConsumerWidget {
             style: AppType.h3(
                 color: balance > 0
                     ? (party.isReceivable
-                        ? AppColors.success
-                        : AppColors.error)
-                    : AppColors.textTertiary)),
+                        ? cc.success
+                        : cc.error)
+                    : cc.textTertiary)),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 620),
@@ -2015,13 +2016,13 @@ class _PartyStatementDialog extends ConsumerWidget {
                       horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: value > 0
-                        ? AppColors.error.withValues(alpha: .07)
-                        : AppColors.mist,
+                        ? cc.error.withValues(alpha: .07)
+                        : cc.mist,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     border: Border.all(
                         color: value > 0
-                            ? AppColors.error.withValues(alpha: .4)
-                            : AppColors.line),
+                            ? cc.error.withValues(alpha: .4)
+                            : cc.line),
                   ),
                   child: Text('$label: ${_rs(value)}',
                       style: AppType.bodySmall().copyWith(fontSize: 11)),
@@ -2252,7 +2253,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: AppColors.error,
+            backgroundColor: cc.error,
             content: Text(e.toString().contains('permission-denied')
                 ? 'Importing a booking needs finance posting rights — '
                     'ask your Accounts Admin (Finance Users).'
@@ -2302,7 +2303,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             Text(
                 'Sell ${_rs(sell)} · Cost ${_rs(cost)} · '
                 'Margin ${_rs(sell - cost)}',
-                style: AppType.bodySmall(color: AppColors.textPrimary)
+                style: AppType.bodySmall(color: cc.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
             OutlinedButton.icon(
               onPressed: () => _newFromBooking(context),
@@ -2346,15 +2347,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                                 horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
                               color: f.status == 'open'
-                                  ? AppColors.ink500
+                                  ? cc.ink500
                                       .withValues(alpha: .08)
-                                  : AppColors.mist,
+                                  : cc.mist,
                               borderRadius:
                                   BorderRadius.circular(AppRadius.pill),
                             ),
                             child: Text(f.fileNo,
                                 style: AppType.eyebrow(
-                                        color: AppColors.ink700)
+                                        color: cc.ink700)
                                     .copyWith(fontSize: 10)),
                           ),
                           title: Text(
@@ -2379,8 +2380,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                                   style: AppType.h3().copyWith(
                                       fontSize: 14,
                                       color: margin >= 0
-                                          ? AppColors.success
-                                          : AppColors.error)),
+                                          ? cc.success
+                                          : cc.error)),
                               Text(
                                   'Sell ${_rs(f.sellPkr)} · '
                                   'Cost ${_rs(f.totalCost)}',
@@ -2465,8 +2466,8 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
         Text('Margin ${_rs(_sellVal - _costVal)}',
             style: AppType.h3(
                 color: _sellVal - _costVal >= 0
-                    ? AppColors.success
-                    : AppColors.error)),
+                    ? cc.success
+                    : cc.error)),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),
@@ -2551,7 +2552,7 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
               const SizedBox(height: AppSpace.lg),
               Row(children: [
                 Text('VENDOR COSTS',
-                    style: AppType.eyebrow(color: AppColors.gold600)),
+                    style: AppType.eyebrow(color: cc.gold600)),
                 const Spacer(),
                 Text('Total ${_rs(_costVal)}',
                     style: AppType.bodySmall()
@@ -2643,8 +2644,8 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                   success: 'File ${widget.existing!.fileNo} deleted.');
               if (gone && context.mounted) Navigator.pop(context);
             },
-            child: const Text('Delete',
-                style: TextStyle(color: AppColors.error)),
+            child: Text('Delete',
+                style: TextStyle(color: cc.error)),
           ),
         TextButton(
             onPressed: () => Navigator.pop(context),
@@ -2743,7 +2744,7 @@ class _AccountsTab extends ConsumerWidget {
                         top: AppSpace.md, bottom: AppSpace.sm),
                     child: Text(type.label.toUpperCase(),
                         style: AppType.eyebrow(
-                            color: AppColors.gold600)),
+                            color: cc.gold600)),
                   ),
                   for (final a in accounts
                       .where((a) => a.type == type && a.enabled))
@@ -2847,7 +2848,7 @@ class _AccountsTab extends ConsumerWidget {
                           style: AppType.bodySmall())),
                   Switch(
                     value: isCash,
-                    activeThumbColor: AppColors.gold600,
+                    activeThumbColor: cc.gold600,
                     onChanged: (v) =>
                         setDialogState(() => isCash = v),
                   ),
@@ -3106,7 +3107,7 @@ class _ReportsTab extends ConsumerWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(icon, color: AppColors.gold600, size: 26),
+                        Icon(icon, color: cc.gold600, size: 26),
                         const SizedBox(width: AppSpace.md),
                         Expanded(
                           child: Column(
@@ -3495,7 +3496,7 @@ class _ReportsTab extends ConsumerWidget {
             children: [
               if (note != null) ...[
                 Text(note,
-                    style: AppType.bodySmall(color: AppColors.ink700)
+                    style: AppType.bodySmall(color: cc.ink700)
                         .copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpace.sm),
               ],
@@ -3540,19 +3541,19 @@ class _ReportTable extends StatelessWidget {
       child: Table(
         border: TableBorder(
           horizontalInside:
-              BorderSide(color: AppColors.line.withValues(alpha: .7)),
+              BorderSide(color: cc.line.withValues(alpha: .7)),
         ),
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
           TableRow(
-            decoration: const BoxDecoration(color: AppColors.ink800),
+            decoration: BoxDecoration(color: cc.ink800),
             children: [
               for (final h in headers)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                       horizontal: 8, vertical: 7),
                   child: Text(h,
-                      style: AppType.eyebrow(color: Colors.white)
+                      style: AppType.eyebrow(color: cc.onAccent)
                           .copyWith(fontSize: 10)),
                 ),
             ],
@@ -3566,7 +3567,7 @@ class _ReportTable extends StatelessWidget {
                         horizontal: 8, vertical: 6),
                     child: Text(i < row.length ? row[i] : '',
                         style: AppType.bodySmall(
-                                color: AppColors.textPrimary)
+                                color: cc.textPrimary)
                             .copyWith(fontSize: 12)),
                   ),
               ],

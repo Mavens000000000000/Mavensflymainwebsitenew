@@ -40,6 +40,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/export/exporter.dart';
@@ -396,9 +397,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
         // squaring off inside a rounded box.
         DecoratedBox(
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: cc.surface,
             borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: cc.line),
             // e1 — attached. One soft, close shadow: anything heavier
             // turns a data table into a floating card and starts
             // competing with the dialogs, which are the things that
@@ -462,7 +463,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
           height: _control,
           child: TextField(
             controller: _search,
-            style: AppType.bodyDense(color: AppColors.textPrimary),
+            style: AppType.bodyDense(color: cc.textPrimary),
             decoration: InputDecoration(
               isDense: true,
               // The field is height-constrained now, so its own vertical
@@ -555,9 +556,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
         // field and the button beside it.
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          side: const BorderSide(color: AppColors.line),
+          side: BorderSide(color: cc.line),
         ),
-        backgroundColor: AppColors.surface,
+        backgroundColor: cc.surface,
         visualDensity: VisualDensity.compact,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(
@@ -593,9 +594,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.smd, vertical: AppSpace.xs),
       decoration: BoxDecoration(
-        color: AppColors.gold100,
+        color: cc.gold100,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: AppColors.gold700.withValues(alpha: .22)),
+        border: Border.all(color: cc.gold700.withValues(alpha: .22)),
       ),
       child: Wrap(
         spacing: AppSpace.sm,
@@ -608,7 +609,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 ? '${_m.selected.length} selected'
                 : '${_m.selected.length} selected '
                     '($offscreen not shown by this filter)',
-            style: AppType.bodySmall(color: AppColors.ink900)
+            style: AppType.bodySmall(color: cc.ink900)
                 .copyWith(fontWeight: FontWeight.w600),
           ),
           TextButton(
@@ -618,9 +619,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
           for (final a in widget.bulkActions)
             a.destructive
                 ? OutlinedButton.icon(
-                    icon: Icon(a.icon, size: 15, color: AppColors.error),
+                    icon: Icon(a.icon, size: 15, color: cc.error),
                     label: Text(a.label,
-                        style: const TextStyle(color: AppColors.error)),
+                        style: TextStyle(color: cc.error)),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, _control),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -691,9 +692,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
     final allShown = filtered.isNotEmpty &&
         filtered.every((r) => _m.selected.contains(widget.rowId(r)));
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.mist,
-        border: Border(bottom: BorderSide(color: AppColors.lineStrong)),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        border: Border(bottom: BorderSide(color: cc.lineStrong)),
       ),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
       child: Row(children: [
@@ -737,7 +738,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
             Flexible(
               child: Text(c.label,
                   overflow: TextOverflow.ellipsis,
-                  style: AppType.labelSmall(color: AppColors.textSecondary)
+                  style: AppType.labelSmall(color: cc.textSecondary)
                       .copyWith(fontWeight: FontWeight.w700)),
             ),
             if (sorted)
@@ -746,7 +747,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                       ? Icons.arrow_upward
                       : Icons.arrow_downward,
                   size: 12,
-                  color: AppColors.gold700),
+                  color: cc.gold700),
           ],
         ),
       ),
@@ -778,17 +779,17 @@ class _AppTableState<T> extends State<AppTable<T>> {
       // a hover state the only feedback is the peek panel appearing,
       // which is after the fact — and on a list of near-identical rows
       // it is also how you lose track of which one you are pointing at.
-      hoverColor: AppColors.mist.withValues(alpha: .55),
+      hoverColor: cc.mist.withValues(alpha: .55),
       child: Container(
         constraints: BoxConstraints(minHeight: widget.dense ? _rowH : 46),
         decoration: BoxDecoration(
           color: peeked
-              ? AppColors.gold100
+              ? cc.gold100
               : selected
-                  ? AppColors.mist
+                  ? cc.mist
                   : null,
-          border: const Border(
-              bottom: BorderSide(color: AppColors.line, width: .6)),
+          border: Border(
+              bottom: BorderSide(color: cc.line, width: .6)),
         ),
         child: Row(children: [
           if (widget.bulkActions.isNotEmpty)
@@ -823,12 +824,12 @@ class _AppTableState<T> extends State<AppTable<T>> {
                               // Tabular figures, so columns of money
                               // line up on the decimal.
                               ? AppType.bodyDense(
-                                      color: AppColors.textPrimary)
+                                      color: cc.textPrimary)
                                   .copyWith(fontFeatures: const [
                                   FontFeature.tabularFigures()
                                 ])
                               : AppType.bodyDense(
-                                  color: AppColors.textPrimary)),
+                                  color: cc.textPrimary)),
                 ),
               ),
             ),
@@ -884,7 +885,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
       child: Center(
         child: Column(children: [
           Icon(searching ? Icons.search_off : Icons.inbox_outlined,
-              size: 28, color: AppColors.textTertiary),
+              size: 28, color: cc.textTertiary),
           const SizedBox(height: AppSpace.sm),
           Text(
               searching
@@ -942,8 +943,8 @@ class _AppTableState<T> extends State<AppTable<T>> {
 
   Widget _peekPanel(T r) => Container(
         decoration: BoxDecoration(
-          color: AppColors.surface,
-          border: Border.all(color: AppColors.line),
+          color: cc.surface,
+          border: Border.all(color: cc.line),
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         padding: const EdgeInsets.all(AppSpace.smd),
