@@ -3,6 +3,7 @@
 /// these so the whole console reads as one product.
 library;
 
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -146,9 +147,94 @@ class StatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: color.withValues(alpha: .4)),
       ),
+      // ── ONE LINE, ALWAYS ──────────────────────────────────────────
+      //
+      // "READY FOR TRAVEL" wrapped to two lines inside its pill, and a
+      // table row sizes to its tallest cell — so ONE long status made
+      // that row visibly taller than the six around it and the whole
+      // list lost its rhythm. Nothing was broken and it read as sloppy,
+      // which on the screen a desk works in all day is the same thing.
+      //
+      // `softWrap: false` with ellipsis rather than a shorter
+      // vocabulary: the words are the status names the rest of the
+      // system uses, and renaming them here to fit would put the pill
+      // and the glossary out of step.
       child: Text(text.toUpperCase(),
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: AppType.eyebrow(color: color)
               .copyWith(fontSize: 8.5, letterSpacing: 1)),
+    );
+  }
+}
+
+/// How far through something is, as a bar and a figure.
+///
+/// A progress column that renders "40%" as plain text is a number the
+/// eye has to read and compare one row at a time. The same value as a
+/// short bar is comparable down a column at a glance, which is the
+/// entire job of a progress column in a list.
+///
+/// The figure stays beside the bar rather than being replaced by it —
+/// "roughly two fifths" is not good enough when the question is whether
+/// a booking is at 95 or 100.
+class AppMeter extends StatelessWidget {
+  const AppMeter(this.percent, {super.key, this.width = 44, this.tone});
+
+  /// 0–100. Clamped, because a caller computing a ratio from a total
+  /// that turned out to be zero should not paint outside its own cell.
+  final int percent;
+  final double width;
+
+  /// Overrides the automatic colour. Use it where the meaning is not
+  /// "more is better".
+  final Color? tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = percent.clamp(0, 100);
+    final c = tone ??
+        (p >= 100
+            ? AppColors.success
+            : p >= 50
+                ? AppColors.ink500
+                : AppColors.warning);
+    // ── THE BAR YIELDS, THE NUMBER NEVER DOES ─────────────────────────
+    //
+    // A table column is as wide as the caller made it, and this one
+    // landed in a 46px cell against a 44px bar plus its figure — a
+    // RenderFlex overflow, which Flutter paints as a yellow-and-black
+    // hazard stripe through the middle of the list.
+    //
+    // So the bar is `Flexible` and the figure is not. Squeezed, the bar
+    // shrinks and eventually disappears; "60%" is still on screen. The
+    // other way round leaves a decorative bar where the answer used to
+    // be, and a progress column whose progress you cannot read is worse
+    // than the plain text it replaced.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              child: LinearProgressIndicator(
+                value: p / 100,
+                minHeight: 5,
+                backgroundColor: AppColors.line,
+                valueColor: AlwaysStoppedAnimation(c),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 7),
+        Text('$p%',
+            style: AppType.labelSmall(color: AppColors.textPrimary)
+                .copyWith(fontFeatures: const [
+              FontFeature.tabularFigures(),
+            ])),
+      ],
     );
   }
 }
