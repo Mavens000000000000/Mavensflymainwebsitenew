@@ -180,7 +180,7 @@ when the desk only did hotels. The same suppliers now also handle
 transport, tickets and ground handling, so the list is simply called
 **vendors**.
 
-1. Open **Admin → Procurement → Vendors**.
+1. Open **Procurement Desk → Vendors**.
 2. If a gold banner says "*N supplier(s) still in the old list*", press
    **Move them across**.
 3. That's it. It tells you how many moved.
@@ -235,7 +235,7 @@ Google account.
 
 **It is switched off.** Nothing is sent until you turn it on:
 
-1. **Admin → Google Sheets Integration → Vendor pipeline**
+1. **Procurement Desk → settings button → Vendor pipeline**
 2. Turn on **"Email the customer when a rate is approved"** → **Save**
 
 Only requests that carry an email address are emailed, once each. The
@@ -336,7 +336,8 @@ tour bookings were landing on the Services tab. From v25 the tab list is
 sent **with the request** by the server, derived from the one service
 registry, so adding a service adds its tab on the next refresh with no
 re-deploy of this file. To repair the existing sheet now: admin →
-**Central sheets → Confirmed Booking Data → Repair & repaint**. It adds
+**Procurement Desk → Booking Data → Repair & repaint** (the button opens
+a dialog titled *Confirmed Booking Data*). It adds
 what is missing, renames nothing, deletes nothing and touches no booking
 data, and it names any tab it added.
 

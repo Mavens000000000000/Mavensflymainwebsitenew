@@ -7214,8 +7214,8 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             decoration: const InputDecoration(
                 labelText: 'Tell us when this vendor quotes',
                 helperText: 'WhatsApp to the internal number set in '
-                    'Google Sheets › Vendor pipeline. "Default" follows '
-                    'the global switch there.'),
+                    'Procurement Desk › Vendor pipeline. "Default" '
+                    'follows the global switch there.'),
             items: const [
               DropdownMenuItem(
                   value: 'default', child: Text('Default (global setting)')),

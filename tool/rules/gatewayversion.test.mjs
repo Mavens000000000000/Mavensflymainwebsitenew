@@ -52,71 +52,17 @@ test('the log reads newest first', () => {
   }
 });
 
-// EVERY document that stands beside the owner in the Apps Script
-// editor and names the number they are told to look for.
+// The DOCUMENT-facing assertions used to live here, and have moved to
+// tool/build/check_owner_docs.mjs.
 //
-// This list is a list because checking one of them was not enough. The
-// test below covered OWNER-TODO.md only, so when the gateway went to
-// v26 that file was updated and COWORK-OWNER-TASKS.md — the SHORT
-// checklist the owner actually works from, which repeated the number in
-// a heading, a verify line and a body paragraph — silently stayed at
-// v25. A guard that watches one of two copies does not stop drift; it
-// just decides which copy drifts.
+// Not because they were wrong — because this file has never run in CI.
+// `.github/workflows/deploy.yml` invokes the tool/build guards one by
+// one and never invokes tool/rules, so the check that the owner's task
+// names the version the gateway serves executed only when somebody ran
+// the suite by hand. It did not, and the owner's short checklist sat at
+// v25 for a release while this file would have said so.
 //
-// Add a document here the moment it states a version, not after it has
-// disagreed with the script for a release.
-const OWNER_DOCS = ['docs/OWNER-TODO.md', 'docs/COWORK-OWNER-TASKS.md'];
-
-// An INSTRUCTION, as opposed to history.
-//
-// Both documents legitimately talk about older versions — "v24 added it
-// to a list inside the script", "from v25 the tab list is sent with the
-// request" — and those sentences are correct precisely BECAUSE they name
-// an old number. A check that rejects every mention of an older version
-// would force the history to be falsified to stay green, which is worse
-// than the drift it was meant to catch.
-//
-// So only the two forms the owner acts on are checked:
-//
-//   `"version": 26`     the literal health body they compare against
-//   `## 1 · … → v26`    the heading that names the version to deploy
-//
-// Prose is left alone.
-const INSTRUCTIONS = [
-  [/"version":\s*(\d+)/g, 'the health-check answer to compare against'],
-  [/^#{1,4} .*?→\s*v(\d+)/gm, 'a task heading'],
-];
-
-for (const doc of OWNER_DOCS) {
-  test(`${doc} names the version the gateway serves`, () => {
-    // These are what the owner actually reads while standing in the
-    // Apps Script editor. If one names a stale number they will deploy,
-    // see a different one, and reasonably conclude it failed.
-    const text = readFileSync(
-      new URL(`../../${doc}`, import.meta.url), 'utf8');
-
-    for (const [rx, what] of INSTRUCTIONS) {
-      for (const m of text.matchAll(rx)) {
-        assert.equal(Number(m[1]), served,
-          `${doc} tells the owner to expect v${m[1]} in ${what}, but `
-          + `the gateway serves ${served}. They will deploy correctly, `
-          + `read ${served}, and reasonably conclude it failed.`);
-      }
-    }
-
-    // Any of the three spellings the docs use — prose, the literal
-    // health body, or a `→ vN` heading. Reading only one of them is the
-    // mistake that let COWORK-OWNER-TASKS.md, which names the number
-    // twice but never in prose, pass as though it named nothing.
-    const named = [
-      ...text.matchAll(/version\s+(\d+)/gi),
-      ...text.matchAll(/"version":\s*(\d+)/g),
-      ...text.matchAll(/→\s*v(\d+)/g),
-    ].map((m) => Number(m[1]));
-    const distinct = [...new Set(named)];
-    assert.ok(named.includes(served),
-      `${doc} never names version ${served} — the version a republish `
-      + `actually delivers. It names `
-      + `${distinct.length ? distinct.join('/') : 'no version at all'}.`);
-  });
-}
+// What is left here is this file's real subject: the version LOG inside
+// the script itself. The build guard owns the question of whether the
+// owner's documents agree with the code, and owns it alone — two copies
+// of one invariant is the failure this whole exercise is about.

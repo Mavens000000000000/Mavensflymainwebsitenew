@@ -174,6 +174,21 @@ jobs:
       - name: Every campaign form field reaches somebody
         run: node tool/build/check_campaign_fields.mjs
 
+      # The owner's instructions describe the console that exists.
+      #
+      # There was already a check for the version half of this, in
+      # tool/rules/gatewayversion.test.mjs — and this workflow has never
+      # run tool/rules, so it never executed. The gateway went to v26
+      # with the owner's short checklist still saying 25 in three
+      # places, and the guard that would have caught it sat unasked.
+      #
+      # It also walks every in-console navigation path the owner is told
+      # to follow. That caught both documents sending them to a
+      # "Central sheets" menu that does not exist, for the Repair &
+      # repaint the register needs.
+      - name: The owner's instructions match the app
+        run: node tool/build/check_owner_docs.mjs
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 

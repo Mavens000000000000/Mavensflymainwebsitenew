@@ -75,8 +75,9 @@ your session, not in MavensFly. In order:
 **Verify:** open the `/exec` URL. It must answer `"version": 26`. It
 answered `21` last time. **Report the number you see.**
 
-**Then, whatever number it reports:** in the admin, open **Central sheets
-→ Confirmed Booking Data** and press **Repair & repaint**. This is safe
+**Then, whatever number it reports:** in the admin, go to **Procurement
+Desk**, press **Booking Data** in the row of buttons, and in the
+**Confirmed Booking Data** dialog press **Repair & repaint**. This is safe
 at any time — it adds any per-service tab the sheet is missing, rebuilds
 the dashboard and the colours, and touches no booking data. Nothing is
 renamed and nothing is deleted. The register was missing its **Tours**
