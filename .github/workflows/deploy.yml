@@ -62,6 +62,23 @@ jobs:
           channel: stable
           cache: true
 
+      # The Dart suite — 1,011 tests covering the money paths, the PII
+      # guards and the console's layout — had never run in this workflow.
+      # It ran only when somebody ran it by hand, which is the same gap
+      # tool/rules had (see the owner-docs guard further down), and the
+      # same way it gets found: a red suite nobody was asking.
+      #
+      # It runs BEFORE the build so a failing test costs seconds, not a
+      # release build. Goldens are excluded on purpose: they are compared
+      # against PNGs rendered on one specific SDK, and this job tracks
+      # `stable`, so they would go red on every engine release for reasons
+      # that are not regressions — see dart_test.yaml. They stay a local,
+      # eyes-on check.
+      - name: Dart tests (goldens excluded — SDK-pinned, local only)
+        run: |
+          flutter pub get
+          flutter test --exclude-tags golden
+
       # --no-web-resources-cdn bundles CanvasKit into the app instead of
       # fetching it from gstatic.com at runtime — on networks where that
       # CDN stalls, the site never painted at all.

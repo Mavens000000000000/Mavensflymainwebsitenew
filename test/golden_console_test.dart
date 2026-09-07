@@ -5,6 +5,15 @@
 /// and read by a human. A pixel-comparison golden on a screen this
 /// young would fail on every legitimate change and get deleted within a
 /// week.
+///
+/// ── SDK PROVENANCE ─────────────────────────────────────────────────────
+///
+/// These PNGs were last rendered with `--update-goldens` on
+/// **Flutter 3.47.2 stable** (2026-09-07). A different stable will fail
+/// them at a fraction of a percent on stroked edges alone — that is the
+/// engine's anti-aliasing moving, not the layout. When the SDK moves:
+/// run the suite, LOOK at test/failures/*_maskedDiff.png, confirm the
+/// red is edges and not blocks, then regenerate and update this line.
 @Tags(['golden'])
 library;
 

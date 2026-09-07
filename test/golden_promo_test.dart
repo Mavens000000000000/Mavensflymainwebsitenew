@@ -5,6 +5,15 @@
 /// captures is the one an ad click lands on, so the two sizes are the
 /// two that matter — a phone, because that is where Meta traffic
 /// overwhelmingly arrives, and a laptop.
+///
+/// ── SDK PROVENANCE ─────────────────────────────────────────────────────
+///
+/// These PNGs were last rendered with `--update-goldens` on
+/// **Flutter 3.47.2 stable** (2026-09-07). A different stable will fail
+/// them at a fraction of a percent on stroked edges alone — that is the
+/// engine's anti-aliasing moving, not the layout. When the SDK moves:
+/// run the suite, LOOK at test/failures/*_maskedDiff.png, confirm the
+/// red is edges and not blocks, then regenerate and update this line.
 @Tags(['golden'])
 library;
 

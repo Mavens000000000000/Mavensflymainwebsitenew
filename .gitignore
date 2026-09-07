@@ -59,3 +59,6 @@ server/.env
 *service-account*.json
 *serviceAccountKey*.json
 mavensfly-*firebase-adminsdk*.json
+
+# flutter_test writes golden-failure diffs here; they are output, not source.
+test/failures/

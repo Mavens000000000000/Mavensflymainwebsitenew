@@ -1,0 +1,12 @@
+# Test tags. A tag that is used but not declared here makes the runner
+# warn on every run, and an undeclared tag cannot carry a description.
+tags:
+  # Pixel-comparison screenshots. They are compared against PNGs rendered
+  # on ONE Flutter SDK, and the engine's stroke anti-aliasing shifts
+  # between stable releases — goldens rendered on one stable failed on the
+  # next at 0.03–0.27%, on nothing but pill outlines and rounded corners. So CI
+  # runs the suite with `--exclude-tags golden` and the goldens are a
+  # local, eyes-on check regenerated with `--update-goldens` when the SDK
+  # moves. The SDK they were last rendered on is recorded in each file.
+  golden:
+    description: pixel goldens — local only, SDK-pinned; excluded in CI
