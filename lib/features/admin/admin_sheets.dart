@@ -256,7 +256,11 @@ class _AdminSheetsSectionState
 
   Widget _connectionTile(SheetConnection c) {
     final busy = _syncing.contains(c.id);
-    final hasError = c.lastError.isNotEmpty;
+    // The server writes `status` after every real run; the pill used
+    // to read only lastError, which an edit blanked — so a broken
+    // connection turned green the moment somebody opened it to fix
+    // the mapping and pressed Save.
+    final hasError = c.status == 'error' || c.lastError.isNotEmpty;
     return AdminPanel(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -557,6 +561,9 @@ class _AdminSheetsSectionState
                   headers: existing?.headers ?? const [],
                   importedCount: existing?.importedCount ?? 0,
                   lastSyncAt: existing?.lastSyncAt,
+                  // Server-owned: an edit carries it, never blanks it.
+                  lastError: existing?.lastError ?? '',
+                  status: existing?.status ?? '',
                   createdAt: existing?.createdAt,
                 ).toMap();
                 final saved = await runGuarded(

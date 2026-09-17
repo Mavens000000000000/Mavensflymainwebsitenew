@@ -5,7 +5,7 @@
 // the only way to catch the class of fault that has no error message —
 // a focus ring that never draws, a page that keeps moving under
 // prefers-reduced-motion, a tab stop nobody can see.
-import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 
 export const BASE = process.env.AUDIT_BASE || 'http://127.0.0.1:8099';

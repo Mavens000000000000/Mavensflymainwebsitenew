@@ -817,17 +817,37 @@ async function runPartyKeySweep(db, { log }) {
   let keyed = 0;
   const seen = new Map();
   try {
-    for (let pass = 0; pass < 20; pass++) {
+    // The fallback scan is PAGED. It used to re-read the first 500
+    // parties on every pass, so once those were keyed the loop saw
+    // nothing left to do and stopped — parties 501 onward never got
+    // their keys, and partyIdFor kept minting a duplicate customer for
+    // every '0300-1234567' typed as '03001234567'. Self-terminating
+    // now means what the header says: every party, once.
+    const PAGE = 500;
+    let cursor = null;
+    let scannedAll = false;
+    for (let pass = 0; pass < 40; pass++) {
       const snap = await db.collection("parties")
         .where("nameKey", "==", null).limit(200).get()
         .catch(() => null);
       // `== null` matches only documents where the field is explicitly
-      // null, not where it is absent — so fall back to a bounded scan.
-      const docs = snap && !snap.empty
-        ? snap.docs
-        : (await db.collection("parties").limit(500).get()).docs
-          .filter((d) => !(d.data() || {}).nameKey);
-      if (!docs.length) break;
+      // null, not where it is absent — so fall back to the paged scan.
+      let docs;
+      if (snap && !snap.empty) {
+        docs = snap.docs;
+      } else {
+        let q = db.collection("parties").orderBy("__name__").limit(PAGE);
+        if (cursor) q = q.startAfter(cursor);
+        const page = await q.get();
+        if (page.empty) break;
+        cursor = page.docs[page.docs.length - 1];
+        scannedAll = page.docs.length < PAGE;
+        docs = page.docs.filter((d) => !(d.data() || {}).nameKey);
+        if (!docs.length) {
+          if (scannedAll) break;
+          continue;
+        }
+      }
       for (const doc of docs) {
         const d = doc.data() || {};
         const nameKey = normaliseName(d.name);
@@ -837,7 +857,7 @@ async function runPartyKeySweep(db, { log }) {
         if (k) seen.set(k, (seen.get(k) || 0) + 1);
         keyed++;
       }
-      if (docs.length < 200) break;
+      if (snap && !snap.empty ? docs.length < 200 : scannedAll) break;
     }
   } catch (e) {
     log.error("party key sweep failed", { error: String(e), keyed });

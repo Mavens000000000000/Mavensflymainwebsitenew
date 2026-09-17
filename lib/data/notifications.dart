@@ -12,11 +12,14 @@
 /// docs/NOTIFICATIONS.md.
 library;
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'firebase/firebase_bootstrap.dart';
 import 'models/cms_models.dart';
+import 'models/permissions.dart' show StaffRole;
 import 'models/notify_events.dart';
 
 class AppNotification {
@@ -66,8 +69,13 @@ class AppNotification {
 
   bool readFor(String email) => readBy.contains(email);
 
+  /// Who may see this in the centre — the SAME set the server sends
+  /// it to (resolveRecipients' isAdmin: the owner's department or the
+  /// systemAdmin role see everything), and the same set
+  /// firestore.rules lets read it.
   bool visibleTo(StaffMember me) {
     if (me.department == Department.superAdmin) return true;
+    if (me.role == StaffRole.systemAdmin.id) return true;
     if (toEmail.isNotEmpty) return toEmail == me.email;
     return dept.isEmpty || dept == me.department.id;
   }
@@ -104,19 +112,85 @@ class AppNotification {
       );
 }
 
-/// Latest notifications (raw stream, filtered per user in the UI).
-final notificationsProvider =
-    StreamProvider<List<AppNotification>>((ref) {
-  if (!FirebaseBootstrap.initialized) return Stream.value(const []);
-  return FirebaseFirestore.instance
-      .collection('notifications')
+/// The notifications this member may see, newest first.
+///
+/// Shaped like the rule in firestore.rules: an admin (the owner's
+/// department or the systemAdmin role) streams the collection; anyone
+/// else streams two queries — addressed to them by name, and addressed
+/// to nobody in their department or in no department — merged and
+/// sorted. The old single stream read everything and filtered on the
+/// client, which is not a permission, and every enabled account could
+/// read every department's notifications with a plain query.
+final notificationsProvider = StreamProvider.family<List<AppNotification>,
+    StaffMember?>((ref, me) {
+  if (!FirebaseBootstrap.initialized || me == null) {
+    return Stream.value(const []);
+  }
+  final col = FirebaseFirestore.instance.collection('notifications');
+  List<AppNotification> parse(QuerySnapshot<Map<String, dynamic>> s) => [
+        for (final d in s.docs) AppNotification.fromMap(d.id, d.data()),
+      ];
+  final admin = me.department == Department.superAdmin ||
+      me.role == StaffRole.systemAdmin.id;
+  if (admin) {
+    return col
+        .orderBy('at', descending: true)
+        .limit(120)
+        .snapshots()
+        .map(parse);
+  }
+  final mine = col
+      .where('toEmail', isEqualTo: me.email)
       .orderBy('at', descending: true)
-      .limit(120)
+      .limit(60)
       .snapshots()
-      .map((s) => s.docs
-          .map((d) => AppNotification.fromMap(d.id, d.data()))
-          .toList(growable: false));
+      .map(parse);
+  final dept = col
+      .where('toEmail', isEqualTo: '')
+      .where('dept', whereIn: ['', me.department.id])
+      .orderBy('at', descending: true)
+      .limit(60)
+      .snapshots()
+      .map(parse);
+  return _mergeLatest(mine, dept);
 });
+
+/// Two streams, one list: the latest of each, merged by id and sorted
+/// newest first. Emits once both have produced a value.
+Stream<List<AppNotification>> _mergeLatest(
+    Stream<List<AppNotification>> a, Stream<List<AppNotification>> b) {
+  final out = StreamController<List<AppNotification>>();
+  List<AppNotification>? la;
+  List<AppNotification>? lb;
+  void emit() {
+    if (la == null || lb == null || out.isClosed) return;
+    final byId = <String, AppNotification>{
+      for (final n in lb!) n.id: n,
+      for (final n in la!) n.id: n,
+    };
+    final merged = byId.values.toList()
+      ..sort((x, y) => (y.at ?? DateTime(2000)).compareTo(
+          x.at ?? DateTime(2000)));
+    out.add(merged);
+  }
+
+  final subs = [
+    a.listen((v) {
+      la = v;
+      emit();
+    }, onError: out.addError),
+    b.listen((v) {
+      lb = v;
+      emit();
+    }, onError: out.addError),
+  ];
+  out.onCancel = () async {
+    for (final s in subs) {
+      await s.cancel();
+    }
+  };
+  return out.stream;
+}
 
 /// settings/notifications — delivery toggles + CEO WhatsApp number.
 final notificationSettingsProvider =

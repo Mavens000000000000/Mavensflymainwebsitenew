@@ -128,6 +128,7 @@ class StaffMember {
     this.photoData,
     this.createdBy = '',
     this.isTestAccount = false,
+    this.notify,
   });
 
   final String email;
@@ -165,13 +166,22 @@ class StaffMember {
   final bool mustChangePassword;
   final bool phoneVerified;
 
-  /// Profile photo (base64 data URI, ≤300 KB).
+  /// Profile photo (base64 data URI, ≤300 KB). No upload control and
+  /// no avatar renders it — READ BY NOTHING; carried through edits.
   final String? photoData;
   final String createdBy;
 
   /// Development/testing credential — clearly marked, never for
   /// production use.
   final bool isTestAccount;
+
+  /// The member's OWN notification preferences (`notify.events`),
+  /// written by the notification matrix — the one self-service write
+  /// the rules allow — and read by the server's dispatcher
+  /// (functions/notify-events.js). Carried here as an opaque map so
+  /// that an admin edit, which replaces the whole document, does not
+  /// silently reset what the member turned off. It used to.
+  final Map<String, dynamic>? notify;
 
   Map<String, dynamic> toMap() => {
         'name': name,
@@ -191,6 +201,7 @@ class StaffMember {
         'photoData': photoData,
         'createdBy': createdBy,
         'isTestAccount': isTestAccount,
+        if (notify != null) 'notify': notify,
       };
 
   factory StaffMember.fromMap(String email, Map<String, dynamic> m) =>
@@ -213,6 +224,9 @@ class StaffMember {
         photoData: m['photoData'] as String?,
         createdBy: m['createdBy'] as String? ?? '',
         isTestAccount: m['isTestAccount'] as bool? ?? false,
+        notify: m['notify'] is Map
+            ? Map<String, dynamic>.from(m['notify'] as Map)
+            : null,
       );
 }
 

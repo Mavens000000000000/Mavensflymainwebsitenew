@@ -112,8 +112,14 @@ service cloud.firestore {
     }
     match /packages/{id} {
       allow read: if true;
-      allow create, update: if hasPerm('packages.edit')
-        || hasPerm('packages.create');
+      allow create: if hasPerm('packages.edit') || hasPerm('packages.create');
+      // Publishing is its own permission in the catalogue
+      // (packages.publish); the rule used to accept a flip of `enabled`
+      // on edit alone, so the catalogue's separate right meant nothing.
+      allow update: if (hasPerm('packages.edit') || hasPerm('packages.create'))
+        && (!('enabled' in request.resource.data.diff(resource.data)
+                  .affectedKeys())
+            || hasPerm('packages.publish'));
       allow delete: if hasPerm('packages.delete');
     }
     match /categories/{id} {
@@ -147,9 +153,10 @@ service cloud.firestore {
     // Per-route title/description overrides, read at BUILD time by the
     // prerenderer over the public REST API — same anonymous read the
     // browser gets, so `read: true` is what makes the feature work at
-    // all. Writing is content editing, and `canEditContent()` already
-    // honours content.edit, so a marketing hire no longer needs super
-    // admin to fix a title.
+    // all. Writing is content editing, and `canEditContent()` honours
+    // content.edit — but there is no console screen for it yet: an
+    // override is set in the Firebase console today (see the note in
+    // lib/data/cms_providers.dart).
     match /seoOverrides/{path} {
       allow read: if true;
       allow write: if canEditContent();
@@ -179,7 +186,11 @@ service cloud.firestore {
     // Group ticket inventory — public storefront reads, staff manage.
     match /groupTickets/{id} {
       allow read: if true;
-      allow create, update: if hasPerm('groupTickets.edit');
+      // groupTickets.create is in the catalogue; a create-only grant
+      // used to be refused here.
+      allow create: if hasPerm('groupTickets.edit')
+        || hasPerm('groupTickets.create');
+      allow update: if hasPerm('groupTickets.edit');
       allow delete: if hasPerm('groupTickets.delete');
     }
 
@@ -214,10 +225,26 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // The campaign form counts the passport scans it just attached and
+    // stamps the count on the request — count and time only, never
+    // image data. It is an UPDATE by an anonymous visitor, and the
+    // manage-only rule refused it (silently: the client swallowed the
+    // error), so the desk's passports column and the supplier row's
+    // documents count read 0 for every public submission and staff
+    // chased customers for scans they had already sent. Admitted for
+    // exactly these two keys and nothing else.
+    function publicPassportCount() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['passports'])
+        && request.resource.data.passports.keys().hasOnly(['count', 'at'])
+        && request.resource.data.passports.count is int
+        && request.resource.data.passports.count >= 0
+        && request.resource.data.passports.count <= 20;
+    }
     match /hotelRequests/{id} {
       allow create: if true;
       allow read: if hasPerm('procurement.view') || ownsEmail();
-      allow update: if hasPerm('procurement.manage');
+      allow update: if hasPerm('procurement.manage') || publicPassportCount();
       allow delete: if isSuperAdmin();
       // Customer-attached passport scans for the campaign's
       // prepare-in-advance flow. Same contract as bookings/documents:
@@ -277,9 +304,22 @@ service cloud.firestore {
     // Suppliers. `sheetWebhookUrl` on these documents is a BEARER
     // CREDENTIAL — whoever holds it can append rows to that vendor's
     // sheet — so neither collection is ever world-readable.
+    // The desk's own bookkeeping on a vendor record — the acceptance
+    // tally an approval bumps, the sync stamps a client-side pull writes
+    // — is procurement WORK, not vendor MANAGEMENT. Gating those keys on
+    // procurement.vendors meant a transport operator (view + manage, no
+    // vendors) had the WHOLE approval batch refused, and was told to
+    // obtain a permission they already held.
+    function vendorTallyOnly() {
+      return hasPerm('procurement.manage')
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['acceptedCount', 'quotesCount', 'lastSyncAt',
+                       'lastError']);
+    }
     match /vendors/{id} {
       allow read: if hasPerm('procurement.view');
-      allow write: if hasPerm('procurement.vendors');
+      allow create, delete: if hasPerm('procurement.vendors');
+      allow update: if hasPerm('procurement.vendors') || vendorTallyOnly();
     }
     // The pre-rename collection. Kept readable and writable on identical
     // terms because the migration copies out of it and nothing deletes
@@ -287,7 +327,8 @@ service cloud.firestore {
     // the fan-out's fallback.
     match /hotelVendors/{id} {
       allow read: if hasPerm('procurement.view');
-      allow write: if hasPerm('procurement.vendors');
+      allow create, delete: if hasPerm('procurement.vendors');
+      allow update: if hasPerm('procurement.vendors') || vendorTallyOnly();
     }
     match /hotelQuotes/{id} {
       allow read: if hasPerm('procurement.view');
@@ -446,8 +487,49 @@ service cloud.firestore {
       allow update: if hasPerm('sheets.manage') || hasPerm('sheets.sync')
         || hasPerm('crm.edit');
     }
+    // Readable by the people it was SENT to — the owner's department
+    // and system admins see everything, everyone else their own name or
+    // their own department (the client's visibleTo, as a rule). Every
+    // enabled account used to be able to read every department's
+    // notifications: bodies carry customer names and numbers, payment
+    // amounts and supplier quotes. The client streams two queries shaped
+    // exactly like this rule (lib/data/notifications.dart).
+    //
+    // WHAT THIS DOES AND DOES NOT STOP — measured against the emulator,
+    // not assumed (tool/rules/rules.test.mjs §9):
+    //
+    //   REFUSED  reading another department's notification by id.
+    //   REFUSED  querying FOR another department ("show me umrah's").
+    //   ALLOWED  the two queries the console actually makes.
+    //   NOT REFUSED  an unconstrained `list` of the whole collection.
+    //
+    // The last one is the limit of what a rule of this shape can do.
+    // Firestore refuses a list only when it can require a constraint the
+    // query must carry; this rule admits two different document shapes
+    // (addressed to me, or addressed to nobody in my department), so
+    // there is no single constraint to require and the engine lets an
+    // unfiltered read through. Closing it means one shape: an explicit
+    // `readers` array stamped at write time by queueStaffNotification,
+    // with `request.auth.token.email in resource.data.readers` here.
+    // That is a write-path change and is filed, not faked.
+    function myDept() {
+      return myStaff().get('department', '');
+    }
     match /notifications/{id} {
-      allow read, create, update: if isStaff(); // update = read receipts
+      allow read: if isSuperAdmin()
+        || (isStaff()
+            && (myDept() == 'super'
+                || myStaff().get('role', '') == 'systemAdmin'
+                || resource.data.get('toEmail', '') == request.auth.token.email
+                || (resource.data.get('toEmail', '') == ''
+                    && (resource.data.get('dept', '') == ''
+                        || resource.data.get('dept', '') == myDept()))));
+      allow create: if isStaff();
+      // A read receipt, and nothing else: marking read is the one
+      // thing a reader does to somebody else's notification.
+      allow update: if isStaff()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['readBy']);
       allow delete: if isSuperAdmin();
     }
     // Outbox drained by a future Cloud Function (push/WhatsApp).
@@ -521,6 +603,18 @@ service cloud.firestore {
                 || get(financeUserPath()).data.get('perms', {})
                      .get('approve', false) == true));
     }
+    // The Finance Users screen offers a 'Void entries' permission. It
+    // used to grant nothing: only `approve` could change `voided`, so
+    // whoever held void without approve saw the button, confirmed the
+    // void, and was refused. The permission the screen names is the
+    // permission the rule reads.
+    function canVoidPosting() {
+      return canApprovePosting()
+        || (isAccounts()
+            && exists(financeUserPath())
+            && get(financeUserPath()).data.get('perms', {})
+                 .get('void', false) == true);
+    }
     // A voucher's department must agree with its invoice's.
     //
     // Wave 9 fixed this in the client: change an invoice from Umrah to
@@ -588,8 +682,9 @@ service cloud.firestore {
         && (canApprovePosting()
             || (request.resource.data.get('approved', false)
                   == resource.data.get('approved', false)
-                && request.resource.data.get('voided', false)
-                  == resource.data.get('voided', false)));
+                && (canVoidPosting()
+                    || request.resource.data.get('voided', false)
+                      == resource.data.get('voided', false))));
       allow delete: if isSuperAdmin(); // normal flow voids, never deletes
     }
     match /bookingFiles/{id} {
@@ -603,8 +698,15 @@ service cloud.firestore {
       allow delete: if isFinanceAdmin();
     }
     // Finance sub-users & permissions.
+    // The same first-hire bridge canApprovePosting() has: an accounts
+    // member with no financeUsers record yet IS the finance admin, or
+    // the first accounts hire — the person the bridge exists for — opens
+    // Finance Users with full admin controls and cannot create the very
+    // record that would end the bridge. The console (finPermsProvider)
+    // already treats them as admin; the rule now agrees.
     function isFinanceAdmin() {
       return isSuperAdmin()
+        || (isAccounts() && !exists(financeUserPath()))
         || (request.auth != null
             && exists(/databases/$(database)/documents/financeUsers/$(request.auth.token.email))
             && get(/databases/$(database)/documents/financeUsers/$(request.auth.token.email)).data.admin == true);

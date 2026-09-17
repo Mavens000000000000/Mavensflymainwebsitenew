@@ -18,7 +18,7 @@
 const { announceSelection, announceWon, announceNeedBooking: pushNeedBooking,
   announcePaymentReceived: pushPaymentReceived,
   VENDOR_STATUS, STATUS_NOTE } = require("./vendor-status");
-const { postGateway, normalise, normalizePhone } =
+const { postGateway, normalise, normalizePhone, contactDetailsIn } =
   require("./request-fanout");
 const { SERVICE_TABS } = require("./sheet-model");
 const { loadRegistry } = require("./service-registry");
@@ -180,6 +180,19 @@ async function askSelectedVendor(db, requestId, request, opts, ask) {
       + "quotation first" };
   }
   if (!tab) return { ok: false, skipped: "no service tab for this request" };
+  // The operator's note goes into the supplier's Notes cell and onto
+  // the supplier's phone, word for word. Every other vendor payload is
+  // gated by code, not by a helper line under a text field; this one
+  // was not, and it is the field an operator reaches for when a
+  // supplier asks "book it for whom?". Refused here — in the shared
+  // engine, so the Coolify route and the Cloud Function cannot differ —
+  // with a sentence the desk can act on.
+  const found = contactDetailsIn(note,
+    normalise(collection, requestId, request).customer);
+  if (found) {
+    return { ok: false, skipped: `the extra instruction carries ${found} ` +
+      "— suppliers must never receive those. Reword it and send again." };
+  }
 
   const deps = await gatewayDeps(db);
   const [vendor] = await resolveVendors(db, [{ vendor: winnerVendorId }]);

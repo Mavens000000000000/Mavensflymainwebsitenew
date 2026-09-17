@@ -129,6 +129,155 @@ function normalizePhone(raw) {
  * people needs the numbers, and the next form to add a field should not
  * need this file edited to make that field reach them.
  */
+// ── Contact details in customer free text ─────────────────────────────
+//
+// `notes` and `message` are the customer's own words, and the customer's
+// own words routinely carry the customer's own number: "please call me
+// on 0300-1234567", "reply to ahmed@gmail.com". The allowlist below lets
+// those fields through because a bare inquiry is nothing BUT its
+// message — and so, on the legacy /exec row, the owner's master sheet
+// and the vendor WhatsApp, the message reached suppliers exactly as
+// typed. The Gateway refuses such a row outright (pii_in_payload), which
+// is the right answer for an operational column and the wrong one for a
+// lead: refusing the whole inquiry because the customer signed off with
+// their number leaves the lead reaching nobody.
+//
+// So free text is redacted ONCE, in normalise, before any channel reads
+// it: emails, phone-length digit runs and the customer's own full name
+// become bracketed placeholders. Dates, times, request references and
+// attribution tokens are digit-heavy but are not contact details, and
+// are protected first — the same exclusions the Gateway's pattern guard
+// applies (appendRequest_ in mavensfly-gateway.gs), so a row this lets
+// through is a row the Gateway accepts.
+const CUSTOMER_FREE_TEXT = ["notes", "message", "specialRequests",
+  "requirements", "remarks", "comments"];
+const SAFE_DIGIT_TOKENS = [
+  /\b[A-Z]{2,}(?:-[A-Z]+)*-\d{6,8}-\d{3,5}\b/g, // MF-REQ-20260812-0002
+  /\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?/g, // an ISO date or datetime
+  /\b\d{8}-\d{3,5}\b/g, // a bare reference tail
+  /\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/g, // 15/09/2026
+  /\d{1,2}:\d{2}/g, // 18:30
+  /\b[a-z_]{2,}=[^\s|&,;]+/gi, // utm_campaign=120210987654321
+];
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+/**
+ * Free text with the contact details taken out of it. Pure: the same
+ * string and customer always give the same answer, which is what lets
+ * the test rig assert the exact output.
+ */
+function redactContact(text, customer = {}) {
+  let s = String(text === null || text === undefined ? "" : text);
+  if (!s) return s;
+  // Protected tokens are parked under placeholders that carry no digit,
+  // so the phone pass below cannot see them, and restored at the end.
+  const kept = [];
+  const hold = (tok) => {
+    kept.push(tok);
+    return `\u0001${"k".repeat(kept.length)}\u0001`;
+  };
+  for (const re of SAFE_DIGIT_TOKENS) s = s.replace(re, hold);
+  s = s.replace(EMAIL_RE, "[email removed]");
+  s = s.replace(/\+?\d[\d\s().-]*\d/g, (run) =>
+    run.replace(/[^0-9]/g, "").length >= 10 ? "[number removed]" : run);
+  const name = String((customer || {}).name || "").trim();
+  if (name.length > 3) {
+    s = s.replace(
+      new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
+      "[name removed]");
+  }
+  return s.replace(/\u0001(k+)\u0001/g, (_, ks) => kept[ks.length - 1]);
+}
+
+/**
+ * The document as the vendor pipeline may read it.
+ *
+ * Every free-text field is redacted (one level of nesting too —
+ * procurement documents carry a `details` map that requirementPairs
+ * merges in), and an inquiry loses its `city`, because on an inquiry
+ * that field is where the CUSTOMER lives: the contact forms call it
+ * that. Procurement documents use `city` for the destination and keep
+ * it. vendor-row.js makes the same deletion for the Gateway row; this
+ * makes it for the legacy row, the destination column and the WhatsApp,
+ * which used to publish it — tool/rules/fanout.test.mjs §8 records that
+ * this exact leak already happened once.
+ */
+function vendorDetails(d, customer, kind) {
+  const scrub = (o) => {
+    const out = { ...(o || {}) };
+    for (const k of CUSTOMER_FREE_TEXT) {
+      if (typeof out[k] === "string" && out[k]) {
+        out[k] = redactContact(out[k], customer);
+      }
+    }
+    return out;
+  };
+  const out = scrub(d);
+  if (out.details && typeof out.details === "object" &&
+      !Array.isArray(out.details)) {
+    out.details = scrub(out.details);
+  }
+  if (kind === "inquiry") delete out.city;
+  return out;
+}
+
+/**
+ * DEFECT D as ONE function: does any of these payloads carry the real
+ * customer's phone, email or name?
+ *
+ * It used to be a block inside fanOut, and it inspected only the
+ * Gateway row. Four payloads were built past it: the legacy /exec row,
+ * the owner's master-sheet row (the same object), every row the SLA
+ * escalation rebuilds for the backup panel, and every row the desk's
+ * "repair" rewrites. A request the first wave refused with
+ * pii_in_payload was therefore deliverable to a backup supplier an SLA
+ * later, unchecked. One gate, called from all of them.
+ *
+ * The builders are tested never to reach an identity field, and the
+ * Gateway pattern-refuses contact-shaped values — this is the layer in
+ * between that knows the REAL name/phone/email and checks for THEM,
+ * catching a future mapping edit the moment it runs. Each payload is
+ * judged on its own: joining them would let digits from one row
+ * complete a number begun in another.
+ */
+function leaksCustomer(req, ...payloads) {
+  const c = (req && req.customer) || {};
+  const phoneDigits = String(c.phone || "").replace(/[^0-9]/g, "")
+    .slice(-9);
+  const email = String(c.email || "").toLowerCase();
+  const name = String(c.name || "").toLowerCase().trim();
+  return payloads.filter(Boolean).some((p) => {
+    const text = JSON.stringify(p).toLowerCase();
+    return (phoneDigits.length >= 9 &&
+        text.replace(/[^0-9]/g, "").includes(phoneDigits)) ||
+      (email.length > 5 && text.includes(email)) ||
+      (name.length > 3 && text.includes(name));
+  });
+}
+
+/**
+ * Operator-typed text bound for a supplier — the "extra instruction" on
+ * a booking ask, the "what should they change" of a re-quote — judged
+ * by the same two rules as a row: nothing that IS this customer's name,
+ * number or email, and nothing that pattern-matches contact details.
+ * Returns what was found, or "" when the text may go.
+ *
+ * Refusal, not redaction: the operator is at the keyboard and can
+ * reword, and the natural move when a supplier asks "book it for whom?"
+ * is to type the passenger's name and number into exactly this field.
+ * A customer typing their own number into a form is not at any
+ * keyboard we can answer, which is why THEIR text is redacted instead.
+ */
+function contactDetailsIn(text, customer = {}) {
+  const s = String(text === null || text === undefined ? "" : text);
+  if (!s.trim()) return "";
+  if (leaksCustomer({ customer }, s)) {
+    return "the customer's name, phone number or email";
+  }
+  if (redactContact(s, {}) !== s) return "a phone number or an email address";
+  return "";
+}
+
 function normalise(collection, id, d) {
   const common = {
     id,
@@ -148,6 +297,14 @@ function normalise(collection, id, d) {
     // service panel. See loadCampaignRouting below.
     campaignId: d.campaignId || "",
   };
+  // `details` keeps every field the form captured — see the docstring —
+  // but it is what SUPPLIERS read, so the customer's free text is
+  // redacted and an inquiry's home city is dropped before any branch
+  // below can hand it on. Nothing else in this file reads the raw
+  // document's free text.
+  const details = vendorDetails(d, common.customer,
+    collection === "hotelRequests" ? "procurement"
+      : collection === "bookings" ? "booking" : "inquiry");
 
   if (collection === "hotelRequests") {
     return {
@@ -156,7 +313,7 @@ function normalise(collection, id, d) {
       number: d.requestRef || d.number || id,
       service: d.service || "hotel",
       title: [d.hotelName, d.city].filter(Boolean).join(" · "),
-      details: d,
+      details,
     };
   }
   if (collection === "bookings") {
@@ -166,7 +323,7 @@ function normalise(collection, id, d) {
       number: d.requestRef || d.reference || d.number || id,
       service: d.service || d.packageTitle || "booking",
       title: d.packageTitle || d.service || "Booking",
-      details: d,
+      details,
     };
   }
   return {
@@ -179,7 +336,7 @@ function normalise(collection, id, d) {
     number: d.requestRef || id,
     service: d.service || "general",
     title: d.packageTitle || d.service || "Inquiry",
-    details: d,
+    details,
   };
 }
 
@@ -205,10 +362,14 @@ function normalise(collection, id, d) {
  * what the customer paid MavensFly is not a supplier's business, and
  * showing it to the person quoting the cost is a negotiating own goal.
  */
+// `budgetPkr` is deliberately absent: it sat here under the sentence
+// above about money figures, unread today because no form captures a
+// budget — and the day one does, the customer's stated budget must not
+// start reaching the person quoting against it.
 const VENDOR_FIELDS = [
   "service", "packageTitle", "country", "city", "hotelName",
   "checkIn", "checkOut", "nights", "rooms", "adults", "children",
-  "travelers", "stars", "mealPlan", "maxDistance", "budgetPkr",
+  "travelers", "stars", "mealPlan", "maxDistance",
   "departureCity", "notes", "message", "preferredAirline", "tripType",
 ];
 
@@ -867,6 +1028,12 @@ async function repairRequestRows(db, collection, id, at = Date.now()) {
 
   const gr = gatewayRow(key, req, entry, at);
   if (!gr) return { ok: false, error: `no row builder for service ${key}` };
+  // The same gate the original send passed. A repair rewrites every
+  // supplier's row from the document AS IT IS NOW, and a document
+  // edited to carry the customer's name in an operational field must
+  // be refused here exactly as the first send would refuse it — the
+  // Gateway's own guard is pattern-based and cannot recognise a name.
+  if (leaksCustomer(req, gr.row)) return { ok: false, error: "pii_in_payload" };
 
   // Only the vendors this request actually went to. Writing the row to
   // every vendor of the service would hand a request to suppliers who
@@ -1087,7 +1254,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
    * only once `fanout.done` is set. Dropping that would re-fire the
    * whole fan-out on itself.
    */
-  const writeOutcome = async (record, extra = [], { ledger = true } = {}) => {
+  const writeOutcome = async (record, extra = [],
+    { ledger = true, notify = true } = {}) => {
     // The campaign's lead routing rides the SAME commit as `fanout`.
     //
     // Not a separate update: this trigger listens to the very document
@@ -1099,7 +1267,9 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
       { ref: db.collection(collection).doc(id),
         update: { fanout: record, ...lead } },
       ...extra,
-      ...(record.done
+      // `notify` is false for the CRM twin of a procurement request —
+      // one paid click used to raise two "New lead" pings.
+      ...(record.done && notify
         ? campaignLeadNotifications(db, campaign, req, data, collection, id)
         : []),
       ...(ledger
@@ -1239,7 +1409,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         done: true, at: new Date(at).toISOString(), serviceKey: key,
         vendors: [], delivered: 0, deliveryFailed: false,
         skipped: "mirrored by procurement request",
-      });
+      }, [], { notify: false });
     }
   }
 
@@ -1261,27 +1431,17 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
   let skipGatewaySheet = false;
   {
     const probe = gatewayRow(key, req, entry, at);
-    // PII gate with the ACTUAL customer values (DEFECT D): the builder
-    // is tested to never reach an identity field, and the Gateway
-    // pattern-refuses contact-shaped values — this is the layer in
-    // between that knows the real name/phone/email and can check for
-    // THEM, catching any future mapping edit the moment it runs.
-    if (probe) {
-      const rowText = JSON.stringify(probe.row).toLowerCase();
-      const phoneDigits = String(req.customer.phone || "")
-        .replace(/[^0-9]/g, "").slice(-9);
-      const email = String(req.customer.email || "").toLowerCase();
-      const name = String(req.customer.name || "").toLowerCase();
-      const leaked =
-        (phoneDigits.length >= 9 &&
-          rowText.replace(/[^0-9]/g, "").includes(phoneDigits)) ||
-        (email.length > 5 && rowText.includes(email)) ||
-        (name.length > 3 && rowText.includes(name));
-      if (leaked) {
-        return writeOutcome({ done: true, at: new Date(at).toISOString(),
-          serviceKey: key, vendors: [], delivered: 0, deliveryFailed: true,
-          error: "pii_in_payload" });
-      }
+    // PII gate with the ACTUAL customer values (DEFECT D) — see
+    // leaksCustomer. Over the Gateway row AND the legacy row: the
+    // legacy row is what a not-yet-migrated supplier's /exec and the
+    // owner's master sheet receive, and it carries the request's free
+    // text, which the Gateway row does not. A service with no Gateway
+    // tab (the "general" bucket) has only the legacy row, and used to
+    // have no gate at all.
+    if (leaksCustomer(req, probe && probe.row, row)) {
+      return writeOutcome({ done: true, at: new Date(at).toISOString(),
+        serviceKey: key, vendors: [], delivered: 0, deliveryFailed: true,
+        error: "pii_in_payload" });
     }
     if (probe && emptyRequirementPayload(key, probe.row)) {
       if (req.kind !== "inquiry") {
@@ -1562,21 +1722,32 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     umrah: "umrah", hajj: "umrah", visa: "visas", tour: "tours",
     groupTicket: "groupTickets",
   };
-  await queueStaffNotification(db, {
-    // Derived, so a re-fanout updates one notification instead of
-    // posting a second copy of the same news.
-    key: `request_${collection}_${id}`,
-    title: `New ${req.service} request — ${req.number}`,
-    body: [
-      req.customer.name,
-      req.customer.phone,
-      req.title,
-      `${vendors.length} vendor(s) notified`,
-    ].filter(Boolean).join(" · "),
-    type: "lead",
-    dept: deptFor[key] || "sales",
-    byEmail: "website",
-  }).catch(() => {});
+  // Not when the campaign's own routing already told somebody: a
+  // campaign request raised this AND campaignLeadNotifications, so the
+  // department and the owner's number were WhatsApped twice per lead.
+  if (!(campaign && campaign.notifyOnLead)) {
+    await queueStaffNotification(db, {
+      // Derived, so a re-fanout updates one notification instead of
+      // posting a second copy of the same news.
+      key: `request_${collection}_${id}`,
+      title: `New ${req.service} request — ${req.number}`,
+      body: [
+        req.customer.name,
+        req.customer.phone,
+        req.title,
+        `${vendors.length} vendor(s) notified`,
+      ].filter(Boolean).join(" · "),
+      // The catalogue row: a procurement document is a REQUEST
+      // (request.new), a CRM inquiry a lead (lead.new). Both carried
+      // type "lead" and no event, so "New customer request" was a
+      // matrix row nothing ever raised. `type` stays "lead" for the
+      // owner's existing mute list — the word it is written in.
+      event: collection === "inquiries" ? "lead.new" : "request.new",
+      type: "lead",
+      dept: deptFor[key] || "sales",
+      byEmail: "website",
+    }).catch(() => {});
+  }
 
   const delivered = deliveries.filter((d) => d.sheet === "ok").length;
 
@@ -1716,6 +1887,28 @@ async function escalateToBackups(db, nowMs) {
 
     const req = normalise("hotelRequests", doc.id, data);
     const legacyRow = sheetRow(req);
+    // The gates the first wave passed, passed again: the document may
+    // have been edited since, and a backup on the legacy /exec path
+    // gets the free-text row the Gateway never sees. A refusal is
+    // final for this request — the desk resends by hand once the
+    // offending field is fixed, exactly as it would after the first
+    // wave refused — and it is written into the delivery ledger the
+    // desk already reads, as a refused line, not swallowed.
+    const probe = gatewayRow(key, req, entry, at);
+    const refused = leaksCustomer(req, probe && probe.row, legacyRow)
+      ? "pii_in_payload"
+      : probe && emptyRequirementPayload(key, probe.row)
+        ? "empty_requirement_payload" : "";
+    if (refused) {
+      await doc.ref.update({
+        "fanout.escalated": true,
+        "fanout.vendors": [...(f.vendors || []), {
+          vendor: "", name: "backup panel", mode: "refused",
+          escalation: true, sheet: `failed: ${refused}`, body: refused,
+        }],
+      }).catch(() => {});
+      continue;
+    }
     const deliveries = [];
     for (const v of chosen) {
       const { mode, r } = await deliverToVendor(
@@ -1744,4 +1937,5 @@ module.exports = {
   campaignLeadFields, campaignLeadNotifications,
   isBackfill, STALE_MS, vendorMessage, selectVendors, postGateway,
   escalateToBackups, deliverToVendor,
+  redactContact, leaksCustomer, contactDetailsIn,
 };

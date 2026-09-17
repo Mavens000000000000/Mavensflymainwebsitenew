@@ -33,6 +33,35 @@ function pick(d, ...keys) {
 const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0
   ? String(Number(v)) : "");
 
+/**
+ * A star rating from whatever the form stored. The desk intake stores
+ * a number; the public hotel campaign stores the choice the visitor
+ * picked — '3-star', '4-star', '5-star', or 'Any' — and `num()` reads
+ * every one of those as nothing, so the supplier never learned the
+ * customer wanted five stars while the fan-out reported delivery ok.
+ */
+function starsOf(v) {
+  const n = num(v);
+  if (n) return n;
+  const m = String(v || "").match(/^\s*(\d)\s*[-\s]?star/i);
+  return m ? m[1] : "";
+}
+
+/**
+ * A choice the public forms pre-fill, read as an answer only when it
+ * says something.
+ *
+ * Every choice field starts on its first option, and for the Umrah
+ * hotel preference that option is "Any" — so the field was never empty,
+ * and the column that fell back to the package tier behind it never
+ * reached the tier. The tier has its own column now; this keeps "Any"
+ * out of the preference cell, where it reads as an answer.
+ */
+function chosen(v) {
+  const s = clip(v);
+  return /^any$/i.test(s) ? "" : s;
+}
+
 /** "Lahore → Jeddah", from wherever the form put it. */
 /**
  * The structured itinerary, when the form sent one.
@@ -156,9 +185,9 @@ const BUILDERS = {
     "Adults": num(d.adults) || num(d.pax),
     "Children": num(d.children),
     "Meal plan": pick(d, "mealPlan"),
-    "Star rating": num(d.stars) || pick(d, "hotelCategory"),
+    "Star rating": starsOf(d.stars) || starsOf(pick(d, "hotelCategory")),
     "Distance from Haram": pick(d, "maxDistance"),
-    "Special requests": pick(d, "specialRequests"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
   flight: (d) => ({
     "Route (From → To)": routeOf(d),
@@ -196,6 +225,7 @@ const BUILDERS = {
       || noteLine(d, "Preferred airline"),
     "Baggage": pick(d, "baggageNeeds", "baggage"),
     "Refundable?": pick(d, "refundable"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
   transport: (d) => ({
     "City / Sector": pick(d, "city", "sector"),
@@ -206,6 +236,7 @@ const BUILDERS = {
     "Pickup time": pick(d, "pickupTime"),
     "Days": num(d.days) || pick(d, "hoursOrTransfers"),
     "Ziyarat included?": pick(d, "ziyaratStops", "ziyarat"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
   umrah: (d) => ({
     "Departure city": pick(d, "departureCity", "from"),
@@ -213,7 +244,13 @@ const BUILDERS = {
       || dateCell(pick(d, "checkIn")),
     "Nights Makkah": num(d.makkahNights),
     "Nights Madinah": num(d.madinahNights),
-    "Hotel category": pick(d, "hotelCategory", "packageTier"),
+    // Its OWN column, as Hajj has always had. It used to share one
+    // cell with the hotel preference on first-non-empty precedence,
+    // and the preference is pre-filled with "Any" — so the REQUIRED
+    // package level was never the value that reached the supplier, and
+    // a customer who chose VIP was quoted Economy-to-anything.
+    "Package tier": pick(d, "packageTier"),
+    "Hotel category": chosen(pick(d, "hotelCategory")),
     "Adults": num(d.adults) || num(d.pax),
     "Children": num(d.children),
     // An infant is not a rounding error on an Umrah package: they need
@@ -224,6 +261,7 @@ const BUILDERS = {
     "Visa needed?": pick(d, "visaIncluded"),
     "Transport needed?": pick(d, "transportIncluded"),
     "Meal plan": pick(d, "mealPlan"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
   hajj: (d) => ({
     "Season / Year": pick(d, "year"),
@@ -236,6 +274,7 @@ const BUILDERS = {
     "Mina/Arafat category": pick(d, "minaCategory"),
     "Hotel category": pick(d, "hotelCategory"),
     "Maktab preference": pick(d, "maktabPref"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
   visa: (d) => ({
     "Country": pick(d, "country"),
@@ -248,6 +287,7 @@ const BUILDERS = {
     "Stay duration": pick(d, "durationRequested", "duration"),
     "Processing speed": pick(d, "urgency"),
     "Documents ready?": pick(d, "documentsReady"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
   tour: (d) => ({
     "Destination(s)": pick(d, "destination", "city"),
@@ -262,12 +302,17 @@ const BUILDERS = {
     "Transfers": pick(d, "transfers"),
     "Sightseeing": pick(d, "sightseeing", "inclusions"),
     "Visa included?": pick(d, "visaIncluded"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
   groupTicket: (d) => ({
     "Route": routeOf(d),
     "Airline": pick(d, "airline", "preferredAirline"),
     "Depart date": dateCell(pick(d, "travelDate", "departDate", "checkIn")),
-    "Return date": dateCell(pick(d, "returnDate")),
+    // The trip type has no column of its own on the Group Tickets tab;
+    // a one-way block says so where the supplier would look for the
+    // return, rather than leaving a blank that reads as "not given".
+    "Return date": dateCell(pick(d, "returnDate")) ||
+      (/one[ -]?way/i.test(String(d.tripType || "")) ? "One way" : ""),
     "Seats": num(d.seatsNeeded) || num(d.pax),
     "Cabin": pick(d, "cabin"),
     "Fare type": pick(d, "fareType"),
@@ -275,6 +320,7 @@ const BUILDERS = {
     "Deposit terms": pick(d, "depositTerms"),
     "Name-change policy": pick(d, "nameChangePolicy"),
     "Names deadline": pick(d, "namesDeadline"),
+    "Special requests": pick(d, "specialRequests", "notes"),
   }),
 };
 

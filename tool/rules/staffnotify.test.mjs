@@ -32,6 +32,10 @@ function fakeDb() {
       const prev = opts && opts.merge ? (docs.get(path) || {}) : {};
       docs.set(path, { ...prev, ...body });
     },
+    async get() {
+      const d = docs.get(path);
+      return { exists: d !== undefined, data: () => d };
+    },
   });
   let auto = 0;
   return {
@@ -100,6 +104,42 @@ test('a derived key makes a retry update, not duplicate', async () => {
   }
   assert.equal(db.of('notifications').length, 1);
   assert.equal(db.of('notificationOutbox').length, 1);
+});
+
+test('a key already DELIVERED is not re-armed — said once', async () => {
+  // The booking alert sweep re-raises the same day-keyed deadline every
+  // fifteen minutes. The key bounded the document count; it did not
+  // bound the send count: each re-raise reset delivered/attempts and
+  // the sweep sent the WhatsApp again, ~96 times a night.
+  const db = fakeDb();
+  const key = 'bkdeadline_MF-BKG-1_h1_ticketing_20260907';
+  await queueStaffNotification(db, { key, title: 'Ticketing limit in 20h',
+    event: 'booking.deadline' });
+  // The sweep delivered it, and the desk read it.
+  const [q] = db.of('notificationOutbox');
+  q.delivered = true; q.attempts = 1;
+  const [b] = db.of('notifications');
+  b.readBy = ['desk@mavensfly.dev'];
+  const r = await queueStaffNotification(db, { key,
+    title: 'Ticketing limit in 19h', event: 'booking.deadline' });
+  assert.equal(r.repeated, true);
+  const [q2] = db.of('notificationOutbox');
+  assert.equal(q2.delivered, true, 'not re-armed');
+  assert.equal(q2.attempts, 1);
+  const [b2] = db.of('notifications');
+  assert.equal(b2.title, 'Ticketing limit in 19h', 'the bell keeps the news');
+  assert.deepEqual(b2.readBy, ['desk@mavensfly.dev'], 'and stays read');
+});
+
+test('a key still WAITING keeps its attempt count', async () => {
+  const db = fakeDb();
+  await queueStaffNotification(db, { key: 'k1', title: 'x' });
+  const [q] = db.of('notificationOutbox');
+  q.attempts = 2;
+  await queueStaffNotification(db, { key: 'k1', title: 'x again' });
+  const [q2] = db.of('notificationOutbox');
+  assert.equal(q2.delivered, false);
+  assert.equal(q2.attempts, 2);
 });
 
 test('without a key, each call is its own notification', async () => {

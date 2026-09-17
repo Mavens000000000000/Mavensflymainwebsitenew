@@ -16,6 +16,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/data/models/cms_models.dart'
+    show InvoiceDoc, InvoiceItem;
 import 'package:mavensfly/data/models/booking_spec.dart';
 import 'package:mavensfly/features/admin/booking_reports.dart';
 
@@ -552,6 +554,43 @@ void main() {
           reportNote(kBookingReports.first, ReportPeriod.any, 1,
               DateTime(2026, 8, 22)),
           contains('1 row ·'));
+    });
+  });
+
+  group('Selling is revenue, net of tax', () {
+    // The ledger posts a sale net of tax (wave 12); the report used to
+    // count the tax-inclusive grand total, so Profit by Service, Day and
+    // Month disagreed with the P&L for the same month by every rupee of
+    // tax on every invoiced booking.
+    InvoiceDoc inv(String number, {int tax = 0, String status = 'paid'}) =>
+        InvoiceDoc(
+          id: number,
+          number: number,
+          customerName: 'Ayesha Khan',
+          phone: '03001234567',
+          dept: 'umrah',
+          items: [InvoiceItem(title: 'Umrah package', unitPkr: 300000)],
+          taxPkr: tax,
+          paidPkr: 0,
+          status: status,
+        );
+
+    test('a taxed invoice contributes its revenue, not its total', () {
+      final taxed = inv('MF-INV-1', tax: 15000);
+      expect(taxed.totalPkr - taxed.revenuePkr, 15000);
+      expect(invoiceSellingTotals([taxed])['MF-INV-1'], taxed.revenuePkr);
+    });
+
+    test('an untaxed invoice is unchanged', () {
+      final plain = inv('MF-INV-2');
+      expect(invoiceSellingTotals([plain])['MF-INV-2'], plain.totalPkr);
+    });
+
+    test('a cancelled invoice contributes nothing', () {
+      expect(invoiceSellingTotals([inv('MF-INV-3', status: 'cancelled')]),
+          isEmpty);
+      expect(invoicePaidTotals([inv('MF-INV-3', status: 'cancelled')]),
+          isEmpty);
     });
   });
 }

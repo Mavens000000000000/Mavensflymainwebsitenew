@@ -155,11 +155,14 @@ final botSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
 // prerender code has ever read that document, so every title and
 // description typed into it for the life of the project went nowhere.
 //
-// The tab is gone rather than moved. Real per-route control means a
-// `seoOverrides/{routeKey}` collection read by tool/seo/prerender.mjs at
-// build time — the pattern promo.mjs and posts.mjs already use — and
-// that needs a rules block published before it can work at all. Filed,
-// not faked.
+// The tab is gone rather than moved. Real per-route control is the
+// `seoOverrides/{routeKey}` collection read by tool/seo/overrides.mjs at
+// build time — the pattern promo.mjs and posts.mjs already use. Its
+// rules block exists (firestore.rules: read by anyone, write on
+// content.edit) and the prerenderer reads it; what does not exist yet
+// is a console screen that writes it, so today an override is set in
+// the Firebase console. Not a tab that says "Saved — live now" and
+// changes nothing.
 //
 // The settings/seo DOCUMENT is left exactly where it is. Nothing is
 // deleted from Firestore.

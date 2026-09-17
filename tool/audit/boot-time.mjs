@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright';
 
 const ROOT = 'build/web';
 const ROUTE = process.argv[2] || '/';

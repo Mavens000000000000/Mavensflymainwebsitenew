@@ -49,12 +49,14 @@ var SERVICE_TABS = {
     "Distance from Haram", "Special requests"],
   "Air Tickets": ["Route (From → To)", "Trip type", "Depart date",
     "Return date", "Adults", "Children", "Infants", "Cabin",
-    "Preferred airline", "Baggage", "Refundable?"],
+    "Preferred airline", "Baggage", "Refundable?", "Special requests"],
   "Transport": ["City / Sector", "Route", "Vehicle type", "Pax",
-    "Pickup date", "Pickup time", "Days", "Ziyarat included?"],
-  "Umrah": ["Departure city", "Travel dates", "Nights Makkah",
+    "Pickup date", "Pickup time", "Days", "Ziyarat included?",
+    "Special requests"],
+  "Umrah": ["Departure city", "Travel dates", "Package tier",
+    "Nights Makkah",
     "Nights Madinah", "Hotel category", "Adults", "Children", "Infants",
-    "Visa needed?", "Transport needed?", "Meal plan"],
+    "Visa needed?", "Transport needed?", "Meal plan", "Special requests"],
   // "Travel dates" / "Travel date" added Aug 2026. Hajj carried a YEAR
   // and no date; a visa carried an URGENCY and no date. Both reached the
   // supplier with no departure at all — the hole Umrah had before its
@@ -64,20 +66,27 @@ var SERVICE_TABS = {
   // NAME ("by-name only; unknown keys are dropped, not shifted"), so a
   // missing column costs one value and never slides the rest of the row
   // one place left — which is the failure that would matter.
+  // "Special requests" added Sep 2026, to EVERY tab — Hotels was the
+  // only one that had it. All eight public forms ask the customer
+  // "anything else we should know", and no tab but Hotels could carry
+  // the answer, so the one field where a customer says what they
+  // actually want reached no supplier on the Gateway at all. Existing
+  // sheets widen on the next Verify layout / Sync tabs; until then the
+  // cell is dropped by name, never shifted.
   "Hajj": ["Season / Year", "Travel dates", "Package tier", "Pax",
     "Nights Makkah", "Nights Madinah", "Mina/Arafat category",
-    "Hotel category", "Maktab preference"],
+    "Hotel category", "Maktab preference", "Special requests"],
   "Visas": ["Country", "Travel date", "Visa type",
     "Applicant nationality", "Pax", "Entry type", "Stay duration",
-    "Processing speed", "Documents ready?"],
+    "Processing speed", "Documents ready?", "Special requests"],
   "Tours": ["Destination(s)", "Package or custom", "Nights",
     "Travel dates", "Adults",
     "Children", "Hotel category", "Meals", "Transfers", "Sightseeing",
-    "Visa included?"],
+    "Visa included?", "Special requests"],
   "Group Tickets": ["Route", "Airline", "Depart date", "Return date",
     "Seats", "Cabin", "Fare type", "Baggage", "Deposit terms",
     "Name-change policy",
-    "Names deadline"],
+    "Names deadline", "Special requests"],
 };
 
 // Block B — THE QUOTE. Vendor-editable, pale yellow.
@@ -2991,6 +3000,18 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v27 = the customer's own words reach every supplier (2026-09-17).
+  //   All eight public forms end with "anything else we should know",
+  //   and only the Hotels tab had a Special requests column to receive
+  //   the answer — so on seven of the eight services the one field
+  //   where a customer says what they actually want reached nobody.
+  //   The Umrah tab also gains its own Package tier column: the
+  //   required package level shared a cell with the hotel preference on
+  //   first-non-empty precedence, and the preference is pre-filled with
+  //   "Any", so a customer who chose VIP was quoted Economy-to-anything.
+  //   Additive — run Verify layout on every vendor sheet; a tab that
+  //   has not been widened drops the cell by name and never shifts a
+  //   row, and existing rows keep every value they have.
   // v26 = an Umrah supplier is told about infants (2026-08-24). The
   //   public Umrah form has asked "Infants (under 2)" since it was
   //   written and the Umrah tab had no column for the answer, so it
@@ -3131,7 +3152,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 26 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 27 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being

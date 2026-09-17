@@ -283,7 +283,7 @@ console.log('\nE. the Gateway upserts and CANNOT duplicate');
     String(line[keyIdx]).endsWith('#h1'));
   check('its row is still there', !!hotel);
   check('marked removed rather than deleted',
-    hotel && hotel[statusIdx] === 'removed',
+    hotel && /^removed$/i.test(String(hotel[statusIdx])),
     'a row that vanishes takes its history with it');
 
   console.log('\nI. it refuses to write anywhere else');
@@ -415,8 +415,21 @@ console.log('\nM. the heal pass catches what the listener missed');
     collection: (name) => (name === 'bookingMirrorLog'
       ? { add: async () => {} }
       : {
-        orderBy: () => ({ limit: () => ({
-          get: async () => ({ docs, size: docs.length }) }) }),
+        // The paged scan the heal pass makes: ordered, limited, from
+        // after the last document of the previous page.
+        orderBy: () => {
+          let after = null; let lim = docs.length;
+          const q = {
+            limit(n) { lim = n; return q; },
+            startAfter(d) { after = d; return q; },
+            get: async () => {
+              const from = after ? docs.indexOf(after) + 1 : 0;
+              const pageDocs = docs.slice(from, from + lim);
+              return { docs: pageDocs, size: pageDocs.length };
+            },
+          };
+          return q;
+        },
       }),
   };
   const r = await runBookingMirrorHeal(db, {

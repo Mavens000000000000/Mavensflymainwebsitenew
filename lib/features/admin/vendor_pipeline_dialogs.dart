@@ -128,7 +128,11 @@ Future<void> showServiceRegistryDialog(
                     '${state[e.key]!['currency']}',
                     style: AppType.bodySmall().copyWith(fontSize: 11)),
                 children: [
-                  Row(children: [
+                  // A Wrap, not a Row: 382px of fixed-width fields in
+                  // a dialog that is 232px wide on a phone pushed the
+                  // Currency dropdown past the dialog's clip.
+                  Wrap(spacing: AppSpace.md, runSpacing: AppSpace.sm,
+                      children: [
                     SizedBox(
                       width: 120,
                       child: TextFormField(
@@ -141,7 +145,6 @@ Future<void> showServiceRegistryDialog(
                             double.tryParse(v) ?? 0,
                       ),
                     ),
-                    const SizedBox(width: AppSpace.md),
                     SizedBox(
                       width: 120,
                       child: TextFormField(
@@ -153,7 +156,6 @@ Future<void> showServiceRegistryDialog(
                             int.tryParse(v) ?? defaultSla[e.key]!,
                       ),
                     ),
-                    const SizedBox(width: AppSpace.md),
                     SizedBox(
                       width: 110,
                       child: DropdownButtonFormField<String>(
@@ -642,7 +644,7 @@ Future<void> showVendorPipelineDialog(BuildContext context, WidgetRef ref,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
                         labelText: 'Quiet from (hour 0–23, PKT)',
-                        helperText: 'Vendor WhatsApps queue overnight',
+                        helperText: 'Vendor and staff WhatsApps queue overnight',
                       ),
                     ),
                   ),

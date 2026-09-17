@@ -10,10 +10,21 @@ the business runs on, at the moment of deploy. This proves it does not.
 
 ```sh
 cd tool/rules && npm install          # once
+cd server && npm install              # once — the PDF rigs need pdfkit
 cd /home/user/Mavensflymainwebsitenew
+export NODE_PATH=$PWD/server/node_modules   # functions/ resolves its
+                                             # lazy requires from here
 npx firebase-tools emulators:exec --only firestore \
   --project mavensfly-rules-test "node tool/rules/rules.test.mjs"
 ```
+
+`NODE_PATH` is not optional: `functions/doc-theme.js` lazy-requires
+pdfkit, and functions/ has no node_modules of its own. It used to resolve
+from a copy of pdfkit committed at the repo root by accident, which meant
+the rigs tested a frozen pdfkit rather than the one the server ships.
+That copy is gone; without NODE_PATH the voucher, quotation and server
+rigs fail with `Cannot find module 'pdfkit'` — loudly, which is the
+point.
 
 Needs Java (the emulator is a JVM process). 43 assertions in seven groups:
 

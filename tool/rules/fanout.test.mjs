@@ -13,7 +13,7 @@
  *   node tool/rules/fanout.test.mjs
  */
 import http from 'node:http';
-import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage } from '../../functions/request-fanout.js';
+import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage, redactContact } from '../../functions/request-fanout.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -507,31 +507,39 @@ console.log('\n── 16. Per-service payload completeness (DEFECT 1) ──');
     flight: { from: 'Lahore, Pakistan', to: 'Jeddah, Saudi Arabia',
       tripType: 'One Way', departDate: '2026-08-12', returnDate: '2026-08-20',
       adults: 6, children: 1, infants: 1, cabin: 'Economy',
-      preferredAirline: 'Fly Jinnah', baggage: '30kg', refundable: 'Yes' },
+      preferredAirline: 'Fly Jinnah', baggage: '30kg', refundable: 'Yes',
+      specialRequests: 'Seats together, aisle for the eldest' },
     transport: { city: 'Jeddah', route: 'Jeddah → Makkah',
       vehicleType: 'GMC', pax: 7, travelDate: '2026-09-01',
-      pickupTime: '14:00', days: 3, ziyarat: 'Yes' },
+      pickupTime: '14:00', days: 3, ziyarat: 'Yes',
+      specialRequests: 'Wheelchair in the boot' },
     umrah: { departureCity: 'Lahore', travelMonth: 'Ramadan 2027',
+      packageTier: 'Premium',
       makkahNights: 7, madinahNights: 5, hotelCategory: '4-star',
       adults: 2, children: 2, infants: 1, visaIncluded: 'Yes',
-      transportIncluded: 'Yes', mealPlan: 'HB' },
+      transportIncluded: 'Yes', mealPlan: 'HB',
+      specialRequests: 'Ground floor, mother uses a wheelchair' },
     hajj: { year: '2027', travelDate: '2027-05-20',
       packageTier: 'Executive', pax: 2,
       makkahNights: 10, madinahNights: 8, minaCategory: 'A',
-      hotelCategory: '5-star', maktabPref: 'Near Jamarat' },
+      hotelCategory: '5-star', maktabPref: 'Near Jamarat',
+      specialRequests: 'Two brothers travelling together' },
     visa: { country: 'Saudi Arabia', visaType: 'Umrah',
       nationality: 'Pakistani', pax: 4, entryType: 'Single',
       duration: '30 days', travelDate: '2026-09-01',
-      urgency: 'Normal', documentsReady: 'Yes' },
+      urgency: 'Normal', documentsReady: 'Yes',
+      specialRequests: 'One applicant renewing an expired passport' },
     tour: { destination: 'Istanbul', packageOrCustom: 'Custom',
       nights: 6, startDate: '2026-10-10',
       adults: 2, children: 1, hotelCategory: '4-star', mealPlan: 'BB',
-      transfers: 'Yes', sightseeing: 'City tour', visaIncluded: 'Yes' },
+      transfers: 'Yes', sightseeing: 'City tour', visaIncluded: 'Yes',
+      specialRequests: 'Vegetarian meals throughout' },
     groupTicket: { route: 'Lahore → Jeddah', airline: 'Saudia',
       travelDate: '2026-09-15', returnDate: '2026-09-30', seatsNeeded: 40,
       cabin: 'Economy', fareType: 'Group net fare', baggage: '30kg',
       depositTerms: '50%',
-      nameChangePolicy: 'Free to 7 days', namesDeadline: '2026-09-08' },
+      nameChangePolicy: 'Free to 7 days', namesDeadline: '2026-09-08',
+      specialRequests: 'Block held for a single family group' },
   };
   for (const [key, details] of Object.entries(SAMPLES)) {
     const gr = gatewayRow(key, {
@@ -631,6 +639,138 @@ console.log('\n── 18. A leaked customer value fails the fan-out, loudly ─�
   check('the delivery failed with pii_in_payload',
     result.error === 'pii_in_payload' && result.deliveryFailed === true);
   check('no supplier endpoint was called', received.length === 0);
+}
+
+// ── 18b. The customer's own words are redacted, never refused ─────────
+//
+// A bare inquiry is nothing but its message, and the message routinely
+// ends "call me on 0321-1234567". The Gateway refuses such a row
+// outright, which is the right answer for an operational column and the
+// wrong one for a lead: the inquiry then reaches nobody. So normalise
+// redacts free text once, and every channel — legacy row, master sheet,
+// WhatsApp — carries the brief minus the contact details.
+console.log('\n── 18b. Free text reaches suppliers without the contact details ──');
+{
+  received.length = 0;
+  sentWhatsApp.length = 0;
+  const result = await fanOut(db, 'inquiries', 'inq-free', {
+    name: 'Bilal Ahmed', phone: '03211234567', email: 'b@x.com',
+    city: 'Faisalabad', // the customer's OWN city
+    service: 'Umrah',
+    message: 'Salam, this is Bilal Ahmed. 4 pax Umrah 15/09/2026, ' +
+      'call me on 0321-1234567 or b@x.com. Ref MF-REQ-20260812-0002',
+  }, sendWhatsApp, twilioConfig);
+  check('the inquiry was delivered, not refused',
+    result.delivered >= 1 && !result.error, JSON.stringify(result));
+  const rows = received.map((r) => JSON.stringify(r.payload.row || {}));
+  check('rows went out', rows.length >= 1);
+  check('no row carries the phone', rows.every((t) => !/3211234567|0321-1234567/.test(t)));
+  check('no row carries the email', rows.every((t) => !t.includes('b@x.com')));
+  check('no row carries the name', rows.every((t) => !/bilal/i.test(t)));
+  check('no row carries the home city', rows.every((t) => !t.includes('Faisalabad')), rows[0]);
+  check('the brief itself still arrives',
+    rows.every((t) => t.includes('4 pax Umrah 15/09/2026')), rows[0]);
+  check('a reference inside the brief survives redaction',
+    rows.every((t) => t.includes('MF-REQ-20260812-0002')), rows[0]);
+  const bodies = sentWhatsApp.map((m) => m.body).join('\n');
+  check('the WhatsApp withholds the same things',
+    bodies.length > 0 && !/3211234567|0321-1234567|b@x\.com|bilal|Faisalabad/i.test(bodies),
+    bodies);
+}
+
+// ── 18c. A service with no Gateway tab is gated as well ───────────────
+//
+// The "general" bucket has no Gateway row, so the old gate — which read
+// only the Gateway row — never ran for it: the legacy row and the
+// owner's master sheet went out unchecked.
+console.log('\n── 18c. The legacy-only path refuses a leaked value too ──');
+{
+  received.length = 0;
+  const result = await fanOut(db, 'inquiries', 'inq-general-pii', {
+    name: 'Bilal Ahmed', phone: '03211234567', service: 'something else',
+    // The hypothetical bad edit: an OPERATIONAL field carries the phone.
+    packageTitle: 'Custom trip 03211234567',
+  }, sendWhatsApp, twilioConfig);
+  check('refused with pii_in_payload',
+    result.error === 'pii_in_payload' && result.deliveryFailed === true,
+    JSON.stringify(result));
+  check('no endpoint was called — not even the master sheet',
+    received.length === 0);
+}
+
+// ── 18d. The redaction, token by token ────────────────────────────────
+//
+// What it must leave alone matters as much as what it removes: the
+// first version of the Gateway's guard refused every request because a
+// reference carries a twelve-digit run.
+console.log('\n── 18d. What redaction removes, and what it leaves alone ──');
+{
+  const c = { name: 'Bilal Ahmed' };
+  const same = (t) =>
+    check(`kept: ${t}`, redactContact(t, c) === t, redactContact(t, c));
+  same('MF-REQ-20260812-0002');
+  same('2026-09-20T00:00:00.000Z');
+  same('15/09/2026 at 18:30');
+  same('utm_campaign=120210987654321');
+  same('2 rooms, 4 adults, 7 nights, budget 250000');
+  same('PNR 6XK9QZ, ticket on hold');
+  const gone = (t, not) => check(`removed from: ${t}`,
+    !redactContact(t, c).includes(not), redactContact(t, c));
+  gone('call 0321-1234567', '1234567');
+  gone('call +92 321 123 4567', '4567');
+  gone('mail ahmed.k@gmail.com', '@');
+  gone('this is Bilal Ahmed', 'Bilal');
+  gone('this is bilal ahmed', 'bilal');
+  check('a date beside a phone protects only the date',
+    redactContact('arrive 2026-09-20 0300 1234567', c)
+      === 'arrive 2026-09-20 [number removed]',
+    redactContact('arrive 2026-09-20 0300 1234567', c));
+  check('nothing to redact returns the text unchanged, whatever its type',
+    redactContact('', c) === '' && redactContact(null, c) === '' &&
+    redactContact(42, c) === '42');
+}
+
+// ── 18e. The campaign forms' own answer shapes reach the supplier ──────
+//
+// The rigs fed the builders the DESK's shapes (stars: 5) and never the
+// public form's ('4-star'), so a hotel campaign's star rating was blank
+// on every supplier row, and the Umrah form's required package level
+// was shadowed by a hotel preference that is pre-filled with 'Any'.
+console.log('\n── 18e. What the public forms store is what the supplier reads ──');
+{
+  const { gatewayRow } = await import('../../functions/vendor-row.js')
+    .then((m) => m.default ?? m);
+  const hotel = gatewayRow('hotel', normalise('hotelRequests', 'h', {
+    service: 'hotel', city: 'Makkah', checkIn: '2026-09-15', rooms: 2,
+    adults: 4, stars: '4-star',
+  }), null, 0).row;
+  check("'4-star' from the hotel campaign reaches Star rating as 4",
+    hotel['Star rating'] === '4', hotel['Star rating']);
+  const any = gatewayRow('hotel', normalise('hotelRequests', 'h2', {
+    service: 'hotel', city: 'Makkah', stars: 'Any',
+  }), null, 0).row;
+  check("'Any' stays blank rather than becoming a number",
+    any['Star rating'] === '', any['Star rating']);
+  const umrah = gatewayRow('umrah', normalise('hotelRequests', 'u', {
+    service: 'umrah', departureCity: 'Lahore', adults: 2,
+    packageTier: 'VIP', hotelCategory: 'Any',
+  }), null, 0).row;
+  check('the Umrah package level reaches the supplier in its own column',
+    umrah['Package tier'] === 'VIP', umrah['Package tier']);
+  check("and a pre-filled 'Any' preference is not passed off as an answer",
+    umrah['Hotel category'] === '', umrah['Hotel category']);
+  const both = gatewayRow('umrah', normalise('hotelRequests', 'u2', {
+    service: 'umrah', packageTier: 'Premium', hotelCategory: '5-star',
+  }), null, 0).row;
+  check('and a real hotel preference rides beside it',
+    both['Package tier'] === 'Premium' && both['Hotel category'] === '5-star',
+    `${both['Package tier']} / ${both['Hotel category']}`);
+  const oneWay = gatewayRow('groupTicket', normalise('hotelRequests', 'g', {
+    service: 'groupTicket', from: 'Lahore', to: 'Jeddah',
+    travelDate: '2026-12-01', tripType: 'One Way', seatsNeeded: 40,
+  }), null, 0).row;
+  check('a one-way group block says so where the return date would be',
+    oneWay['Return date'] === 'One way', oneWay['Return date']);
 }
 
 // ── 19. Database-driven WhatsApp templates (vendor brief §1, §15) ─────

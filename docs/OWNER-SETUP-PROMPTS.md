@@ -1,5 +1,14 @@
 # Owner-side tasks — the things code cannot do
 
+> **HISTORICAL — the 16 August 2026 release (Gateway v14). Do not re-run
+> this prompt as written.** The repo Gateway
+> (`tool/sheets/mavensfly-gateway.gs`) now serves **version 26**, so the
+> health check in TASK 1 step 7 must answer `"version":26`, not 14 — a
+> reply of 26 is a successful deploy, not a failed one. The test and
+> build-gate counts in the table below are as of that date. The current
+> owner checklist is [`COWORK-OWNER-TASKS.md`](COWORK-OWNER-TASKS.md);
+> the longer task list is [`OWNER-TODO.md`](OWNER-TODO.md).
+
 Everything in the codebase is shipped, merged and deployed. What is left
 needs a human with the company's Google, admin or Firebase login.
 
@@ -12,7 +21,7 @@ Verified live on 16 Aug 2026, 01:15 UTC:
 | WhatsApp templates | 4 registered, 4 enabled, all Meta-approved |
 | Tests | 1,312 node assertions + 236 Flutter tests, 0 failures |
 | Build gates | eight, all passing |
-| Sheet Gateway | repo is at **version 14**, deployed copy reads **13** (curled) |
+| Sheet Gateway | repo was at **version 14** that day, deployed copy read **13** (curled). The repo is at version 26 now |
 | Drive | orphaned vendor sheets — report only, never delete in code |
 
 ---
@@ -221,8 +230,8 @@ real quoted fares. Read the plan first.
 
 ## What I could not verify myself
 
-The Gateway is at **version 14** in the repo and the deployed copy still
-answers **13** — I curled it. So everything in TASK 1 and TASK 3 is
+The Gateway was at **version 14** in the repo that day (it is 26 now)
+and the deployed copy still answered **13** — I curled it. So everything in TASK 1 and TASK 3 is
 inert until it is published, and I have not observed Qasim migrate. The
 planner has been run against Qasim's exact header, which is evidence
 about the plan, not about the sheet.

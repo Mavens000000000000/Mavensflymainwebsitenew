@@ -147,10 +147,21 @@ fork.
 
 `BookingStage` is the booking's own lifecycle — the brief names states
 that no existing enum has (documents pending, vendor confirmation
-pending, ready for travel, on hold, partially refunded). But it
-**projects one-way onto `RequestStatus`** when a request is linked, so
-the customer tracker and the vendor sheets only ever see words the
-glossary already defines. The projection is a single map, tested.
+pending, ready for travel, on hold, partially refunded). The intent was
+that it **projects one-way onto `RequestStatus`** when a request is
+linked, so the customer tracker and the vendor sheets only ever see
+words the glossary already defines, through a single tested map.
+
+**Status: decided, not built.** No such projection exists. Nothing in
+`lib/data/models/booking_crm.dart`, `booking_spec.dart`,
+`lib/features/admin/booking_repo.dart`, `booking_providers.dart` or
+`admin_booking_crm.dart` references `RequestStatus`, and
+`functions/booking-mirror.js` writes only the linked `Request Number` to
+the register, never a status. A booking cancelled or marked ready for
+travel leaves the linked `hotelRequests` document — and the public
+tracker built from it — at whatever the procurement desk last set. Until
+the map is written, the tracker is driven only by the procurement desk,
+and a request must be cancelled there as well as in the CRM.
 
 ## D5 — Service-specific fields are a registry, not a schema
 
@@ -183,12 +194,30 @@ delete path must sweep the subcollection explicitly — Firestore never
 cascade-deletes, and the last time that was forgotten it orphaned
 passport scans.
 
-## D8 — Vouchers go through the existing route
+## D8 — Vouchers go through the existing engine, with a second route
 
-`POST /admin/voucher/:id` already refuses to issue unless there is an
-*issued* supplier document — the one guard that stops the company
-printing a promise for a booking that does not exist. The Booking CRM
-calls that route. It does not mint its own.
+`POST /admin/voucher/:id` (`server/app.js`) issues a voucher for a
+procurement request, and `voucherBlockers` in `functions/voucher-model.js`
+refuses unless there is an *issued* supplier document — the one guard
+that stops the company printing a promise for a booking that does not
+exist.
+
+The Booking CRM does not call that route. It has its own,
+`POST /admin/booking-voucher/:number/:componentId`, because a voucher is
+issued per component and filed under the component id.
+`functions/booking-voucher.js` is a mapper, not a second engine: it
+projects the component onto the request shape the engine reads, so the
+same `voucherBlockers` apply (plus `bookingVoucherBlockers` for the
+booking's own preconditions), and the document, rows and PDF are the
+code that already ships. The route allocates the number itself with
+`nextVoucherNumber` inside a transaction.
+
+What differs is the permission gate. The request route requires
+`vouchers.issue` or `procurement.manage`; the booking route requires
+`vouchers.issue` or `bookings.update` — and `bookings.update` sits in
+every department default that carries `bookings.*` (D9). Whether the
+booking route should be tightened to match the desk route is an open
+decision, not something this document has settled.
 
 ## D9 — Permissions reuse `bookings.*`
 
@@ -249,7 +278,16 @@ everything reaches the same place.
 - **HIGH** — loss within 7 days. Morning digest only.
 - **WATCH** — everything else. A dashboard tile. No notification.
 
-Re-notify only on a **severity transition**, never on a schedule.
+Re-notify **at most once per calendar day** while the condition
+persists — not only on a severity transition. `functions/booking-alerts.js`
+keys a deadline alert `bkdeadline_<number>_<component>_<kind>_<day>` and
+an overdue-task alert `bkoverdue_<number>_<day>`, so the fifteen-minute
+sweep in `server/crons.js` produces one message a day rather than
+ninety-six; a passed deadline is said once more on the day it passed and
+then dropped. The consequence: a deadline three days inside a 72-hour
+critical window WhatsApps the assignee each morning until it passes.
+Re-notifying only on a severity transition was the design intent and is
+not what is built.
 Auto-suppress on cancelled, completed and waived. Every alert carries
 what will be lost, when exactly, who owns it, and one action — or it is
 a dashboard row, not an alert.
@@ -281,6 +319,13 @@ Readiness is **blocking-task-based, never a percentage**. A booking at
 
 ## D15 — Documents belong to a traveller, not a booking
 
+**Status: decided, not built.** Documents are stored per booking, at
+`confirmedBookings/{number}/documents`
+(`lib/features/admin/booking_documents.dart`) — the shape D7 describes
+and the shape this decision argues against. There is no traveller-level
+document store and no passport-expiry alert. The text below is the
+intent.
+
 A passport is reused across five bookings over three years. Attached to
 a booking, you get five copies, five expiry dates and no reliable
 "passport expires within six months of travel" alert.
@@ -291,10 +336,16 @@ inside a PDF cannot drive an alert.
 
 ## D16 — Passport custody is a state, not a note
 
+**Status: decided, not built.** No custody field, state, alert or tile
+exists anywhere in `lib/` or `functions/`; `functions/booking-alerts.js`
+raises only deadline, overdue-task and travel-date-approaching alerts. A
+passport held in the office has no tracked state today.
+
 For a Lahore Umrah operator this is arguably the highest-consequence
 object in the system, and no general travel CRM models it: who holds the
-physical passport, where it is, when it is expected back. It gets its
-own state, its own overdue alert and its own dashboard tile.
+physical passport, where it is, when it is expected back. The design is
+that it gets its own state, its own overdue alert and its own dashboard
+tile.
 
 ## D17 — Umrah realities that are booking blockers, not paperwork
 

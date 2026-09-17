@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/console_palette.dart';
+import '../../core/utils/format.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
@@ -148,10 +149,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         bal += signed;
         lines.add(StatementLine(
           date: t.date,
-          voucherLabel: t.voucher.label,
+          voucherLabel: statementVoucherLabel(party, t),
           ref: t.refNo,
           details: t.description.isEmpty
-              ? t.voucher.label
+              ? statementVoucherLabel(party, t)
               : t.description,
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
@@ -578,8 +579,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       final passport = cell(3);
       final visaType = cell(4);
       final refNo = cell(5);
-      final amount =
-          int.tryParse(cell(6).replaceAll(RegExp(r'[^0-9]'), ''));
+      final amount = parsePkr(cell(6));
       if (date == null) {
         tally.errors.add('Row $rowNo: invalid date "${cell(0)}"');
         continue;

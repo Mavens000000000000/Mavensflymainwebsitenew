@@ -161,11 +161,19 @@ class HotelRequest {
   final int stars;
   final String mealPlan;
   final String maxDistance;
+  /// Written by nothing: no intake form has a budget field. Read only
+  /// by the internal costing PDF's "Customer budget" line, which
+  /// therefore never prints. Deliberately NOT on the vendor row
+  /// allowlist (request-fanout.js VENDOR_FIELDS): what a customer will
+  /// pay is not a supplier's business, and the day an intake field is
+  /// added it must not start reaching suppliers by default.
   final int budgetPkr;
   final String notes;
   final RequestStatus status;
   final List<StatusEvent> timeline;
   final String selectedQuoteId;
+
+  /// Written by nothing and READ BY NOTHING — no desk control sets it.
   final String internalNotes;
 
   /// Customer-delivery truth, written by the server on approval:
@@ -350,7 +358,8 @@ class VendorQuote {
   /// Zero means "not quoted", not "free". A request with no infants has
   /// no infant fare, and a supplier who has not yet filled the child
   /// fare has not quoted a child fare — the two look the same here and
-  /// both are correctly shown as absent rather than as nil.
+  /// both are left out of the comparison's "Per passenger" line
+  /// (quote_comparison.dart) rather than shown as nil.
   final int adultRate;
   final int childRate;
   final int infantRate;
@@ -395,6 +404,9 @@ class VendorQuote {
   /// sent to the supplier when a revision is requested — so it is
   /// written for the supplier to read, not as an internal aside.
   final String reviewNote;
+
+  /// Who made the review decision — shown beside it on the comparison
+  /// so a dispute with a supplier can be answered from the screen.
   final String reviewedBy;
   final DateTime? reviewedAt;
 
@@ -497,14 +509,24 @@ class HotelProfile {
   final String distance;
   final String description;
   final List<String> facilities;
+
+  /// Filled by the hotel dialog, READ BY NOTHING: the storefront hotel
+  /// page renders facilities only.
   final List<String> roomTypes;
+
+  /// No editor control and no reader — READ BY NOTHING. Kept so old
+  /// documents round-trip.
   final List<String> mealPlans;
   final String? imageUrl;
   final List<String> galleryUrls;
+
+  /// No editor control and no reader — READ BY NOTHING.
   final String mapUrl;
 
   /// Economy | Premium | 5-Star | ... (free-form, admin-defined).
   final String category;
+
+  /// No editor control and no reader — READ BY NOTHING.
   final String internalNotes;
   final bool enabled;
   final int order;

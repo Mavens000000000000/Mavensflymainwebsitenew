@@ -146,6 +146,20 @@ class BookingRepo {
         what: 'Status › ${stage.label}', detail: why);
   }
 
+  /// The refund went back. Clears the chase — banner, refunds-owed
+  /// list, report and the sheet's "Refund Paid" — and nothing else: the
+  /// money itself is posted against the invoice, not here.
+  Future<void> markRefundPaid(ConfirmedBooking b) async {
+    if (!b.cancellation.refundOutstanding) return;
+    await save(
+      b.copyWith(
+          cancellation: b.cancellation
+              .copyWith(refundPaidAt: DateTime.now().toUtc())),
+      what: 'Refund paid',
+      detail: 'PKR ${b.cancellation.refundDuePkr} returned to the customer',
+    );
+  }
+
   /// Cancels, with the refund position recorded.
   ///
   /// A booking marked cancelled and nothing else is how money is lost

@@ -98,7 +98,12 @@ void main() {
     });
 
     test('source and campaign', () {
-      expect(s.requestFields['source'], 'website');
+      // 'campaign', not 'website'. A visitor who lands on one of our own
+      // /promo/ pages with no ad tags — a WhatsApp forward, which is most
+      // of this market — is still a campaign lead. Filing them as
+      // "website" made them indistinguishable from an organic
+      // contact-form lead and understated every campaign's conversions.
+      expect(s.requestFields['source'], 'campaign');
       expect(s.requestFields['campaign'], 'Makkah Hotel Deals');
     });
 
@@ -358,6 +363,72 @@ void main() {
           composeMarketingSubmission(spec: kHotelForm, answers: const {})
               .summary,
           'Hotel Booking');
+    });
+  });
+
+  group('no service is left to the defaults', () {
+    // HotelRequest defaults 2 adults, 1 room and 1 Jan 2000 for both
+    // dates; the composer must write what the form asked for every
+    // service, or the desk and the Central Leads register print those
+    // defaults as facts.
+    test('a visa lead carries its applicant count and travel date', () {
+      final c = composeMarketingSubmission(
+        spec: kVisaForm,
+        answers: const {'name': 'A', 'phone': '03001234567',
+          'country': 'UAE', 'pax': '6', 'travelDate': '2026-10-01'},
+        campaignSlug: 'uae-visa', campaignName: 'UAE Visa',
+        attribution: const Attribution(),
+      );
+      expect(c.requestFields['adults'], 6);
+      expect(c.requestFields['checkIn'], startsWith('2026-10-01'));
+      expect(c.requestFields.containsKey('checkOut'), isFalse);
+      expect(c.requestFields.containsKey('rooms'), isFalse);
+    });
+
+    test('a group-ticket block carries its seats and both dates', () {
+      final c = composeMarketingSubmission(
+        spec: kGroupTicketForm,
+        answers: const {'name': 'A', 'phone': '03001234567',
+          'seatsNeeded': '40', 'travelDate': '2026-12-01',
+          'returnDate': '2026-12-15'},
+        campaignSlug: 'group', campaignName: 'Group',
+        attribution: const Attribution(),
+      );
+      expect(c.requestFields['adults'], 40);
+      expect(c.requestFields['checkOut'], startsWith('2026-12-15'));
+    });
+  });
+
+  group('a tagless arrival on a campaign page is still a campaign lead', () {
+    test('the slug names the source when attribution has nothing', () {
+      final c = composeMarketingSubmission(
+        spec: kVisaForm,
+        answers: const {'name': 'A', 'phone': '03001234567'},
+        campaignSlug: 'uae-visa', campaignName: 'UAE Visa',
+        attribution: const Attribution(),
+      );
+      expect(c.leadSource, 'campaign');
+      expect(c.requestFields['source'], 'campaign');
+    });
+
+    test('a real first touch still wins', () {
+      final c = composeMarketingSubmission(
+        spec: kVisaForm,
+        answers: const {'name': 'A', 'phone': '03001234567'},
+        campaignSlug: 'uae-visa', campaignName: 'UAE Visa',
+        attribution: metaAttribution,
+      );
+      expect(c.leadSource, 'meta-ads');
+    });
+
+    test('no campaign and no tags is the plain website', () {
+      final c = composeMarketingSubmission(
+        spec: kVisaForm,
+        answers: const {'name': 'A', 'phone': '03001234567'},
+        campaignSlug: '', campaignName: '',
+        attribution: const Attribution(),
+      );
+      expect(c.leadSource, 'website');
     });
   });
 }

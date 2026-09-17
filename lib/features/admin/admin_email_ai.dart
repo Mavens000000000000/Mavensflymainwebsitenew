@@ -319,7 +319,10 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                             'inbox'),
                   ),
                   const SizedBox(height: AppSpace.lg),
-                  Row(children: [
+                  // Wrap, like every other toolbar: two labelled
+                  // buttons are ~390px and the panel is ~300 on a phone.
+                  Wrap(spacing: AppSpace.md, runSpacing: AppSpace.sm,
+                      children: [
                     FilledButton.icon(
                       onPressed: _savingSmtp ? null : _saveSmtp,
                       icon: const Icon(Icons.lock_outline, size: 16),
@@ -327,7 +330,6 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                           ? 'Saving…'
                           : 'Save to secure vault'),
                     ),
-                    const SizedBox(width: AppSpace.md),
                     OutlinedButton.icon(
                       onPressed: _testing ? null : _sendTestEmail,
                       icon: const Icon(Icons.outgoing_mail, size: 16),

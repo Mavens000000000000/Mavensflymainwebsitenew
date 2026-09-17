@@ -157,18 +157,30 @@ console.log('\nparty match — the backfill gives existing parties their keys');
     ['p4', { name: 'Already Keyed', phone: '0300 1112223',
       nameKey: 'already keyed', phoneKey: '3001112223' }],
   ]);
+  // The paged scan the sweep really makes: ordered by id, a page at a
+  // time, from after the last document of the previous page.
+  const pageOf = (after, lim) => {
+    const all = [...store.entries()].sort(([a], [b]) => a < b ? -1 : 1)
+      .filter(([id]) => !after || id > after.id)
+      .slice(0, lim)
+      .map(([id, d]) => ({
+        id, data: () => d,
+        ref: { set: async (patch) => Object.assign(d, patch) },
+      }));
+    return { docs: all, empty: all.length === 0, size: all.length };
+  };
   const db = {
     collection: () => ({
       where: () => ({ limit: () => ({ get: async () => ({ empty: true, docs: [] }) }) }),
-      limit: () => ({
-        get: async () => ({
-          docs: [...store.entries()].map(([id, d]) => ({
-            id,
-            data: () => d,
-            ref: { set: async (patch) => Object.assign(d, patch) },
-          })),
-        }),
-      }),
+      orderBy: () => {
+        let after = null, lim = Infinity;
+        const q = {
+          limit(n) { lim = n; return q; },
+          startAfter(doc) { after = doc; return q; },
+          get: async () => pageOf(after, lim),
+        };
+        return q;
+      },
     }),
   };
   const logged = [];
@@ -192,6 +204,18 @@ console.log('\nparty match — the backfill gives existing parties their keys');
   const r2 = await runPartyKeySweep(db, { log });
   check('a second run keys nothing — safe on every boot',
     r2.ok && r2.keyed === 0, JSON.stringify(r2));
+
+  // The tail. 1,200 unkeyed parties is three pages; the old scan read
+  // the same first 500 every pass and never reached the other 700.
+  for (let i = 0; i < 1200; i++) {
+    store.set(`z${String(i).padStart(4, '0')}`,
+      { name: `Party ${i}`, phone: `0300${String(1000000 + i)}` });
+  }
+  const r3 = await runPartyKeySweep(db, { log });
+  const unkeyed = [...store.values()].filter((d) => !d.nameKey).length;
+  check('every party gets its keys, not just the first page',
+    r3.ok && r3.keyed === 1200 && unkeyed === 0,
+    `keyed ${r3.keyed}, still unkeyed ${unkeyed}`);
 }
 
 console.log(`\npartymatch: ${pass} passed, ${fail} failed`);

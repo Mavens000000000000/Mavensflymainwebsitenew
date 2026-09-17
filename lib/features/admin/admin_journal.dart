@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/console_palette.dart';
+import '../../core/utils/format.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/doc_numbers.dart';
@@ -26,8 +27,7 @@ class _JLine {
   bool debit = true;
   final amount = TextEditingController();
   void dispose() => amount.dispose();
-  int get value =>
-      int.tryParse(amount.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  int get value => parsePkr(amount.text) ?? 0;
 }
 
 class JournalEntryScreen extends ConsumerStatefulWidget {

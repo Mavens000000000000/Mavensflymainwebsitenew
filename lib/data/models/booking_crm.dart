@@ -41,9 +41,11 @@
 /// elsewhere — and everything else is a function.
 ///
 /// The one concession is [travelStartAt] / [nextDeadlineAt], rolled up
-/// from the components so the dashboard can range-query them. They are a
-/// cache: recomputed from the components by [rollUp] on every write,
-/// never typed by a human, never authoritative.
+/// from the components. They are a cache: recomputed from the
+/// components by [rollUp] on every write, never typed by a human, never
+/// authoritative. They were written so the dashboard could range-query
+/// them; the dashboard filters its loaded window in Dart instead (see
+/// the note beside the fields), and the Sheets mirror reads them.
 library;
 
 import 'booking_spec.dart';
@@ -492,7 +494,23 @@ class BookingCancellation {
   /// What the customer is owed. Zero is a real answer; the field being
   /// absent is not.
   final int refundDuePkr;
+  /// When the refund was handed back. Written by the booking detail's
+  /// "Mark refund paid" — the only thing that clears [refundOutstanding].
+  /// It had no writer at all for a while, so every cancelled booking
+  /// with a refund due was chased for ever, on the banner, in the
+  /// refunds-owed list, in the report and on the sheet's "Refund Paid"
+  /// column, and staff learned the list was stale.
   final DateTime? refundPaidAt;
+
+  BookingCancellation copyWith({DateTime? refundPaidAt}) =>
+      BookingCancellation(
+        at: at,
+        by: by,
+        reason: reason,
+        penaltyPkr: penaltyPkr,
+        refundDuePkr: refundDuePkr,
+        refundPaidAt: refundPaidAt ?? this.refundPaidAt,
+      );
 
   bool get isCancelled => at != null;
 
@@ -608,7 +626,10 @@ class BookingTask {
   final DateTime? dueAt;
 
   /// True when a human typed the date instead of the rule producing it.
-  /// Shown as such, and never silently recomputed away.
+  /// Shown as such, and never silently recomputed away — but no editor
+  /// types a due date yet, so today it is only ever false. Kept because
+  /// recomputeDueDates already honours it; the control is the missing
+  /// half.
   final bool dueOverridden;
 
   final DateTime? doneAt;

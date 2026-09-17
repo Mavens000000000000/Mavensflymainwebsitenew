@@ -99,6 +99,7 @@ function builderKeys(service) {
   return keys;
 }
 
+const sheetModel = readFileSync('functions/sheet-model.js', 'utf8');
 const vendorFields = new Set(
   [...(fanout.match(/const VENDOR_FIELDS = \[([\s\S]*?)\];/) || ['', ''])[1]
     .matchAll(/"([^"]+)"/g)].map((m) => m[1]));
@@ -125,7 +126,16 @@ for (const [service, fields] of Object.entries(forms)) {
       + 'still reports a delivery.');
   }
   for (const f of fields) {
-    if (keys.has(f) || vendorFields.has(f) || CUSTOMER_ONLY[f]) continue;
+    // VENDOR_FIELDS feeds only the legacy /exec row and the owner's
+    // master row. A supplier on the Gateway receives the builder's
+    // columns and nothing else, so a field that reaches VENDOR_FIELDS
+    // alone reaches a Gateway supplier not at all. Every campaign
+    // service has a Gateway tab; the escape is kept for the day one
+    // does not, and says so.
+    const gatewayTab = !!(sheetModel.match(
+      new RegExp(`\\b${service}:\\s*\\{[\\s\\S]*?tab:`)));
+    if (keys.has(f) || (!gatewayTab && vendorFields.has(f)) ||
+        CUSTOMER_ONLY[f]) continue;
     problems.push(`${service}.${f}: asked of the customer and read by `
       + 'nobody. Either the builder should pick it up, or add it to '
       + 'CUSTOMER_ONLY in this file with the reason a supplier does not '

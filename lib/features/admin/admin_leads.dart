@@ -572,11 +572,28 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
             ),
           );
           if (picked == null || !context.mounted) return;
+          // A booking-kind lead lives in /bookings, whose rules ask for
+          // bookings.update, not crm.edit — and a batch is atomic, so
+          // one such row used to fail the whole selection. Rows this
+          // account cannot change are left out and counted.
+          final me = ref.read(staffSelfProvider).value;
+          final allowed = leads.where((l) => canChangeStatus(me, l)).toList();
+          final skipped = leads.length - allowed.length;
+          if (allowed.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('None of the selected leads can be changed '
+                    'by this account — booking leads need the '
+                    'bookings.update permission.')));
+            return;
+          }
           await runGuarded(
-              context, () => repo.bulkSetLeadStatus(leads, picked),
-              success: '${leads.length} lead'
-                  '${leads.length == 1 ? '' : 's'} set to '
-                  '${picked.label}.');
+              context, () => repo.bulkSetLeadStatus(allowed, picked),
+              success: '${allowed.length} lead'
+                  '${allowed.length == 1 ? '' : 's'} set to '
+                  '${picked.label}.'
+                  '${skipped == 0 ? '' : ' $skipped booking lead'
+                      '${skipped == 1 ? '' : 's'} skipped — '
+                      'bookings.update needed.'}');
         },
       ),
       AppBulkAction(
@@ -1124,15 +1141,24 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                         DropdownMenuItem(
                             value: s, child: Text('Status: ${s.label}')),
                     ],
-                    onChanged: (s) {
-                      if (s != null) {
-                        runGuarded(context,
-                            () => repo.setLeadStatus(lead, s),
-                            denied: 'Changing a lead status needs the '
-                                'crm.edit permission.');
-                      }
-                      Navigator.pop(context);
-                    },
+                    // The permission the rules read for THIS row:
+                    // bookings.update on a booking-kind lead, crm.edit
+                    // on an inquiry. Disabled, and named, rather than
+                    // refused after the choice.
+                    onChanged: !canChangeStatus(
+                            ref.read(staffSelfProvider).value, lead)
+                        ? null
+                        : (s) {
+                            if (s != null) {
+                              runGuarded(context,
+                                  () => repo.setLeadStatus(lead, s),
+                                  denied: 'Changing this lead\'s status '
+                                      'needs the '
+                                      '${lead.kind == LeadKind.booking ? 'bookings.update' : 'crm.edit'} '
+                                      'permission.');
+                            }
+                            Navigator.pop(context);
+                          },
                   ),
                   DropdownButton<String>(
                     value: lead.dept,
@@ -1250,9 +1276,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                               child: Text('Assign: ${s.email}')),
                       ],
                       onChanged: (v) {
-                        repo.setLeadFields(lead, {'assignedTo': v},
-                            logAs:
-                                'Assigned to ${v!.isEmpty ? 'nobody' : v}');
+                        repo.assignLead(lead, v);
                         Navigator.pop(context);
                       },
                     );
@@ -1700,3 +1724,11 @@ Future<String?> _pickStaff(
     ),
   );
 }
+
+/// Whether [me] may change [lead]'s status — the permission the rules
+/// read for the collection the lead actually lives in. The CRM merges
+/// inquiries and bookings into one list, and the two are gated
+/// differently on the server.
+bool canChangeStatus(StaffMember? me, Lead lead) => lead.kind == LeadKind.booking
+    ? staffCan(me, 'bookings.update')
+    : staffCan(me, 'crm.edit');

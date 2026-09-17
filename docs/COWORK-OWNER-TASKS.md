@@ -56,7 +56,7 @@ Google's listing is the stale one), and the five package pages (all real).
 
 # ORDER MATTERS. Task 1 unblocks 6 and 7.
 
-## 1 · Gateway script → v25 (5 min) · DO THIS FIRST
+## 1 · Gateway script → v27 (5 min) · DO THIS FIRST
 
 Last round this was refused five times by *"Permission for this action
 was denied by the Claude Code auto mode classifier."* That is a guard in
@@ -72,11 +72,12 @@ your session, not in MavensFly. In order:
   deployments → pencil → Version: New version → Deploy** (same
   deployment, so the URL does not change).
 
-**Verify:** open the `/exec` URL. It must answer `"version": 25`. It
+**Verify:** open the `/exec` URL. It must answer `"version": 27`. It
 answered `21` last time. **Report the number you see.**
 
-**Then, whatever number it reports:** in the admin, open **Central sheets
-→ Confirmed Booking Data** and press **Repair & repaint**. This is safe
+**Then, whatever number it reports:** in the admin, go to **Procurement
+Desk**, press **Booking Data** in the row of buttons, and in the
+**Confirmed Booking Data** dialog press **Repair & repaint**. This is safe
 at any time — it adds any per-service tab the sheet is missing, rebuilds
 the dashboard and the colours, and touches no booking data. Nothing is
 renamed and nothing is deleted. The register was missing its **Tours**
@@ -85,6 +86,22 @@ tab; the snackbar will name any tab it adds. **Report what it says.**
 This step works even if the deploy above is still stuck: from v25 the
 tab list is sent WITH the request by the server, so the Apps Script no
 longer has to be redeployed for a new service to get its tab.
+
+**Then, one more thing this paste unlocks — and it is the one that
+costs money.** v27 adds a **Special requests** column to all eight
+service tabs; only Hotels had one. Every public form ends with *"anything
+else we should know"* and on seven of the eight services the answer
+reached no supplier at all. v26 adds *infants* to an Umrah request. The public Umrah
+form has asked *"Infants (under 2)"* since it was written and the Umrah
+tab had no column to receive the answer, so it reached nobody: every
+supplier has been quoting Umrah as though the party had no infants. An
+infant needs a visa and a transport seat even without a bed.
+
+After the deploy, go to **Procurement Desk** and press **Verify layout**
+on **every** vendor sheet — Special requests lands on all eight tabs,
+and the Umrah infants column on the Umrah ones. It is additive — nothing is
+renamed, nothing is deleted, and every existing row keeps every value it
+has. **Report which sheets you ran it on and what each one said.**
 
 ## 2 · Give the desks "Cancel bookings" (5 min)
 

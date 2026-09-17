@@ -18,6 +18,28 @@
 const express = require("express");
 const { trackByPhone } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
+
+/**
+ * The vendor whose record holds this sheet, or "" when no vendor does.
+ * Both collections, both ways a vendor can hold a sheet: the Gateway
+ * `sheetId`, and the legacy /exec URL the id may be embedded in.
+ */
+async function vendorHoldingSheet(db, sheetId) {
+  const id = String(sheetId || "").trim();
+  if (!id) return "";
+  for (const col of ["vendors", "hotelVendors"]) {
+    const snap = await db.collection(col).get().catch(() => null);
+    if (!snap) continue;
+    for (const d of snap.docs) {
+      const v = d.data() || {};
+      if (String(v.sheetId || "") === id ||
+          String(v.sheetWebhookUrl || "").includes(id)) {
+        return String(v.name || d.id);
+      }
+    }
+  }
+  return "";
+}
 const { composeEmail, validEmail } = require("../functions/customer-email");
 
 /** Matches isSuperAdmin() in firestore.rules. */
@@ -64,8 +86,11 @@ const ADMIN_GATEWAY_ACTIONS = [
   "syncLeadSheet",
   // The Central Leads register: create/adopt the master sheet, register
   // an existing one, send a test row, refresh status columns. The
-  // Gateway refuses appends to any sheet other than the registered one,
-  // so none of these can point customer data at a vendor sheet.
+  // Gateway refuses appends to any sheet other than the registered one
+  // — but REGISTERING is the step that decides which sheet that is, and
+  // a supplier's sheet link looks exactly like any other. The job
+  // runner refuses to register a sheet any vendor record holds
+  // (vendorHoldingSheet, below) before the Gateway is asked.
   "createCentralLeadsSheet", "setCentralLeadsSheet",
   "appendCentralLead", "updateCentralLeads",
   // The Confirmed Booking Data register: create/adopt it, register an
@@ -554,6 +579,21 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     return last;
   }
 
+  /**
+   * The rules' own legacy clause (hasPerm in firestore.rules): an
+   * account whose permissions have never been configured and that
+   * carries no map passes — "nobody is locked out on deploy day". The
+   * API refused exactly those accounts while Firestore let them
+   * through, so a hotels desk that predates permissions saw 'Issue
+   * voucher' in the console and got 403 from it, until the owner
+   * pressed 'Apply department defaults'. Three gates, one rule; and
+   * like the rule, an EMPTY map that a human saved (permsConfigured)
+   * means nothing, not everything.
+   */
+  const legacyStaff = (staff) =>
+    staff.permsConfigured !== true &&
+    Object.keys(staff.perms || {}).length === 0;
+
   async function requireStaff(req, permission) {
     if (!auth) return { ok: false, status: 503, error: "auth unavailable" };
     const header = String((req.headers || {}).authorization || "");
@@ -573,7 +613,7 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       ? (await db.collection("staff").doc(email).get()).data()
       : null;
     const ok = !!staff && staff.enabled !== false &&
-      (staff.role === "systemAdmin" ||
+      (staff.role === "systemAdmin" || legacyStaff(staff) ||
         ((staff.perms || {})[permission] === true));
     if (!ok) {
       log.warn("staff action denied", { email, permission });
@@ -776,17 +816,36 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           require("../functions/doc-number.js");
         // eslint-disable-next-line global-require
         const crypto = require("crypto");
-        number = number || await nextVoucherNumber(db);
+        const minted = number || await nextVoucherNumber(db);
         // Its OWN key, not the quotation's. A quotation link that leaks
         // must not also hand over the traveller's booking references.
-        key = key || crypto.randomBytes(16).toString("hex");
-        await ref.update({
-          voucherNumber: number,
-          voucherKey: key,
-          voucherIssuedAt: new Date().toISOString(),
-          voucherIssuedBy: gate.email,
+        const fresh = key || crypto.randomBytes(16).toString("hex");
+        // In a transaction, as the booking-voucher route below already
+        // was: two desks pressing at once both passed the check above,
+        // both allocated, and the second update overwrote the first —
+        // so the link the first desk had already sent carried a key
+        // the document no longer held, and 404'd at /voucher-pdf. The
+        // stored pair wins; a number minted and not used is a gap in
+        // the daily sequence, which is the cheaper of the two outcomes.
+        let issued = false;
+        await db.runTransaction(async (tx) => {
+          const now = (await tx.get(ref)).data() || {};
+          if (now.voucherNumber && now.voucherKey) {
+            number = String(now.voucherNumber);
+            key = String(now.voucherKey);
+            return;
+          }
+          number = minted;
+          key = fresh;
+          issued = true;
+          tx.update(ref, {
+            voucherNumber: number,
+            voucherKey: key,
+            voucherIssuedAt: new Date().toISOString(),
+            voucherIssuedBy: gate.email,
+          });
         });
-        log.info("voucher issued", { id, number, by: gate.email });
+        if (issued) log.info("voucher issued", { id, number, by: gate.email });
       }
       res.json({ ok: true, number,
         url: `/voucher-pdf/${encodeURIComponent(id)}` +
@@ -1048,7 +1107,7 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           "createBookingSheet", "setBookingSheet", "refreshBookingSheet",
         ];
         allowed = !!staff && staff.enabled !== false &&
-          (staff.role === "systemAdmin" ||
+          (staff.role === "systemAdmin" || legacyStaff(staff) ||
             (crmActions.includes(act)
               ? perms["crm.edit"] === true
               : perms["procurement.manage"] === true));
@@ -1631,6 +1690,25 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // bookings were already landing on Services. Sending it means
         // adding a service to SERVICE_LABELS adds its tab on the next
         // refresh, with no second edit and no Apps Script deployment.
+        // Adopting an existing sheet as a customer register: refused
+        // when any vendor record holds that sheet. Every lead's name,
+        // phone and email would otherwise land in a sheet a supplier
+        // has Editor access to, with no error anywhere — the register
+        // works, the supplier reads it.
+        if (action === "setCentralLeadsSheet" ||
+            action === "setBookingSheet") {
+          const holder = await vendorHoldingSheet(db, params.sheetId);
+          if (holder) {
+            await finish({ status: "failed",
+              error: `that is ${holder}'s vendor sheet — a supplier can ` +
+                "read it. The " +
+                (action === "setBookingSheet"
+                  ? "Confirmed Booking Data register"
+                  : "Central Leads register") +
+                " must be a sheet no vendor has been given." });
+            return;
+          }
+        }
         const bookingSheetActions = ["createBookingSheet",
           "setBookingSheet", "refreshBookingSheet"];
         const extra = bookingSheetActions.includes(String(action))

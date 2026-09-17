@@ -92,7 +92,7 @@ class BookingDetailDialog extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              _alerts(b, now),
+              _alerts(context, b, now, repo, canManage),
               _money(context, ref, b, money, canManage, showCosts),
               if (showCosts) ...[
                 const SizedBox(height: AppSpace.md),
@@ -171,7 +171,8 @@ class BookingDetailDialog extends ConsumerWidget {
   }
 
   /// What is wrong, at the top, before anything else.
-  Widget _alerts(ConfirmedBooking b, DateTime now) {
+  Widget _alerts(BuildContext context, ConfirmedBooking b, DateTime now,
+      BookingRepo repo, bool canManage) {
     final lines = <(String, Color)>[];
     for (final t in b.overdueTasks(now)) {
       lines.add(('Overdue: ${t.title}', cc.error));
@@ -219,6 +220,30 @@ class BookingDetailDialog extends ConsumerWidget {
                     child: Text(text,
                         style: AppType.bodySmall(color: colour))),
               ]),
+            ),
+          // The chase has an end: the one control that writes
+          // refundPaidAt. Without it the banner above was permanent.
+          if (b.cancellation.refundOutstanding && canManage)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.price_check, size: 16),
+                label: const Text('Mark refund paid'),
+                onPressed: () async {
+                  final ok = await confirmDialog(context,
+                      title: 'Refund handed back?',
+                      message: 'PKR ${b.cancellation.refundDuePkr} has '
+                          'been returned to the customer. The refund '
+                          'stops being chased here and on the register; '
+                          'the money itself is posted against the '
+                          'invoice, not by this button.',
+                      confirmLabel: 'Mark paid',
+                      destructive: false);
+                  if (!ok || !context.mounted) return;
+                  await runGuarded(context, () => repo.markRefundPaid(b),
+                      success: 'Refund marked paid.');
+                },
+              ),
             ),
         ],
       ),

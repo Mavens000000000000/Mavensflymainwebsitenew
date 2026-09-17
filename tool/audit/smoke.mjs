@@ -19,7 +19,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright';
 
 const ROOT = process.env.AUDIT_ROOT || 'build/web';
 const BOOT_MS = Number(process.env.AUDIT_BOOT_MS || 28000);

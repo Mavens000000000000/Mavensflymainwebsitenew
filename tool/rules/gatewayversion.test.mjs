@@ -52,16 +52,17 @@ test('the log reads newest first', () => {
   }
 });
 
-test('the owner task names the same version', () => {
-  // docs/OWNER-TODO.md is what the owner actually reads while standing
-  // in the Apps Script editor. If it names a stale number they will
-  // deploy, see a different one, and reasonably conclude it failed.
-  const todo = readFileSync(
-    new URL('../../docs/OWNER-TODO.md', import.meta.url), 'utf8');
-  const named = [...todo.matchAll(/version\s+(\d+)/gi)].map((m) =>
-    Number(m[1]));
-  assert.ok(named.length > 0, 'OWNER-TODO names no gateway version');
-  assert.ok(named.includes(served),
-    `OWNER-TODO names version ${named.join('/')}, the gateway serves `
-    + `${served}`);
-});
+// The DOCUMENT-facing assertions used to live here, and have moved to
+// tool/build/check_owner_docs.mjs.
+//
+// Not because they were wrong — because this file has never run in CI.
+// `.github/workflows/deploy.yml` invokes the tool/build guards one by
+// one and never invokes tool/rules, so the check that the owner's task
+// names the version the gateway serves executed only when somebody ran
+// the suite by hand. It did not, and the owner's short checklist sat at
+// v25 for a release while this file would have said so.
+//
+// What is left here is this file's real subject: the version LOG inside
+// the script itself. The build guard owns the question of whether the
+// owner's documents agree with the code, and owns it alone — two copies
+// of one invariant is the failure this whole exercise is about.

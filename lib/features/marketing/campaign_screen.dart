@@ -376,18 +376,13 @@ class _CampaignPageViewState extends State<CampaignPageView> {
     return s('heading').isEmpty ? 'MavensFly Campaign' : s('heading');
   }
 
-  /// Campaign tag carried onto the CRM lead: campaign name plus any UTM
-  /// parameters from the ad click, so attribution survives end to end.
-  String _campaignTag() {
-    final base = _heroTitle();
-    if (widget.utm.isEmpty) return base;
-    final parts = [
-      for (final k in ['utm_source', 'utm_medium', 'utm_campaign',
-        'utm_content', 'utm_term'])
-        if ((widget.utm[k] ?? '').isNotEmpty) '$k=${widget.utm[k]}',
-    ];
-    return parts.isEmpty ? base : '$base | ${parts.join('&')}';
-  }
+  /// The campaign NAME carried onto the CRM lead — the hero title, the
+  /// same string the generated forms stamp. This used to append the raw
+  /// utm_* pairs ("Saudia Promo | utm_source=facebook&utm_campaign=…"),
+  /// which made Leads & CRM's campaign filter — an exact match — list
+  /// one entry per ad click. The UTM map already rides on the lead's
+  /// `attribution`, where the report reads it.
+  String _campaignTag() => _heroTitle();
 
   /// The form this campaign's visitor is actually asked to fill in.
   ///

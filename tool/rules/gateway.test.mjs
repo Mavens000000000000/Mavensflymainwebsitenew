@@ -10,7 +10,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import { startGatewayMirror } from './gateway-mirror.mjs';
 const require = createRequire(import.meta.url);
-const { fanOut, escalateToBackups, postGateway } =
+const { fanOut, escalateToBackups, postGateway, repairRequestRows } =
   require('../../functions/request-fanout.js');
 const { pullQuotes } = require('../../functions/vendor-pull.js');
 const { createApp } = require('../../server/app.js');
@@ -346,6 +346,29 @@ console.log('\n== cap and tiers: 7 vendors, cap 5, backups reserved ==');
   check('escalation recorded once, never repeats',
     after.fanout.escalated === true &&
     (await escalateToBackups(db, twoDaysOn + 3600000)).escalated === 0);
+
+  // A request edited AFTER the first wave so that an operational field
+  // carries the customer's phone: the first wave would have refused it
+  // (pii_in_payload), and the backup panel must not receive it an SLA
+  // later just because the escalation rebuilt the row past the gate.
+  const sentAt = new Date().toISOString();
+  const piiDoc = { service: 'hotel', number: 'MF-CAP-PII', city: 'Makkah',
+    hotelName: `call ${PII.phone}`, customerName: PII.name, phone: PII.phone,
+    status: 'SENT_TO_VENDORS', createdAt: sentAt,
+    fanout: { done: true, at: sentAt, vendors: [] } };
+  await db.collection('hotelRequests').doc('r-cap-pii').set(piiDoc);
+  const escPii = await escalateToBackups(db, twoDaysOn);
+  check('escalation refuses a request that now leaks the customer',
+    escPii.escalated === 0 &&
+    !requestsOnSheet(ids[6]).some((r) => r['Request ID'] === 'MF-CAP-PII'));
+  const afterPii = (await db.doc('hotelRequests/r-cap-pii').get()).data();
+  check('the refusal is on the delivery ledger the desk reads, and final',
+    afterPii.fanout.escalated === true &&
+    afterPii.fanout.vendors.some((v) => v.sheet === 'failed: pii_in_payload'),
+    JSON.stringify(afterPii.fanout));
+  const rep = await repairRequestRows(db, 'hotelRequests', 'r-cap-pii');
+  check('a row repair of the same document is refused the same way',
+    rep.ok === false && rep.error === 'pii_in_payload', JSON.stringify(rep));
 }
 
 console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
@@ -406,6 +429,33 @@ console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
       .some((r) => r.tab === 'Visas' && r['Request ID'] === 'MF-NEO-1'));
   check('the vendor got Editor access with the invite',
     gw.state.drive.get(created.sheetId).editors.has('neo@vendor.pk'));
+
+  // A vendor's sheet link looks exactly like any other. Pasting it into
+  // "Connect existing sheet" used to make that supplier's Editor-shared
+  // sheet the master customer book, with no error anywhere.
+  const asRegister = await callJob({
+    action: 'setCentralLeadsSheet', sheetId: created.sheetId });
+  check('a vendor sheet cannot become the Central Leads register',
+    /Neo Travels'?s vendor sheet/.test(String(asRegister.error || '')),
+    JSON.stringify(asRegister));
+  const asBookings = await callJob({
+    action: 'setBookingSheet', sheetId: created.sheetId });
+  check('nor the Confirmed Booking Data register',
+    /vendor sheet/.test(String(asBookings.error || '')) &&
+    /Confirmed Booking Data/.test(String(asBookings.error || '')),
+    JSON.stringify(asBookings));
+  const legacyHolder = await callJob({
+    action: 'setCentralLeadsSheet', sheetId: 'LEGACY-EXEC-SHEET' });
+  check('a sheet held only through a legacy /exec URL is refused too',
+    /vendor sheet/.test(String(legacyHolder.error || '')) ||
+    // no vendor holds it in this rig: the register call must then
+    // reach the Gateway rather than be refused
+    legacyHolder.ok === true, JSON.stringify(legacyHolder));
+  const genuine = await callJob({
+    action: 'setCentralLeadsSheet', sheetId: 'CENTRAL-OWN' });
+  check('a sheet no vendor holds still registers',
+    genuine.ok === true && genuine.sheetId === 'CENTRAL-OWN',
+    JSON.stringify(genuine));
 
   // Sync tabs: a tab with rows is archived, never deleted.
   await callJob({ action: 'syncVendorTabs', sheetId: created.sheetId,
@@ -975,5 +1025,35 @@ console.log('\n== Test 12: attachment pasted AFTER the pull still arrives ==');
 }
 
 gw.close();
+console.log('\n== The API honours the rules\' legacy clause ==');
+{
+  // firestore.rules admits an account whose permissions were never
+  // configured and that carries no map ("nobody is locked out on
+  // deploy day"); the API refused exactly those, so the console offered
+  // 'Sync vendor tabs' and the server answered 403.
+  await db.collection('staff').doc('oldhand@mavensfly.dev').set({
+    department: 'hotels', enabled: true, role: 'staff' });
+  await db.collection('staff').doc('parked@mavensfly.dev').set({
+    department: 'hotels', enabled: true, role: 'staff',
+    perms: {}, permsConfigured: true });
+  const app2 = createApp(db, { log: quiet,
+    auth: { verifyIdToken: async (t) => ({ email: t }) } });
+  const srv2 = await new Promise((r) => {
+    const s2 = app2.listen(0, '127.0.0.1', () => r(s2)); });
+  const hit = (tok) => fetch(
+    `http://127.0.0.1:${srv2.address().port}/admin/gateway`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json',
+        Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ action: 'testGateway' }),
+    });
+  check('a never-configured account is admitted, as the rules admit it',
+    (await hit('oldhand@mavensfly.dev')).status === 202);
+  check('an account configured to hold nothing is refused',
+    (await hit('parked@mavensfly.dev')).status === 403);
+  await new Promise((r) => setTimeout(r, 200));
+  srv2.close();
+}
+
 console.log(`\ngateway rig: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

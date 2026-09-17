@@ -1,5 +1,58 @@
 # MavensFly Procurement System — Operations Manual
 
+> **SUPERSEDED — this manual describes a desk that no longer exists.**
+> It is kept as history. Do not train staff or brief vendors from it.
+> Read [`VENDOR-GATEWAY.md`](VENDOR-GATEWAY.md) (the Gateway and the sheet
+> model), [`VENDOR-PIPELINE.md`](VENDOR-PIPELINE.md) (the pipeline end to
+> end) and [`PROCUREMENT_ACCEPTANCE.md`](PROCUREMENT_ACCEPTANCE.md)
+> (proving it on the live system). The owner's outstanding steps are in
+> [`OWNER-TODO.md`](OWNER-TODO.md).
+>
+> What is different today:
+>
+> - **Request numbers** are `MF-REQ-yymmdd-nnnn` for every service
+>   (`lib/data/request_number.dart`). `HR-` / `TR-` / `FR-` appear only on
+>   requests filed before the change; the tracker still finds them.
+> - **There is no ten-minute robot.** The fan-out in `server/triggers.js`
+>   writes the row into each matched vendor's sheet through the Sheet
+>   Gateway within seconds of the request, and the pull in
+>   `server/crons.js` reads quotes back on the interval set in
+>   Procurement Desk → Settings → Vendor pipeline (default 5 minutes).
+>   Do not install the "MavensFly Vendor Distribution" Apps Script
+>   (`VENDOR_SHEET_AUTOMATION.md`, also superseded), and do not ask a
+>   vendor to share a sheet: the desk creates the sheet (**Create sheet**
+>   on the vendor record) and shares it with the vendor's e-mail.
+> - **The vendor sheet** is one sheet per vendor, one tab per service.
+>   The vendor fills `Available · Adult rate · Child rate · Infant rate ·
+>   Currency · Rate basis · Valid until · Inclusions · Exclusions · Notes
+>   · Attachment link` and ticks `Submitted`; `Total quoted` is locked
+>   and computed. A `Booking ref · Booking document · Booking notes ·
+>   Booking submitted` block follows (`functions/sheet-model.js`). There
+>   is no `Rate`, `Room Type` or `Validity` column, and no customer notes.
+> - **There is no "AI RECOMMENDED" badge.** The comparison marks **BEST
+>   VALUE** and, only when it differs, **CHEAPEST**, each with its reason
+>   in words (`lib/features/procurement/quote_comparison.dart`).
+> - **Statuses** are `RequestStatus` in `lib/data/models/procurement.dart`:
+>   New → Sent to vendors → Waiting for vendor response → Some vendors
+>   have replied → Quotations received → Under review → Rate selected →
+>   Awaiting your confirmation → Payment pending → Confirmed →
+>   Completed, plus Cancelled. "Hotel Selected", "Availability
+>   Confirmed", "Payment Received", "Booking Confirmed" and "Voucher
+>   Issued" no longer exist; old records carrying them are translated on
+>   read.
+> - **Approving a quote publishes the selling price** — cost plus the
+>   margin from Procurement Desk → Settings → Margins — to the customer's
+>   tracker, never the supplier's rate. **Set final rate** overrides it.
+> - **The KPI band** reads Today · Awaiting vendors · Quotes in ·
+>   Available · Not available · Under review · Awaiting customer ·
+>   Confirmed · Cancelled · Vendors.
+> - **Troubleshooting** starts at Procurement Desk → Diagnostics and the
+>   DELIVERY tab, not at an Apps Script Executions page.
+
+---
+
+## Historical text — do not follow
+
 *For the owner and department staff. Simple language, no jargon.*
 
 ---
@@ -21,6 +74,8 @@ best offer, the customer books.** Nobody copies anything by hand.
 
 ## 2. Who does what
 
+*Historical — the "robot" no longer exists; see the banner at the top.*
+
 - **Customer** — fills the request form on the website. Gets a Request
   ID instantly, a PDF receipt, a WhatsApp brief, an email, and a
   tracking page.
@@ -40,6 +95,9 @@ best offer, the customer books.** Nobody copies anything by hand.
 ---
 
 ## 3. The full journey of one request (example: hotel)
+
+*Historical — numbers, columns, badge and statuses are wrong for the
+current desk; see the banner at the top.*
 
 1. **Customer submits** on /hotels: country → city → hotel (optional),
    dates, rooms, guests, star class, meal plan, name, WhatsApp, email.
@@ -77,6 +135,10 @@ form fields differ (route, date, travelers, vehicle/cabin).
 ---
 
 ## 4. Onboarding a new vendor (5 minutes each)
+
+*Historical — do not follow. Do not ask a vendor to create or share a
+sheet: press **Create sheet** on the vendor record and the Gateway
+builds and shares it. See the banner at the top.*
 
 1. Ask the vendor to create a Google Sheet (or create one for them).
 2. The sheet must be **shared with YOUR Google account as Editor**
@@ -158,6 +220,9 @@ Then just add vendors for that desk with their sheets, as in section 4.
 ---
 
 ## 9. Troubleshooting
+
+*Historical — there is no Apps Script Executions page to check; use
+Procurement Desk → Diagnostics and the DELIVERY tab.*
 
 | Symptom | Fix |
 |---|---|

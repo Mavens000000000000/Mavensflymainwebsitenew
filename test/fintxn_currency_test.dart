@@ -133,4 +133,27 @@ void main() {
       expect(FinTxn.fromMap('t', aed.toMap()).currency, 'AED');
     });
   });
+
+  group('the client boundary IS the rule\'s boundary', () {
+    // The client used to round the product first. fx 1 at 75.499: PKR
+    // 74 rounded to 75, passed the client, and was refused by
+    // firestore.rules — which the screen reported as "needs finance
+    // posting rights", to an accountant who had them.
+    test('a rounded-down figure on a fractional rate is refused on both '
+        'sides', () {
+      expect(fxAgreesPkr(fx: 1, rate: 75.499, pkr: 74), isFalse);
+    });
+    test('within one rupee of the unrounded product agrees', () {
+      expect(fxAgreesPkr(fx: 1, rate: 75.499, pkr: 75), isTrue);
+      expect(fxAgreesPkr(fx: 100, rate: 75.5, pkr: 7550), isTrue);
+      expect(fxAgreesPkr(fx: 100, rate: 75.5, pkr: 7551), isTrue);
+    });
+    test('further than that does not', () {
+      expect(fxAgreesPkr(fx: 100, rate: 75.5, pkr: 7552), isFalse);
+    });
+    test('a zero amount or rate never agrees', () {
+      expect(fxAgreesPkr(fx: 0, rate: 75.5, pkr: 0), isFalse);
+      expect(fxAgreesPkr(fx: 100, rate: 0, pkr: 0), isFalse);
+    });
+  });
 }

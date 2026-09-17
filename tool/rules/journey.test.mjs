@@ -267,6 +267,35 @@ stage('6. The customer accepts — NEED BOOKING');
     /booking reference|PNR/i.test(msg.body));
   check('and still does not name the passenger',
     !/Ahmed|03211234567/.test(msg.body));
+
+  // The operator's "extra instruction" is the one field on the desk
+  // that reaches a supplier word for word. The natural move when a
+  // supplier asks "book it for whom?" is to type the passenger in here.
+  const sentBefore = waSent.length;
+  const rowBefore = JSON.stringify(await rowOn('avenue', REF));
+  for (const [what, note] of [
+    ['the customer\'s name', 'passenger is Ahmed Raza, twin sharing'],
+    ['the customer\'s number', 'hold till Friday, call 0321-1234567'],
+    ['any phone number', 'confirm with our office 042 3567 8901'],
+    ['any email', 'send the PNR to bookings@someagency.pk'],
+  ]) {
+    const refused = await announceNeedBooking(db, 'r1',
+      (await db.doc('hotelRequests/r1').get()).data(),
+      { sendWhatsApp, twilioConfig, note });
+    check(`a note carrying ${what} is refused with a reason`,
+      refused.ok === false && /suppliers must never receive/.test(
+        String(refused.skipped || '')), JSON.stringify(refused));
+  }
+  check('and nothing reached the supplier — no WhatsApp, no sheet change',
+    waSent.length === sentBefore &&
+    JSON.stringify(await rowOn('avenue', REF)) === rowBefore);
+  const fine = await announceNeedBooking(db, 'r1',
+    (await db.doc('hotelRequests/r1').get()).data(),
+    { sendWhatsApp, twilioConfig, note: 'hold until Friday 18:30, ' +
+      'twin sharing, ref MF-REQ-20260814-0042' });
+  check('a note with a time and a reference in it still goes',
+    fine.sheet.ok === true && waSent.length === sentBefore + 1,
+    JSON.stringify(fine));
 }
 
 // ── 7. The supplier reserves ──────────────────────────────────────────

@@ -630,3 +630,26 @@ String reportNote(
       '${l.day.toString().padLeft(2, '0')}/'
       '${l.month.toString().padLeft(2, '0')}/${l.year}';
 }
+
+/// The Selling figure each invoiced booking contributes to a report.
+///
+/// REVENUE, not the grand total: the ledger posts a sale net of tax
+/// (`InvoiceDoc.revenuePkr`, wave 12), because tax collected for the
+/// government is not the agency's income at any point. The panel used
+/// to feed `totalPkr` here, so Profit by Service, Day and Month
+/// overstated sales and gross profit by every rupee of tax, and
+/// disagreed with the P&L for the same month.
+///
+/// Cancelled invoices are excluded, exactly as the invoices screen
+/// excludes them from its own totals: a void document must not become a
+/// booking's Selling figure.
+Map<String, int> invoiceSellingTotals(Iterable<InvoiceDoc> invoices) => {
+      for (final i in invoices)
+        if (i.status != 'cancelled') i.number: i.revenuePkr,
+    };
+
+/// What each invoiced booking has actually been paid, same exclusion.
+Map<String, int> invoicePaidTotals(Iterable<InvoiceDoc> invoices) => {
+      for (final i in invoices)
+        if (i.status != 'cancelled') i.number: i.paidPkr,
+    };

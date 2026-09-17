@@ -905,6 +905,9 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ? e!.createdBy
                 : (me?.email ?? ''),
             isTestAccount: e?.isTestAccount ?? false,
+            // Theirs, not the editor's: the preferences the member set
+            // on the notification matrix survive an HR edit.
+            notify: e?.notify,
           ));
       if (context.mounted) {
         Navigator.pop(context);
