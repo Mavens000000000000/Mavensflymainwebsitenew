@@ -1234,7 +1234,17 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       // Any array of arrays is stored as its JSON text and the client
       // decodes it; nothing else changes shape. An answer too large for
       // a document says so, rather than being lost.
-      const MAX_RESULT_BYTES = 700 * 1024;
+      // 256 KB, not the document limit. The Logs screen tails the LAST
+      // 120 gatewayJobs documents whole — Firestore's client SDK has no
+      // field projection — so every byte stored here is a byte that
+      // screen downloads 120 times over. Almost every action answers
+      // with counts and ids; only a sheet read is bulk, and the
+      // server-side importer ("Sync now") has no such ceiling because
+      // it never passes the rows through a browser at all. Splitting
+      // the payload into a subcollection so the ledger stops carrying
+      // it is the real fix, and is on the owner's list rather than in
+      // a change that is holding up a production deploy.
+      const MAX_RESULT_BYTES = 256 * 1024;
       const firestoreSafe = (v) => {
         if (Array.isArray(v)) {
           return v.some((x) => Array.isArray(x))
