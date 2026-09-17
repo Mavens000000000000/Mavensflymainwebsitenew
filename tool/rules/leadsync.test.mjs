@@ -233,8 +233,17 @@ console.log('\n10. wiring: server route, auth, cron, client order');
   check('the route branch runs the importer, not a raw forward',
     /action === "syncLeadSheet"/.test(SRV) &&
     /require\("\.\/sheets-import"\)/.test(SRV));
+  // Sync is reached three ways, and the rig names all three because
+  // the gate was rewritten once already: it used to demand crm.edit
+  // alone, which locked out the very accounts the permission catalogue
+  // sells "Sheets · Run syncs" to. Whoever narrows it again has to
+  // delete a named expectation to do it.
   check('a sales operator with crm.edit may sync',
-    /perms\["crm\.edit"\] === true/.test(SRV));
+    /sheetActions = \["syncLeadSheet", "readLeadsSheet"\]/.test(SRV) &&
+    /holds\("crm\.edit", "sheets\.sync", "sheets\.manage"\)/.test(SRV));
+  check('so may a sheets operator, which is what the catalogue sells',
+    /'sheets\.sync': 'sheets\.view'/
+      .test(read('lib/data/models/permissions.dart')));
 
   const CRON = read('server/crons.js');
   check('the server syncs every 5 minutes on its own clock',

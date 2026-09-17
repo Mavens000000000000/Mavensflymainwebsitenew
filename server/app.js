@@ -1,14 +1,31 @@
 /**
  * The HTTP surface of the MavensFly API service.
  *
- * Exactly two public routes, because the old backend had exactly one
- * HTTPS function plus a health probe the platform used to provide:
+ * The routes, and who may reach them. It used to say "exactly two
+ * public routes", which was true of the Cloud Function this replaced
+ * and has not been true of this file for a long time — somebody
+ * reviewing the attack surface from that sentence would conclude there
+ * were no admin routes to check.
  *
- *   GET  /healthz               liveness for Docker/Traefik
- *   GET|POST /trackRequest      the public tracker, same contract as the
- *                               Cloud Function it replaces (?phone= or
- *                               JSON body {phone}); CORS open, like the
- *                               function's `cors: true`.
+ *   PUBLIC, unauthenticated by design
+ *     GET  /healthz                    liveness for Docker/Traefik
+ *     GET|POST /trackRequest           the public tracker (?phone= or
+ *                                      JSON {phone}); CORS open
+ *     POST /campaign/track             landing-page analytics
+ *
+ *   PUBLIC, but only with the document's own unguessable key
+ *     GET /q/o/:token  /q/v/:token     quotation open / view pixels
+ *     GET /quote-pdf/:id?k=            the customer's quotation
+ *     GET /voucher-pdf/:id?k=          the traveller's voucher
+ *     GET /booking-voucher-pdf/...     one component's voucher
+ *
+ *   STAFF, Firebase ID token checked against staff/{email}
+ *     POST /admin/voucher/:id
+ *     POST /admin/booking-voucher/:number/:componentId
+ *     POST /admin/gateway              the whitelisted Gateway actions
+ *
+ *   OPERATIONAL
+ *     GET /healthz/reads /healthz/config /healthz/net
  *
  * Everything else the backend does is Firestore listeners and cron —
  * see triggers.js and crons.js. Kept as a factory so the test rig can
@@ -612,7 +629,12 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     const staff = email
       ? (await db.collection("staff").doc(email).get()).data()
       : null;
-    const ok = !!staff && staff.enabled !== false &&
+    // `=== true`, not `!== false`. firestore.rules reads `enabled ==
+    // true` and StaffMember.fromMap defaults it to false, so a staff
+    // document written without the field — an import, a script, the
+    // Firebase console — was locked out everywhere a human looked and
+    // still passed this gate.
+    const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
         ((staff.perms || {})[permission] === true));
     if (!ok) {
@@ -1106,11 +1128,23 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           "appendCentralLead", "updateCentralLeads",
           "createBookingSheet", "setBookingSheet", "refreshBookingSheet",
         ];
-        allowed = !!staff && staff.enabled !== false &&
+        // The Sheets screen is reached on sheets.view and its buttons
+        // are the sheets.* rights the catalogue advertises ("Run
+        // syncs"); firestore.rules already accepts sheets.manage,
+        // sheets.sync or crm.edit on a connection. Only this gate
+        // insisted on crm.edit, so an account ticked for sheets.sync
+        // pressed Sync now, got a 403, and fell through to the legacy
+        // browser importer — which works only on a link-shared sheet,
+        // the one thing a sheet of customer names must never be.
+        const sheetActions = ["syncLeadSheet", "readLeadsSheet"];
+        const holds = (...keys) => keys.some((k) => perms[k] === true);
+        allowed = !!staff && staff.enabled === true &&
           (staff.role === "systemAdmin" || legacyStaff(staff) ||
-            (crmActions.includes(act)
-              ? perms["crm.edit"] === true
-              : perms["procurement.manage"] === true));
+            (sheetActions.includes(act)
+              ? holds("crm.edit", "sheets.sync", "sheets.manage")
+              : crmActions.includes(act)
+                ? holds("crm.edit")
+                : holds("procurement.manage")));
       }
       if (!allowed) {
         log.warn("admin gateway denied", { email });
@@ -1164,9 +1198,30 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       if (lockKey) runningGatewayJobs.set(lockKey, jobRef.id);
       res.status(202).json({ ok: true, jobId: jobRef.id });
 
-      const finish = (result) => jobRef.set({
-        ...result, finishedAt: new Date().toISOString(),
-      }, { merge: true }).catch(() => {});
+      // The ONLY way an outcome reaches the operator. A swallowed
+      // failure here leaves the job reading "running" for ever, and the
+      // client then tells them it "has NOT failed: check again shortly,
+      // do not re-click" — about a send that failed, or a vendor sheet
+      // that was created and must not be created twice. Retried, and
+      // logged when it still will not write.
+      const finish = async (result) => {
+        const body = { ...result, finishedAt: new Date().toISOString() };
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await jobRef.set(body, { merge: true });
+            return;
+          } catch (e) {
+            if (attempt === 3) {
+              log.error("gateway job outcome not recorded", {
+                jobId: jobRef.id, action: String(action || ""),
+                status: body.status, error: String(e).slice(0, 200),
+              });
+              return;
+            }
+            await new Promise((r) => setTimeout(r, attempt * 250));
+          }
+        }
+      };
 
       try {
         if (action === "vendorOtpSend" || action === "vendorOtpCheck" ||
@@ -1690,6 +1745,42 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // bookings were already landing on Services. Sending it means
         // adding a service to SERVICE_LABELS adds its tab on the next
         // refresh, with no second edit and no Apps Script deployment.
+        // ── A ROUTE THAT OPENED ANY SPREADSHEET IT WAS HANDED ──────
+        //
+        // readLeadsSheet forwarded a client-supplied `sheetId` and the
+        // Gateway opened it with no allow-list check at all — so anyone
+        // who could reach this action could read up to 5,000 rows of
+        // ANY spreadsheet the company Google account can open: a
+        // supplier's confidential rate sheet, the Confirmed Booking
+        // Data register, the Central Leads register with every
+        // customer's name and phone number. The /vendors collection is
+        // gated on procurement.view precisely because a vendor record
+        // carries that sheet's credential; this route went around it.
+        //
+        // The sheet is resolved from a registered sheetConnection now.
+        // A connectionId is looked up server-side; a raw sheetId is
+        // accepted only when some connection already holds it.
+        if (action === "readLeadsSheet") {
+          const conns = await db.collection("sheetConnections").get()
+            .catch(() => null);
+          const rows = conns ? conns.docs : [];
+          const byId = String(params.connectionId || "");
+          const conn = byId
+            ? rows.find((d) => d.id === byId)
+            : rows.find((d) => String((d.data() || {}).sheetId || "") ===
+                String(params.sheetId || ""));
+          if (!conn) {
+            await finish({ status: "failed",
+              error: "that sheet is not a registered lead connection — " +
+                "add it under Google Sheets first" });
+            return;
+          }
+          const c = conn.data() || {};
+          params = { ...params, sheetId: String(c.sheetId || "") };
+          if (c.tabName) params.tab = String(c.tabName);
+          if (c.gid) params.gid = String(c.gid);
+          delete params.connectionId;
+        }
         // Adopting an existing sheet as a customer register: refused
         // when any vendor record holds that sheet. Every lead's name,
         // phone and email would otherwise land in a sheet a supplier
@@ -1723,9 +1814,34 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           ...extra,
         });
         if (action === "rotateToken" && r.ok) {
-          await db.doc("settings/integrations")
-            .set({ sheetToken: String(params.newToken || "") },
-              { merge: true });
+          // The Gateway has already rotated. If this write fails, the
+          // two ends part: every later call authenticates with the
+          // token Firestore still holds, which the Gateway no longer
+          // accepts — and the rotate button cannot repair it, because
+          // it authenticates the same way. Someone then has to edit a
+          // Script Property by hand. Retried, and if it still will not
+          // write the operator is told WHICH end moved.
+          let stored = false;
+          for (let attempt = 1; attempt <= 3 && !stored; attempt++) {
+            try {
+              await db.doc("settings/integrations")
+                .set({ sheetToken: String(params.newToken || "") },
+                  { merge: true });
+              stored = true;
+            } catch (e) {
+              if (attempt === 3) {
+                log.error("token rotated on the Gateway only", {
+                  error: String(e).slice(0, 200) });
+                await finish({ status: "failed",
+                  error: "the Gateway now holds the NEW token and this " +
+                    "server could not store it — every sheet call will " +
+                    "fail until it is saved. Press Rotate again with " +
+                    "the same new token." });
+                return;
+              }
+              await new Promise((rs) => setTimeout(rs, attempt * 250));
+            }
+          }
           // Every supplier endpoint re-proves itself against the NEW
           // token: tokenOk flips false HERE, server-side, and the next
           // successful pull flips it back per vendor. The client used

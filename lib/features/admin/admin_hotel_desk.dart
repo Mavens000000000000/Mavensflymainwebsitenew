@@ -99,6 +99,20 @@ final legacyVendorsProvider = StreamProvider<List<Vendor>>((ref) {
           ]);
 });
 
+/// Does the signed-in staffer hold [perm]?
+///
+/// server/app.js checks the SAME key on /admin/gateway before it will
+/// do any of this: the CRM registers on `crm.edit`, everything else on
+/// `procurement.manage`. The desk asked nobody, so an operator with
+/// procurement.view saw every button, pressed one, and got a 403 that
+/// reads like a fault. Offering a button that can only refuse is worse
+/// than not offering it: it teaches people the tool is broken.
+///
+/// Call it from a build method — it watches, so a permission change
+/// takes the button away without a reload.
+bool canReach(WidgetRef ref, String perm) =>
+    staffCan(ref.watch(staffSelfProvider).value, perm);
+
 /// The agency's margin rules — `settings/margins`.
 ///
 /// Empty means every quote is sold at the supplier's own rate, which is
@@ -2151,12 +2165,18 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   label: const Text('Settings'),
                 ),
               // The audit's answer to "is any of this actually working":
-              // every integration asked live, in one place.
-              OutlinedButton.icon(
-                onPressed: () => _showDiagnostics(context),
-                icon: const Icon(Icons.monitor_heart_outlined, size: 16),
-                label: const Text('Diagnostics'),
-              ),
+              // every integration asked live, in one place. It runs
+              // testGateway, listVendorSheets and an allow-list audit —
+              // three /admin/gateway actions, all on
+              // `procurement.manage` — so without that key the report
+              // comes back as three failures that say nothing about the
+              // integrations and everything about the reader.
+              if (canReach(ref, 'procurement.manage'))
+                OutlinedButton.icon(
+                  onPressed: () => _showDiagnostics(context),
+                  icon: const Icon(Icons.monitor_heart_outlined, size: 16),
+                  label: const Text('Diagnostics'),
+                ),
               // The internal master register — every lead, one row each.
               //
               // Gated on `crm.edit`, which is what the SERVER requires:
@@ -2178,12 +2198,18 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   label: const Text('Central Leads'),
                 ),
               // Its sibling on the other side of the sale: one row per
-              // confirmed booking, for the booking's whole life.
-              OutlinedButton.icon(
-                onPressed: () => _showBookingSheet(context),
-                icon: const Icon(Icons.event_note_outlined, size: 16),
-                label: const Text('Booking Data'),
-              ),
+              // confirmed booking, for the booking's whole life — and
+              // gated the same way, because createBookingSheet,
+              // setBookingSheet and refreshBookingSheet sit in the
+              // server's `crmActions` beside the Central Leads ones.
+              // This sheet carries customer names and phone numbers;
+              // `crm.edit` is the key that says you may hold those.
+              if (canReach(ref, 'crm.edit'))
+                OutlinedButton.icon(
+                  onPressed: () => _showBookingSheet(context),
+                  icon: const Icon(Icons.event_note_outlined, size: 16),
+                  label: const Text('Booking Data'),
+                ),
               // The desk's two manuals, generated on demand so they can
               // never drift from what the buttons actually do without the
               // code diff showing it. The supplier guide contains nothing
@@ -3786,6 +3812,9 @@ class _RequestDialog extends ConsumerStatefulWidget {
 class _RequestDialogState extends ConsumerState<_RequestDialog> {
   String _sort = 'price';
 
+  /// The same key /admin/gateway checks. Build-time only.
+  bool _can(String perm) => canReach(ref, perm);
+
   @override
   Widget build(BuildContext context) {
     // Loading, denied and deleted all rendered the same blank panel,
@@ -4031,7 +4060,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 // vendor ends up holding space for a sale that was never
                 // ours to make.
                 OutlinedButton.icon(
-                  onPressed: r.selectedQuoteId.isEmpty
+                  onPressed: r.selectedQuoteId.isEmpty ||
+                          !_can('procurement.manage')
                       ? null
                       : () => _vendorAsk(context, r, ask: _VendorAsk.book),
                   icon: const Icon(Icons.event_available_outlined, size: 15),
@@ -4046,7 +4076,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 // confirmed with the vendor named, because "issue it"
                 // sent to the wrong supplier is not recoverable.
                 OutlinedButton.icon(
-                  onPressed: r.selectedQuoteId.isEmpty
+                  // `needBooking` and `paymentReceived` are gateway
+                  // actions on `procurement.manage`. Left ungated, a
+                  // staffer without it pressed "Payment received",
+                  // watched "Telling the vendor to issue…" sit on screen
+                  // for twenty seconds, and got a refusal — with no way
+                  // to tell whether the supplier had been told or not.
+                  onPressed: r.selectedQuoteId.isEmpty ||
+                          !_can('procurement.manage')
                       ? null
                       : () => _vendorAsk(context, r, ask: _VendorAsk.pay),
                   icon: const Icon(Icons.payments_outlined, size: 15),
@@ -4899,10 +4936,18 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             IconButton(
               tooltip: r.email.trim().isEmpty
                   ? 'No customer email on this request'
-                  : 'Email the quotation to ${r.email}',
+                  : !_can('procurement.manage')
+                      ? 'Sending mail from the company account needs '
+                          'the Procurement · Manage permission'
+                      : 'Email the quotation to ${r.email}',
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.mail_outline, size: 18),
-              onPressed: r.email.trim().isEmpty
+              // `emailQuote` sends from the company Google account, so
+              // the server holds it to `procurement.manage` like every
+              // other Gateway action. Disabled rather than hidden: the
+              // colleague who CAN send is the point of the tooltip.
+              onPressed: r.email.trim().isEmpty ||
+                      !_can('procurement.manage')
                   ? null
                   : () async {
                       // Server-composed, server-addressed: the API reads
@@ -6138,6 +6183,13 @@ class _VendorDialog extends ConsumerStatefulWidget {
 }
 
 class _VendorDialogState extends ConsumerState<_VendorDialog> {
+  /// Every button in the Gateway panel — create, sync, verify, migrate,
+  /// re-share, revoke, test — is an /admin/gateway action outside the
+  /// server's `crmActions`, so all of them need `procurement.manage`.
+  /// So does the WhatsApp OTP pair, which sends through the same door.
+  /// Build-time only: it watches.
+  bool get _canUseGateway => canReach(ref, 'procurement.manage');
+
   late final _name =
       TextEditingController(text: widget.existing?.name ?? '');
   late final _contact =
@@ -7336,11 +7388,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             const Spacer(),
             if (widget.existing != null && !_waVerified) ...[
               TextButton(
-                onPressed: _otpBusy ? null : _sendOtp,
+                onPressed: _otpBusy || !_canUseGateway ? null : _sendOtp,
                 child: Text(_otpBusy ? 'Working…' : 'Send code'),
               ),
               TextButton(
-                onPressed: _otpBusy ? null : _checkOtp,
+                onPressed: _otpBusy || !_canUseGateway ? null : _checkOtp,
                 child: const Text('Enter code'),
               ),
               TextButton(
@@ -7481,18 +7533,29 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               ),
             ),
           ),
+          // Why they are all greyed out, said once, instead of ten
+          // buttons that look broken.
+          if (!_canUseGateway)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                  'Read-only: creating, syncing and re-sharing a vendor '
+                  'sheet needs the Procurement · Manage permission. Ask '
+                  'an admin, or ask a colleague who has it to run it.',
+                  style: AppType.bodySmall(color: cc.textTertiary)),
+            ),
           Wrap(spacing: 6, runSpacing: 4, children: [
             if (_sheetIdNow().isEmpty)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.add_chart, size: 16),
                 label: const Text('Create sheet'),
-                onPressed: _gwBusy ? null : _createSheet,
+                onPressed: _gwBusy || !_canUseGateway ? null : _createSheet,
               ),
             if (_sheetIdNow().isNotEmpty) ...[
               OutlinedButton.icon(
                 icon: const Icon(Icons.sync, size: 16),
                 label: const Text('Sync tabs'),
-                onPressed: _gwBusy ? null : _syncTabs,
+                onPressed: _gwBusy || !_canUseGateway ? null : _syncTabs,
               ),
               // "Every header is present" was true of the Group Tickets
               // tab the whole time "Fare type" sat behind the hidden
@@ -7501,7 +7564,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.rule, size: 16),
                 label: const Text('Verify layout'),
-                onPressed: _gwBusy ? null : _verifyLayout,
+                onPressed: _gwBusy || !_canUseGateway ? null : _verifyLayout,
               ),
               // Sync tabs skips the paint on a tab whose layout is
               // already right — that is what took it from ~240 round
@@ -7512,7 +7575,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.format_paint_outlined, size: 16),
                 label: const Text('Repair formatting'),
-                onPressed: _gwBusy ? null : () => _syncTabs(force: true),
+                onPressed: _gwBusy || !_canUseGateway ? null : () => _syncTabs(force: true),
               ),
               // A live supplier sheet holding real quoted fares is not
               // a place to discover that a migration plan was wrong.
@@ -7520,12 +7583,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.preview_outlined, size: 16),
                 label: const Text('Plan migration (dry run)'),
-                onPressed: _gwBusy ? null : _planMigration,
+                onPressed: _gwBusy || !_canUseGateway ? null : _planMigration,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_add_alt, size: 16),
                 label: const Text('Re-share'),
-                onPressed: _gwBusy ? null : _reshare,
+                onPressed: _gwBusy || !_canUseGateway ? null : _reshare,
               ),
               // The undo for "anyone with the link". It closes the link
               // and nothing else: every vendor added by email keeps the
@@ -7534,23 +7597,23 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.lock_outline, size: 16),
                 label: const Text('Make private'),
-                onPressed: _gwBusy ? null : _makePrivate,
+                onPressed: _gwBusy || !_canUseGateway ? null : _makePrivate,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_off_outlined, size: 16),
                 label: const Text('Revoke access'),
-                onPressed: _gwBusy ? null : _revoke,
+                onPressed: _gwBusy || !_canUseGateway ? null : _revoke,
               ),
               if (_hook.text.trim().isNotEmpty)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.merge_type, size: 16),
                   label: const Text('Migrate to Gateway'),
-                  onPressed: _gwBusy ? null : _migrateToGateway,
+                  onPressed: _gwBusy || !_canUseGateway ? null : _migrateToGateway,
                 ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.network_check, size: 16),
                 label: const Text('Test now'),
-                onPressed: _gwBusy ? null : _testNow,
+                onPressed: _gwBusy || !_canUseGateway ? null : _testNow,
               ),
             ],
           ]),

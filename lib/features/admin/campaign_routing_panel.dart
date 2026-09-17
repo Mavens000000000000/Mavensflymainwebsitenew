@@ -122,6 +122,14 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
             'an admin to grant it, or to set the routing.',
             style: AppType.bodySmall(color: cc.warning)),
       ],
+      if (!_canMakeSheet) ...[
+        const SizedBox(height: 6),
+        Text(
+            'Creating the campaign sheet needs the procurement.manage '
+            'permission. Everything else on this panel saves normally; '
+            'ask an admin to make the sheet.',
+            style: AppType.bodySmall(color: cc.warning)),
+      ],
       const SizedBox(height: 10),
 
       // ── Category. Drives the sheet columns and vendor-facing
@@ -398,6 +406,12 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
     );
   }
 
+  /// createVendorSheet is gated on procurement.manage by the API, and
+  /// the digital-marketing defaults this panel exists for hold no
+  /// procurement key at all.
+  bool get _canMakeSheet =>
+      staffCan(ref.read(staffSelfProvider).value, 'procurement.manage');
+
   Widget _sheetBlock() {
     final has = _r.sheetId.isNotEmpty;
     return Container(
@@ -427,7 +441,15 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
-            onPressed: _creatingSheet || has ? null : _createSheet,
+            // createVendorSheet is gated on procurement.manage by the
+            // API, and the marketing defaults the routing panel exists
+            // for hold no procurement key at all — so the one button
+            // that gives a campaign its leads sheet answered "not
+            // authorised", and the campaign saved with no sheet to
+            // receive a row.
+            onPressed: _creatingSheet || has || !_canMakeSheet
+                ? null
+                : _createSheet,
             icon: _creatingSheet
                 ? const SizedBox(
                     width: 14, height: 14,
