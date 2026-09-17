@@ -102,9 +102,33 @@ console.log('\n3. readLeadsSheet opens a REGISTERED sheet, not any sheet');
   check('an unregistered id is refused, not forwarded',
     /not a registered lead connection/.test(APP));
   check('the sheet id sent on is the STORED one',
-    /params = \{ \.\.\.params, sheetId: String\(c\.sheetId \|\| ""\) \}/
-      .test(APP),
+    /params\.sheetId = String\(c\.sheetId \|\| ""\)/.test(APP),
     'reading it back from the client is the hole, not the fix');
+  // `params` is a const binding. The first cut of this branch did
+  // `params = { ...params, ... }`, which throws TypeError the moment
+  // readLeadsSheet is called at all — a gate that refuses everyone,
+  // including the five-minute importer.
+  check('it mutates params rather than rebinding a const',
+    /const \{ action, \.\.\.params \} = req\.body/.test(APP) &&
+    !/\n\s*params = \{/.test(APP));
+  // A LEGACY vendor's own quote sheet is read through THIS action:
+  // admin_hotel_desk's quote pull and the vendor diagnostics both call
+  // SheetsSyncService.fetchRows with an ad-hoc SheetConnection built
+  // from the vendor record, and that id lives in hotelVendors. Refuse
+  // it and fetchRows falls through to the public CSV export, which
+  // 404s on a private sheet — and the desk tells the operator to share
+  // a sheet of supplier pricing as "Anyone with the link".
+  check('a vendor quote sheet is still readable, on procurement.manage',
+    /vendorHoldingSheet\(db, wanted\)/.test(APP) &&
+    /holdsPerm\("procurement\.manage"\)/.test(APP));
+  check('the desk really does read a vendor sheet through fetchRows',
+    /sheets\.fetchRows\(SheetConnection\(/.test(DESK) &&
+    /action': 'readLeadsSheet'/.test(
+      read('lib/data/sheets/sheets_sync.dart')),
+    'if this stops being true the vendor branch can go');
+  check('and the permission is answerable at that point',
+    /let holdsPerm = \(\) => allowed;/.test(APP) &&
+    /holdsPerm = holds;/.test(APP));
 }
 
 console.log('\n4. the desk offers only what the API will do');
@@ -167,6 +191,20 @@ console.log('\n6. an outcome always reaches the operator');
   check('rotateToken says WHICH end moved when the store fails',
     /the Gateway now holds the NEW token/.test(APP),
     'otherwise the two ends part and the repair button cannot authenticate');
+  // The retry above is worthless against a value Firestore will NEVER
+  // accept. A sheet read answers with `rows: [[…], […]]`, and an array
+  // inside an array is rejected every time — so the outcome is made
+  // storable before it is stored.
+  check('the outcome is made storable before it is stored',
+    /const firestoreSafe = \(v\) =>/.test(APP) &&
+    /v\.some\(\(x\) => Array\.isArray\(x\)\)/.test(APP));
+  check('an answer too large to record says so instead of vanishing',
+    /MAX_RESULT_BYTES/.test(APP) &&
+    /too large to record as a job result/.test(APP));
+  check('and the client decodes the rows it gets back',
+    /rows is String/.test(read('lib/data/sheets/sheets_sync.dart')) &&
+    /json\.decode\(rows\)/.test(read('lib/data/sheets/sheets_sync.dart')),
+    'a server that encodes and a client that does not is the same bug twice');
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed`);

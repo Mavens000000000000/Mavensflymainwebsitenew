@@ -1076,6 +1076,147 @@ console.log('17. mutating gateway jobs are serialized per sheet');
   slowGw2.close();
 }
 
+console.log('\n9j. readLeadsSheet opens a REGISTERED sheet, and only that');
+{
+  // The route used to forward whatever `sheetId` the browser sent, and
+  // the Gateway opened it as the company Google account: up to 5,000
+  // rows of ANY spreadsheet that account can see. This section presses
+  // the real route against a Gateway that RECORDS what it was asked
+  // for, because the check is about the payload that leaves the
+  // building, not about the answer that comes back.
+  const seen = [];
+  const gw = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      try { seen.push(JSON.parse(body)); } catch { seen.push({ raw: body }); }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, rows: [['name'], ['Ali']] }));
+    });
+  });
+  await new Promise((r) => gw.listen(0, '127.0.0.1', r));
+  await db.doc('settings/integrations').set({
+    gatewayUrl: `http://127.0.0.1:${gw.address().port}/exec`,
+    sheetToken: 'TEST-TOKEN',
+  }, { merge: true });
+
+  await db.doc('sheetConnections/saudi').set({
+    name: 'Saudi Promo', sheetId: 'LEADS-1', tabName: 'Leads', dept: 'sales',
+  });
+  await db.doc('hotelVendors/vZZ').set({
+    name: 'ZZ INTERNAL TEST VENDOR', sheetId: 'VEND-1',
+    sheetWebhookUrl: 'https://script.google.com/legacy/exec',
+  });
+
+  const appAs = (email) => createApp(db, { log, auth: {
+    verifyIdToken: async () => ({ email }),
+  } });
+  const serve = async (a) => {
+    const srv2 = await new Promise((r) => {
+      const x = a.listen(0, '127.0.0.1', () => r(x));
+    });
+    return { srv: srv2, base: `http://127.0.0.1:${srv2.address().port}` };
+  };
+  const settle = async (jobId) => {
+    let j = null;
+    for (let i = 0; i < 40 && (!j || j.status === 'running'); i++) {
+      await sleep(150);
+      j = (await db.doc(`gatewayJobs/${jobId}`).get()).data();
+    }
+    return j || {};
+  };
+
+  const owner = await serve(appAs('m.mukhtar.ali445@gmail.com'));
+  const press = async (base, params) => {
+    const r = await fetch(`${base}/admin/gateway`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json',
+        Authorization: 'Bearer x' },
+      body: JSON.stringify({ action: 'readLeadsSheet', ...params }),
+    });
+    const b = await r.json().catch(() => ({}));
+    return { status: r.status, body: b,
+      job: b.jobId ? await settle(b.jobId) : null };
+  };
+
+  // 1. The registered connection, by its sheet id.
+  const a = await press(owner.base, { sheetId: 'LEADS-1' });
+  ok(a.job && a.job.status === 'done',
+    'a registered lead sheet is read');
+  ok(seen.length === 1 && seen[0].sheetId === 'LEADS-1' &&
+     seen[0].tab === 'Leads',
+    'the Gateway is asked for the STORED id and tab');
+  // Firestore cannot hold an array inside an array, which is what a
+  // sheet read IS. Before this, the job write was rejected, the
+  // rejection was swallowed, and the job read 'running' for ever —
+  // every readLeadsSheet through this route, since the day it shipped.
+  const rowsBack = a.job && a.job.result && a.job.result.rows;
+  ok(typeof rowsBack === 'string' &&
+     JSON.parse(rowsBack)[1][0] === 'Ali',
+    'the rows come back whole, as JSON text the client decodes');
+
+  // 2. By connectionId — the id is resolved server-side and the
+  //    connectionId itself never reaches the Apps Script.
+  const b = await press(owner.base, { connectionId: 'saudi' });
+  ok(b.job && b.job.status === 'done', 'a connectionId resolves');
+  ok(seen.length === 2 && seen[1].sheetId === 'LEADS-1' &&
+     !('connectionId' in seen[1]),
+    'the connectionId is consumed here, not forwarded');
+
+  // 3. THE HOLE: an id nobody registered.
+  const c = await press(owner.base, { sheetId: 'SOMEONE-ELSES-SHEET' });
+  ok(c.job && c.job.status === 'failed' &&
+     /not a registered/.test(String(c.job.error || '')),
+    'an unregistered spreadsheet is refused');
+  ok(seen.length === 2,
+    'and the Gateway was never asked for it — refused BEFORE the call');
+
+  // 4. A legacy vendor's own quote sheet is the other register this
+  //    action legitimately reads (the desk's quote pull and the vendor
+  //    diagnostics both come through here).
+  const d = await press(owner.base, { sheetId: 'VEND-1' });
+  ok(d.job && d.job.status === 'done' &&
+     seen.length === 3 && seen[2].sheetId === 'VEND-1',
+    'a vendor quote sheet is still readable');
+  owner.srv.close();
+
+  // 5. A staffer with the sheets key the catalogue sells may sync
+  //    leads — and may NOT read a supplier's rates with it.
+  await db.doc('staff/sheets@mavensfly.test').set({
+    name: 'Sheets Operator', enabled: true, department: 'marketing',
+    perms: { 'sheets.view': true, 'sheets.sync': true },
+  });
+  const op = await serve(appAs('sheets@mavensfly.test'));
+  const e = await press(op.base, { sheetId: 'LEADS-1' });
+  ok(e.status === 202 && e.job && e.job.status === 'done',
+    'sheets.sync alone opens the lead sheet');
+  const f = await press(op.base, { sheetId: 'VEND-1' });
+  ok(f.status === 202 && f.job && f.job.status === 'failed' &&
+     /Procurement/.test(String(f.job.error || '')),
+    'but not the supplier\'s rates — that needs procurement.manage');
+  op.srv.close();
+
+  // 6. A staff document written without `enabled` — an import, a
+  //    script, the Firebase console. Disabled everywhere a human looks;
+  //    this gate used to let it through on `!== false`.
+  await db.doc('staff/ghost@mavensfly.test').set({
+    name: 'Imported Row', department: 'sales',
+    perms: { 'crm.edit': true },
+  });
+  const ghost = await serve(appAs('ghost@mavensfly.test'));
+  const g = await fetch(`${ghost.base}/admin/gateway`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer x' },
+    body: JSON.stringify({ action: 'readLeadsSheet', sheetId: 'LEADS-1' }),
+  });
+  ok(g.status === 403,
+    'a staff row with no `enabled` field is refused, as the rules refuse it');
+  ghost.srv.close();
+
+  gw.close();
+}
+
 listeners.stop();
 srv.close();
 vendorSrv.close();

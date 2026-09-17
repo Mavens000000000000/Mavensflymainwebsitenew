@@ -1112,6 +1112,11 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         return;
       }
       let allowed = SUPER_ADMINS.includes(email);
+      // Whether THIS caller holds a given key. readLeadsSheet asks it a
+      // second time further down, because which register a sheet id
+      // belongs to decides which permission may open it. A super admin
+      // holds everything, so the default answers for that case.
+      let holdsPerm = () => allowed;
       if (!allowed && email) {
         const staff = (await db.collection("staff").doc(email).get()).data();
         const perms = (staff || {}).perms || {};
@@ -1137,14 +1142,22 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // browser importer — which works only on a link-shared sheet,
         // the one thing a sheet of customer names must never be.
         const sheetActions = ["syncLeadSheet", "readLeadsSheet"];
-        const holds = (...keys) => keys.some((k) => perms[k] === true);
-        allowed = !!staff && staff.enabled === true &&
-          (staff.role === "systemAdmin" || legacyStaff(staff) ||
-            (sheetActions.includes(act)
-              ? holds("crm.edit", "sheets.sync", "sheets.manage")
-              : crmActions.includes(act)
-                ? holds("crm.edit")
-                : holds("procurement.manage")));
+        // `=== true`, not `!== false`. firestore.rules reads
+        // `enabled == true` and StaffMember.fromMap defaults it to
+        // false, so a staff document written without the field — an
+        // import, a script, the Firebase console — was locked out
+        // everywhere a human looked and still passed this gate.
+        const signedIn = !!staff && staff.enabled === true;
+        const blanket = signedIn &&
+          (staff.role === "systemAdmin" || legacyStaff(staff));
+        const holds = (...keys) =>
+          blanket || (signedIn && keys.some((k) => perms[k] === true));
+        holdsPerm = holds;
+        allowed = sheetActions.includes(act)
+          ? holds("crm.edit", "sheets.sync", "sheets.manage")
+          : crmActions.includes(act)
+            ? holds("crm.edit")
+            : holds("procurement.manage");
       }
       if (!allowed) {
         log.warn("admin gateway denied", { email });
@@ -1204,7 +1217,50 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       // do not re-click" — about a send that failed, or a vendor sheet
       // that was created and must not be created twice. Retried, and
       // logged when it still will not write.
-      const finish = async (result) => {
+      //
+      // ── AND IT MUST BE STORABLE BEFORE IT IS STORED ────────────────
+      //
+      // Firestore cannot hold an array inside an array. A sheet read
+      // answers with exactly that — `rows: [[…], […]]` — so this write
+      // was REJECTED on every readLeadsSheet since the async job
+      // shipped, the rejection was swallowed by the old `.catch(() =>
+      // {})`, and the job read "running" for ever. The console waited
+      // three minutes (kGatewayWait), said "it has NOT failed: check
+      // again shortly", then fell back to the public CSV export, which
+      // 404s on a private sheet — and told the operator to share a
+      // sheet of leads as "Anyone with the link". Every symptom of that
+      // chain came from one unstorable value.
+      //
+      // Any array of arrays is stored as its JSON text and the client
+      // decodes it; nothing else changes shape. An answer too large for
+      // a document says so, rather than being lost.
+      const MAX_RESULT_BYTES = 700 * 1024;
+      const firestoreSafe = (v) => {
+        if (Array.isArray(v)) {
+          return v.some((x) => Array.isArray(x))
+            ? JSON.stringify(v)
+            : v.map((x) => firestoreSafe(x));
+        }
+        if (v && typeof v === "object") {
+          const out = {};
+          for (const [k, x] of Object.entries(v)) out[k] = firestoreSafe(x);
+          return out;
+        }
+        return v;
+      };
+      const finish = async (raw) => {
+        let result = raw;
+        if (raw && raw.result !== undefined) {
+          const safe = firestoreSafe(raw.result);
+          const size = JSON.stringify(safe || {}).length;
+          result = size > MAX_RESULT_BYTES
+            ? { status: "failed",
+                error: `the Gateway's answer is ${Math.round(size / 1024)} ` +
+                  "KB, too large to record as a job result. Use Sync now " +
+                  "on the Google Sheets screen — the server imports it " +
+                  "without passing the rows through the browser." }
+            : { ...raw, result: safe };
+        }
         const body = { ...result, finishedAt: new Date().toISOString() };
         for (let attempt = 1; attempt <= 3; attempt++) {
           try {
@@ -1745,42 +1801,6 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // bookings were already landing on Services. Sending it means
         // adding a service to SERVICE_LABELS adds its tab on the next
         // refresh, with no second edit and no Apps Script deployment.
-        // ── A ROUTE THAT OPENED ANY SPREADSHEET IT WAS HANDED ──────
-        //
-        // readLeadsSheet forwarded a client-supplied `sheetId` and the
-        // Gateway opened it with no allow-list check at all — so anyone
-        // who could reach this action could read up to 5,000 rows of
-        // ANY spreadsheet the company Google account can open: a
-        // supplier's confidential rate sheet, the Confirmed Booking
-        // Data register, the Central Leads register with every
-        // customer's name and phone number. The /vendors collection is
-        // gated on procurement.view precisely because a vendor record
-        // carries that sheet's credential; this route went around it.
-        //
-        // The sheet is resolved from a registered sheetConnection now.
-        // A connectionId is looked up server-side; a raw sheetId is
-        // accepted only when some connection already holds it.
-        if (action === "readLeadsSheet") {
-          const conns = await db.collection("sheetConnections").get()
-            .catch(() => null);
-          const rows = conns ? conns.docs : [];
-          const byId = String(params.connectionId || "");
-          const conn = byId
-            ? rows.find((d) => d.id === byId)
-            : rows.find((d) => String((d.data() || {}).sheetId || "") ===
-                String(params.sheetId || ""));
-          if (!conn) {
-            await finish({ status: "failed",
-              error: "that sheet is not a registered lead connection — " +
-                "add it under Google Sheets first" });
-            return;
-          }
-          const c = conn.data() || {};
-          params = { ...params, sheetId: String(c.sheetId || "") };
-          if (c.tabName) params.tab = String(c.tabName);
-          if (c.gid) params.gid = String(c.gid);
-          delete params.connectionId;
-        }
         // Adopting an existing sheet as a customer register: refused
         // when any vendor record holds that sheet. Every lead's name,
         // phone and email would otherwise land in a sheet a supplier
@@ -1798,6 +1818,69 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
                   : "Central Leads register") +
                 " must be a sheet no vendor has been given." });
             return;
+          }
+        }
+        // ── A ROUTE THAT OPENED ANY SPREADSHEET IT WAS HANDED ──────
+        //
+        // readLeadsSheet forwarded a client-supplied `sheetId` and the
+        // Gateway opened it with no allow-list check at all — so anyone
+        // who could reach this action could read up to 5,000 rows of
+        // ANY spreadsheet the company Google account can open: a
+        // supplier's confidential rate sheet, the Confirmed Booking
+        // Data register, the Central Leads register with every
+        // customer's name and phone number. The /vendors collection is
+        // gated on procurement.view precisely because a vendor record
+        // carries that sheet's credential; this route went around it.
+        //
+        // The id must now name a sheet the CRM already knows about, and
+        // WHICH register it is in decides who may open it:
+        //
+        //   sheetConnections  a campaign lead sheet — customer names and
+        //                     numbers. The sheets/CRM keys, as above.
+        //   hotelVendors      a LEGACY vendor's own quote sheet, read by
+        //                     the desk's quote pull and by the vendor
+        //                     diagnostics through the same action. That
+        //                     is supplier pricing, so procurement.manage
+        //                     — the key that opens the vendor record
+        //                     holding the id in the first place.
+        //
+        // Anything else is refused. Leaving the vendor case out is not
+        // "safer": fetchRows falls back to the public CSV export, which
+        // 404s on a private sheet, and the desk then asks the operator
+        // to publish a supplier's rates to the open web.
+        if (action === "readLeadsSheet") {
+          const wanted = String(params.sheetId || "");
+          const byId = String(params.connectionId || "");
+          const conns = await db.collection("sheetConnections").get()
+            .catch(() => null);
+          const conn = (conns ? conns.docs : []).find((d) => byId
+            ? d.id === byId
+            : String((d.data() || {}).sheetId || "") === wanted);
+          if (conn) {
+            // Whatever the client sent, the STORED id is what goes on.
+            const c = conn.data() || {};
+            params.sheetId = String(c.sheetId || "");
+            if (c.tabName) params.tab = String(c.tabName);
+            if (c.gid) params.gid = String(c.gid);
+            delete params.connectionId;
+          } else {
+            // The same helper the register guard below uses, so "a
+            // vendor's sheet" means one thing in this file.
+            const holder = await vendorHoldingSheet(db, wanted);
+            if (!holder) {
+              await finish({ status: "failed",
+                error: "that sheet is not a registered lead connection " +
+                  "or vendor sheet — connect it under Google Sheets, or " +
+                  "save it on the vendor, first" });
+              return;
+            }
+            if (!holdsPerm("procurement.manage")) {
+              await finish({ status: "failed",
+                error: `that is ${holder}'s own quote sheet — reading ` +
+                  "it needs the Procurement · Manage permission" });
+              return;
+            }
+            delete params.connectionId;
           }
         }
         const bookingSheetActions = ["createBookingSheet",
