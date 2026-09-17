@@ -652,7 +652,14 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
-    if (!perms.admin) return const _AdminOnly();
+    // Both screens write /settings, which firestore.rules reserves for
+    // the owner: a finance admin who is not the owner used to get the
+    // form and a refusal on Save.
+    if (!perms.admin ||
+        ref.watch(staffSelfProvider).value?.department !=
+            Department.superAdmin) {
+      return const _AdminOnly();
+    }
     final settings = ref.watch(pricingSettingsProvider).value;
     if (!_loaded && settings != null) {
       _tax.text = '${(settings['taxPct'] as num?) ?? 0}';
@@ -910,7 +917,14 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
-    if (!perms.admin) return const _AdminOnly();
+    // Both screens write /settings, which firestore.rules reserves for
+    // the owner: a finance admin who is not the owner used to get the
+    // form and a refusal on Save.
+    if (!perms.admin ||
+        ref.watch(staffSelfProvider).value?.department !=
+            Department.superAdmin) {
+      return const _AdminOnly();
+    }
     final settings = ref.watch(docSettingsProvider).value;
     if (!_loaded && settings != null) {
       _terms.text = settings['terms'] as String? ?? '';
@@ -1226,7 +1240,9 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
               ],
               const SizedBox(height: AppSpace.md),
             ],
-            Row(children: [
+            // Wrap: on a phone the second button — the one that
+            // actually re-posts — was drawn past the panel edge.
+            Wrap(spacing: AppSpace.md, runSpacing: AppSpace.sm, children: [
               OutlinedButton.icon(
                 onPressed: _busy ? null : _dryRun,
                 icon: const Icon(Icons.fact_check_outlined, size: 16),
@@ -1235,7 +1251,6 @@ class _TaxSplitCardState extends ConsumerState<_TaxSplitCard> {
                     : 'Check what would change'),
               ),
               if (plan != null && !plan.isEmpty) ...[
-                const SizedBox(width: AppSpace.md),
                 FilledButton.icon(
                   onPressed: _busy ? null : _apply,
                   icon: const Icon(Icons.playlist_add_check, size: 16),

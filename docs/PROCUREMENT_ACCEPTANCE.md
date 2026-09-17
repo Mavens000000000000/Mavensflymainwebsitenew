@@ -10,10 +10,14 @@ This is the same journey, run against production, by hand, once. It takes
 about twenty minutes and it is the difference between "the code is
 correct" and "it works".
 
-> **Do not start until Task 0a in `OWNER-TODO.md` is done.** Until those
-> five IAM roles are granted, no Cloud Function has ever deployed, and
-> every check below will fail at step 2 for that one reason. You would be
-> diagnosing a plumbing fault in a house with no water supply.
+> **Before you start, confirm the backend is up.** The fan-out and the
+> pull run on the Coolify API service (`server/`), not on Cloud
+> Functions — Task 0a in `OWNER-TODO.md` is superseded; do not grant
+> those IAM roles. `https://api.mavensflytravel.com/healthz` must answer
+> `ok:true`, and Procurement Desk → Settings → Vendor pipeline must hold
+> a *Sheet Gateway URL*. Without either, every check below fails at
+> step 2 for that one reason. You would be diagnosing a plumbing fault
+> in a house with no water supply.
 
 Use a real service you can cancel, and your own phone number. Nothing
 here needs a customer.
@@ -24,11 +28,11 @@ here needs a customer.
 
 | Thing | Where | What it should say |
 |---|---|---|
-| Suppliers configured | Admin → Procurement Desk → **VENDORS** | At least three suppliers for the service you are about to test, each with a sheet URL saved and **Enabled** on |
+| Suppliers configured | Admin → Procurement Desk → **VENDORS** | At least three suppliers for the service you are about to test, each with a Gateway sheet (**Create sheet** on the record), the service ticked under *Supplies which services?*, and **Active vendor** and **Include in auto fan-out** on |
 | WhatsApp configured | Admin → **Twilio / WhatsApp Setup** | SID, token and from-number present |
-| Sending switched on | Admin → **Google Sheets** → *Vendor pipeline* | **WhatsApp vendors on a new request** — on |
+| Sending switched on | Admin → **Procurement Desk** → **Settings** → *Vendor pipeline* | **WhatsApp vendors on a new request** — on |
 | Chasing switched on | same panel | **Chase suppliers who do not reply** — on. The hours box below it reads e.g. `24, 72`; set it to `1, 2` for this run so you do not wait a day, then put it back |
-| Customer email | same panel | **Email the customer when a rate is selected** — **off** for this run. You are about to approve a test request and you do not want it emailing anybody |
+| Customer email | same panel | **Email the customer when a rate is approved** — **off** for this run. You are about to approve a test request and you do not want it emailing anybody |
 
 The last four are super-admin screens.
 
@@ -70,30 +74,44 @@ customer is from what the supplier received, that is a leak — report it
 and stop.
 
 **If DELIVERY shows the request but the supplier lines read anything
-other than `ok`,** the sheet URLs are wrong or the Apps Script is not
-deployed with *"Who has access: Anyone"*. The text on the line names
-which — it is the error the supplier's own endpoint returned.
+other than `ok`,** the line carries the Gateway's own answer:
+`forbidden_sheet` (the sheet is outside `MavensFLY Procurement/Vendors`
+and not allow-listed), `unauthorized` (token mismatch — rotate it from
+the Vendor pipeline panel), `unknown_tab` (the vendor's sheet has no tab
+for that service — press **Sync tabs** on the vendor record), or
+`pii_in_payload`. Fix it on the vendor record and press **Send to
+vendors** on the request. If every supplier fails the same way, it is the
+Gateway deployment — URL, token, or not deployed with *Who has access:
+Anyone* — not the vendors.
 
-**If DELIVERY is empty,** the fan-out function did not run. That is Task
-0a again.
+**If DELIVERY is empty,** the fan-out did not run. Check
+`https://api.mavensflytravel.com/healthz`, then Procurement Desk →
+**Diagnostics** (the *Sheet Gateway* row), then the API container's logs
+in Coolify. IAM roles have nothing to do with it.
 
 ---
 
 ## 3. Suppliers answer, and nobody sees anybody else
 
-**Do:** in **two** of the supplier sheets — not all of them — fill in the
-availability and rate columns. Put a screenshot link in the attachment
-column of one. Leave the third supplier's sheet untouched.
+**Do:** in **two** of the supplier sheets — not all of them — fill in
+*Available* and the rate columns (*Adult rate* at least) and tick
+**Submitted**; the pull collects only ticked rows. Paste a screenshot
+into the *Attachment link* cell of one (Insert → Image → in cell). Leave
+the third supplier's sheet untouched.
 
-**You should see, within fifteen minutes** (the pull runs quarter-hourly):
+**You should see, within the pull interval** (Procurement Desk →
+Settings → Vendor pipeline → *Pull frequency*; default 5 minutes):
 
 - Both quotes on the request in the desk, each against the right
   supplier's name.
 - The request status now **Some vendors have replied** — *not* "quotations
   received". One supplier still owes you an answer and the system knows
   it.
-- The screenshot copied into your own Google Drive, under
-  **MavensFLY Procurement → <reference> → <supplier>**.
+- The screenshot copied into your own Google Drive, in the single
+  folder **MavensFLY Procurement → Attachments**, named
+  `<reference> - <tab> screenshot.png`. (A link typed into the cell is
+  kept as the supplier's link and not copied; the per-request folder
+  tree belongs to the legacy per-sheet script.)
 
 **Open the third supplier's sheet.** It must show the request row and
 nothing about the other two — no rate, no name, no hint that anybody has
@@ -122,8 +140,10 @@ supplier is worse than a slow one.
 
 ## 5. The margin is yours and stays yours
 
-**Do:** open the request in the desk, set a margin — fixed or percentage
-— and look at the comparison.
+**Do:** open Procurement Desk → **Settings** → **Margins** and set a
+default margin — fixed or percentage — then open the request and look at
+the comparison. There is no margin field on the request itself; margins
+are a rule in `settings/margins` (default, per service, per supplier).
 
 **You should see:** for each quote, the supplier's cost, your margin, and
 the selling rate, as three separate figures. The cheapest is *not*

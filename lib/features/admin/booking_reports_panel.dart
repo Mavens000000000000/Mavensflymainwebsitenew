@@ -68,17 +68,10 @@ class _BookingReportsDialogState
     final invoices =
         ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final now = DateTime.now().toUtc();
-    // Cancelled invoices are excluded, exactly as the invoices screen
-    // excludes them from its own totals: a void document must not
-    // become a booking's Selling figure in the margin report.
-    final totals = <String, int>{
-      for (final i in invoices)
-        if (i.status != 'cancelled') i.number: i.totalPkr,
-    };
-    final paid = <String, int>{
-      for (final i in invoices)
-        if (i.status != 'cancelled') i.number: i.paidPkr,
-    };
+    // Selling is REVENUE (net of tax) and cancelled invoices are out —
+    // see invoiceSellingTotals for both decisions.
+    final totals = invoiceSellingTotals(invoices);
+    final paid = invoicePaidTotals(invoices);
     final table = buildBookingReport(_report, bookings, now,
         invoiceTotals: totals, invoicePaid: paid, period: _period);
     final note = reportNote(_report, _period, table.rows.length, now);

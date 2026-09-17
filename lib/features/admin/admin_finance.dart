@@ -1346,8 +1346,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     final rate = _fxRateValue;
     final pkr = int.tryParse(_amount.text.replaceAll(',', '').trim());
     if (fx == null || rate == null || pkr == null) return false;
-    if (fx <= 0 || rate <= 0) return false;
-    return ((fx * rate).round() - pkr).abs() <= 1;
+    // Identical to the Firestore rule, or the boundary lies to the
+    // accountant — see fxAgreesPkr.
+    return fxAgreesPkr(fx: fx, rate: rate, pkr: pkr);
   }
 
   String _fxNote() {
@@ -2235,7 +2236,11 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             null,
             FinTxn(
               voucher: VoucherType.sale,
-              date: now,
+              // The BOOKING's date, not the import's: autoPost's own
+              // contract, applied here too. A booking made on the 30th
+              // and imported on the 2nd used to land in next month's
+              // P&L, and the closed month came up short by that sale.
+              date: b.createdAt ?? now,
               debitAccountId: kAccountsReceivableId,
               creditAccountId: salesAccountFor(b.dept),
               amountPkr: sell,

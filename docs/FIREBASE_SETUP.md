@@ -39,8 +39,14 @@ blocked or broken in the meantime.
 3. Users tab → **Add user**: your email + a strong password.
    This becomes the admin-panel login.
 
-## Step 5 — Enable Storage (for payment receipts & package photos)
-1. Build → **Storage** → **Get started** → production mode.
+## Step 5 — Storage: not needed
+Firebase Storage is not used by this project. `pubspec.yaml` has no
+`firebase_storage` dependency; payment receipts and customer documents
+are stored as base64 data URIs inside Firestore, and supplier documents
+are Google Drive links written server-side (see `docs/specs/booking-crm.md`,
+D7). The `storageBucket` value in the config block is boilerplate and
+nothing reaches it. Do not enable Storage — a bucket nothing writes to
+is a place to look for receipts that will never be there.
 
 That's it. Once the config values are pasted into the code and the app is
 rebuilt, the storefront reads packages from Firestore, and inquiries/bookings

@@ -2,6 +2,8 @@ import 'dart:async' show unawaited;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+
+import '../../core/marketing/attribution.dart' show currentAttribution;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -509,7 +511,11 @@ class _FlightInquirySectionState
       } catch (_) {/* counted by omission */}
     }
     // The desk-visible FACT that scans exist — count only, never image
-    // data, so nothing here can leak toward a vendor row.
+    // data, so nothing here can leak toward a vendor row. An UPDATE by
+    // an anonymous visitor: firestore.rules admits exactly these two
+    // keys (publicPassportCount) and nothing else. Until it did, this
+    // write was refused and swallowed, and every public submission
+    // showed 0 passports on the desk.
     if (ok > 0) {
       unawaited(FirebaseFirestore.instance
           .collection('hotelRequests')
@@ -663,9 +669,16 @@ class _FlightInquirySectionState
                   // it. Fixed at the WRITE; a read-side guess would only
                   // ever be a guess.
                   campaign: widget.campaign ?? '',
-                  source: (widget.campaignId ?? '').isEmpty
-                      ? 'website'
-                      : 'campaign',
+                  // The first-touch source the visitor arrived with
+                  // ('meta-ads', 'google-ads'), not a hard-coded
+                  // 'campaign' that hid every paid channel behind one
+                  // word; 'campaign' only for a tagless arrival on a
+                  // campaign page. The generated forms do the same.
+                  source: !currentAttribution().isEmpty
+                      ? currentAttribution().source
+                      : (widget.campaignId ?? '').isEmpty
+                          ? 'website'
+                          : 'campaign',
                   // Written onto the procurement request since the
                   // routing fork was built, and never onto the lead —
                   // so the campaign's leadDept and its assign-to-a-

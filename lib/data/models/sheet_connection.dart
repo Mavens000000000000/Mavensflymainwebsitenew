@@ -98,6 +98,7 @@ class SheetConnection {
         'enabled': enabled,
         'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
         'lastError': lastError,
+        'status': status,
         'importedCount': importedCount,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),

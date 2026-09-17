@@ -74,9 +74,17 @@ bool Function(StaffMember) _perm(String permission) =>
     (m) => staffCan(m, permission);
 
 bool _any(StaffMember m) => true;
-bool _superOnly(StaffMember m) =>
-    m.department == Department.superAdmin ||
-    m.role == StaffRole.systemAdmin.id;
+/// The owner's own screens: Settings, the WhatsApp/Twilio and Email
+/// setup, System Logs. firestore.rules gates every write those screens
+/// make on isSuperAdmin() — the two owner emails, nothing else — so a
+/// staff member promoted to System Admin used to open all of them and
+/// have every Save refused. The role still holds every PERMISSION
+/// (staffCan), which is what every other section is gated on; what it
+/// does not hold is the owner's chair.
+bool _superOnly(StaffMember m) => m.department == Department.superAdmin;
+/// Storefront catalogue screens: rules admit the service departments
+/// and the owner (isServiceDept / isSuperAdmin), by department, not by
+/// permission — so the console offers them on the same terms.
 bool _serviceDepts(StaffMember m) =>
     _superOnly(m) ||
     m.department == Department.visas ||
@@ -526,7 +534,7 @@ class _TopBar extends ConsumerWidget {
     final wide = MediaQuery.sizeOf(context).width > 760;
     final isSuper = me.department == Department.superAdmin;
     final notifications = [
-      for (final n in ref.watch(notificationsProvider).value ??
+      for (final n in ref.watch(notificationsProvider(me)).value ??
           const <AppNotification>[])
         if (n.visibleTo(me)) n
     ];

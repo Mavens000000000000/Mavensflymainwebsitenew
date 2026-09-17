@@ -19,7 +19,7 @@ import '../../core/utils/export/internal_costing_pdf.dart';
 import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/finance_providers.dart'
-    show docSettingsProvider, cosAccountFor;
+    show docSettingsProvider, cosAccountFor, kAccountsPayableId;
 import '../../data/admin_api.dart';
 import '../../data/booking_document.dart';
 import '../../data/api_base.dart';
@@ -108,11 +108,45 @@ final marginPolicyProvider = StreamProvider<MarginPolicy>((ref) {
   if (!FirebaseBootstrap.initialized) {
     return Stream.value(const MarginPolicy());
   }
-  return FirebaseFirestore.instance
-      .doc('settings/margins')
-      .snapshots()
-      .map((d) => MarginPolicy.fromSettings(d.data()));
+  return _marginPolicyStream(FirebaseFirestore.instance);
 });
+
+/// `settings/margins` and `settings/serviceRegistry`, folded into one
+/// policy whenever either changes — the registry's per-service Margin %
+/// is a margin rule too (MarginPolicy.fromSettings says how the two
+/// combine), and a desk that read only one document priced the same
+/// quote differently from the server's auto-send.
+Stream<MarginPolicy> _marginPolicyStream(FirebaseFirestore db) {
+  final out = StreamController<MarginPolicy>();
+  Map<String, dynamic>? margins;
+  Map<String, dynamic>? registry;
+  var haveMargins = false;
+  var haveRegistry = false;
+  void emit() {
+    if (haveMargins && haveRegistry && !out.isClosed) {
+      out.add(MarginPolicy.fromSettings(margins, registry: registry));
+    }
+  }
+
+  final subs = <StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>[
+    db.doc('settings/margins').snapshots().listen((d) {
+      margins = d.data();
+      haveMargins = true;
+      emit();
+    }, onError: out.addError),
+    db.doc('settings/serviceRegistry').snapshots().listen((d) {
+      registry = d.data();
+      haveRegistry = true;
+      emit();
+    }, onError: out.addError),
+  ];
+  out.onCancel = () async {
+    for (final s in subs) {
+      await s.cancel();
+    }
+  };
+  return out.stream;
+}
 
 final hotelQuotesProvider = StreamProvider<List<VendorQuote>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
@@ -2103,16 +2137,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               // owns before it opens, and carries the glossary that stops
               // the desk, the sheet and the supplier meaning different
               // things by the same word.
-              OutlinedButton.icon(
-                onPressed: () => showProcurementSettings(
-                  context,
-                  ref,
-                  onMargins: () => _editMargins(context),
-                  onSheetCodes: () => _showSheetCodes(context),
+              // Owner only: every panel in the hub writes /settings,
+              // which firestore.rules reserves for the super admin.
+              if (_isSuperAdmin)
+                OutlinedButton.icon(
+                  onPressed: () => showProcurementSettings(
+                    context,
+                    ref,
+                    onMargins: () => _editMargins(context),
+                    onSheetCodes: () => _showSheetCodes(context),
+                  ),
+                  icon: const Icon(Icons.tune, size: 16),
+                  label: const Text('Settings'),
                 ),
-                icon: const Icon(Icons.tune, size: 16),
-                label: const Text('Settings'),
-              ),
               // The audit's answer to "is any of this actually working":
               // every integration asked live, in one place.
               OutlinedButton.icon(
@@ -2458,7 +2495,66 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
   /// when nothing was delivered, repair when something was — are still
   /// conditional on exactly the same states, now read from the shared
   /// derivation rather than re-tested inline.
+  /// firestore.rules: deleting a request (and its documents and
+  /// fan-out ledger) and writing /settings are the owner's alone. The
+  /// controls that do those things are offered on the same terms — a
+  /// 'Delete request' that ends in a permission error is worse than no
+  /// button.
+  bool get _isSuperAdmin =>
+      ref.read(staffSelfProvider).value?.department == Department.superAdmin;
+
+  /// The row keeps ONE always-visible button — the conditional "send"
+  /// when nothing was delivered, because that is the one that unblocks
+  /// a request — and folds the rest into a menu. Eight icon buttons in
+  /// a 76px slot were laid out from the left and the last three
+  /// (Comms log, Delete, Open) were clipped off every row; a menu holds
+  /// any number and names each action in words.
   List<Widget> _requestRowActions(HotelRequest r) {
+    final pipeline = requestPipelineState(r);
+    final visible = <Widget>[
+      if (pipeline.label == 'NO VENDOR MATCHED' ||
+          (r.fanoutHeld.isNotEmpty && r.fanoutHeld != 'pipeline off'))
+        _sendToVendorsButton(r.id),
+    ];
+    final menu = _requestRowMenu(r);
+    return [
+      ...visible,
+      PopupMenuButton<VoidCallback>(
+        tooltip: 'More actions',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 220),
+        icon: const Icon(Icons.more_horiz, size: 17),
+        onSelected: (go) => go(),
+        itemBuilder: (_) => [
+          for (final (icon, label, go) in menu)
+            PopupMenuItem<VoidCallback>(
+              value: go,
+              height: 36,
+              child: Row(children: [
+                Icon(icon, size: 16, color: cc.textSecondary),
+                const SizedBox(width: AppSpace.sm),
+                Text(label, style: AppType.bodyDense()),
+              ]),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  /// The row's actions as (icon, label, action), in the order the old
+  /// button strip had them. Kept as data so the menu and any future
+  /// surface (a keyboard shortcut, a bulk bar) read the same list.
+  List<(IconData, String, VoidCallback)> _requestRowMenu(HotelRequest r) {
+    final actions = _legacyRequestRowActions(r);
+    return [
+      for (final w in actions)
+        if (w is IconButton && w.onPressed != null)
+          ((w.icon as Icon).icon ?? Icons.circle, w.tooltip ?? '',
+              w.onPressed!),
+    ];
+  }
+
+  List<Widget> _legacyRequestRowActions(HotelRequest r) {
     final pipeline = requestPipelineState(r);
     final delivery = requestDeliveryState(r);
     return [
@@ -2520,7 +2616,8 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
         icon: const Icon(Icons.history, size: 17),
         onPressed: () => showCommsLogDialog(context, r),
       ),
-      IconButton(
+      if (_isSuperAdmin)
+        IconButton(
         tooltip: 'Delete request',
         visualDensity: VisualDensity.compact,
         icon: Icon(Icons.delete_outline,
@@ -4956,11 +5053,20 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                               d.reference, {'status': 'rejected'});
                         }
                       }
-                      batch.set(
-                          db.collection('vendors').doc(q.vendorId),
-                          {'acceptedCount': FieldValue.increment(1)},
-                          SetOptions(merge: true));
                       await batch.commit();
+                      // The vendor's acceptance tally, AFTER the batch
+                      // and best-effort: it is a statistic, and a
+                      // refused statistic must not undo an approval.
+                      // (firestore.rules admits this key on
+                      // procurement.manage — vendorTallyOnly — but a
+                      // supplier still only in `hotelVendors` has no
+                      // `vendors` document to update at all.)
+                      await db
+                          .collection('vendors')
+                          .doc(q.vendorId)
+                          .set({'acceptedCount': FieldValue.increment(1)},
+                              SetOptions(merge: true))
+                          .catchError((_) {});
                       // Approval publishes the TENTATIVE rate to the
                       // customer's tracker; Book Now stays locked until
                       // the final rate is confirmed.
@@ -5007,7 +5113,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // Procurement → Finance: the approved quote IS
                       // the vendor bill. Cost of sales goes to the
                       // SEEDED per-department cos_* account; the credit
-                      // stays on a per-vendor payable.
+                      // goes to Accounts Payable AGAINST THE VENDOR'S
+                      // PARTY. It used to credit a name-created
+                      // 'Payable – <vendor>' account with no partyId,
+                      // which every vendor statement, balance and aging
+                      // selects on — so the bill was invisible to all
+                      // of them, the AP control account never carried
+                      // it, and the payment posted later drove the
+                      // vendor's balance negative.
                       final dept = switch (r.service) {
                         'transport' => 'transport',
                         'flight' || 'groupTicket' => 'ticketing',
@@ -5016,19 +5129,20 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         'tour' => 'tours',
                         _ => 'hotels',
                       };
+                      final vendorParty = await ref
+                          .read(adminRepoProvider)
+                          .partyIdFor(name: q.vendorName, type: 'vendor');
                       await ref.read(adminRepoProvider).autoPost(
                             voucher: VoucherType.bill,
                             refNo: q.requestNumber,
                             amountPkr: q.rate,
                             debitAccountId: cosAccountFor(dept),
-                            creditAccount:
-                                'Payable – ${q.vendorName}',
-                            creditType: AccountType.liability,
-                            creditGroup: 'Payables',
+                            creditAccountId: kAccountsPayableId,
                             description:
                                 '${q.vendorName} — ${q.requestNumber} '
                                 '(${r.city})',
                             dept: dept,
+                            partyId: vendorParty,
                           );
                       messenger.hideCurrentSnackBar();
                       messenger.showSnackBar(SnackBar(
@@ -5348,6 +5462,8 @@ class _VendorsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canManageVendors =
+        staffCan(ref.watch(staffSelfProvider).value, 'procurement.vendors');
     final all = ref.watch(vendorsProvider).value ?? const [];
     // 'campaign' is a view over requests, not a service tag — campaign
     // routing picks suppliers explicitly, so narrowing this list by it
@@ -5407,15 +5523,19 @@ class _VendorsTab extends ConsumerWidget {
           ),
           const SizedBox(width: 6),
         ],
-        FilledButton.icon(
-          onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => const _VendorDialog()),
-          style:
-              FilledButton.styleFrom(backgroundColor: cc.ink800),
-          icon: const Icon(Icons.add, size: 16),
-          label: const Text('Add vendor'),
-        ),
+        // Vendor records are gated on procurement.vendors in the
+        // rules; a form that fills in and then refuses is not a
+        // control, so the same permission decides whether it shows.
+        if (canManageVendors)
+          FilledButton.icon(
+            onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const _VendorDialog()),
+            style:
+                FilledButton.styleFrom(backgroundColor: cc.ink800),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Add vendor'),
+          ),
       ]),
       const SizedBox(height: AppSpace.sm),
       Expanded(
@@ -5521,22 +5641,24 @@ class _VendorsTab extends ConsumerWidget {
                             icon: const Icon(
                                 Icons.visibility_outlined, size: 19),
                           ),
-                          IconButton(
-                            tooltip: 'Edit',
-                            onPressed: () => showDialog<void>(
-                                context: context,
-                                builder: (_) =>
-                                    _VendorDialog(existing: v)),
-                            icon: const Icon(Icons.edit_outlined,
-                                size: 19),
-                          ),
-                          IconButton(
-                            tooltip: 'Delete vendor',
-                            onPressed: () => _confirmDeleteVendor(
-                                context, ref, v),
-                            icon: Icon(Icons.delete_outline,
-                                size: 19, color: cc.error),
-                          ),
+                          if (canManageVendors)
+                            IconButton(
+                              tooltip: 'Edit',
+                              onPressed: () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) =>
+                                      _VendorDialog(existing: v)),
+                              icon: const Icon(Icons.edit_outlined,
+                                  size: 19),
+                            ),
+                          if (canManageVendors)
+                            IconButton(
+                              tooltip: 'Delete vendor',
+                              onPressed: () => _confirmDeleteVendor(
+                                  context, ref, v),
+                              icon: Icon(Icons.delete_outline,
+                                  size: 19, color: cc.error),
+                            ),
                         ]),
                   );
                 },
@@ -5837,6 +5959,31 @@ class _VendorDetailDialog extends ConsumerWidget {
                   : v.serviceKeys.join(', ')),
               _kv('Contact', v.contact.isEmpty ? '—' : v.contact),
               _kv('Phone', v.phone.isEmpty ? '—' : v.phone),
+              // Stored from the editor and shown nowhere until now —
+              // the paper trail the field describes had to be found by
+              // hand.
+              if (v.driveFolderUrl.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(children: [
+                    SizedBox(
+                        width: 110,
+                        child: Text('Drive folder',
+                            style: AppType.bodySmall(
+                                color: cc.textTertiary))),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => openExternal(v.driveFolderUrl.trim()),
+                        child: Text(v.driveFolderUrl.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.bodySmall(color: cc.info)
+                                .copyWith(
+                                    decoration: TextDecoration.underline)),
+                      ),
+                    ),
+                  ]),
+                ),
               _kv('WhatsApp on new request',
                   v.notifyWhatsApp ? 'yes' : 'no'),
               const Divider(height: AppSpace.xl),

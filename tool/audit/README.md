@@ -222,3 +222,19 @@ git checkout lib/core/design/tokens.dart
 Note that `tool/seo/prerender.mjs` uses `build/web/index.html` as its
 template, so hand-editing the built homepage propagates to all 125 routes
 on the next run. Re-run `flutter build web` to undo it.
+
+## Running them
+
+The probes import Playwright by package name (they used to hard-code one
+machine's absolute path, so they could run nowhere else):
+
+```sh
+cd tool/audit && npm install     # once; downloads a Chromium unless
+                                 # PLAYWRIGHT_BROWSERS_PATH points at one
+node tool/audit/smoke.mjs        # against a local `flutter run -d web-server`
+```
+
+They are not wired into CI or the Docker build — they need a running
+build and a browser, and read pixels, which is slower and flakier than
+the source guards in tool/build. Run them by hand before a release that
+touches motion, focus or narrow layouts.

@@ -39,63 +39,70 @@ tab at the compose screen, the enquiry had never happened.
   inquiries / bookings / hotelRequests        ← lead_capture.dart also
             │                                    files the WhatsApp-only
             ▼                                    CTAs here
-  distribute_<collection>  (Cloud Function, on create)
+  fanOut  (functions/request-fanout.js, run by the onSnapshot listener
+           in server/triggers.js on the Coolify API service — on create)
             │
             ├── normalise to one shape, whatever collection it came from
             ├── resolve vendors whose services match
-            ├── POST a row to each vendor's Apps Script endpoint
-            ├── POST the same row to the owner's master sheet
+            ├── POST the row to the Sheet Gateway for each vendor's sheetId
+            │   (a vendor not yet migrated to the Gateway is still reached
+            │    on its legacy per-sheet endpoint)
+            ├── POST the same row to the owner's master sheet — only if a
+            │   legacy masterSheetWebhook is set (superseded by the
+            │   Central Leads register)
             ├── WhatsApp each vendor (Twilio, existing credentials)
             ├── raise a staff notification through notificationOutbox
             └── write requestFanout/<id> — who got told, and whether it worked
 ```
 
-Code: `functions/request-fanout.js`, registered in `functions/index.js`.
+Code: `functions/request-fanout.js`, driven by `server/triggers.js` (see
+[`COOLIFY_MIGRATION.md`](COOLIFY_MIGRATION.md)). `functions/index.js`
+still registers it as a Cloud Function, but that shell is never deployed.
 
 ## Setting it up
 
-### 1. A sheet endpoint (5 minutes per sheet)
+The per-vendor Apps Script, the per-vendor *Sheet endpoint URL* and
+`firebase deploy --only functions` are gone. Nothing here needs the
+Blaze plan: the backend is `server/` on Coolify
+([`COOLIFY_MIGRATION.md`](COOLIFY_MIGRATION.md)), and every vendor sheet
+is served by one Sheet Gateway Web App deployed once by the owner
+account ([`VENDOR-GATEWAY.md`](VENDOR-GATEWAY.md)).
 
-Google's Sheets API needs a service-account key shared with every
-supplier. An Apps Script Web App needs none, and the vendor keeps
-ownership of their own sheet — which is what makes it theirs to work in.
+### 1. The Gateway (owner, once)
 
-1. Open the sheet → **Extensions → Apps Script**
-2. Paste `tool/sheets/mavensfly-sheet-endpoint.gs`, replace
-   `SHARED_TOKEN` with a long random string, Save
-3. **Deploy → New deployment → Web app**, *Execute as:* Me,
-   *Who has access:* Anyone
-4. Copy the `…/exec` URL
+Deploy `tool/sheets/mavensfly-gateway.gs` as `VENDOR-GATEWAY.md`
+describes and paste the `/exec` URL into Procurement Desk → Settings →
+Vendor pipeline → *Sheet Gateway URL*. The same panel holds the shared
+token (with one-click rotate — the Gateway and Firestore rotate in the
+same action), the master ON/OFF switch, auto fan-out, *Pull frequency*,
+*WhatsApp vendors on a new request*, *Chase suppliers who do not reply*
+and *Email the customer when a rate is approved*. It writes
+`settings/integrations`, which the rules keep staff-only.
 
-Do this once for the owner's master sheet, and once per vendor who wants
-their own.
+### 2. Each vendor
 
-### 2. Firestore settings
+Procurement Desk → VENDORS → the vendor record:
 
-`settings/integrations` (Admin → Integrations; staff-only by rule):
+- **Supplies which services?** — tick every service they can quote
+  for. Leave all unticked and they receive NOTHING: an empty list
+  matches no request (`selectVendors` in `functions/request-fanout.js`),
+  and a request only that supplier could have taken shows NO VENDOR
+  MATCHED on the desk rather than pretending to wait. A general-purpose
+  supplier needs every chip ticked. (Only a record saved before the
+  chips existed — no `services` field at all — still receives
+  everything, so a pre-migration supplier is not silently cut off.)
+- **Create sheet** — the Gateway builds the vendor's sheet inside the
+  `MavensFLY Procurement/Vendors` Drive folder, one tab per service, and
+  shares it with the vendor's e-mail as Editor. The sheet stays
+  Restricted; nothing about it needs to be public.
+- **Active vendor** and **Include in auto fan-out** — both must be on
+  for the vendor to be selected.
+- **WhatsApp on every new request** — off means their sheet fills
+  silently.
 
-| field | meaning |
-|---|---|
-| `sheetToken` | must equal `SHARED_TOKEN` in every script |
-| `masterSheetWebhook` | the owner's sheet — every request, every service |
-| `notifyVendors` | `false` disables all vendor WhatsApps at once |
-
-### 3. Each vendor
-
-Admin → Procurement → Vendors:
-
-- **Supplies which services?** — tick every service they can quote for.
-  Leave all unticked and they hear about everything.
-- **Sheet endpoint URL** — the `…/exec` URL from step 1
-- **WhatsApp on every new request** — off means their sheet fills silently
-
-### 4. Deploy
-
-```sh
-firebase deploy --only functions
-```
-
-Blaze plan required (the function makes outbound HTTP calls).
+A vendor set up before the Gateway, with a per-sheet `/exec` URL, keeps
+working on that legacy endpoint until migrated; the fan-out carries both
+paths.
 
 ## One reference, issued at submission
 
@@ -129,9 +136,9 @@ record still points at the right supplier; it never overwrites a vendor
 that already exists in `vendors`, so pressing it twice cannot push stale
 data over an edit.
 
-Until that button is pressed, the Cloud Function falls back to reading
+Until that button is pressed, the fan-out falls back to reading
 `hotelVendors` — deliberately, and only when `vendors` is empty. Without
-that, every request between `firebase deploy` and the click would reach
+that, every request between the deploy and the click would reach
 no supplier at all, silently, with a clean fan-out record saying zero
 vendors matched.
 
@@ -164,9 +171,14 @@ whole book, given to the people best placed to go around it.
 A supplier quotes against a service, a destination, dates and quantities.
 Who is travelling is not one of the inputs.
 
-| columns 1–6 — MavensFly asks | columns 7–14 — the vendor answers |
-|---|---|
-| `requestId` `requestDate` `serviceCategory` `serviceType` `destination` `requirements` | `availability` `rate` `currency` `rateValidUntil` `vendorNotes` `vendorResponseDate` `attachmentUrl` `status` |
+| REQUEST — MavensFly asks (locked) | YOUR QUOTE — the vendor answers | THE BOOKING — the vendor files | SYSTEM — hidden |
+|---|---|---|---|
+| `Request ID` `Sent On` `Reply By` `Service` `Campaign` `Last updated`, then the service's own columns (`City`, `Check-in`, `Route (From → To)`, `Pax`, …) | `Available` `Adult rate` `Child rate` `Infant rate` `Currency` `Rate basis` `Total quoted` (locked, Gateway-computed) `Valid until` `Inclusions` `Exclusions` `Notes` `Attachment link` `Submitted` | `Booking ref` `Booking document` `Booking notes` `Booking submitted` | `Status` `Pulled at` `Row hash` `Booking pulled at` `Rate model` |
+
+`functions/sheet-model.js` is the source of truth for these headers (the
+Gateway carries a copy). The legacy per-sheet endpoint
+(`tool/sheets/mavensfly-sheet-endpoint.gs`) still uses its older
+14-column `requestId … status` row for vendors not yet migrated.
 
 The answer columns are sent empty and tinted in the sheet, so the vendor
 can reply in place. A sheet without them is a notification the supplier
@@ -228,9 +240,11 @@ open item below.
   vendor types a rate into the tinted columns of their own sheet
             │
             ▼
-  pullVendorQuotes  (Cloud Function, every 15 minutes)
+  pullQuotes  (functions/vendor-pull.js, run by the minute tick in
+               server/crons.js whenever the admin-set interval has elapsed)
             │
-            ├── GET <sheetWebhookUrl>?action=rows&token=…
+            ├── POST readQuotes / readBookings to the Gateway, per vendor sheetId
+            │   (a legacy endpoint is read with GET ?action=rows&token=…)
             ├── match each row's requestId to a real request
             ├── skip rows the vendor has not answered yet
             ├── upsert hotelQuotes/<vendorId>_<requestRef>
@@ -238,7 +252,9 @@ open item below.
             └── write vendorPulls/<id> — who answered, what failed and why
 ```
 
-Code: `functions/vendor-pull.js`, scheduled in `functions/index.js`.
+Code: `functions/vendor-pull.js`. The cadence is the admin's —
+Procurement Desk → Settings → Vendor pipeline → *Pull frequency*: 2, 5,
+15, 30 or 60 minutes, default 5 (`PULL_CHOICES` in `server/crons.js`).
 
 **This did not exist.** `syncVendorSheet` in the admin reads a sheet
 through the public gviz CSV endpoint, which needs `sheetId` and `gid` and
@@ -249,10 +265,12 @@ and nothing came back. It also only ran while a staff member had the
 console open and pressed a button; quotes arrive when the supplier is at
 their desk, not when you are at yours.
 
-The same URL now serves both directions, so a vendor still pastes one
-thing. `doGet(action=rows)` in the Apps Script returns the sheet, and the
-token is required for it — the URL alone is treated as leaked until
-proven otherwise.
+For a Gateway vendor the pull asks the Gateway for the sheet by
+`sheetId` (`readQuotes`, and `readBookings` for the booking block) and
+collects only rows whose **Submitted** box is ticked and whose *Pulled
+at* is still empty; the shared token is required. A legacy per-sheet
+endpoint is read with `doGet(action=rows)`, token required — the URL
+alone is treated as leaked until proven otherwise.
 
 ### What a supplier cannot do
 
@@ -339,31 +357,42 @@ quote arrived.
 
 ## A supplier's screenshot, filed rather than linked (§9, §11)
 
-Suppliers paste a link into the `attachmentUrl` column — their own Drive,
+Suppliers paste a link into the `Attachment link` column — their own Drive,
 a Dropbox, an image host. **Those links rot.** They tidy up, the share
 expires, the account closes — and a quotation approved six weeks ago
 loses the screenshot it was approved *on*. That screenshot is the
 evidence for what was agreed.
 
-So the pull copies it into the agency's own Drive, filed by request and
-supplier:
+So a copy is filed into the agency's own Drive. What is filed, and
+where, depends on how the supplier attached it:
 
-```
-MavensFLY Procurement / MF-REQ-260810-4821 / Makkah Rooms / …
-```
+- **A screenshot pasted into the cell** (Insert → Image → in cell) is
+  read by the Gateway (`extractCellImage_`, and `readQuoteAttachments`
+  for one pasted after the pull) and filed flat in
+  `MavensFLY Procurement / Attachments`, named
+  `<reference> - <tab> screenshot.png`. There is no per-request or
+  per-supplier folder tree, and no size cap, on this path.
+- **A link typed into `Attachment link`** is kept as the supplier's own
+  link. The `archive` action that copies a link into a
+  `MavensFLY Procurement / <reference> / <supplier>` folder tree, with
+  a 25 MB cap, exists only in the legacy per-sheet script
+  (`tool/sheets/mavensfly-sheet-endpoint.gs`); the pull posts it to the
+  legacy `masterSheetWebhook`, so it runs only while that endpoint is
+  configured.
 
-The copying is done by the **owner's** master-sheet Apps Script, because
-`DriveApp` files into whichever account deployed the script — a vendor's
-copy would file into the vendor's Drive.
+The copying is done by a script the **owner's** account deployed — the
+Gateway executes as that account — because `DriveApp` files into
+whichever account deployed the script; a vendor's copy would file into
+the vendor's Drive.
 
 - The supplier's original link is **always kept**. A failed archive
   degrades to "the link we were given", never to no attachment at all.
 - Filenames are stable per vendor per request, so the Drive side
   recognises a re-pull. Without that the same screenshot lands 96 times
   a day.
-- `http(s)` only, checked on both sides, and 25 MB max. Nothing typed by
-  a third party into a spreadsheet should decide what the agency's Google
-  account reaches for.
+- `http(s)` only for a typed link, checked before the legacy archive
+  fetches anything. Nothing typed by a third party into a spreadsheet
+  should decide what the agency's Google account reaches for.
 - Media never reaches the customer. It is attached to the quote, and the
   customer email carries the reference, the dates and the rate — nothing
   else.
@@ -414,8 +443,9 @@ them.
 
 `remindVendors` runs hourly and queues reminders into the same
 `vendorMessages` queue the revision requests use. Timings are the
-owner's, in Admin → Integrations → Vendor pipeline: *remind after* `24,
-72` hours, or switch it off.
+owner's, in Procurement Desk → Settings → Vendor pipeline: *Chase
+suppliers who do not reply* and the hours box under it, `24, 72` by
+default — or switch it off.
 
 **What it refuses to do** is most of the design, because a reminder is a
 WhatsApp to a real business partner and reminding somebody about a
@@ -440,15 +470,25 @@ somebody has to maintain is the part that fails.
 
 ## Telling the customer (§17)
 
-`functions/customer-email.js`, fired when a quote is selected. It sends
-through the **owner's** master sheet Apps Script — `MailApp.sendEmail`
-needs no API key, no domain verification and no monthly bill, and sends
-from the same mailbox a customer would be replying to anyway. Never a
-vendor's script: that would send the agency's mail from the supplier's
-account.
+`functions/customer-email.js`, fired by the `hotelRequests` listener in
+`server/triggers.js` when a quote is approved. It sends through
+`functions/email-channel.js`, first configured wins:
+
+1. **SMTP** from the company's own mailbox — credentials in the
+   write-only vault `secrets/smtp`, entered at Admin → Email & AI Setup
+   (env vars as fallback). The quotation PDF rides this channel only.
+2. The Gateway's `sendEmail` action — Apps Script `MailApp` under the
+   owner's Google account, no key, no domain verification, no bill.
+3. The legacy master-sheet webhook, consulted only when no Gateway URL
+   is set.
+
+Never a vendor's script: that would send the agency's mail from the
+supplier's account. `/healthz` reports which channel is armed, and every
+attempt is logged to `emailLog`.
 
 **Off until somebody turns it on.** `settings/integrations.emailCustomers`
-must be exactly `true` — Admin → Integrations → **Vendor pipeline**.
+must be exactly `true` — Procurement Desk → Settings → **Vendor
+pipeline** → *Email the customer when a rate is approved*.
 There are live requests in the database; deploying a function that emails
 real customers the moment it lands is not a decision code gets to make.
 
@@ -464,17 +504,17 @@ somebody's inbox — and the "notified" stamp is written only after the
 send succeeds, so a failure retries rather than losing the customer
 silently.
 
-### One thing to decide: which rate the customer sees
+### Which rate the customer sees
 
-Approving a quote publishes **the supplier's own rate** to the public
-tracker as the tentative figure, and that is the number the email quotes
-if no final rate has been set. So the customer sees the cost price with
-no margin on it, before the desk has quoted anything.
-
-That may be exactly what you want — but it is a pricing decision, not
-something to change quietly, so the approval dialog now says it plainly
-and points at **Set final rate**, which publishes a different number and
-takes precedence in the email.
+Approving a quote publishes the **selling** price — the supplier's cost
+with the margin from `settings/margins` applied (`priced.sellingPkr` in
+`lib/features/admin/admin_hotel_desk.dart`) — as `tentativeRatePkr` on
+the public tracker, and writes `sellingPkr` on the request. That is the
+figure the e-mail quotes unless **Set final rate** has been used, which
+publishes a different number and takes precedence. Cost and margin stay
+on the staff-only request document; only the selling figure crosses the
+mirror. With no margin rule set the selling price equals the cost, and
+the comparison flags it rather than passing it silently.
 
 ## The board (§20)
 

@@ -64,6 +64,11 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('airlinePref', 'Airline preference'),
     IntakeField('baggageNeeds', 'Baggage needs'),
     IntakeField('refundable', 'Refundable?', hint: 'yes / no'),
+    // The one field where an operator says what the structured
+    // columns cannot. Every service tab carries it now (it was
+    // Hotels only), so a desk request and a campaign lead reach a
+    // supplier with the same free text in the same column.
+    IntakeField('specialRequests', 'Special requests'),
   ],
   'transport': [
     IntakeField('route', 'City / route', hint: 'Jeddah › Makkah'),
@@ -73,6 +78,11 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('pax', 'Passengers', hint: '7'),
     IntakeField('hoursOrTransfers', 'Hours / transfers'),
     IntakeField('ziyaratStops', 'Ziyarat stops'),
+    // The one field where an operator says what the structured
+    // columns cannot. Every service tab carries it now (it was
+    // Hotels only), so a desk request and a campaign lead reach a
+    // supplier with the same free text in the same column.
+    IntakeField('specialRequests', 'Special requests'),
   ],
   'umrah': [
     IntakeField('departureCity', 'Departure city', hint: 'Lahore'),
@@ -98,6 +108,11 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('mealPlan', 'Meal plan', hint: 'Half board'),
     IntakeField('visaIncluded', 'Visa included?', hint: 'yes / no'),
     IntakeField('transportIncluded', 'Transport included?', hint: 'yes / no'),
+    // The one field where an operator says what the structured
+    // columns cannot. Every service tab carries it now (it was
+    // Hotels only), so a desk request and a campaign lead reach a
+    // supplier with the same free text in the same column.
+    IntakeField('specialRequests', 'Special requests'),
   ],
   'hajj': [
     IntakeField('packageTier', 'Package tier'),
@@ -115,6 +130,11 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('travelDate', 'Departure date (if fixed)',
         hint: '2027-05-20', date: true),
     IntakeField('pax', 'Pilgrims'),
+    // The one field where an operator says what the structured
+    // columns cannot. Every service tab carries it now (it was
+    // Hotels only), so a desk request and a campaign lead reach a
+    // supplier with the same free text in the same column.
+    IntakeField('specialRequests', 'Special requests'),
   ],
   'visa': [
     IntakeField('country', 'Country', hint: 'UAE'),
@@ -132,6 +152,11 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('travelDate', 'Travel date', hint: '2026-09-01',
         date: true),
     IntakeField('documentsReady', 'Documents ready?', hint: 'yes / no'),
+    // The one field where an operator says what the structured
+    // columns cannot. Every service tab carries it now (it was
+    // Hotels only), so a desk request and a campaign lead reach a
+    // supplier with the same free text in the same column.
+    IntakeField('specialRequests', 'Special requests'),
   ],
   'tour': [
     IntakeField('destination', 'Destination', hint: 'Baku'),
@@ -146,6 +171,11 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('transfers', 'Transfers', hint: 'Airport + intercity'),
     IntakeField('visaIncluded', 'Visa included?', hint: 'yes / no'),
     IntakeField('inclusions', 'Inclusions', hint: 'flights, transfers, tours'),
+    // The one field where an operator says what the structured
+    // columns cannot. Every service tab carries it now (it was
+    // Hotels only), so a desk request and a campaign lead reach a
+    // supplier with the same free text in the same column.
+    IntakeField('specialRequests', 'Special requests'),
   ],
   'groupTicket': [
     IntakeField('airline', 'Airline', hint: 'Saudia'),
@@ -159,6 +189,11 @@ const Map<String, List<IntakeField>> intakeFields = {
     IntakeField('depositTerms', 'Deposit terms', hint: '20% on block'),
     IntakeField('nameChangePolicy', 'Name-change policy'),
     IntakeField('namesDeadline', 'Names deadline', hint: '2026-08-20'),
+    // The one field where an operator says what the structured
+    // columns cannot. Every service tab carries it now (it was
+    // Hotels only), so a desk request and a campaign lead reach a
+    // supplier with the same free text in the same column.
+    IntakeField('specialRequests', 'Special requests'),
   ],
 };
 

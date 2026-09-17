@@ -51,6 +51,13 @@ tool/demo/proof/
 
 # Coolify API service (server/)
 server/node_modules/
+# The repo root is not a package. 881 files of pdfkit and its
+# dependencies were committed here by accident (2026-08-15) and, because
+# functions/ has no node_modules of its own, every PDF rig quietly
+# resolved pdfkit from that frozen copy instead of the one the server
+# ships. Rigs now run with NODE_PATH=server/node_modules (deploy.yml,
+# tool/rules/README.md).
+node_modules/
 server/.env
 
 # Firebase service-account keys are SECRETS. They live only in Coolify's

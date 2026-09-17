@@ -170,6 +170,27 @@ function isConfirmed(c) {
     clip((c || {}).supplierRef) !== "";
 }
 
+/**
+ * The console's rule for "awaiting a supplier" (ComponentStatus.isOpen
+ * in booking_crm.dart): draft, requested or waitlisted. NOT declined
+ * or cancelled legs — a leg that was replaced is not owed anything —
+ * and not a confirmed leg missing its reference, which the console
+ * shows as a warning rather than as "awaiting". The mirror used to
+ * count everything that was not confirmed-with-reference, so a booking
+ * the desk called ready for travel read "Travel Ready = No, Awaiting
+ * Supplier = 1" on the register the owner reads.
+ */
+const OPEN_COMPONENT = new Set(["draft", "requested", "waitlisted"]);
+const isOpen = (c) => OPEN_COMPONENT.has(String((c || {}).status || "draft"));
+const isCancelledLeg = (c) => String((c || {}).status || "") === "cancelled";
+
+/** The console's words for a leg's status (ComponentStatus.label). */
+const COMPONENT_STATUS_LABELS = {
+  draft: "Draft", requested: "On request", confirmed: "Confirmed",
+  declined: "Declined", waitlisted: "Waitlisted", cancelled: "Cancelled",
+  removed: "Removed",
+};
+
 function taskDue(t) {
   const ms = Date.parse(String((t || {}).dueAt || ""));
   return Number.isFinite(ms) ? ms : null;
@@ -181,6 +202,11 @@ const OPEN_TASK_STATES = new Set(["pending", "blocked"]);
 function nextDeadline(b, now) {
   let best = null;
   for (const c of components(b)) {
+    // A cancelled leg's dates are not this booking's travel — the
+    // console's roll-up skips them, and the owner sorting the register
+    // by Next Deadline must not chase a supplier deadline for a leg
+    // already withdrawn.
+    if (isCancelledLeg(c)) continue;
     for (const d of ((c || {}).deadlines || [])) {
       const ms = Date.parse(String((d || {}).at || ""));
       if (!Number.isFinite(ms) || ms < now.getTime()) continue;
@@ -261,7 +287,7 @@ function bookingRow(booking, { now = new Date() } = {}) {
     const ms = taskDue(t);
     return ms !== null && ms < now.getTime();
   });
-  const unconfirmed = components(b).filter((c) => !isConfirmed(c));
+  const unconfirmed = components(b).filter(isOpen);
   const vouchers = Object.values(b.vouchers || {})
     .map((v) => clip((v || {}).number, 40))
     .filter(Boolean);
@@ -356,7 +382,8 @@ function serviceRows(booking, { now = new Date() } = {}) {
       "Booking ID": clip(b.number, 40),
       "Service": SERVICE_LABELS[String((c || {}).kind || "")] ||
         SERVICE_LABELS.other,
-      "Service Status": clip((c || {}).status || "draft", 40),
+      "Service Status": COMPONENT_STATUS_LABELS[
+        String((c || {}).status || "draft")] || clip((c || {}).status, 40),
       "Customer Name": clip(b.customerName, 90),
       "Supplier": clip((c || {}).supplierName, 120),
       "Supplier Reference": clip((c || {}).supplierRef, 60),
@@ -505,32 +532,51 @@ async function syncBookingToSheet(db, ref, data, {
  * user at once).
  */
 async function runBookingMirrorHeal(db, {
-  postGateway, settings, limit = 40, now = () => new Date(), log = null,
+  postGateway, settings, limit = 40, maxPages = 10, maxSynced = 100,
+  now = () => new Date(), log = null,
 } = {}) {
   const s = settings || {};
   if (!s.bookingSheetId || s.bookingMirrorEnabled === false) {
     return { skipped: "not configured" };
   }
-  let snap;
+  // PAGED. A mirrored booking's updatedAt does not change, so a single
+  // window of the newest `limit` returned the same documents on every
+  // tick: the first tick synced the newest 40 and every later tick
+  // found those 40 current and stopped. A first connect with existing
+  // bookings, or an outage that left more than 40 behind, left every
+  // older booking off the register for ever — while the connection
+  // screen promised "anything missed is picked up within five
+  // minutes". Now the pass walks page after page until it runs out
+  // of bookings or spends its budget, so the tail is reached.
+  let scanned = 0; let synced = 0; let failed = 0;
+  let cursor = null;
   try {
-    snap = await db.collection("confirmedBookings")
-      .orderBy("updatedAt", "desc").limit(limit).get();
+    for (let page = 0; page < maxPages; page++) {
+      let q = db.collection("confirmedBookings")
+        .orderBy("updatedAt", "desc").limit(limit);
+      if (cursor) q = q.startAfter(cursor);
+      const snap = await q.get();
+      if (!snap.size) break;
+      scanned += snap.size;
+      cursor = snap.docs[snap.docs.length - 1];
+      for (const doc of snap.docs) {
+        const data = doc.data() || {};
+        if (!needsMirror(data)) continue;
+        if (synced + failed >= maxSynced) break;
+        // Serially: the Gateway is one Apps Script deployment and a
+        // burst of parallel upserts against one spreadsheet is how a
+        // lock timeout becomes a lost row.
+        const r = await syncBookingToSheet(db, doc.ref, data,
+          { postGateway, settings: s, now: now(), log });
+        if (r.ok) synced++;
+        else if (r.error) failed++;
+      }
+      if (synced + failed >= maxSynced || snap.size < limit) break;
+    }
   } catch (e) {
-    return { error: String(e).slice(0, 300) };
+    return { error: String(e).slice(0, 300), scanned, synced, failed };
   }
-  let synced = 0; let failed = 0;
-  for (const doc of snap.docs) {
-    const data = doc.data() || {};
-    if (!needsMirror(data)) continue;
-    // Serially: the Gateway is one Apps Script deployment and a burst
-    // of parallel upserts against one spreadsheet is how a lock
-    // timeout becomes a lost row.
-    const r = await syncBookingToSheet(db, doc.ref, data,
-      { postGateway, settings: s, now: now(), log });
-    if (r.ok) synced++;
-    else if (r.error) failed++;
-  }
-  return { scanned: snap.size, synced, failed };
+  return { scanned, synced, failed };
 }
 
 module.exports = {

@@ -129,6 +129,22 @@ int partyBalance(Party p, List<FinTxn> txns) {
 /// voucher on a party's balance (+ = they owe more / we owe more).
 int partySignedAmount(Party p, FinTxn t) => _partySigned(p, t);
 
+/// What a statement line calls the voucher.
+///
+/// The voucher type's own label names the DIRECTION the type was built
+/// for — `payment` is 'Vendor Payment' because that is what a payment
+/// usually is. On a customer's statement the same type is the refund
+/// they received, and a B2C customer handed a statement with a debit
+/// line called "Vendor Payment" has been described as a supplier on
+/// their own document. Named by who is reading it.
+String statementVoucherLabel(Party p, FinTxn t) {
+  if (p.isReceivable && t.voucher == VoucherType.payment) return 'Refund';
+  if (!p.isReceivable && t.voucher == VoucherType.receipt) {
+    return 'Refund received';
+  }
+  return t.voucher.label;
+}
+
 int _partySigned(Party p, FinTxn t) {
   if (p.isReceivable) {
     // Customers and B2B agents.

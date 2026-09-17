@@ -39,7 +39,9 @@ class FinAccount {
   /// Grouping for reports, e.g. "Cash & Bank", "Sales", "Cost of Sales".
   final String group;
 
-  /// Optional parent account head (sub-account hierarchy).
+  /// Optional parent account head. No dialog sets it and no report
+  /// rolls sub-accounts up by it — READ BY NOTHING. Kept so the chart
+  /// round-trips; a hierarchy is a feature to build, not one to imply.
   final String parentId;
   final String currency;
   final String notes;
@@ -594,4 +596,18 @@ class BookingFile {
         createdAt:
             DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
       );
+}
+
+/// Whether a PKR figure agrees with its foreign amount at its rate —
+/// the SAME test firestore.rules applies (`fxAgrees`): the product,
+/// unrounded, within one rupee either way.
+///
+/// The client used to round the product first. For fx 1 at 75.499,
+/// PKR 74 rounded to 75, passed the client, and was refused by the rule
+/// — which the finance screen then reported as "needs finance posting
+/// rights", to an accountant who had them. A boundary the two sides
+/// draw differently is a boundary the client cannot warn about.
+bool fxAgreesPkr({required num fx, required num rate, required int pkr}) {
+  if (fx <= 0 || rate <= 0) return false;
+  return (fx * rate - pkr).abs() <= 1;
 }

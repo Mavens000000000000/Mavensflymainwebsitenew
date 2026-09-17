@@ -19,6 +19,7 @@ import '../../core/utils/export/package_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/models/travel_package.dart';
 import '../../data/seed_frontend_data.dart';
+import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
@@ -46,12 +47,19 @@ class AdminPackagesSection extends ConsumerStatefulWidget {
 
 class _AdminPackagesSectionState
     extends ConsumerState<AdminPackagesSection> {
+  bool get _canPublish =>
+      staffCan(ref.read(staffSelfProvider).value, 'packages.publish');
+  bool get _canDelete =>
+      staffCan(ref.read(staffSelfProvider).value, 'packages.delete');
   String _search = '';
   String? _type;
 
   @override
   Widget build(BuildContext context) {
     final packagesAsync = ref.watch(adminPackagesProvider);
+    // The rules gate delete on packages.delete and a change of
+    // `enabled` on packages.publish; the row buttons follow the same
+    // keys (see _canPublish / _canDelete).
     return AsyncSection<List<TravelPackage>>(
       value: packagesAsync,
       what: 'the packages',
@@ -254,7 +262,8 @@ class _AdminPackagesSectionState
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
             onPressed: () => printPackagePdf(p),
           ),
-          IconButton(
+          if (_canPublish)
+            IconButton(
             tooltip: p.enabled ? 'Hide from website' : 'Show on website',
             icon: Icon(
                 p.enabled
@@ -269,7 +278,8 @@ class _AdminPackagesSectionState
                 logAs:
                     '"${p.title}" ${p.enabled ? 'hidden' : 'published'}'),
           ),
-          IconButton(
+          if (_canDelete)
+            IconButton(
             tooltip: 'Delete',
             icon: Icon(Icons.delete_outline,
                 size: 18, color: cc.error),

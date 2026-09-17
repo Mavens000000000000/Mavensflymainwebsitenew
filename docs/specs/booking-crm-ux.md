@@ -7,7 +7,7 @@ and because the money path is involved.
 
 | Thing | Where | Verdict |
 |---|---|---|
-| `accounts.costing` — "View & manage costing" | `lib/data/models/permissions.dart:65` | **The gate the brief asks for already exists.** No department default holds it; Super Admin bypasses everything. So "department users see selling only, admin sees cost and profit" needs ZERO new permissions. |
+| `accounts.costing` — "View & manage costing" | `lib/data/models/permissions.dart:53` | **The gate the brief asks for already exists.** No department default holds it; Super Admin bypasses everything. So "department users see selling only, admin sees cost and profit" needs ZERO new permissions. |
 | `bookingFiles` — file costing with `CostLine {description, vendor, amountPkr}` | `lib/data/models/finance_models.dart:510` | Accounts-only, its own collection, its own ledger import and dedupe. **Left alone.** Booking costs live on the booking. |
 | `BookingComponent.costPkr` / `sellPkr` | `lib/data/models/booking_crm.dart:361` | Already stored, already mirrored to Sheets. The per-leg vendor cost the brief wants is this field — it does not need inventing, it needs HIDING from the desk. |
 | `bookingMoney()` — the invoice projection | `lib/features/admin/booking_providers.dart:119` | Selling/received/outstanding come from the linked invoice. Nothing posts. `autoPost` dedupes on `(refNo, voucher)`, so a second posting path doubles revenue rather than colliding. **Unchanged.** |
@@ -88,7 +88,7 @@ Converting a lead opens the same form through
 gained trip type and arrival; Umrah gained a travellers list.
 
 The register's per-service tabs are DERIVED from `SERVICE_LABELS` in
-`functions/booking-mirror.js` (Gateway v25) and sent with every
+`functions/booking-mirror.js` (since Gateway v25; the repo Gateway is v26) and sent with every
 create/adopt/refresh, so adding a service adds its tab with no second
 edit and no Apps Script re-deploy. Every one of those three actions
 self-heals an existing register — a missing tab is added, a drifted one

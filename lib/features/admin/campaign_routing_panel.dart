@@ -24,7 +24,8 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/marketing_page.dart';
 import '../../data/models/vendor.dart';
 import 'admin_hotel_desk.dart' show vendorsProvider;
-import 'admin_providers.dart' show staffListProvider;
+import '../../data/models/permissions.dart' show staffCan;
+import 'admin_providers.dart' show staffListProvider, staffSelfProvider;
 
 /// Editable routing state for one campaign. Owned by the campaign
 /// editor so Save writes routing and content in a single document
@@ -102,11 +103,25 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
   @override
   Widget build(BuildContext context) {
     final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];
+    // /vendors is readable on procurement.view only (a vendor record
+    // carries the supplier's sheet credential). A marketing account
+    // without it used to see an EMPTY supplier list and nothing saying
+    // why — and saved campaigns with no supplier panel.
+    final canSeeVendors =
+        staffCan(ref.watch(staffSelfProvider).value, 'procurement.view');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Campaign routing',
           style: AppType.eyebrow(color: cc.ink500)),
       const SizedBox(height: 6),
       _statusBanner(),
+      if (!canSeeVendors) ...[
+        const SizedBox(height: 6),
+        Text(
+            'The supplier list needs the procurement.view permission — '
+            'this account cannot pick suppliers for the campaign. Ask '
+            'an admin to grant it, or to set the routing.',
+            style: AppType.bodySmall(color: cc.warning)),
+      ],
       const SizedBox(height: 10),
 
       // ── Category. Drives the sheet columns and vendor-facing

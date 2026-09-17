@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/finance_providers.dart';
+import '../../data/invoice_cancel.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/notifications.dart';
 import '../../data/models/booking.dart';
@@ -420,7 +421,16 @@ enum AutoPostResult {
 }
 
 class AdminRepo {
-  AdminRepo(this._me);
+  AdminRepo(this._me, {this.canApprovePostings = true});
+
+  /// Whether the signed-in member may create an APPROVED ledger entry —
+  /// finPermsProvider's `approve`. FinTxn defaults `approved: true`, and
+  /// autoPost never said otherwise, so an accountant or posting user
+  /// (post + invoice, no approve) had every invoice-driven voucher
+  /// refused by the rules and was told only Accounts could post — while
+  /// in Accounts. Without approve the voucher posts unapproved, for the
+  /// approver to approve, exactly as the manual voucher form does.
+  final bool canApprovePostings;
 
   final StaffMember? _me;
   FirebaseFirestore get _db => FirebaseFirestore.instance;
@@ -677,6 +687,27 @@ class AdminRepo {
         byEmail: _me?.email ?? '',
       );
     }
+  }
+
+  /// One lead handed to one person — the everyday path. Only the bulk
+  /// assignment used to raise `lead.assigned`, so the person the
+  /// catalogue promises to tell found out when they next opened the
+  /// sheet.
+  Future<void> assignLead(Lead lead, String? staffEmail) async {
+    final to = (staffEmail ?? '').trim();
+    await setLeadFields(lead, {'assignedTo': to},
+        logAs: 'Assigned to ${to.isEmpty ? 'nobody' : to}');
+    if (to.isEmpty || to == lead.raw['assignedTo']) return;
+    await pushNotification(
+      title: 'Lead assigned to you — ${lead.name}',
+      body: lead.summary,
+      type: 'assignment',
+      event: 'lead.assigned',
+      dept: lead.dept,
+      toEmail: to,
+      byEmail: _me?.email ?? '',
+      refPath: '${lead.collection}/${lead.id}',
+    );
   }
 
   Future<void> setLeadDept(Lead lead, String dept) async {
@@ -1127,6 +1158,7 @@ class AdminRepo {
           description: 'AUTO · $description',
           refNo: refNo,
           createdBy: _me?.email ?? 'auto-post',
+          approved: canApprovePostings,
         ).toMap());
     await _log('auto-post', '${voucher.label} $refNo (PKR $amountPkr)');
     return AutoPostResult.posted;
@@ -1158,15 +1190,9 @@ class AdminRepo {
   }
 
   /// Cash/bank ledger account for a receipt's payment method.
+  // One switch for every cash-side posting — see cashAccountNameFor.
   (String, String) _cashAccountFor(String method) =>
-      switch (method.toLowerCase()) {
-        'bank' || 'bank transfer' || 'transfer' => (
-            'Bank Account',
-            'Cash & Bank'
-          ),
-        'card' => ('Bank Account', 'Cash & Bank'),
-        _ => ('Cash in Hand', 'Cash & Bank'),
-      };
+      (cashAccountNameFor(method), 'Cash & Bank');
 
   // ── Invoices & receipts ────────────────────────────────────────────────
   /// Saves the invoice document, then posts its ledger vouchers.
@@ -1597,13 +1623,17 @@ class AdminRepo {
       // for an invoice whose status is 'cancelled'. There is no second
       // save that could re-sync it and therefore no drop-to-zero edit
       // to guard against, unlike -ADV and -TAX.
+      // Credited to the account the money CAME INTO — the same switch
+      // markInvoicePaid and the advance receipt use. Hard-coding Cash
+      // here left Bank overstated by every refunded bank transfer.
+      final (refundFrom, _) = _cashAccountFor(doc.paymentMethod ?? '');
       await autoPost(
         invoiceId: doc.id,
         voucher: VoucherType.payment,
         refNo: '${doc.number}-REFUND',
         amountPkr: refundPkr,
         debitAccountId: kAccountsReceivableId,
-        creditAccountId: kCashId,
+        creditAccountId: refundFrom == 'Bank Account' ? kBankId : kCashId,
         description: 'Refund — ${doc.number} ${doc.customerName}',
         dept: doc.dept,
         partyId: partyId,
@@ -1617,15 +1647,23 @@ class AdminRepo {
     }
     final batch = _db.batch();
     var voided = 0;
+    // Which of the invoice's own vouchers go is decided by
+    // voidsOnCancel (lib/data/invoice_cancel.dart) — a pure function,
+    // because the shape that was wrong here (paid in full at invoicing,
+    // then cancelled with a refund: the -ADV receipt voided AND
+    // refunded, the customer's statement showing them owing money they
+    // had just been handed back) is one a test can now state outright.
+    final refundPosted = refund && refundPkr > 0;
     for (final t in txns.docs) {
-      final desc = (t.data()['description'] as String?) ?? '';
-      if (!desc.startsWith('AUTO ·')) continue; // hand entries stay
-      // The refund just posted is an AUTO entry under this invoice's
-      // own number prefix. Voiding it here would undo it in the same
-      // breath — it was read BEFORE the refund posted, so it is not in
-      // `txns`, and this guard says why that must stay true.
-      if (desc.contains('Refund —')) continue;
-      if (t.data()['voided'] == true) continue;
+      final d = t.data();
+      if (!voidsOnCancel(
+          refNo: (d['refNo'] as String?) ?? '',
+          description: (d['description'] as String?) ?? '',
+          voided: d['voided'] == true,
+          invoiceNumber: doc.number,
+          refundPosted: refundPosted)) {
+        continue;
+      }
       batch.update(t.reference, {'voided': true});
       voided++;
     }
@@ -1759,6 +1797,10 @@ class AdminRepo {
 
   // ── Staff ───────────────────────────────────────────────────────────────
   Future<void> saveStaff(StaffMember s) async {
+    // A full set(), deliberately — `perms` must be REPLACED, or an
+    // un-ticked permission would survive a merge. So every field the
+    // document carries has to ride on the model, including the
+    // member's own `notify` preferences (see StaffMember.notify).
     await _db.doc('staff/${s.email}').set(s.toMap());
     await _log('staff', '${s.email} › ${s.department.label}'
         '${s.enabled ? '' : ' (disabled)'}');
@@ -1808,5 +1850,6 @@ class AdminRepo {
 
 final adminRepoProvider = Provider<AdminRepo>((ref) {
   final me = ref.watch(staffSelfProvider).value;
-  return AdminRepo(me);
+  return AdminRepo(me,
+      canApprovePostings: ref.watch(finPermsProvider).can('approve'));
 });

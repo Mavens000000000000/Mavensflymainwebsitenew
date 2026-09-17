@@ -50,3 +50,46 @@ String count(num? v) => v == null ? '—' : _grouped.format(v);
 /// would render 4000%, so the name says which.
 String percentOf(double fraction) =>
     '${(fraction * 100).round()}%';
+
+/// The other direction: what a person typed, or a spreadsheet exported,
+/// read back as whole rupees.
+///
+/// `'25,000'`, `'PKR 25,000'`, `'Rs. 25,000/-'` and `'25000.00'` are all
+/// 25000. Null — and the caller says so, row by row — for anything that
+/// is not a whole-rupee amount: paisa (`'12500.50'`), a negative, or no
+/// digits at all.
+///
+/// The visa import used to strip every non-digit and parse what was
+/// left, so `'25,000.00'` — the default two-decimal format of every
+/// currency cell Excel or Sheets exports — posted as PKR 2,500,000
+/// against the customer's receivable, a hundred times the sale, with
+/// the minus on a credit note silently discarded. The journal screen
+/// had the same line.
+int? parsePkr(String raw) {
+  var s = raw.trim();
+  if (s.isEmpty) return null;
+  // Pakistani notation writes a closing "/-" after the figure. It is
+  // punctuation, not a sign.
+  s = s.replaceFirst(RegExp(r'/-\s*$'), '');
+  final negative =
+      s.startsWith('-') || (s.startsWith('(') && s.endsWith(')'));
+  if (negative) return null;
+  // Currency words go first, WITH the period an abbreviation carries —
+  // "Rs." left a leading dot that read as a decimal point. Then every
+  // other symbol; the digits, the grouping commas and the decimal
+  // point stay so they can be judged.
+  s = s.replaceAll(RegExp(r'[A-Za-z]+\.?'), '');
+  s = s.replaceAll(RegExp(r'[^0-9.,]'), '');
+  if (!s.contains(RegExp(r'[0-9]'))) return null;
+  s = s.replaceAll(',', '');
+  final dot = s.indexOf('.');
+  if (dot >= 0) {
+    final fraction = s.substring(dot + 1);
+    if (fraction.contains('.')) return null;
+    // Paisa are not a thing this ledger records: a real fraction is a
+    // row to reject, not a number to round.
+    if (fraction.replaceAll('0', '').isNotEmpty) return null;
+    s = s.substring(0, dot);
+  }
+  return s.isEmpty ? null : int.tryParse(s);
+}

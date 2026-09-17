@@ -15,6 +15,28 @@
  */
 
 const { normalizePhone, twilioErrorLine } = require("./twilio");
+const { normalise, contactDetailsIn } = require("./request-fanout");
+
+/**
+ * The customer behind a queued message, for the identity half of the
+ * gate. The message carries the request NUMBER (the desk queues it
+ * against `requestRef`), so the lookup is by number with the legacy
+ * field as fallback; a message whose request cannot be found is still
+ * pattern-checked.
+ */
+async function customerOf(db, m) {
+  const ref = String(m.requestRef || "").trim();
+  if (!ref) return {};
+  for (const field of ["number", "requestRef"]) {
+    const snap = await db.collection("hotelRequests")
+      .where(field, "==", ref).limit(1).get().catch(() => null);
+    if (snap && !snap.empty) {
+      const d = snap.docs[0];
+      return normalise("hotelRequests", d.id, d.data() || {}).customer;
+    }
+  }
+  return {};
+}
 
 /**
  * @param db    Firestore
@@ -50,6 +72,20 @@ async function deliverVendorMessage(db, m, ref, deps) {
     const v = doc.data() || {};
     const to = normalizePhone(v.phone);
     if (!to) return fail("vendor has no usable WhatsApp number");
+
+    // "Nothing about the customer" — enforced, not hoped for. The desk
+    // writes the operator's words straight into `body`, and the dialog's
+    // helper line ("the supplier will read this, word for word") is a
+    // warning, not a gate. Judged against the request's real customer
+    // where the request can be found, and against the contact-detail
+    // patterns regardless. A refusal counts as an attempt, so the
+    // hourly flush gives up on it rather than retrying for ever, and
+    // the reason stays on the document where the desk reads it.
+    const found = contactDetailsIn(m.body, await customerOf(db, m));
+    if (found) {
+      return fail(`refused: the message carries ${found} — suppliers ` +
+        "must never receive those. Reword it and send again.");
+    }
 
     const { sid, token, from } = await twilioConfig(db);
     if (!sid || !token || !from) return fail("Twilio not configured");

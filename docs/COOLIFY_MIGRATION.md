@@ -11,7 +11,7 @@ Firebase Auth stay on the free Spark plan; only compute moved.
 |---|---|---|
 | HTTPS `trackRequest` | Cloud Function | `GET/POST https://api.mavensflytravel.com/trackRequest` |
 | Firestore triggers (fan-out, resend, outbox, vendor messages, customer email) | 9 Cloud Functions | Admin SDK `onSnapshot` listeners in `server/triggers.js` |
-| Schedules (vendor pull 15 min, reminders hourly) | Cloud Scheduler | node-cron in `server/crons.js` |
+| Schedules (vendor pull on the admin-set interval — 2/5/15/30/60 min, default 5; reminders hourly; outbox sweep every 3 min) | Cloud Scheduler | node-cron in `server/crons.js` |
 | Health | platform | `GET /healthz` (Docker HEALTHCHECK + Traefik) |
 
 All trigger BODIES are unchanged — they live in `functions/*.js` as
@@ -25,7 +25,7 @@ anchored to a durable marker on the document, never to memory:
 
 | Handler | Marker | On restart |
 |---|---|---|
-| Fan-out | `fanout.done` | marked docs skipped; unmarked docs older than 6h are treated as backfill by `fanOut` and marked WITHOUT sending |
+| Fan-out | `fanout.done` | marked docs skipped; unmarked docs older than 6h are treated as backfill by `fanOut` (`isBackfill`): they still get their vendor sheet rows and the master-sheet row, but no WhatsApp, and are then marked |
 | Resend | `fanoutRetry` deleted BEFORE resending | a crash mid-resend cannot loop; Apps Script dedupes on requestId anyway |
 | Outbox | `delivered: true` (queryable — the app writes `delivered: false`) | query returns only undelivered docs |
 | Vendor messages | `sent: true`; failures retry via the hourly flush only | no hammering loops |
@@ -105,11 +105,12 @@ to Blaze.
 ## End-to-end check (after the owner steps)
 
 1. Submit a test enquiry on mavensflytravel.com.
-2. Within ~10s the vendor sheet has the row — verify with
-   `GET <vendor exec URL>?action=rows&token=<sheet token>`; the row
-   carries requestId/route/dates/pax and NO customer name, phone or
-   email (enforced by tests in `tool/rules/fanout.test.mjs` and
-   `tool/rules/server.test.mjs`).
-3. Type a rate + availability into the sheet; within 15 min the cron
-   pull creates the quote and the admin desk shows it.
+2. Within ~10s the vendor sheet has the row — open the sheet, or
+   Procurement Desk → DELIVERY; the row carries the Request ID, the
+   dates and quantities and NO customer name, phone or email (enforced
+   by `tool/rules/fanout.test.mjs` and `tool/rules/server.test.mjs`,
+   which CI runs under the Firestore emulator).
+3. Type a rate + availability into the sheet and tick *Submitted*;
+   within the configured pull interval (default 5 min) the cron pull
+   creates the quote and the admin desk shows it.
 4. `trackRequest` with the enquiry's phone returns the status.

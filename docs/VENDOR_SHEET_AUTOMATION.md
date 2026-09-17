@@ -1,5 +1,48 @@
 # Vendor Sheet Automation (Google Apps Script)
 
+> **SUPERSEDED — do not install this script, and do not follow the setup
+> below.** It is kept as history only.
+>
+> Everything on this page describes the system before the Sheet Gateway.
+> What replaced it: one Web App, `tool/sheets/mavensfly-gateway.gs`
+> (version 26), deployed once by the owner account. The backend's fan-out
+> in `server/triggers.js` writes each request into every matched vendor's
+> sheet through it within seconds, and `server/crons.js` pulls the quotes
+> back on the interval set in Procurement Desk → Settings → Vendor
+> pipeline. Vendor sheets are created from the vendor record with
+> **Create sheet** and shared with the vendor's e-mail as Editor. Read
+> [`VENDOR-GATEWAY.md`](VENDOR-GATEWAY.md) for the Gateway and the sheet
+> model, [`VENDOR-PIPELINE.md`](VENDOR-PIPELINE.md) for the pipeline end
+> to end, and [`OWNER-TODO.md`](OWNER-TODO.md) for the owner's deploy
+> steps.
+>
+> Why the script below must not run today:
+>
+> - It reads suppliers from `hotelVendors`; they live in `vendors`.
+> - It skips only the legacy status ids `completed`, `cancelled` and
+>   `voucherIssued`. The desk writes `COMPLETED`, `CANCELLED` and
+>   `CONFIRMED` (`RequestStatus` in `lib/data/models/procurement.dart`),
+>   so every closed and cancelled request would be pushed to every
+>   supplier.
+> - It writes its own 15-column layout into the first tab of each sheet.
+>   On a Gateway-built sheet that tab is the read-only `START HERE` tab,
+>   and the real tabs are headed per `functions/sheet-model.js`.
+> - Column 9 of every row is the customer's free-text notes, which
+>   routinely carry names and phone numbers. Vendor rows carry no
+>   customer data at all; the Gateway refuses a payload that does
+>   (`pii_in_payload`).
+> - It would run every ten minutes beside the server fan-out, so every
+>   request would appear twice, in two layouts.
+>
+> The customer confirmation e-mail is not this script's job either: the
+> e-mail on rate approval is `functions/customer-email.js`, sent through
+> `functions/email-channel.js` (company SMTP first, entered at Admin →
+> Email & AI Setup).
+
+---
+
+## Historical text — do not follow
+
 One script, installed once by the owner, makes the procurement loop
 fully automatic:
 
@@ -14,6 +57,8 @@ script both directions are automated.
 
 ## Prerequisites
 
+*Historical — do not follow. See the banner at the top.*
+
 - You are signed into the **Google account that owns the `mavensfly`
   Firebase project** (that account already has Firestore access — the
   script needs no API keys).
@@ -21,6 +66,9 @@ script both directions are automated.
   the sheet URL is saved on the vendor in the Procurement Desk.
 
 ## Setup (10 minutes, once)
+
+*Historical — do not follow. Do not create this project or its
+triggers. See the banner at the top.*
 
 1. Go to https://script.google.com → **New project**. Name it
    "MavensFly Vendor Distribution".
@@ -176,6 +224,9 @@ function emailNewRequestConfirmations() {
 ```
 
 ## Notes
+
+*Historical. The second bullet was untrue even then: column 9 of every
+row was the customer's notes.*
 
 - The portal's request form does not collect email yet on all flows;
   the email step simply skips requests without one.

@@ -188,4 +188,40 @@ void main() {
     expect(q.costPkr, isNot(q.sellingPkr));
     expect(q.costPkr + q.marginPkr, q.sellingPkr);
   });
+
+  group('the registry Margin % is a service rule too', () {
+    // functions/margin.js states these same cases; the two must agree.
+    final policy = MarginPolicy.fromSettings({
+      'byService': {
+        'hotel': {'kind': 'percent', 'value': 12, 'roundTo': 500}
+      },
+    }, registry: {
+      'hotel': {'marginPct': 15},
+      'visa': {'marginPct': 20},
+      'tour': {'marginPct': 0},
+    });
+
+    test('an explicit service rule wins over the registry percentage', () {
+      expect(policy.resolve(serviceKey: 'hotel').value, 12);
+    });
+
+    test('a service with only a registry percentage prices from it', () {
+      final r = policy.resolve(serviceKey: 'visa');
+      expect(r.kind, MarginKind.percent);
+      expect(r.value, 20);
+      expect(r.source, 'service registry visa');
+    });
+
+    test('a zero registry percentage is not a rule', () {
+      expect(policy.resolve(serviceKey: 'tour').source, 'house default');
+    });
+
+    test('a margins document that does not exist yet still folds the '
+        'registry in', () {
+      final only = MarginPolicy.fromSettings(null,
+          registry: {'hotel': {'marginPct': 15}});
+      expect(applyMargin(185000, only.resolve(serviceKey: 'hotel')).sellingPkr,
+          212750);
+    });
+  });
 }

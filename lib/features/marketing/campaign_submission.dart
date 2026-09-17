@@ -182,6 +182,12 @@ MarketingSubmission composeMarketingSubmission({
     if (parsed != null) typed[field] = parsed;
   }
 
+  // EVERY service, or the desk invents the rest: the base document the
+  // form spreads underneath this map carries HotelRequest's defaults
+  // (2 adults, 1 room, check-out 1 Jan 2000) for any key the composer
+  // does not set, and until this switch covered visa, transport, tour,
+  // hajj and group tickets a visa lead for six applicants read "2
+  // applicants" on the desk and on the Central Leads register.
   switch (spec.serviceKey) {
     case 'hotel':
       putDate('checkIn', 'checkIn');
@@ -195,12 +201,32 @@ MarketingSubmission composeMarketingSubmission({
       putInt('adults', 'adults');
       putInt('children', 'children');
     case 'umrah':
+    case 'tour':
       putDate('checkIn', 'travelDate');
       putInt('adults', 'adults');
       putInt('children', 'children');
+    case 'visa':
+    case 'transport':
+    case 'hajj':
+      putDate('checkIn', 'travelDate');
+      putInt('adults', 'pax');
+    case 'groupTicket':
+      putDate('checkIn', 'travelDate');
+      putDate('checkOut', 'returnDate');
+      putInt('adults', 'seatsNeeded');
   }
 
   final dept = spec.department;
+  // A visitor who lands on one of our own /promo/ pages with no ad tags
+  // — a WhatsApp forward, which is most of this market — is still a
+  // campaign lead, not "Website (no ad)". Attribution treats a tagless
+  // arrival as empty and stamps nothing, so the campaign slug is what
+  // says where they came from.
+  final leadSource = !attribution.isEmpty
+      ? attribution.source
+      : campaignSlug.isNotEmpty
+          ? 'campaign'
+          : 'website';
 
   // ── The procurement request ────────────────────────────────────────
   final requestFields = <String, dynamic>{
@@ -209,7 +235,7 @@ MarketingSubmission composeMarketingSubmission({
     // `dept`, the Central Leads sheet's Assigned Department column is
     // blank for every public submission.
     'dept': dept.id,
-    'source': attribution.source.isEmpty ? 'website' : attribution.source,
+    'source': leadSource,
     'campaign': campaignName,
     if (campaignSlug.isNotEmpty) 'campaignId': campaignSlug,
     'customerName': v('name'),
@@ -235,7 +261,7 @@ MarketingSubmission composeMarketingSubmission({
     requestFields: requestFields,
     formAnswers: formAnswers,
     attributionMap: attribution.isEmpty ? const {} : attribution.toMap(),
-    leadSource: attribution.source.isEmpty ? 'website' : attribution.source,
+    leadSource: leadSource,
     leadDept: dept.id,
     leadService: spec.serviceLabel,
     summary: _summarise(spec, answers),

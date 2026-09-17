@@ -1,3 +1,10 @@
+# The `analyzer.exclude` block below is Flutter's own. From 3.47 the tool
+# carries a migration (flutter_tools/…/analysis_options_migration.dart)
+# that REWRITES this file on every `flutter analyze` that finds it
+# missing — so reverting it is not a choice anyone gets to keep. It first
+# arrived here as a side effect of running the analyzer on a fresh
+# machine; it stays as a decision. The globs exclude generated and
+# platform directories that hold no Dart, so analysis scope is unchanged.
 analyzer:
   exclude:
     - build/**

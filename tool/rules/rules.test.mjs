@@ -83,6 +83,55 @@ await env.withSecurityRulesDisabled(async (ctx) => {
     slug: 'saudi-promo-tickets', status: 'published',
     published: { heading: 'Saudia Promo' }, views: 10, leads: 2,
   });
+  // The gates the console and the rules used to disagree on (§8).
+  await setDoc(doc(db, 'staff/transport@mavensfly.dev'), {
+    email: 'transport@mavensfly.dev', department: 'transport', enabled: true,
+    role: 'staff', permsConfigured: true,
+    perms: { 'procurement.view': true, 'procurement.manage': true },
+  });
+  await setDoc(doc(db, 'staff/voider@mavensfly.dev'), {
+    email: 'voider@mavensfly.dev', department: 'accounts', enabled: true,
+    role: 'staff', permsConfigured: true,
+    perms: { 'accounts.view': true, 'accounts.post': true },
+  });
+  await setDoc(doc(db, 'financeUsers/voider@mavensfly.dev'), {
+    admin: false, enabled: true, perms: { post: true, void: true },
+  });
+  await setDoc(doc(db, 'staff/newacct@mavensfly.dev'), {
+    email: 'newacct@mavensfly.dev', department: 'accounts', enabled: true,
+    role: 'staff', permsConfigured: true, perms: { 'accounts.view': true },
+  });
+  await setDoc(doc(db, 'staff/editor@mavensfly.dev'), {
+    email: 'editor@mavensfly.dev', department: 'umrah', enabled: true,
+    role: 'staff', permsConfigured: true,
+    perms: { 'packages.view': true, 'packages.edit': true },
+  });
+  await setDoc(doc(db, 'staff/publisher@mavensfly.dev'), {
+    email: 'publisher@mavensfly.dev', department: 'umrah', enabled: true,
+    role: 'staff', permsConfigured: true,
+    perms: { 'packages.view': true, 'packages.edit': true,
+      'packages.publish': true },
+  });
+  await setDoc(doc(db, 'finTxns/gate1'), {
+    voucher: 'sale', approved: true, voided: false, amountPkr: 1000,
+    dept: 'umrah', currency: 'PKR',
+  });
+  await setDoc(doc(db, 'packages/p1'), { title: 'Umrah 14', enabled: false });
+  await setDoc(doc(db, 'hotelRequests/pub1'), {
+    number: 'MF-REQ-PUB-1', service: 'flight', status: 'newRequest',
+  });
+  await setDoc(doc(db, 'notifications/n-umrah'), {
+    title: 'New lead — Ayesha Khan 0300…', dept: 'umrah', toEmail: '',
+    at: '2026-09-07T10:00:00Z', readBy: [],
+  });
+  await setDoc(doc(db, 'notifications/n-accounts'), {
+    title: 'Payment received PKR 300,000', dept: 'accounts', toEmail: '',
+    at: '2026-09-07T10:01:00Z', readBy: [],
+  });
+  await setDoc(doc(db, 'notifications/n-personal'), {
+    title: 'Lead assigned to you', dept: 'sales',
+    toEmail: 'asif@mavensfly.dev', at: '2026-09-07T10:02:00Z', readBy: [],
+  });
 });
 
 const as = (email) => env.authenticatedContext(email, { email }).firestore();
@@ -817,6 +866,108 @@ console.log('\n── 7. Confirmed bookings: staff only, and never public ──
   await check('a service department can', () =>
     assertSucceeds(setDoc(doc(visa, 'hotels/h1'),
       { name: 'Anjum Hotel', city: 'Makkah' })));
+}
+
+console.log('\n── 8. The console offers what the rules allow, and only that ──');
+{
+  // Approving a quote bumps the vendor's acceptance tally. That is
+  // procurement work; it used to need the vendor-MANAGEMENT right, so
+  // a transport operator had the whole approval refused.
+  const transport = as('transport@mavensfly.dev');
+  await check('procurement.manage may bump a vendor\'s tally', () =>
+    assertSucceeds(updateDoc(doc(transport, 'vendors/v1'), { acceptedCount: 1 })));
+  await check('but may not rename or re-point the vendor', () =>
+    assertFails(updateDoc(doc(transport, 'vendors/v1'), { name: 'Mine now' })));
+  await check('and may not create one', () =>
+    assertFails(setDoc(doc(transport, 'vendors/v9'), { name: 'New' })));
+
+  // The Finance Users screen's 'Void entries' right does what it says.
+  const voider = as('voider@mavensfly.dev');
+  await check('an accounts user with void (no approve) can void a voucher', () =>
+    assertSucceeds(updateDoc(doc(voider, 'finTxns/gate1'), { voided: true })));
+  await check('but cannot change approval', () =>
+    assertFails(updateDoc(doc(voider, 'finTxns/gate1'), { approved: false })));
+  await check('and can post an UNAPPROVED voucher for the approver', () =>
+    assertSucceeds(setDoc(doc(voider, 'finTxns/t2'), {
+      voucher: 'sale', approved: false, voided: false, amountPkr: 500,
+      dept: 'umrah', currency: 'PKR' })));
+  await check('but not an approved one', () =>
+    assertFails(setDoc(doc(voider, 'finTxns/t3'), {
+      voucher: 'sale', approved: true, voided: false, amountPkr: 500,
+      dept: 'umrah', currency: 'PKR' })));
+
+  // The first accounts hire — no finance record yet — IS the finance
+  // admin, on every rule that says so, not just the posting one.
+  await check('the first accounts hire can create the finance-user record', () =>
+    assertSucceeds(setDoc(doc(as('newacct@mavensfly.dev'),
+      'financeUsers/newacct@mavensfly.dev'), { admin: true, enabled: true })));
+  await check('a configured non-admin finance user cannot', () =>
+    assertFails(setDoc(doc(voider, 'financeUsers/x@mavensfly.dev'), { admin: true })));
+
+  // The campaign form's passport count: an anonymous update of exactly
+  // two keys, and nothing else on the request.
+  const anon = env.unauthenticatedContext().firestore();
+  await check('the campaign form may stamp its passport count', () =>
+    assertSucceeds(updateDoc(doc(anon, 'hotelRequests/pub1'),
+      { passports: { count: 2, at: '2026-09-07T00:00:00Z' } })));
+  await check('and touch nothing else', () =>
+    assertFails(updateDoc(doc(anon, 'hotelRequests/pub1'),
+      { passports: { count: 2, at: 'x' }, status: 'CONFIRMED' })));
+  await check('nor stamp a count that is not a count', () =>
+    assertFails(updateDoc(doc(anon, 'hotelRequests/pub1'),
+      { passports: { count: 'two', at: 'x' } })));
+
+  // Publishing is its own right.
+  const editor = as('editor@mavensfly.dev');
+  await check('packages.edit may change a title', () =>
+    assertSucceeds(updateDoc(doc(editor, 'packages/p1'), { title: 'Umrah 14 nights' })));
+  await check('but may not publish', () =>
+    assertFails(updateDoc(doc(editor, 'packages/p1'), { enabled: true })));
+  await check('packages.publish may', () =>
+    assertSucceeds(updateDoc(doc(as('publisher@mavensfly.dev'), 'packages/p1'),
+      { enabled: true })));
+}
+
+console.log('\n── 9. A notification is readable by the people it was sent to ──');
+{
+  // The rule is shaped like the client's two queries; both must be
+  // provably inside it, and a stranger's department must not be.
+  const asif = as('asif@mavensfly.dev'); // accounts
+  await check('a department notification is readable by that department', () =>
+    assertSucceeds(getDoc(doc(asif, 'notifications/n-accounts'))));
+  await check('and not by another department', () =>
+    assertFails(getDoc(doc(asif, 'notifications/n-umrah'))));
+  await check('one addressed to me is mine', () =>
+    assertSucceeds(getDoc(doc(asif, 'notifications/n-personal'))));
+  await check('the "addressed to me" query is inside the rule', () =>
+    assertSucceeds(getDocs(query(collection(asif, 'notifications'),
+      where('toEmail', '==', 'asif@mavensfly.dev')))));
+  await check('the "my department" query is inside the rule', () =>
+    assertSucceeds(getDocs(query(collection(asif, 'notifications'),
+      where('toEmail', '==', ''), where('dept', 'in', ['', 'accounts'])))));
+  // The attack that matters, and the one this rule really stops: asking
+  // FOR another department's notifications.
+  await check("a query aimed at another department is refused", () =>
+    assertFails(getDocs(query(collection(asif, 'notifications'),
+      where('toEmail', '==', ''), where('dept', 'in', ['umrah'])))));
+  // And the honest limit. A rule that admits two document shapes gives
+  // Firestore no single constraint to require, so an unconstrained list
+  // is NOT refused. Asserted as it behaves rather than as one would
+  // wish, so that the day it starts being refused — a rules-engine
+  // change, or the `readers` array named in firestore.rules — this
+  // line fails and somebody reads the note beside it.
+  await check('an unconstrained list is NOT refused — see firestore.rules',
+    () => assertSucceeds(getDocs(query(collection(asif, 'notifications'),
+      limit(5)))));
+  await check('a read receipt is the one write a reader makes', () =>
+    assertSucceeds(updateDoc(doc(asif, 'notifications/n-accounts'),
+      { readBy: ['asif@mavensfly.dev'] })));
+  await check('and nothing else', () =>
+    assertFails(updateDoc(doc(asif, 'notifications/n-accounts'),
+      { title: 'edited' })));
+  const owner = as('m.mukhtar.ali445@gmail.com');
+  await check('the owner reads everything', () =>
+    assertSucceeds(getDocs(query(collection(owner, 'notifications'), limit(5)))));
 }
 
 await env.cleanup();

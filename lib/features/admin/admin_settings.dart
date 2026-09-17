@@ -355,14 +355,14 @@ class _AdminSettingsSectionState
                     ],
                   ),
                   const SizedBox(height: AppSpace.lg),
-                  Row(children: [
+                  Wrap(spacing: AppSpace.md, runSpacing: AppSpace.sm,
+                      children: [
                     FilledButton.icon(
                       onPressed: _busy ? null : _pickLogo,
                       icon: const Icon(Icons.upload_file),
                       label: Text(
                           _busy ? 'Working…' : 'Upload new logo'),
                     ),
-                    const SizedBox(width: AppSpace.md),
                     OutlinedButton(
                       onPressed: _busy ? null : _resetLogo,
                       child: const Text('Reset to default'),
@@ -425,6 +425,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
   final _ceoWhatsApp = TextEditingController();
   bool _whatsappEnabled = true;
   bool _pushEnabled = true;
+  bool _emailEnabled = true;
   Set<String> _mutedTypes = {};
   bool _loaded = false;
   bool _saving = false;
@@ -506,6 +507,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
       _ceoWhatsApp.text = settings['ceoWhatsApp'] as String? ?? '';
       _whatsappEnabled = settings['whatsappEnabled'] as bool? ?? true;
       _pushEnabled = settings['pushEnabled'] as bool? ?? true;
+      _emailEnabled = settings['emailEnabled'] as bool? ?? true;
       _mutedTypes = {
         for (final t in (settings['mutedTypes'] as List? ?? const []))
           t.toString()
@@ -521,12 +523,11 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                 style: AppType.h3().copyWith(fontSize: 18)),
             const SizedBox(height: AppSpace.sm),
             Text(
-                'Delivery is handled by the Twilio Cloud Function '
-                '(functions/index.js). WhatsApp messages go to the CEO '
-                'number below and to staff whose mobile number is '
-                'verified. Twilio credentials are set as secure '
-                'function secrets — never here (see '
-                'docs/NOTIFICATIONS.md).',
+                'Delivery runs on the API server (the outbox listener '
+                'and its three-minute sweep). WhatsApp messages go to '
+                'the CEO number below and to staff whose mobile number '
+                'is verified. Twilio credentials are entered on Admin › '
+                'Twilio / WhatsApp Setup — never here.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.md),
             SwitchListTile(
@@ -542,8 +543,22 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
               contentPadding: EdgeInsets.zero,
               title:
                   Text('Mobile push notifications', style: AppType.body()),
+              // Honest about what exists: push sends to a token the
+              // mobile app would register, and there is no mobile app.
+              subtitle: Text('Needs the mobile app — not live yet.',
+                  style: AppType.bodySmall(color: cc.textTertiary)),
               value: _pushEnabled,
               onChanged: (v) => setState(() => _pushEnabled = v),
+            ),
+            // The third kill switch both resolvers already honour; no
+            // screen could set it, so once email was on for a few
+            // events there was no one-switch way to stop it.
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('Email notifications', style: AppType.body()),
+              value: _emailEnabled,
+              onChanged: (v) => setState(() => _emailEnabled = v),
             ),
             const SizedBox(height: AppSpace.sm),
             TextField(
@@ -590,8 +605,9 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             Text('Muted event types', style: AppType.body()),
             const SizedBox(height: 4),
             Text(
-                'A muted event is not delivered on ANY channel — not '
-                'WhatsApp, not push, not the in-app centre. The '
+                'A muted event is not delivered on WhatsApp, push or '
+                'email. The in-app centre still records it — the record '
+                'of what happened is not something a mute removes. The '
                 'switches above cannot override this.',
                 style:
                     AppType.bodySmall(color: cc.textTertiary)),
@@ -655,7 +671,11 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             Text(
                 '"Everything else" is one type, not a catch-all: it '
                 'covers notifications stamped "general" and no others. '
-                'Muting it does not mute the nineteen above.',
+                'Muting it does not mute the nineteen above — but the '
+                'booking alerts (confirmed, cancelled, deadline about to '
+                'pass, task overdue, approaching travel) carry that word, '
+                'so muting it silences them. Switch those off one by one '
+                'in the notification matrix instead.',
                 style: AppType.bodySmall(color: cc.textTertiary)),
             const SizedBox(height: AppSpace.md),
             FilledButton.icon(
@@ -669,6 +689,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                             .saveSettings('notifications', {
                           'whatsappEnabled': _whatsappEnabled,
                           'pushEnabled': _pushEnabled,
+                          'emailEnabled': _emailEnabled,
                           'ceoWhatsApp': _ceoWhatsApp.text.trim(),
                           'mutedTypes': _mutedTypes.toList()..sort(),
                         });

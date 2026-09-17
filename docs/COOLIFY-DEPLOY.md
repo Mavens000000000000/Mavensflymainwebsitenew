@@ -4,12 +4,19 @@ A precise, click-by-click runbook for taking this Flutter **web** app off Fireba
 Hosting and onto a self-hosted **Coolify** deployment behind Coolify's built-in
 Traefik proxy, then pointing **mavensflytravel.com** (apex + www) at it.
 
-> **What this app is:** a static Flutter web build (`flutter build web --release --no-web-resources-cdn`)
-> served by `nginx:alpine`. The backend stays 100% on Firebase (Firestore, Auth,
-> Storage, Functions) — the container serves **only** static files and needs **no**
-> runtime secrets or env vars (Firebase's publishable client config is compiled into
-> the JS bundle). Routing is a single-page app: any unknown path must fall back to
-> `/index.html`.
+> **What this deploys:** two Coolify applications from this one repository.
+> The **site** is a static Flutter web build (`flutter build web --release --no-web-resources-cdn`)
+> served by nginx from an `alpine:3.21` image with Alpine's `nginx` and
+> `nginx-mod-http-brotli` packages (root `Dockerfile`); that container serves
+> **only** static files and needs **no** runtime secrets or env vars (Firebase's
+> publishable client config is compiled into the JS bundle). The **API**
+> (`server/Dockerfile`, build context = repo root) is the former Cloud Functions
+> backend as a plain Node service — fan-out, vendor pull, notifications,
+> `trackRequest` — and needs one secret env var, `FIREBASE_SERVICE_ACCOUNT`; its
+> setup is in [`COOLIFY_MIGRATION.md`](COOLIFY_MIGRATION.md) and its sizing in
+> Step 10. Firestore and Auth stay on Firebase (Spark plan); Firebase Storage and
+> Cloud Functions are not used. Routing is a single-page app: any unknown path
+> must fall back to `/index.html`.
 
 ---
 
@@ -19,10 +26,14 @@ The Coolify **Dockerfile** build pack needs a `Dockerfile` at the repo root. The
 files are **already committed** - you do not need to create anything:
 
 - **`Dockerfile`** - multi-stage build: `ghcr.io/cirruslabs/flutter:stable` runs
-  `flutter build web --release --no-web-resources-cdn`, then `nginx:alpine` serves
-  the static `build/web` output on port **80** (with a `/healthz` HEALTHCHECK).
+  `flutter build web --release --no-web-resources-cdn`, a `node:20-alpine` stage
+  runs the build guards and the prerender, then an `alpine:3.21` stage with
+  Alpine's `nginx` and `nginx-mod-http-brotli` packages serves the static
+  `build/web` output on port **80** (with a `/healthz` HEALTHCHECK). Not
+  `nginx:alpine`: that image ships no brotli module.
 - **`docker/nginx.conf`** - the SPA server block the Dockerfile copies to
-  `/etc/nginx/conf.d/default.conf`: `try_files ... /index.html` fallback for deep
+  `/etc/nginx/http.d/default.conf` (Alpine's `nginx.conf` includes `http.d/`, not
+  `conf.d/` — a file placed in `conf.d/` is never read): `try_files ... /index.html` fallback for deep
   links, per-path `Cache-Control` (canvaskit immutable, `*.js`/`index.html`
   revalidate), correct `.wasm`/`.js`/`.json` MIME, and **no** COOP/COEP headers
   (those would break Firebase Auth popups).
@@ -148,7 +159,11 @@ Point the domain at the server. At your DNS provider for `mavensflytravel.com`:
    - Stage 1 pulls the Flutter image, runs `flutter pub get`, then
      `flutter build web --release --no-web-resources-cdn` (this is the slow part —
      several minutes on first run).
-   - Stage 2 copies `build/web` into `nginx:alpine` and starts nginx.
+   - Stage 2 (`node:20-alpine`) runs the build guards and the prerender
+     (`docs/ARCHITECTURE.md` → Build guards); any of them failing stops the
+     deploy here.
+   - Stage 3 copies `build/web` into the `alpine:3.21` nginx image and starts
+     nginx.
 3. Confirm the container is **Running / Healthy** on the application's **General**
    page (status pill). If it exits, check the logs for a Flutter build error (most
    common on a fresh server: out-of-memory during compile → give the box more RAM or
@@ -175,7 +190,7 @@ The new host isn't authorized yet, so admin login will fail on it until you add 
 > domain (serves `/__/auth/handler`), **not** your site's hosting host. It must stay
 > `mavensfly.firebaseapp.com`; changing it to the custom domain breaks auth.
 >
-> **Firestore / Storage need no domain change** — they're reached by project ID
+> **Firestore needs no domain change** — it is reached by project ID
 > (`mavensfly`) over Google's APIs, independent of where the frontend is served.
 
 ---

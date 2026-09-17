@@ -110,12 +110,16 @@ class _MarketingLeadFormState extends ConsumerState<MarketingLeadForm> {
       _error = '';
     });
     try {
+      // Pruned ONCE, and both halves below read the same map: an answer
+      // given and then hidden by a later change of mind — a return date
+      // typed before switching to One Way — must not travel to a
+      // supplier, and it used to reach the desk and the Central Leads
+      // register anyway because the base document read the unpruned
+      // answers three lines further down.
+      final answers = widget.spec.prune(_answers);
       final composed = composeMarketingSubmission(
         spec: widget.spec,
-        // Pruned: an answer given and then hidden by a later change of
-        // mind — a return date typed before switching to One Way — must
-        // not travel to a supplier, who would quote the abandoned leg.
-        answers: widget.spec.prune(_answers),
+        answers: answers,
         campaignSlug: widget.campaignSlug,
         campaignName: widget.campaignName,
         attribution: currentAttribution(),
@@ -126,23 +130,21 @@ class _MarketingLeadFormState extends ConsumerState<MarketingLeadForm> {
           // composer decides dept / source / campaign / typed dates,
           // so anything HotelRequest defaults is overwritten by a real
           // answer or removed by its absence.
-          ...HotelRequest(
+          //
+          // The two dates are required by the constructor and stripped
+          // straight back out by withoutDefaultedFacts — a sentinel
+          // here can never reach the document, and only the composer's
+          // real answers do.
+          ...withoutDefaultedFacts(HotelRequest(
             service: widget.spec.serviceKey,
             number: number,
-            customerName: _answers['name'] ?? '',
-            phone: _answers['phone'] ?? '',
-            email: _answers['email'] ?? '',
-            city: _answers['city'] ?? '',
-            checkIn: DateTime.tryParse(_answers['checkIn'] ??
-                    _answers['departDate'] ??
-                    _answers['travelDate'] ??
-                    '') ??
-                DateTime(2000),
-            checkOut: DateTime.tryParse(_answers['checkOut'] ??
-                    _answers['returnDate'] ??
-                    '') ??
-                DateTime(2000),
-          ).toMap(),
+            customerName: answers['name'] ?? '',
+            phone: answers['phone'] ?? '',
+            email: answers['email'] ?? '',
+            city: answers['city'] ?? '',
+            checkIn: DateTime(2000),
+            checkOut: DateTime(2000),
+          ).toMap()),
           ...composed.requestFields,
           'number': number,
           'requestRef': number,
@@ -504,3 +506,19 @@ class _DateField extends StatelessWidget {
     );
   }
 }
+
+/// The base document minus the facts HotelRequest defaults when nobody
+/// gave them — 2 adults, 1 room, 1 Jan 2000 for both dates.
+///
+/// The composer writes the typed dates and counts the form actually
+/// asked, and a key it did not write must stay ABSENT, so the desk's
+/// `hasPax` / `hasCheckOut` read false and the summary drops the
+/// segment. With the defaults underneath, a visa lead for six people
+/// rendered as "2 applicants" and every non-hotel lead printed a
+/// check-out of 1 Jan 2000.
+Map<String, dynamic> withoutDefaultedFacts(Map<String, dynamic> base) => {
+      for (final e in base.entries)
+        if (!const {'rooms', 'adults', 'children', 'checkIn', 'checkOut'}
+            .contains(e.key))
+          e.key: e.value,
+    };

@@ -46,6 +46,19 @@
 const { queueStaffNotification } = require("./notify-outbox.js");
 const { shouldNotifyOnQuote } = require("./notify-policy.js");
 const { loadRegistry } = require("./service-registry.js");
+const { marginPolicy, resolveMargin, applyMargin } =
+  require("./margin.js");
+
+/** Whether the owner's matrix lets a supplier-quote WhatsApp out. */
+function quotePingAllowed(matrix) {
+  const m = matrix || {};
+  if (m.whatsappEnabled === false) return false;
+  const muted = Array.isArray(m.mutedTypes) ? m.mutedTypes : [];
+  if (muted.includes("quote") || muted.includes("vendor.quote")) return false;
+  const ev = ((m.events || {})["vendor.quote"]) || {};
+  if (ev.enabled === false || ev.whatsapp === false) return false;
+  return true;
+}
 const { serviceForTab } = require("./sheet-model.js");
 const { postGateway } = require("./request-fanout.js");
 const { pushVendorStatus, VENDOR_STATUS, STATUS_NOTE } =
@@ -647,6 +660,13 @@ async function pullQuotes(db, fetchImpl) {
     await db.doc("settings/integrations").get()).data() || {};
   const token = settings.sheetToken || "";
   const registry = await loadRegistry(db);
+  const notifySettings = count("pull:notifications",
+    await db.doc("settings/notifications").get()).data() || {};
+  // The selling-price rule the DESK uses (settings/margins, with the
+  // registry's Margin % folded in) — not a second copy of it. See
+  // functions/margin.js for what happened when there were two.
+  const margins = marginPolicy(count("pull:margins",
+    await db.doc("settings/margins").get()).data(), registry);
   const rates = await currencyRates(db);
 
   // `vendors` with a fallback to the pre-rename `hotelVendors`, matching
@@ -820,9 +840,10 @@ async function pullQuotes(db, fetchImpl) {
         if (!quote) continue;
 
         // §4.2 landed cost, one code path for both modes: the vendor's
-        // raw rate is converted at the stored rate and the service's
-        // default margin produces the customer-facing figure. Both are
-        // kept — `rate`/`ratePkr` never appear on a customer document.
+        // raw rate is converted at the stored rate and the margin rule
+        // for THIS vendor supplying THIS service produces the
+        // customer-facing figure. Both are kept — `rate`/`ratePkr`
+        // never appear on a customer document.
         const svcKey = (row.__tab && serviceForTab(row.__tab)) ||
           Object.keys(registry).find((k) =>
             registry[k].tab && request.service &&
@@ -843,8 +864,9 @@ async function pullQuotes(db, fetchImpl) {
         // the landed cost and the margin both land on the total — which
         // is what the desk is supposed to be pricing.
         quote.ratePkr = toPkr(quote.rate, quote.currency, rates);
-        quote.customerRatePkr = Math.round(
-          quote.ratePkr * (1 + ((entry && Number(entry.marginPct)) || 0) / 100));
+        const priced = applyMargin(quote.ratePkr,
+          resolveMargin(margins, { vendorId: v.id, serviceKey: svcKey }));
+        quote.customerRatePkr = priced.sellingPkr;
         // The same conversion applied to each passenger type, so a
         // quotation can show the customer a breakdown that adds up to
         // the total they are being charged. Only for the types the
@@ -926,7 +948,12 @@ async function pullQuotes(db, fetchImpl) {
             dept: "sales",
             byEmail: "vendor-pull",
           }).catch(() => {});
-          if (settings.internalWhatsApp) {
+          // A second WhatsApp channel outside the matrix: it obeys the
+          // same switches as the catalogue event it duplicates
+          // (vendor.quote enabled, WhatsApp on, not muted), or the
+          // owner switches "Supplier sent a quotation" off and keeps
+          // receiving it here.
+          if (settings.internalWhatsApp && quotePingAllowed(notifySettings)) {
             await db
               .collection("internalMessages")
               .doc(`quote_${v.id}_${ref}_${quote.rate}`)
@@ -955,6 +982,7 @@ async function pullQuotes(db, fetchImpl) {
           autoSendCandidates.push({
             ref, vIdx, seq: written, vendorId: v.id,
             quote, quoteRef, request,
+            marginSource: priced.rule.source,
           });
         }
 
@@ -1191,7 +1219,7 @@ async function pullQuotes(db, fetchImpl) {
   //    it blocks every later candidate exactly as the serial loop did.
   autoSendCandidates.sort((a, b) => a.vIdx - b.vIdx || a.seq - b.seq);
   for (const c of autoSendCandidates) {
-    const { ref, vendorId, quote, quoteRef, request } = c;
+    const { ref, vendorId, quote, quoteRef, request, marginSource } = c;
     if (request.selectedQuoteId || request.autoQuoteSentAt ||
         request.autoQuoteSkipped) continue;
     const selling = Number(quote.customerRatePkr) || 0;
@@ -1199,8 +1227,9 @@ async function pullQuotes(db, fetchImpl) {
     if (selling <= cost) {
       await db.collection("hotelRequests").doc(request.id).set({
         autoQuoteSkipped: "auto-send held — no margin configured " +
-          "for this service. Set Margin % in the Services " +
-          "registry, then approve manually or clear this note.",
+          "for this service. Set a margin rule (Procurement Desk → " +
+          "Margins) or Margin % in the Services registry, then " +
+          "approve manually or clear this note.",
       }, { merge: true }).catch(() => {});
       request.autoQuoteSkipped = true;
     } else {
@@ -1216,7 +1245,7 @@ async function pullQuotes(db, fetchImpl) {
         .collection("private").doc("costing").set({
           costPkr: cost,
           marginPkr: selling - cost,
-          marginSource: "auto-send (service margin %)",
+          marginSource: `auto-send (${marginSource || "margin rule"})`,
           at: new Date().toISOString(),
         }, { merge: true }).catch(() => {});
       await db.collection("hotelRequests").doc(request.id).set({

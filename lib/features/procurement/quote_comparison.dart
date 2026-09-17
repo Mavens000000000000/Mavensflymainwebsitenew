@@ -202,10 +202,20 @@ List<QuoteInsight> compareQuotes(
         final decision = ReviewDecision.byId(q.status);
         final flags = <String>[
           if (decision == ReviewDecision.rejected)
-            'Rejected${q.reviewNote.isEmpty ? '' : ' — ${q.reviewNote}'}',
+            'Rejected${q.reviewNote.isEmpty ? '' : ' — ${q.reviewNote}'}'
+                '${q.reviewedBy.isEmpty ? '' : ' (by ${q.reviewedBy})'}',
           if (decision == ReviewDecision.revision)
             'Waiting on a revised quote'
-                '${q.reviewNote.isEmpty ? '' : ' — ${q.reviewNote}'}',
+                '${q.reviewNote.isEmpty ? '' : ' — ${q.reviewNote}'}'
+                '${q.reviewedBy.isEmpty ? '' : ' (asked by ${q.reviewedBy})'}',
+          // The per-passenger fares a supplier filed, where they filed
+          // them. They were stored and shown nowhere, so a child or
+          // infant fare was silently discarded from every screen.
+          if (q.available && (q.childRate > 0 || q.infantRate > 0))
+            'Per passenger: adult ${q.adultRate}'
+                '${q.childRate > 0 ? ', child ${q.childRate}' : ''}'
+                '${q.infantRate > 0 ? ', infant ${q.infantRate}' : ''}'
+                ' ${q.currency.trim().toUpperCase()}',
           if (isForeign)
             'Quoted in ${q.currency.trim().toUpperCase()} — not ranked '
                 'against the PKR quotes; convert before comparing',

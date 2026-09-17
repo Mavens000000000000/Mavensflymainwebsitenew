@@ -25,6 +25,16 @@ const COMMON_REQUEST_COLUMNS = ["Request ID", "Sent On", "Reply By", "Service",
   "Campaign", "Last updated"];
 
 /** Tab name + Block-A service columns, per canonical service key. */
+// Every tab carries "Special requests" — the customer's own words.
+//
+// Only Hotels had one. The public campaign forms all ask a `notes`
+// question ("anything else we should know"), and no builder read it, so
+// for seven of the eight services the one field where a customer says
+// what they actually want reached no supplier on the Gateway at all. It
+// rode only the legacy /exec row, which is the path being retired.
+// Appended last on each tab, which is the additive case the Gateway's
+// header handling is built for: a column laid on by NAME never shifts
+// an existing one, and an owner's reordered sheet keeps its layout.
 const SERVICE_TABS = {
   hotel: {
     tab: "Hotels",
@@ -36,44 +46,47 @@ const SERVICE_TABS = {
     tab: "Air Tickets",
     columns: ["Route (From → To)", "Trip type", "Depart date", "Return date",
       "Adults", "Children", "Infants", "Cabin", "Preferred airline",
-      "Baggage", "Refundable?"],
+      "Baggage", "Refundable?", "Special requests"],
   },
   transport: {
     tab: "Transport",
     columns: ["City / Sector", "Route", "Vehicle type", "Pax", "Pickup date",
-      "Pickup time", "Days", "Ziyarat included?"],
+      "Pickup time", "Days", "Ziyarat included?", "Special requests"],
   },
   umrah: {
     tab: "Umrah",
-    columns: ["Departure city", "Travel dates", "Nights Makkah",
+    columns: ["Departure city", "Travel dates", "Package tier",
+      "Nights Makkah",
       "Nights Madinah", "Hotel category", "Adults", "Children", "Infants",
-      "Visa needed?", "Transport needed?", "Meal plan"],
+      "Visa needed?", "Transport needed?", "Meal plan",
+      "Special requests"],
   },
   hajj: {
     tab: "Hajj",
     columns: ["Season / Year", "Travel dates", "Package tier", "Pax",
       "Nights Makkah",
       "Nights Madinah", "Mina/Arafat category", "Hotel category",
-      "Maktab preference"],
+      "Maktab preference", "Special requests"],
   },
   visa: {
     tab: "Visas",
     columns: ["Country", "Travel date", "Visa type",
       "Applicant nationality", "Pax",
-      "Entry type", "Stay duration", "Processing speed", "Documents ready?"],
+      "Entry type", "Stay duration", "Processing speed", "Documents ready?",
+      "Special requests"],
   },
   tour: {
     tab: "Tours",
     columns: ["Destination(s)", "Package or custom", "Nights",
       "Travel dates", "Adults",
       "Children", "Hotel category", "Meals", "Transfers", "Sightseeing",
-      "Visa included?"],
+      "Visa included?", "Special requests"],
   },
   groupTicket: {
     tab: "Group Tickets",
     columns: ["Route", "Airline", "Depart date", "Return date", "Seats",
       "Cabin", "Fare type", "Baggage", "Deposit terms",
-      "Name-change policy", "Names deadline"],
+      "Name-change policy", "Names deadline", "Special requests"],
   },
 };
 

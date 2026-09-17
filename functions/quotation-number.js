@@ -61,23 +61,49 @@ async function stampQuotation(db, id, data, rate, { log = null } = {}) {
     let number = String(d.quotationNumber || "");
     let revision = Number(d.quotationRevision || 0) || 0;
     const changed = String(d.quotationFingerprint || "") !== fingerprint;
-    if (!number) {
+    if (number && !changed) {
+      // The common case, and a pure read: the second and third fetch of
+      // the same offer never touch the document.
+      return { number, revision, label: labelFor(number, revision) };
+    }
+    // Twilio's media fetch and the customer's first open are routinely
+    // CONCURRENT first renders of one document. Each used to read "no
+    // number", allocate its own, and write — last write wins, so one
+    // rendered PDF carried -0001 while the document kept -0002, and the
+    // customer forwarded a number that matched nothing. The number is
+    // minted outside the transaction (the counter has its own) and
+    // adopted inside it only if nobody else got there first.
+    let minted = number;
+    if (!minted) {
       // eslint-disable-next-line global-require
       const { nextQuotationNumber } = require("./doc-number.js");
-      number = await nextQuotationNumber(db);
-      revision = 1;
-    } else if (changed) {
-      revision += 1;
+      minted = await nextQuotationNumber(db);
     }
-    if (!number) return fallback;
-    if (changed || String(d.quotationNumber || "") !== number) {
-      await db.collection("hotelRequests").doc(String(id)).update({
-        quotationNumber: number,
-        quotationRevision: revision,
+    if (!minted) return fallback;
+    const ref = db.collection("hotelRequests").doc(String(id));
+    const out = await db.runTransaction(async (tx) => {
+      const fresh = (await tx.get(ref)).data() || {};
+      const stored = String(fresh.quotationNumber || "");
+      const storedRev = Number(fresh.quotationRevision || 0) || 0;
+      const storedFp = String(fresh.quotationFingerprint || "");
+      const n = stored || minted;
+      const rev = !stored ? 1 : storedFp !== fingerprint
+        ? storedRev + 1 : storedRev;
+      if (stored && storedFp === fingerprint) {
+        // Somebody else stamped this exact offer between our read and
+        // now: theirs stands, and nothing is written.
+        return { number: n, revision: storedRev };
+      }
+      tx.update(ref, {
+        quotationNumber: n,
+        quotationRevision: rev,
         quotationFingerprint: fingerprint,
         quotationRenderedAt: new Date().toISOString(),
       });
-    }
+      return { number: n, revision: rev };
+    });
+    number = out.number;
+    revision = out.revision;
     return { number, revision, label: labelFor(number, revision) };
   } catch (e) {
     if (log) {

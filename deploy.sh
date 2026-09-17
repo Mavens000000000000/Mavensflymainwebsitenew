@@ -12,8 +12,19 @@ cd "$(dirname "$0")"
 command -v flutter >/dev/null || { echo "Install Flutter first: https://docs.flutter.dev/get-started"; exit 1; }
 command -v firebase >/dev/null || { echo "Install the Firebase CLI first: npm i -g firebase-tools && firebase login"; exit 1; }
 
-echo "▸ Building Flutter web (release)…"
+# The same gates the workflow enforces, or this script is the way
+# round them: it used to build and deploy hosting AND the live Firestore
+# rules from a laptop with no test, no guard and no smoke run.
+echo "▸ Analyzer + tests…"
 flutter pub get
+flutter analyze
+flutter test --exclude-tags golden
+
+echo "▸ Build guards…"
+for g in tool/build/check_*.mjs; do node "$g"; done
+sh tool/build/smoke_server.sh
+
+echo "▸ Building Flutter web (release)…"
 flutter build web --release --no-web-resources-cdn
 
 echo "▸ Deploying hosting + Firestore rules…"

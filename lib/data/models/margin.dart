@@ -178,10 +178,20 @@ class MarginPolicy {
   ///   "byService": { "hotel": {...} },
   ///   "byVendor":  { "<vendorId>": {...} } }
   /// ```
-  factory MarginPolicy.fromSettings(Map<String, dynamic>? m) {
-    if (m == null) return const MarginPolicy();
+  ///
+  /// [registry] is `settings/serviceRegistry`. Its per-service
+  /// `marginPct` — the number the Procurement Desk's pipeline dialog
+  /// calls "Margin %", and the one the server's auto-send priced from
+  /// — becomes the service rule wherever this document has none. Two
+  /// homes for one number is how a request auto-sent at 3am was priced
+  /// from the registry percentage while the same quote approved by hand
+  /// at 9am was priced from here, ignoring it. functions/margin.js
+  /// folds the two identically, and tool/rules/margin.test.mjs and
+  /// test/margin_test.dart state the same cases.
+  factory MarginPolicy.fromSettings(Map<String, dynamic>? m,
+      {Map<String, dynamic>? registry}) {
     Map<String, MarginRule> read(String key, String label) {
-      final raw = m[key];
+      final raw = m?[key];
       if (raw is! Map) return const {};
       return {
         for (final e in raw.entries)
@@ -192,12 +202,25 @@ class MarginPolicy {
       };
     }
 
+    final byService = {...read('byService', 'service')};
+    for (final e in (registry ?? const <String, dynamic>{}).entries) {
+      if (e.value is! Map) continue;
+      final pct = ((e.value as Map)['marginPct'] as num?)?.toDouble() ?? 0;
+      if (pct <= 0) continue;
+      final own = byService[e.key];
+      if (own != null && !own.isZero) continue; // an explicit rule wins
+      byService[e.key] = MarginRule(
+          kind: MarginKind.percent,
+          value: pct,
+          source: 'service registry ${e.key}');
+    }
+
     return MarginPolicy(
       byVendor: read('byVendor', 'vendor'),
-      byService: read('byService', 'service'),
+      byService: byService,
       fallback: MarginRule.fromMap(
-          m['default'] is Map
-              ? Map<String, dynamic>.from(m['default'] as Map)
+          m?['default'] is Map
+              ? Map<String, dynamic>.from(m!['default'] as Map)
               : null,
           source: 'house default'),
     );

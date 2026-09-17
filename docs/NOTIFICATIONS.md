@@ -22,9 +22,15 @@
 > not removable by anybody — the notification centre is the record.
 >
 > **Loudness.** `urgent | high | normal | low`. Quiet hours
-> (`settings/notifications.quietFrom` / `quietTo`, Pakistan time) hold
-> everything except `urgent`, which is today only "a booking deadline
-> about to pass".
+> (`quietFrom` / `quietTo`, Pakistan time — set from Procurement Desk →
+> Settings → Vendor pipeline, stored on `settings/integrations`; a value on
+> `settings/notifications` wins if both exist) hold
+> everything except `urgent`. Two events carry that priority today, and
+> both WhatsApp by default: `booking.deadline` (a ticketing or
+> cancellation deadline about to pass) and `task.overdue`, which the
+> fifteen-minute booking-alert sweep in `server/crons.js` raises once a
+> day per booking while a task stays overdue. Both go through quiet
+> hours.
 >
 > **The alarm budget is deliberate.** Fewer than ten events use
 > WhatsApp by default and a test fails the build if that grows without
@@ -65,12 +71,24 @@ CEO/Super Admin sees every event across all departments; everyone else
 only sees events for their department or addressed to them personally.
 
 Every notification is also mirrored into `notificationOutbox` — the
-queue the Cloud Function below drains for WhatsApp + push delivery.
+queue the API service described below drains for WhatsApp + push delivery.
 
-## WhatsApp via Twilio + FCM push — READY TO DEPLOY
+## WhatsApp via Twilio + FCM push — live on the Coolify API service
 
-The dispatcher is implemented in **`functions/index.js`** (Node 20,
-Firebase Functions v2). It triggers on each new outbox document and:
+The dispatcher is `deliverOutbox` in **`functions/notify-outbox.js`**. It
+is not a Cloud Function and needs no Blaze plan: it runs inside the
+`server/` service on Coolify (see `COOLIFY_MIGRATION.md`), from two
+places —
+
+- the `notificationOutbox` listener in `server/triggers.js`
+  (`where delivered == false`), which delivers each new outbox document
+  as it is written, and
+- the three-minute `sweepOutbox` cron in `server/crons.js`, which
+  releases documents held for quiet hours or backed off after a failed
+  send. The listener cannot see those, because a held document changes
+  no more.
+
+For each document it:
 
 1. Resolves recipients: the specific target user, or all enabled staff
    of the target department, plus System Admins — and always the CEO
@@ -84,23 +102,24 @@ Firebase Functions v2). It triggers on each new outbox document and:
 4. Marks the outbox document `delivered: true` with per-recipient
    results for auditing.
 
-### One-time deployment steps
+### Credentials
 
-```bash
-# 1. Firebase project must be on the Blaze plan (functions requirement).
+Twilio credentials are entered in **Admin → Twilio / WhatsApp Setup**
+and stored in the write-only Firestore vault `secrets/twilio`
+(`functions/twilio.js`). The rules make that document unreadable by any
+client; only the Admin SDK on the server reads it. The environment
+variables `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+`TWILIO_WHATSAPP_FROM` on the Coolify API app are a fallback, used only
+when the vault is empty. `TWILIO_WHATSAPP_FROM` looks like
+`whatsapp:+14155238886` — the Twilio sandbox number for testing, your
+approved WhatsApp Business sender for production.
 
-# 2. Store Twilio credentials as SECRETS — never in Firestore/app code:
-firebase functions:secrets:set TWILIO_ACCOUNT_SID
-firebase functions:secrets:set TWILIO_AUTH_TOKEN
-firebase functions:secrets:set TWILIO_WHATSAPP_FROM
-#    TWILIO_WHATSAPP_FROM example:  whatsapp:+14155238886
-#    (Twilio sandbox number for testing, your approved WhatsApp
-#     Business sender for production.)
-
-# 3. Deploy:
-cd functions && npm install && cd ..
-firebase deploy --only functions
-```
+There is nothing to deploy for this. `.github/workflows/deploy.yml` runs
+no `firebase deploy --only functions` (the whole point of the Coolify
+service is to avoid the Blaze plan), and `functions/index.js` is the
+never-deployed Cloud Functions shell kept so the shared modules have a
+second host if the project ever does move. A change to the dispatcher
+reaches production with the API container's next Coolify deploy.
 
 ### Twilio checklist
 

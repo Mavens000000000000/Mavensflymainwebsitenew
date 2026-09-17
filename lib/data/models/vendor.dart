@@ -115,7 +115,8 @@ class Vendor {
   final String email;
 
   /// Where this supplier's own documents live, if the agency keeps a
-  /// folder per supplier as well as the per-request archive.
+  /// folder per supplier as well as the per-request archive. Shown as
+  /// a link on the vendor detail panel.
   final String driveFolderUrl;
 
   /// Which desk owns this relationship (a Department id). Blank means

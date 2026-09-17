@@ -1,0 +1,9 @@
+{
+  "name": "mavensfly-audit-probes",
+  "private": true,
+  "type": "module",
+  "description": "Browser probes that read pixels rather than source — run by hand against a local build, see README.md",
+  "dependencies": {
+    "playwright": "^1.50.0"
+  }
+}

@@ -184,8 +184,13 @@ class MarketingPage {
   }
 
   /// Whether the published page will ask search engines to index it.
-  /// An indexable campaign page that nothing links to fails the build's
-  /// orphan rule, so the admin refuses to publish one.
+  ///
+  /// New campaigns default to hidden-from-search because an indexable
+  /// page that nothing links to fails the build's orphan check
+  /// (tool/seo). Publish does NOT check this: an existing page with the
+  /// switch off publishes, and the deploy is what fails. READ BY NOTHING
+  /// in the console today — the default is set at creation, and this
+  /// getter exists for the day Publish refuses.
   bool get indexable => seo['noindex'] != true;
 
   Map<String, dynamic> toMap() => {
@@ -654,7 +659,10 @@ class CampaignConfig {
   final String countdownLabel;
   final String countdownOpenLabel;
 
-  /// The dedicated countdown section's heading + supporting line.
+  /// The dedicated countdown section's heading + supporting line —
+  /// a section campaign_screen.dart has since deleted (the countdown
+  /// rides in the hero). Carried so old documents round-trip, READ BY
+  /// NOTHING, and the editor no longer offers the fields.
   final String countdownTitle;
   final String countdownBody;
   final String footerContactLine;

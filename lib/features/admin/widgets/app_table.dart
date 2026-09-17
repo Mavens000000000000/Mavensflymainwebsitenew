@@ -197,6 +197,7 @@ class AppTable<T> extends StatefulWidget {
     this.onOpen,
     this.quickView,
     this.rowActions,
+    this.actionsWidth = 76,
     this.bulkActions = const [],
     this.searchHint = 'Search',
     this.initialSortId,
@@ -227,6 +228,17 @@ class AppTable<T> extends StatefulWidget {
   final Widget Function(BuildContext, T)? quickView;
 
   final List<Widget> Function(BuildContext, T)? rowActions;
+
+  /// Width of the trailing action slot, header and rows alike.
+  ///
+  /// It was a fixed 76px — room for two compact icon buttons — and the
+  /// Procurement Desk put five to eight in it. A Row that overflows
+  /// lays its children out from the left edge, so the LAST ones (Comms
+  /// log, Delete, Open) fell past the table's rounded clip on every
+  /// request row at every window width, with the header's matching
+  /// 76px keeping the columns aligned so nothing looked missing. A
+  /// table that needs more asks for it, once, here.
+  final double actionsWidth;
   final List<AppBulkAction<T>> bulkActions;
 
   final String searchHint;
@@ -308,6 +320,22 @@ class _AppTableState<T> extends State<AppTable<T>> {
         _m.page = 0;
       });
     });
+  }
+
+  /// The narrowest width the header and rows lay out without
+  /// overflowing: every fixed column, the action slot, the selection
+  /// checkbox, and 120px for each flex column so a name or a number
+  /// stays legible.
+  double get _minTableWidth {
+    var w = 0.0;
+    for (final c in _visible) {
+      w += c.width ?? 120;
+    }
+    if (widget.rowActions != null || widget.quickView != null) {
+      w += widget.actionsWidth;
+    }
+    if (widget.bulkActions.isNotEmpty) w += 38;
+    return w;
   }
 
   List<AppColumn<T>> get _visible =>
@@ -409,18 +437,37 @@ class _AppTableState<T> extends State<AppTable<T>> {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (filtered.isEmpty)
-                  _empty()
-                else ...[
-                  _header(),
-                  ..._pageRows.map(_row),
-                  if (_pageCount > 1) _pager(filtered.length),
+            // ── THE TABLE SCROLLS SIDEWAYS BEFORE IT OVERFLOWS ──────
+            //
+            // Header and rows are plain Rows of fixed-width cells, and
+            // the invoices set needs 730px of them. On a 1366px laptop
+            // with the quick-peek open the table had 690px, so the
+            // Status and Outstanding cells drew past the edge and the
+            // Number and Customer columns — the ones that say WHICH
+            // invoice — collapsed to nothing. On a phone every table
+            // did. Below the width the fixed columns need, plus a
+            // readable minimum for each flex column, the table takes
+            // that width and scrolls horizontally instead.
+            child: LayoutBuilder(builder: (context, box) {
+              final need = _minTableWidth;
+              final body = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (filtered.isEmpty)
+                    _empty()
+                  else ...[
+                    _header(),
+                    ..._pageRows.map(_row),
+                    if (_pageCount > 1) _pager(filtered.length),
+                  ],
                 ],
-              ],
-            ),
+              );
+              if (!box.hasBoundedWidth || box.maxWidth >= need) return body;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(width: need, child: body),
+              );
+            }),
           ),
         ),
       ],
@@ -720,7 +767,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
           ),
         for (final c in _visible) _sized(c, _headCell(c)),
         if (widget.rowActions != null || widget.quickView != null)
-          const SizedBox(width: 76),
+          SizedBox(width: widget.actionsWidth),
       ]),
     );
   }
@@ -835,7 +882,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
             ),
           if (widget.rowActions != null || widget.quickView != null)
             SizedBox(
-              width: 76,
+              width: widget.actionsWidth,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -843,6 +890,13 @@ class _AppTableState<T> extends State<AppTable<T>> {
                   if (widget.onOpen != null)
                     IconButton(
                       tooltip: 'Open',
+                      // Compact like every row action beside it: on a
+                      // touch platform the default 48px tap target
+                      // made Delete + Open 88px in a 76px slot.
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                          minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
                       icon: const Icon(Icons.open_in_new, size: 15),
                       onPressed: () => widget.onOpen!(r),
                     ),

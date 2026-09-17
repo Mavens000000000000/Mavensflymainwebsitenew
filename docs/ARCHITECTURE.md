@@ -84,8 +84,9 @@ Public read for content; writes require authenticated admin.
 
 ## Build guards
 
-Seven checks run inside the Docker build, between `flutter build web` and
-the nginx stage. Each one **fails the build**. They are not style checks:
+Nine steps run inside the Docker build, between `flutter build web` and
+the nginx stage — eight checks and the precompressor, in the order the
+`Dockerfile` runs them. Each check **fails the build**. They are not style checks:
 every one of them exists because the fault it catches had already shipped
 or was one edit away, and none of them announce themselves in the UI —
 that is precisely why they are automated rather than remembered.
@@ -95,6 +96,8 @@ that is precisely why they are automated rather than remembered.
 | `tool/build/check_glyphs.mjs` | a character in a Dart string literal is in none of the 10 bundled fonts | a tofu box (□) is a rendering bug that reaches the visitor. The font subset once dropped `≈`, which `PriceText` prints for every non-PKR amount |
 | `tool/build/check_contrast.mjs` | any text or icon token falls under WCAG 1.4.3/1.4.11 against any ground the page paints | the paper grade changed what sits *under* the text; two colours had quietly dropped below the floor without looking broken |
 | `tool/build/check_motion.mjs` | a file starts a repeating animation without reading `AppMotion.reduced` | three of six animating files ignored `prefers-reduced-motion`, including the scroll-entrance wrapper used in 75 places |
+| `tool/build/check_package_consistency.mjs` | a package's price, duration or itinerary differs between the Dart page that renders it and the JS schema Google is told | one tour was indexed at PKR 185,000 against a page selling it for 240,000, and another was advertised as a "4 Countries EUROPE Tour" for a Sri Lanka–Thailand–Indonesia–Malaysia itinerary. Both files were internally consistent, which is why review never caught it. Runs before prerender, so a mismatch is never written into the 125 HTML files |
+| `tool/build/check_toolbars.mjs` | a console toolbar pushes its buttons right with a `Spacer` and has no elastic child to absorb a shortfall | those buttons clip off the screen on anything narrower than a desktop, silently — a release build carries no layout assertions. Three were live, including the Files toolbar's "New File" and the control that removes a vendor-branded screenshot before approval can mirror it to a customer |
 | `tool/build/check_links.mjs` | an in-app navigation, a crawlable href, or a redirect points at a route that does not exist | go_router hands unmatched paths to `errorBuilder`, so a dead link is a silent 404 — the homepage's "Continue on the Web" button pointed at `/booking` for months |
 | `tool/seo/check_meta.mjs` | a title exceeds 60 chars, a description 158, or a route has no inbound link | titles regress in ordinary copy edits; 22 routes were once orphans Google treated as pages nobody cares about |
 | `tool/seo/check_schema.mjs` | `aggregateRating`/`review` appears on this company's own business node, or a city page claims the Lahore address | the first is a Google manual-action risk, the second a false local signal — both look like obvious improvements |

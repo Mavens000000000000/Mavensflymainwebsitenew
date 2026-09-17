@@ -21,13 +21,15 @@ paste.
 1. Open script.new signed in as **mavensflytravelandtours@gmail.com**.
 2. Paste `tool/sheets/mavensfly-gateway.gs`.
 3. Project Settings → Script Properties → add:
-   - `SHARED_TOKEN` = the token shown in Admin → Google Sheets → Vendor
-     pipeline (currently the `MF-…` value).
+   - `SHARED_TOKEN` = the token shown in Procurement Desk → Settings →
+     Vendor pipeline (currently the `MF-…` value).
    - (optional) `TEMPLATE_ID` = the file id of a master template sheet.
 4. Deploy → New deployment → **Web app** → Execute as: **Me** → Who has
    access: **Anyone** → Deploy. Authorise when asked.
-5. Copy the `/exec` URL into Admin → Google Sheets → Vendor pipeline →
-   **Sheet Gateway URL**, and Save.
+5. Copy the `/exec` URL into Procurement Desk → Settings → Vendor
+   pipeline → **Sheet Gateway URL**, and Save. (The Vendor pipeline
+   panel is behind the desk's Settings button, not the rail's *Google
+   Sheets* section.)
 
 The `MavensFLY Procurement/Vendors` Drive folder is created
 automatically on first use; only sheets inside it (or explicitly
@@ -37,16 +39,30 @@ allow-listed) are writable — anything else gets `forbidden_sheet`.
 
 One sheet per vendor; one tab per service they supply (`Hotels`,
 `Air Tickets`, `Transport`, `Umrah`, `Hajj`, `Visas`, `Tours`,
-`Group Tickets`), plus a read-only `START HERE` tab. Three blocks per
+`Group Tickets`), plus a read-only `START HERE` tab. Four blocks per
 tab, headers matched by NAME at both ends
 (`functions/sheet-model.js` = source of truth; the .gs carries a copy):
 
-- **REQUEST** (grey, locked): Request ID · Sent On · Reply By · Service,
-  then the service-specific columns — real values, never a field dump.
+- **REQUEST** (grey, locked): Request ID · Sent On · Reply By · Service ·
+  Campaign · Last updated, then the service-specific columns — real
+  values, never a field dump. `Campaign` sits beside `Service` because a
+  request from a landing page is still an air ticket; `Last updated` is
+  stamped only when an existing row is refreshed in place.
 - **YOUR QUOTE** (pale yellow, identical on every tab): Available ·
-  Rate · Currency · Rate basis · Valid until · Inclusions · Exclusions ·
-  Notes · Attachment link · **Submitted** checkbox.
-- **SYSTEM** (locked, hidden): Status · Pulled at · Row hash.
+  Adult rate · Child rate · Infant rate · Currency · Rate basis ·
+  **Total quoted** (locked — the Gateway computes it on the
+  per-passenger tabs, and it is what the desk compares on and applies
+  margin to) · Valid until · Inclusions · Exclusions · Notes ·
+  Attachment link · **Submitted** checkbox. Three rates rather than one
+  because adults, children and infants are priced differently, and one
+  cell for three prices made every supplier pick a different
+  convention.
+- **THE BOOKING** (vendor-editable): Booking ref · Booking document ·
+  Booking notes · **Booking submitted** — where the supplier files the
+  reservation reference and the confirmation document once asked to
+  hold.
+- **SYSTEM** (locked, hidden): Status · Pulled at · Row hash · Booking
+  pulled at · Rate model.
 
 `Request ID` is the idempotency key: an existing id is UPDATED in
 place, never appended — even when the row was written by hand.
@@ -82,9 +98,13 @@ once per request).
 
 ## Tests
 
-`node tool/rules/gateway.test.mjs` runs the brief's ten acceptance
-tests (69 assertions) against a mirror of the Gateway that shares
+`node tool/rules/gateway.test.mjs` runs the brief's acceptance tests
+(the rig prints its own pass/fail count; `.github/workflows/deploy.yml`
+runs it with every other rig under `tool/rules`, against the Firestore
+emulator) against a mirror of the Gateway that shares
 `functions/sheet-model.js` with production — services × real values,
 PII-freedom, idempotent re-send, `forbidden_sheet`, NO VENDOR MATCHED,
-kill switch, atomic rotate, revoke, cap/tier/escalation, and the
-end-to-end vendor created with admin buttons only.
+kill switch, atomic rotate, revoke, cap/tier/escalation, the
+end-to-end vendor created with admin buttons only, the booking document
+coming back through the same sheet, payment then the issued ticket, and
+an attachment pasted after the pull.

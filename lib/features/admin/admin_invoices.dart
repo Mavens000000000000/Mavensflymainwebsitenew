@@ -19,6 +19,7 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/doc_numbers.dart';
+import '../../data/invoice_cancel.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -468,6 +469,11 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
         id: 'kind',
         label: 'Type',
         width: 96,
+        // Hidden until asked for, like the other tables' secondary
+        // columns: with every fixed column showing the set needs 730px
+        // and the Number and Customer columns had nothing left at
+        // laptop width with the quick-peek open.
+        hiddenByDefault: true,
         text: (d) => d.kind == 'receipt' ? 'Receipt' : 'Invoice',
       ),
       AppColumn(
@@ -498,6 +504,7 @@ List<AppColumn<InvoiceDoc>> invoiceColumns() => [
         id: 'paid',
         label: 'Paid (PKR)',
         width: 112,
+        hiddenByDefault: true,
         numeric: true,
         text: (d) => '${d.paidPkr}',
         sortKey: (d) => d.paidPkr,
@@ -724,7 +731,12 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         // §7: cancel + refund is a first-class B2C money path — voids
         // the ledger vouchers (audit trail stays) instead of deleting,
         // and returns received money through a proper refund posting.
-        if (!isReceipt && doc.status != 'cancelled')
+        // Cancelling voids the invoice's vouchers, which the rules
+        // allow on the finance `void` (or approve) right — the same
+        // right the Void button in Vouchers is offered on.
+        if (!isReceipt &&
+            doc.status != 'cancelled' &&
+            ref.watch(finPermsProvider).can('void'))
           TextButton.icon(
             icon: Icon(Icons.block_outlined,
                 size: 15, color: cc.error),
@@ -744,10 +756,12 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                   // Refunds line that does not exist, and came away
                   // with the wrong idea of what a cancellation does.
                   message: refundable
-                      ? 'Its ledger vouchers are voided and a refund '
+                      ? 'Its sale vouchers are voided and a refund '
                           'of Rs ${doc.paidPkr} is posted back to '
                           '${doc.customerName} (Accounts Receivable › '
-                          'Cash in Hand), dated today.'
+                          '${cashAccountNameFor(doc.paymentMethod)}), '
+                          'dated today. The receipt for the money '
+                          'received stays on the record.'
                       : 'Its ledger vouchers are voided. The document '
                           'stays on file marked CANCELLED.',
                   confirmLabel: 'Cancel invoice');

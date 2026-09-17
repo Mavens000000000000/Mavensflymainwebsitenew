@@ -1,8 +1,18 @@
 # mavensflytravel.com — `ERR_TOO_MANY_REDIRECTS` (apex domain)
 
-**Status: live outage on the apex domain. `www.` works. Nothing in this
-repository can fix it — the fault is in the DNS zone at Hostinger.**
-This document is the diagnosis and the exact fix.
+**RESOLVED — confirmed 7 September 2026.** The apex now answers
+`HTTP/2 200` (`curl -sSI https://mavensflytravel.com`), and the deploy
+workflow's *Verify the public site took the new build* step polls it
+successfully. The DNS change in §4 has been made. Everything below is
+the diagnosis and the fix as written during the outage, kept as history:
+do not re-edit the `@` A record on a working site, and treat §4 Step 4
+(removing the Firebase custom domain) as the optional tidy-up it always
+was.
+
+**Status at the time of writing (historical): live outage on the apex
+domain. `www.` works. Nothing in this repository can fix it — the fault
+is in the DNS zone at Hostinger.** This document is the diagnosis and the
+exact fix.
 
 **The whole fix is one record:** in Hostinger's DNS editor, change the
 `A` record for `@` from `199.36.158.100` to `16.171.198.162`, then add

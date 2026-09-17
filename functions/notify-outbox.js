@@ -76,10 +76,37 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
   const at = now();
   const settings =
     (await db.doc("settings/notifications").get()).data() || {};
+  // Quiet hours live wherever the owner set them. The only screen that
+  // writes quietFrom/quietTo is the Vendor pipeline dialog, which saves
+  // to settings/integrations — this read only settings/notifications,
+  // so staff kept getting 02:40 WhatsApps while the docs said quiet
+  // hours applied to the team. Either document counts; the
+  // notifications one wins if both are set.
+  let quiet = settings;
+  if (settings.quietFrom === undefined && settings.quietTo === undefined) {
+    try {
+      const integ =
+        (await db.doc("settings/integrations").get()).data() || {};
+      if (integ.quietFrom !== undefined || integ.quietTo !== undefined) {
+        quiet = { ...settings, quietFrom: integ.quietFrom,
+          quietTo: integ.quietTo };
+      }
+    } catch { /* no integrations document: no quiet hours */ }
+  }
   const eventId = eventIdOf(n);
   const def = eventFor(eventId);
-  const priority = String(n.priority || "") ||
-    resolvePriority(eventId, { matrix: settings });
+  // The owner's override, from the matrix, at DELIVERY. Every writer
+  // stamps the catalogue priority on the queued document, and this
+  // used to read that stamp first — so resolvePriority, the only place
+  // the override is read, was never reached and the matrix's priority
+  // dropdown did nothing: an event raised to urgent was still held
+  // overnight, one lowered to normal still woke people at 4am.
+  const override = String((((settings.events || {})[eventId]) || {})
+    .priority || "").trim();
+  const priority = override
+    ? resolvePriority(eventId, { matrix: settings })
+    : (String(n.priority || "") ||
+      resolvePriority(eventId, { matrix: settings }));
 
   // The old per-type mute list still works. It was the only control the
   // owner had, and removing it would silently un-mute whatever they had
@@ -114,9 +141,9 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
   if (Number.isFinite(sendAfter) && sendAfter > at.getTime()) {
     return { deferred: "not yet due" };
   }
-  if (!urgent && inQuietHours(settings, at.getTime())) {
+  if (!urgent && inQuietHours(quiet, at.getTime())) {
     await ref.update({
-      sendAfter: new Date(quietHoursEndMs(settings, at.getTime()))
+      sendAfter: new Date(quietHoursEndMs(quiet, at.getTime()))
         .toISOString(),
       heldFor: "quiet hours",
     });
@@ -131,10 +158,12 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
       .events || {};
   const tpl = templates[eventId] || templates[n.type || ""] ||
     templates.general || {};
-  if (tpl.enabled === false) {
-    await ref.update({ delivered: true, skipped: "template disabled" });
-    return { skipped: "template disabled" };
-  }
+  // The switch beside a template reads "Send on WhatsApp", and the
+  // Settings card says it silences that one channel. It used to end
+  // delivery here — push and email too — so turning WhatsApp off for
+  // "Everything else" dropped every channel for every booking alert.
+  // Off means no WhatsApp; the other channels are decided below.
+  const templateOff = tpl.enabled === false;
 
   // ── Recipients, from the catalogue ─────────────────────────────────
   const staffSnap = await db
@@ -200,14 +229,32 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
   }
 
   let hardFailure = false;
+  // Numbers already reached on an earlier attempt of THIS document. A
+  // partial failure retries the whole document, and without this every
+  // number that had succeeded was messaged again — one bad number
+  // turned one lead into five WhatsApps to everyone else.
+  const alreadySent = new Set(Array.isArray(n.whatsappSentTo)
+    ? n.whatsappSentTo.map(String) : []);
+  const sentTo = new Set(alreadySent);
+  if (templateOff) {
+    if (numbers.size > 0) {
+      waResults.push({ ok: false, skipped: "template disabled" });
+    }
+    numbers.clear();
+  }
   if (numbers.size > 0) {
     const { sid, token, from } = await twilioConfig(db);
     if (sid && token && from) {
       for (const [to, who] of numbers) {
+        if (alreadySent.has(to)) {
+          waResults.push({ ok: true, to, who, skipped: "sent earlier" });
+          continue;
+        }
         try {
           const r = await sendWhatsApp(sid, token, from, to, text);
           waResults.push({ ...r, to, who });
           if (r && r.ok === false) hardFailure = true;
+          else sentTo.add(to);
         } catch (e) {
           waResults.push({ to, who, ok: false, error: String(e) });
           hardFailure = true;
@@ -316,6 +363,7 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
     email: emailResults,
     attempts,
     lastAttemptAt: at.toISOString(),
+    whatsappSentTo: [...sentTo],
   };
   if (hardFailure && !givingUp) {
     await ref.update({
@@ -405,15 +453,41 @@ async function queueStaffNotification(db, n) {
   const queue = key
     ? db.collection("notificationOutbox").doc(key)
     : db.collection("notificationOutbox").doc();
+  // ── A KEY IS SAID ONCE ─────────────────────────────────────────────
+  //
+  // The key bounds the DOCUMENT count; it did not bound the SEND count.
+  // Every re-raise of a keyed event (the booking alert sweep, every
+  // fifteen minutes, all night) rewrote the same outbox document with
+  // delivered:false and attempts:0, and the sweep sent it again — one
+  // ticketing deadline became ~96 WhatsApps to the desk, the owner and
+  // every admin, each billed, and the bell entry was bumped and marked
+  // unread each time (readBy: []). A key whose document has already
+  // been delivered updates the bell's words and nothing else; one still
+  // waiting keeps its attempt count.
+  let prior = null;
+  let bellExists = false;
+  if (key && typeof queue.get === "function") {
+    try {
+      const [q, b] = await Promise.all([queue.get(), bell.get()]);
+      prior = q && q.exists ? (q.data() || {}) : null;
+      bellExists = !!(b && b.exists);
+    } catch { /* a fake db without get(): behave as before */ }
+  }
+  const { readBy, at, ...news } = body;
+  const bellWrite = bellExists ? news : body;
+  if (prior && prior.delivered === true) {
+    await bell.set(bellWrite, { merge: true });
+    return { id: bell.id, repeated: true };
+  }
   await Promise.all([
-    bell.set(body, { merge: true }),
+    bell.set(bellWrite, { merge: true }),
     queue.set({
       ...body,
       // What this event MAY use, before each recipient's own
       // preferences narrow it. Recorded so the log says what was
       // intended as well as what happened.
       channels: def.channels,
-      attempts: 0,
+      attempts: prior ? Number(prior.attempts || 0) : 0,
       // THE FIELD. Without it this document is invisible to the
       // listener that exists to deliver it.
       delivered: false,

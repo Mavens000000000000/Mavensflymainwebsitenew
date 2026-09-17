@@ -119,7 +119,9 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
         if (from.isNotEmpty) 'twilioFromDisplay': from,
         if (_ceo.text.trim().isNotEmpty)
           'ceoWhatsApp': _ceo.text.trim(),
-        'whatsappEnabled': true,
+        // NOT 'whatsappEnabled': true. That switch is the owner's
+        // company-wide kill switch on the Settings card; rotating a
+        // token here used to flip it back on silently.
       });
       _sid.clear();
       _token.clear();

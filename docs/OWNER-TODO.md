@@ -247,11 +247,13 @@ to wait — 24 and 72 by default. It only chases suppliers the request
 actually reached, only until they answer, and never more than 40
 messages in one hour.
 
-**Check this first.** Approving a quote publishes *the supplier's rate*
-to the customer's tracker, and that is the figure the email quotes. If
-you add a margin, use **Set final rate** on the request before approving
-— that number takes precedence. If you are happy quoting the supplier's
-rate, nothing to do.
+**Check this first.** Approving a quote publishes the *selling* price —
+the supplier's rate with your margin applied, from
+**Procurement Desk → Settings → Margins** — to the customer's tracker,
+and that is the figure the email quotes. **Set final rate** on the
+request overrides it. With no margin rule set, the selling price equals
+the supplier's rate and the comparison flags it, so set the margin
+before approving anything real.
 
 You will also need Task 6 done on your master sheet (the newer script has
 the emailing in it).
@@ -316,17 +318,24 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 26**
+You can confirm it took: the Gateway health check reports **version 27**
 (it was 21). Deploying once covers Task 9 **and** Task 11 below — they
 are the same paste of the same file.
 
-**Also in this paste (v26): infants on an Umrah request.** The public
+**Also in this paste (v27): the customer's own words reach every
+supplier.** All eight public forms end with *"anything else we should
+know"*, and only the Hotels tab had a **Special requests** column to
+receive the answer — so on every other service the one field where a
+customer says what they actually want reached nobody. It is on all eight
+tabs now. Run **Verify layout** on each vendor sheet (below) to add it.
+
+**And in this paste (v26): infants on an Umrah request.** The public
 Umrah form has asked *"Infants (under 2)"* since it was written and the
 Umrah tab had no column for the answer, so it reached nobody — every
 supplier has been quoting Umrah packages as though the party had no
 infants. An infant needs a visa and a transport seat even without a bed.
-After deploying, run **Verify layout** on each vendor sheet that quotes
-Umrah to add the column. It is additive: nothing is renamed, nothing is
+After deploying, run **Verify layout** on each vendor sheet — every one,
+not only the Umrah ones, since Special requests is on all eight tabs. It is additive: nothing is renamed, nothing is
 deleted, and existing rows keep every value they have.
 
 **About the booking register's Tours tab.** v24 added it to a list
@@ -464,7 +473,8 @@ tick, saved instantly, no deploy.
    beside the number). This is deliberate: a WhatsApp to an unproven
    number is a customer's details sent to a stranger.
 3. **Quiet hours now apply to your team, not only to suppliers.** Set
-   them in Admin → Settings (`quietFrom` / `quietTo`). Messages held
+   them in **Procurement Desk → Settings → Vendor pipeline** (the
+   quiet-hours fields there govern both). Messages held
    overnight are delivered when the window ends — except URGENT ones,
    which go straight through. Today only one event is urgent: a booking
    deadline about to pass. A ticketing time limit expiring at 4am

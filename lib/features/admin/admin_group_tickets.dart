@@ -19,6 +19,7 @@ import '../../core/utils/export/import_preview.dart';
 import '../../data/group_tickets_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/group_ticket.dart';
+import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
@@ -292,7 +293,9 @@ class _AdminGroupTicketsSectionState
                 logAs:
                     'Group ${t.routeLabel} ${t.enabled ? 'hidden' : 'published'}'),
           ),
-          IconButton(
+          // Rules: groupTickets.delete, which no department default holds.
+          if (staffCan(ref.read(staffSelfProvider).value, 'groupTickets.delete'))
+            IconButton(
             tooltip: 'Delete',
             icon: Icon(Icons.delete_outline,
                 size: 18, color: cc.error),
