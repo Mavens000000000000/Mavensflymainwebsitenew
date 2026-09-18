@@ -191,14 +191,22 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   });
 });
 
+// `email_verified` is now part of what ownsEmail() asks for: the hub
+// used to trust any address a stranger typed into the open "Create
+// account" form on /account. The buyer here is a REAL customer who
+// clicked the link — §10 of rules.test.mjs proves the unverified case
+// is refused, so this fixture states the verified half rather than
+// weakening anything.
 const buyer = env.authenticatedContext('buyer-uid', {
-  email: 'buyer@example.com',
+  email: 'buyer@example.com', email_verified: true,
 }).firestore();
 const ops = env.authenticatedContext('ops-uid', {
   email: 'ops@mavensfly.dev',
 }).firestore();
+// Verified, and still nobody: proving the address must MATCH, not
+// merely be proven.
 const stranger = env.authenticatedContext('nobody-uid', {
-  email: 'nobody@example.com',
+  email: 'nobody@example.com', email_verified: true,
 }).firestore();
 
 await checkAsync('the customer can still read their own request',

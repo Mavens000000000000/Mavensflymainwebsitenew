@@ -44,6 +44,20 @@ class AccountScreen extends StatelessWidget {
             if (user == null)
               const ContentContainer(
                   maxWidth: 460, child: Reveal(child: _AuthCard()))
+            // ── AN UNVERIFIED ADDRESS IS NOT AN IDENTITY ────────────
+            //
+            // Registration here is open, so typing somebody else's
+            // address and any six-character password used to sign you
+            // in AS them — and the hub below queries purely on that
+            // address. firestore.rules now requires
+            // `email_verified == true` on ownsEmail(), so the queries
+            // would come back empty rather than wrong; this says WHY
+            // instead of showing an empty hub to a real customer who
+            // simply has not clicked the link yet.
+            else if (!user.emailVerified)
+              ContentContainer(
+                  maxWidth: 460,
+                  child: Reveal(child: _VerifyNote(user: user)))
             else
               ContentContainer(
                   maxWidth: 860, child: _Hub(email: user.email ?? '')),
@@ -51,6 +65,87 @@ class AccountScreen extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Signed in, but the address has not been proven yet.
+///
+/// A real customer who registered and did not click the link sees this
+/// rather than an empty hub; somebody who typed a stranger's address
+/// sees it and gets no further, because the verification mail went to
+/// the person who actually owns it.
+class _VerifyNote extends StatefulWidget {
+  const _VerifyNote({required this.user});
+  final User user;
+
+  @override
+  State<_VerifyNote> createState() => _VerifyNoteState();
+}
+
+class _VerifyNoteState extends State<_VerifyNote> {
+  bool _busy = false;
+  String? _note;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Confirm your email',
+            style: AppType.h3(color: AppColors.ink900)),
+        const SizedBox(height: AppSpace.sm),
+        Text(
+            'We sent a link to ${widget.user.email ?? 'your address'}. '
+            'Open it and your requests and bookings appear here. We ask '
+            'because this hub shows your travel details, and an address '
+            'nobody has confirmed is not proof it is yours.',
+            style: AppType.body(color: AppColors.ink700)),
+        if (_note != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          Text(_note!, style: AppType.bodySmall(color: AppColors.gold700)),
+        ],
+        const SizedBox(height: AppSpace.md),
+        Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+          GoldButton(
+            label: _busy ? 'Sending…' : 'Send the link again',
+            // GoldButton takes a non-nullable VoidCallback, so a second
+            // press while one is in flight is swallowed here rather
+            // than by a disabled button.
+            onPressed: () {
+              if (_busy) return;
+              setState(() => _busy = true);
+              widget.user.sendEmailVerification().then((_) {
+                if (mounted) {
+                  setState(() => _note =
+                      'Sent. Check your inbox, and the spam folder.');
+                }
+              }).catchError((_) {
+                if (mounted) {
+                  setState(() => _note = 'Could not send it just now — '
+                      'try again in a minute, or message us on WhatsApp.');
+                }
+              }).whenComplete(() {
+                if (mounted) setState(() => _busy = false);
+              });
+            },
+          ),
+          OutlinedButton(
+            onPressed: () async {
+              // `email_verified` only changes on a FRESH token, so a
+              // reload alone would leave the rules still refusing.
+              await widget.user.reload();
+              await FirebaseAuth.instance.currentUser?.getIdToken(true);
+              if (mounted) setState(() {});
+            },
+            child: const Text("I've confirmed it"),
+          ),
+          OutlinedButton(
+            onPressed: () => FirebaseAuth.instance.signOut(),
+            child: const Text('Sign out'),
+          ),
+        ]),
+      ],
     );
   }
 }
@@ -137,8 +232,12 @@ class _AuthCardState extends State<_AuthCard> {
     });
     try {
       if (_register) {
-        await FirebaseAuth.instance.createUserWithEmailAndPassword(
-            email: email, password: pass);
+        final cred = await FirebaseAuth.instance
+            .createUserWithEmailAndPassword(email: email, password: pass);
+        // The whole point of the account: proving the address is yours.
+        // Nothing in this app sent this before, and firestore.rules
+        // trusted the address anyway.
+        await cred.user?.sendEmailVerification();
       } else {
         await FirebaseAuth.instance.signInWithEmailAndPassword(
             email: email, password: pass);

@@ -199,9 +199,27 @@ service cloud.firestore {
     // documents (they carry personal data). Tracking happens through the
     // status mirror below.
     // A signed-in customer may read documents that carry their own
-    // verified email — powers the "My Account" hub.
+    // VERIFIED email — powers the "My Account" hub.
+    //
+    // ── THE WORD "VERIFIED" USED TO BE ONLY IN THIS COMMENT ──────────
+    //
+    // The condition was `resource.data.email == request.auth.token.email`
+    // and nothing else, while /account offers open self-registration
+    // ("Create account" → createUserWithEmailAndPassword) and
+    // sendEmailVerification is called nowhere in the app. So anyone
+    // could type a customer's address, pick any six-character password,
+    // and be signed in AS that customer: the hub then streams
+    // `hotelRequests where email == <token email>` and `bookings where
+    // email == …`, handing over their name, mobile, travel dates, pax,
+    // operator notes, the quoted sellingPkr and the quoteViewToken that
+    // opens their quotation document. Almost no customer has
+    // registered, so almost every address was unclaimed and free to
+    // take.
+    //
+    // Firebase sets this claim itself; it cannot be forged by a client.
     function ownsEmail() {
       return request.auth != null
+        && request.auth.token.email_verified == true
         && resource.data.email == request.auth.token.email;
     }
 

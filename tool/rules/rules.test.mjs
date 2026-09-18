@@ -970,6 +970,58 @@ console.log('\n── 9. A notification is readable by the people it was sent to
     assertSucceeds(getDocs(query(collection(owner, 'notifications'), limit(5)))));
 }
 
+
+console.log('\n§10. A customer hub needs a PROVEN address, not a typed one');
+{
+  // firestore.rules' own comment said "their own VERIFIED email" and the
+  // condition checked `resource.data.email == request.auth.token.email`
+  // and nothing else — while /account offers open self-registration and
+  // sendEmailVerification was called nowhere in the app. So anyone could
+  // type a customer's address, choose any six-character password, and be
+  // signed in AS them: the hub streams `hotelRequests where email ==
+  // <token email>` and `bookings where email == …`, which is the
+  // customer's name, mobile, travel dates, pax, operator notes, the
+  // quoted sellingPkr and the quoteViewToken that opens their quotation.
+  //
+  // Nothing in this file exercised ownsEmail() before, which is why it
+  // went unnoticed: the suite proved the staff rules thoroughly and the
+  // customer-facing grant not at all.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'hotelRequests/req-own'), {
+      number: 'MF-REQ-OWN-1', email: 'customer@example.com',
+      customerName: 'Bilal Ahmed', phone: '03211234567',
+      city: 'Makkah', sellingPkr: 200000, notes: 'VIP, quiet floor',
+    });
+    await setDoc(doc(c.firestore(), 'bookings/bk-own'), {
+      email: 'customer@example.com', customerName: 'Bilal Ahmed',
+      totalPkr: 420000,
+    });
+  });
+
+  const unverified = env.authenticatedContext('customer@example.com',
+    { email: 'customer@example.com', email_verified: false }).firestore();
+  const verified = env.authenticatedContext('customer@example.com',
+    { email: 'customer@example.com', email_verified: true }).firestore();
+  const stranger = env.authenticatedContext('someone@example.com',
+    { email: 'someone@example.com', email_verified: true }).firestore();
+
+  await check('an UNVERIFIED account cannot read the request',
+    () => assertFails(getDoc(doc(unverified, 'hotelRequests/req-own'))));
+  await check('nor the booking',
+    () => assertFails(getDoc(doc(unverified, 'bookings/bk-own'))));
+  await check('nor run the query the hub actually issues',
+    () => assertFails(getDocs(query(collection(unverified, 'hotelRequests'),
+      where('email', '==', 'customer@example.com'), limit(10)))));
+
+  await check('the verified owner still reads their own request',
+    () => assertSucceeds(getDoc(doc(verified, 'hotelRequests/req-own'))));
+  await check('and their own booking',
+    () => assertSucceeds(getDoc(doc(verified, 'bookings/bk-own'))));
+
+  await check('a verified stranger is still refused — the address must MATCH',
+    () => assertFails(getDoc(doc(stranger, 'hotelRequests/req-own'))));
+}
+
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
