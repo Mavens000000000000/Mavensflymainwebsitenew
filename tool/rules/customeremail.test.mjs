@@ -264,6 +264,58 @@ console.log('\n── 7. The email carries its own read-markers ──');
   settings = { ...settings, quoteFallbackEnabled: true };
 }
 
+console.log('\n── 9. A send that happened is never reported as not-sent ──');
+{
+  // The send is irreversible and billed; the update is the only evidence
+  // it occurred AND the once-stamp that stops it occurring again. It was
+  // written with `.catch(() => {})`, so a rejected write left the desk
+  // showing "No customer delivery attempted yet" about a quotation the
+  // customer was already holding — and the operator's fix for that,
+  // "Retry customer delivery", strips both stamps and re-sends BOTH
+  // channels: a second quotation email with the PDF and a second
+  // WhatsApp carrying the same document.
+  reset();
+  let failWrites = true;
+  const brittle = {
+    store,
+    doc: () => ({ get: async () => ({ data: () => settings }) }),
+    collection: (name) => ({
+      doc: (id) => ({
+        update: async (d) => {
+          if (failWrites) throw new Error('firestore unavailable');
+          updates.push({ id, d });
+          store.set(`${name}/${id}`,
+            { ...(store.get(`${name}/${id}`) || {}), ...d });
+        },
+        set: async (d, opts) => {
+          const cur = (opts && opts.merge && store.get(`${name}/${id}`)) || {};
+          store.set(`${name}/${id}`, { ...cur, ...d });
+        },
+        get: async () => {
+          const d = store.get(`${name}/${id}`);
+          return { exists: !!d, data: () => (d ? { ...d } : undefined) };
+        },
+      }),
+    }),
+  };
+  const verdict = await notifyCustomer(
+    brittle, fetch, 'r-brittle', { selectedQuoteId: '' }, REQUEST);
+  check('the email still goes out', sent.length === 1, `${sent.length}`);
+  check('the verdict does NOT say a clean "sent"', verdict !== 'sent',
+    verdict);
+  check('it says the record did not save',
+    /did not save/i.test(String(verdict)), verdict);
+  check('and it names the button that would double-send',
+    /Retry customer delivery/i.test(String(verdict)), verdict);
+
+  // And the ordinary path is unchanged.
+  failWrites = false;
+  reset();
+  const ok = await notifyCustomer(
+    brittle, fetch, 'r-ok', { selectedQuoteId: '' }, REQUEST);
+  check('a recorded delivery still reports plain "sent"', ok === 'sent', ok);
+}
+
 server.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
