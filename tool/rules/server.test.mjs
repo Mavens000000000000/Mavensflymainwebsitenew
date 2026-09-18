@@ -1021,6 +1021,37 @@ listeners.stop();
   await flushDeferredMessages(db, flushDeps);
   ok(sends.filter((b) => b === 'keeps failing').length === sendsAtRetire,
     'a retired message is invisible to every later flush');
+
+  // ── THE GATE THE LISTENER PATH HAS ─────────────────────────────────
+  //
+  // deliverVendorMessage refuses a body carrying customer contact
+  // details. A message held for quiet hours and released by THIS path
+  // went out with no such check — same text, same supplier, an hour
+  // later, through a different door. A rule that applies on one of two
+  // paths is not a rule.
+  const leaky = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, sent: false, sendAfter: past,
+    body: 'Please confirm. Guest will call you on 0300 9998888.',
+  });
+  const before = sends.length;
+  await flushDeferredMessages(db, flushDeps);
+  const lk = (await leaky.get()).data();
+  ok(sends.length === before,
+    'a queued message carrying a phone number is NOT sent');
+  ok(lk.sent === false && /contact details/.test(String(lk.error || '')),
+    'it is refused, with the reason on the document');
+  ok(lk.attempts === 1,
+    'and it counts as an attempt, like every other permanent refusal');
+
+  // A clean queued message still goes.
+  const clean = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, sent: false, sendAfter: past,
+    body: 'Please confirm availability for 4 adults, 3 nights.',
+  });
+  await flushDeferredMessages(db, flushDeps);
+  ok(sends.some((b) => /4 adults, 3 nights/.test(String(b))),
+    'a message with nothing to hide is still delivered');
+  await clean.get();
 }
 
 console.log('17. mutating gateway jobs are serialized per sheet');

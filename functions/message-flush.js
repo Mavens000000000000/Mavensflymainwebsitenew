@@ -14,6 +14,8 @@
  */
 
 const { normalizePhone, twilioErrorLine } = require("./twilio");
+// The same rule the listener path applies, from the file that owns it.
+const { stillCarriesContact } = require("./request-fanout");
 
 /**
  * How many delivery attempts a queued message gets before the queue
@@ -84,9 +86,32 @@ async function flushDeferredMessages(db, deps) {
       await doc.ref.update({ sent: false, error: "no number", attempts });
       continue;
     }
+    // ── THE GATE THE LISTENER PATH HAS AND THIS ONE DID NOT ───────
+    //
+    // deliverVendorMessage refuses a body carrying customer contact
+    // details (vendor-message.js). A message held for quiet hours and
+    // released here went out with no such check — the same text, the
+    // same supplier, an hour later, through a different door. A rule
+    // that only applies on one of two paths is not a rule.
+    //
+    // Checked as a PATTERN rather than against a particular customer,
+    // because the flush has no request in hand: any phone number or
+    // email in a vendor message is wrong regardless of whose it is.
+    // Counts as an attempt, like every other permanent refusal here.
+    const body = msg.body || "";
+    const vars = msg.contentVariables
+      ? Object.values(msg.contentVariables).join(" ") : "";
+    if (stillCarriesContact(body) || stillCarriesContact(vars)) {
+      await doc.ref.update({
+        sent: false, attempts,
+        error: "refused: the message carries contact details — a " +
+          "supplier must never receive them",
+      });
+      continue;
+    }
     // A queued message that was resolved to an approved template at
     // queue time keeps that decision — the template rides on the doc.
-    const r = await sendWhatsApp(sid, token, from, to, msg.body || "",
+    const r = await sendWhatsApp(sid, token, from, to, body,
       msg.contentSid
         ? { contentSid: msg.contentSid,
             contentVariables: msg.contentVariables || undefined }

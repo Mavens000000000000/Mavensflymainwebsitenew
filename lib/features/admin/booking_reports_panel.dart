@@ -72,8 +72,13 @@ class _BookingReportsDialogState
     // see invoiceSellingTotals for both decisions.
     final totals = invoiceSellingTotals(invoices);
     final paid = invoicePaidTotals(invoices);
+    // Gross against gross. Selling is net of tax and Received is the
+    // tax-inclusive cash, so Outstanding cannot be the difference
+    // between them — see invoiceOutstandingTotals.
+    final owing = invoiceOutstandingTotals(invoices);
     final table = buildBookingReport(_report, bookings, now,
-        invoiceTotals: totals, invoicePaid: paid, period: _period);
+        invoiceTotals: totals, invoicePaid: paid,
+        invoiceOutstanding: owing, period: _period);
     final note = reportNote(_report, _period, table.rows.length, now);
 
     return Dialog(

@@ -347,6 +347,9 @@ ReportTable buildBookingReport(
   DateTime now, {
   Map<String, int> invoiceTotals = const {},
   Map<String, int> invoicePaid = const {},
+  /// Gross balance per invoice — see invoiceOutstandingTotals for why
+  /// this cannot be derived from the two maps above.
+  Map<String, int> invoiceOutstanding = const {},
   ReportPeriod period = ReportPeriod.any,
 }) {
   final selected = [
@@ -364,7 +367,8 @@ ReportTable buildBookingReport(
     return _serviceTable(report.serviceKind, selected, now);
   }
   if (report.id == 'margin') {
-    return _marginTable(selected, invoiceTotals, invoicePaid);
+    return _marginTable(selected, invoiceTotals, invoicePaid,
+        invoiceOutstanding);
   }
   if (report.id == 'profitService') {
     return _profitBy(selected, invoiceTotals,
@@ -473,7 +477,8 @@ ReportTable _serviceTable(
 }
 
 ReportTable _marginTable(List<ConfirmedBooking> bookings,
-    Map<String, int> totals, Map<String, int> paid) {
+    Map<String, int> totals, Map<String, int> paid,
+    Map<String, int> outstanding) {
   return ReportTable(
     const [
       'Booking', 'Customer', 'Service(s)', 'Department', 'Travel',
@@ -501,7 +506,10 @@ ReportTable _marginTable(List<ConfirmedBooking> bookings,
             b.invoiceNumber,
             '$invoiced',
             '$received',
-            '${selling - received}',
+            // NOT `selling - received`: selling is net of tax and
+            // received is gross, so that subtraction reported an
+            // overpayment on every settled taxed invoice.
+            '${outstanding[b.invoiceNumber] ?? (selling - received)}',
           ];
         }(),
     ],
@@ -652,4 +660,25 @@ Map<String, int> invoiceSellingTotals(Iterable<InvoiceDoc> invoices) => {
 Map<String, int> invoicePaidTotals(Iterable<InvoiceDoc> invoices) => {
       for (final i in invoices)
         if (i.status != 'cancelled') i.number: i.paidPkr,
+    };
+
+/// What each invoiced booking still OWES, same exclusion.
+///
+/// Taken from the model rather than subtracted in the report, because
+/// the two figures the report had were measured differently: Selling is
+/// `revenuePkr` (total MINUS tax) and Received is `paidPkr` (the
+/// tax-INCLUSIVE cash that actually arrived). Subtracting one from the
+/// other made a settled invoice look overpaid — a 100,000 + 5,000 tax
+/// invoice, paid in full, printed Outstanding -5,000, and
+/// lib/core/utils/format.dart calls a negative balance "an overpayment,
+/// and a bookkeeping problem worth seeing". The report invented one on
+/// every taxed invoice that was simply settled, and understated the
+/// chase by the tax on every partly-paid one.
+///
+/// `balancePkr` is `totalPkr - paidPkr`: gross against gross, which is
+/// also what the booking's own detail panel and the invoices screen
+/// show, so the three now agree.
+Map<String, int> invoiceOutstandingTotals(Iterable<InvoiceDoc> invoices) => {
+      for (final i in invoices)
+        if (i.status != 'cancelled') i.number: i.balancePkr,
     };
