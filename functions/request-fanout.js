@@ -152,7 +152,14 @@ function normalizePhone(raw) {
 const CUSTOMER_FREE_TEXT = ["notes", "message", "specialRequests",
   "requirements", "remarks", "comments"];
 const SAFE_DIGIT_TOKENS = [
-  /\b[A-Z]{2,}(?:-[A-Z]+)*-\d{6,8}-\d{3,5}\b/g, // MF-REQ-20260812-0002
+  // BOUNDED on purpose. This was `[A-Z]{2,}(?:-[A-Z]+)*-`, which on a
+  // long run of capitals — a base64 receipt is exactly that — matches
+  // greedily, fails to find the `-`, and backtracks over every split.
+  // Quadratic. Once every string on a document started passing through
+  // the redactor rather than six named keys, normalising ONE booking
+  // with a 200 KB receipt took 23 seconds. A reference prefix is a few
+  // letters, so an upper bound costs nothing and removes the cliff.
+  /\b[A-Z]{2,12}(?:-[A-Z]{1,12})*-\d{6,8}-\d{3,5}\b/g, // MF-REQ-20260812-0002
   /\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?/g, // an ISO date or datetime
   /\b\d{8}-\d{3,5}\b/g, // a bare reference tail
   /\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/g, // 15/09/2026
@@ -202,21 +209,116 @@ function redactContact(text, customer = {}) {
  * which used to publish it — tool/rules/fanout.test.mjs §8 records that
  * this exact leak already happened once.
  */
-function vendorDetails(d, customer, kind) {
-  const scrub = (o) => {
-    const out = { ...(o || {}) };
-    for (const k of CUSTOMER_FREE_TEXT) {
-      if (typeof out[k] === "string" && out[k]) {
-        out[k] = redactContact(out[k], customer);
-      }
-    }
-    return out;
+/**
+ * Somebody ELSE's phone number or email, removed — the customer's own
+ * left exactly where it was.
+ *
+ * That second half is the point, and it is not an oversight. This file
+ * draws a line §18 and §18b of the rig both depend on:
+ *
+ *   • the customer's own words are REDACTED, never refused — a message
+ *     ending "call me on 0321-1234567" is a normal inquiry, not an
+ *     incident;
+ *   • the customer's own number in an OPERATIONAL column is refused
+ *     LOUDLY, because it means a field mapping is broken and a person
+ *     has to go and fix it.
+ *
+ * leaksCustomer() is what makes the second half happen, and it can only
+ * see what is still there. So this leaves the customer's own details
+ * alone for that gate to find, and takes out everybody else's — the
+ * companion, the relative, the friend whose number a customer types
+ * into a field nobody classified as free text.
+ */
+function redactThirdParty(text, customer = {}) {
+  let s = String(text === null || text === undefined ? "" : text);
+  if (!s) return s;
+  const ownDigits = String((customer || {}).phone || "")
+    .replace(/[^0-9]/g, "").slice(-9);
+  const ownEmail = String((customer || {}).email || "").toLowerCase();
+  const kept = [];
+  const hold = (tok) => {
+    kept.push(tok);
+    return `\u0001${"k".repeat(kept.length)}\u0001`;
   };
-  const out = scrub(d);
-  if (out.details && typeof out.details === "object" &&
-      !Array.isArray(out.details)) {
-    out.details = scrub(out.details);
-  }
+  for (const re of SAFE_DIGIT_TOKENS) s = s.replace(re, hold);
+  s = s.replace(EMAIL_RE, (m) =>
+    (ownEmail && m.toLowerCase() === ownEmail) ? m : "[email removed]");
+  s = s.replace(/\+?\d[\d\s().-]*\d/g, (run) => {
+    const digits = run.replace(/[^0-9]/g, "");
+    if (digits.length < 10) return run;
+    // The customer's own number stays, so the gate above can refuse a
+    // bad mapping instead of quietly tidying it away.
+    if (ownDigits.length >= 9 && digits.slice(-9) === ownDigits) return run;
+    return "[number removed]";
+  });
+  return s.replace(/\u0001(k+)\u0001/g, (_, ks) => kept[ks.length - 1]);
+}
+
+/**
+ * Does this text STILL carry a phone number or an email?
+ *
+ * Asked of the finished vendor message immediately before it is sent.
+ * Defined as "redacting it would change it" rather than as a second
+ * pattern of its own, because two rules meant to agree, written twice,
+ * are two rules that will drift.
+ */
+function stillCarriesContact(text) {
+  const raw = String(text === null || text === undefined ? "" : text);
+  return !!raw && redactContact(raw, {}) !== raw;
+}
+
+function vendorDetails(d, customer, kind) {
+  // ── WHY THIS IS NO LONGER A LIST OF SIX KEYS ─────────────────────
+  //
+  // It used to redact CUSTOMER_FREE_TEXT — notes, message,
+  // specialRequests, requirements, remarks, comments — and hand every
+  // other string through untouched. A customer types wherever the form
+  // lets them: "Bosphorus cruise. Guide should call my wife Ayesha on
+  // 0300 9998888" goes in `sightseeing`, which is not one of the six.
+  //
+  // What happened next is the part worth remembering. The Apps Script
+  // has a PATTERN guard of its own, so it refused the ROW —
+  // {"error":"pii_in_payload","column":"Sightseeing"} — while the
+  // vendor WhatsApp, built from this same object a second later,
+  // carried the number to every supplier, and as an approved template
+  // variable when one is registered. The desk showed that refusal
+  // directly beside `whatsapp: [{ok:true}]`. One channel refused, the
+  // other delivered, and the operator was told only about the refusal.
+  //
+  // So every string is cleaned now, and the six keys keep their older,
+  // stronger treatment: in free text the customer's OWN number goes
+  // too, because that is prose and not an incident. Everywhere else a
+  // third party's details are removed and the customer's own are left
+  // for leaksCustomer() to refuse over — see redactThirdParty.
+  const free = new Set(CUSTOMER_FREE_TEXT);
+  // Only PLAIN objects and arrays are walked. A Date, a Firestore
+  // Timestamp or a Buffer would be rebuilt as a bare {} by a naive
+  // recursion, which silently destroys the value it was meant to guard.
+  const isPlain = (v) => !!v && typeof v === "object" &&
+    (Object.getPrototypeOf(v) === Object.prototype ||
+      Object.getPrototypeOf(v) === null);
+  // A data URI is a file, not prose. It carries no phone number a human
+  // typed, it never reaches a supplier (VENDOR_FIELDS drops it — see
+  // §8 of the rig, "a booking receipt must never reach a supplier"),
+  // and scanning megabytes of base64 on every fan-out is work done for
+  // nobody.
+  const isBlob = (v) => v.length > 4096 || /^data:/i.test(v);
+  const scrub = (o, key) => {
+    if (typeof o === "string") {
+      if (isBlob(o)) return o;
+      return free.has(key)
+        ? redactContact(o, customer)
+        : redactThirdParty(o, customer);
+    }
+    if (Array.isArray(o)) return o.map((v) => scrub(v, key));
+    if (isPlain(o)) {
+      const out = {};
+      for (const [k, v] of Object.entries(o)) out[k] = scrub(v, k);
+      return out;
+    }
+    return o;
+  };
+  const out = scrub(d || {}, "");
   if (kind === "inquiry") delete out.city;
   return out;
 }
@@ -1694,9 +1796,26 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         const to = normalizePhone(v.phone);
         if (!to) continue;
         try {
-          const sent = await sendWhatsApp(sid, tok, from, to,
-            vendorMessage(req, v.name || "MavensFly", reqSummary,
-              replyMode),
+          const body = vendorMessage(req, v.name || "MavensFly",
+            reqSummary, replyMode);
+          // Defence in depth, and the honest half of the story. The
+          // details are cleaned upstream now, so this should never
+          // fire — which is why it is here: if a future field reaches
+          // the message without passing vendorDetails, the supplier
+          // must not be the one who finds out. Recorded as a refusal
+          // rather than an ok, because a ledger that says "sent" about
+          // a message we held is the failure this pipeline exists to
+          // stop.
+          if (stillCarriesContact(body) ||
+              (tplVars && stillCarriesContact(
+                Object.values(tplVars).join(" ")))) {
+            waResults.push({
+              ok: false, vendor: v.id,
+              refused: "contact details in the vendor message — held",
+            });
+            continue;
+          }
+          const sent = await sendWhatsApp(sid, tok, from, to, body,
             tplVars
               ? { contentSid: tpl.sid, contentVariables: tplVars }
               : {});
@@ -1937,5 +2056,6 @@ module.exports = {
   campaignLeadFields, campaignLeadNotifications,
   isBackfill, STALE_MS, vendorMessage, selectVendors, postGateway,
   escalateToBackups, deliverToVendor,
-  redactContact, leaksCustomer, contactDetailsIn,
+  redactContact, redactThirdParty, leaksCustomer, contactDetailsIn,
+  stillCarriesContact,
 };

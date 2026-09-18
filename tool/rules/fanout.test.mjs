@@ -13,7 +13,7 @@
  *   node tool/rules/fanout.test.mjs
  */
 import http from 'node:http';
-import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage, redactContact } from '../../functions/request-fanout.js';
+import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage, redactContact, stillCarriesContact } from '../../functions/request-fanout.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -1378,6 +1378,88 @@ console.log('\n── 24. Register-only writes no distribution ──');
     (written.requestFanout || []).filter(
       (x) => x.id === 'hotelRequests_ro2').length === 1,
     `${written.requestFanout.length} row(s)`);
+}
+
+console.log('\n§18f. one channel refused it; the other delivered it');
+{
+  // THE LEAK, REPRODUCED. redactContact was applied to six named keys —
+  // notes, message, specialRequests, requirements, remarks, comments —
+  // and a customer types wherever the form lets them. `sightseeing` is
+  // not one of the six, and the row builders read fifteen more fields
+  // like it.
+  //
+  // What made it worse than a missed field: the Apps Script has a
+  // PATTERN guard of its own, so it REFUSED the row
+  // ({"error":"pii_in_payload","column":"Sightseeing"}) while the
+  // vendor WhatsApp, built from the same object, carried the number to
+  // every supplier a second later. The desk showed the refusal beside
+  // `whatsapp: [{ok:true}]` and never mentioned that the number had
+  // gone out.
+  const leaky = normalise('hotelRequests', 'r-pii-1', {
+    name: 'Bilal Ahmed', phone: '03211234567', email: 'bilal@x.pk',
+    service: 'tours', city: 'Istanbul',
+    sightseeing:
+      'Bosphorus cruise. Guide should call my wife Ayesha Khan '
+      + 'on 0300 9998888',
+    pickup: 'Reach me at friend.ayesha@example.com for the pickup point',
+    pax: '4 adults',
+  });
+
+  const sight = String(leaky.details.sightseeing || '');
+  check('a number in a NON-listed field is redacted',
+    sight.includes('[number removed]') && !sight.includes('9998888'),
+    sight);
+  check('an email in a non-listed field is redacted',
+    String(leaky.details.pickup || '').includes('[email removed]'),
+    String(leaky.details.pickup || ''));
+  check('and a field carrying no contact detail is left alone',
+    leaky.details.pax === '4 adults', String(leaky.details.pax));
+  // The line §18 and §18b draw: the customer's OWN number survives
+  // redaction in an operational field, so leaksCustomer can refuse the
+  // mapping bug loudly instead of quietly tidying it away.
+  const mapped = normalise('hotelRequests', 'r-pii-2', {
+    name: 'Bilal Ahmed', phone: '03211234567', email: 'bilal@x.pk',
+    service: 'flight', preferredAirline: '03211234567',
+  });
+  check("the customer's OWN number stays put in an operational field",
+    String(mapped.details.preferredAirline || '').includes('03211234567'),
+    String(mapped.details.preferredAirline));
+
+  // The message the supplier would actually receive.
+  const body = vendorMessage(leaky, 'ZZ INTERNAL TEST VENDOR', '', 'sheet_only');
+  check('the vendor WhatsApp cannot carry the number either',
+    !body.includes('9998888') && !body.includes('bilal.alt@example.com'),
+    body.slice(0, 200));
+
+  // The last gate, defined as "redacting it would change it" so the two
+  // rules cannot drift apart.
+  check('stillCarriesContact catches a raw number',
+    stillCarriesContact('call 0300 9998888') === true);
+  check('stillCarriesContact catches a raw email',
+    stillCarriesContact('mail me at a@b.pk') === true);
+  check('stillCarriesContact passes a clean vendor message',
+    stillCarriesContact('Istanbul, 4 adults, 3 nights') === false);
+  check('a reference number is not mistaken for a phone number',
+    stillCarriesContact('MF-REQ-20260918-0002') === false,
+    'SAFE_DIGIT_TOKENS exists so a reference survives redaction');
+
+  // Cleaning every string instead of six meant the redactor met a 200 KB
+  // base64 receipt for the first time, and SAFE_DIGIT_TOKENS[0] —
+  // `[A-Z]{2,}(?:-[A-Z]+)*-` — backtracked over every split of a long
+  // run of capitals. ONE booking took 23 seconds to normalise. The
+  // pattern is bounded now and a blob is skipped outright; this is the
+  // number that says so.
+  const heavy = {
+    packageTitle: '14-night Umrah', service: 'umrah',
+    customerName: 'Bilal Ahmed', phone: '03211234567',
+    travelers: 4, notes: 'ground floor if possible',
+    receiptUrl: 'data:image/jpeg;base64,' + 'A'.repeat(200000),
+  };
+  const t0 = Date.now();
+  normalise('bookings', 'bk-perf', heavy);
+  const ms = Date.now() - t0;
+  check('a booking with a 200 KB receipt normalises in well under a second',
+    ms < 500, `${ms}ms — it was 23,293ms before the pattern was bounded`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
