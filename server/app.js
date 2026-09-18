@@ -206,6 +206,9 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
   // campaign counters and burn the daily quota.
   const trackSlugCache = new Map(); // slug -> { ref, at }
   const trackBuckets = new Map();   // ip -> { n, at }
+  // The SAME shape for /trackRequest, in its own map so a busy promo
+  // page cannot spend a customer's lookup budget. See the route.
+  const lookupBuckets = new Map();  // ip -> { n, at }
 
   // The Cloud Function ran with `cors: true` (any origin). The tracker
   // is public by design — what protects the data is that the caller
@@ -538,6 +541,55 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     );
     if (!phone) {
       res.status(400).json({ error: "phone required" });
+      return;
+    }
+    // ── WHY A PUBLIC LOOKUP NEEDS A CEILING ────────────────────────
+    //
+    // functions/track.js defends this endpoint in its own header: an
+    // attacker "must guess a full number one at a time instead of
+    // downloading the set". That was the right trade — listing is
+    // staff-only precisely so the phone lookup could stay — but the
+    // argument only holds while guessing COSTS something, and nothing
+    // here charged for it. Open CORS, no auth, no ceiling: one at a
+    // time, a few hundred times a second.
+    //
+    // And the answer is not nothing. A hit returns the destination
+    // city, the hotel, the sanitised flight, the price and the booking
+    // reference. Anyone holding a list of numbers — a marketing list,
+    // a competitor's book, or just one person they want to know about
+    // — could ask it of every number on it and learn who is travelling
+    // where, and what they paid.
+    //
+    // 30 a minute per IP. A real customer presses the button and reads
+    // the answer; there is no polling (hotel_request.dart calls this
+    // once per press). Pakistani mobile networks put many customers
+    // behind one CGNAT address, which is why this is 30 and not 3 —
+    // the ceiling is set to be invisible to a shared carrier address
+    // and still turn a list sweep into something that takes weeks.
+    //
+    // This RAISES THE COST; it does not make the endpoint private. A
+    // patient attacker with many addresses still gets answers. Closing
+    // that properly means asking for a second fact (a reference, a
+    // name) and losing "I lost my reference", which is the case this
+    // feature exists for — the owner's call, not a change to slip in.
+    const nowLookup = Date.now();
+    const lip = String(req.ip || "");
+    const lb = lookupBuckets.get(lip) || { n: 0, at: nowLookup };
+    if (nowLookup - lb.at > 60000) { lb.n = 0; lb.at = nowLookup; }
+    lb.n++;
+    if (lookupBuckets.size > 5000) lookupBuckets.clear();
+    lookupBuckets.set(lip, lb);
+    if (lb.n > 30) {
+      log.warn("tracker lookup throttled", { ip: lip, n: lb.n });
+      // A DIFFERENT answer from found:false on purpose. The 200 body
+      // is deliberately identical for "no such request" and "found" so
+      // it is no oracle; but a throttled CUSTOMER must not be told
+      // their booking does not exist. 429 is the honest code, and the
+      // client says so in words.
+      res.status(429).json({
+        error: "too many lookups from this connection — wait a minute " +
+          "and try again, or message us on WhatsApp",
+      });
       return;
     }
     try {

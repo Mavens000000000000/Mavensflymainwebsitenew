@@ -18,6 +18,7 @@
  * and GET ?action=rows returns what the supplier typed.
  */
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { clearEmulator, projectFor } from './fresh.mjs';
 
@@ -1215,6 +1216,68 @@ console.log('\n9j. readLeadsSheet opens a REGISTERED sheet, and only that');
   ghost.srv.close();
 
   gw.close();
+}
+
+console.log('\n9k. the public tracker has a ceiling, and says so honestly');
+{
+  // functions/track.js defends this endpoint by arguing an attacker
+  // "must guess a full number one at a time instead of downloading the
+  // set". Nothing charged for a guess: open CORS, no auth, no limit.
+  // A hit returns the destination city, the hotel, the price and the
+  // booking reference, so a list of numbers was a list of itineraries.
+  await db.doc('hotelRequestStatus/MF-REQ-CEIL').set({
+    phoneKey: '009998888', status: 'CONFIRMED',
+    city: 'Jeddah', hotel: 'Ceiling Test Hotel',
+    updatedAt: '2026-09-18T00:00:00.000Z',
+  });
+  const pubApp = createApp(db, { log });
+  const pSrv = await new Promise((r) => {
+    const x = pubApp.listen(0, '127.0.0.1', () => r(x));
+  });
+  const pBase = `http://127.0.0.1:${pSrv.address().port}`;
+  // Its OWN number. 03001234567 is seeded by an earlier section of this
+  // rig and its row sorts newer, so the first cut of this test asserted
+  // happily on somebody else's request.
+  const look = () => fetch(`${pBase}/trackRequest?phone=03009998888`);
+
+  const first = await look();
+  const firstBody = await first.json();
+  ok(first.status === 200 && firstBody.found === true &&
+     firstBody.city === 'Jeddah' && firstBody.ref === 'MF-REQ-CEIL',
+    `a real customer gets THEIR request on the first press (${firstBody.ref})`);
+  ok(!('phoneKey' in firstBody) && !('phone' in firstBody),
+    'and the answer still carries nothing that identifies them');
+
+  // 30 a minute. One press is spent; 29 more are allowed.
+  let lastOk = 0;
+  for (let i = 0; i < 29; i++) {
+    const r = await look();
+    if (r.status === 200) lastOk++;
+    await r.json().catch(() => null);
+  }
+  ok(lastOk === 29, `the ceiling is not tripped early (${lastOk}/29)`);
+
+  const over = await look();
+  const overBody = await over.json();
+  ok(over.status === 429, 'the 31st lookup in a minute is refused');
+  ok(/wait a minute|too many/i.test(String(overBody.error || '')),
+    'and is told why, rather than being told the booking does not exist');
+  // The distinction that matters: a throttled customer must NEVER be
+  // handed found:false. Their booking exists; somebody else on the
+  // same carrier address was busy.
+  ok(overBody.found === undefined,
+    'a throttled lookup is never reported as "not found"');
+
+  // The client half — hotel_request.dart's own `catch (_)` would eat a
+  // thrown exception, so the 429 travels back as a marker.
+  const CLIENT = readFileSync(
+    new URL('../../lib/features/hotels/hotel_request.dart', import.meta.url),
+    'utf8');
+  ok(/r\.statusCode == 429/.test(CLIENT) &&
+     /Too many lookups from your connection/.test(CLIENT),
+    'and the app says so in words instead of "No request found"');
+
+  pSrv.close();
 }
 
 listeners.stop();

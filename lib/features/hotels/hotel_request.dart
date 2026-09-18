@@ -684,12 +684,23 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
   /// live on Coolify. That degrades to "no request found", and the
   /// tracker's message already points at WhatsApp, which is where this
   /// audience would go anyway.
+  /// Marks a throttled lookup so it is not reported as "not found".
+  /// A key no server payload carries, so it cannot collide with one.
+  static const _kThrottled = r'$throttled';
+
   Future<Map<String, dynamic>?> _trackByPhone(String digits) async {
     final uri = Uri.parse('$kApiBase/trackRequest?phone=$digits');
     try {
       final r = await http
           .get(uri)
           .timeout(const Duration(seconds: 12));
+      // The lookup is rate-limited per connection (see the route). A
+      // throttled customer fell into the `!= 200` branch and was told
+      // "No request found" — their booking, reported as missing,
+      // because somebody else on the same carrier address had been
+      // busy. Returned as a marker rather than thrown: this method's
+      // own `catch (_)` would swallow an exception on the way out.
+      if (r.statusCode == 429) return const {_kThrottled: true};
       if (r.statusCode != 200) return null;
       final body = json.decode(r.body);
       if (body is! Map || body['found'] != true) return null;
@@ -740,7 +751,12 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
         // dates is the agency's customer book with the lock left off.
         data = await _trackByPhone(digits);
       }
-      if (data == null) {
+      if (data != null && data[_kThrottled] == true) {
+        setState(() => _error =
+            'Too many lookups from your connection just now. Wait a '
+            'minute and try again — or message us on WhatsApp and we '
+            'will look it up for you.');
+      } else if (data == null) {
         setState(() => _error =
             'No request found. Check the reference (it looks like '
             'MF-REQ-260810-4821) or the WhatsApp number you used, or '
