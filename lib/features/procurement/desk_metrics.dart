@@ -9,6 +9,7 @@
 /// long they take, what the spread of quotes looks like.
 library;
 
+import '../../data/models/fx.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/procurement.dart';
 import '../../data/models/quote_status.dart';
@@ -64,6 +65,10 @@ DeskMetrics deskMetrics({
   required List<HotelRequest> requests,
   required List<VendorQuote> quotes,
   DateTime? now,
+  /// The procurement conversion table. Required, because the two
+  /// fields below are named in rupees and used to be computed over
+  /// whatever number a supplier typed, in any currency.
+  required FxRates rates,
 }) {
   final byStatus = <RequestStatus, int>{
     for (final s in RequestStatus.values) s: 0,
@@ -82,8 +87,19 @@ DeskMetrics deskMetrics({
           !quotedRefs.contains(r.number))
       .length;
 
-  final priced = quotes.where((q) => q.available && q.rate > 0).toList();
-  final rates = [for (final q in priced) q.rate]..sort();
+  // `lowestQuotePkr` and `highestQuotePkr` say PKR in their names and
+  // were built from `q.rate` with no currency test at all — so a SAR
+  // 1,500 bid sat in the same sorted list as a PKR 150,000 one and
+  // became "the lowest quote on the desk". Every figure here is a
+  // converted one now, and a quote nobody can convert is left out
+  // rather than counted as a small number.
+  final pkrCosts = <int>[];
+  for (final q in quotes) {
+    if (!q.available) continue;
+    final c = costOf(q, rates);
+    if (c is CostInPkr && c.pkr > 0) pkrCosts.add(c.pkr);
+  }
+  pkrCosts.sort();
 
   // How long suppliers take, measured only where both ends are known.
   final waits = <Duration>[];
@@ -112,8 +128,8 @@ DeskMetrics deskMetrics({
         ? null
         : quotes.where((q) => q.available).length / quotes.length,
     medianResponse: waits.isEmpty ? null : waits[waits.length ~/ 2],
-    lowestQuotePkr: rates.isEmpty ? 0 : rates.first,
-    highestQuotePkr: rates.isEmpty ? 0 : rates.last,
+    lowestQuotePkr: pkrCosts.isEmpty ? 0 : pkrCosts.first,
+    highestQuotePkr: pkrCosts.isEmpty ? 0 : pkrCosts.last,
   );
 }
 

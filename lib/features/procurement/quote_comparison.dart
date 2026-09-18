@@ -24,6 +24,7 @@
 /// the things a human should look at before approving anything.
 library;
 
+import '../../data/models/fx.dart';
 import '../../data/models/hotel_procurement.dart';
 import '../../data/models/margin.dart';
 import '../../data/models/quote_status.dart';
@@ -94,12 +95,25 @@ List<QuoteInsight> compareQuotes(
   DateTime? now,
   MarginPolicy policy = const MarginPolicy(),
   String? serviceKey,
+  /// The procurement conversion table — `settings/currencyRates`. NOT
+  /// defaulted: a default of "empty" silently means "nothing foreign is
+  /// convertible", which is the forgetting this whole change is about.
+  /// Pass `FxRates.empty` deliberately if that is what you mean.
+  required FxRates rates,
 }) {
   final at = now ?? DateTime.now();
-  Quotation priceOf(VendorQuote q) => applyMargin(
-        q.rate,
-        policy.resolve(vendorId: q.vendorId, serviceKey: serviceKey),
-      );
+  // The margin is applied to the COST IN RUPEES, never to whatever
+  // number the supplier happened to type. `applyMargin(1500, 10%)` on a
+  // SAR quote is how a PKR 111,000 stay was quoted to a customer at
+  // PKR 1,650 and billed to the ledger at PKR 1,500.
+  Quotation priceOf(VendorQuote q) {
+    final cost = costOf(q, rates);
+    final pkr = cost is CostInPkr ? cost.pkr : 0;
+    return applyMargin(
+      pkr,
+      policy.resolve(vendorId: q.vendorId, serviceKey: serviceKey),
+    );
+  }
   // A quote a reviewer has already rejected, or sent back for a new
   // number, is out of the running — it must not be recommended, must not
   // set the "cheapest" bar that the others are measured against, and must
@@ -115,8 +129,11 @@ List<QuoteInsight> compareQuotes(
   // silently. Foreign-currency quotes stay visible, flagged, and out of
   // the cheapest/best-value race until somebody converts them on
   // purpose.
-  bool isBase(VendorQuote q) =>
-      q.currency.trim().isEmpty || q.currency.trim().toUpperCase() == 'PKR';
+  // Rankable means "we know what it costs in rupees", not "it was
+  // quoted in rupees". A SAR bid with a rate behind it is now a real
+  // PKR number and belongs in the race; one with no rate still is not,
+  // and stays visible and flagged exactly as before.
+  bool isBase(VendorQuote q) => costOf(q, rates) is CostInPkr;
 
   final priced = quotes
       .where((q) => inPlay(q) && q.available && q.rate > 0 && isBase(q))
@@ -133,8 +150,7 @@ List<QuoteInsight> compareQuotes(
           deltaFromCheapestPkr: 0,
           flags: [
             if (q.available && q.rate > 0 && !isBase(q))
-              'Quoted in ${q.currency.trim().toUpperCase()} — convert '
-                  'before comparing',
+              (costOf(q, rates) as CostUnknown).message,
             if (!q.available) 'Supplier says not available',
             // A supplier who filled the adult fare and left the child or
             // infant fare blank has not finished quoting. The sheet

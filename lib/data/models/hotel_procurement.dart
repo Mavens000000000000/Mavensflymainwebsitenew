@@ -316,6 +316,8 @@ class VendorQuote {
     required this.vendorName,
     this.available = true,
     this.rate = 0,
+    this.ratePkr = 0,
+    this.rateBasis = '',
     this.adultRate = 0,
     this.childRate = 0,
     this.infantRate = 0,
@@ -352,6 +354,22 @@ class VendorQuote {
   /// unchanged. It is never derived by multiplying an older figure out:
   /// a per-head fare nobody quoted is not a fact.
   final int rate;
+
+  /// [rate] in rupees, as the server worked it out at pull time and
+  /// stamped on the document — 0 when it never did (a quote entered by
+  /// hand, one written before that code shipped, or a currency the
+  /// server's table had no rate for). Never read this directly: ask
+  /// `costOf(quote, rates)` in lib/data/models/fx.dart, which knows what
+  /// a 0 here means and what to do about it.
+  final int ratePkr;
+
+  /// What the supplier says their number covers — "per night", "per
+  /// person", "total". Written by functions/vendor-pull.js:858 and, until
+  /// now, dropped on the floor here: a correct PKR 111,000 is still the
+  /// wrong figure if it is per night and the stay is fourteen of them.
+  /// Carried so the desk can show it beside the converted number; the
+  /// arithmetic it implies is NOT applied anywhere yet.
+  final String rateBasis;
 
   /// The per-passenger-type breakdown behind [rate].
   ///
@@ -419,6 +437,10 @@ class VendorQuote {
         'vendorName': vendorName,
         'available': available,
         'rate': rate,
+        // Round-tripped so a desk-side save does not wipe the server's
+        // conversion and silently make the quote unpriceable.
+        'ratePkr': ratePkr,
+        if (rateBasis.isNotEmpty) 'rateBasis': rateBasis,
         'adultRate': adultRate,
         'childRate': childRate,
         'infantRate': infantRate,
@@ -448,6 +470,12 @@ class VendorQuote {
         vendorName: m['vendorName'] as String? ?? '',
         available: m['available'] as bool? ?? true,
         rate: (m['rate'] as num?)?.toInt() ?? 0,
+        // The server's own conversion, taken at pull time against the
+        // table as it stood then (functions/vendor-pull.js:866). Read
+        // at last: the desk priced `rate` in whatever currency the
+        // supplier wrote and quoted the customer that number.
+        ratePkr: (m['ratePkr'] as num?)?.toInt() ?? 0,
+        rateBasis: m['rateBasis'] as String? ?? '',
         adultRate: (m['adultRate'] as num?)?.toInt() ?? 0,
         childRate: (m['childRate'] as num?)?.toInt() ?? 0,
         infantRate: (m['infantRate'] as num?)?.toInt() ?? 0,

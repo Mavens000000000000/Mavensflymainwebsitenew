@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/fx.dart';
 import 'package:mavensfly/data/models/hotel_procurement.dart';
 import 'package:mavensfly/data/models/procurement.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
@@ -37,7 +38,7 @@ void main() {
     test('every status is present, including the empty ones', () {
       // A tile that disappears when it empties makes the row jump about
       // as work moves through it, and "0 cancelled" is information.
-      final m = deskMetrics(requests: [], quotes: []);
+      final m = deskMetrics(requests: [], quotes: [], rates: FxRates.empty);
       expect(m.byStatus.length, RequestStatus.values.length);
       expect(m.byStatus[RequestStatus.cancelled], 0);
     });
@@ -47,7 +48,7 @@ void main() {
         req('a', RequestStatus.newRequest),
         req('b', RequestStatus.sentToVendors),
         req('c', RequestStatus.sentToVendors),
-      ], quotes: []);
+      ], quotes: [], rates: FxRates.empty);
       expect(m.byStatus[RequestStatus.sentToVendors], 2);
       expect(m.total, 3);
     });
@@ -56,7 +57,7 @@ void main() {
   group('awaiting vendors means we asked and nobody answered', () {
     test('a distributed request with no quotes counts', () {
       final m = deskMetrics(
-          requests: [req('a', RequestStatus.sentToVendors)], quotes: []);
+          requests: [req('a', RequestStatus.sentToVendors)], quotes: [], rates: FxRates.empty);
       expect(m.awaitingVendors, 1);
     });
 
@@ -64,7 +65,7 @@ void main() {
       final m = deskMetrics(
         requests: [req('a', RequestStatus.sentToVendors)],
         quotes: [quote('a', 'v1')],
-      );
+       rates: FxRates.empty);
       expect(m.awaitingVendors, 0);
     });
 
@@ -73,13 +74,13 @@ void main() {
       // desk chasing suppliers who never received anything, which is the
       // same mistake the reminder scheduler refuses to make.
       final m = deskMetrics(
-          requests: [req('a', RequestStatus.newRequest)], quotes: []);
+          requests: [req('a', RequestStatus.newRequest)], quotes: [], rates: FxRates.empty);
       expect(m.awaitingVendors, 0);
     });
 
     test('a cancelled request is never awaiting anything', () {
       final m = deskMetrics(
-          requests: [req('a', RequestStatus.cancelled)], quotes: []);
+          requests: [req('a', RequestStatus.cancelled)], quotes: [], rates: FxRates.empty);
       expect(m.awaitingVendors, 0);
     });
   });
@@ -88,7 +89,7 @@ void main() {
     test('is null with no quotes, not zero', () {
       // "0%" against no data reads as a catastrophe rather than silence,
       // and somebody will act on it.
-      expect(deskMetrics(requests: [], quotes: []).responseRate, isNull);
+      expect(deskMetrics(requests: [], quotes: [], rates: FxRates.empty).responseRate, isNull);
     });
 
     test('counts available against everything that came back', () {
@@ -97,7 +98,7 @@ void main() {
         quote('a', 'v2', available: false),
         quote('b', 'v1'),
         quote('b', 'v2'),
-      ]);
+      ], rates: FxRates.empty);
       expect(m.responseRate, 0.75);
       expect(m.available, 3);
       expect(m.notAvailable, 1);
@@ -116,6 +117,7 @@ void main() {
           quote('a', 'v2', at: t0.add(const Duration(hours: 3))),
           quote('a', 'v3', at: t0.add(const Duration(days: 21))),
         ],
+        rates: FxRates.empty,
       );
       expect(m.medianResponse, const Duration(hours: 3));
     });
@@ -129,12 +131,13 @@ void main() {
           quote('a', 'v1', at: t0.subtract(const Duration(hours: 5))),
           quote('a', 'v2', at: t0.add(const Duration(hours: 4))),
         ],
+        rates: FxRates.empty,
       );
       expect(m.medianResponse, const Duration(hours: 4));
     });
 
     test('is null when nothing can be measured', () {
-      final m = deskMetrics(requests: [], quotes: [quote('a', 'v1')]);
+      final m = deskMetrics(requests: [], quotes: [quote('a', 'v1')], rates: FxRates.empty);
       expect(m.medianResponse, isNull);
     });
   });
@@ -148,13 +151,13 @@ void main() {
         quote('a', 'v2', rate: 0),
         quote('a', 'v3', available: false, rate: 100),
         quote('a', 'v4', rate: 240000),
-      ]);
+      ], rates: FxRates.empty);
       expect(m.lowestQuotePkr, 185000);
       expect(m.highestQuotePkr, 240000);
     });
 
     test('is zero when nothing has been quoted', () {
-      final m = deskMetrics(requests: [], quotes: []);
+      final m = deskMetrics(requests: [], quotes: [], rates: FxRates.empty);
       expect(m.lowestQuotePkr, 0);
       expect(m.hasQuotes, isFalse);
     });

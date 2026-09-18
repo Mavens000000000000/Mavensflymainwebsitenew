@@ -28,6 +28,7 @@ import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/permissions.dart' show staffCan;
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/fx.dart';
 import '../../data/models/margin.dart';
 import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
@@ -118,6 +119,25 @@ bool canReach(WidgetRef ref, String perm) =>
 /// Empty means every quote is sold at the supplier's own rate, which is
 /// what the desk did before this existed. The comparison flags that
 /// rather than letting it pass as a decision.
+/// The procurement conversion table — `settings/currencyRates`, the
+/// same document functions/vendor-pull.js converts with, written by the
+/// Margins & currency dialog below.
+///
+/// Deliberately NOT called `currencyRatesProvider`:
+/// lib/core/currency/app_currency.dart already exports one by that name
+/// and it is a different document (`settings/currency`), lower-cased,
+/// converting PKR -> foreign for the public storefront, with a different
+/// number for the same currency. Crossing them would be silent.
+final procurementFxProvider = StreamProvider<FxRates>((ref) {
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(FxRates.empty);
+  }
+  return FirebaseFirestore.instance
+      .doc('settings/currencyRates')
+      .snapshots()
+      .map((d) => FxRates.fromSettings(d.data()));
+});
+
 final marginPolicyProvider = StreamProvider<MarginPolicy>((ref) {
   if (!FirebaseBootstrap.initialized) {
     return Stream.value(const MarginPolicy());
@@ -184,7 +204,11 @@ final hotelQuotesProvider = StreamProvider<List<VendorQuote>>((ref) {
 final deskMetricsProvider = Provider<DeskMetrics>((ref) {
   final requests = ref.watch(hotelRequestsProvider).value ?? const [];
   final quotes = ref.watch(hotelQuotesProvider).value ?? const [];
-  return deskMetrics(requests: requests, quotes: quotes);
+  return deskMetrics(
+    requests: requests,
+    quotes: quotes,
+    rates: ref.watch(procurementFxProvider).value ?? FxRates.empty,
+  );
 });
 
 // The desk said "PKR 45,000" for the same rupee Finance called
@@ -2485,6 +2509,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       policy:
           ref.read(marginPolicyProvider).value ?? const MarginPolicy(),
       serviceKey: r.category.id,
+      rates: ref.read(procurementFxProvider).value ?? FxRates.empty,
     );
     var raw = const <String, dynamic>{};
     try {
@@ -3869,6 +3894,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         vendorById,
         policy: ref.watch(marginPolicyProvider).value ?? const MarginPolicy(),
         serviceKey: r.category.id,
+        rates: ref.watch(procurementFxProvider).value ?? FxRates.empty,
       ))
         i.quote.id: i
     };
@@ -5059,6 +5085,29 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // what it costs against the cheapest — the brief's
                     // "do not auto-select the cheapest" is only real if
                     // the person is told when they are not choosing it.
+                    // ── A QUOTE WHOSE RUPEE COST IS UNKNOWN CANNOT BE
+                    //    APPROVED ──────────────────────────────────────
+                    //
+                    // Approving is the single moment the customer's
+                    // price and the supplier's bill are both written.
+                    // Refusing here is what makes "the two always
+                    // agree" a property of the program: there is no
+                    // path that publishes one without the other.
+                    //
+                    // Before this, a SAR 1,500 quote was approved as if
+                    // it were PKR 1,500 — the customer was quoted
+                    // PKR 1,650 for a PKR 111,000 stay and Accounts
+                    // Payable was short PKR 109,500.
+                    final fx = ref.read(procurementFxProvider).value ??
+                        FxRates.empty;
+                    final cost = costOf(q, fx);
+                    if (cost is CostUnknown) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text('Cannot approve — ${cost.message}'),
+                          duration: const Duration(seconds: 8)));
+                      return;
+                    }
+                    final costPkr = (cost as CostInPkr).pkr;
                     final ok = await _confirmApproval(context, q, insight);
                     if (!ok || !context.mounted) return;
                     // The most consequential chain on the desk used to
@@ -5073,8 +5122,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // The customer's tracker gets the SELLING price
                     // (cost and margin stay on the staff-only request
                     // document; only sellingPkr crosses the mirror).
+                    // On the CONVERTED cost, never on whatever number
+                    // the supplier typed.
                     final priced = insight?.quotation ??
-                        applyMargin(q.rate, const MarginRule());
+                        applyMargin(costPkr, const MarginRule());
                     try {
                       final db = FirebaseFirestore.instance;
                       // Winner and every loser flip in ONE batch, with
@@ -5177,15 +5228,34 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       final vendorParty = await ref
                           .read(adminRepoProvider)
                           .partyIdFor(name: q.vendorName, type: 'vendor');
+                      // The SAME rupee figure the customer's price was
+                      // derived from, one line above. Two fields of one
+                      // decision, written in one code path — after this
+                      // they cannot disagree, because there is no second
+                      // source for either.
+                      //
+                      // The supplier's own number rides along in the
+                      // description rather than being recomputed later:
+                      // an admin editing the rate table next month must
+                      // not silently restate what this booking cost. The
+                      // books already work this way for foreign money —
+                      // see FinTxn's currency/fxRate/amountFx and
+                      // fxAgreesPkr in finance_models.dart.
+                      final nativeNote = cost.isConverted
+                          ? ' — ${cost.currency.trim().toUpperCase()} '
+                              '${cost.native}'
+                              '${cost.rateUsed != null
+                                  ? ' @ ${cost.rateUsed}' : ''}'
+                          : '';
                       await ref.read(adminRepoProvider).autoPost(
                             voucher: VoucherType.bill,
                             refNo: q.requestNumber,
-                            amountPkr: q.rate,
+                            amountPkr: costPkr,
                             debitAccountId: cosAccountFor(dept),
                             creditAccountId: kAccountsPayableId,
                             description:
                                 '${q.vendorName} — ${q.requestNumber} '
-                                '(${r.city})',
+                                '(${r.city})$nativeNote',
                             dept: dept,
                             partyId: vendorParty,
                           );

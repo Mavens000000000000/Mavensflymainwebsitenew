@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/fx.dart';
 import 'package:mavensfly/data/models/hotel_procurement.dart';
 import 'package:mavensfly/data/models/margin.dart';
 import 'package:mavensfly/data/models/vendor.dart';
@@ -47,7 +48,7 @@ void main() {
         [q('a', 200000, vendorId: 'good'), q('b', 185000, vendorId: 'new')],
         {'good': v('good', quoted: 20, accepted: 18), 'new': v('new')},
         now: today,
-      );
+       rates: FxRates.empty);
       final byId = {for (final i in out) i.quote.id: i};
       expect(byId['b']!.isCheapest, isTrue);
       expect(out.where((i) => i.isBestValue).length, 1);
@@ -62,7 +63,7 @@ void main() {
         [q('a', 200000), q('b', 185000)],
         {'v1': v('v1', quoted: 20, accepted: 18)},
         now: today,
-      );
+       rates: FxRates.empty);
       final best = out.firstWhere((i) => i.isBestValue);
       expect(best.reason, isNotEmpty);
       expect(best.reason.toLowerCase(), contains('cheapest'));
@@ -81,9 +82,9 @@ void main() {
         'x': v('x', quoted: 30, accepted: 27),
         'y': v('y', quoted: 30, accepted: 6),
       };
-      final first = compareQuotes(quotes, vendors, now: today);
-      final later = compareQuotes(
-          quotes, vendors, now: today.add(const Duration(days: 400)));
+      final first = compareQuotes(quotes, vendors, now: today, rates: FxRates.empty);
+      final later = compareQuotes(quotes, vendors,
+          now: today.add(const Duration(days: 400)), rates: FxRates.empty);
       expect(
         [for (final i in first) '${i.quote.id}:${i.isBestValue}'],
         [for (final i in later) '${i.quote.id}:${i.isBestValue}'],
@@ -95,7 +96,7 @@ void main() {
       // typing an extra zero changed which of the others won.
       List<String> order(List<VendorQuote> qs) => [
             for (final i in compareQuotes(
-                qs, {'v1': v('v1')}, now: today))
+                qs, {'v1': v('v1')}, now: today, rates: FxRates.empty))
               if (i.isBestValue) i.quote.id
           ];
       expect(order([q('a', 185000), q('b', 190000)]), ['a']);
@@ -118,7 +119,7 @@ void main() {
           'proven': v('proven', quoted: 60, accepted: 50),
         },
         now: today,
-      );
+       rates: FxRates.empty);
       expect(out.firstWhere((i) => i.isBestValue).quote.id, 'proven');
     });
 
@@ -131,7 +132,7 @@ void main() {
          q('old', 250000, vendorId: 'old')],
         {'new': v('new'), 'old': v('old', quoted: 40, accepted: 36)},
         now: today,
-      );
+       rates: FxRates.empty);
       expect(out.firstWhere((i) => i.isBestValue).quote.id, 'new');
       expect(
         out.firstWhere((i) => i.quote.id == 'new').flags,
@@ -150,7 +151,7 @@ void main() {
         [q('cheap', 50000), q('a', 185000), q('b', 190000)],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       expect(
         out.firstWhere((i) => i.quote.id == 'cheap').flags.join(),
         contains('below'),
@@ -162,7 +163,7 @@ void main() {
         [q('a', 185000, validity: '2026-08-01')],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       expect(out.first.flags, contains('This rate has expired'));
     });
 
@@ -173,14 +174,14 @@ void main() {
           [q('a', 185000, validity: text)],
           {'v1': v('v1')},
           now: today,
-        );
+         rates: FxRates.empty);
         expect(out.first.flags, isNot(contains('This rate has expired')),
             reason: text);
       }
     });
 
     test('a single quote says so', () {
-      final out = compareQuotes([q('a', 185000)], {'v1': v('v1')}, now: today);
+      final out = compareQuotes([q('a', 185000)], {'v1': v('v1')}, now: today, rates: FxRates.empty);
       expect(out.first.flags.join(), contains('nothing to compare'));
     });
 
@@ -189,7 +190,7 @@ void main() {
         [q('gone', 1000, available: false), q('real', 185000)],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       expect(out.firstWhere((i) => i.quote.id == 'gone').isBestValue, isFalse);
       expect(out.firstWhere((i) => i.quote.id == 'real').isBestValue, isTrue);
     });
@@ -202,7 +203,7 @@ void main() {
         [q('blank', 0), q('real', 185000)],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       expect(out.firstWhere((i) => i.quote.id == 'blank').isCheapest, isFalse);
       expect(out.firstWhere((i) => i.quote.id == 'real').isCheapest, isTrue);
       expect(out.firstWhere((i) => i.quote.id == 'blank').flags,
@@ -215,7 +216,7 @@ void main() {
       [q('a', 185000), q('b', 205000)],
       {'v1': v('v1')},
       now: today,
-    );
+     rates: FxRates.empty);
     expect(out.firstWhere((i) => i.quote.id == 'a').deltaFromCheapestPkr, 0);
     expect(
         out.firstWhere((i) => i.quote.id == 'b').deltaFromCheapestPkr, 20000);
@@ -239,7 +240,7 @@ void main() {
         {'greedy': v('greedy'), 'lean': v('lean')},
         now: today,
         policy: policy,
-      );
+       rates: FxRates.empty);
       final byId = {for (final i in out) i.quote.id: i};
       expect(byId['a']!.quotation.sellingPkr, 140000);
       expect(byId['b']!.quotation.sellingPkr, 105000);
@@ -255,7 +256,7 @@ void main() {
         {'greedy': v('greedy'), 'lean': v('lean')},
         now: today,
         policy: policy,
-      );
+       rates: FxRates.empty);
       final byId = {for (final i in out) i.quote.id: i};
       expect(byId['cheapCost']!.quotation.sellingPkr, 140000);
       expect(byId['dearCost']!.quotation.sellingPkr, 126000);
@@ -269,7 +270,7 @@ void main() {
         {'lean': v('lean')},
         now: today,
         policy: policy,
-      );
+       rates: FxRates.empty);
       final byId = {for (final i in out) i.quote.id: i};
       expect(byId['a']!.deltaFromCheapestPkr, 0);
       // 126,000 − 105,000, not 120,000 − 100,000.
@@ -278,7 +279,7 @@ void main() {
 
     test('cost is still carried, and is not the selling price', () {
       final out = compareQuotes([q('a', 100000, vendorId: 'lean')],
-          {'lean': v('lean')}, now: today, policy: policy);
+          {'lean': v('lean')}, now: today, policy: policy, rates: FxRates.empty);
       expect(out.first.quotation.costPkr, 100000);
       expect(out.first.quotation.marginPkr, 5000);
     });
@@ -286,7 +287,7 @@ void main() {
     test('selling at cost is flagged', () {
       // No policy configured at all — the default. Every quote would go
       // out at the supplier's own rate, which earns nothing.
-      final out = compareQuotes([q('a', 100000)], {'v1': v('v1')}, now: today);
+      final out = compareQuotes([q('a', 100000)], {'v1': v('v1')}, now: today, rates: FxRates.empty);
       expect(out.first.flags.join(), contains('No margin'));
     });
 
@@ -301,7 +302,7 @@ void main() {
         {'greedy': v('greedy'), 'lean': v('lean')},
         now: today,
         policy: policy,
-      );
+       rates: FxRates.empty);
       for (final i in out) {
         expect(i.flags.join(), isNot(contains('below')), reason: i.quote.id);
       }
@@ -314,7 +315,7 @@ void main() {
         [q('rejected', 100000, status: 'rejected'), q('live', 185000)],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       final byId = {for (final i in out) i.quote.id: i};
       expect(byId['rejected']!.isBestValue, isFalse);
       expect(byId['live']!.isBestValue, isTrue);
@@ -328,7 +329,7 @@ void main() {
         [q('rejected', 100000, status: 'rejected'), q('live', 185000)],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       final live = out.firstWhere((i) => i.quote.id == 'live');
       expect(live.isCheapest, isTrue);
       expect(live.deltaFromCheapestPkr, 0);
@@ -340,7 +341,7 @@ void main() {
          q('live', 185000)],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       final r = out.firstWhere((i) => i.quote.id == 'revising');
       expect(r.isBestValue, isFalse);
       expect(r.isCheapest, isFalse);
@@ -355,7 +356,7 @@ void main() {
         [q('chosen', 185000, status: 'approved')],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       expect(out.first.isCheapest, isTrue);
     });
 
@@ -364,14 +365,14 @@ void main() {
         [q('a', 100000, status: 'rejected'), q('b', 185000, status: 'rejected')],
         {'v1': v('v1')},
         now: today,
-      );
+       rates: FxRates.empty);
       expect(out.where((i) => i.isBestValue), isEmpty);
       expect(out.length, 2);
     });
   });
 
   test('no quotes at all does not throw', () {
-    expect(compareQuotes(const [], const {}, now: today), isEmpty);
+    expect(compareQuotes(const [], const {}, now: today, rates: FxRates.empty), isEmpty);
   });
 
   group('currencies never race each other', () {
@@ -384,7 +385,7 @@ void main() {
           q('b', 2000, vendorId: 'v2', currency: 'SAR'),
         ],
         const {},
-      );
+       rates: FxRates.empty);
       final sar = insights.firstWhere((i) => i.quote.vendorId == 'v2');
       final pkr = insights.firstWhere((i) => i.quote.vendorId == 'v1');
       expect(sar.isCheapest, isFalse);
@@ -397,7 +398,7 @@ void main() {
       final insights = compareQuotes(
         [q('a', 100, vendorId: 'v1', currency: '')],
         const {},
-      );
+       rates: FxRates.empty);
       expect(insights.single.isCheapest, isTrue);
     });
   });
