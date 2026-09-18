@@ -270,5 +270,44 @@ console.log('\n10. wiring: server route, auth, cron, client order');
     /'syncLeadSheet': Duration\(minutes: 4\)/.test(API));
 }
 
+console.log('\n11. a register that refused the leads is not a green pill');
+{
+  // When appendCentralLead fails, that lead and every one queued behind
+  // it never reach the owner's master register. The failure was written
+  // to `lastCentralError` — a field nothing reads but the fast-path
+  // guard — and then the success stamp set lastError:"" and
+  // status:"connected" a few lines later. The Sheets screen derives its
+  // pill from exactly those two fields, so it went green and said
+  // "last run: 2 new"; the cron logged errors: 0; and the leads were
+  // simply not in the register.
+  const db = memDb();
+  const gwRefusingCentral = async (url, payload) => {
+    if (payload.action === 'appendCentralLead') {
+      return { ok: true, status: 200,
+        parsed: { error: 'central sheet not shared with the service account' } };
+    }
+    return { ok: true, status: 200,
+      parsed: { ok: true, rows: META_ROWS, tab: 'Leads', truncated: false } };
+  };
+  const r = await syncLeadSheet(db, { ...SETTINGS,
+    centralLeadsEnabled: true, centralLeadsSheetId: 'CENTRAL-1' },
+  CONN, { postGateway: gwRefusingCentral });
+
+  check('the CRM import itself still succeeds',
+    r.ok === true && r.imported === 2,
+    JSON.stringify({ ok: r.ok, imported: r.imported }));
+  check('the pass reports the register failure to its caller',
+    !!r.centralError, JSON.stringify(r.centralError));
+
+  const conn = db.store.get('sheetConnections/saudi') || {};
+  check('lastError is NOT blanked over it',
+    String(conn.lastError || '').length > 0, JSON.stringify(conn.lastError));
+  check('and it says what actually happened',
+    /Central Leads register did not accept/.test(String(conn.lastError || '')),
+    String(conn.lastError));
+  check('the CRM side is still reported as connected',
+    conn.status === 'connected', String(conn.status));
+}
+
 console.log(`\nleadsync: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

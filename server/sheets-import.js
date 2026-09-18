@@ -201,6 +201,9 @@ async function syncLeadSheet(db, settings, conn,
   }
 
   let imported = 0, skipped = 0, unusable = 0;
+  // Non-empty when the Central Leads append failed this pass. It must
+  // outlive the success stamp below, which used to blank every trace.
+  let centralFailed = "";
   const duplicateCounter = new Map();
   const preview = [];
   const centralQueue = [];
@@ -326,6 +329,7 @@ async function syncLeadSheet(db, settings, conn,
         // One warning per pass is enough; the cron retries next tick
         // and the append is idempotent.
         await stamp({ lastCentralError: r.error });
+        centralFailed = r.error;
         break;
       }
       await db.collection("inquiries").doc(id).set({
@@ -338,8 +342,28 @@ async function syncLeadSheet(db, settings, conn,
   for (const [f, i] of Object.entries(cols)) mappedFields[f] = headers[i];
 
   if (!dryRun) {
+    // ── A FAILURE THAT BLANKED ITS OWN EVIDENCE ────────────────────
+    //
+    // When appendCentralLead fails, that lead and every one queued
+    // behind it never reach the owner's master register. The failure
+    // was recorded in `lastCentralError` — a field NOTHING reads but
+    // the fast-path guard above — and then this very stamp set
+    // `lastError: ""` and `status: "connected"` a few lines later.
+    //
+    // The Google Sheets screen derives its health pill from exactly
+    // those two fields, so it went green and said "last run: N new,
+    // M known"; the cron logged `errors: 0`; and the leads were
+    // simply not in the register. Nobody had anything to notice.
+    //
+    // The CRM import genuinely did succeed, so `status` stays
+    // "connected" — but `lastError` carries the real problem, which is
+    // what turns the pill and puts the sentence in front of a person.
     await stamp({
-      lastSyncAt: now().toISOString(), lastError: "",
+      lastSyncAt: now().toISOString(),
+      lastError: centralFailed
+        ? `imported ${imported} lead(s) to the CRM, but the Central ` +
+          `Leads register did not accept them: ${centralFailed}`
+        : "",
       status: "connected", headers,
       lastImported: imported, lastSkipped: skipped,
       lastUnusable: unusable,
@@ -368,6 +392,9 @@ async function syncLeadSheet(db, settings, conn,
   }
 
   return { ok: true, imported, skipped, unusable,
+    // Surfaced so the cron counts this pass as an error rather than
+    // logging `errors: 0` over leads that never reached the register.
+    ...(centralFailed ? { centralError: centralFailed } : {}),
     totalRows: dataRows.length, headers, mappedFields,
     tab: parsed.tab || "", truncated: parsed.truncated === true,
     ...(dryRun ? { dryRun: true, preview } : {}) };
@@ -392,7 +419,14 @@ async function runSheetSyncOnce(db, { postGateway, log,
     try {
       const r = await syncLeadSheet(db, settings, conn, { postGateway });
       if (r.ok) imported += r.imported;
-      else errors++;
+      if (!r.ok || r.centralError) {
+        errors++;
+        if (r.centralError) {
+          log.error("central register did not accept leads", {
+            connection: conn.id, imported: r.imported,
+            error: String(r.centralError).slice(0, 300) });
+        }
+      }
     } catch (e) {
       errors++;
       log.error("sheet sync failed", { connection: conn.id,

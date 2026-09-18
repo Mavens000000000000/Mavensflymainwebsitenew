@@ -104,18 +104,52 @@ async function announceQuoteSelection(db, requestId, request, { log } = {}) {
       failed: results.filter((r) => r.ok === false).length,
     });
   }
-  await db.collection("hotelRequests").doc(requestId).update({
-    vendorOutcome: {
-      at: new Date().toISOString(),
-      selectedVendor: winnerVendorId,
-      // WHICH selection this announcement was for — the restart guard
-      // in server/triggers.js compares it so a boot replay never
-      // re-WhatsApps every supplier about last week's outcome.
-      selectedQuoteId: String(request.selectedQuoteId || ""),
-      results,
-    },
-  }).catch(() => {});
-  return { results, winnerVendorId };
+  // ── THIS WRITE IS THE GUARD ──────────────────────────────────────
+  //
+  // The comment below already says what this field is for. It was then
+  // written with `.catch(() => {})`, so the guard could simply fail to
+  // exist — and server/triggers.js rebuilds `prevSelected` from empty
+  // on every boot, making `justSelected` true for the whole 365-day
+  // window. The announcement re-runs, and pushVendorStatus sets the
+  // Status column unconditionally: the WINNING supplier, whose row had
+  // moved on to NEED BOOKING, then PAYMENT RECEIVED, then ISSUED, is
+  // reset to "QUOTATION SELECTED — please hold this rate" on a booking
+  // they have already ticketed. Every restart, until it writes.
+  //
+  // Retried, and when it still will not write the failure is LOGGED
+  // with the reference, because the next restart will re-announce and
+  // somebody should know why a supplier is about to be told to hold a
+  // rate on a trip that has flown.
+  const outcome = {
+    at: new Date().toISOString(),
+    selectedVendor: winnerVendorId,
+    // WHICH selection this announcement was for — the restart guard
+    // in server/triggers.js compares it so a boot replay never
+    // re-WhatsApps every supplier about last week's outcome.
+    selectedQuoteId: String(request.selectedQuoteId || ""),
+    results,
+  };
+  let recorded = false;
+  for (let attempt = 1; attempt <= 3 && !recorded; attempt++) {
+    try {
+      await db.collection("hotelRequests").doc(requestId)
+        .update({ vendorOutcome: outcome });
+      recorded = true;
+    } catch (e) {
+      if (attempt < 3) {
+        await new Promise((r) => setTimeout(r, attempt * 250));
+      } else if (log && log.error) {
+        log.error("vendor outcome announced but NOT recorded", {
+          reference, requestId,
+          selected: winnerVendorId || "(unresolved)",
+          error: String(e).slice(0, 200),
+          consequence: "the restart guard is missing; the next boot " +
+            "will announce this outcome again",
+        });
+      }
+    }
+  }
+  return { results, winnerVendorId, recorded };
 }
 
 /**
