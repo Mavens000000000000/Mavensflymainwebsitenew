@@ -13,7 +13,7 @@
  *   node tool/rules/fanout.test.mjs
  */
 import http from 'node:http';
-import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage, redactContact, stillCarriesContact } from '../../functions/request-fanout.js';
+import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage, redactContact, stillCarriesContact, customerFieldIn } from '../../functions/request-fanout.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -639,6 +639,11 @@ console.log('\n── 18. A leaked customer value fails the fan-out, loudly ─�
   check('the delivery failed with pii_in_payload',
     result.error === 'pii_in_payload' && result.deliveryFailed === true);
   check('no supplier endpoint was called', received.length === 0);
+  // "pii_in_payload" alone told the operator the request had gone
+  // nowhere and nothing about why, so the one action that fixes it —
+  // edit that field, press resend — was not discoverable from the desk.
+  check('and it names the field that has to be edited',
+    result.piiField === 'preferredAirline', String(result.piiField));
 }
 
 // ── 18b. The customer's own words are redacted, never refused ─────────
@@ -1439,6 +1444,11 @@ console.log('\n§18f. one channel refused it; the other delivered it');
     stillCarriesContact('mail me at a@b.pk') === true);
   check('stillCarriesContact passes a clean vendor message',
     stillCarriesContact('Istanbul, 4 adults, 3 nights') === false);
+  check('customerFieldIn finds nothing when nothing leaks',
+    customerFieldIn(normalise('hotelRequests', 'r-clean', {
+      name: 'Bilal Ahmed', phone: '03211234567', service: 'tours',
+      sightseeing: 'Bosphorus cruise, morning',
+    })) === '');
   check('a reference number is not mistaken for a phone number',
     stillCarriesContact('MF-REQ-20260918-0002') === false,
     'SAFE_DIGIT_TOKENS exists so a reference survives redaction');

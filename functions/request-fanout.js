@@ -342,6 +342,47 @@ function vendorDetails(d, customer, kind) {
  * judged on its own: joining them would let digits from one row
  * complete a number begun in another.
  */
+/**
+ * WHICH field carries the customer's own contact details — "" when none.
+ *
+ * leaksCustomer answers yes or no, and a yes stops the fan-out dead.
+ * The desk's only signal was a generic "delivery failed" badge, so an
+ * operator could see that a request had not gone anywhere and had no
+ * way to learn that the cause was a phone number the customer typed
+ * into "Preferred hotel", let alone which field to edit before pressing
+ * resend. The answer is on the document already; it just was not
+ * written down.
+ *
+ * Reported from the request's own details, not from the row, because
+ * the details key is the field an operator can actually go and edit.
+ */
+function customerFieldIn(req) {
+  const c = (req && req.customer) || {};
+  const phoneDigits = String(c.phone || "").replace(/[^0-9]/g, "").slice(-9);
+  const email = String(c.email || "").toLowerCase();
+  const name = String(c.name || "").toLowerCase().trim();
+  const hit = (v) => {
+    const text = String(v === null || v === undefined ? "" : v).toLowerCase();
+    if (!text) return false;
+    return (phoneDigits.length >= 9 &&
+        text.replace(/[^0-9]/g, "").includes(phoneDigits)) ||
+      (email.length > 5 && text.includes(email)) ||
+      (name.length > 3 && text.includes(name));
+  };
+  // The fields that legitimately hold the customer's identity — they
+  // are where req.customer is built FROM (see normalise), so of course
+  // they match. They are not the leak, and naming one of them would
+  // send an operator to edit the customer's own phone number.
+  const IDENTITY = new Set(["customerName", "name", "fullName", "phone",
+    "whatsapp", "mobile", "email", "altPhone", "contact"]);
+  const details = (req && req.details) || {};
+  for (const [k, v] of Object.entries(details)) {
+    if (IDENTITY.has(k)) continue;
+    if (typeof v === "string" && hit(v)) return k;
+  }
+  return "";
+}
+
 function leaksCustomer(req, ...payloads) {
   const c = (req && req.customer) || {};
   const phoneDigits = String(c.phone || "").replace(/[^0-9]/g, "")
@@ -1541,9 +1582,15 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     // tab (the "general" bucket) has only the legacy row, and used to
     // have no gate at all.
     if (leaksCustomer(req, probe && probe.row, row)) {
+      // Name the field. "pii_in_payload" alone told the operator that
+      // the request had gone nowhere and nothing about why, so the one
+      // action that would fix it — edit that field, press resend — was
+      // not discoverable from the desk.
+      const piiField = customerFieldIn(req);
       return writeOutcome({ done: true, at: new Date(at).toISOString(),
         serviceKey: key, vendors: [], delivered: 0, deliveryFailed: true,
-        error: "pii_in_payload" });
+        error: "pii_in_payload",
+        ...(piiField ? { piiField } : {}) });
     }
     if (probe && emptyRequirementPayload(key, probe.row)) {
       if (req.kind !== "inquiry") {
@@ -2056,6 +2103,7 @@ module.exports = {
   campaignLeadFields, campaignLeadNotifications,
   isBackfill, STALE_MS, vendorMessage, selectVendors, postGateway,
   escalateToBackups, deliverToVendor,
-  redactContact, redactThirdParty, leaksCustomer, contactDetailsIn,
+  redactContact, redactThirdParty, leaksCustomer, customerFieldIn,
+  contactDetailsIn,
   stillCarriesContact,
 };

@@ -37,6 +37,7 @@ class FanoutRecord {
     required this.master,
     this.held = '',
     this.error = '',
+    this.piiField = '',
   });
 
   final String id;
@@ -60,6 +61,30 @@ class FanoutRecord {
   /// empty_requirement_payload), as opposed to one supplier failing.
   final String error;
 
+  /// Which field carried the customer's own contact details, when the
+  /// failure was `pii_in_payload`. The badge used to say only that the
+  /// request had gone nowhere, so the one action that fixes it — edit
+  /// that field and press resend — was not discoverable from the desk.
+  final String piiField;
+
+  /// The failure, in words an operator can act on.
+  String get errorExplained {
+    if (error.isEmpty) return '';
+    if (error == 'pii_in_payload') {
+      final where = piiField.isEmpty ? 'one of the request fields'
+          : '"$piiField"';
+      return 'nothing was sent — $where carries the customer\'s own '
+          'phone, email or name, and a supplier must never receive it. '
+          'Edit that field and press resend.';
+    }
+    if (error == 'empty_requirement_payload') {
+      return 'nothing was sent — the request has no requirement a '
+          'supplier could quote against. Fill the service fields and '
+          'press resend.';
+    }
+    return error;
+  }
+
   int get delivered => vendors.where((v) => v['sheet'] == 'ok').length;
   int get failed =>
       vendors.where((v) => '${v['sheet']}'.startsWith('failed')).length;
@@ -79,6 +104,7 @@ class FanoutRecord {
         master: m['master'] as String? ?? '',
         held: m['held'] as String? ?? '',
         error: m['error'] as String? ?? '',
+        piiField: m['piiField'] as String? ?? '',
       );
 }
 
@@ -375,7 +401,7 @@ class AdminDeliveryTab extends ConsumerWidget {
                 style: AppType.bodySmall(color: cc.gold700)
                     .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700))
           else if (f.error.isNotEmpty)
-            Text('FAILED: ${f.error}',
+            Text('FAILED: ${f.errorExplained}',
                 style: AppType.bodySmall(color: cc.error)
                     .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700))
           else
