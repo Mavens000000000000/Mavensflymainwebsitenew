@@ -126,7 +126,20 @@ function startListeners(db, { messaging = null, FieldValue, log,
           // eslint-disable-next-line global-require
           const bm = require("../functions/booking-mirror.js");
           if (!bm.needsMirror(data)) continue;
-          withGuard(`bookingmirror:${doc.id}:${data.updatedAt}`, async () => {
+          // The `attempted` set, like the outbox and both extract
+          // handlers. withGuard only dedupes what is IN FLIGHT — it
+          // releases the key in its finally — and a failed mirror
+          // writes `bookingMirror: {status:"error", attempts, error}`
+          // onto the very document this listener watches. That write is
+          // a change, needsMirror is still true, and the handler runs
+          // again: the header at the top of this file describes exactly
+          // this loop and every other listener here already guards
+          // against it. The 5-minute heal pass in crons.js is the retry
+          // schedule, which is the whole reason it exists.
+          const mirrorKey = `bookingmirror:${doc.id}:${data.updatedAt}`;
+          if (attempted.has(mirrorKey)) continue;
+          attempted.add(mirrorKey);
+          withGuard(mirrorKey, async () => {
             // eslint-disable-next-line global-require
             const { postGateway } = require("../functions/request-fanout");
             const settings =
@@ -173,10 +186,20 @@ function startListeners(db, { messaging = null, FieldValue, log,
           if (attempted.has(key)) continue;
           attempted.add(key);
           withGuard(key, async () => {
-            await deliverOutbox(db, messaging, doc.data() || {}, doc.ref, {
-              sendWhatsApp, twilioConfig,
-            });
-            log.info("notification delivered", { id: doc.id });
+            const r = await deliverOutbox(db, messaging, doc.data() || {},
+              doc.ref, { sendWhatsApp, twilioConfig }) || {};
+            // deliverOutbox distinguishes five outcomes and this logged
+            // "delivered" for all of them. Somebody reading the
+            // container log because the ticketing desk never got a
+            // 20-hour deadline alert found `notification delivered` for
+            // the exact document Twilio had rejected five times.
+            const verdict = r.skipped ? `skipped: ${r.skipped}`
+              : r.deferred ? `deferred: ${r.deferred}`
+                : r.retrying ? "retrying after a failure"
+                  : r.failed ? "FAILED — gave up" : "delivered";
+            const line = `notification ${verdict}`;
+            if (r.failed) log.error(line, { id: doc.id });
+            else log.info(line, { id: doc.id });
           });
         }
       }, (e) => log.error("outbox listener error", { error: String(e) }))

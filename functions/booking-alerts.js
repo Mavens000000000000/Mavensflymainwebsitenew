@@ -283,7 +283,7 @@ function bookingDueAlerts(booking, nowMs) {
  * stop, because a notification could not be written.
  */
 async function raiseBookingAlerts(db, booking, {
-  queue, nowMs = Date.now(), change = null, newSince = null,
+  queue, nowMs = Date.now(), change = null, newSince = null, log = null,
 } = {}) {
   const events = [
     ...(change
@@ -291,7 +291,7 @@ async function raiseBookingAlerts(db, booking, {
       : []),
     ...bookingDueAlerts(booking, nowMs),
   ];
-  let raised = 0;
+  let raised = 0; let dropped = 0;
   for (const e of events) {
     try {
       await queue(db, {
@@ -302,9 +302,25 @@ async function raiseBookingAlerts(db, booking, {
         byEmail: "booking crm",
       });
       raised++;
-    } catch { /* the booking is the record; the ping is not */ }
+    } catch (err) {
+      // "The booking is the record; the ping is not" is true of the
+      // booking and useless to the ticketing desk, which is never told
+      // the time limit is twenty hours out. queueStaffNotification
+      // writes BOTH the bell and the outbox, so when it throws nothing
+      // at all is recorded — and this sweep exists precisely to notice
+      // things nobody edited into being. A drop it cannot mention is a
+      // sweep that reports a clean nothing.
+      dropped++;
+      if (log && log.error) {
+        log.error("booking alert not raised", {
+          booking: String((booking || {}).number || ""),
+          event: String(e.event || e.type || ""),
+          error: String(err).slice(0, 200),
+        });
+      }
+    }
   }
-  return { raised };
+  return { raised, dropped };
 }
 
 /**
@@ -325,16 +341,25 @@ async function runBookingAlertSweep(db, {
   } catch (e) {
     return { error: String(e).slice(0, 300) };
   }
-  let raised = 0; let scanned = 0;
+  let raised = 0; let scanned = 0; let dropped = 0;
   for (const doc of snap.docs) {
     const b = doc.data() || {};
     if (!live(b)) continue;
     scanned++;
-    const r = await raiseBookingAlerts(db, b, { queue, nowMs });
+    const r = await raiseBookingAlerts(db, b, { queue, nowMs, log });
     raised += r.raised;
+    dropped += r.dropped || 0;
   }
-  if (log && raised) log.info("booking alerts", { scanned, raised });
-  return { scanned, raised };
+  // `&& raised` used to hide the one case worth seeing: a sweep that
+  // raised nothing BECAUSE every queue write failed logged nothing at
+  // all, and server/crons.js ignores the return value, so the silence
+  // was total.
+  if (log && (raised || dropped)) {
+    const line = { scanned, raised, ...(dropped ? { dropped } : {}) };
+    if (dropped) log.error("booking alerts — some were NOT raised", line);
+    else log.info("booking alerts", line);
+  }
+  return { scanned, raised, dropped };
 }
 
 module.exports = {
