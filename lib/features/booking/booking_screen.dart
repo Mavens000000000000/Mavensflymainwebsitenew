@@ -202,9 +202,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   // ---- submit ------------------------------------------------------------
 
-  Future<void> _submit(
-      TravelPackage package, List<DocRequirement> requirements, int total)
-      async {
+  Future<void> _submit(TravelPackage package,
+      List<DocRequirement> requirements, int total,
+      // Passed rather than re-derived: settings/pricing.taxPct is read
+      // once in build() and this is the component of `total` it made.
+      {required int taxPkr}) async {
     setState(() => _submitting = true);
     String? receiptData;
     if (_receiptBytes != null) {
@@ -228,6 +230,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       checkIn: _dates?.start,
       checkOut: _dates?.end,
       totalPkr: total,
+      // The split that Finance needs. `total` is taxable + tax, and the
+      // rate that produced it is the rate that applied TODAY — so the
+      // component is recorded now rather than re-derived at import,
+      // when settings/pricing.taxPct may have moved.
+      taxPkr: taxPkr,
     );
     try {
       final actions = ref.read(customerActionsProvider);
@@ -388,7 +395,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 ),
               ),
               const SizedBox(height: AppSpace.xl),
-              _buildNavButtons(package, requirements, cardEnabled, p.total),
+              _buildNavButtons(package, requirements, cardEnabled, p.total,
+                  taxPkr: p.tax),
             ],
           ),
         ),
@@ -398,7 +406,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   }
 
   Widget _buildNavButtons(TravelPackage package,
-      List<DocRequirement> requirements, bool cardEnabled, int total) {
+      List<DocRequirement> requirements, bool cardEnabled, int total,
+      {required int taxPkr}) {
     final last = _step == 2;
     return Row(
       children: [
@@ -427,7 +436,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     return;
                   }
                   if (last) {
-                    _submit(package, requirements, total);
+                    _submit(package, requirements, total, taxPkr: taxPkr);
                   } else {
                     setState(() => _step += 1);
                   }

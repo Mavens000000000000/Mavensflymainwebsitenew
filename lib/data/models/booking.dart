@@ -43,6 +43,7 @@ class Booking {
     this.checkIn,
     this.checkOut,
     this.totalPkr,
+    this.taxPkr,
   }) : requestRef = requestRef ?? newRequestRef();
 
   /// MF-REQ-… — the reference the customer is shown and quotes back.
@@ -57,6 +58,16 @@ class Booking {
 
   /// Indicative total computed at booking time (incl. tax/discount).
   final int? totalPkr;
+
+  /// The tax inside [totalPkr], as it stood when the customer booked.
+  ///
+  /// Stored because tax is a government fee the agency collects and owes
+  /// onward — never its income — and [totalPkr] alone cannot be split
+  /// back apart later: settings/pricing.taxPct moves, so a rate applied
+  /// today would restate what a customer was charged in March. Null on
+  /// bookings taken before this field existed, which is a different
+  /// thing from zero and is treated as such on import.
+  final int? taxPkr;
 
   final String id;
   final String packageId;
@@ -88,6 +99,7 @@ class Booking {
         'checkIn': checkIn?.toUtc().toIso8601String(),
         'checkOut': checkOut?.toUtc().toIso8601String(),
         'totalPkr': totalPkr,
+        if (taxPkr != null) 'taxPkr': taxPkr,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
       };
@@ -112,6 +124,7 @@ class Booking {
         checkOut:
             DateTime.tryParse(map['checkOut'] as String? ?? '')?.toLocal(),
         totalPkr: (map['totalPkr'] as num?)?.toInt(),
+        taxPkr: (map['taxPkr'] as num?)?.toInt(),
         createdAt:
             DateTime.tryParse(map['createdAt'] as String? ?? '')?.toLocal(),
       );
