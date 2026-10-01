@@ -1024,6 +1024,139 @@ console.log('\n== Test 12: attachment pasted AFTER the pull still arrives ==');
     JSON.stringify(diag));
 }
 
+console.log('\n== Test 13: a per-passenger row is read the way the sheet promised ==');
+{
+  // The Gateway blanks "Total quoted" when the supplier's Rate basis is
+  // not "per person", promising that the desk "falls back to reading
+  // the rate itself". The server read Total quoted and nothing else, so
+  // a supplier who picked "total" and typed the family's total into
+  // Adult rate reached the desk as PKR 0 — available, stamped, never
+  // re-read. A per-person row the supplier had not finished was written
+  // as PKR 0 the same way.
+  clearVendors();
+  await db.collection('vendors').doc('avenue').set({
+    name: 'Avenue Travels', enabled: true, sheetId: SHEET, phone: '0300 1112223',
+  });
+  for (const [id, number] of [['r-pax1', 'MF-REQ-20260812-PAX1'],
+    ['r-pax2', 'MF-REQ-20260812-PAX2'], ['r-pax3', 'MF-REQ-20260812-PAX3']]) {
+    await db.collection('hotelRequests').doc(id).set({
+      number, requestRef: number, service: 'flight', status: 'SENT_TO_VENDORS',
+      adults: 2, children: 1, city: 'Lahore → Jeddah',
+    });
+    const ap = await postGateway(gw.url, { token: gw.state.token,
+      action: 'appendRequest', sheetId: SHEET, tab: 'Air Tickets',
+      row: { 'Request ID': number, 'City': 'Lahore → Jeddah',
+        'Adults': '2', 'Children': '1' } });
+    check(`${number} appended`, ap.ok === true,
+      JSON.stringify(ap.parsed || ap.body));
+  }
+  const sheet = gw.state.drive.get(SHEET);
+  const rowOf = (ref) => sheet.tabs.get('Air Tickets').rows
+    .find((r) => r['Request ID'] === ref) || {};
+  check('the three per-passenger rows landed on the Air Tickets tab',
+    ['PAX1', 'PAX2', 'PAX3'].every((t) =>
+      rowOf(`MF-REQ-20260812-${t}`)['Request ID']));
+  // "total": the figure in Adult rate IS the price.
+  Object.assign(rowOf('MF-REQ-20260812-PAX1'), { 'Rate model': 'per-pax',
+    'Adult rate': '300000', 'Child rate': '', 'Total quoted': '',
+    'Rate basis': 'total', 'Currency': 'PKR', 'Available': 'Yes',
+    'Submitted': true });
+  // "per person", child fare missing: the sheet computes no total.
+  Object.assign(rowOf('MF-REQ-20260812-PAX2'), { 'Rate model': 'per-pax',
+    'Adult rate': '100000', 'Child rate': '', 'Total quoted': '',
+    'Rate basis': 'per person', 'Currency': 'PKR', 'Available': 'Yes',
+    'Submitted': true });
+  // "per person", every fare filled: the sheet's total is the price.
+  Object.assign(rowOf('MF-REQ-20260812-PAX3'), { 'Rate model': 'per-pax',
+    'Adult rate': '100000', 'Child rate': '80000', 'Total quoted': '280000',
+    'Rate basis': 'per person', 'Currency': 'PKR', 'Available': 'Yes',
+    'Submitted': true });
+  const r = await pullQuotes(db, fetch);
+  const q = async (ref) =>
+    (await db.doc(`hotelQuotes/avenue_${ref}`).get()).data();
+  const total = await q('MF-REQ-20260812-PAX1');
+  check('a "total" row is priced at the figure the supplier typed',
+    !!total && total.rate === 300000 && total.rateBasis === 'total',
+    JSON.stringify(total && { rate: total.rate, basis: total.rateBasis }));
+  check('and the row is stamped collected',
+    rowOf('MF-REQ-20260812-PAX1')['Status'] === 'RECEIVED');
+  const half = await q('MF-REQ-20260812-PAX2');
+  check('an unfinished per-person row is NOT written as a PKR 0 quote',
+    half === undefined || half === null, JSON.stringify(half));
+  check('and is left unstamped, to be read again when the fare is filled',
+    String(rowOf('MF-REQ-20260812-PAX2')['Pulled at'] || '') === '');
+  const report = r.report || r.vendors || [];
+  const avenue = report.find((x) => x && x.vendor === 'avenue');
+  check('the pull report says how many rows it is waiting on',
+    !!avenue && avenue.incomplete === 1, JSON.stringify(avenue));
+  const full = await q('MF-REQ-20260812-PAX3');
+  check("a finished per-person row is priced at the sheet's total",
+    !!full && full.rate === 280000);
+}
+
+console.log('\n== Test 14: a stamp that fails is said, and does not re-notify ==');
+{
+  // markPulled's answer was discarded. When it failed the row stayed
+  // unstamped, every later pull re-read it, respondedAt was re-stamped
+  // "now" so the dedupe key changed, and the desk was told "Quote
+  // received" again each quarter-hour — with the owner's WhatsApp
+  // re-queued each time.
+  await db.collection('hotelRequests').doc('r-stamp').set({
+    number: 'MF-REQ-20260812-STAMP', requestRef: 'MF-REQ-20260812-STAMP',
+    service: 'hotel', status: 'SENT_TO_VENDORS', city: 'Makkah',
+  });
+  await postGateway(gw.url, { token: gw.state.token, action: 'appendRequest',
+    sheetId: SHEET, tab: 'Hotels',
+    row: { 'Request ID': 'MF-REQ-20260812-STAMP', 'City': 'Makkah' } });
+  const sheet = gw.state.drive.get(SHEET);
+  const row = sheet.tabs.get('Hotels').rows
+    .find((r) => r['Request ID'] === 'MF-REQ-20260812-STAMP') || {};
+  check('the row landed on the Hotels tab', !!row['Request ID']);
+  Object.assign(row, { 'Available': 'Yes', 'Rate': '150000',
+    'Currency': 'PKR', 'Valid until': '2026-12-31', 'Submitted': true });
+  const outboxCount = () => [...db.store.keys()]
+    .filter((k) => k.startsWith('notificationOutbox/')).length;
+  const stampCalls = () =>
+    gw.state.calls.filter((c) => c.action === 'markPulled').length;
+  const quoteDoc = async () =>
+    (await db.doc('hotelQuotes/avenue_MF-REQ-20260812-STAMP').get()).data();
+
+  gw.state.failActions.add('markPulled');
+  const r1 = await pullQuotes(db, fetch);
+  const first = await quoteDoc();
+  check('the quote is still written when the stamp fails',
+    !!first && first.rate === 150000);
+  check('the row is left unstamped', String(row['Pulled at'] || '') === '');
+  const vendor = (await db.doc('vendors/avenue').get()).data() || {};
+  check('the vendor record says the stamp failed',
+    /markPulled/.test(String(vendor.lastStampError || '')),
+    JSON.stringify(vendor.lastStampError));
+  const a1 = (r1.report || r1.vendors || []).find((x) => x && x.vendor === 'avenue');
+  check('and so does the pull report',
+    !!a1 && /markPulled/.test(String(a1.stampError || '')), JSON.stringify(a1));
+  const n1 = outboxCount();
+  const calls1 = stampCalls();
+
+  await pullQuotes(db, fetch);
+  const second = await quoteDoc();
+  check('a re-read of the same answer keeps the first respondedAt',
+    !!second && second.respondedAt === first.respondedAt,
+    `${first && first.respondedAt} → ${second && second.respondedAt}`);
+  check('and the dedupe key does not move',
+    !first.notifiedKey || second.notifiedKey === first.notifiedKey);
+  check('so no second notification is raised', outboxCount() === n1,
+    `${n1} → ${outboxCount()}`);
+  check('while the stamp is attempted again', stampCalls() > calls1);
+
+  gw.state.failActions.delete('markPulled');
+  await pullQuotes(db, fetch);
+  check('once the stamp lands the row is collected',
+    row['Status'] === 'RECEIVED' && String(row['Pulled at'] || '') !== '');
+  const after = (await db.doc('vendors/avenue').get()).data() || {};
+  check('and the vendor record is clear again',
+    String(after.lastStampError || '') === '');
+}
+
 gw.close();
 console.log('\n== The API honours the rules\' legacy clause ==');
 {

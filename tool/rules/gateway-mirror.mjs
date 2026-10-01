@@ -33,6 +33,10 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
     // row is written, the response is garbage. 0 = healthy.
     flakyEveryN: 0,
     postCount: 0,
+    // Actions answered with a definitive {error} and NOT applied — a
+    // token problem, a trashed sheet, a script bug — so a rig can prove
+    // the caller reads the answer. Empty = everything works.
+    failActions: new Set(),
   };
 
   const sheetOf = (id) => state.drive.get(id);
@@ -375,7 +379,9 @@ export async function startGatewayMirror({ token = 'GW-TOKEN' } = {}) {
           state.calls.push({ action: payload.action, payload });
           const fn = actions[String(payload.action || '')];
           if (!fn) out = { error: `unknown action: ${payload.action}` };
-          else {
+          else if (state.failActions.has(String(payload.action || ''))) {
+            out = { error: `rig: ${payload.action} refused` };
+          } else {
             try { out = fn(payload); }
             catch (e) {
               out = String(e) === 'forbidden_sheet'
