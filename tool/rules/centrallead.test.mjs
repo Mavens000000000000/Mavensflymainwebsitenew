@@ -296,5 +296,21 @@ console.log('\nC. contracts and wiring cannot drift');
     pktDisplay('2026-08-19T19:30:00Z'));
 }
 
+console.log('\n── a picked date lands on its own day ──');
+{
+  // The hotel form stores "12 Aug" as 2026-08-11T19:00:00.000Z (local
+  // midnight, in UTC); the register printed the instant and the owner
+  // read the 11th.
+  const row = centralRow({ number: 'MF-REQ-DATE', at: '2026-08-01T05:00:00Z',
+    service: 'hotel', source: 'web',
+    customer: { name: 'Date Test', phone: '03001112222', email: '', city: 'Lahore' },
+    details: { checkIn: '2026-08-11T19:00:00.000Z',
+      checkOut: '2026-08-15T19:00:00.000Z', city: 'Makkah' } });
+  check('Check-in is the day the customer picked', row['Check-in'] === '2026-08-12',
+    row['Check-in']);
+  check('and so is Travel Date', row['Travel Date'] === '2026-08-12');
+  check('Check-out too', row['Check-out'] === '2026-08-16');
+}
+
 console.log(`\ncentrallead: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

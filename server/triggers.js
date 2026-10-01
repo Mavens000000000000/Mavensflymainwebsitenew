@@ -621,10 +621,21 @@ function startListeners(db, { messaging = null, FieldValue, log,
             // summary rides across. Reference and fields only — no
             // amount is copied onto the request, because nothing read
             // off a document may touch the selling chain.
+            //
+            // Filed under the phase the pull stamped. Every reading
+            // used to land in vendorBooking — so the ISSUED ticket's
+            // reading overwrote the held reservation's, the desk card
+            // lost the hold's facts, and the voucher, which reads only
+            // issuedDocument.extracted (voucher-model.js), answered
+            // "No service date could be read" for every request whose
+            // supplier had filed an issued document. The Issue voucher
+            // button could only refuse.
             if (b.requestId) {
+              const slot = b.phase === "issued" ? "issuedDocument"
+                : "vendorBooking";
               await db.collection("hotelRequests").doc(String(b.requestId))
                 .set({
-                  vendorBooking: {
+                  [slot]: {
                     extracted: r.fields,
                     extractStatus: r.status,
                     extractedAt: new Date().toISOString(),

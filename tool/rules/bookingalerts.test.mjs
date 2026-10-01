@@ -111,6 +111,17 @@ test('a deadline inside its window is urgent news; outside it, silence',
       + 'call');
   });
 
+test('the deadline is announced on the PKT clock, not the UTC one', () => {
+  // hours(11) from 09:00Z is 20:00Z — 01:00 PKT on the 23rd. The body
+  // printed "2026-08-22 20:00 PKT": the UTC clock with a PKT label.
+  const near = booking({ components: [{ id: 'f1', kind: 'flight',
+    status: 'confirmed', supplierRef: 'X',
+    deadlines: [{ kind: 'ticketing', at: hours(11) }] }] });
+  const [e] = bookingDueAlerts(near, NOW);
+  assert.match(e.body, /2026-08-23 01:00 PKT/);
+  assert.doesNotMatch(e.body, /2026-08-22 20:00/);
+});
+
 test('each kind has its OWN window — a void window is not a departure',
   () => {
     const mk = (kind, h) => booking({ components: [{ id: 'c', kind: 'flight',

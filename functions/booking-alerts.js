@@ -56,6 +56,18 @@ function dayKey(ms) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/** "2026-08-12 18:00 PKT" — the deadline as the desk's clock reads it.
+ *  This printed the UTC clock with a "PKT" label after it, so an 18:00
+ *  PKT ticketing limit was announced as "13:00 PKT". */
+const PKT_WHEN = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+function whenPkt(ms) {
+  // en-CA renders "2026-08-12, 18:00"; the comma goes.
+  return `${PKT_WHEN.format(new Date(ms)).replace(",", "")} PKT`;
+}
+
 function label(b) {
   const n = clip((b || {}).number, 40);
   const who = clip((b || {}).customerName, 60);
@@ -213,8 +225,7 @@ function bookingDueAlerts(booking, nowMs) {
             `${Math.max(1, Math.round(left / HOUR))}h — ${number}`,
         body: [who, clip((c || {}).supplierName, 60),
           clip((d || {}).note, 120),
-          `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} ` +
-          `${clip((d || {}).tzLabel, 10) || "PKT"}`]
+          whenPkt(at)]
           .filter(Boolean).join(" · "),
         dept,
         toEmail: assigned,

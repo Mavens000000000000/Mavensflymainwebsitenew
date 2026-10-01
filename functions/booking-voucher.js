@@ -92,14 +92,48 @@ const clip = (v, n = 300) => {
   return (s === "" || s.toLowerCase() === "null") ? "" : s.slice(0, n);
 };
 
-/** ISO instant → the `YYYY-MM-DD` the engine's rows print. */
+/**
+ * ISO instant → the `YYYY-MM-DD` the engine's rows print, on the
+ * PAKISTAN calendar.
+ *
+ * The console stores a component's start as the local date and time
+ * the operator picked, converted to UTC: a 02:30 PKT departure on 12
+ * August is 2026-08-11T21:30Z, and a date saved with the time picker
+ * dismissed is local midnight, 19:00Z the evening before. This sliced
+ * the ISO string, so the E-TICKET VOUCHER in the traveller's hand read
+ * "Departs 2026-08-11" — the day before the flight — while the desk's
+ * own screen, which renders in local time, showed the 12th; nobody
+ * noticed before the airport. Same conversion the vendor row already
+ * makes (vendor-row.js dateCell).
+ */
+const PKT_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" });
+const PKT_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit",
+  hourCycle: "h23",
+});
 function isoDate(v) {
   const s = clip(v, 40);
   if (!s) return "";
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return s;
-  return d.toISOString().slice(0, 10);
+  return PKT_DAY.format(d);
 }
+
+/** The local clock of an instant, or "" for a bare date (local midnight). */
+function localTime(v) {
+  const s = clip(v, 40);
+  if (!s || !/T\d{2}:\d{2}/.test(s)) return "";
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return "";
+  const t = PKT_CLOCK.format(d);
+  return t === "00:00" ? "" : t;
+}
+
+/** Where a component's start/end CLOCK goes, for the services that
+ *  print one. A flight at 02:30 is not the same flight at midnight. */
+const TIME_MAP = {
+  flight: ["departTime", "returnDepartTime"],
+};
 
 /** The voucher record filed against one component, or an empty object. */
 function voucherOf(booking, componentId) {
@@ -170,11 +204,18 @@ function bookingVoucherRequest(booking, componentId) {
   }
 
   const [startKey, endKey] = DATE_MAP[kind] || DATE_MAP.other;
+  const [startClock, endClock] = TIME_MAP[kind] || [null, null];
   if (startKey && c.startAt && !extracted[startKey]) {
     extracted[startKey] = isoDate(c.startAt);
+    if (startClock && !extracted[startClock] && localTime(c.startAt)) {
+      extracted[startClock] = localTime(c.startAt);
+    }
   }
   if (endKey && c.endAt && !extracted[endKey]) {
     extracted[endKey] = isoDate(c.endAt);
+    if (endClock && !extracted[endClock] && localTime(c.endAt)) {
+      extracted[endClock] = localTime(c.endAt);
+    }
   }
 
   const ref = clip(c.supplierRef, 60);

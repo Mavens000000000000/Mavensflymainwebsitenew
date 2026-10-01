@@ -28,6 +28,8 @@
 /** The column contract. tool/sheets/mavensfly-gateway.gs carries the
  *  same list (CENTRAL_COLUMNS) — tool/rules/centrallead.test.mjs pins
  *  the two against each other, byte for byte. */
+const { dateCell } = require("./vendor-row.js");
+
 const CENTRAL_COLUMNS = [
   "Request Number", "Date & Time", "Customer Name", "Phone", "Email",
   "Customer City", "Service", "Service Detail", "Source", "Campaign",
@@ -123,10 +125,15 @@ function centralRow(req, { documents = 0, now = () => new Date() } = {}) {
     "Origin": clip(d.departureCity || d.origin || ""),
     "Destination": clip(d.destination || d.city || d.country || ""),
     "Country": clip(d.country || ""),
-    "Travel Date": clip(d.travelDate || d.checkIn || d.date || ""),
-    "Return Date": clip(d.returnDate || d.checkOut || ""),
-    "Check-in": clip(d.checkIn || ""),
-    "Check-out": clip(d.checkOut || ""),
+    // Calendar dates, on the Pakistan calendar — the forms store a
+    // picked date as local midnight in UTC (12 Aug → 2026-08-11T19:00Z),
+    // and the raw instant named the previous day on the owner's
+    // register. The vendor row has made this conversion since the
+    // audit found MF-REQ-20260812-0002 departing on the 11th.
+    "Travel Date": dateCell(d.travelDate || d.checkIn || d.date || ""),
+    "Return Date": dateCell(d.returnDate || d.checkOut || ""),
+    "Check-in": dateCell(d.checkIn || ""),
+    "Check-out": dateCell(d.checkOut || ""),
     "Adults": clip(d.adults ?? ""),
     "Children": clip(d.children ?? ""),
     "Infants": clip(d.infants ?? ""),

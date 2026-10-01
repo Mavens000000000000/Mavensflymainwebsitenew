@@ -122,7 +122,8 @@ console.log('\nB. the row says what the owner needs to sort by');
     withExtras['Margin %'] === '17%', withExtras['Margin %']);
 
   check('dates are ISO days — sortable text no locale can re-render',
-    row['Travel Start'] === '2026-10-01' &&
+    // 22:00Z is 03:00 PKT on the 2nd — the owner's calendar, not UTC's.
+    row['Travel Start'] === '2026-10-02' &&
     row['Travel End'] === '2026-10-15',
     'the "17 aug." lesson');
   check('derived month columns are there to pivot on',

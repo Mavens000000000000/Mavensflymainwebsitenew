@@ -446,4 +446,4 @@ function missingRequiredFields(registryEntry, req) {
 
 module.exports = { gatewayRow, missingRequiredFields, routeOf, BUILDERS,
   requirementPairs, emptyRequirementPayload, serviceDisplayName,
-  SERVICE_LABELS };
+  SERVICE_LABELS, dateCell };

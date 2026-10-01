@@ -96,11 +96,26 @@ test("a flight's spec keys are renamed to the engine's", () => {
   assert.equal(f.fromAirport, "Lahore");
   assert.equal(f.toAirport, "Jeddah");
   assert.equal(f.eTicketNumbers, "214-1234567890");
-  assert.equal(f.departDate, "2026-09-19");
+  // 20:30Z is 01:30 PKT on the 20th — the day the traveller flies. The
+  // voucher printed the UTC day, the 19th.
+  assert.equal(f.departDate, "2026-09-20");
+  assert.equal(f.departTime, "01:30");
   assert.equal(f.pnr, "XKPQ7Z",
     "an airline reference is a PNR wherever it is printed");
   assert.equal(f.flightNo, undefined, "the spec key must not survive");
 });
+
+test("a bare date (local midnight) stays on its own day, with no clock",
+  () => {
+    // A date saved with the time picker dismissed is local midnight:
+    // 2026-08-11T19:00Z IS 12 August, and prints no 00:00.
+    const b = booking({ components: [{ id: "f9", kind: "flight",
+      status: "confirmed", supplierRef: "ABC123", supplierName: "PIA",
+      startAt: "2026-08-11T19:00:00.000Z", fields: { airline: "PIA" } }] });
+    const f = bookingVoucherRequest(b, "f9").issuedDocument.extracted;
+    assert.equal(f.departDate, "2026-08-12");
+    assert.equal(f.departTime, undefined);
+  });
 
 test("a flight component produces an E-TICKET voucher, not a hotel one",
   () => {

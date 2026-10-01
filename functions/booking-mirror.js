@@ -138,11 +138,16 @@ const clip = (v, n = 300) => {
 };
 
 /** ISO → `2026-10-01`, the one date shape that sorts as text and cannot
- *  be re-rendered as "1 okt." by a spreadsheet in another locale. */
+ *  be re-rendered as "1 okt." by a spreadsheet in another locale — on
+ *  the PAKISTAN calendar. The console stores a local pick as UTC, so
+ *  2 Oct 03:00 PKT is 2026-10-01T22:00Z; slicing the string put every
+ *  early departure, and every bare date (local midnight = 19:00Z the
+ *  evening before), on the previous day of the owner's register. */
+const PKT_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" });
 function isoDay(v) {
   const ms = Date.parse(String(v || ""));
   if (!Number.isFinite(ms)) return "";
-  return new Date(ms).toISOString().slice(0, 10);
+  return PKT_DAY.format(new Date(ms));
 }
 
 function isoMonth(v) {
