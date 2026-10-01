@@ -95,7 +95,21 @@ check('editing a note on an approved request does not send',
 check('and the already-notified stamp stops a re-send outright',
   (await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: '' },
     { ...REQUEST, customerNotified: '2026-08-10T10:00:00Z' })) === 'already notified');
-check('exactly one email left the building', sent.length === 1,
+// A second approval inside the first's send window is a DIFFERENT
+// quotation: the stamp names the quote it was for, and a selection of
+// another one goes out. A legacy stamp with no quote id still reads as
+// "told", so a boot replay never re-sends.
+check('a stamp for ANOTHER quote does not stop the new selection',
+  (await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: 'q-old' },
+    { ...REQUEST, selectedQuoteId: 'q-new',
+      customerNotified: '2026-08-10T10:00:00Z',
+      customerNotifiedQuote: 'q-old' })) === 'sent');
+check('a stamp for THIS quote does',
+  (await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: 'q-old' },
+    { ...REQUEST, selectedQuoteId: 'q-new',
+      customerNotified: '2026-08-10T10:00:00Z',
+      customerNotifiedQuote: 'q-new' })) === 'already notified');
+check('exactly two emails left the building — one per quotation', sent.length === 2,
   `${sent.length} sent`);
 
 console.log('\n── 2. Off until somebody turns it on ──');

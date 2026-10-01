@@ -317,3 +317,23 @@ eagerly and returns very little of it to the OS).
 
 Re-run the script after any dependency bump that touches the Admin SDK or
 adds a native module, and before changing the HEALTHCHECK `start-period`.
+
+## Step 11 — One API container at a time
+
+Every guard inside the API — the in-flight sets that stop a notification
+being delivered twice, the gateway-job lock that stops a double-click
+starting two migrations, the "last pull" clock — lives in the memory of
+ONE process. Coolify's default **rolling update** starts the new
+container, health-checks it for at least one 30-second interval, and
+only then stops the old one. For those 30–60 seconds **two API
+containers are live**, both listening to Firestore and both running the
+crons; the new one's first minute tick pulls every vendor sheet while
+the old one may be mid-pull, and a request that lands in that window can
+be fanned out by both.
+
+In the application's settings turn on **Consistent Container Names**
+(General → Advanced). Coolify then stops the old container before it
+starts the new one. The cost is roughly one second of downtime per
+deploy — the public site is static and unaffected; a tracker or admin
+request in that second retries. That is the right trade for a system
+whose guards are per-process.

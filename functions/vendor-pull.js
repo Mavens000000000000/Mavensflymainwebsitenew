@@ -617,11 +617,43 @@ async function advanceRequest(db, ref, request) {
   }
   if (next === status) return null;
 
-  await db
-    .collection("hotelRequests")
-    .doc(request.id)
-    .update({ status: next })
-    .catch(() => {});
+  // ── AGAINST THE REQUEST AS IT IS NOW, NOT AS IT WAS RESOLVED ──────
+  //
+  // `request` was resolved once per pass, when the first row for this
+  // reference was processed, and this runs after EVERY vendor has been
+  // pulled — a pass across a dozen sheets is routinely minutes. In that
+  // window the desk has been told "Quote received" and the normal fast
+  // path is to approve it at once: advanceHotelRequest writes
+  // RATE_SELECTED and selectedQuoteId, the customer's email and
+  // WhatsApp go out — and then this wrote PARTIAL_RESPONSE over it,
+  // unconditionally. The desk's approval vanished, the customer held a
+  // quotation for a request that said it was still waiting, and the
+  // reminder scheduler chased suppliers for a request already sold.
+  // So the move is decided against the live document, inside a
+  // transaction where the SDK has one, and only when the live status
+  // is still one of the waiting ones.
+  const reqRef = db.collection("hotelRequests").doc(request.id);
+  const decide = async (snap) => {
+    const live = snap && snap.exists
+      ? String((snap.data() || {}).status || "") : status;
+    return ADVANCEABLE.includes(live) && live !== next;
+  };
+  let moved = false;
+  try {
+    if (typeof db.runTransaction === "function") {
+      moved = await db.runTransaction(async (tx) => {
+        if (!(await decide(await tx.get(reqRef)))) return false;
+        tx.update(reqRef, { status: next });
+        return true;
+      });
+    } else {
+      moved = await decide(await reqRef.get());
+      if (moved) await reqRef.update({ status: next });
+    }
+  } catch {
+    moved = false;
+  }
+  if (!moved) return null;
   await db
     .collection("hotelRequestStatus")
     .doc(ref)

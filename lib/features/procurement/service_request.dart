@@ -93,7 +93,10 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
       '${_notes.text.trim().isEmpty ? '' : '\n• Notes: ${_notes.text.trim()}'}';
 
   Future<void> _submit() async {
-    if (_name.text.trim().isEmpty || _phone.text.trim().length < 7) {
+    // Ten digits at least — "+92 300" is seven characters and no number.
+    // The ticketing, marketing and booking forms already ask for ten.
+    if (_name.text.trim().isEmpty ||
+        _phone.text.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Please add your name and WhatsApp number.')));
       return;

@@ -32,6 +32,11 @@
 
 /** Sends at most one email per request. */
 const NOTIFIED_FIELD = "customerNotified";
+/** WHICH quote the customer was told about, beside the when. A second
+ *  approval within the first's send window is a different quotation
+ *  and must go out; a legacy stamp with no quote id is read as "told
+ *  about whatever is selected", so a boot replay never re-sends. */
+const NOTIFIED_QUOTE_FIELD = "customerNotifiedQuote";
 
 const clip = (v, n = 200) =>
   v === undefined || v === null ? "" : String(v).slice(0, n).trim();
@@ -76,7 +81,12 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   const justSelected =
     !!after.selectedQuoteId && after.selectedQuoteId !== before.selectedQuoteId;
   if (!justSelected) return "no selection change";
-  if (after[NOTIFIED_FIELD]) return "already notified";
+  const notedFor = after[NOTIFIED_QUOTE_FIELD];
+  if (after[NOTIFIED_FIELD] &&
+      (notedFor === undefined ||
+        String(notedFor) === String(after.selectedQuoteId))) {
+    return "already notified";
+  }
 
   const settings = (await db.doc("settings/integrations").get()).data() || {};
   if (settings.emailCustomers !== true) return "disabled";
@@ -263,7 +273,10 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   // next selection rather than being marked done and forgotten. Written
   // WITH the status above in one patch, so the desk can never see a
   // delivery that happened and a stamp that says it did not.
-  const stamped = await record({ [NOTIFIED_FIELD]: new Date().toISOString() });
+  const stamped = await record({
+    [NOTIFIED_FIELD]: new Date().toISOString(),
+    [NOTIFIED_QUOTE_FIELD]: String(after.selectedQuoteId || ""),
+  });
   if (!stamped) {
     // The customer HAS the email. Saying so is the whole point: a
     // verdict of "sent" here is what sends it to them twice.

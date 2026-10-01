@@ -349,7 +349,7 @@ check('but the health line still answers, with no data in it',
 console.log('\n── 8. Partial vs complete ──');
 
 /** A fake carrying one fan-out record and whichever quotes exist. */
-function advanceDb({ askedVendors, quotes }) {
+function advanceDb({ askedVendors, quotes, liveStatus = null }) {
   const wrote = {};
   return {
     wrote,
@@ -359,6 +359,14 @@ function advanceDb({ askedVendors, quotes }) {
           if (name === 'requestFanout') {
             return askedVendors
               ? { exists: true, data: () => ({ vendors: askedVendors }) }
+              : { exists: false, data: () => ({}) };
+          }
+          // The request AS IT IS NOW — advanceRequest re-reads it
+          // before writing. Absent, the fake stands for a deleted
+          // document and the cached status decides.
+          if (name === 'hotelRequests') {
+            return liveStatus
+              ? { exists: true, data: () => ({ status: liveStatus }) }
               : { exists: false, data: () => ({}) };
           }
           return { exists: quotes.includes(id), data: () => ({}) };
@@ -378,6 +386,25 @@ const asked3 = [
 ];
 
 let d8 = advanceDb({ askedVendors: asked3, quotes: [`v-a_${REF8}`] });
+// The desk approved while the pull was still running: the request the
+// pull resolved minutes ago said SENT_TO_VENDORS, the live one says
+// RATE_SELECTED. The pull used to write PARTIAL_RESPONSE over it.
+{
+  const dLive = advanceDb({ askedVendors: asked3, quotes: [`v-a_${REF8}`],
+    liveStatus: 'RATE_SELECTED' });
+  const moved = await advanceRequest(dLive, REF8,
+    { id: 'r8', status: 'SENT_TO_VENDORS' });
+  check('a status the desk set meanwhile is NOT overwritten by the pull',
+    moved === null && dLive.wrote.hotelRequests === undefined &&
+    dLive.wrote.hotelRequestStatus === undefined,
+    JSON.stringify({ moved, wrote: dLive.wrote }));
+  const dSame = advanceDb({ askedVendors: asked3, quotes: [`v-a_${REF8}`],
+    liveStatus: 'SENT_TO_VENDORS' });
+  check('a request still waiting is moved',
+    (await advanceRequest(dSame, REF8, { id: 'r8', status: 'SENT_TO_VENDORS' }))
+      === 'PARTIAL_RESPONSE' && dSame.wrote.hotelRequests.status === 'PARTIAL_RESPONSE');
+}
+
 check('one of three answered → PARTIAL_RESPONSE',
   (await advanceRequest(d8, REF8, { id: 'r8', status: 'SENT_TO_VENDORS' }))
     === 'PARTIAL_RESPONSE');

@@ -106,6 +106,12 @@ function main() {
   // dropdown stops growing a near-duplicate on every mistyped phone.
   runPartyKeySweep(db, { log }).catch(
     (e) => log.error("party key sweep failed", { error: String(e) }));
+  // And any gateway job the previous process died in the middle of —
+  // "running" for ever otherwise, with the operator told not to re-click.
+  // eslint-disable-next-line global-require
+  const { reapStaleGatewayJobs } = require("../functions/gateway-jobs.js");
+  reapStaleGatewayJobs(db, { log }).catch(
+    (e) => log.error("stale gateway job reap failed", { error: String(e) }));
 
   const port = Number(process.env.PORT || 8080);
   const auth = cred ? admin.auth() : null;

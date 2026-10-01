@@ -5449,10 +5449,18 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
         if (q.attachmentUrl.isNotEmpty)
           TextButton(
             onPressed: () async {
+              // extractRequestedAt is the flag the server's second
+              // extraction listener watches: the fresh-quote listener
+              // is windowed on syncedAt, so a re-run on an old quote
+              // would otherwise re-trigger nothing.
               await FirebaseFirestore.instance
                   .collection('hotelQuotes')
                   .doc(q.id)
-                  .update({'extractStatus': FieldValue.delete()});
+                  .update({
+                'extractStatus': FieldValue.delete(),
+                'extractRequestedAt':
+                    DateTime.now().toUtc().toIso8601String(),
+              });
               if (dialogContext.mounted) {
                 Navigator.of(dialogContext).pop();
               }

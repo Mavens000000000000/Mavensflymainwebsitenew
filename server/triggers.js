@@ -76,6 +76,16 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // handler can detect the transition the Cloud Function saw as
   // before/after. Only the one field is kept, not the document.
   const prevSelected = new Map();
+  // The two AI-extraction listeners were plain `collection.onSnapshot()`
+  // with no window, so every process start billed one read per
+  // document in hotelQuotes (one per vendor per request, for ever) and
+  // bookingDocuments, and kept both whole collections resident for
+  // diffing — thousands of reads per restart against a 50,000/day
+  // free quota, on a day with three deploys. Everything the extractor
+  // could still usefully read was written in the last month; a desk
+  // "Re-run extraction" on something older than that re-triggers
+  // nothing, which is the documented edge of this window.
+  const extractSince = new Date(Date.now() - 30 * 86400000).toISOString();
 
   const withGuard = async (key, fn) => {
     if (inFlight.has(key)) return;
@@ -415,7 +425,14 @@ function startListeners(db, { messaging = null, FieldValue, log,
               : (before.selectedQuoteId === undefined &&
                   !!data.vendorOutcome);
             if (justSelected && !alreadyAnnounced) {
-              withGuard(`vendorstatus:${doc.id}`, () =>
+              // Keyed on the QUOTE, not the request. The desk can
+              // approve A and, seeing the wrong row, approve B ten
+              // seconds later; with a per-request key B's change
+              // arrived while A's announce and email were still in
+              // flight, withGuard dropped it silently, prevSelected
+              // had already moved to B, and nothing ever re-ran — the
+              // customer held A's price, A's supplier was told it won.
+              withGuard(`vendorstatus:${doc.id}:${data.selectedQuoteId}`, () =>
                 announceQuoteSelection(db, doc.id, data, { log })
                   .catch((e) => log.error("vendor status announce failed",
                     { id: doc.id, error: String(e).slice(0, 300) })));
@@ -437,7 +454,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
                     { id: doc.id, error: String(e).slice(0, 300) })));
             }
 
-            withGuard(`email:${doc.id}`, async () => {
+            withGuard(`email:${doc.id}:${data.selectedQuoteId || ""}`, async () => {
               let emailVerdict = "";
               try {
                 const verdict = await notifyCustomer(
@@ -526,8 +543,13 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // durable once-marker: unconfigured/failed/needs_review all set it, so
   // a restart can never re-bill the same screenshot. The desk's
   // "Re-run extraction" clears the field, which re-triggers this.
-  unsubs.push(
-    db.collection("hotelQuotes").onSnapshot((snap) => {
+  // ── hotelQuotes: fresh ones by syncedAt, re-runs by request ──────
+  // The desk's "Re-run extraction" and the boot recovery sweep stamp
+  // extractRequestedAt, so a quote of ANY age they point at is seen —
+  // the dedicated-flag pattern every other desk button uses (§15 of
+  // the server rig: "desk buttons work at any age"). `attempted`
+  // dedupes a document both queries return.
+  const onQuoteChanges = (snap) => {
       for (const change of snap.docChanges()) {
         if (change.type === "removed") continue;
         const doc = change.doc;
@@ -574,8 +596,16 @@ function startListeners(db, { messaging = null, FieldValue, log,
           }
         });
       }
-    }, (e) => log.error("extract listener error", { error: String(e) }))
-  );
+  };
+  const onQuoteError = (e) =>
+    log.error("extract listener error", { error: String(e) });
+  unsubs.push(
+    db.collection("hotelQuotes").where("syncedAt", ">=", extractSince)
+      .onSnapshot(onQuoteChanges, onQuoteError));
+  unsubs.push(
+    db.collection("hotelQuotes")
+      .where("extractRequestedAt", ">=", extractSince)
+      .onSnapshot(onQuoteChanges, onQuoteError));
 
   // ── bookingDocuments → AI reading, per service (§7) ───────────────────
   // Background, like the ticket extraction above and for the same
@@ -588,8 +618,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // The service key travels with the document (it was resolved from the
   // sheet tab it arrived on), so a hotel voucher is read with the hotel
   // field list and never the flight one.
-  unsubs.push(
-    db.collection("bookingDocuments").onSnapshot((snap) => {
+  const onDocumentChanges = (snap) => {
       for (const change of snap.docChanges()) {
         if (change.type === "removed") continue;
         const doc = change.doc;
@@ -655,9 +684,18 @@ function startListeners(db, { messaging = null, FieldValue, log,
           }
         });
       }
-    }, (e) => log.error("booking extract listener error",
-      { error: String(e) }))
-  );
+  };
+  const onDocumentError = (e) =>
+    log.error("booking extract listener error", { error: String(e) });
+  unsubs.push(
+    db.collection("bookingDocuments").where("at", ">=", extractSince)
+      .onSnapshot(onDocumentChanges, onDocumentError));
+  // Same dedicated flag as the quotes: a re-read asked for from the
+  // desk or the recovery sweep is seen whatever the document's age.
+  unsubs.push(
+    db.collection("bookingDocuments")
+      .where("extractRequestedAt", ">=", extractSince)
+      .onSnapshot(onDocumentChanges, onDocumentError));
 
   // ── vendorMessages → WhatsApp to the supplier ──────────────────────────
   // Quiet-hours deferred messages (they carry sendAfter) return
@@ -733,7 +771,10 @@ async function runExtractRecovery(db, { log }) {
       if (d.extractStatus === "needs_review" && !empty(d[fieldsKey])) {
         continue;
       }
-      await doc.ref.update({ extractStatus: "" });
+      // The flag the second extraction listener watches, so a casualty
+      // older than the fresh-quote window is still re-read.
+      await doc.ref.update({ extractStatus: "",
+        extractRequestedAt: new Date().toISOString() });
       requeued++;
     }
   };

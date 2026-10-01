@@ -68,6 +68,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   // uploading — step 2 must not dead-end them.
   bool _docsViaWhatsApp = false;
   String? _confirmedId;
+  /// The MF-REQ-… reference the booking was created with — what staff
+  /// see in Leads & CRM and what the public tracker answers to. The
+  /// screen used to show the first eight characters of the Firestore
+  /// id, upper-cased, as "MF-K3JD9A2P": a reference nobody else used,
+  /// so a customer quoting it found nothing in the tracker and staff
+  /// searching for it found nothing in the CRM.
+  String _confirmedRef = '';
   int _confirmedTotal = 0;
 
   /// Manual traveler count — any group size, entered by the customer.
@@ -274,6 +281,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       if (mounted) {
         setState(() {
           _confirmedId = id;
+          _confirmedRef = booking.requestRef;
           _confirmedTotal = total;
           _step = 3;
         });
@@ -329,6 +337,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       return _Confirmation(
         package: package,
         bookingId: _confirmedId!,
+        reference: _confirmedRef,
         method: _method,
         total: _confirmedTotal,
         travelers: _travelers,
@@ -1346,6 +1355,7 @@ class _Confirmation extends StatelessWidget {
   const _Confirmation(
       {required this.package,
       required this.bookingId,
+      required this.reference,
       required this.method,
       required this.total,
       required this.travelers,
@@ -1353,6 +1363,9 @@ class _Confirmation extends StatelessWidget {
 
   final TravelPackage package;
   final String bookingId;
+
+  /// The booking's own MF-REQ-… reference (Booking.requestRef).
+  final String reference;
   final PaymentMethod method;
   final int total;
   final int travelers;
@@ -1360,7 +1373,6 @@ class _Confirmation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reference = bookingId.substring(0, 8).toUpperCase();
     return Column(
       children: [
         const SizedBox(height: 80),
@@ -1386,7 +1398,7 @@ class _Confirmation extends StatelessWidget {
                   Text('Booking received!',
                       textAlign: TextAlign.center, style: AppType.h2()),
                   const SizedBox(height: AppSpace.sm),
-                  Text('Reference: MF-$reference',
+                  Text('Reference: $reference',
                       style: AppType.h3(color: AppColors.gold700)),
                   const SizedBox(height: 4),
                   Text('Amount: ${formatPkr(total)}',
@@ -1407,13 +1419,13 @@ class _Confirmation extends StatelessWidget {
                     onPressed: () => openWhatsApp(
                         message:
                             'Assalam o Alaikum! I just submitted booking '
-                            'MF-$reference for "${package.title}".'),
+                            '$reference for "${package.title}".'),
                   ),
                   const SizedBox(height: AppSpace.sm),
                   OutlinedButton.icon(
                     onPressed: () => LazyPdf.printBookingPdf(
                       context,
-                      reference: 'MF-$reference',
+                      reference: reference,
                       package: package,
                       travelers: travelers,
                       totalPkr: total,

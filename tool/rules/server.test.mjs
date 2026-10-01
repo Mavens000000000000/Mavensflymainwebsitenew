@@ -477,6 +477,9 @@ console.log('9c. a quote with a screenshot gets an AI ticket, exactly once');
     requestNumber: 'MF-REQ-T1', vendorId: 'vT', vendorName: 'Air V',
     rate: 150000, attachmentUrl: 'https://drive.google.com/file/d/ss1',
     status: 'pending',
+    // The listener is windowed on syncedAt (the pull stamps it on
+    // every quote); a quote without one is older than the window.
+    syncedAt: new Date().toISOString(),
   });
   let q = null;
   for (let i = 0; i < 40; i++) {
@@ -1375,5 +1378,39 @@ console.log('\n9k. the public tracker has a ceiling, and says so honestly');
 listeners.stop();
 srv.close();
 vendorSrv.close();
+console.log('17. a job the previous process died in is not running for ever');
+{
+  const { reapStaleGatewayJobs } = require('../functions/gateway-jobs.js');
+  const old = await db.collection('gatewayJobs').add({
+    action: 'syncVendorTabs', by: 'ops@mavensfly.test', status: 'running',
+    at: new Date(Date.now() - 20 * 60000).toISOString(),
+  });
+  const fresh = await db.collection('gatewayJobs').add({
+    action: 'verifyLayout', by: 'ops@mavensfly.test', status: 'running',
+    at: new Date(Date.now() - 60000).toISOString(),
+  });
+  const done = await db.collection('gatewayJobs').add({
+    action: 'verifyLayout', by: 'ops@mavensfly.test', status: 'done',
+    at: new Date(Date.now() - 40 * 60000).toISOString(),
+  });
+  const r = await reapStaleGatewayJobs(db, { log });
+  const o = (await old.get()).data();
+  ok(o.status === 'failed' && /restarted/.test(o.error) && r.reaped >= 1,
+    'a job running since before the longest action could finish is failed, with the reason');
+  ok((await fresh.get()).data().status === 'running',
+    'a job that may still be running is left alone');
+  ok((await done.get()).data().status === 'done',
+    'a finished job is not touched');
+  const idx = readFileSync(new URL('../../server/index.js', import.meta.url), 'utf8');
+  ok(/reapStaleGatewayJobs\(db, \{ log \}\)/.test(idx), 'and the reap runs at boot');
+  const trig = readFileSync(new URL('../../server/triggers.js', import.meta.url), 'utf8');
+  ok(/collection\("hotelQuotes"\)\.where\("syncedAt", ">=", extractSince\)/.test(trig) &&
+     /collection\("bookingDocuments"\)\.where\("at", ">=", extractSince\)/.test(trig),
+    'the extraction listeners are windowed, like every other listener');
+  ok(/vendorstatus:\$\{doc\.id\}:\$\{data\.selectedQuoteId\}/.test(trig) &&
+     /email:\$\{doc\.id\}:\$\{data\.selectedQuoteId \|\| ""\}/.test(trig),
+    'a re-selection is its own announce and its own email');
+}
+
 console.log(`\nserver rig: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

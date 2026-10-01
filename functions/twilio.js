@@ -31,6 +31,14 @@ function normalizePhone(raw) {
   let p = String(raw).replace(/[^\d+]/g, "");
   if (p.startsWith("00")) p = `+${p.slice(2)}`;
   if (p.startsWith("0")) p = `+92${p.slice(1)}`; // default country: PK
+  // The docstring promised "3001234567" and the code never delivered
+  // it: a customer who followed the "+92 3XX XXXXXXX" hint and left
+  // off the prefix typed ten digits, every form accepted them, and
+  // this prepended "+" alone — "+3001234567", a number Twilio rejects
+  // (21211), so the quotation WhatsApp never arrived and every retry
+  // failed the same way. Ten digits starting with 3 is a Pakistani
+  // mobile with its zero dropped.
+  if (/^3\d{9}$/.test(p)) p = `+92${p}`;
   if (!p.startsWith("+")) p = `+${p}`;
   return p.length >= 11 ? p : null;
 }
