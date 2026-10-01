@@ -117,7 +117,8 @@ class _ServiceRequestSectionState extends State<ServiceRequestSection> {
           number: n,
           customerName: _name.text.trim(),
           phone: _phone.text.trim(),
-          email: _email.text.trim(),
+          // Lower-cased: the My Account hub matches on the token's email, which Firebase keeps in lower case.
+          email: _email.text.trim().toLowerCase(),
           country: _isFlight ? 'Flights' : 'Saudi Arabia',
           city: route,
           hotelName: _option,

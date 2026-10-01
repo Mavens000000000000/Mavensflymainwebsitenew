@@ -164,7 +164,11 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
           // the vendor row's allowlist strips these before any sheet.
           'customerName': _customerName.text.trim(),
           'phone': _customerPhone.text.trim(),
-          'email': _customerEmail.text.trim(),
+          // Lower-cased: ownsEmail() in firestore.rules compares this to
+          // the token's email, which Firebase keeps in lower case. A
+          // mixed-case address here was a request its owner could never
+          // see in their hub.
+          'email': _customerEmail.text.trim().toLowerCase(),
           if (_campaignId.isNotEmpty) 'campaignId': _campaignId,
           if (_campaignId.isNotEmpty) 'campaign': campaignName,
           // §3 Lead destination — the fan-out reads routing.vendors:
@@ -222,7 +226,8 @@ class _NewRequestDialogState extends State<NewRequestDialog> {
               requestRef: number,
               name: _customerName.text.trim(),
               phone: _customerPhone.text.trim(),
-              email: _customerEmail.text.trim(),
+              // Lower-cased: the My Account hub matches on the token's email, which Firebase keeps in lower case.
+              email: _customerEmail.text.trim().toLowerCase(),
               city: destination,
               service: serviceType,
               dept: (departmentForService(_service) ?? kUnroutedDepartment).id,

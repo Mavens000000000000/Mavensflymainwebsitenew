@@ -620,7 +620,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         number: newBookingNumber(on: now),
         customerName: name,
         phone: _phone.text.trim(),
-        email: _email.text.trim(),
+        // Lower-cased: the My Account hub matches on the token's email, which Firebase keeps in lower case.
+        email: _email.text.trim().toLowerCase(),
         dept: _dept,
         assignedTo: me?.email ?? '',
         notes: _notes.text.trim(),

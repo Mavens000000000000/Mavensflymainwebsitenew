@@ -222,7 +222,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       // No name field per owner: the WhatsApp number identifies the lead.
       customerName: _phone.text.trim(),
       phone: _phone.text.trim(),
-      email: _email.text.trim().isEmpty ? null : _email.text.trim(),
+      // Lower-cased on the way in. Firebase normalises the token's email
+      // to lower case, and the My Account hub queries `email ==` the
+      // token's — so a customer who typed Bilal@Example.com here never
+      // saw this booking in their hub and was told they had none.
+      email: _email.text.trim().isEmpty
+          ? null
+          : _email.text.trim().toLowerCase(),
       travelers: _travelers,
       status: BookingStatus.paymentReview,
       paymentMethod: _method,
