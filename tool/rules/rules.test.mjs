@@ -1072,6 +1072,54 @@ console.log('\n§11. A staff address is an identity only once it is PROVEN');
   await check('the verified owner is still a Super Admin',
     () => assertSucceeds(getDoc(doc(ctx('mavensflytravelandtours@gmail.com', true),
       'hotelRequests/req-staffgate'))));
+
+  // ── The money side asks the same question ─────────────────────────
+  //
+  // isAccounts() re-implemented the staff lookup inline and was not
+  // touched when the gate above went in, so an unverified squat at an
+  // accounts address still held finAccounts, parties, finTxns and
+  // payments. isFinanceAdmin()'s record clause hung off a bare token
+  // too — no staff document, no enabled check — so a PARKED accountant
+  // kept finance-admin for as long as their financeUsers record
+  // existed, which is forever: nothing deletes it.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'staff/newacct2@mavensfly.dev'), {
+      name: 'New Accountant', enabled: true, department: 'accounts',
+      permsConfigured: true, perms: { 'accounts.view': true },
+    });
+    await setDoc(doc(c.firestore(), 'staff/parked@mavensfly.dev'), {
+      name: 'Parked Accountant', enabled: false, department: 'accounts',
+      permsConfigured: true, perms: { 'accounts.view': true },
+    });
+    await setDoc(doc(c.firestore(), 'financeUsers/parked@mavensfly.dev'), {
+      admin: true, enabled: true, perms: { approve: true, post: true },
+    });
+    await setDoc(doc(c.firestore(), 'gatewayJobs/job-squat'), {
+      by: 'newacct2@mavensfly.dev', action: 'readLeadsSheet', status: 'done',
+    });
+  });
+  await check('an UNVERIFIED accounts address cannot read the ledger',
+    () => assertFails(getDoc(doc(ctx('newacct2@mavensfly.dev', false),
+      'finTxns/gate1'))));
+  await check('nor create a party',
+    () => assertFails(setDoc(doc(ctx('newacct2@mavensfly.dev', false),
+      'parties/p-squat'), { name: 'Squat Ltd', kind: 'vendor' })));
+  await check('nor read the gateway job filed under that address',
+    () => assertFails(getDoc(doc(ctx('newacct2@mavensfly.dev', false),
+      'gatewayJobs/job-squat'))));
+  await check('the same accountant, verified, reads the ledger',
+    () => assertSucceeds(getDoc(doc(ctx('newacct2@mavensfly.dev', true),
+      'finTxns/gate1'))));
+  await check('and their own gateway job',
+    () => assertSucceeds(getDoc(doc(ctx('newacct2@mavensfly.dev', true),
+      'gatewayJobs/job-squat'))));
+  // Parked, with a financeUsers admin record still on file.
+  await check('a PARKED accountant with an admin record cannot grant admin',
+    () => assertFails(setDoc(doc(ctx('parked@mavensfly.dev', true),
+      'financeUsers/friend@mavensfly.dev'), { admin: true, enabled: true })));
+  await check('nor read the ledger they used to keep',
+    () => assertFails(getDoc(doc(ctx('parked@mavensfly.dev', true),
+      'finTxns/gate1'))));
 }
 
 await env.cleanup();
