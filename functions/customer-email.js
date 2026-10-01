@@ -194,8 +194,17 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   try {
     // eslint-disable-next-line global-require
     const { buildQuotationPdf } = require("./quote-pdf");
+    // §25 — the SAME numbered document the WhatsApp link renders. The
+    // attachment was built without the quotation stamp, so the emailed
+    // PDF was headed with the request number while the WhatsApp PDF of
+    // the same offer read MF-QTN-… (and showed the revision): one offer,
+    // two differently numbered documents.
+    // eslint-disable-next-line global-require
+    const { stampQuotation } = require("./quotation-number.js");
+    const stamp = await stampQuotation(db, requestId, after, rate);
     const pdf = await buildQuotationPdf(after, rate, ticket,
-      { quote: selectedQuote, payment, branding, registry });
+      { quote: selectedQuote, payment, branding, registry,
+        quotationLabel: stamp.revision ? stamp.label : "" });
     attachments = [{
       filename: `MavensFly-quotation-${after.number || requestId}.pdf`,
       content: pdf,

@@ -148,5 +148,79 @@ console.log('\nquotation PDF — one logo per document, not one per page');
     `${many.bytes} bytes for 25 pages`);
 }
 
+console.log("\nquotation — a supplier's note is never the customer's");
+{
+  // The supplier's Notes cell was printed as "Notes from our team".
+  const note = 'net rate, add your margin — call Ahmed 0501234567';
+  const m = buildDocModel({ service: 'Hotel', number: 'MF-REQ-NOTE',
+    city: 'Makkah', details: { pax: 2, checkIn: '2026-09-01',
+      checkOut: '2026-09-03' } }, 100000,
+    { quote: { notes: note, inclusions: 'Breakfast', validity: '2026-08-30' } });
+  const text = JSON.stringify(m);
+  check("the supplier's note is nowhere on the customer's document",
+    !text.includes('add your margin') && !text.includes('0501234567'));
+  check('no section claims it as ours',
+    !m.sections.some((s) => /Notes from our team/.test(s.title || '')));
+  check('the inclusions the customer should see still are',
+    m.sections.some((s) => s.title === 'Included services'));
+}
+
+console.log('\nquotation — a hold before payment is a hold, not a confirmation');
+{
+  const held = { vendorBooking: { bookingRef: 'HLD-77',
+    extracted: { confirmationNumber: 'HLD-77', hotelName: 'Swissotel Al Maqam',
+      city: 'Makkah', checkIn: '2026-09-01', checkOut: '2026-09-03' } } };
+  const base = { service: 'Hotel', number: 'MF-REQ-HOLD', city: 'Makkah',
+    details: { pax: 2, checkIn: '2026-09-01', checkOut: '2026-09-03' } };
+  const { bookingFromRequest } = await import('../../functions/quote-doc-model.js');
+
+  const unpaid = { ...base, ...held, status: 'PAYMENT_PENDING' };
+  const mu = buildDocModel(unpaid, 100000,
+    { booking: bookingFromRequest(unpaid) });
+  check('an unpaid hold is still a QUOTED document', mu.status === 'QUOTED',
+    mu.status);
+  check('and says it is a hold pending payment',
+    mu.sections[0] && /held/i.test(mu.sections[0].title) &&
+    /pending payment/i.test(mu.sections[0].title), mu.sections[0]?.title);
+  check('and does not name the hotel before payment',
+    !JSON.stringify(mu).includes('Swissotel'));
+  check('but does carry the confirmation number the customer can quote',
+    cell(mu, 'Confirmation number') === 'HLD-77');
+
+  const paid = { ...base, ...held, status: 'CONFIRMED' };
+  const mp = buildDocModel(paid, 100000, { booking: bookingFromRequest(paid) });
+  check('once paid it is CONFIRMED', mp.status === 'CONFIRMED');
+  check('titled as the confirmed booking',
+    /Your confirmed booking/.test(mp.sections[0]?.title || ''));
+  check('and the hotel is named', cell(mp, 'Hotel') === 'Swissotel Al Maqam');
+
+  const issued = { ...base, status: 'PAYMENT_PENDING',
+    issuedDocument: { reference: 'ISS-9', extracted: {
+      confirmationNumber: 'ISS-9', hotelName: 'Swissotel Al Maqam' } } };
+  const mi = buildDocModel(issued, 100000,
+    { booking: bookingFromRequest(issued) });
+  check('an issued document is ISSUED whatever the status field says',
+    mi.status === 'ISSUED' && /issued booking/.test(mi.sections[0]?.title || ''));
+}
+
+console.log('\nquotation — one number on both channels, and the final rate reaches them');
+{
+  const { readFileSync } = await import('node:fs');
+  const root = new URL('../..', import.meta.url).pathname;
+  const email = readFileSync(`${root}/functions/customer-email.js`, 'utf8');
+  const app = readFileSync(`${root}/server/app.js`, 'utf8');
+  const desk = readFileSync(
+    `${root}/lib/features/admin/admin_hotel_desk.dart`, 'utf8');
+  check('the approval email stamps the quotation before building its PDF',
+    /stampQuotation\(db, requestId, after, rate\)/.test(email) &&
+    /quotationLabel: stamp\.revision \? stamp\.label : ""/.test(email));
+  check('and so does Email quotation',
+    (app.match(/quotationLabel: stamp\.revision \? stamp\.label : ""/g) || [])
+      .length >= 2, 'the /quote-pdf route and the emailQuote action');
+  check('Set final rate writes the request, not only the tracker',
+    /confirmedRatePkr: rate,/.test(desk) &&
+    /'sellingPkr': confirmedRatePkr,/.test(desk));
+}
+
 console.log(`\nquotedoc: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

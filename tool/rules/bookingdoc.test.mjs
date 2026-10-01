@@ -33,8 +33,11 @@ const EXTRACTED = {
 
 console.log('\n── 1. The booking is on the document, first ──');
 {
-  const req = { ...FLIGHT, vendorBooking: { bookingRef: 'XY7QZ2',
-    extracted: EXTRACTED } };
+  // A held reservation on a request the customer has PAID for. Before
+  // payment the same hold is "Reservation held — pending payment" and
+  // the document stays a quotation — quotedoc.test.mjs pins that.
+  const req = { ...FLIGHT, status: 'CONFIRMED',
+    vendorBooking: { bookingRef: 'XY7QZ2', extracted: EXTRACTED } };
   const m = buildDocModel(req, 185000, { booking: bookingFromRequest(req) });
   check('the confirmed booking leads the document — it is what the '
     + 'customer opened it for',
@@ -91,7 +94,7 @@ console.log('\n── 4. Every service describes its own booking ──');
     confirmationNumber: 'HTL-99213', hotelName: 'Swissotel Al Maqam',
     city: 'Makkah', checkIn: '2026-09-15', checkOut: '2026-09-20',
     nights: 5, rooms: 2, roomType: 'Double', mealPlan: 'Breakfast',
-    cancellationDeadline: '2026-09-10' } });
+    cancellationDeadline: '2026-09-10' } }, /* paid */ true);
   const hr = rowsOf(hotel);
   check('a hotel voucher shows the stay, not a flight',
     hr.Hotel === 'Swissotel Al Maqam' && hr['Check-out'] === '2026-09-20' &&

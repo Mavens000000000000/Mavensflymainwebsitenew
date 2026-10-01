@@ -275,10 +275,10 @@ console.log('\n── 6b. The document MODEL: the data loss is over ──');
       return it && it.segments[0].flightNumber === 'SV-737' &&
         it.segments[0].departTime === '22:30';
     })());
-  check('quote facts land: validity, inclusions, exclusions, notes',
+  check("quote facts land: validity, inclusions, exclusions — never the supplier's notes",
     rich.validity === '2026-08-16' &&
     richFlat.includes('Meals') && richFlat.includes('insurance') &&
-    richFlat.includes('holds till Friday'));
+    !richFlat.includes('holds till Friday'));
   check('quote sanitiser strips everything not customer-safe',
     !richFlat.includes('999999'));
 

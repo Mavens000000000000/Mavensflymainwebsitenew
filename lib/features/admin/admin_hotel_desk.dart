@@ -228,11 +228,22 @@ const _dt = momentOf;
 /// (the sheet sync) leaves it null: the timeline still records the event,
 /// but there is no staff member to attribute it to and inventing one
 /// would be worse than the gap.
+///
+/// [confirmedRatePkr] is the FINAL selling price the desk confirmed. It
+/// used to travel only in [mirrorExtra], onto the public tracker — so
+/// the tracker said "FINAL CONFIRMED RATE PKR 190,000 — Book Now" while
+/// the quotation PDF the customer had been sent (rebuilt from the
+/// request on every open) and "Email quotation" both still said
+/// 185,000: every customer document reads `sellingPkr` first, and
+/// nothing wrote the confirmed rate onto the request. It is written as
+/// the request's selling price here, which also bumps the quotation's
+/// revision, so every render agrees with the tracker.
 Future<void> advanceHotelRequest(
   HotelRequest r,
   RequestStatus to, {
   String note = '',
   String? selectedQuoteId,
+  int? confirmedRatePkr,
   Map<String, dynamic> mirrorExtra = const {},
   AdminRepo? audit,
 }) async {
@@ -242,6 +253,12 @@ Future<void> advanceHotelRequest(
     ...?(selectedQuoteId == null
         ? null
         : {'selectedQuoteId': selectedQuoteId}),
+    ...?(confirmedRatePkr == null
+        ? null
+        : {
+            'confirmedRatePkr': confirmedRatePkr,
+            'sellingPkr': confirmedRatePkr,
+          }),
     'timeline': FieldValue.arrayUnion([
       StatusEvent(status: to.id, at: DateTime.now(), note: note).toMap()
     ]),
@@ -250,6 +267,9 @@ Future<void> advanceHotelRequest(
     'status': to.id,
     'hotel': r.hotelName.isEmpty ? r.city : r.hotelName,
     'city': r.city,
+    ...?(confirmedRatePkr == null
+        ? null
+        : {'confirmedRatePkr': confirmedRatePkr}),
     ...mirrorExtra,
     'updatedAt': DateTime.now().toUtc().toIso8601String(),
   }, SetOptions(merge: true));
@@ -4067,7 +4087,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       await advanceHotelRequest(
                           r, RequestStatus.rateSelected,
                           note: 'Final rate confirmed: ${_rs(rate)}',
-                          mirrorExtra: {'confirmedRatePkr': rate},
+                          confirmedRatePkr: rate,
                           audit: ref.read(adminRepoProvider));
                     }
                   },

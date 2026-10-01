@@ -29,14 +29,24 @@ const { requirementPairs, serviceDisplayName } = require("./vendor-row.js");
 const clip = (v, n = 200) =>
   v === null || v === undefined ? "" : String(v).slice(0, n).trim();
 
-/** The quote's CUSTOMER-SAFE facts — nothing else may enter the model. */
+/**
+ * The quote's CUSTOMER-SAFE facts — nothing else may enter the model.
+ *
+ * `notes` is deliberately NOT here. It is the supplier's free-text Notes
+ * cell, copied off their sheet by the pull (vendor-pull.js, with "Incl:"
+ * and "Excl:" folded in), and it was printed on the customer's PDF and
+ * email under the heading "Notes from our team": "net rate, add your
+ * margin", "Swissotel Al Maqam, Haram view" (the property the hotel
+ * composer deliberately hides before payment), "call Ahmed 0501234567".
+ * On an auto-sent request nobody saw it before the customer did. The
+ * supplier's note belongs on the desk card and nowhere else.
+ */
 function sanitiseQuote(quote) {
   const q = quote || {};
   return {
     validity: clip(q.validity, 60),
     inclusions: clip(q.inclusions, 400),
     exclusions: clip(q.exclusions, 400),
-    notes: clip(q.notes, 400),
     rateBasis: clip(q.rateBasis, 60),
   };
 }
@@ -402,9 +412,21 @@ function bookingFromRequest(request) {
   return pick;
 }
 
-function bookingSection(key, booking) {
+/**
+ * `paid` — the request has reached CONFIRMED (the customer paid). A hold
+ * happens BEFORE payment by design (the pull's own staff note: "Confirm
+ * payment before asking them to issue"), and the moment the AI read the
+ * hold this section announced "Your confirmed booking" with the hotel's
+ * name and confirmation number on a quotation the customer already
+ * held, while the tracker for the same request said "Awaiting Your
+ * Payment" and the stay summary two sections lower still hid the hotel
+ * "before payment". A hold before payment is a reservation held, says
+ * so, and names no property; the issued document, or payment, confirms.
+ */
+function bookingSection(key, booking, paid = false) {
   const b = booking || {};
   const f = b.extracted || {};
+  const settled = b.issued === true || paid === true;
   const reference = clip(b.bookingRef || b.reference ||
     f.confirmationNumber || f.pnr || "", 60);
   const row = (label, v) => {
@@ -432,7 +454,7 @@ function bookingSection(key, booking) {
     case "hotel":
       rows = [
         row("Confirmation number", f.confirmationNumber || reference),
-        row("Hotel", f.hotelName),
+        row("Hotel", settled ? f.hotelName : null),
         row("City", f.city),
         row("Check-in", f.checkIn),
         row("Check-out", f.checkOut),
@@ -501,7 +523,9 @@ function bookingSection(key, booking) {
   rows = rows.filter(Boolean);
   if (!rows.length) return null;
   return {
-    title: b.issued ? "Your issued booking" : "Your confirmed booking",
+    title: b.issued ? "Your issued booking"
+      : paid ? "Your confirmed booking"
+      : "Reservation held — pending payment",
     kind: "kv",
     rows,
   };
@@ -548,8 +572,9 @@ function buildDocModel(request, ratePkr,
   // confirmation looks for their PNR, not for the request they made a
   // fortnight ago; putting it under the requirements makes them scroll
   // past what they already know to reach the only thing that matters.
-  const confirmed = bookingSection(key, booking);
-  if (confirmed) sections.unshift(confirmed);
+  const paid = /CONFIRMED|COMPLETED/.test(String(request.status || ""));
+  const bookingBlock = bookingSection(key, booking, paid);
+  if (bookingBlock) sections.unshift(bookingBlock);
 
   for (const listKind of [["Included services", q.inclusions],
     ["Not included", q.exclusions]]) {
@@ -558,10 +583,6 @@ function buildDocModel(request, ratePkr,
         items: listKind[1].split(/[\n;]+/).map((x) => clip(x, 120))
           .filter(Boolean) });
     }
-  }
-  if (q.notes) {
-    sections.push({ title: "Notes from our team", kind: "kv",
-      rows: [["", q.notes]] });
   }
 
   // The admin's own service name (settings/serviceRegistry) — callers
@@ -589,10 +610,11 @@ function buildDocModel(request, ratePkr,
     destination: clip(request.city, 80),
     // A document with a real booking on it is not a quotation, whatever
     // the request's status field has caught up to.
+    // A held, unpaid reservation is still a QUOTATION; the issued
+    // document, or the customer's payment, is what makes it CONFIRMED.
     status: clip(request.docStatus ||
-      (confirmed ? (booking && booking.issued ? "ISSUED" : "CONFIRMED")
-        : String(request.status || "").includes("CONFIRMED")
-          ? "CONFIRMED" : "QUOTED"), 20),
+      (booking && booking.issued ? "ISSUED"
+        : paid ? "CONFIRMED" : "QUOTED"), 20),
     validity: q.validity,
     passengers: p,
     paxSummary: paxLine(p),

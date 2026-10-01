@@ -1837,8 +1837,16 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           try {
             // eslint-disable-next-line global-require
             const { buildQuotationPdf } = require("../functions/quote-pdf");
+            // The same numbered document the WhatsApp link renders —
+            // see the /quote-pdf route and customer-email.js.
+            // eslint-disable-next-line global-require
+            const { stampQuotation } =
+              require("../functions/quotation-number.js");
+            const stamp = await stampQuotation(db, String(params.requestId),
+              reqData, rate, { log });
             const pdf = await buildQuotationPdf(reqData, rate, ticket,
-              { quote: selectedQuote, payment, branding, registry });
+              { quote: selectedQuote, payment, branding, registry,
+                quotationLabel: stamp.revision ? stamp.label : "" });
             attachments = [{
               filename: "MavensFly-quotation-" +
                 `${reqData.number || params.requestId}.pdf`,
