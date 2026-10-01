@@ -65,7 +65,9 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, BLOB), { data: 'data:image/jpeg;base64,AAAA' });
 });
 
-const as = (email) => env.authenticatedContext(email, { email }).firestore();
+// Staff tokens carry email_verified (Google sign-in); the rules require it.
+const as = (email) =>
+  env.authenticatedContext(email, { email, email_verified: true }).firestore();
 
 console.log('\n── booking documents ──');
 

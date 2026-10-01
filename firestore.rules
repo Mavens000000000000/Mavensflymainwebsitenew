@@ -6,8 +6,29 @@ service cloud.firestore {
     // Super admin: the owner. Staff: whitelisted by email in /staff by the
     // super admin; each staff doc carries a department. Staff create their
     // own Firebase Auth accounts — access only activates once whitelisted.
-    function isSuperAdmin() {
+    // ── AN ADDRESS IS AN IDENTITY ONLY ONCE IT IS PROVEN ─────────────
+    //
+    // Every staff decision below keys on `request.auth.token.email`,
+    // and that claim is whatever the account was CREATED with. Firebase
+    // Email/Password sign-up is open to the public (/account offers it
+    // directly), so anyone could register a soon-to-be-whitelisted
+    // staff address — or either of the two addresses just below, had
+    // they no Auth account yet — pick any password, and hold
+    // procurement.view, crm.view and bookings.view across the whole
+    // business. Nothing checked that the person could read mail at
+    // that address.
+    //
+    // `email_verified` is set by Firebase itself and cannot be forged
+    // by a client. Staff sign in with Google, which sets it true on
+    // every token, so no real account is locked out by this; an
+    // Email/Password squatter never clicks a link that went to the
+    // address's actual owner.
+    function verifiedEmail() {
       return request.auth != null
+        && request.auth.token.email_verified == true;
+    }
+    function isSuperAdmin() {
+      return verifiedEmail()
         && request.auth.token.email in [
           'm.mukhtar.ali445@gmail.com',
           'mavensflytravelandtours@gmail.com'
@@ -21,7 +42,7 @@ service cloud.firestore {
     }
     function isStaff() {
       return isSuperAdmin()
-        || (request.auth != null
+        || (verifiedEmail()
             && exists(staffPath())
             && get(staffPath()).data.enabled == true);
     }
@@ -218,8 +239,7 @@ service cloud.firestore {
     //
     // Firebase sets this claim itself; it cannot be forged by a client.
     function ownsEmail() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
+      return verifiedEmail()
         && resource.data.email == request.auth.token.email;
     }
 

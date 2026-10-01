@@ -134,7 +134,12 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   });
 });
 
-const as = (email) => env.authenticatedContext(email, { email }).firestore();
+// `email_verified: true` is what every real staff token carries — staff
+// sign in with Google, which sets it on every token — and what
+// isStaff()/isSuperAdmin() now require. §11 below is the one place a
+// context is built WITHOUT it, on purpose.
+const as = (email) =>
+  env.authenticatedContext(email, { email, email_verified: true }).firestore();
 
 console.log('\n── 1. The legacy account must NOT be locked out ──');
 {
@@ -1020,6 +1025,53 @@ console.log('\n§10. A customer hub needs a PROVEN address, not a typed one');
 
   await check('a verified stranger is still refused — the address must MATCH',
     () => assertFails(getDoc(doc(stranger, 'hotelRequests/req-own'))));
+}
+
+
+console.log('\n§11. A staff address is an identity only once it is PROVEN');
+{
+  // isStaff() and isSuperAdmin() keyed on `request.auth.token.email`
+  // alone. Firebase Email/Password sign-up is open to the public, so
+  // anyone could register a soon-to-be-whitelisted staff address — or
+  // either Super Admin address, had it no Auth account yet — pick any
+  // password, and hold procurement.view, crm.view and bookings.view
+  // across the whole business. `email_verified` is set by Firebase and
+  // cannot be forged; Google sign-in sets it true on every token, so no
+  // real account is locked out. A squatter never clicks a link that
+  // went to the address's actual owner.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'staff/newhire@mavensfly.dev'), {
+      name: 'New Hire', enabled: true, department: 'hotels',
+      permsConfigured: true, perms: { 'procurement.view': true },
+    });
+    await setDoc(doc(c.firestore(), 'hotelRequests/req-staffgate'), {
+      number: 'MF-REQ-GATE-1', email: 'somebody@example.com',
+      customerName: 'Bilal Ahmed', phone: '03211234567', city: 'Makkah',
+    });
+  });
+  const ctx = (email, verified) => env.authenticatedContext(email,
+    { email, email_verified: verified }).firestore();
+
+  // The squatter: the whitelisted address, no proof of it.
+  await check('a whitelisted staff address that is UNVERIFIED is refused',
+    () => assertFails(getDoc(doc(ctx('newhire@mavensfly.dev', false),
+      'hotelRequests/req-staffgate'))));
+  await check('and cannot list the collection either',
+    () => assertFails(getDocs(query(collection(
+      ctx('newhire@mavensfly.dev', false), 'hotelRequests'), limit(5)))));
+  // The real hire, signed in with Google.
+  await check('the same address, verified, reads as staff',
+    () => assertSucceeds(getDoc(doc(ctx('newhire@mavensfly.dev', true),
+      'hotelRequests/req-staffgate'))));
+
+  // The worst case: a Super Admin address squatted before it had an
+  // Auth account.
+  await check('an UNVERIFIED Super Admin address is refused',
+    () => assertFails(getDoc(doc(ctx('mavensflytravelandtours@gmail.com', false),
+      'hotelRequests/req-staffgate'))));
+  await check('the verified owner is still a Super Admin',
+    () => assertSucceeds(getDoc(doc(ctx('mavensflytravelandtours@gmail.com', true),
+      'hotelRequests/req-staffgate'))));
 }
 
 await env.cleanup();

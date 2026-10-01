@@ -201,7 +201,7 @@ const buyer = env.authenticatedContext('buyer-uid', {
   email: 'buyer@example.com', email_verified: true,
 }).firestore();
 const ops = env.authenticatedContext('ops-uid', {
-  email: 'ops@mavensfly.dev',
+  email: 'ops@mavensfly.dev', email_verified: true,
 }).firestore();
 // Verified, and still nobody: proving the address must MATCH, not
 // merely be proven.
