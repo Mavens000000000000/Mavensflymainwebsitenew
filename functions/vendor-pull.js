@@ -730,13 +730,32 @@ async function pullQuotes(db, fetchImpl) {
       const sheetId = String(r.sheetId || "");
       if (!sheetId || seen.has(sheetId)) continue;
       seen.add(sheetId);
-      vendors.push({
-        id: `campaign:${p.id}`,
-        name: `Campaign — ${r.name || p.id}`,
-        sheetId,
-        campaignId: p.id,
-        enabled: true,
-      });
+      // The book belongs to no vendor, but its rows do. The service
+      // tabs have no supplier column, so a quote can be attributed only
+      // when the routing names ONE supplier — which, since a shared
+      // book holds one row per request, is the only shape the fan-out
+      // delivers into it (request-fanout.js, "a shared book holds one
+      // row per request"). Attributed, the quote is filed under the
+      // real vendor: the desk's Need booking and Payment received then
+      // resolve a vendor record and a phone number, and the status
+      // pushes reach the row through the campaign's sheet (quote-
+      // outcome.js carries it). Filed under "campaign:<slug>" it was a
+      // quote nobody could act on — "selected vendor has no sheet",
+      // "vendor has no usable phone number" — on every campaign book.
+      // Unattributable (an older routing naming several), it is filed
+      // under the campaign as before, visibly, rather than guessed.
+      const ids = Array.isArray(r.vendorIds) ? r.vendorIds.map(String) : [];
+      const owner = ids.length === 1
+        ? vendors.find((v) => v.id === ids[0]) : null;
+      vendors.push(owner
+        ? { ...owner, sheetId, campaignId: p.id, campaignBook: true }
+        : {
+          id: `campaign:${p.id}`,
+          name: `Campaign — ${r.name || p.id}`,
+          sheetId,
+          campaignId: p.id,
+          enabled: true,
+        });
     }
   } catch { /* a campaign read failure must not stop vendor pulls */ }
 

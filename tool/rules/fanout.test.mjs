@@ -1019,6 +1019,28 @@ console.log('\n── 22. Campaign routing ──');
     gw.length === 1 && gw[0].payload.sheetId === 'CAMPAIGN_SHEET_ID' &&
     gw[0].payload.action === 'appendRequest',
     JSON.stringify(gw.map((g) => g.payload.sheetId)));
+
+  // (e2) A book shared by TWO suppliers holds one row per request, so
+  //      only the last to type would be read. Each row goes to its own
+  //      supplier's sheet, and the ledger says why.
+  campaignPages['book-promo-2'] = { name: 'Book Promo 2',
+    serviceKey: 'flight', mode: 'campaignVendors',
+    vendorIds: ['v-multi', 'v-flight'], sheetId: 'CAMPAIGN_SHEET_ID',
+    sheetTab: 'Air Tickets' };
+  received.length = 0;
+  written.updates.length = 0;
+  await fanOut(db, 'hotelRequests', 'req-c4b',
+    promoRequest(44, { campaignId: 'book-promo-2' }), sendWhatsApp, twilioConfig);
+  check('two suppliers are not squeezed into one row of one book',
+    !received.some((r) => r.payload.sheetId === 'CAMPAIGN_SHEET_ID'),
+    JSON.stringify(received.map((r) => [r.path, r.payload.sheetId])));
+  check('each row went to its own supplier',
+    received.some((r) => r.path === '/multi') &&
+    received.some((r) => r.path === '/flight'));
+  const recB = written.updates.find((u) => u.id === 'req-c4b' && u.d.fanout);
+  check('and the ledger says why',
+    /cannot share one book/.test(recB?.d.fanout?.campaignBook || ''),
+    JSON.stringify(recB?.d.fanout?.campaignBook));
   delete settings.gatewayUrl;
 
   // (f) An ordinary request is completely unaffected by any of this.

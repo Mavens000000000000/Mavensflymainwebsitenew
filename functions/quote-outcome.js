@@ -55,6 +55,40 @@ function tabFor(serviceKey) {
   return svc ? svc.tab : null;
 }
 
+/**
+ * Where a campaign request's row actually lives.
+ *
+ * A campaign routed to its own book delivered the request THERE, not
+ * to the vendor's sheet (request-fanout.js, deliverToVendor), and every
+ * status push for it — QUOTATION SELECTED/LOST, NEED BOOKING, PAYMENT
+ * RECEIVED — went to the vendor's own sheet, where the row never was:
+ * setRequestStatus answered found:false and the supplier was told
+ * nothing, while the desk read "ok". The fan-out uses the book only
+ * when ONE supplier was chosen (a book holds one row per request), so
+ * the same rule decides here: one supplier asked and a book on the
+ * routing means the row is on the book.
+ */
+async function campaignBook(db, request, fanout) {
+  const id = String((request && request.campaignId) ||
+    (fanout && fanout.campaignId) || "");
+  if (!id || !Array.isArray(fanout && fanout.vendors) ||
+      fanout.vendors.length !== 1) {
+    return null;
+  }
+  try {
+    const snap = await db.collection("campaignRouting").doc(id).get();
+    const r = (snap && snap.exists ? snap.data() : null) || {};
+    const sheetId = String(r.sheetId || "");
+    return sheetId ? { sheetId, tab: String(r.sheetTab || "") } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The vendor as the push should see it: on the book, if there is one. */
+const onBook = (vendor, book) =>
+  (book && vendor ? { ...vendor, sheetId: book.sheetId } : vendor);
+
 /** Shared gateway config + poster for the status writes. */
 async function gatewayDeps(db) {
   const settings = (await db.doc("settings/integrations").get()).data() || {};
@@ -90,10 +124,11 @@ async function announceQuoteSelection(db, requestId, request, { log } = {}) {
 
   const deps = await gatewayDeps(db);
   const vendors = await resolveVendors(db, fanout.vendors);
+  const book = await campaignBook(db, request, fanout);
   const results = await announceSelection(deps, {
-    fanoutVendors: vendors,
+    fanoutVendors: vendors.map((v) => onBook(v, book)),
     winnerVendorId,
-    tab,
+    tab: (book && book.tab) || tab,
     requestId: reference,
   });
   if (log) {
@@ -169,7 +204,9 @@ async function announceCustomerConfirmed(db, requestId, request,
   }
   const deps = await gatewayDeps(db);
   const [vendor] = await resolveVendors(db, [{ vendor: winnerVendorId }]);
-  const r = await announceWon(deps, { vendor, tab, requestId: reference });
+  const book = await campaignBook(db, request, fanout);
+  const r = await announceWon(deps, { vendor: onBook(vendor, book),
+    tab: (book && book.tab) || tab, requestId: reference });
   if (log) {
     log.info("vendor told the customer confirmed", {
       reference, vendor: winnerVendorId, ok: r.ok === true,
@@ -230,9 +267,11 @@ async function askSelectedVendor(db, requestId, request, opts, ask) {
 
   const deps = await gatewayDeps(db);
   const [vendor] = await resolveVendors(db, [{ vendor: winnerVendorId }]);
+  const book = await campaignBook(db, request, fanout);
   const baseNote = STATUS_NOTE[ask.status] || "";
   const sheet = await ask.push(deps, {
-    vendor, tab, requestId: reference,
+    vendor: onBook(vendor, book), tab: (book && book.tab) || tab,
+    requestId: reference,
     note: note ? `${baseNote} ${note}` : baseNote,
   });
 

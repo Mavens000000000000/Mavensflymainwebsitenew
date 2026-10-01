@@ -398,6 +398,12 @@ class CampaignRouting {
 
   /// The campaign's own spreadsheet (campaignVendors mode). Empty means
   /// rows go to each vendor's normal sheet.
+  ///
+  /// A book holds ONE row per request — the Gateway's appendRequest is
+  /// idempotent on Request ID — so it can carry ONE vendor. With more
+  /// than one in [vendorIds] the fan-out sends each row to its own
+  /// vendor's sheet and records why (`fanout.campaignBook`), and the
+  /// panel says so before the routing is saved.
   final String sheetId;
   final String sheetUrl;
   final String sheetTab;

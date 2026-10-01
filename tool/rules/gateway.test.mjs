@@ -13,6 +13,8 @@ const require = createRequire(import.meta.url);
 const { fanOut, escalateToBackups, postGateway, repairRequestRows } =
   require('../../functions/request-fanout.js');
 const { pullQuotes } = require('../../functions/vendor-pull.js');
+const { announceNeedBooking: needBookingOnBook } =
+  require('../../functions/quote-outcome.js');
 const { createApp } = require('../../server/app.js');
 
 let pass = 0, fail = 0;
@@ -1022,6 +1024,67 @@ console.log('\n== Test 12: attachment pasted AFTER the pull still arrives ==');
     !JSON.stringify(diag).includes('MF-REQ') &&
     !JSON.stringify(diag).includes('avenue'),
     JSON.stringify(diag));
+}
+
+console.log("\n== Test 15: a campaign book is the supplier's, and the status reaches it ==");
+{
+  // A campaign routed to its own spreadsheet was pulled as a synthetic
+  // vendor "campaign:<slug>", so its quote carried no supplier: Need
+  // booking answered "selected vendor has no sheet", and every status
+  // push went to the vendor's OWN sheet, where the row never was.
+  clearVendors();
+  await db.collection('vendors').doc('avenue').set({
+    name: 'Avenue Travels', enabled: true, sheetId: SHEET, phone: '0300 1112223',
+  });
+  const made = await postGateway(gw.url, { token: gw.state.token,
+    action: 'createVendorSheet', vendorName: 'Promo Book',
+    email: 'avenue@vendor.pk', services: ['Air Tickets'] });
+  const BOOK = made.parsed && made.parsed.sheetId;
+  check('the campaign book exists', !!BOOK, JSON.stringify(made.parsed || made.body));
+  await db.collection('campaignRouting').doc('promo-one').set({
+    name: 'Promo One', serviceKey: 'flight', mode: 'campaignVendors',
+    vendorIds: ['avenue'], sheetId: BOOK, sheetTab: 'Air Tickets',
+  });
+  const CREF = 'MF-REQ-20260812-CAMP';
+  await db.collection('hotelRequests').doc('r-camp').set({
+    number: CREF, requestRef: CREF, service: 'flight',
+    status: 'SENT_TO_VENDORS', city: 'Lahore → Jeddah', campaignId: 'promo-one',
+    fanout: { serviceKey: 'flight',
+      vendors: [{ vendor: 'avenue', name: 'Avenue Travels', mode: 'gateway' }] },
+  });
+  const ap = await postGateway(gw.url, { token: gw.state.token,
+    action: 'appendRequest', sheetId: BOOK, tab: 'Air Tickets',
+    row: { 'Request ID': CREF, 'City': 'Lahore → Jeddah', 'Adults': '1' } });
+  check('the request is on the book', ap.ok === true,
+    JSON.stringify(ap.parsed || ap.body));
+  const bookRow = gw.state.drive.get(BOOK).tabs.get('Air Tickets').rows
+    .find((r) => r['Request ID'] === CREF) || {};
+  Object.assign(bookRow, { 'Available': 'Yes', 'Rate': '95000',
+    'Currency': 'PKR', 'Submitted': true });
+  await pullQuotes(db, fetch);
+  const mine = (await db.doc(`hotelQuotes/avenue_${CREF}`).get()).data();
+  const synthetic =
+    (await db.doc(`hotelQuotes/campaign:promo-one_${CREF}`).get()).data();
+  check('the quote is filed under the supplier, not under the campaign',
+    !!mine && mine.rate === 95000 && mine.vendorName === 'Avenue Travels' &&
+    !synthetic,
+    JSON.stringify({ mine: mine && mine.vendorId, synthetic: !!synthetic }));
+  check('and the book row is stamped collected',
+    bookRow['Status'] === 'RECEIVED');
+  // The desk selects it and asks for a booking: the row is on the BOOK.
+  await db.collection('hotelRequests').doc('r-camp').update({
+    vendorOutcome: { selectedVendor: 'avenue' },
+    selectedQuoteId: `avenue_${CREF}`,
+  });
+  const reqDoc = (await db.doc('hotelRequests/r-camp').get()).data();
+  const nb = await needBookingOnBook(db, 'r-camp', reqDoc, {
+    sendWhatsApp: async () => ({ ok: true }),
+    twilioConfig: async () => ({ sid: 's', token: 't', from: 'whatsapp:+1' }),
+  });
+  check('Need booking reaches the row on the campaign book',
+    !!nb.sheet && nb.sheet.ok === true && nb.sheet.found === true &&
+    /NEED BOOKING/.test(String(bookRow['Status'] || '')),
+    JSON.stringify({ sheet: nb.sheet, status: bookRow['Status'] }));
 }
 
 console.log('\n== Test 13: a per-passenger row is read the way the sheet promised ==');

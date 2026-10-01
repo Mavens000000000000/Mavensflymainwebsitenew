@@ -1751,6 +1751,32 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     return writeOutcome(record, extra);
   }
 
+  // ── A SHARED BOOK HOLDS ONE ROW PER REQUEST ────────────────────────
+  //
+  // A campaign routed to its own spreadsheet delivers every chosen
+  // supplier's row into that one book, on the same tab, under the same
+  // Request ID — and appendRequest_ is idempotent on Request ID, so
+  // the book keeps ONE row. Two suppliers ticked meant one yellow
+  // quote block shared between them: whoever typed last won, the first
+  // to tick Submitted had the row pulled and stamped, and the other's
+  // price never reached the desk. The service tabs have no supplier
+  // column, so nothing downstream could even say whose price it was.
+  //
+  // A book carries one supplier. With more than one chosen, each row
+  // goes to its own supplier's sheet — every supplier is served — and
+  // the ledger says why, so the desk is not left wondering why the
+  // campaign book is empty. The routing panel refuses the shape going
+  // forward; this is for routings saved before it did.
+  let campaignForSheets = campaign;
+  let campaignBookNote = "";
+  if (campaign && campaign.sheetId && vendors.length > 1) {
+    campaignBookNote = `campaign ${campaign.campaignId}: ${vendors.length} ` +
+      "suppliers cannot share one book (it holds one row per request, so " +
+      "only the last to type would be read) — each row went to its own " +
+      "supplier's sheet";
+    campaignForSheets = { ...campaign, sheetId: "", sheetTab: "" };
+  }
+
   const deliveries = [];
 
   // ── Per-service pipeline switches (admin-configured, never code) ──────
@@ -1771,7 +1797,8 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
         return;
       }
       const { mode, r } = await deliverToVendor(
-        settings, entry, key, req, row, v, at, skipGatewaySheet, campaign);
+        settings, entry, key, req, row, v, at, skipGatewaySheet,
+        campaignForSheets);
       if (mode === "none") {
         deliveries.push({
           vendor: v.id, name: v.name || "", mode,
@@ -1992,6 +2019,7 @@ async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now,
     at: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(),
     serviceKey: key,
     vendors: deliveries,
+    ...(campaignBookNote ? { campaignBook: campaignBookNote } : {}),
     delivered,
     // True when suppliers were matched and NONE of their sheets took the
     // row. "0 quotes" and "nothing was ever delivered" must be
