@@ -573,6 +573,25 @@ already are:**
 
 Nothing else in the system calls this; it is yours to run once.
 
+## 🟡 Task 15 — Coolify: one API container at a time (1 minute)
+
+Every safety guard inside the API — the one that stops a notification
+going out twice, the one that stops a double-click starting two sheet
+migrations, the vendor-sheet pull clock — lives in the memory of **one**
+running copy of the server. Coolify's default *rolling update* starts
+the new copy, waits for it to pass its health check, and only **then**
+stops the old one — so for 30–60 seconds on every deploy **two copies
+run side by side**, both watching Firestore, both running the
+background jobs.
+
+1. Coolify → the **API** application → **General** → **Advanced**.
+2. Turn on **Consistent Container Names**.
+3. Save. The next deploy stops the old copy *before* starting the new
+   one (about one second of API downtime — the public site is static
+   and unaffected).
+
+`docs/COOLIFY-DEPLOY.md` Step 11 explains it.
+
 ## 🤝 Handing this list to an assistant
 
 [`COWORK-OWNER-TASKS.md`](COWORK-OWNER-TASKS.md) is this same list
