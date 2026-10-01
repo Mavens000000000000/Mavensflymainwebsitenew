@@ -29,6 +29,27 @@ const { stillCarriesContact } = require("./request-fanout");
 const MAX_DELIVERY_ATTEMPTS = 5;
 
 /**
+ * How long a message with NO sendAfter is left to the listener path
+ * before the flush treats it as the listener's failure and takes it.
+ *
+ * The listener (server/triggers.js) gives each document ONE attempt per
+ * process and then remembers it; its header says a failure "retries via
+ * the hourly flush". The flush skipped every document without a
+ * sendAfter — "create-path territory" — before it reached the attempt
+ * cap, and only quiet-hours deferrals carry sendAfter. So every reminder
+ * and every desk re-quote that met a Twilio 5xx, a network blip or an
+ * unconfigured Twilio stayed sent:false for ever: no retry, no give-up,
+ * and a deterministic id that could never be re-queued — until the next
+ * deploy replayed them all at once. Ten minutes is far longer than the
+ * listener takes to either send or stamp its failure.
+ */
+const CREATE_PATH_GRACE_MS = 10 * 60000;
+
+/** A chase this old is noise, not a reminder: a supplier nagged two
+ *  days late about a request the desk has long since settled. */
+const STALE_AFTER_MS = 48 * 3600000;
+
+/**
  * Stops the queue from ever considering this message again.
  *
  * `sent: true` is what does it — both the listener and this flush query
@@ -68,7 +89,21 @@ async function flushDeferredMessages(db, deps) {
   for (const doc of held.docs) {
     const msg = doc.data() || {};
     if (msg.sendAfter && Date.parse(msg.sendAfter) > nowMs) continue;
-    if (!msg.sendAfter) continue; // create-path territory
+    if (!msg.sendAfter) {
+      const queued = Date.parse(String(msg.at || ""));
+      // Fresh: the listener is still on it.
+      if (Number.isFinite(queued) && queued > nowMs - CREATE_PATH_GRACE_MS) {
+        continue;
+      }
+      // Ancient: retire it rather than resurrect a stale chase.
+      if (Number.isFinite(queued) && queued < nowMs - STALE_AFTER_MS) {
+        await giveUp(doc, { ...msg,
+          error: `stale — queued ${msg.at}, never delivered` +
+            (msg.error ? `; last: ${msg.error}` : "") });
+        abandoned++;
+        continue;
+      }
+    }
     if (Number(msg.attempts || 0) >= MAX_DELIVERY_ATTEMPTS) {
       await giveUp(doc, msg);
       abandoned++;

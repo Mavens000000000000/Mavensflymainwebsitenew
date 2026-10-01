@@ -1031,6 +1031,36 @@ listeners.stop();
   ok(sends.filter((b) => b === 'keeps failing').length === sendsAtRetire,
     'a retired message is invisible to every later flush');
 
+  // ── THE LISTENER'S FAILURES ARE THE FLUSH'S TO RETRY ──────────────
+  //
+  // A message with no sendAfter — a reminder, a desk re-quote — got
+  // ONE attempt from the listener and was then skipped by every flush
+  // as "create-path territory": no retry, no give-up, for ever.
+  const dropped = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'listener dropped it',
+    sent: false, at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+    attempts: 1, error: 'Twilio not configured',
+  });
+  const fresh = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'just queued',
+    sent: false, at: new Date().toISOString(),
+  });
+  const stale = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'three days old',
+    sent: false, at: new Date(Date.now() - 3 * 86400_000).toISOString(),
+  });
+  await flushDeferredMessages(db, flushDeps);
+  ok(sends.includes('listener dropped it') &&
+     (await dropped.get()).data().attempts === 2,
+    'a message the listener failed on two hours ago is retried and counted');
+  ok(!sends.includes('just queued') &&
+     (await fresh.get()).data().attempts === undefined,
+    'a message queued seconds ago is still the listener\'s');
+  const st = (await stale.get()).data();
+  ok(!sends.includes('three days old') && st.sent === true &&
+     /stale/.test(st.error || ''),
+    'a chase three days old is retired, not resurrected');
+
   // ── THE GATE THE LISTENER PATH HAS ─────────────────────────────────
   //
   // deliverVendorMessage refuses a body carrying customer contact
@@ -1042,10 +1072,9 @@ listeners.stop();
     vendorId: 'v1', requestRef: REF, sent: false, sendAfter: past,
     body: 'Please confirm. Guest will call you on 0300 9998888.',
   });
-  const before = sends.length;
   await flushDeferredMessages(db, flushDeps);
   const lk = (await leaky.get()).data();
-  ok(sends.length === before,
+  ok(!sends.some((b) => /9998888/.test(String(b))),
     'a queued message carrying a phone number is NOT sent');
   ok(lk.sent === false && /contact details/.test(String(lk.error || '')),
     'it is refused, with the reason on the document');

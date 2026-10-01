@@ -410,6 +410,33 @@ console.log('\nM. the heal pass catches what the listener missed');
     { ref: { id: 'b', set: async () => {} },
       data: () => booking({ number: 'MF-BKG-2', updatedAt: 'u2',
         bookingMirror: { for: 'u2', status: 'ok' } }) },
+    // Failed a minute ago, three times: backing off (20 min after the
+    // third failure), so this pass leaves it alone.
+    { ref: { id: 'c', set: async () => {} },
+      data: () => booking({ number: 'MF-BKG-3',
+        updatedAt: '2026-08-20T08:00:00.000Z',
+        bookingMirror: { status: 'error', attempts: 3,
+          at: new Date(NOW.getTime() - 60000).toISOString(),
+          error: 'gateway 500' } }) },
+    // Failed three times, two hours ago: due again.
+    { ref: { id: 'd', set: async () => {} },
+      data: () => booking({ number: 'MF-BKG-4',
+        updatedAt: '2026-08-20T08:00:00.000Z',
+        bookingMirror: { status: 'error', attempts: 3,
+          at: new Date(NOW.getTime() - 2 * 3600000).toISOString(),
+          error: 'gateway 500' } }) },
+    // Failed twelve times: left alone until the booking changes.
+    { ref: { id: 'e', set: async () => {} },
+      data: () => booking({ number: 'MF-BKG-5',
+        updatedAt: '2026-08-20T08:00:00.000Z',
+        bookingMirror: { status: 'error', attempts: 12,
+          at: '2026-08-20T09:00:00.000Z', error: 'gateway 500' } }) },
+    // Failed twelve times but EDITED since: retried at once.
+    { ref: { id: 'f', set: async () => {} },
+      data: () => booking({ number: 'MF-BKG-6',
+        updatedAt: '2026-08-22T08:30:00.000Z',
+        bookingMirror: { status: 'error', attempts: 12,
+          at: '2026-08-22T08:00:00.000Z', error: 'gateway 500' } }) },
   ];
   let posts = 0;
   const db = {
@@ -439,10 +466,25 @@ console.log('\nM. the heal pass catches what the listener missed');
     settings: { gatewayUrl: 'g', bookingSheetId: 'S' },
     now: () => NOW,
   });
-  check('it scans a bounded window', r.scanned === 2);
-  check('and writes only what is behind',
-    r.synced === 1 && posts === 1,
-    'a heal pass that rewrites everything is a heal pass nobody can run');
+  check('it scans a bounded window', r.scanned === 6);
+  check('and writes only what is behind and DUE',
+    r.synced === 3 && posts === 3,
+    `synced ${r.synced}, posted ${posts} — a (never tried), d (due), f (edited)`);
+  check('a booking inside its back-off is left alone, and counted',
+    r.backedOff === 2, `backedOff=${r.backedOff}`);
+  // The gateway refusing everything: three identical failures stop the
+  // pass rather than stamping every booking with the same sentence.
+  posts = 0;
+  const dead = await runBookingMirrorHeal(db, {
+    postGateway: async () => { posts++; return {
+      ok: false, status: 200, parsed: { error: 'unauthorized' },
+      body: '{"error":"unauthorized"}' }; },
+    settings: { gatewayUrl: 'g', bookingSheetId: 'S' },
+    now: () => NOW,
+  });
+  check('a Gateway refusing every upsert halts the pass after three',
+    /unauthorized/.test(dead.halted || '') && posts === 3,
+    JSON.stringify({ halted: dead.halted, posts }));
   const off = await runBookingMirrorHeal(db, {
     postGateway: async () => { throw new Error('should not be called'); },
     settings: {},

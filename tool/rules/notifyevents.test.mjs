@@ -271,6 +271,45 @@ test('WhatsApp goes only to VERIFIED numbers on an allowed event',
     assert.equal(n.delivered, true);
   });
 
+test('a notification is delivered ONCE, whichever consumer gets there second',
+  async () => {
+    // The listener and the three-minute sweep both called deliverOutbox
+    // on the same fresh document, and nothing was written before the
+    // sends — so a lead that landed just before a sweep tick reached
+    // every channel twice. The first consumer claims the document; the
+    // second finds the claim and steps back.
+    const sent = [];
+    const db = fakeDb({ ceoWhatsApp: '+923257359610' });
+    const { n, ref } = outboxDoc({
+      event: 'lead.new', dept: 'umrah', title: 'New lead', at: 'x' });
+    const deps = {
+      twilioConfig: async () => twilio,
+      sendWhatsApp: async (a, b, c, to) => { sent.push(to); return { ok: true }; },
+      now: () => new Date('2026-08-22T09:00:00Z'),
+    };
+    const first = await deliverOutbox(db, null, n, ref, deps);
+    const after = sent.length;
+    assert.ok(after > 0 && !first.skipped, 'the first consumer delivers');
+    assert.equal(n.claimedAt, '', 'and releases its claim with the outcome');
+    // The sweep, 30 s later, with the document as its query returned it
+    // (delivered:true by now in reality; here only the claim is tested).
+    // The claim as the sweep would read it mid-send: the first
+    // consumer wrote claimedAt before its sends and releases it with
+    // the outcome, so the document is replayed as it stood in between.
+    const midSend = { ...n, delivered: false, whatsappSentTo: [],
+      claimedAt: '2026-08-22T09:00:00.000Z' };
+    const second = await deliverOutbox(db, null, midSend,
+      ref, { ...deps, now: () => new Date('2026-08-22T09:00:30Z') });
+    assert.match(String(second.skipped || ''), /claimed/);
+    assert.equal(sent.length, after, 'nothing was sent a second time');
+    // Six minutes on, a claim is stale: whoever held it has long
+    // finished or died, and the document may be retried.
+    const third = await deliverOutbox(db, null,
+      { ...midSend }, ref,
+      { ...deps, now: () => new Date('2026-08-22T09:06:00Z') });
+    assert.ok(!third.skipped, 'a stale claim does not block for ever');
+  });
+
 test('an UNVERIFIED number is not a channel', async () => {
   const sent = [];
   const people = [{ ...staff[0], phoneVerified: false }];
@@ -435,7 +474,7 @@ test('the sweep releases what the listener cannot', async () => {
 test('nothing in the queue is a quiet sweep', async () => {
   const r = await sweepOutbox(fakeDb(), null, {
     twilioConfig: async () => twilio, sendWhatsApp: async () => ({}) });
-  assert.deepEqual(r, { scanned: 0, sent: 0, held: 0, failed: 0 });
+  assert.deepEqual(r, { scanned: 0, sent: 0, held: 0, failed: 0, skipped: 0 });
 });
 
 test('the sweep is wired to a cron and the engine to one entry point',
