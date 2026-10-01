@@ -535,6 +535,34 @@ somebody meant.
 
 ---
 
+## 🟡 Task 14 — Lower-case old customer emails, once (2 minutes)
+
+**Why.** Until the fix in PR #217, every public form saved a customer's
+email exactly as typed — capitals and all. The My Account hub (and the
+security rule behind it) matches on the lower-case form, because that is
+how Firebase stores a signed-in address. So a customer who typed
+`Bilal@Example.com` on the booking form, then signed in and confirmed
+their email, saw an empty hub and was told they had no bookings. New
+forms lower-case on the way in now; this repairs the records already
+saved.
+
+**What it does.** Only the `email` field, only where it has capitals or
+stray spaces, only on requests, bookings and inquiries. It deletes
+nothing and adds nothing. It is a DRY RUN unless you add `--apply`, and
+the dry run prints every record it would change — before and after.
+
+**Do this on the server (the Coolify host), where the API's credentials
+already are:**
+
+1. `cd server && npm ci`
+2. `node ../tool/backfill/lowercase-emails.mjs` — read the list it prints.
+   Expect a handful; each line is `collection/id "As@Typed.com" → "as@typed.com"`.
+3. If the list looks right: `node ../tool/backfill/lowercase-emails.mjs --apply`
+4. It ends with `N written`. Run step 2 again — it should now say
+   `0 carry a mixed-case email`.
+
+Nothing else in the system calls this; it is yours to run once.
+
 ## 🤝 Handing this list to an assistant
 
 [`COWORK-OWNER-TASKS.md`](COWORK-OWNER-TASKS.md) is this same list
