@@ -207,5 +207,23 @@ console.log('\n6. an outcome always reaches the operator');
     'a server that encodes and a client that does not is the same bug twice');
 }
 
+console.log('\n7. an address is an identity only once it is proven — at every gate');
+
+{
+  // firestore.rules requires email_verified == true for staff and
+  // customers. The server decodes the same token in two places —
+  // requireStaff and /admin/gateway — and neither asked. Closing the
+  // rules alone would have left the API open to the identical token.
+  const sites = (APP.match(/const decoded = await auth\.verifyIdToken\(idToken\);/g) || []).length;
+  const asks = (APP.match(/verified = decoded\.email_verified === true;/g) || []).length;
+  check('every token-decoding site reads email_verified',
+    sites >= 2 && asks === sites, `decode sites=${sites}, asking=${asks}`);
+  check('and refuses when it is not true',
+    (APP.match(/email not verified — sign in with Google/g) || []).length === sites);
+  check('the rules ask the same, through one helper',
+    /function verifiedEmail\(\)/.test(RULES) &&
+    /request\.auth\.token\.email_verified == true/.test(RULES));
+}
+
 console.log(`\n  ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

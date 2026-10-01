@@ -56,7 +56,7 @@ const ok = (cond, name) => {
 function appAs(email) {
   return createApp(db, { log, auth: {
     verifyIdToken: async () => (email
-      ? { email }
+      ? { email, email_verified: true }
       : Promise.reject(new Error('bad token'))),
   } });
 }

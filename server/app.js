@@ -671,11 +671,27 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       return { ok: false, status: 401, error: "sign in required" };
     }
     let email = "";
+    let verified = false;
     try {
       const decoded = await auth.verifyIdToken(idToken);
       email = String(decoded.email || "").toLowerCase();
+      verified = decoded.email_verified === true;
     } catch {
       return { ok: false, status: 401, error: "invalid token" };
+    }
+    // ── THE SAME QUESTION THE RULES NOW ASK ───────────────────────────
+    //
+    // firestore.rules requires `email_verified == true` before an
+    // address counts as a staff identity: Email/Password sign-up is
+    // open to the public, so a squatter could register a soon-to-be-
+    // whitelisted address and pass `staff/{email}` on the strength of
+    // having typed it. This gate read `decoded.email` and nothing else,
+    // so closing Firestore alone would have left the API open to the
+    // identical token. Three gates, one rule. Firebase sets this claim
+    // itself; staff sign in with Google, which sets it on every token.
+    if (!verified) {
+      return { ok: false, status: 403,
+        error: "email not verified — sign in with Google" };
     }
     if (SUPER_ADMINS.includes(email)) return { ok: true, email };
     const staff = email
@@ -1156,11 +1172,21 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         return;
       }
       let email = "";
+      let verified = false;
       try {
         const decoded = await auth.verifyIdToken(idToken);
         email = String(decoded.email || "").toLowerCase();
+        verified = decoded.email_verified === true;
       } catch {
         res.status(401).json({ error: "invalid token" });
+        return;
+      }
+      // Same reasoning as requireStaff: an unproven address is not an
+      // identity, whatever staff/{email} says.
+      if (!verified) {
+        log.warn("admin gateway denied: email not verified", { email });
+        res.status(403).json({
+          error: "email not verified — sign in with Google" });
         return;
       }
       let allowed = SUPER_ADMINS.includes(email);

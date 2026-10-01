@@ -374,7 +374,7 @@ console.log('\n== cap and tiers: 7 vendors, cap 5, backups reserved ==');
 console.log('\n== Tests 7, 8, 10: the admin buttons, through the API ==');
 {
   const auth = { verifyIdToken: async (t) =>
-    t === 'good' ? { email: 'm.mukhtar.ali445@gmail.com' }
+    t === 'good' ? { email: 'm.mukhtar.ali445@gmail.com', email_verified: true }
       : Promise.reject(new Error('bad')) };
   const app = createApp(db, { log: quiet, auth });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
@@ -1037,7 +1037,7 @@ console.log('\n== The API honours the rules\' legacy clause ==');
     department: 'hotels', enabled: true, role: 'staff',
     perms: {}, permsConfigured: true });
   const app2 = createApp(db, { log: quiet,
-    auth: { verifyIdToken: async (t) => ({ email: t }) } });
+    auth: { verifyIdToken: async (t) => ({ email: t, email_verified: true }) } });
   const srv2 = await new Promise((r) => {
     const s2 = app2.listen(0, '127.0.0.1', () => r(s2)); });
   const hit = (tok) => fetch(

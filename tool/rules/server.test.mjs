@@ -431,7 +431,7 @@ console.log('9b. /admin/gateway answers 202 + a truthful job (DEFECT C)');
     sheetToken: 'TEST-TOKEN',
   }, { merge: true });
   const authedApp = createApp(db, { log, auth: {
-    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
   } });
   const aSrv = await new Promise((r) => {
     const s = authedApp.listen(0, '127.0.0.1', () => r(s));
@@ -537,7 +537,7 @@ console.log('9d. testEmail action + the SMTP credential vault');
     sheetToken: 'TEST-TOKEN',
   }, { merge: true });
   const authedApp2 = createApp(db, { log, auth: {
-    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
   } });
   const aSrv2 = await new Promise((r) => {
     const s = authedApp2.listen(0, '127.0.0.1', () => r(s));
@@ -598,7 +598,7 @@ console.log('9e. vendor OTP verification + template test, through Twilio');
   };
   try {
     const authedApp3 = createApp(db, { log, auth: {
-      verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+      verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
     } });
     const aSrv3 = await new Promise((r) => {
       const s = authedApp3.listen(0, '127.0.0.1', () => r(s));
@@ -1072,7 +1072,7 @@ console.log('17. mutating gateway jobs are serialized per sheet');
     sheetToken: 'TEST-TOKEN',
   }, { merge: true });
   const lockedApp = createApp(db, { log, auth: {
-    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
   } });
   const lSrv = await new Promise((r) => {
     const s = lockedApp.listen(0, '127.0.0.1', () => r(s));
@@ -1140,8 +1140,14 @@ console.log('\n9j. readLeadsSheet opens a REGISTERED sheet, and only that');
     sheetWebhookUrl: 'https://script.google.com/legacy/exec',
   });
 
+  // `email_verified: true` is what every Google token carries and what
+  // both server gates now require; `appUnverified` below is the one
+  // deliberate exception.
   const appAs = (email) => createApp(db, { log, auth: {
-    verifyIdToken: async () => ({ email }),
+    verifyIdToken: async () => ({ email, email_verified: true }),
+  } });
+  const appUnverified = (email) => createApp(db, { log, auth: {
+    verifyIdToken: async () => ({ email, email_verified: false }),
   } });
   const serve = async (a) => {
     const srv2 = await new Promise((r) => {
@@ -1245,6 +1251,23 @@ console.log('\n9j. readLeadsSheet opens a REGISTERED sheet, and only that');
   ok(g.status === 403,
     'a staff row with no `enabled` field is refused, as the rules refuse it');
   ghost.srv.close();
+
+  // 7. THE SQUATTER. A whitelisted, enabled staffer — but the token's
+  //    address was never verified: an Email/Password account somebody
+  //    created for an address they do not own. firestore.rules refuses
+  //    it; this proves the API refuses the identical token too, instead
+  //    of trusting staff/{email} on the strength of a typed address.
+  const squat = await serve(appUnverified('sheets@mavensfly.test'));
+  const sq = await fetch(`${squat.base}/admin/gateway`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer x' },
+    body: JSON.stringify({ action: 'readLeadsSheet', sheetId: 'LEADS-1' }),
+  });
+  const sqBody = await sq.json().catch(() => ({}));
+  ok(sq.status === 403 && /not verified/i.test(String(sqBody.error || '')),
+    'an UNVERIFIED token is refused by the API, whatever staff/{email} says');
+  squat.srv.close();
 
   gw.close();
 }
