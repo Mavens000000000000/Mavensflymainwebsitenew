@@ -324,7 +324,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
                 // manual:true — the desk's "Send to vendors" click releases
                 // requests held by autoFanout=false or a fixed field.
                 await fanOut(db, collection, doc.id, clean,
-                  sendWhatsApp, twilioConfig, undefined, { manual: true });
+                  sendWhatsApp, twilioConfig, undefined, { manual: true, log });
                 log.info("refanout done", { collection, id: doc.id });
               } catch (e) {
                 await doc.ref
@@ -341,7 +341,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
             withGuard(`fanout:${collection}:${doc.id}`, async () => {
               try {
                 await fanOut(db, collection, doc.id, data,
-                  sendWhatsApp, twilioConfig);
+                  sendWhatsApp, twilioConfig, undefined, { log });
                 log.info("fanout done", { collection, id: doc.id });
               } catch (e) {
                 // Never leave it unmarked: an unmarked doc would be

@@ -215,6 +215,13 @@ console.log('\nB. the real fan-out, against the mirror');
   check('the imported lead landed a register row (CRM- identity)',
     !!crmRow && crmRow[1]['Customer Name'] === 'Imported Person');
 
+  // The fan-out now creates the public mirror for a request whose form
+  // never wrote one (reconcileMirror in request-fanout.js), stamped
+  // "now". The refresher below must see exactly ONE change, so the
+  // mirror MF-REQ-1 gained is dated before the watermark.
+  await db.collection('hotelRequestStatus').doc('MF-REQ-1').set({
+    status: 'new', updatedAt: '2026-08-18T09:00:00Z',
+  });
   // The status refresher: mirror-side row gets its Status refreshed.
   await db.collection('hotelRequestStatus').doc('MF-REQ-2').set({
     status: 'quoted', updatedAt: '2026-08-19T09:00:00Z',

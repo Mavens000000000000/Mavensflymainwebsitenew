@@ -33,7 +33,7 @@
  */
 
 const express = require("express");
-const { trackByPhone } = require("../functions/track");
+const { trackByPhone, trackByRef } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
 
 /**
@@ -539,8 +539,13 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     const phone = String(
       (req.query && req.query.phone) || (req.body && req.body.phone) || ""
     );
-    if (!phone) {
-      res.status(400).json({ error: "phone required" });
+    // By reference as well, through the same door. The browser used to
+    // read the mirror document directly for this; see trackByRef.
+    const ref = String(
+      (req.query && req.query.ref) || (req.body && req.body.ref) || ""
+    );
+    if (!phone && !ref) {
+      res.status(400).json({ error: "phone or ref required" });
       return;
     }
     // ── WHY A PUBLIC LOOKUP NEEDS A CEILING ────────────────────────
@@ -593,7 +598,9 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       return;
     }
     try {
-      const found = await trackByPhone(db, phone);
+      const found = ref
+        ? await trackByRef(db, ref)
+        : await trackByPhone(db, phone);
       // 200 with found:false rather than 404 — a different status code
       // for "no such request" is an oracle worth nothing to the visitor
       // and something to anyone probing numbers.

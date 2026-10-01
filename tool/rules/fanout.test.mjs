@@ -45,6 +45,8 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // ── A fake Firestore, only the surface fanOut touches ───────────────────
 const written = { notificationOutbox: [], requestFanout: [], updates: [] };
+/** Pre-existing public mirror documents, by request number. */
+const mirrorSeed = {};
 const vendors = [
   { id: 'v-hotel', name: 'Makkah Rooms', phone: '03001234567',
     services: ['hotel'], sheetWebhookUrl: `${base}/hotel`, enabled: true },
@@ -128,9 +130,11 @@ const db = {
       // collection answers "no such document", which is what the
       // production code treats as "not a campaign".
       get: async () => ({
-        exists: name === 'campaignRouting' && !!campaignPages[id],
+        exists: (name === 'campaignRouting' && !!campaignPages[id])
+          || (name === 'hotelRequestStatus' && !!mirrorSeed[id]),
         data: () =>
-          (name === 'campaignRouting' ? campaignPages[id] : undefined),
+          (name === 'campaignRouting' ? campaignPages[id]
+            : name === 'hotelRequestStatus' ? mirrorSeed[id] : undefined),
       }),
       update: async (d) => { written.updates.push({ name, id, d }); },
       set: async (d) => { (written[name] ||= []).push({ id, ...d }); },
@@ -1470,6 +1474,57 @@ console.log('\n§18f. one channel refused it; the other delivered it');
   const ms = Date.now() - t0;
   check('a booking with a 200 KB receipt normalises in well under a second',
     ms < 500, `${ms}ms — it was 23,293ms before the pattern was bounded`);
+}
+
+console.log('\n── The tracking mirror says what the REQUEST says ──');
+{
+  // Request numbers are sequential and the mirror's `create` is public,
+  // so a stranger could pre-create tomorrow's numbers with THEIR
+  // phoneKey. The customer's own write was then an update (staff-only)
+  // that failed silently, and every later server write — status, the
+  // tentative rate, the approved ticket — merged into the stranger's
+  // document, which THEIR phone then tracked.
+  mirrorSeed['MF-REQ-20260811-0900'] = { status: 'newRequest',
+    hotel: 'squatted', city: 'nowhere', phoneKey: '999999999' };
+  received.length = 0;
+  await fanOut(db, 'hotelRequests', 'sq1', {
+    requestRef: 'MF-REQ-20260811-0900', number: 'MF-REQ-20260811-0900',
+    service: 'hotel', city: 'Makkah', hotelName: 'Swissotel',
+    customerName: 'Real Customer', phone: '03210000009', status: 'NEW',
+    createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  const fixed = (written.hotelRequestStatus || []).find(
+    (w) => w.id === 'MF-REQ-20260811-0900' && w.phoneKey);
+  check("a mirror carrying a stranger's phoneKey is rewritten to the customer's",
+    !!fixed && fixed.phoneKey === '210000009', JSON.stringify(fixed));
+  check('and the text the stranger typed goes with it',
+    !!fixed && fixed.hotel === 'Swissotel' && fixed.city === 'Makkah');
+
+  // The honest case costs a read and writes nothing.
+  mirrorSeed['MF-REQ-20260811-0901'] = { status: 'newRequest',
+    hotel: 'Deluxe · Makkah', city: 'Makkah, Saudi Arabia',
+    phoneKey: '210000010' };
+  await fanOut(db, 'hotelRequests', 'sq2', {
+    requestRef: 'MF-REQ-20260811-0901', number: 'MF-REQ-20260811-0901',
+    service: 'hotel', city: 'Makkah', customerName: 'Honest Customer',
+    phone: '03210000010', status: 'NEW', createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  check('a mirror that matches its request is left exactly as the form wrote it',
+    !(written.hotelRequestStatus || []).some(
+      (w) => w.id === 'MF-REQ-20260811-0901' && 'phoneKey' in w));
+
+  // No mirror at all — the form's write never landed. The server makes
+  // one, so the customer can still track by phone.
+  await fanOut(db, 'hotelRequests', 'sq3', {
+    requestRef: 'MF-REQ-20260811-0902', number: 'MF-REQ-20260811-0902',
+    service: 'hotel', city: 'Madinah', customerName: 'Offline Customer',
+    phone: '03210000011', status: 'NEW', createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  const made = (written.hotelRequestStatus || []).find(
+    (w) => w.id === 'MF-REQ-20260811-0902' && w.phoneKey);
+  check('a missing mirror is created from the request',
+    !!made && made.phoneKey === '210000011' && made.city === 'Madinah' &&
+    made.status === 'NEW', JSON.stringify(made));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

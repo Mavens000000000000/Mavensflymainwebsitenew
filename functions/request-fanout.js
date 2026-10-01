@@ -77,6 +77,7 @@ const { loadVendorTemplates, pickTemplate, templateVariables,
 const { gatewayRow, missingRequiredFields, emptyRequirementPayload,
   routeOf: gwRouteOf } = require("./vendor-row.js");
 const { count } = require("./read-meter.js");
+const { phoneKeyOf } = require("./track.js");
 
 const SOURCES = ["inquiries", "bookings", "hotelRequests"];
 
@@ -1294,10 +1295,61 @@ function campaignLeadNotifications(db, campaign, req, data, collection, id) {
   return ops;
 }
 
+/**
+ * The public tracking mirror says what the REQUEST says, not what a
+ * browser said.
+ *
+ * `hotelRequestStatus/{number}` is created by the public form — the
+ * rules let anyone create one — and request numbers are sequential:
+ * MF-REQ-<day>-0001, 0002, 0003… So a stranger could pre-create
+ * tomorrow's numbers carrying THEIR phoneKey. The real customer's own
+ * write was then an update (staff-only) and failed silently, and every
+ * later server write — the status, the tentative rate, the approved
+ * ticket — merged into the stranger's document. The customer tracking
+ * by phone found nothing; the stranger, tracking by theirs, read the
+ * customer's price and flight.
+ *
+ * The fan-out is the first server-side touch every request gets, so it
+ * makes the mirror agree with the request document it was built from.
+ * Only the identity fields are written, only when they disagree — a
+ * healthy request costs one read here — and a mirror the form never
+ * managed to write is created, so phone tracking works for that
+ * customer too. A rewrite is logged with the reference: it is either
+ * the squat above or a form storing the key differently, and somebody
+ * should know which.
+ */
+async function reconcileMirror(db, req, data, log) {
+  if (req.kind !== "procurement" || !req.number) return;
+  const ref = db.collection("hotelRequestStatus").doc(String(req.number));
+  const phoneKey = phoneKeyOf(req.customer.phone);
+  const city = String(data.city || "").trim();
+  const hotel = String(data.hotelName || data.hotel || "").trim() || city;
+  let cur = null;
+  try {
+    const snap = await ref.get();
+    cur = snap && snap.exists ? (snap.data() || {}) : null;
+  } catch {
+    return; // a read failure must never hold up a delivery
+  }
+  if (cur && (!phoneKey || cur.phoneKey === phoneKey)) return;
+  const patch = {
+    ...(phoneKey ? { phoneKey } : {}),
+    hotel, city,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!cur) patch.status = String(data.status || "newRequest");
+  else if (log && log.warn) {
+    log.warn("tracking mirror did not match its request — rewritten",
+      { reference: req.number });
+  }
+  await ref.set(patch, { merge: true }).catch(() => {});
+}
+
 async function fanOut(db, collection, id, data, sendWhatsApp, twilioConfig, now, opts) {
   const manual = !!(opts && opts.manual);
   const at = Number.isFinite(now) ? now : Date.now();
   const req = normalise(collection, id, data);
+  await reconcileMirror(db, req, data, opts && opts.log);
   const key = serviceKey(req.service);
   const row = sheetRow(req);
 

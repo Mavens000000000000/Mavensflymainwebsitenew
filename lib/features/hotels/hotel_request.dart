@@ -688,8 +688,21 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
   /// A key no server payload carries, so it cannot collide with one.
   static const _kThrottled = r'$throttled';
 
-  Future<Map<String, dynamic>?> _trackByPhone(String digits) async {
-    final uri = Uri.parse('$kApiBase/trackRequest?phone=$digits');
+  Future<Map<String, dynamic>?> _trackByPhone(String digits) =>
+      _lookup(Uri.parse('$kApiBase/trackRequest?phone=$digits'));
+
+  /// By reference, on the server too. This used to `get` the mirror
+  /// document straight from Firestore — "the reference is the id, so
+  /// having it is the permission" — but the document carries the phone
+  /// key, and references are sequential (`MF-REQ-<day>-0001`, 0002, …):
+  /// two hundred gets a day, by number, read every customer's phone off
+  /// a public collection. The server answers through the same allowlist
+  /// and the same per-connection ceiling as the phone lookup.
+  Future<Map<String, dynamic>?> _trackByRef(String reference) =>
+      _lookup(Uri.parse(
+          '$kApiBase/trackRequest?ref=${Uri.encodeQueryComponent(reference)}'));
+
+  Future<Map<String, dynamic>?> _lookup(Uri uri) async {
     try {
       final r = await http
           .get(uri)
@@ -722,7 +735,6 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       if (!FirebaseBootstrap.initialized) {
         throw Exception('offline');
       }
-      final db = FirebaseFirestore.instance;
       Map<String, dynamic>? data;
       final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
       final upper = input.toUpperCase();
@@ -736,12 +748,9 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       // Phone numbers have no letters, so this covers both formats and
       // anything the desk issues next.
       if (RegExp(r'[A-Z]').hasMatch(upper)) {
-        // A `get` by document id: the reference is the id, so having it
-        // is the permission. This is the one path that still talks to
-        // Firestore directly.
-        final doc =
-            await db.collection('hotelRequestStatus').doc(upper).get();
-        data = doc.data();
+        // Reference lookup, on the server — see _trackByRef for why
+        // this no longer reads the mirror document directly.
+        data = await _trackByRef(upper);
       } else if (digits.length >= 7) {
         // Phone lookup runs on the server now.
         //

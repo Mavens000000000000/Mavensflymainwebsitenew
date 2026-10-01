@@ -233,10 +233,16 @@ console.log('\n── 4b. The tracking mirror is gettable, NOT listable ──')
 {
   const anon = env.unauthenticatedContext().firestore();
   const mirror = collection(anon, 'hotelRequestStatus');
-  // `get` stays public: the document id IS the customer's reference, so
-  // reading one means you were given it.
-  await check('a customer with their reference can track it', () =>
-    assertSucceeds(getDoc(doc(anon, 'hotelRequestStatus/MF-REQ-260810-1111'))));
+  // `get` is staff-only too. "The document id IS the customer's
+  // reference, so reading one means you were given it" held until the
+  // numbers were noticed to be sequential — MF-REQ-<day>-0001, 0002… —
+  // and the document to carry phoneKey. The customer's reference lookup
+  // goes through the trackRequest function, like the phone one.
+  await check('a stranger cannot read a mirror document by its guessable number', () =>
+    assertFails(getDoc(doc(anon, 'hotelRequestStatus/MF-REQ-260810-1111'))));
+  await check('staff can', () =>
+    assertSucceeds(getDoc(doc(as('legacy@mavensfly.dev'),
+      'hotelRequestStatus/MF-REQ-260810-1111'))));
   // `list` does not. `allow read` grants both, and a listable collection
   // of trailing phone digits, hotels and dates is the agency's entire
   // customer book published to the internet. Nine digits is not a

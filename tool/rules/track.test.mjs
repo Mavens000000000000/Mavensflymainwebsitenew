@@ -7,7 +7,7 @@
  * stays public — is in rules.test.mjs, against the emulator. This covers
  * what the function hands back.
  */
-import { trackByPhone, phoneKeyOf, publicView, customerStatus } from '../../functions/track.js';
+import { trackByPhone, trackByRef, phoneKeyOf, publicView, customerStatus } from '../../functions/track.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -51,6 +51,12 @@ const db = {
           return { docs, empty: docs.length === 0 };
         },
       }),
+    }),
+    doc: (id) => ({
+      get: async () => {
+        const d = DOCS.find((x) => x.id === id);
+        return { exists: !!d, data: () => d };
+      },
     }),
   }),
 };
@@ -142,6 +148,27 @@ check('rate fields are absent rather than zero when unquoted',
     customerStatus('SENT_TO_VENDORS')[1] === 2 &&
     customerStatus('RATE_SELECTED')[1] === 3 &&
     customerStatus('CONFIRMED')[1] === 6);
+}
+
+console.log('\n── 5. Finding a request by its reference ──');
+{
+  // The browser used to `get` the mirror itself. References are
+  // sequential and the document carries phoneKey, so that was the
+  // customer book readable one number at a time. Same view, same door.
+  const byRef = await trackByRef(db, 'mf-req-260810-1111');
+  check('a reference finds its request, whatever the case it was typed in',
+    byRef !== null && byRef.ref === 'MF-REQ-260810-1111');
+  check('and answers the same public view as the phone lookup',
+    byRef.customerStatus === 'Processing Your Request' &&
+    byRef.tentativeRatePkr === 185000 && byRef.hotel === 'Swissotel Al Maqam');
+  check('with no phoneKey, name, email or notes',
+    byRef.phoneKey === undefined && byRef.customerName === undefined &&
+    byRef.email === undefined && byRef.internalNotes === undefined);
+  check('an unknown reference finds nothing',
+    (await trackByRef(db, 'MF-REQ-260810-9999')) === null);
+  check('something that is not a reference is not looked up',
+    (await trackByRef(db, '../settings')) === null &&
+    (await trackByRef(db, '')) === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

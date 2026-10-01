@@ -294,6 +294,15 @@ await db.collection('hotelRequestStatus').doc(REF).set({
     'tracker response carries no identifying field');
   const rMiss = await (await fetch(`${base}/trackRequest?phone=03119999999`)).json();
   ok(rMiss.found === false, 'unknown phone: 200 {found:false}, not a 404 oracle');
+  // By reference, through the same door: the mirror is no longer
+  // readable by its (sequential, guessable) number from a browser.
+  const rRef = await (await fetch(`${base}/trackRequest?ref=${REF.toLowerCase()}`)).json();
+  ok(rRef.found === true && rRef.ref === REF &&
+     rRef.customerStatus === 'Processing Your Request' &&
+     rRef.phoneKey === undefined && !('status' in rRef),
+    'a reference lookup answers the same public view');
+  const rRefMiss = await (await fetch(`${base}/trackRequest?ref=MF-REQ-00000000-0000`)).json();
+  ok(rRefMiss.found === false, 'unknown reference: 200 {found:false}');
   const rMissing = await fetch(`${base}/nope`);
   ok(rMissing.status === 404, 'unknown route is a 404');
 

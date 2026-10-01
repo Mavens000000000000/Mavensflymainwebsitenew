@@ -325,7 +325,14 @@ service cloud.firestore {
       // Lookup by phone still works — it goes through the trackRequest
       // function, where the caller has to know the number rather than
       // download the set. See functions/track.js.
-      allow get: if true;
+      //
+      // And lookup by REFERENCE goes through it too. `get` was public —
+      // "the reference is the id, so having it is the permission" — but
+      // the document carries phoneKey and references are sequential
+      // (MF-REQ-<day>-0001, 0002, …), so two hundred gets a day, by
+      // number, read every customer's phone off this collection. The
+      // function answers by reference through the same allowlist.
+      allow get: if isStaff();
       allow list: if isStaff();
       allow create: if request.resource.data.keys().hasOnly(
           ['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);
