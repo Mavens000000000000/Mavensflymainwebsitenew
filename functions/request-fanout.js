@@ -822,12 +822,21 @@ const GATEWAY_ACTION_POLICY = {
   refreshBookingSheet: { timeoutMs: 120000, retries: 2 },
   createCentralLeadsSheet: { timeoutMs: 90000, retries: 2 },
   setCentralLeadsSheet: { timeoutMs: 45000, retries: 2 },
+  // A delivery. 15 s was tight even without a migration — executions
+  // were observed completing in 2-15 s — and the first delivery to a
+  // tab after a format change repaints it, which runs longer. Under
+  // the v28 script lock a retry is harmless (idempotent on Request
+  // ID, and it waits for the writer it would have overlapped), so the
+  // count stays at three; only the wait grows.
+  appendRequest: { timeoutMs: 30000, retries: 3 },
   readQuotes: { timeoutMs: 30000, retries: 3 },
   // Re-reads the attachment cell of named rows; filing an in-cell
   // image to Drive is the slow part, and repeats reuse the filed copy.
   readQuoteAttachments: { timeoutMs: 45000, retries: 2 },
   readBookings: { timeoutMs: 30000, retries: 3 },
-  readRequest: { timeoutMs: 20000, retries: 3 },
+  // "Did that write land?" — it waits for the writer under the script
+  // lock, so it is given as long as the writer itself.
+  readRequest: { timeoutMs: 30000, retries: 3 },
 };
 
 /** The default: a delivery, which must never hold up another vendor. */
@@ -845,7 +854,11 @@ async function postGateway(url, payload, opts = {}) {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     last = await postGatewayOnce(url, payload, policy.timeoutMs);
     if (last.ok) return { ...last, attempts: attempt };
-    const transient = last.status === 0 || last.status >= 500 || !last.parsed;
+    // `transient: true` is the Gateway's own word for "try again": its
+    // script lock was held by another write for longer than it waits
+    // (v28). Nothing was applied, so a retry is exactly right.
+    const transient = last.status === 0 || last.status >= 500 || !last.parsed ||
+      (last.parsed && last.parsed.transient === true);
     if (!transient) return { ...last, attempts: attempt };
     if (attempt < attempts) {
       await new Promise((r) => setTimeout(r, 400 * attempt));

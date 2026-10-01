@@ -23,6 +23,7 @@ const check = (name, cond, detail = '') => {
 
 // ── A local stand-in for the Apps Script Web App ────────────────────────
 const received = [];
+let busyPosts = 0;
 const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
@@ -35,6 +36,16 @@ const server = http.createServer((req, res) => {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'script exploded' }));
       return;
+    }
+    // A Gateway whose script lock is held: the FIRST write is answered
+    // "busy" (nothing applied), the retry goes through.
+    if (url.pathname === '/busy-once') {
+      busyPosts++;
+      if (busyPosts === 1) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'busy', transient: true }));
+        return;
+      }
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, row: received.length + 1 }));
@@ -1265,6 +1276,34 @@ console.log('\n── 27. One-way and return trips are unchanged ──');
     legacy['Depart date'] === '2026-08-25' &&
     legacy['Return date'] === '2026-09-05',
     JSON.stringify(legacy['Route (From → To)']));
+}
+
+console.log('\n── A busy Gateway is retried, not recorded as a failure ──');
+{
+  // v28 of the Gateway takes a script lock around every write and, past
+  // its wait, answers {error:"busy", transient:true} with nothing
+  // applied. The caller must treat that like a dropped connection.
+  settings.gatewayUrl = `${base}/busy-once`;
+  busyPosts = 0;
+  received.length = 0;
+  collections.vendors.push({ id: 'v-gw', name: 'Gateway Vendor',
+    phone: '03005550000', services: ['hotel'], sheetId: 'GW-SHEET',
+    enabled: true });
+  await fanOut(db, 'hotelRequests', 'busy1', {
+    requestRef: 'MF-REQ-20260811-0950', number: 'MF-REQ-20260811-0950',
+    service: 'hotel', city: 'Makkah', customerName: 'Patient Customer',
+    phone: '03210000050', status: 'NEW', createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  const appends = received.filter((r) => r.path === '/busy-once' &&
+    r.payload.action === 'appendRequest');
+  check('the busy answer is retried', appends.length === 2,
+    `${appends.length} appendRequest post(s)`);
+  const rec = written.updates.find((u) => u.id === 'busy1' && u.d.fanout);
+  const gwv = rec && rec.d.fanout.vendors.find((v) => v.vendor === 'v-gw');
+  check('and the delivery is recorded as ok, not failed',
+    !!gwv && gwv.sheet === 'ok', JSON.stringify(gwv));
+  collections.vendors.pop();
+  delete settings.gatewayUrl;
 }
 
 server.close();

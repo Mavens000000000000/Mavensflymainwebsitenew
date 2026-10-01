@@ -318,9 +318,19 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 27**
+You can confirm it took: the Gateway health check reports **version 28**
 (it was 21). Deploying once covers Task 9 **and** Task 11 below — they
 are the same paste of the same file.
+
+**Also in this paste (v28): one writer at a time, and phone numbers
+stay phone numbers.** Two deliveries could repaint the same vendor tab
+at once, and one of them was reported as failed although its row was
+written; the script now takes a lock around every write. And the
+**Phone** column on the Central Leads and Confirmed Booking Data
+registers was being stored as a number — *03001234567* showed as
+*3001234567* — so it is text from now on. Rows written before this keep
+the shortened figure; the real number is on the request in the admin.
+Nothing to re-run.
 
 **Also in this paste (v27): the customer's own words reach every
 supplier.** All eight public forms end with *"anything else we should

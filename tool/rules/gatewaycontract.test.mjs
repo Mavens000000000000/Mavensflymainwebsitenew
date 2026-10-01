@@ -42,6 +42,7 @@ const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const read = (p) => readFileSync(`${ROOT}/${p}`, 'utf8');
 const APP = read('server/app.js');
 const GS = read('tool/sheets/mavensfly-gateway.gs');
+const APP_FANOUT = () => read('functions/request-fanout.js');
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -51,7 +52,8 @@ const check = (name, cond, detail = '') => {
 
 /** The string entries of a `const NAME = [ … ];` array literal. */
 const listOf = (src, name) => {
-  const at = src.indexOf(`const ${name} = [`);
+  // `const` in Node, `var` in the Apps Script.
+  const at = src.search(new RegExp(`(?:const|var) ${name} = \\[`));
   if (at < 0) return null;
   const end = src.indexOf('];', at);
   return [...src.slice(at, end).matchAll(/"([A-Za-z][A-Za-z0-9_]*)"/g)]
@@ -164,6 +166,56 @@ console.log('\n5. the version the server expects is the version served');
   const served = /version:\s*(\d+)/.exec(GS);
   check('the Apps Script declares a version', !!served, 'no `version: N` found');
   if (served) console.log(`        Gateway serves version ${served[1]}`);
+}
+
+console.log('\n6. a write never overlaps a write');
+
+{
+  // Two executions could paint the same tab at once — the first
+  // delivery after a format change migrates it, that outlives the
+  // caller's wait, and the caller's retry started a second repaint on
+  // top of the first. doPost takes the script lock for every action
+  // that is not a pure read, and answers "busy" (transient) past its
+  // wait so the caller retries instead of guessing.
+  const readOnly = listOf(GS, 'READ_ONLY_ACTIONS');
+  check('READ_ONLY_ACTIONS parsed', Array.isArray(readOnly) && readOnly.length > 3,
+    `${readOnly && readOnly.length}`);
+  const doPost = GS.slice(GS.indexOf('function doPost('),
+    GS.indexOf('function dispatch_('));
+  check('doPost takes the lock and always releases it',
+    /LockService\.getScriptLock\(\)/.test(doPost) &&
+    /tryLock\(LOCK_WAIT_MS\)/.test(doPost) &&
+    /finally \{\s*if \(lock\) lock\.releaseLock\(\);/.test(doPost));
+  check('a held lock is answered "busy", and marked transient',
+    /error: "busy", transient: true/.test(doPost));
+  const writers = ['appendRequest', 'appendCentralLead', 'upsertBooking',
+    'syncVendorTabs', 'markPulled', 'markBookingPulled', 'setRequestStatus',
+    'createVendorSheet', 'rotateToken', 'updateCentralLeads',
+    'refreshBookingSheet', 'allowSheet'];
+  const leaked = writers.filter((a) => readOnly.includes(a));
+  check('nothing that writes is listed as read-only', leaked.length === 0,
+    leaked.join(', '));
+  check('readRequest waits for the writer it is checking on',
+    !readOnly.includes('readRequest'),
+    'a read during a repaint answers found:false for a row that is about to exist');
+  const unknown = readOnly.filter((a) => !implemented.includes(a));
+  check('every read-only action is a real action', unknown.length === 0,
+    unknown.join(', '));
+  check('the caller retries a busy Gateway',
+    /last\.parsed\.transient === true/.test(APP_FANOUT()));
+  check('and gives a delivery long enough to wait its turn',
+    /appendRequest: \{ timeoutMs: 30000, retries: 3 \}/.test(APP_FANOUT()) &&
+    /readRequest: \{ timeoutMs: 30000, retries: 3 \}/.test(APP_FANOUT()));
+  // A phone number typed as "03001234567" was stored as the number
+  // 3001234567 on both registers.
+  const leads = GS.slice(GS.indexOf('function centralLeadsTab_('),
+    GS.indexOf('function createCentralLeadsSheet_('));
+  const book = GS.slice(GS.indexOf('function bookingTab_('),
+    GS.indexOf('function bookingsTab_('));
+  check('both registers keep Phone as text',
+    /keepAsText_\(sheet, headers, \["Phone"\]\)/.test(leads) &&
+    /keepAsText_\(sheet, headers, \["Phone"\]\)/.test(book) &&
+    /setNumberFormat\("@"\)/.test(GS));
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed`);

@@ -456,6 +456,17 @@ export function loadGateway({ drive = {}, now = '2026-08-16 08:30:00' } = {}) {
         deleteProperty: (k) => props.delete(k),
       }),
     },
+    // The rig runs one execution at a time, so the lock is always free;
+    // what the rig checks is that every write ASKS for it (see
+    // gatewaycontract.test.mjs §6).
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => true,
+        waitLock: () => {},
+        releaseLock: () => {},
+        hasLock: () => true,
+      }),
+    },
     MimeType: { GOOGLE_SHEETS: 'application/vnd.google-apps.spreadsheet' },
     MailApp: {
       sendEmail: () => {},
