@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/fx.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:printing/src/interface.dart';
@@ -227,6 +228,7 @@ void main() {
       policy: const MarginPolicy(
           fallback: MarginRule(value: 15, roundTo: 250, source: 'house default')),
       serviceKey: 'flight',
+      rates: FxRates.empty,
       now: DateTime(2026, 8, 13),
     );
     await printInternalCostingPdf(

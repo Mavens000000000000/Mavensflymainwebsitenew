@@ -122,6 +122,14 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
             'an admin to grant it, or to set the routing.',
             style: AppType.bodySmall(color: cc.warning)),
       ],
+      if (!_canMakeSheet) ...[
+        const SizedBox(height: 6),
+        Text(
+            'Creating the campaign sheet needs the procurement.manage '
+            'permission. Everything else on this panel saves normally; '
+            'ask an admin to make the sheet.',
+            style: AppType.bodySmall(color: cc.warning)),
+      ],
       const SizedBox(height: 10),
 
       // ── Category. Drives the sheet columns and vendor-facing
@@ -362,7 +370,8 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
           'Reuse the normal panel for this service. Choose this only if '
               'the promo really is open to every supplier.',
         CampaignRoutingMode.campaignVendors =>
-          'Selected vendors only, all quoting into ONE campaign sheet.',
+          'One selected vendor, quoting into the campaign\'s own sheet '
+              '(a book holds one row per request, so one vendor per book).',
         CampaignRoutingMode.manualVendors =>
           'Selected vendors only, each quoting in their own sheet.',
       };
@@ -398,6 +407,12 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
     );
   }
 
+  /// createVendorSheet is gated on procurement.manage by the API, and
+  /// the digital-marketing defaults this panel exists for hold no
+  /// procurement key at all.
+  bool get _canMakeSheet =>
+      staffCan(ref.read(staffSelfProvider).value, 'procurement.manage');
+
   Widget _sheetBlock() {
     final has = _r.sheetId.isNotEmpty;
     return Container(
@@ -410,12 +425,27 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
         Text('Campaign Google Sheet',
             style: AppType.bodySmall(color: cc.ink700)
                 .copyWith(fontWeight: FontWeight.w700)),
+        // A book holds ONE row per request (appendRequest is idempotent
+        // on Request ID), so two vendors ticked shared one quote block —
+        // the last to type won and the other's price never reached the
+        // desk. The fan-out sends each row to its own vendor's sheet in
+        // that case and records why; this is where the admin learns it
+        // before saving rather than from the ledger afterwards.
         Text(
             has
-                ? 'Every selected vendor quotes into this one book.'
+                ? (_r.vendorIds.length > 1
+                    ? 'A book holds ONE row per request, so only one '
+                        'vendor can quote into it. With '
+                        '${_r.vendorIds.length} ticked, each vendor\'s row '
+                        'goes to their own sheet instead — untick down to '
+                        'one, or disconnect the book.'
+                    : 'The selected vendor quotes into this book.')
                 : 'Not connected. Create a sheet, or paste an existing '
                     'sheet id below.',
-            style: AppType.bodySmall(color: cc.ink500)),
+            style: AppType.bodySmall(
+                color: has && _r.vendorIds.length > 1
+                    ? cc.error
+                    : cc.ink500)),
         const SizedBox(height: 8),
         TextFormField(
           key: ValueKey('campaign-sheet-${_r.sheetId}'),
@@ -427,7 +457,15 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
-            onPressed: _creatingSheet || has ? null : _createSheet,
+            // createVendorSheet is gated on procurement.manage by the
+            // API, and the marketing defaults the routing panel exists
+            // for hold no procurement key at all — so the one button
+            // that gives a campaign its leads sheet answered "not
+            // authorised", and the campaign saved with no sheet to
+            // receive a row.
+            onPressed: _creatingSheet || has || !_canMakeSheet
+                ? null
+                : _createSheet,
             icon: _creatingSheet
                 ? const SizedBox(
                     width: 14, height: 14,

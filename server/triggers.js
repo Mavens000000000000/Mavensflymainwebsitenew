@@ -76,6 +76,16 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // handler can detect the transition the Cloud Function saw as
   // before/after. Only the one field is kept, not the document.
   const prevSelected = new Map();
+  // The two AI-extraction listeners were plain `collection.onSnapshot()`
+  // with no window, so every process start billed one read per
+  // document in hotelQuotes (one per vendor per request, for ever) and
+  // bookingDocuments, and kept both whole collections resident for
+  // diffing — thousands of reads per restart against a 50,000/day
+  // free quota, on a day with three deploys. Everything the extractor
+  // could still usefully read was written in the last month; a desk
+  // "Re-run extraction" on something older than that re-triggers
+  // nothing, which is the documented edge of this window.
+  const extractSince = new Date(Date.now() - 30 * 86400000).toISOString();
 
   const withGuard = async (key, fn) => {
     if (inFlight.has(key)) return;
@@ -126,7 +136,20 @@ function startListeners(db, { messaging = null, FieldValue, log,
           // eslint-disable-next-line global-require
           const bm = require("../functions/booking-mirror.js");
           if (!bm.needsMirror(data)) continue;
-          withGuard(`bookingmirror:${doc.id}:${data.updatedAt}`, async () => {
+          // The `attempted` set, like the outbox and both extract
+          // handlers. withGuard only dedupes what is IN FLIGHT — it
+          // releases the key in its finally — and a failed mirror
+          // writes `bookingMirror: {status:"error", attempts, error}`
+          // onto the very document this listener watches. That write is
+          // a change, needsMirror is still true, and the handler runs
+          // again: the header at the top of this file describes exactly
+          // this loop and every other listener here already guards
+          // against it. The 5-minute heal pass in crons.js is the retry
+          // schedule, which is the whole reason it exists.
+          const mirrorKey = `bookingmirror:${doc.id}:${data.updatedAt}`;
+          if (attempted.has(mirrorKey)) continue;
+          attempted.add(mirrorKey);
+          withGuard(mirrorKey, async () => {
             // eslint-disable-next-line global-require
             const { postGateway } = require("../functions/request-fanout");
             const settings =
@@ -173,10 +196,20 @@ function startListeners(db, { messaging = null, FieldValue, log,
           if (attempted.has(key)) continue;
           attempted.add(key);
           withGuard(key, async () => {
-            await deliverOutbox(db, messaging, doc.data() || {}, doc.ref, {
-              sendWhatsApp, twilioConfig,
-            });
-            log.info("notification delivered", { id: doc.id });
+            const r = await deliverOutbox(db, messaging, doc.data() || {},
+              doc.ref, { sendWhatsApp, twilioConfig }) || {};
+            // deliverOutbox distinguishes five outcomes and this logged
+            // "delivered" for all of them. Somebody reading the
+            // container log because the ticketing desk never got a
+            // 20-hour deadline alert found `notification delivered` for
+            // the exact document Twilio had rejected five times.
+            const verdict = r.skipped ? `skipped: ${r.skipped}`
+              : r.deferred ? `deferred: ${r.deferred}`
+                : r.retrying ? "retrying after a failure"
+                  : r.failed ? "FAILED — gave up" : "delivered";
+            const line = `notification ${verdict}`;
+            if (r.failed) log.error(line, { id: doc.id });
+            else log.info(line, { id: doc.id });
           });
         }
       }, (e) => log.error("outbox listener error", { error: String(e) }))
@@ -301,7 +334,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
                 // manual:true — the desk's "Send to vendors" click releases
                 // requests held by autoFanout=false or a fixed field.
                 await fanOut(db, collection, doc.id, clean,
-                  sendWhatsApp, twilioConfig, undefined, { manual: true });
+                  sendWhatsApp, twilioConfig, undefined, { manual: true, log });
                 log.info("refanout done", { collection, id: doc.id });
               } catch (e) {
                 await doc.ref
@@ -318,7 +351,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
             withGuard(`fanout:${collection}:${doc.id}`, async () => {
               try {
                 await fanOut(db, collection, doc.id, data,
-                  sendWhatsApp, twilioConfig);
+                  sendWhatsApp, twilioConfig, undefined, { log });
                 log.info("fanout done", { collection, id: doc.id });
               } catch (e) {
                 // Never leave it unmarked: an unmarked doc would be
@@ -392,7 +425,14 @@ function startListeners(db, { messaging = null, FieldValue, log,
               : (before.selectedQuoteId === undefined &&
                   !!data.vendorOutcome);
             if (justSelected && !alreadyAnnounced) {
-              withGuard(`vendorstatus:${doc.id}`, () =>
+              // Keyed on the QUOTE, not the request. The desk can
+              // approve A and, seeing the wrong row, approve B ten
+              // seconds later; with a per-request key B's change
+              // arrived while A's announce and email were still in
+              // flight, withGuard dropped it silently, prevSelected
+              // had already moved to B, and nothing ever re-ran — the
+              // customer held A's price, A's supplier was told it won.
+              withGuard(`vendorstatus:${doc.id}:${data.selectedQuoteId}`, () =>
                 announceQuoteSelection(db, doc.id, data, { log })
                   .catch((e) => log.error("vendor status announce failed",
                     { id: doc.id, error: String(e).slice(0, 300) })));
@@ -414,7 +454,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
                     { id: doc.id, error: String(e).slice(0, 300) })));
             }
 
-            withGuard(`email:${doc.id}`, async () => {
+            withGuard(`email:${doc.id}:${data.selectedQuoteId || ""}`, async () => {
               let emailVerdict = "";
               try {
                 const verdict = await notifyCustomer(
@@ -503,8 +543,13 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // durable once-marker: unconfigured/failed/needs_review all set it, so
   // a restart can never re-bill the same screenshot. The desk's
   // "Re-run extraction" clears the field, which re-triggers this.
-  unsubs.push(
-    db.collection("hotelQuotes").onSnapshot((snap) => {
+  // ── hotelQuotes: fresh ones by syncedAt, re-runs by request ──────
+  // The desk's "Re-run extraction" and the boot recovery sweep stamp
+  // extractRequestedAt, so a quote of ANY age they point at is seen —
+  // the dedicated-flag pattern every other desk button uses (§15 of
+  // the server rig: "desk buttons work at any age"). `attempted`
+  // dedupes a document both queries return.
+  const onQuoteChanges = (snap) => {
       for (const change of snap.docChanges()) {
         if (change.type === "removed") continue;
         const doc = change.doc;
@@ -551,8 +596,16 @@ function startListeners(db, { messaging = null, FieldValue, log,
           }
         });
       }
-    }, (e) => log.error("extract listener error", { error: String(e) }))
-  );
+  };
+  const onQuoteError = (e) =>
+    log.error("extract listener error", { error: String(e) });
+  unsubs.push(
+    db.collection("hotelQuotes").where("syncedAt", ">=", extractSince)
+      .onSnapshot(onQuoteChanges, onQuoteError));
+  unsubs.push(
+    db.collection("hotelQuotes")
+      .where("extractRequestedAt", ">=", extractSince)
+      .onSnapshot(onQuoteChanges, onQuoteError));
 
   // ── bookingDocuments → AI reading, per service (§7) ───────────────────
   // Background, like the ticket extraction above and for the same
@@ -565,8 +618,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // The service key travels with the document (it was resolved from the
   // sheet tab it arrived on), so a hotel voucher is read with the hotel
   // field list and never the flight one.
-  unsubs.push(
-    db.collection("bookingDocuments").onSnapshot((snap) => {
+  const onDocumentChanges = (snap) => {
       for (const change of snap.docChanges()) {
         if (change.type === "removed") continue;
         const doc = change.doc;
@@ -598,10 +650,21 @@ function startListeners(db, { messaging = null, FieldValue, log,
             // summary rides across. Reference and fields only — no
             // amount is copied onto the request, because nothing read
             // off a document may touch the selling chain.
+            //
+            // Filed under the phase the pull stamped. Every reading
+            // used to land in vendorBooking — so the ISSUED ticket's
+            // reading overwrote the held reservation's, the desk card
+            // lost the hold's facts, and the voucher, which reads only
+            // issuedDocument.extracted (voucher-model.js), answered
+            // "No service date could be read" for every request whose
+            // supplier had filed an issued document. The Issue voucher
+            // button could only refuse.
             if (b.requestId) {
+              const slot = b.phase === "issued" ? "issuedDocument"
+                : "vendorBooking";
               await db.collection("hotelRequests").doc(String(b.requestId))
                 .set({
-                  vendorBooking: {
+                  [slot]: {
                     extracted: r.fields,
                     extractStatus: r.status,
                     extractedAt: new Date().toISOString(),
@@ -621,9 +684,18 @@ function startListeners(db, { messaging = null, FieldValue, log,
           }
         });
       }
-    }, (e) => log.error("booking extract listener error",
-      { error: String(e) }))
-  );
+  };
+  const onDocumentError = (e) =>
+    log.error("booking extract listener error", { error: String(e) });
+  unsubs.push(
+    db.collection("bookingDocuments").where("at", ">=", extractSince)
+      .onSnapshot(onDocumentChanges, onDocumentError));
+  // Same dedicated flag as the quotes: a re-read asked for from the
+  // desk or the recovery sweep is seen whatever the document's age.
+  unsubs.push(
+    db.collection("bookingDocuments")
+      .where("extractRequestedAt", ">=", extractSince)
+      .onSnapshot(onDocumentChanges, onDocumentError));
 
   // ── vendorMessages → WhatsApp to the supplier ──────────────────────────
   // Quiet-hours deferred messages (they carry sendAfter) return
@@ -699,7 +771,10 @@ async function runExtractRecovery(db, { log }) {
       if (d.extractStatus === "needs_review" && !empty(d[fieldsKey])) {
         continue;
       }
-      await doc.ref.update({ extractStatus: "" });
+      // The flag the second extraction listener watches, so a casualty
+      // older than the fresh-quote window is still re-read.
+      await doc.ref.update({ extractStatus: "",
+        extractRequestedAt: new Date().toISOString() });
       requeued++;
     }
   };

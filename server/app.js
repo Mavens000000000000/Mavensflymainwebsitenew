@@ -1,14 +1,31 @@
 /**
  * The HTTP surface of the MavensFly API service.
  *
- * Exactly two public routes, because the old backend had exactly one
- * HTTPS function plus a health probe the platform used to provide:
+ * The routes, and who may reach them. It used to say "exactly two
+ * public routes", which was true of the Cloud Function this replaced
+ * and has not been true of this file for a long time — somebody
+ * reviewing the attack surface from that sentence would conclude there
+ * were no admin routes to check.
  *
- *   GET  /healthz               liveness for Docker/Traefik
- *   GET|POST /trackRequest      the public tracker, same contract as the
- *                               Cloud Function it replaces (?phone= or
- *                               JSON body {phone}); CORS open, like the
- *                               function's `cors: true`.
+ *   PUBLIC, unauthenticated by design
+ *     GET  /healthz                    liveness for Docker/Traefik
+ *     GET|POST /trackRequest           the public tracker (?phone= or
+ *                                      JSON {phone}); CORS open
+ *     POST /campaign/track             landing-page analytics
+ *
+ *   PUBLIC, but only with the document's own unguessable key
+ *     GET /q/o/:token  /q/v/:token     quotation open / view pixels
+ *     GET /quote-pdf/:id?k=            the customer's quotation
+ *     GET /voucher-pdf/:id?k=          the traveller's voucher
+ *     GET /booking-voucher-pdf/...     one component's voucher
+ *
+ *   STAFF, Firebase ID token checked against staff/{email}
+ *     POST /admin/voucher/:id
+ *     POST /admin/booking-voucher/:number/:componentId
+ *     POST /admin/gateway              the whitelisted Gateway actions
+ *
+ *   OPERATIONAL
+ *     GET /healthz/reads /healthz/config /healthz/net
  *
  * Everything else the backend does is Firestore listeners and cron —
  * see triggers.js and crons.js. Kept as a factory so the test rig can
@@ -16,7 +33,7 @@
  */
 
 const express = require("express");
-const { trackByPhone } = require("../functions/track");
+const { trackByPhone, trackByRef } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
 
 /**
@@ -189,6 +206,9 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
   // campaign counters and burn the daily quota.
   const trackSlugCache = new Map(); // slug -> { ref, at }
   const trackBuckets = new Map();   // ip -> { n, at }
+  // The SAME shape for /trackRequest, in its own map so a busy promo
+  // page cannot spend a customer's lookup budget. See the route.
+  const lookupBuckets = new Map();  // ip -> { n, at }
 
   // The Cloud Function ran with `cors: true` (any origin). The tracker
   // is public by design — what protects the data is that the caller
@@ -519,12 +539,68 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
     const phone = String(
       (req.query && req.query.phone) || (req.body && req.body.phone) || ""
     );
-    if (!phone) {
-      res.status(400).json({ error: "phone required" });
+    // By reference as well, through the same door. The browser used to
+    // read the mirror document directly for this; see trackByRef.
+    const ref = String(
+      (req.query && req.query.ref) || (req.body && req.body.ref) || ""
+    );
+    if (!phone && !ref) {
+      res.status(400).json({ error: "phone or ref required" });
+      return;
+    }
+    // ── WHY A PUBLIC LOOKUP NEEDS A CEILING ────────────────────────
+    //
+    // functions/track.js defends this endpoint in its own header: an
+    // attacker "must guess a full number one at a time instead of
+    // downloading the set". That was the right trade — listing is
+    // staff-only precisely so the phone lookup could stay — but the
+    // argument only holds while guessing COSTS something, and nothing
+    // here charged for it. Open CORS, no auth, no ceiling: one at a
+    // time, a few hundred times a second.
+    //
+    // And the answer is not nothing. A hit returns the destination
+    // city, the hotel, the sanitised flight, the price and the booking
+    // reference. Anyone holding a list of numbers — a marketing list,
+    // a competitor's book, or just one person they want to know about
+    // — could ask it of every number on it and learn who is travelling
+    // where, and what they paid.
+    //
+    // 30 a minute per IP. A real customer presses the button and reads
+    // the answer; there is no polling (hotel_request.dart calls this
+    // once per press). Pakistani mobile networks put many customers
+    // behind one CGNAT address, which is why this is 30 and not 3 —
+    // the ceiling is set to be invisible to a shared carrier address
+    // and still turn a list sweep into something that takes weeks.
+    //
+    // This RAISES THE COST; it does not make the endpoint private. A
+    // patient attacker with many addresses still gets answers. Closing
+    // that properly means asking for a second fact (a reference, a
+    // name) and losing "I lost my reference", which is the case this
+    // feature exists for — the owner's call, not a change to slip in.
+    const nowLookup = Date.now();
+    const lip = String(req.ip || "");
+    const lb = lookupBuckets.get(lip) || { n: 0, at: nowLookup };
+    if (nowLookup - lb.at > 60000) { lb.n = 0; lb.at = nowLookup; }
+    lb.n++;
+    if (lookupBuckets.size > 5000) lookupBuckets.clear();
+    lookupBuckets.set(lip, lb);
+    if (lb.n > 30) {
+      log.warn("tracker lookup throttled", { ip: lip, n: lb.n });
+      // A DIFFERENT answer from found:false on purpose. The 200 body
+      // is deliberately identical for "no such request" and "found" so
+      // it is no oracle; but a throttled CUSTOMER must not be told
+      // their booking does not exist. 429 is the honest code, and the
+      // client says so in words.
+      res.status(429).json({
+        error: "too many lookups from this connection — wait a minute " +
+          "and try again, or message us on WhatsApp",
+      });
       return;
     }
     try {
-      const found = await trackByPhone(db, phone);
+      const found = ref
+        ? await trackByRef(db, ref)
+        : await trackByPhone(db, phone);
       // 200 with found:false rather than 404 — a different status code
       // for "no such request" is an oracle worth nothing to the visitor
       // and something to anyone probing numbers.
@@ -602,17 +678,38 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       return { ok: false, status: 401, error: "sign in required" };
     }
     let email = "";
+    let verified = false;
     try {
       const decoded = await auth.verifyIdToken(idToken);
       email = String(decoded.email || "").toLowerCase();
+      verified = decoded.email_verified === true;
     } catch {
       return { ok: false, status: 401, error: "invalid token" };
+    }
+    // ── THE SAME QUESTION THE RULES NOW ASK ───────────────────────────
+    //
+    // firestore.rules requires `email_verified == true` before an
+    // address counts as a staff identity: Email/Password sign-up is
+    // open to the public, so a squatter could register a soon-to-be-
+    // whitelisted address and pass `staff/{email}` on the strength of
+    // having typed it. This gate read `decoded.email` and nothing else,
+    // so closing Firestore alone would have left the API open to the
+    // identical token. Three gates, one rule. Firebase sets this claim
+    // itself; staff sign in with Google, which sets it on every token.
+    if (!verified) {
+      return { ok: false, status: 403,
+        error: "email not verified — sign in with Google" };
     }
     if (SUPER_ADMINS.includes(email)) return { ok: true, email };
     const staff = email
       ? (await db.collection("staff").doc(email).get()).data()
       : null;
-    const ok = !!staff && staff.enabled !== false &&
+    // `=== true`, not `!== false`. firestore.rules reads `enabled ==
+    // true` and StaffMember.fromMap defaults it to false, so a staff
+    // document written without the field — an import, a script, the
+    // Firebase console — was locked out everywhere a human looked and
+    // still passed this gate.
+    const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
         ((staff.perms || {})[permission] === true));
     if (!ok) {
@@ -1082,14 +1179,29 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         return;
       }
       let email = "";
+      let verified = false;
       try {
         const decoded = await auth.verifyIdToken(idToken);
         email = String(decoded.email || "").toLowerCase();
+        verified = decoded.email_verified === true;
       } catch {
         res.status(401).json({ error: "invalid token" });
         return;
       }
+      // Same reasoning as requireStaff: an unproven address is not an
+      // identity, whatever staff/{email} says.
+      if (!verified) {
+        log.warn("admin gateway denied: email not verified", { email });
+        res.status(403).json({
+          error: "email not verified — sign in with Google" });
+        return;
+      }
       let allowed = SUPER_ADMINS.includes(email);
+      // Whether THIS caller holds a given key. readLeadsSheet asks it a
+      // second time further down, because which register a sheet id
+      // belongs to decides which permission may open it. A super admin
+      // holds everything, so the default answers for that case.
+      let holdsPerm = () => allowed;
       if (!allowed && email) {
         const staff = (await db.collection("staff").doc(email).get()).data();
         const perms = (staff || {}).perms || {};
@@ -1106,11 +1218,31 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           "appendCentralLead", "updateCentralLeads",
           "createBookingSheet", "setBookingSheet", "refreshBookingSheet",
         ];
-        allowed = !!staff && staff.enabled !== false &&
-          (staff.role === "systemAdmin" || legacyStaff(staff) ||
-            (crmActions.includes(act)
-              ? perms["crm.edit"] === true
-              : perms["procurement.manage"] === true));
+        // The Sheets screen is reached on sheets.view and its buttons
+        // are the sheets.* rights the catalogue advertises ("Run
+        // syncs"); firestore.rules already accepts sheets.manage,
+        // sheets.sync or crm.edit on a connection. Only this gate
+        // insisted on crm.edit, so an account ticked for sheets.sync
+        // pressed Sync now, got a 403, and fell through to the legacy
+        // browser importer — which works only on a link-shared sheet,
+        // the one thing a sheet of customer names must never be.
+        const sheetActions = ["syncLeadSheet", "readLeadsSheet"];
+        // `=== true`, not `!== false`. firestore.rules reads
+        // `enabled == true` and StaffMember.fromMap defaults it to
+        // false, so a staff document written without the field — an
+        // import, a script, the Firebase console — was locked out
+        // everywhere a human looked and still passed this gate.
+        const signedIn = !!staff && staff.enabled === true;
+        const blanket = signedIn &&
+          (staff.role === "systemAdmin" || legacyStaff(staff));
+        const holds = (...keys) =>
+          blanket || (signedIn && keys.some((k) => perms[k] === true));
+        holdsPerm = holds;
+        allowed = sheetActions.includes(act)
+          ? holds("crm.edit", "sheets.sync", "sheets.manage")
+          : crmActions.includes(act)
+            ? holds("crm.edit")
+            : holds("procurement.manage");
       }
       if (!allowed) {
         log.warn("admin gateway denied", { email });
@@ -1164,9 +1296,83 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       if (lockKey) runningGatewayJobs.set(lockKey, jobRef.id);
       res.status(202).json({ ok: true, jobId: jobRef.id });
 
-      const finish = (result) => jobRef.set({
-        ...result, finishedAt: new Date().toISOString(),
-      }, { merge: true }).catch(() => {});
+      // The ONLY way an outcome reaches the operator. A swallowed
+      // failure here leaves the job reading "running" for ever, and the
+      // client then tells them it "has NOT failed: check again shortly,
+      // do not re-click" — about a send that failed, or a vendor sheet
+      // that was created and must not be created twice. Retried, and
+      // logged when it still will not write.
+      //
+      // ── AND IT MUST BE STORABLE BEFORE IT IS STORED ────────────────
+      //
+      // Firestore cannot hold an array inside an array. A sheet read
+      // answers with exactly that — `rows: [[…], […]]` — so this write
+      // was REJECTED on every readLeadsSheet since the async job
+      // shipped, the rejection was swallowed by the old `.catch(() =>
+      // {})`, and the job read "running" for ever. The console waited
+      // three minutes (kGatewayWait), said "it has NOT failed: check
+      // again shortly", then fell back to the public CSV export, which
+      // 404s on a private sheet — and told the operator to share a
+      // sheet of leads as "Anyone with the link". Every symptom of that
+      // chain came from one unstorable value.
+      //
+      // Any array of arrays is stored as its JSON text and the client
+      // decodes it; nothing else changes shape. An answer too large for
+      // a document says so, rather than being lost.
+      // 256 KB, not the document limit. The Logs screen tails the LAST
+      // 120 gatewayJobs documents whole — Firestore's client SDK has no
+      // field projection — so every byte stored here is a byte that
+      // screen downloads 120 times over. Almost every action answers
+      // with counts and ids; only a sheet read is bulk, and the
+      // server-side importer ("Sync now") has no such ceiling because
+      // it never passes the rows through a browser at all. Splitting
+      // the payload into a subcollection so the ledger stops carrying
+      // it is the real fix, and is on the owner's list rather than in
+      // a change that is holding up a production deploy.
+      const MAX_RESULT_BYTES = 256 * 1024;
+      const firestoreSafe = (v) => {
+        if (Array.isArray(v)) {
+          return v.some((x) => Array.isArray(x))
+            ? JSON.stringify(v)
+            : v.map((x) => firestoreSafe(x));
+        }
+        if (v && typeof v === "object") {
+          const out = {};
+          for (const [k, x] of Object.entries(v)) out[k] = firestoreSafe(x);
+          return out;
+        }
+        return v;
+      };
+      const finish = async (raw) => {
+        let result = raw;
+        if (raw && raw.result !== undefined) {
+          const safe = firestoreSafe(raw.result);
+          const size = JSON.stringify(safe || {}).length;
+          result = size > MAX_RESULT_BYTES
+            ? { status: "failed",
+                error: `the Gateway's answer is ${Math.round(size / 1024)} ` +
+                  "KB, too large to record as a job result. Use Sync now " +
+                  "on the Google Sheets screen — the server imports it " +
+                  "without passing the rows through the browser." }
+            : { ...raw, result: safe };
+        }
+        const body = { ...result, finishedAt: new Date().toISOString() };
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            await jobRef.set(body, { merge: true });
+            return;
+          } catch (e) {
+            if (attempt === 3) {
+              log.error("gateway job outcome not recorded", {
+                jobId: jobRef.id, action: String(action || ""),
+                status: body.status, error: String(e).slice(0, 200),
+              });
+              return;
+            }
+            await new Promise((r) => setTimeout(r, attempt * 250));
+          }
+        }
+      };
 
       try {
         if (action === "vendorOtpSend" || action === "vendorOtpCheck" ||
@@ -1631,8 +1837,16 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           try {
             // eslint-disable-next-line global-require
             const { buildQuotationPdf } = require("../functions/quote-pdf");
+            // The same numbered document the WhatsApp link renders —
+            // see the /quote-pdf route and customer-email.js.
+            // eslint-disable-next-line global-require
+            const { stampQuotation } =
+              require("../functions/quotation-number.js");
+            const stamp = await stampQuotation(db, String(params.requestId),
+              reqData, rate, { log });
             const pdf = await buildQuotationPdf(reqData, rate, ticket,
-              { quote: selectedQuote, payment, branding, registry });
+              { quote: selectedQuote, payment, branding, registry,
+                quotationLabel: stamp.revision ? stamp.label : "" });
             attachments = [{
               filename: "MavensFly-quotation-" +
                 `${reqData.number || params.requestId}.pdf`,
@@ -1709,6 +1923,69 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
             return;
           }
         }
+        // ── A ROUTE THAT OPENED ANY SPREADSHEET IT WAS HANDED ──────
+        //
+        // readLeadsSheet forwarded a client-supplied `sheetId` and the
+        // Gateway opened it with no allow-list check at all — so anyone
+        // who could reach this action could read up to 5,000 rows of
+        // ANY spreadsheet the company Google account can open: a
+        // supplier's confidential rate sheet, the Confirmed Booking
+        // Data register, the Central Leads register with every
+        // customer's name and phone number. The /vendors collection is
+        // gated on procurement.view precisely because a vendor record
+        // carries that sheet's credential; this route went around it.
+        //
+        // The id must now name a sheet the CRM already knows about, and
+        // WHICH register it is in decides who may open it:
+        //
+        //   sheetConnections  a campaign lead sheet — customer names and
+        //                     numbers. The sheets/CRM keys, as above.
+        //   hotelVendors      a LEGACY vendor's own quote sheet, read by
+        //                     the desk's quote pull and by the vendor
+        //                     diagnostics through the same action. That
+        //                     is supplier pricing, so procurement.manage
+        //                     — the key that opens the vendor record
+        //                     holding the id in the first place.
+        //
+        // Anything else is refused. Leaving the vendor case out is not
+        // "safer": fetchRows falls back to the public CSV export, which
+        // 404s on a private sheet, and the desk then asks the operator
+        // to publish a supplier's rates to the open web.
+        if (action === "readLeadsSheet") {
+          const wanted = String(params.sheetId || "");
+          const byId = String(params.connectionId || "");
+          const conns = await db.collection("sheetConnections").get()
+            .catch(() => null);
+          const conn = (conns ? conns.docs : []).find((d) => byId
+            ? d.id === byId
+            : String((d.data() || {}).sheetId || "") === wanted);
+          if (conn) {
+            // Whatever the client sent, the STORED id is what goes on.
+            const c = conn.data() || {};
+            params.sheetId = String(c.sheetId || "");
+            if (c.tabName) params.tab = String(c.tabName);
+            if (c.gid) params.gid = String(c.gid);
+            delete params.connectionId;
+          } else {
+            // The same helper the register guard below uses, so "a
+            // vendor's sheet" means one thing in this file.
+            const holder = await vendorHoldingSheet(db, wanted);
+            if (!holder) {
+              await finish({ status: "failed",
+                error: "that sheet is not a registered lead connection " +
+                  "or vendor sheet — connect it under Google Sheets, or " +
+                  "save it on the vendor, first" });
+              return;
+            }
+            if (!holdsPerm("procurement.manage")) {
+              await finish({ status: "failed",
+                error: `that is ${holder}'s own quote sheet — reading ` +
+                  "it needs the Procurement · Manage permission" });
+              return;
+            }
+            delete params.connectionId;
+          }
+        }
         const bookingSheetActions = ["createBookingSheet",
           "setBookingSheet", "refreshBookingSheet"];
         const extra = bookingSheetActions.includes(String(action))
@@ -1723,9 +2000,34 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           ...extra,
         });
         if (action === "rotateToken" && r.ok) {
-          await db.doc("settings/integrations")
-            .set({ sheetToken: String(params.newToken || "") },
-              { merge: true });
+          // The Gateway has already rotated. If this write fails, the
+          // two ends part: every later call authenticates with the
+          // token Firestore still holds, which the Gateway no longer
+          // accepts — and the rotate button cannot repair it, because
+          // it authenticates the same way. Someone then has to edit a
+          // Script Property by hand. Retried, and if it still will not
+          // write the operator is told WHICH end moved.
+          let stored = false;
+          for (let attempt = 1; attempt <= 3 && !stored; attempt++) {
+            try {
+              await db.doc("settings/integrations")
+                .set({ sheetToken: String(params.newToken || "") },
+                  { merge: true });
+              stored = true;
+            } catch (e) {
+              if (attempt === 3) {
+                log.error("token rotated on the Gateway only", {
+                  error: String(e).slice(0, 200) });
+                await finish({ status: "failed",
+                  error: "the Gateway now holds the NEW token and this " +
+                    "server could not store it — every sheet call will " +
+                    "fail until it is saved. Press Rotate again with " +
+                    "the same new token." });
+                return;
+              }
+              await new Promise((rs) => setTimeout(rs, attempt * 250));
+            }
+          }
           // Every supplier endpoint re-proves itself against the NEW
           // token: tokenOk flips false HERE, server-side, and the next
           // successful pull flips it back per vendor. The client used

@@ -111,6 +111,17 @@ test('a deadline inside its window is urgent news; outside it, silence',
       + 'call');
   });
 
+test('the deadline is announced on the PKT clock, not the UTC one', () => {
+  // hours(11) from 09:00Z is 20:00Z — 01:00 PKT on the 23rd. The body
+  // printed "2026-08-22 20:00 PKT": the UTC clock with a PKT label.
+  const near = booking({ components: [{ id: 'f1', kind: 'flight',
+    status: 'confirmed', supplierRef: 'X',
+    deadlines: [{ kind: 'ticketing', at: hours(11) }] }] });
+  const [e] = bookingDueAlerts(near, NOW);
+  assert.match(e.body, /2026-08-23 01:00 PKT/);
+  assert.doesNotMatch(e.body, /2026-08-22 20:00/);
+});
+
 test('each kind has its OWN window — a void window is not a departure',
   () => {
     const mk = (kind, h) => booking({ components: [{ id: 'c', kind: 'flight',
@@ -236,6 +247,51 @@ test('raising never throws, whatever the queue does', async () => {
   assert.equal(r.raised, 0,
     'a booking must not fail to save because a ping could not be sent');
 });
+
+test('but a ping that could not be sent is COUNTED and logged', async () => {
+  // "The booking is the record; the ping is not" is true of the booking
+  // and useless to the ticketing desk, which is never told the time
+  // limit is twenty hours out. queueStaffNotification writes BOTH the
+  // bell and the outbox, so when it throws nothing at all is recorded —
+  // and this sweep exists precisely to notice things nobody edited into
+  // being.
+  const logged = [];
+  const r = await raiseBookingAlerts({}, booking(), {
+    queue: async () => { throw new Error('Firestore is down'); },
+    change: { before: null, after: booking() },
+    log: { error: (m, d) => logged.push({ m, d }) },
+  });
+  assert.equal(r.raised, 0);
+  assert.ok(r.dropped > 0, `dropped was ${r.dropped}`);
+  assert.ok(logged.length > 0, 'the drop reaches the container log');
+  assert.match(logged[0].m, /not raised/);
+  assert.match(String(logged[0].d.booking), /MF-BKG/);
+});
+
+test('a sweep that raised NOTHING because everything failed still speaks',
+  async () => {
+    // `if (log && raised)` hid exactly this case: zero raised because
+    // every queue write failed logged nothing at all, and crons.js
+    // ignores the return value, so the silence was total.
+    const lines = [];
+    // An OVERDUE task, so the sweep genuinely has something to raise —
+    // the same shape the sweep test above uses.
+    const docs = [{ data: () => booking({ tasks: [{ code: 'a',
+      title: 'late', state: 'pending', dueAt: hours(-2) }] }) }];
+    // Same db shape the sweep test above uses — no `where`.
+    const db = { collection: () => ({ orderBy: () => ({ limit: () => ({
+      get: async () => ({ docs, size: docs.length }) }) }) }) };
+    const r = await runBookingAlertSweep(db, {
+      queue: async () => { throw new Error('Firestore is down'); },
+      nowMs: NOW,
+      log: { info: (m, d) => lines.push({ level: 'info', m, d }),
+        error: (m, d) => lines.push({ level: 'error', m, d }) },
+    });
+    assert.equal(r.raised, 0);
+    assert.ok(r.dropped > 0, `dropped was ${r.dropped}`);
+    assert.ok(lines.some((l) => l.level === 'error' &&
+      /NOT raised/.test(l.m)), JSON.stringify(lines).slice(0, 200));
+  });
 
 test('the sweep skips dormant bookings and raises the rest', async () => {
   const raised = [];

@@ -152,4 +152,27 @@ async function trackByPhone(db, phone) {
   return { ref: best.ref, ...publicView(best) };
 }
 
-module.exports = { customerStatus, trackByPhone, phoneKeyOf, publicView, PRIVATE_FIELDS };
+/**
+ * Finds one request by the reference the customer was shown.
+ *
+ * The browser used to `get` the mirror document itself — "the reference
+ * is the id, so having it is the permission". But the document carries
+ * `phoneKey`, and references are SEQUENTIAL: MF-REQ-<day>-0001, 0002,
+ * 0003… Two hundred gets a day, by number, read every customer's phone
+ * off the public collection — the same book the phone lookup above was
+ * moved here to protect, through the front door instead of the side.
+ *
+ * So the reference lookup comes through here too: the same allowlist,
+ * the same per-address ceiling, and the collection is staff-only to the
+ * SDK. A reference is letters, digits and dashes; anything else is not
+ * looked up at all.
+ */
+async function trackByRef(db, ref) {
+  const key = String(ref || "").trim().toUpperCase();
+  if (!/^[A-Z0-9-]{4,40}$/.test(key)) return null;
+  const snap = await db.collection("hotelRequestStatus").doc(key).get();
+  if (!snap || !snap.exists) return null;
+  return { ref: key, ...publicView(snap.data() || {}) };
+}
+
+module.exports = { customerStatus, trackByPhone, trackByRef, phoneKeyOf, publicView, PRIVATE_FIELDS };

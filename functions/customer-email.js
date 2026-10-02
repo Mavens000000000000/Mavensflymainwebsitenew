@@ -32,6 +32,11 @@
 
 /** Sends at most one email per request. */
 const NOTIFIED_FIELD = "customerNotified";
+/** WHICH quote the customer was told about, beside the when. A second
+ *  approval within the first's send window is a different quotation
+ *  and must go out; a legacy stamp with no quote id is read as "told
+ *  about whatever is selected", so a boot replay never re-sends. */
+const NOTIFIED_QUOTE_FIELD = "customerNotifiedQuote";
 
 const clip = (v, n = 200) =>
   v === undefined || v === null ? "" : String(v).slice(0, n).trim();
@@ -76,7 +81,12 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   const justSelected =
     !!after.selectedQuoteId && after.selectedQuoteId !== before.selectedQuoteId;
   if (!justSelected) return "no selection change";
-  if (after[NOTIFIED_FIELD]) return "already notified";
+  const notedFor = after[NOTIFIED_QUOTE_FIELD];
+  if (after[NOTIFIED_FIELD] &&
+      (notedFor === undefined ||
+        String(notedFor) === String(after.selectedQuoteId))) {
+    return "already notified";
+  }
 
   const settings = (await db.doc("settings/integrations").get()).data() || {};
   if (settings.emailCustomers !== true) return "disabled";
@@ -194,32 +204,85 @@ async function notifyCustomer(db, fetchImpl, requestId, before, after) {
   try {
     // eslint-disable-next-line global-require
     const { buildQuotationPdf } = require("./quote-pdf");
+    // §25 — the SAME numbered document the WhatsApp link renders. The
+    // attachment was built without the quotation stamp, so the emailed
+    // PDF was headed with the request number while the WhatsApp PDF of
+    // the same offer read MF-QTN-… (and showed the revision): one offer,
+    // two differently numbered documents.
+    // eslint-disable-next-line global-require
+    const { stampQuotation } = require("./quotation-number.js");
+    const stamp = await stampQuotation(db, requestId, after, rate);
     const pdf = await buildQuotationPdf(after, rate, ticket,
-      { quote: selectedQuote, payment, branding, registry });
+      { quote: selectedQuote, payment, branding, registry,
+        quotationLabel: stamp.revision ? stamp.label : "" });
     attachments = [{
       filename: `MavensFly-quotation-${after.number || requestId}.pdf`,
       content: pdf,
       contentType: "application/pdf",
     }];
   } catch { /* the branded HTML email is still the full quotation */ }
+  /**
+   * Record what just happened to a customer, after it has already
+   * happened.
+   *
+   * ── WHY THIS IS NOT `.catch(() => {})` ────────────────────────────
+   *
+   * The send above is irreversible and billed. This write is the only
+   * evidence it occurred, and it carries the once-stamp that stops it
+   * occurring again. Swallowed, three things follow at once:
+   *
+   *   * the desk reads `emailStatus`/`waStatus` empty and renders "No
+   *     customer delivery attempted yet" about a quotation the customer
+   *     is already holding;
+   *   * the operator's fix for that is "Retry customer delivery", which
+   *     strips both stamps and re-runs BOTH channels — a second
+   *     quotation email with the PDF attached and a second WhatsApp
+   *     carrying the same document;
+   *   * with nobody pressing anything, the once-stamp is the ONLY guard
+   *     in notifyCustomer, and triggers.js rebuilds its "just selected"
+   *     set from empty on every boot.
+   *
+   * So it is retried, and when it still will not write the caller says
+   * so in its verdict instead of reporting a clean "sent". Returns
+   * whether the record landed.
+   */
+  const record = async (patch) => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await db.collection("hotelRequests").doc(requestId).update(patch);
+        return true;
+      } catch (e) {
+        if (attempt === 3) return false;
+        await new Promise((r) => setTimeout(r, attempt * 250));
+      }
+    }
+    return false;
+  };
   const res = await sendEmail(db, settings,
     { to, subject, text: body, html,
       ...(attachments ? { attachments } : {}) }, { fetchImpl });
   // Delivery state on the request, visible on the desk with a retry
   // path (DELIVERY status must never be a mystery).
-  await db.collection("hotelRequests").doc(requestId).update({
+  await record({
     emailStatus: { ok: res.ok, via: res.via,
       error: res.error || "", at: new Date().toISOString() },
-  }).catch(() => {});
+  });
   if (!res.ok) throw new Error(clip(res.error || "email send failed", 200));
 
   // Stamped only after the send succeeded, so a failure is retried by the
-  // next selection rather than being marked done and forgotten.
-  await db
-    .collection("hotelRequests")
-    .doc(requestId)
-    .update({ [NOTIFIED_FIELD]: new Date().toISOString() })
-    .catch(() => {});
+  // next selection rather than being marked done and forgotten. Written
+  // WITH the status above in one patch, so the desk can never see a
+  // delivery that happened and a stamp that says it did not.
+  const stamped = await record({
+    [NOTIFIED_FIELD]: new Date().toISOString(),
+    [NOTIFIED_QUOTE_FIELD]: String(after.selectedQuoteId || ""),
+  });
+  if (!stamped) {
+    // The customer HAS the email. Saying so is the whole point: a
+    // verdict of "sent" here is what sends it to them twice.
+    return "sent — but the delivery record did not save; do NOT press " +
+      "Retry customer delivery, the customer already has it";
+  }
 
   // §11 — arm the chase. Only now, after the email is away: a fallback
   // for an email that never went would arrive as a mysterious second
@@ -294,14 +357,29 @@ async function notifyCustomerWhatsApp(db, requestId, data,
   } catch { /* the cover note still goes without the document */ }
   const r = await sendWhatsApp(cfg.sid, cfg.token, cfg.from, to, body,
     mediaUrl ? { mediaUrl } : {});
-  await db.collection("hotelRequests").doc(requestId).update({
-    waStatus: { ok: r.ok, status: r.status || 0,
-      error: r.ok ? "" : `twilio ${r.status}` +
-        (r.code ? ` code ${r.code}` : "") +
-        (r.error ? `: ${String(r.error).slice(0, 200)}` : ""),
-      at: new Date().toISOString() },
-    ...(r.ok ? { [WA_NOTIFIED_FIELD]: new Date().toISOString() } : {}),
-  }).catch(() => {});
+  // Same reasoning as the email side: this write is the only evidence
+  // the WhatsApp went, and it carries the stamp that stops it going
+  // twice. Twilio has already billed it either way.
+  let recorded = false;
+  for (let attempt = 1; attempt <= 3 && !recorded; attempt++) {
+    try {
+      await db.collection("hotelRequests").doc(requestId).update({
+        waStatus: { ok: r.ok, status: r.status || 0,
+          error: r.ok ? "" : `twilio ${r.status}` +
+            (r.code ? ` code ${r.code}` : "") +
+            (r.error ? `: ${String(r.error).slice(0, 200)}` : ""),
+          at: new Date().toISOString() },
+        ...(r.ok ? { [WA_NOTIFIED_FIELD]: new Date().toISOString() } : {}),
+      });
+      recorded = true;
+    } catch (e) {
+      if (attempt < 3) await new Promise((w) => setTimeout(w, attempt * 250));
+    }
+  }
+  if (r.ok && !recorded) {
+    return "sent — but the delivery record did not save; do NOT press " +
+      "Retry customer delivery, the customer already has it";
+  }
   return r.ok ? "sent" : `failed: twilio ${r.status}`;
 }
 

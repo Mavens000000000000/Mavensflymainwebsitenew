@@ -242,6 +242,19 @@ jobs:
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 
+      # The Firestore emulator is a Java program, and firebase-tools
+      # refuses to launch it on anything below JDK 21 — which is what
+      # run #332 hit: "firebase-tools no longer supports Java version
+      # before 21", six seconds in, with every deploy step after it
+      # skipped. The runner image ships a JDK, but which one is not ours
+      # to decide, so the version this needs is pinned here rather than
+      # inherited.
+      - name: JDK 21 for the Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       # Every rig under tool/rules — the vendor-PII contract, the
       # fan-out, the pull, the Gateway mirror, the server routes, the
       # Firestore rules themselves — had never run here. deploy.yml ran
@@ -255,8 +268,7 @@ jobs:
       # (and rules.test.mjs needs the real firestore.rules); the rest
       # fake theirs — running all of them one way means the list of
       # which is which lives in the rigs, not here. `--test-concurrency=1`
-      # because they bind ports and drive real listeners. Java comes with
-      # the runner image.
+      # because they bind ports and drive real listeners.
       #
       # NODE_PATH points functions/ at the dependencies the SERVER ships
       # (functions/doc-theme.js lazy-requires pdfkit from functions/,

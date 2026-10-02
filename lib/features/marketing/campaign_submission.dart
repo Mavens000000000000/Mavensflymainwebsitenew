@@ -240,7 +240,9 @@ MarketingSubmission composeMarketingSubmission({
     if (campaignSlug.isNotEmpty) 'campaignId': campaignSlug,
     'customerName': v('name'),
     'phone': v('phone'),
-    'email': v('email'),
+    // Lower-cased: the My Account hub matches on the token's email,
+    // which Firebase normalises to lower case.
+    'email': v('email').toLowerCase(),
     'notes': v('notes'),
     // `vendorSafe` here rather than nowhere. This map is spread into the
     // vendor row builders server-side, so it is the one path where an

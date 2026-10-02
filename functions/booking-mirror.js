@@ -138,11 +138,16 @@ const clip = (v, n = 300) => {
 };
 
 /** ISO → `2026-10-01`, the one date shape that sorts as text and cannot
- *  be re-rendered as "1 okt." by a spreadsheet in another locale. */
+ *  be re-rendered as "1 okt." by a spreadsheet in another locale — on
+ *  the PAKISTAN calendar. The console stores a local pick as UTC, so
+ *  2 Oct 03:00 PKT is 2026-10-01T22:00Z; slicing the string put every
+ *  early departure, and every bare date (local midnight = 19:00Z the
+ *  evening before), on the previous day of the owner's register. */
+const PKT_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" });
 function isoDay(v) {
   const ms = Date.parse(String(v || ""));
   if (!Number.isFinite(ms)) return "";
-  return new Date(ms).toISOString().slice(0, 10);
+  return PKT_DAY.format(new Date(ms));
 }
 
 function isoMonth(v) {
@@ -463,6 +468,40 @@ function needsMirror(data) {
   return String(stamp.for || "") !== updated;
 }
 
+/** Attempts after which a failing booking is left alone until it
+ *  changes again. With the 6 h cap below that is about a day. */
+const MAX_MIRROR_ATTEMPTS = 12;
+
+/**
+ * Whether a booking whose last mirror attempt FAILED is due another.
+ *
+ * syncBookingToSheet counted `attempts` and nothing read it. The heal
+ * pass runs every five minutes and retries every failing booking every
+ * time; a definitive Gateway error (token rotated but not stored, the
+ * booking sheet trashed, a bad paste) answers in a second, so each
+ * failing booking cost two Firestore writes — the stamp and a log row
+ * — 288 times a day: 576 writes per booking per day against a free
+ * quota of 20,000. Thirty-five failing bookings and the project is out
+ * of writes by mid-afternoon, every day, until somebody notices.
+ *
+ * Now: 5 min, 10, 20, 40 … capped at 6 h between attempts; after
+ * MAX_MIRROR_ATTEMPTS nothing more until the booking itself changes
+ * (an edit resets the clock — the operator fixing the problem is the
+ * one thing that should always be retried at once).
+ */
+function retryDue(data, nowMs) {
+  const stamp = (data || {}).bookingMirror || {};
+  if (stamp.status !== "error") return true;
+  const last = Date.parse(String(stamp.at || ""));
+  if (!Number.isFinite(last)) return true;
+  const changed = Date.parse(String((data || {}).updatedAt || ""));
+  if (Number.isFinite(changed) && changed > last) return true;
+  const n = Number(stamp.attempts || 0);
+  if (n >= MAX_MIRROR_ATTEMPTS) return false;
+  const waitMs = Math.min(5 * 2 ** Math.max(0, n - 1), 360) * 60000;
+  return nowMs >= last + waitMs;
+}
+
 /**
  * Mirror one stored booking and record the outcome ON the booking.
  *
@@ -507,12 +546,17 @@ async function syncBookingToSheet(db, ref, data, {
       error: String(result.error || "").slice(0, 300),
     },
   }, { merge: true }).catch(() => {});
-  await db.collection("bookingMirrorLog").add({
-    booking: booking.number,
-    at,
-    attempts,
-    error: String(result.error || "").slice(0, 300),
-  }).catch(() => {});
+  // The log row is the audit trail, not a heartbeat: the first failure,
+  // then the 3rd, 6th and 12th, then every 12th. The per-booking stamp
+  // above carries the current count and error at all times.
+  if ([1, 3, 6, 12].includes(attempts) || attempts % 12 === 0) {
+    await db.collection("bookingMirrorLog").add({
+      booking: booking.number,
+      at,
+      attempts,
+      error: String(result.error || "").slice(0, 300),
+    }).catch(() => {});
+  }
   if (log) {
     log.error("booking mirror failed",
       { booking: booking.number, attempts, error: result.error });
@@ -548,10 +592,14 @@ async function runBookingMirrorHeal(db, {
   // screen promised "anything missed is picked up within five
   // minutes". Now the pass walks page after page until it runs out
   // of bookings or spends its budget, so the tail is reached.
-  let scanned = 0; let synced = 0; let failed = 0;
+  let scanned = 0; let synced = 0; let failed = 0; let backedOff = 0;
+  // Three consecutive upserts failing with the SAME error is the
+  // Gateway, not the bookings: the pass stops and says so once, rather
+  // than stamping a hundred bookings with the same sentence.
+  let streak = 0; let lastError = ""; let halted = "";
   let cursor = null;
   try {
-    for (let page = 0; page < maxPages; page++) {
+    for (let page = 0; page < maxPages && !halted; page++) {
       let q = db.collection("confirmedBookings")
         .orderBy("updatedAt", "desc").limit(limit);
       if (cursor) q = q.startAfter(cursor);
@@ -562,24 +610,41 @@ async function runBookingMirrorHeal(db, {
       for (const doc of snap.docs) {
         const data = doc.data() || {};
         if (!needsMirror(data)) continue;
+        if (!retryDue(data, now().getTime())) { backedOff++; continue; }
         if (synced + failed >= maxSynced) break;
         // Serially: the Gateway is one Apps Script deployment and a
         // burst of parallel upserts against one spreadsheet is how a
         // lock timeout becomes a lost row.
         const r = await syncBookingToSheet(db, doc.ref, data,
           { postGateway, settings: s, now: now(), log });
-        if (r.ok) synced++;
-        else if (r.error) failed++;
+        if (r.ok) { synced++; streak = 0; }
+        else if (r.error) {
+          failed++;
+          const err = String(r.error || "");
+          streak = err && err === lastError ? streak + 1 : 1;
+          lastError = err;
+          if (streak >= 3) {
+            halted = err;
+            if (log && log.warn) {
+              log.warn("booking mirror heal halted — the Gateway is " +
+                "refusing every upsert", { error: err.slice(0, 200) });
+            }
+            break;
+          }
+        }
       }
       if (synced + failed >= maxSynced || snap.size < limit) break;
     }
   } catch (e) {
-    return { error: String(e).slice(0, 300), scanned, synced, failed };
+    return { error: String(e).slice(0, 300), scanned, synced, failed,
+      backedOff };
   }
-  return { scanned, synced, failed };
+  return { scanned, synced, failed, backedOff,
+    ...(halted ? { halted } : {}) };
 }
 
 module.exports = {
+  retryDue, MAX_MIRROR_ATTEMPTS,
   BOOKING_COLUMNS, SERVICE_COLUMNS, BOOKING_TEAM_COLUMNS,
   SERVICE_LABELS, SERVICE_TAB_NAMES, STAGE_LABELS, bookingServiceViews,
   bookingRow, serviceRows, serviceDetails, mirrorBooking,

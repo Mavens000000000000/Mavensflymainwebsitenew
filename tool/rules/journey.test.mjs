@@ -412,6 +412,49 @@ stage('10. Nothing internal ever crossed to the customer');
   }
 }
 
+stage('12. The restart guard is a WRITE, and it has to land');
+{
+  // vendorOutcome is what stops a boot replay re-announcing an old
+  // outcome — its own comment says so — and it was written with
+  // `.catch(() => {})`. server/triggers.js rebuilds prevSelected from
+  // empty on every boot, so with the field missing the announcement
+  // re-runs; pushVendorStatus sets Status unconditionally, and the
+  // WINNING supplier, whose row had moved on to NEED BOOKING then
+  // PAYMENT RECEIVED then ISSUED, is reset to "QUOTATION SELECTED —
+  // please hold this rate" on a booking they have already ticketed.
+  const written = (await db.doc('hotelRequests/r1').get()).data();
+  const outcome = written.vendorOutcome || {};
+  check('the outcome was recorded at all', !!outcome.at,
+    JSON.stringify(outcome).slice(0, 120));
+  check('it names WHICH selection it announced',
+    outcome.selectedQuoteId === winner.id,
+    `${outcome.selectedQuoteId} vs ${winner.id}`);
+  check('it names the supplier who won',
+    outcome.selectedVendor === 'avenue', String(outcome.selectedVendor));
+
+  // A write that cannot land is reported, not swallowed: the next boot
+  // WILL re-announce, and somebody should know why a supplier is about
+  // to be told to hold a rate on a trip that has flown.
+  const logged = [];
+  const brittle = {
+    collection: (name) => ({
+      doc: (id) => ({
+        ...db.collection(name).doc(id),
+        update: async () => { throw new Error('firestore unavailable'); },
+      }),
+    }),
+    doc: (p2) => db.doc(p2),
+  };
+  const res = await announceQuoteSelection(brittle, 'r1', written,
+    { log: { info: () => {}, error: (m, d) => logged.push({ m, d }) } });
+  check('the caller is told the guard did not land',
+    res.recorded === false, JSON.stringify(res.recorded));
+  check('and it is logged with the consequence spelled out',
+    logged.some((l) => /NOT recorded/.test(l.m) &&
+      /announce this outcome again/.test(String(l.d.consequence))),
+    JSON.stringify(logged).slice(0, 200));
+}
+
 gw.close();
 console.log(`\njourney: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -340,5 +340,22 @@ console.log('\n── 11. Rows a document does not carry are absent, not blank �
       .some(([l, v]) => l === 'Nights' && v === '0'));
 }
 
+console.log('\n── the issued document\'s reading is filed where the voucher reads ──');
+{
+  // voucher-model.js reads ONLY issuedDocument.extracted; the listener
+  // filed every reading under vendorBooking, so the Issue voucher button
+  // answered "No service date could be read" for every request whose
+  // supplier had filed an issued ticket.
+  const { readFileSync } = await import('node:fs');
+  const triggers = readFileSync(new URL('../../server/triggers.js', import.meta.url), 'utf8');
+  check('an issued document\'s reading lands on issuedDocument',
+    /b\.phase === "issued" \? "issuedDocument"\s*: "vendorBooking"/.test(triggers) &&
+    /\[slot\]: \{\s*extracted: r\.fields/.test(triggers));
+  const leads = readFileSync(new URL('../../functions/central-leads.js', import.meta.url), 'utf8');
+  check('the Central Leads register prints calendar dates, not instants',
+    /"Check-in": dateCell\(d\.checkIn/.test(leads) &&
+    /"Travel Date": dateCell\(/.test(leads));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

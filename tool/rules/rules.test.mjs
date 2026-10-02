@@ -134,7 +134,12 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   });
 });
 
-const as = (email) => env.authenticatedContext(email, { email }).firestore();
+// `email_verified: true` is what every real staff token carries — staff
+// sign in with Google, which sets it on every token — and what
+// isStaff()/isSuperAdmin() now require. §11 below is the one place a
+// context is built WITHOUT it, on purpose.
+const as = (email) =>
+  env.authenticatedContext(email, { email, email_verified: true }).firestore();
 
 console.log('\n── 1. The legacy account must NOT be locked out ──');
 {
@@ -228,10 +233,16 @@ console.log('\n── 4b. The tracking mirror is gettable, NOT listable ──')
 {
   const anon = env.unauthenticatedContext().firestore();
   const mirror = collection(anon, 'hotelRequestStatus');
-  // `get` stays public: the document id IS the customer's reference, so
-  // reading one means you were given it.
-  await check('a customer with their reference can track it', () =>
-    assertSucceeds(getDoc(doc(anon, 'hotelRequestStatus/MF-REQ-260810-1111'))));
+  // `get` is staff-only too. "The document id IS the customer's
+  // reference, so reading one means you were given it" held until the
+  // numbers were noticed to be sequential — MF-REQ-<day>-0001, 0002… —
+  // and the document to carry phoneKey. The customer's reference lookup
+  // goes through the trackRequest function, like the phone one.
+  await check('a stranger cannot read a mirror document by its guessable number', () =>
+    assertFails(getDoc(doc(anon, 'hotelRequestStatus/MF-REQ-260810-1111'))));
+  await check('staff can', () =>
+    assertSucceeds(getDoc(doc(as('legacy@mavensfly.dev'),
+      'hotelRequestStatus/MF-REQ-260810-1111'))));
   // `list` does not. `allow read` grants both, and a listable collection
   // of trailing phone digits, hotels and dates is the agency's entire
   // customer book published to the internet. Nine digits is not a
@@ -968,6 +979,153 @@ console.log('\n── 9. A notification is readable by the people it was sent to
   const owner = as('m.mukhtar.ali445@gmail.com');
   await check('the owner reads everything', () =>
     assertSucceeds(getDocs(query(collection(owner, 'notifications'), limit(5)))));
+}
+
+
+console.log('\n§10. A customer hub needs a PROVEN address, not a typed one');
+{
+  // firestore.rules' own comment said "their own VERIFIED email" and the
+  // condition checked `resource.data.email == request.auth.token.email`
+  // and nothing else — while /account offers open self-registration and
+  // sendEmailVerification was called nowhere in the app. So anyone could
+  // type a customer's address, choose any six-character password, and be
+  // signed in AS them: the hub streams `hotelRequests where email ==
+  // <token email>` and `bookings where email == …`, which is the
+  // customer's name, mobile, travel dates, pax, operator notes, the
+  // quoted sellingPkr and the quoteViewToken that opens their quotation.
+  //
+  // Nothing in this file exercised ownsEmail() before, which is why it
+  // went unnoticed: the suite proved the staff rules thoroughly and the
+  // customer-facing grant not at all.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'hotelRequests/req-own'), {
+      number: 'MF-REQ-OWN-1', email: 'customer@example.com',
+      customerName: 'Bilal Ahmed', phone: '03211234567',
+      city: 'Makkah', sellingPkr: 200000, notes: 'VIP, quiet floor',
+    });
+    await setDoc(doc(c.firestore(), 'bookings/bk-own'), {
+      email: 'customer@example.com', customerName: 'Bilal Ahmed',
+      totalPkr: 420000,
+    });
+  });
+
+  const unverified = env.authenticatedContext('customer@example.com',
+    { email: 'customer@example.com', email_verified: false }).firestore();
+  const verified = env.authenticatedContext('customer@example.com',
+    { email: 'customer@example.com', email_verified: true }).firestore();
+  const stranger = env.authenticatedContext('someone@example.com',
+    { email: 'someone@example.com', email_verified: true }).firestore();
+
+  await check('an UNVERIFIED account cannot read the request',
+    () => assertFails(getDoc(doc(unverified, 'hotelRequests/req-own'))));
+  await check('nor the booking',
+    () => assertFails(getDoc(doc(unverified, 'bookings/bk-own'))));
+  await check('nor run the query the hub actually issues',
+    () => assertFails(getDocs(query(collection(unverified, 'hotelRequests'),
+      where('email', '==', 'customer@example.com'), limit(10)))));
+
+  await check('the verified owner still reads their own request',
+    () => assertSucceeds(getDoc(doc(verified, 'hotelRequests/req-own'))));
+  await check('and their own booking',
+    () => assertSucceeds(getDoc(doc(verified, 'bookings/bk-own'))));
+
+  await check('a verified stranger is still refused — the address must MATCH',
+    () => assertFails(getDoc(doc(stranger, 'hotelRequests/req-own'))));
+}
+
+
+console.log('\n§11. A staff address is an identity only once it is PROVEN');
+{
+  // isStaff() and isSuperAdmin() keyed on `request.auth.token.email`
+  // alone. Firebase Email/Password sign-up is open to the public, so
+  // anyone could register a soon-to-be-whitelisted staff address — or
+  // either Super Admin address, had it no Auth account yet — pick any
+  // password, and hold procurement.view, crm.view and bookings.view
+  // across the whole business. `email_verified` is set by Firebase and
+  // cannot be forged; Google sign-in sets it true on every token, so no
+  // real account is locked out. A squatter never clicks a link that
+  // went to the address's actual owner.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'staff/newhire@mavensfly.dev'), {
+      name: 'New Hire', enabled: true, department: 'hotels',
+      permsConfigured: true, perms: { 'procurement.view': true },
+    });
+    await setDoc(doc(c.firestore(), 'hotelRequests/req-staffgate'), {
+      number: 'MF-REQ-GATE-1', email: 'somebody@example.com',
+      customerName: 'Bilal Ahmed', phone: '03211234567', city: 'Makkah',
+    });
+  });
+  const ctx = (email, verified) => env.authenticatedContext(email,
+    { email, email_verified: verified }).firestore();
+
+  // The squatter: the whitelisted address, no proof of it.
+  await check('a whitelisted staff address that is UNVERIFIED is refused',
+    () => assertFails(getDoc(doc(ctx('newhire@mavensfly.dev', false),
+      'hotelRequests/req-staffgate'))));
+  await check('and cannot list the collection either',
+    () => assertFails(getDocs(query(collection(
+      ctx('newhire@mavensfly.dev', false), 'hotelRequests'), limit(5)))));
+  // The real hire, signed in with Google.
+  await check('the same address, verified, reads as staff',
+    () => assertSucceeds(getDoc(doc(ctx('newhire@mavensfly.dev', true),
+      'hotelRequests/req-staffgate'))));
+
+  // The worst case: a Super Admin address squatted before it had an
+  // Auth account.
+  await check('an UNVERIFIED Super Admin address is refused',
+    () => assertFails(getDoc(doc(ctx('mavensflytravelandtours@gmail.com', false),
+      'hotelRequests/req-staffgate'))));
+  await check('the verified owner is still a Super Admin',
+    () => assertSucceeds(getDoc(doc(ctx('mavensflytravelandtours@gmail.com', true),
+      'hotelRequests/req-staffgate'))));
+
+  // ── The money side asks the same question ─────────────────────────
+  //
+  // isAccounts() re-implemented the staff lookup inline and was not
+  // touched when the gate above went in, so an unverified squat at an
+  // accounts address still held finAccounts, parties, finTxns and
+  // payments. isFinanceAdmin()'s record clause hung off a bare token
+  // too — no staff document, no enabled check — so a PARKED accountant
+  // kept finance-admin for as long as their financeUsers record
+  // existed, which is forever: nothing deletes it.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'staff/newacct2@mavensfly.dev'), {
+      name: 'New Accountant', enabled: true, department: 'accounts',
+      permsConfigured: true, perms: { 'accounts.view': true },
+    });
+    await setDoc(doc(c.firestore(), 'staff/parked@mavensfly.dev'), {
+      name: 'Parked Accountant', enabled: false, department: 'accounts',
+      permsConfigured: true, perms: { 'accounts.view': true },
+    });
+    await setDoc(doc(c.firestore(), 'financeUsers/parked@mavensfly.dev'), {
+      admin: true, enabled: true, perms: { approve: true, post: true },
+    });
+    await setDoc(doc(c.firestore(), 'gatewayJobs/job-squat'), {
+      by: 'newacct2@mavensfly.dev', action: 'readLeadsSheet', status: 'done',
+    });
+  });
+  await check('an UNVERIFIED accounts address cannot read the ledger',
+    () => assertFails(getDoc(doc(ctx('newacct2@mavensfly.dev', false),
+      'finTxns/gate1'))));
+  await check('nor create a party',
+    () => assertFails(setDoc(doc(ctx('newacct2@mavensfly.dev', false),
+      'parties/p-squat'), { name: 'Squat Ltd', kind: 'vendor' })));
+  await check('nor read the gateway job filed under that address',
+    () => assertFails(getDoc(doc(ctx('newacct2@mavensfly.dev', false),
+      'gatewayJobs/job-squat'))));
+  await check('the same accountant, verified, reads the ledger',
+    () => assertSucceeds(getDoc(doc(ctx('newacct2@mavensfly.dev', true),
+      'finTxns/gate1'))));
+  await check('and their own gateway job',
+    () => assertSucceeds(getDoc(doc(ctx('newacct2@mavensfly.dev', true),
+      'gatewayJobs/job-squat'))));
+  // Parked, with a financeUsers admin record still on file.
+  await check('a PARKED accountant with an admin record cannot grant admin',
+    () => assertFails(setDoc(doc(ctx('parked@mavensfly.dev', true),
+      'financeUsers/friend@mavensfly.dev'), { admin: true, enabled: true })));
+  await check('nor read the ledger they used to keep',
+    () => assertFails(getDoc(doc(ctx('parked@mavensfly.dev', true),
+      'finTxns/gate1'))));
 }
 
 await env.cleanup();

@@ -2193,6 +2193,14 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             c.linkedType == 'package' && c.linkedId == b.packageId)
         .toList();
     final sell = b.totalPkr ?? 0;
+    // Recorded on the booking at submit time, because settings/pricing
+    // .taxPct moves and a rate applied today would restate what a
+    // customer was charged in March. Null — a booking taken before the
+    // field existed — is NOT zero: nothing here can know the split, so
+    // the whole figure goes to revenue exactly as it used to, and the
+    // operator is told why below.
+    final bookingTax = b.taxPkr ?? 0;
+    final taxUnknown = b.taxPkr == null;
     final file = BookingFile(
       fileNo: fileNo,
       customerName: b.customerName,
@@ -2243,7 +2251,17 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               date: b.createdAt ?? now,
               debitAccountId: kAccountsReceivableId,
               creditAccountId: salesAccountFor(b.dept),
-              amountPkr: sell,
+              // REVENUE, net of tax — the same shape the Invoices screen
+              // posts (see _postInvoiceLedger). Tax is a government fee
+              // the agency collects and owes onward; it is not income at
+              // any point, and crediting the gross figure to sales_<dept>
+              // overstated revenue, dept-wise profit, the P&L, Sales by
+              // Department and the dashboard's Sales tile by every rupee
+              // of it — while Taxes Payable stayed at zero for money
+              // owed to the government. The same booking raised through
+              // Invoices posted the split correctly, so which button an
+              // operator pressed decided the shape of the ledger.
+              amountPkr: sell - bookingTax,
               dept: b.dept,
               partyId: partyId,
               approved: ref.read(finPermsProvider).can('approve'),
@@ -2254,6 +2272,32 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               createdBy: ref.read(finPermsProvider).email,
             ).toMap(),
             logAs: 'Sale $refNo from booking');
+        // The tax leg, as a JOURNAL. Every "sales" report selects on
+        // `voucher == sale`, so posting this as a sale would put the tax
+        // straight back into the revenue the split exists to take it out
+        // of, while also showing it as a liability. Debit receivable,
+        // credit liability, no revenue — and the `-TAX` refNo is the
+        // same family the invoice path uses, which is what makes a
+        // re-import re-sync rather than post a second one.
+        if (bookingTax > 0) {
+          await repo.saveDoc(
+              'finTxns',
+              null,
+              FinTxn(
+                voucher: VoucherType.journal,
+                date: b.createdAt ?? now,
+                debitAccountId: kAccountsReceivableId,
+                creditAccountId: kTaxesPayableId,
+                amountPkr: bookingTax,
+                dept: b.dept,
+                partyId: partyId,
+                approved: ref.read(finPermsProvider).can('approve'),
+                description: 'Tax on $refNo — ${b.customerName}',
+                refNo: '$refNo-TAX',
+                createdBy: ref.read(finPermsProvider).email,
+              ).toMap(),
+              logAs: 'Tax on $refNo from booking');
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -2267,9 +2311,20 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       return;
     }
     if (mounted) {
+      // A booking taken before the tax component was recorded cannot be
+      // split, so the whole figure went to revenue. Said out loud, with
+      // the number, because the alternative is a silently overstated
+      // P&L that nobody has a reason to go looking for.
+      final legacyTax = taxUnknown && postSale && sell > 0;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: Duration(seconds: legacyTax ? 10 : 4),
           content: Text('File $fileNo created'
-              '${postSale && sell > 0 ? ' + sale posted' : ''}.')));
+              '${postSale && sell > 0 ? ' + sale posted' : ''}.'
+              '${legacyTax ? ' This booking predates the stored tax '
+                  'split, so the whole $sell went to revenue — raise a '
+                  'tax journal by hand if it was taxed.' : ''}'
+              '${bookingTax > 0 ? ' Tax $bookingTax posted to Taxes '
+                  'Payable.' : ''}')));
     }
   }
 

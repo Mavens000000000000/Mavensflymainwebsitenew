@@ -13,7 +13,7 @@
  *   node tool/rules/fanout.test.mjs
  */
 import http from 'node:http';
-import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage, redactContact } from '../../functions/request-fanout.js';
+import { fanOut, serviceKey, normalise, sheetRow, isBackfill, STALE_MS, vendorMessage, redactContact, stillCarriesContact, customerFieldIn } from '../../functions/request-fanout.js';
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -23,6 +23,7 @@ const check = (name, cond, detail = '') => {
 
 // ── A local stand-in for the Apps Script Web App ────────────────────────
 const received = [];
+let busyPosts = 0;
 const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
@@ -36,6 +37,16 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify({ error: 'script exploded' }));
       return;
     }
+    // A Gateway whose script lock is held: the FIRST write is answered
+    // "busy" (nothing applied), the retry goes through.
+    if (url.pathname === '/busy-once') {
+      busyPosts++;
+      if (busyPosts === 1) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'busy', transient: true }));
+        return;
+      }
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, row: received.length + 1 }));
   });
@@ -45,6 +56,8 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // ── A fake Firestore, only the surface fanOut touches ───────────────────
 const written = { notificationOutbox: [], requestFanout: [], updates: [] };
+/** Pre-existing public mirror documents, by request number. */
+const mirrorSeed = {};
 const vendors = [
   { id: 'v-hotel', name: 'Makkah Rooms', phone: '03001234567',
     services: ['hotel'], sheetWebhookUrl: `${base}/hotel`, enabled: true },
@@ -128,9 +141,11 @@ const db = {
       // collection answers "no such document", which is what the
       // production code treats as "not a campaign".
       get: async () => ({
-        exists: name === 'campaignRouting' && !!campaignPages[id],
+        exists: (name === 'campaignRouting' && !!campaignPages[id])
+          || (name === 'hotelRequestStatus' && !!mirrorSeed[id]),
         data: () =>
-          (name === 'campaignRouting' ? campaignPages[id] : undefined),
+          (name === 'campaignRouting' ? campaignPages[id]
+            : name === 'hotelRequestStatus' ? mirrorSeed[id] : undefined),
       }),
       update: async (d) => { written.updates.push({ name, id, d }); },
       set: async (d) => { (written[name] ||= []).push({ id, ...d }); },
@@ -639,6 +654,11 @@ console.log('\n── 18. A leaked customer value fails the fan-out, loudly ─�
   check('the delivery failed with pii_in_payload',
     result.error === 'pii_in_payload' && result.deliveryFailed === true);
   check('no supplier endpoint was called', received.length === 0);
+  // "pii_in_payload" alone told the operator the request had gone
+  // nowhere and nothing about why, so the one action that fixes it —
+  // edit that field, press resend — was not discoverable from the desk.
+  check('and it names the field that has to be edited',
+    result.piiField === 'preferredAirline', String(result.piiField));
 }
 
 // ── 18b. The customer's own words are redacted, never refused ─────────
@@ -999,6 +1019,28 @@ console.log('\n── 22. Campaign routing ──');
     gw.length === 1 && gw[0].payload.sheetId === 'CAMPAIGN_SHEET_ID' &&
     gw[0].payload.action === 'appendRequest',
     JSON.stringify(gw.map((g) => g.payload.sheetId)));
+
+  // (e2) A book shared by TWO suppliers holds one row per request, so
+  //      only the last to type would be read. Each row goes to its own
+  //      supplier's sheet, and the ledger says why.
+  campaignPages['book-promo-2'] = { name: 'Book Promo 2',
+    serviceKey: 'flight', mode: 'campaignVendors',
+    vendorIds: ['v-multi', 'v-flight'], sheetId: 'CAMPAIGN_SHEET_ID',
+    sheetTab: 'Air Tickets' };
+  received.length = 0;
+  written.updates.length = 0;
+  await fanOut(db, 'hotelRequests', 'req-c4b',
+    promoRequest(44, { campaignId: 'book-promo-2' }), sendWhatsApp, twilioConfig);
+  check('two suppliers are not squeezed into one row of one book',
+    !received.some((r) => r.payload.sheetId === 'CAMPAIGN_SHEET_ID'),
+    JSON.stringify(received.map((r) => [r.path, r.payload.sheetId])));
+  check('each row went to its own supplier',
+    received.some((r) => r.path === '/multi') &&
+    received.some((r) => r.path === '/flight'));
+  const recB = written.updates.find((u) => u.id === 'req-c4b' && u.d.fanout);
+  check('and the ledger says why',
+    /cannot share one book/.test(recB?.d.fanout?.campaignBook || ''),
+    JSON.stringify(recB?.d.fanout?.campaignBook));
   delete settings.gatewayUrl;
 
   // (f) An ordinary request is completely unaffected by any of this.
@@ -1258,6 +1300,34 @@ console.log('\n── 27. One-way and return trips are unchanged ──');
     JSON.stringify(legacy['Route (From → To)']));
 }
 
+console.log('\n── A busy Gateway is retried, not recorded as a failure ──');
+{
+  // v28 of the Gateway takes a script lock around every write and, past
+  // its wait, answers {error:"busy", transient:true} with nothing
+  // applied. The caller must treat that like a dropped connection.
+  settings.gatewayUrl = `${base}/busy-once`;
+  busyPosts = 0;
+  received.length = 0;
+  collections.vendors.push({ id: 'v-gw', name: 'Gateway Vendor',
+    phone: '03005550000', services: ['hotel'], sheetId: 'GW-SHEET',
+    enabled: true });
+  await fanOut(db, 'hotelRequests', 'busy1', {
+    requestRef: 'MF-REQ-20260811-0950', number: 'MF-REQ-20260811-0950',
+    service: 'hotel', city: 'Makkah', customerName: 'Patient Customer',
+    phone: '03210000050', status: 'NEW', createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  const appends = received.filter((r) => r.path === '/busy-once' &&
+    r.payload.action === 'appendRequest');
+  check('the busy answer is retried', appends.length === 2,
+    `${appends.length} appendRequest post(s)`);
+  const rec = written.updates.find((u) => u.id === 'busy1' && u.d.fanout);
+  const gwv = rec && rec.d.fanout.vendors.find((v) => v.vendor === 'v-gw');
+  check('and the delivery is recorded as ok, not failed',
+    !!gwv && gwv.sheet === 'ok', JSON.stringify(gwv));
+  collections.vendors.pop();
+  delete settings.gatewayUrl;
+}
+
 server.close();
 
 // ── D6: every form field lands in ITS OWN column ───────────────────────
@@ -1378,6 +1448,144 @@ console.log('\n── 24. Register-only writes no distribution ──');
     (written.requestFanout || []).filter(
       (x) => x.id === 'hotelRequests_ro2').length === 1,
     `${written.requestFanout.length} row(s)`);
+}
+
+console.log('\n§18f. one channel refused it; the other delivered it');
+{
+  // THE LEAK, REPRODUCED. redactContact was applied to six named keys —
+  // notes, message, specialRequests, requirements, remarks, comments —
+  // and a customer types wherever the form lets them. `sightseeing` is
+  // not one of the six, and the row builders read fifteen more fields
+  // like it.
+  //
+  // What made it worse than a missed field: the Apps Script has a
+  // PATTERN guard of its own, so it REFUSED the row
+  // ({"error":"pii_in_payload","column":"Sightseeing"}) while the
+  // vendor WhatsApp, built from the same object, carried the number to
+  // every supplier a second later. The desk showed the refusal beside
+  // `whatsapp: [{ok:true}]` and never mentioned that the number had
+  // gone out.
+  const leaky = normalise('hotelRequests', 'r-pii-1', {
+    name: 'Bilal Ahmed', phone: '03211234567', email: 'bilal@x.pk',
+    service: 'tours', city: 'Istanbul',
+    sightseeing:
+      'Bosphorus cruise. Guide should call my wife Ayesha Khan '
+      + 'on 0300 9998888',
+    pickup: 'Reach me at friend.ayesha@example.com for the pickup point',
+    pax: '4 adults',
+  });
+
+  const sight = String(leaky.details.sightseeing || '');
+  check('a number in a NON-listed field is redacted',
+    sight.includes('[number removed]') && !sight.includes('9998888'),
+    sight);
+  check('an email in a non-listed field is redacted',
+    String(leaky.details.pickup || '').includes('[email removed]'),
+    String(leaky.details.pickup || ''));
+  check('and a field carrying no contact detail is left alone',
+    leaky.details.pax === '4 adults', String(leaky.details.pax));
+  // The line §18 and §18b draw: the customer's OWN number survives
+  // redaction in an operational field, so leaksCustomer can refuse the
+  // mapping bug loudly instead of quietly tidying it away.
+  const mapped = normalise('hotelRequests', 'r-pii-2', {
+    name: 'Bilal Ahmed', phone: '03211234567', email: 'bilal@x.pk',
+    service: 'flight', preferredAirline: '03211234567',
+  });
+  check("the customer's OWN number stays put in an operational field",
+    String(mapped.details.preferredAirline || '').includes('03211234567'),
+    String(mapped.details.preferredAirline));
+
+  // The message the supplier would actually receive.
+  const body = vendorMessage(leaky, 'ZZ INTERNAL TEST VENDOR', '', 'sheet_only');
+  check('the vendor WhatsApp cannot carry the number either',
+    !body.includes('9998888') && !body.includes('bilal.alt@example.com'),
+    body.slice(0, 200));
+
+  // The last gate, defined as "redacting it would change it" so the two
+  // rules cannot drift apart.
+  check('stillCarriesContact catches a raw number',
+    stillCarriesContact('call 0300 9998888') === true);
+  check('stillCarriesContact catches a raw email',
+    stillCarriesContact('mail me at a@b.pk') === true);
+  check('stillCarriesContact passes a clean vendor message',
+    stillCarriesContact('Istanbul, 4 adults, 3 nights') === false);
+  check('customerFieldIn finds nothing when nothing leaks',
+    customerFieldIn(normalise('hotelRequests', 'r-clean', {
+      name: 'Bilal Ahmed', phone: '03211234567', service: 'tours',
+      sightseeing: 'Bosphorus cruise, morning',
+    })) === '');
+  check('a reference number is not mistaken for a phone number',
+    stillCarriesContact('MF-REQ-20260918-0002') === false,
+    'SAFE_DIGIT_TOKENS exists so a reference survives redaction');
+
+  // Cleaning every string instead of six meant the redactor met a 200 KB
+  // base64 receipt for the first time, and SAFE_DIGIT_TOKENS[0] —
+  // `[A-Z]{2,}(?:-[A-Z]+)*-` — backtracked over every split of a long
+  // run of capitals. ONE booking took 23 seconds to normalise. The
+  // pattern is bounded now and a blob is skipped outright; this is the
+  // number that says so.
+  const heavy = {
+    packageTitle: '14-night Umrah', service: 'umrah',
+    customerName: 'Bilal Ahmed', phone: '03211234567',
+    travelers: 4, notes: 'ground floor if possible',
+    receiptUrl: 'data:image/jpeg;base64,' + 'A'.repeat(200000),
+  };
+  const t0 = Date.now();
+  normalise('bookings', 'bk-perf', heavy);
+  const ms = Date.now() - t0;
+  check('a booking with a 200 KB receipt normalises in well under a second',
+    ms < 500, `${ms}ms — it was 23,293ms before the pattern was bounded`);
+}
+
+console.log('\n── The tracking mirror says what the REQUEST says ──');
+{
+  // Request numbers are sequential and the mirror's `create` is public,
+  // so a stranger could pre-create tomorrow's numbers with THEIR
+  // phoneKey. The customer's own write was then an update (staff-only)
+  // that failed silently, and every later server write — status, the
+  // tentative rate, the approved ticket — merged into the stranger's
+  // document, which THEIR phone then tracked.
+  mirrorSeed['MF-REQ-20260811-0900'] = { status: 'newRequest',
+    hotel: 'squatted', city: 'nowhere', phoneKey: '999999999' };
+  received.length = 0;
+  await fanOut(db, 'hotelRequests', 'sq1', {
+    requestRef: 'MF-REQ-20260811-0900', number: 'MF-REQ-20260811-0900',
+    service: 'hotel', city: 'Makkah', hotelName: 'Swissotel',
+    customerName: 'Real Customer', phone: '03210000009', status: 'NEW',
+    createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  const fixed = (written.hotelRequestStatus || []).find(
+    (w) => w.id === 'MF-REQ-20260811-0900' && w.phoneKey);
+  check("a mirror carrying a stranger's phoneKey is rewritten to the customer's",
+    !!fixed && fixed.phoneKey === '210000009', JSON.stringify(fixed));
+  check('and the text the stranger typed goes with it',
+    !!fixed && fixed.hotel === 'Swissotel' && fixed.city === 'Makkah');
+
+  // The honest case costs a read and writes nothing.
+  mirrorSeed['MF-REQ-20260811-0901'] = { status: 'newRequest',
+    hotel: 'Deluxe · Makkah', city: 'Makkah, Saudi Arabia',
+    phoneKey: '210000010' };
+  await fanOut(db, 'hotelRequests', 'sq2', {
+    requestRef: 'MF-REQ-20260811-0901', number: 'MF-REQ-20260811-0901',
+    service: 'hotel', city: 'Makkah', customerName: 'Honest Customer',
+    phone: '03210000010', status: 'NEW', createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  check('a mirror that matches its request is left exactly as the form wrote it',
+    !(written.hotelRequestStatus || []).some(
+      (w) => w.id === 'MF-REQ-20260811-0901' && 'phoneKey' in w));
+
+  // No mirror at all — the form's write never landed. The server makes
+  // one, so the customer can still track by phone.
+  await fanOut(db, 'hotelRequests', 'sq3', {
+    requestRef: 'MF-REQ-20260811-0902', number: 'MF-REQ-20260811-0902',
+    service: 'hotel', city: 'Madinah', customerName: 'Offline Customer',
+    phone: '03210000011', status: 'NEW', createdAt: new Date().toISOString(),
+  }, sendWhatsApp, twilioConfig, Date.now());
+  const made = (written.hotelRequestStatus || []).find(
+    (w) => w.id === 'MF-REQ-20260811-0902' && w.phoneKey);
+  check('a missing mirror is created from the request',
+    !!made && made.phoneKey === '210000011' && made.city === 'Madinah' &&
+    made.status === 'NEW', JSON.stringify(made));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

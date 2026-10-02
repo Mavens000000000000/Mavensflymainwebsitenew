@@ -28,6 +28,7 @@ import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/permissions.dart' show staffCan;
 import '../../data/models/finance_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import '../../data/models/fx.dart';
 import '../../data/models/margin.dart';
 import '../../data/models/quote_status.dart';
 import '../../data/models/vendor.dart';
@@ -99,11 +100,44 @@ final legacyVendorsProvider = StreamProvider<List<Vendor>>((ref) {
           ]);
 });
 
+/// Does the signed-in staffer hold [perm]?
+///
+/// server/app.js checks the SAME key on /admin/gateway before it will
+/// do any of this: the CRM registers on `crm.edit`, everything else on
+/// `procurement.manage`. The desk asked nobody, so an operator with
+/// procurement.view saw every button, pressed one, and got a 403 that
+/// reads like a fault. Offering a button that can only refuse is worse
+/// than not offering it: it teaches people the tool is broken.
+///
+/// Call it from a build method — it watches, so a permission change
+/// takes the button away without a reload.
+bool canReach(WidgetRef ref, String perm) =>
+    staffCan(ref.watch(staffSelfProvider).value, perm);
+
 /// The agency's margin rules — `settings/margins`.
 ///
 /// Empty means every quote is sold at the supplier's own rate, which is
 /// what the desk did before this existed. The comparison flags that
 /// rather than letting it pass as a decision.
+/// The procurement conversion table — `settings/currencyRates`, the
+/// same document functions/vendor-pull.js converts with, written by the
+/// Margins & currency dialog below.
+///
+/// Deliberately NOT called `currencyRatesProvider`:
+/// lib/core/currency/app_currency.dart already exports one by that name
+/// and it is a different document (`settings/currency`), lower-cased,
+/// converting PKR -> foreign for the public storefront, with a different
+/// number for the same currency. Crossing them would be silent.
+final procurementFxProvider = StreamProvider<FxRates>((ref) {
+  if (!FirebaseBootstrap.initialized) {
+    return Stream.value(FxRates.empty);
+  }
+  return FirebaseFirestore.instance
+      .doc('settings/currencyRates')
+      .snapshots()
+      .map((d) => FxRates.fromSettings(d.data()));
+});
+
 final marginPolicyProvider = StreamProvider<MarginPolicy>((ref) {
   if (!FirebaseBootstrap.initialized) {
     return Stream.value(const MarginPolicy());
@@ -170,7 +204,11 @@ final hotelQuotesProvider = StreamProvider<List<VendorQuote>>((ref) {
 final deskMetricsProvider = Provider<DeskMetrics>((ref) {
   final requests = ref.watch(hotelRequestsProvider).value ?? const [];
   final quotes = ref.watch(hotelQuotesProvider).value ?? const [];
-  return deskMetrics(requests: requests, quotes: quotes);
+  return deskMetrics(
+    requests: requests,
+    quotes: quotes,
+    rates: ref.watch(procurementFxProvider).value ?? FxRates.empty,
+  );
 });
 
 // The desk said "PKR 45,000" for the same rupee Finance called
@@ -190,11 +228,22 @@ const _dt = momentOf;
 /// (the sheet sync) leaves it null: the timeline still records the event,
 /// but there is no staff member to attribute it to and inventing one
 /// would be worse than the gap.
+///
+/// [confirmedRatePkr] is the FINAL selling price the desk confirmed. It
+/// used to travel only in [mirrorExtra], onto the public tracker — so
+/// the tracker said "FINAL CONFIRMED RATE PKR 190,000 — Book Now" while
+/// the quotation PDF the customer had been sent (rebuilt from the
+/// request on every open) and "Email quotation" both still said
+/// 185,000: every customer document reads `sellingPkr` first, and
+/// nothing wrote the confirmed rate onto the request. It is written as
+/// the request's selling price here, which also bumps the quotation's
+/// revision, so every render agrees with the tracker.
 Future<void> advanceHotelRequest(
   HotelRequest r,
   RequestStatus to, {
   String note = '',
   String? selectedQuoteId,
+  int? confirmedRatePkr,
   Map<String, dynamic> mirrorExtra = const {},
   AdminRepo? audit,
 }) async {
@@ -204,6 +253,12 @@ Future<void> advanceHotelRequest(
     ...?(selectedQuoteId == null
         ? null
         : {'selectedQuoteId': selectedQuoteId}),
+    ...?(confirmedRatePkr == null
+        ? null
+        : {
+            'confirmedRatePkr': confirmedRatePkr,
+            'sellingPkr': confirmedRatePkr,
+          }),
     'timeline': FieldValue.arrayUnion([
       StatusEvent(status: to.id, at: DateTime.now(), note: note).toMap()
     ]),
@@ -212,6 +267,9 @@ Future<void> advanceHotelRequest(
     'status': to.id,
     'hotel': r.hotelName.isEmpty ? r.city : r.hotelName,
     'city': r.city,
+    ...?(confirmedRatePkr == null
+        ? null
+        : {'confirmedRatePkr': confirmedRatePkr}),
     ...mirrorExtra,
     'updatedAt': DateTime.now().toUtc().toIso8601String(),
   }, SetOptions(merge: true));
@@ -2151,12 +2209,18 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   label: const Text('Settings'),
                 ),
               // The audit's answer to "is any of this actually working":
-              // every integration asked live, in one place.
-              OutlinedButton.icon(
-                onPressed: () => _showDiagnostics(context),
-                icon: const Icon(Icons.monitor_heart_outlined, size: 16),
-                label: const Text('Diagnostics'),
-              ),
+              // every integration asked live, in one place. It runs
+              // testGateway, listVendorSheets and an allow-list audit —
+              // three /admin/gateway actions, all on
+              // `procurement.manage` — so without that key the report
+              // comes back as three failures that say nothing about the
+              // integrations and everything about the reader.
+              if (canReach(ref, 'procurement.manage'))
+                OutlinedButton.icon(
+                  onPressed: () => _showDiagnostics(context),
+                  icon: const Icon(Icons.monitor_heart_outlined, size: 16),
+                  label: const Text('Diagnostics'),
+                ),
               // The internal master register — every lead, one row each.
               //
               // Gated on `crm.edit`, which is what the SERVER requires:
@@ -2178,12 +2242,18 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                   label: const Text('Central Leads'),
                 ),
               // Its sibling on the other side of the sale: one row per
-              // confirmed booking, for the booking's whole life.
-              OutlinedButton.icon(
-                onPressed: () => _showBookingSheet(context),
-                icon: const Icon(Icons.event_note_outlined, size: 16),
-                label: const Text('Booking Data'),
-              ),
+              // confirmed booking, for the booking's whole life — and
+              // gated the same way, because createBookingSheet,
+              // setBookingSheet and refreshBookingSheet sit in the
+              // server's `crmActions` beside the Central Leads ones.
+              // This sheet carries customer names and phone numbers;
+              // `crm.edit` is the key that says you may hold those.
+              if (canReach(ref, 'crm.edit'))
+                OutlinedButton.icon(
+                  onPressed: () => _showBookingSheet(context),
+                  icon: const Icon(Icons.event_note_outlined, size: 16),
+                  label: const Text('Booking Data'),
+                ),
               // The desk's two manuals, generated on demand so they can
               // never drift from what the buttons actually do without the
               // code diff showing it. The supplier guide contains nothing
@@ -2459,6 +2529,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       policy:
           ref.read(marginPolicyProvider).value ?? const MarginPolicy(),
       serviceKey: r.category.id,
+      rates: ref.read(procurementFxProvider).value ?? FxRates.empty,
     );
     var raw = const <String, dynamic>{};
     try {
@@ -3786,6 +3857,9 @@ class _RequestDialog extends ConsumerStatefulWidget {
 class _RequestDialogState extends ConsumerState<_RequestDialog> {
   String _sort = 'price';
 
+  /// The same key /admin/gateway checks. Build-time only.
+  bool _can(String perm) => canReach(ref, perm);
+
   @override
   Widget build(BuildContext context) {
     // Loading, denied and deleted all rendered the same blank panel,
@@ -3840,6 +3914,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         vendorById,
         policy: ref.watch(marginPolicyProvider).value ?? const MarginPolicy(),
         serviceKey: r.category.id,
+        rates: ref.watch(procurementFxProvider).value ?? FxRates.empty,
       ))
         i.quote.id: i
     };
@@ -4012,7 +4087,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       await advanceHotelRequest(
                           r, RequestStatus.rateSelected,
                           note: 'Final rate confirmed: ${_rs(rate)}',
-                          mirrorExtra: {'confirmedRatePkr': rate},
+                          confirmedRatePkr: rate,
                           audit: ref.read(adminRepoProvider));
                     }
                   },
@@ -4031,7 +4106,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 // vendor ends up holding space for a sale that was never
                 // ours to make.
                 OutlinedButton.icon(
-                  onPressed: r.selectedQuoteId.isEmpty
+                  onPressed: r.selectedQuoteId.isEmpty ||
+                          !_can('procurement.manage')
                       ? null
                       : () => _vendorAsk(context, r, ask: _VendorAsk.book),
                   icon: const Icon(Icons.event_available_outlined, size: 15),
@@ -4046,7 +4122,14 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 // confirmed with the vendor named, because "issue it"
                 // sent to the wrong supplier is not recoverable.
                 OutlinedButton.icon(
-                  onPressed: r.selectedQuoteId.isEmpty
+                  // `needBooking` and `paymentReceived` are gateway
+                  // actions on `procurement.manage`. Left ungated, a
+                  // staffer without it pressed "Payment received",
+                  // watched "Telling the vendor to issue…" sit on screen
+                  // for twenty seconds, and got a refusal — with no way
+                  // to tell whether the supplier had been told or not.
+                  onPressed: r.selectedQuoteId.isEmpty ||
+                          !_can('procurement.manage')
                       ? null
                       : () => _vendorAsk(context, r, ask: _VendorAsk.pay),
                   icon: const Icon(Icons.payments_outlined, size: 15),
@@ -4899,10 +4982,18 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             IconButton(
               tooltip: r.email.trim().isEmpty
                   ? 'No customer email on this request'
-                  : 'Email the quotation to ${r.email}',
+                  : !_can('procurement.manage')
+                      ? 'Sending mail from the company account needs '
+                          'the Procurement · Manage permission'
+                      : 'Email the quotation to ${r.email}',
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.mail_outline, size: 18),
-              onPressed: r.email.trim().isEmpty
+              // `emailQuote` sends from the company Google account, so
+              // the server holds it to `procurement.manage` like every
+              // other Gateway action. Disabled rather than hidden: the
+              // colleague who CAN send is the point of the tooltip.
+              onPressed: r.email.trim().isEmpty ||
+                      !_can('procurement.manage')
                   ? null
                   : () async {
                       // Server-composed, server-addressed: the API reads
@@ -5014,6 +5105,29 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // what it costs against the cheapest — the brief's
                     // "do not auto-select the cheapest" is only real if
                     // the person is told when they are not choosing it.
+                    // ── A QUOTE WHOSE RUPEE COST IS UNKNOWN CANNOT BE
+                    //    APPROVED ──────────────────────────────────────
+                    //
+                    // Approving is the single moment the customer's
+                    // price and the supplier's bill are both written.
+                    // Refusing here is what makes "the two always
+                    // agree" a property of the program: there is no
+                    // path that publishes one without the other.
+                    //
+                    // Before this, a SAR 1,500 quote was approved as if
+                    // it were PKR 1,500 — the customer was quoted
+                    // PKR 1,650 for a PKR 111,000 stay and Accounts
+                    // Payable was short PKR 109,500.
+                    final fx = ref.read(procurementFxProvider).value ??
+                        FxRates.empty;
+                    final cost = costOf(q, fx);
+                    if (cost is CostUnknown) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text('Cannot approve — ${cost.message}'),
+                          duration: const Duration(seconds: 8)));
+                      return;
+                    }
+                    final costPkr = (cost as CostInPkr).pkr;
                     final ok = await _confirmApproval(context, q, insight);
                     if (!ok || !context.mounted) return;
                     // The most consequential chain on the desk used to
@@ -5028,8 +5142,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // The customer's tracker gets the SELLING price
                     // (cost and margin stay on the staff-only request
                     // document; only sellingPkr crosses the mirror).
+                    // On the CONVERTED cost, never on whatever number
+                    // the supplier typed.
                     final priced = insight?.quotation ??
-                        applyMargin(q.rate, const MarginRule());
+                        applyMargin(costPkr, const MarginRule());
                     try {
                       final db = FirebaseFirestore.instance;
                       // Winner and every loser flip in ONE batch, with
@@ -5132,15 +5248,34 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       final vendorParty = await ref
                           .read(adminRepoProvider)
                           .partyIdFor(name: q.vendorName, type: 'vendor');
+                      // The SAME rupee figure the customer's price was
+                      // derived from, one line above. Two fields of one
+                      // decision, written in one code path — after this
+                      // they cannot disagree, because there is no second
+                      // source for either.
+                      //
+                      // The supplier's own number rides along in the
+                      // description rather than being recomputed later:
+                      // an admin editing the rate table next month must
+                      // not silently restate what this booking cost. The
+                      // books already work this way for foreign money —
+                      // see FinTxn's currency/fxRate/amountFx and
+                      // fxAgreesPkr in finance_models.dart.
+                      final nativeNote = cost.isConverted
+                          ? ' — ${cost.currency.trim().toUpperCase()} '
+                              '${cost.native}'
+                              '${cost.rateUsed != null
+                                  ? ' @ ${cost.rateUsed}' : ''}'
+                          : '';
                       await ref.read(adminRepoProvider).autoPost(
                             voucher: VoucherType.bill,
                             refNo: q.requestNumber,
-                            amountPkr: q.rate,
+                            amountPkr: costPkr,
                             debitAccountId: cosAccountFor(dept),
                             creditAccountId: kAccountsPayableId,
                             description:
                                 '${q.vendorName} — ${q.requestNumber} '
-                                '(${r.city})',
+                                '(${r.city})$nativeNote',
                             dept: dept,
                             partyId: vendorParty,
                           );
@@ -5314,10 +5449,18 @@ Future<void> _editTicketDialog(BuildContext context, VendorQuote q) async {
         if (q.attachmentUrl.isNotEmpty)
           TextButton(
             onPressed: () async {
+              // extractRequestedAt is the flag the server's second
+              // extraction listener watches: the fresh-quote listener
+              // is windowed on syncedAt, so a re-run on an old quote
+              // would otherwise re-trigger nothing.
               await FirebaseFirestore.instance
                   .collection('hotelQuotes')
                   .doc(q.id)
-                  .update({'extractStatus': FieldValue.delete()});
+                  .update({
+                'extractStatus': FieldValue.delete(),
+                'extractRequestedAt':
+                    DateTime.now().toUtc().toIso8601String(),
+              });
               if (dialogContext.mounted) {
                 Navigator.of(dialogContext).pop();
               }
@@ -6138,6 +6281,13 @@ class _VendorDialog extends ConsumerStatefulWidget {
 }
 
 class _VendorDialogState extends ConsumerState<_VendorDialog> {
+  /// Every button in the Gateway panel — create, sync, verify, migrate,
+  /// re-share, revoke, test — is an /admin/gateway action outside the
+  /// server's `crmActions`, so all of them need `procurement.manage`.
+  /// So does the WhatsApp OTP pair, which sends through the same door.
+  /// Build-time only: it watches.
+  bool get _canUseGateway => canReach(ref, 'procurement.manage');
+
   late final _name =
       TextEditingController(text: widget.existing?.name ?? '');
   late final _contact =
@@ -7336,11 +7486,11 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
             const Spacer(),
             if (widget.existing != null && !_waVerified) ...[
               TextButton(
-                onPressed: _otpBusy ? null : _sendOtp,
+                onPressed: _otpBusy || !_canUseGateway ? null : _sendOtp,
                 child: Text(_otpBusy ? 'Working…' : 'Send code'),
               ),
               TextButton(
-                onPressed: _otpBusy ? null : _checkOtp,
+                onPressed: _otpBusy || !_canUseGateway ? null : _checkOtp,
                 child: const Text('Enter code'),
               ),
               TextButton(
@@ -7481,18 +7631,29 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               ),
             ),
           ),
+          // Why they are all greyed out, said once, instead of ten
+          // buttons that look broken.
+          if (!_canUseGateway)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                  'Read-only: creating, syncing and re-sharing a vendor '
+                  'sheet needs the Procurement · Manage permission. Ask '
+                  'an admin, or ask a colleague who has it to run it.',
+                  style: AppType.bodySmall(color: cc.textTertiary)),
+            ),
           Wrap(spacing: 6, runSpacing: 4, children: [
             if (_sheetIdNow().isEmpty)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.add_chart, size: 16),
                 label: const Text('Create sheet'),
-                onPressed: _gwBusy ? null : _createSheet,
+                onPressed: _gwBusy || !_canUseGateway ? null : _createSheet,
               ),
             if (_sheetIdNow().isNotEmpty) ...[
               OutlinedButton.icon(
                 icon: const Icon(Icons.sync, size: 16),
                 label: const Text('Sync tabs'),
-                onPressed: _gwBusy ? null : _syncTabs,
+                onPressed: _gwBusy || !_canUseGateway ? null : _syncTabs,
               ),
               // "Every header is present" was true of the Group Tickets
               // tab the whole time "Fare type" sat behind the hidden
@@ -7501,7 +7662,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.rule, size: 16),
                 label: const Text('Verify layout'),
-                onPressed: _gwBusy ? null : _verifyLayout,
+                onPressed: _gwBusy || !_canUseGateway ? null : _verifyLayout,
               ),
               // Sync tabs skips the paint on a tab whose layout is
               // already right — that is what took it from ~240 round
@@ -7512,7 +7673,7 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.format_paint_outlined, size: 16),
                 label: const Text('Repair formatting'),
-                onPressed: _gwBusy ? null : () => _syncTabs(force: true),
+                onPressed: _gwBusy || !_canUseGateway ? null : () => _syncTabs(force: true),
               ),
               // A live supplier sheet holding real quoted fares is not
               // a place to discover that a migration plan was wrong.
@@ -7520,12 +7681,12 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.preview_outlined, size: 16),
                 label: const Text('Plan migration (dry run)'),
-                onPressed: _gwBusy ? null : _planMigration,
+                onPressed: _gwBusy || !_canUseGateway ? null : _planMigration,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_add_alt, size: 16),
                 label: const Text('Re-share'),
-                onPressed: _gwBusy ? null : _reshare,
+                onPressed: _gwBusy || !_canUseGateway ? null : _reshare,
               ),
               // The undo for "anyone with the link". It closes the link
               // and nothing else: every vendor added by email keeps the
@@ -7534,23 +7695,23 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.lock_outline, size: 16),
                 label: const Text('Make private'),
-                onPressed: _gwBusy ? null : _makePrivate,
+                onPressed: _gwBusy || !_canUseGateway ? null : _makePrivate,
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_off_outlined, size: 16),
                 label: const Text('Revoke access'),
-                onPressed: _gwBusy ? null : _revoke,
+                onPressed: _gwBusy || !_canUseGateway ? null : _revoke,
               ),
               if (_hook.text.trim().isNotEmpty)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.merge_type, size: 16),
                   label: const Text('Migrate to Gateway'),
-                  onPressed: _gwBusy ? null : _migrateToGateway,
+                  onPressed: _gwBusy || !_canUseGateway ? null : _migrateToGateway,
                 ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.network_check, size: 16),
                 label: const Text('Test now'),
-                onPressed: _gwBusy ? null : _testNow,
+                onPressed: _gwBusy || !_canUseGateway ? null : _testNow,
               ),
             ],
           ]),

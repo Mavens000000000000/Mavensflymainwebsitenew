@@ -95,7 +95,21 @@ check('editing a note on an approved request does not send',
 check('and the already-notified stamp stops a re-send outright',
   (await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: '' },
     { ...REQUEST, customerNotified: '2026-08-10T10:00:00Z' })) === 'already notified');
-check('exactly one email left the building', sent.length === 1,
+// A second approval inside the first's send window is a DIFFERENT
+// quotation: the stamp names the quote it was for, and a selection of
+// another one goes out. A legacy stamp with no quote id still reads as
+// "told", so a boot replay never re-sends.
+check('a stamp for ANOTHER quote does not stop the new selection',
+  (await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: 'q-old' },
+    { ...REQUEST, selectedQuoteId: 'q-new',
+      customerNotified: '2026-08-10T10:00:00Z',
+      customerNotifiedQuote: 'q-old' })) === 'sent');
+check('a stamp for THIS quote does',
+  (await notifyCustomer(db, fetch, 'r1', { selectedQuoteId: 'q-old' },
+    { ...REQUEST, selectedQuoteId: 'q-new',
+      customerNotified: '2026-08-10T10:00:00Z',
+      customerNotifiedQuote: 'q-new' })) === 'already notified');
+check('exactly two emails left the building — one per quotation', sent.length === 2,
   `${sent.length} sent`);
 
 console.log('\n── 2. Off until somebody turns it on ──');
@@ -262,6 +276,58 @@ console.log('\n── 7. The email carries its own read-markers ──');
   check('switched off, nothing is armed',
     !store.has('quoteFallback/r8'));
   settings = { ...settings, quoteFallbackEnabled: true };
+}
+
+console.log('\n── 9. A send that happened is never reported as not-sent ──');
+{
+  // The send is irreversible and billed; the update is the only evidence
+  // it occurred AND the once-stamp that stops it occurring again. It was
+  // written with `.catch(() => {})`, so a rejected write left the desk
+  // showing "No customer delivery attempted yet" about a quotation the
+  // customer was already holding — and the operator's fix for that,
+  // "Retry customer delivery", strips both stamps and re-sends BOTH
+  // channels: a second quotation email with the PDF and a second
+  // WhatsApp carrying the same document.
+  reset();
+  let failWrites = true;
+  const brittle = {
+    store,
+    doc: () => ({ get: async () => ({ data: () => settings }) }),
+    collection: (name) => ({
+      doc: (id) => ({
+        update: async (d) => {
+          if (failWrites) throw new Error('firestore unavailable');
+          updates.push({ id, d });
+          store.set(`${name}/${id}`,
+            { ...(store.get(`${name}/${id}`) || {}), ...d });
+        },
+        set: async (d, opts) => {
+          const cur = (opts && opts.merge && store.get(`${name}/${id}`)) || {};
+          store.set(`${name}/${id}`, { ...cur, ...d });
+        },
+        get: async () => {
+          const d = store.get(`${name}/${id}`);
+          return { exists: !!d, data: () => (d ? { ...d } : undefined) };
+        },
+      }),
+    }),
+  };
+  const verdict = await notifyCustomer(
+    brittle, fetch, 'r-brittle', { selectedQuoteId: '' }, REQUEST);
+  check('the email still goes out', sent.length === 1, `${sent.length}`);
+  check('the verdict does NOT say a clean "sent"', verdict !== 'sent',
+    verdict);
+  check('it says the record did not save',
+    /did not save/i.test(String(verdict)), verdict);
+  check('and it names the button that would double-send',
+    /Retry customer delivery/i.test(String(verdict)), verdict);
+
+  // And the ordinary path is unchanged.
+  failWrites = false;
+  reset();
+  const ok = await notifyCustomer(
+    brittle, fetch, 'r-ok', { selectedQuoteId: '' }, REQUEST);
+  check('a recorded delivery still reports plain "sent"', ok === 'sent', ok);
 }
 
 server.close();

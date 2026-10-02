@@ -233,6 +233,52 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
   // partial failure retries the whole document, and without this every
   // number that had succeeded was messaged again — one bad number
   // turned one lead into five WhatsApps to everyone else.
+  // ── CLAIM BEFORE SENDING ─────────────────────────────────────────
+  //
+  // Two consumers deliver this queue: the listener (server/triggers.js)
+  // the moment a document lands, and sweepOutbox every three minutes
+  // for anything the listener missed. Nothing was written to the
+  // document until AFTER the sends — four or five reads, a Twilio
+  // POST per number, an FCM multicast, SMTP — three to fifteen
+  // seconds in which the sweep's `delivered == false` query still
+  // returned it with an empty whatsappSentTo. A lead that landed a
+  // few seconds before a sweep tick reached the department, every
+  // admin and the owner's number twice, on every channel.
+  //
+  // So the document is claimed first. A claim younger than CLAIM_MS
+  // belongs to whoever is mid-send; everyone else steps back. Under
+  // the Admin SDK the claim is a transaction (two workers cannot both
+  // win it); a fake without one falls back to a plain write, which
+  // still closes the three-minute window the sweep opens.
+  const CLAIM_MS = 5 * 60000;
+  const priorClaim = Date.parse(String(n.claimedAt || ""));
+  if (Number.isFinite(priorClaim) && at.getTime() - priorClaim < CLAIM_MS) {
+    return { skipped: "claimed by another worker" };
+  }
+  const claimedAt = at.toISOString();
+  try {
+    let won = true;
+    if (typeof db.runTransaction === "function" &&
+        ref && typeof ref.get === "function") {
+      won = await db.runTransaction(async (tx) => {
+        const cur = (await tx.get(ref)).data() || {};
+        const c = Date.parse(String(cur.claimedAt || ""));
+        if (cur.delivered === true ||
+            (Number.isFinite(c) && at.getTime() - c < CLAIM_MS)) {
+          return false;
+        }
+        tx.update(ref, { claimedAt });
+        return true;
+      });
+    } else if (ref && typeof ref.update === "function") {
+      await ref.update({ claimedAt });
+    }
+    if (!won) return { skipped: "claimed by another worker" };
+  } catch {
+    // A claim that cannot be written must not stop what may be the
+    // only delivery; the worst case is the race this closes.
+  }
+
   const alreadySent = new Set(Array.isArray(n.whatsappSentTo)
     ? n.whatsappSentTo.map(String) : []);
   const sentTo = new Set(alreadySent);
@@ -355,6 +401,8 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
   const attempts = Number(n.attempts || 0) + 1;
   const givingUp = attempts >= MAX_DELIVERY_ATTEMPTS;
   const base = {
+    // The claim is released with the outcome, whatever it was.
+    claimedAt: "",
     event: eventId,
     priority,
     recipients: targets.map((s) => s.email),
@@ -529,7 +577,7 @@ async function sweepOutbox(db, messaging, deps = {}) {
   } catch (e) {
     return { error: String(e).slice(0, 300) };
   }
-  let sent = 0; let held = 0; let failed = 0;
+  let sent = 0; let held = 0; let failed = 0; let skipped = 0;
   for (const doc of snap.docs) {
     const n = doc.data() || {};
     const due = Date.parse(String(n.sendAfter || ""));
@@ -537,13 +585,14 @@ async function sweepOutbox(db, messaging, deps = {}) {
     try {
       const r = await deliverOutbox(db, messaging, n, doc.ref, deps);
       if (r && r.deferred) held++;
+      else if (r && r.skipped) skipped++;
       else if (r && (r.retrying || r.failed)) failed++;
       else sent++;
     } catch (e) {
       failed++;
     }
   }
-  return { scanned: snap.size, sent, held, failed };
+  return { scanned: snap.size, sent, held, failed, skipped };
 }
 
 module.exports = {

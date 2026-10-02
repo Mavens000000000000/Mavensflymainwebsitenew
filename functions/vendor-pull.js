@@ -99,7 +99,32 @@ async function gatewayReadQuotes(gatewayUrl, token, sheetId) {
   if (!r.ok) {
     throw new Error(`gateway readQuotes ${r.status}: ${r.body}`);
   }
-  return (r.parsed.quotes || []).map((q) => ({
+  return (r.parsed.quotes || []).map((q) => {
+    const model = String(q["Rate model"] || "");
+    const basis = String(q["Rate basis"] || "").trim().toLowerCase();
+    const single = q["Adult rate"] || q["Rate"];
+    // ── A PER-PASSENGER ROW WHOSE BASIS IS NOT "PER PERSON" ──────────
+    //
+    // The Gateway installs a Rate basis dropdown on every per-pax tab —
+    // per person / per room per night / per vehicle / per group / total
+    // — and deliberately leaves "Total quoted" BLANK when the basis is
+    // anything but "per person", with the words "the desk falls back to
+    // reading the rate itself". This read Total quoted and nothing
+    // else, so a supplier who picked "total" and typed the family's
+    // total into Adult rate reached the desk as PKR 0: available,
+    // sorted to the bottom, stamped collected, never re-read. The
+    // supplier's 300,000 was on the sheet and nowhere on the desk.
+    //
+    // So: on a per-pax row the total is the price; where the sheet
+    // computed none and the supplier said the single figure IS the
+    // price (any basis but "per person"), that figure is used, and
+    // `rateBasis` travels with it so the desk shows what it means. A
+    // per-person row with no total is a supplier who has not finished
+    // — see `__incomplete` below — and is NOT a quote.
+    const rate = model === "per-pax"
+      ? (q["Total quoted"] || (basis && basis !== "per person" ? single : ""))
+      : single;
+    return {
     requestId: q["Request ID"],
     availability: q["Available"],
     // "Total quoted" is the Gateway's own calculation across passenger
@@ -119,10 +144,8 @@ async function gatewayReadQuotes(gatewayUrl, token, sheetId) {
     // back to the adult fare would charge a family of four for one
     // adult. On every other row the single rate is the answer it always
     // was.
-    rate: String(q["Rate model"] || "") === "per-pax"
-      ? q["Total quoted"]
-      : (q["Adult rate"] || q["Rate"]),
-    adultRate: q["Adult rate"] || q["Rate"],
+    rate,
+    adultRate: single,
     childRate: q["Child rate"],
     infantRate: q["Infant rate"],
     totalQuoted: q["Total quoted"],
@@ -137,7 +160,16 @@ async function gatewayReadQuotes(gatewayUrl, token, sheetId) {
     __rateBasis: q["Rate basis"],
     __inclusions: q["Inclusions"],
     __exclusions: q["Exclusions"],
-  }));
+    // A per-passenger row the supplier has not finished: they say they
+    // have availability, the sheet computed no total, and the basis
+    // says the total is what counts. Writing it would put a PKR 0 quote
+    // on the desk and stamp the row so the correction is never read.
+    // It is skipped — left on the sheet, unstamped, read again next
+    // pull — and counted, so the report says what it is waiting on.
+    __incomplete: model === "per-pax" && !rate &&
+      isAvailable(String(q["Available"] || "")),
+    };
+  });
 }
 
 /**
@@ -585,11 +617,43 @@ async function advanceRequest(db, ref, request) {
   }
   if (next === status) return null;
 
-  await db
-    .collection("hotelRequests")
-    .doc(request.id)
-    .update({ status: next })
-    .catch(() => {});
+  // ── AGAINST THE REQUEST AS IT IS NOW, NOT AS IT WAS RESOLVED ──────
+  //
+  // `request` was resolved once per pass, when the first row for this
+  // reference was processed, and this runs after EVERY vendor has been
+  // pulled — a pass across a dozen sheets is routinely minutes. In that
+  // window the desk has been told "Quote received" and the normal fast
+  // path is to approve it at once: advanceHotelRequest writes
+  // RATE_SELECTED and selectedQuoteId, the customer's email and
+  // WhatsApp go out — and then this wrote PARTIAL_RESPONSE over it,
+  // unconditionally. The desk's approval vanished, the customer held a
+  // quotation for a request that said it was still waiting, and the
+  // reminder scheduler chased suppliers for a request already sold.
+  // So the move is decided against the live document, inside a
+  // transaction where the SDK has one, and only when the live status
+  // is still one of the waiting ones.
+  const reqRef = db.collection("hotelRequests").doc(request.id);
+  const decide = async (snap) => {
+    const live = snap && snap.exists
+      ? String((snap.data() || {}).status || "") : status;
+    return ADVANCEABLE.includes(live) && live !== next;
+  };
+  let moved = false;
+  try {
+    if (typeof db.runTransaction === "function") {
+      moved = await db.runTransaction(async (tx) => {
+        if (!(await decide(await tx.get(reqRef)))) return false;
+        tx.update(reqRef, { status: next });
+        return true;
+      });
+    } else {
+      moved = await decide(await reqRef.get());
+      if (moved) await reqRef.update({ status: next });
+    }
+  } catch {
+    moved = false;
+  }
+  if (!moved) return null;
   await db
     .collection("hotelRequestStatus")
     .doc(ref)
@@ -698,13 +762,32 @@ async function pullQuotes(db, fetchImpl) {
       const sheetId = String(r.sheetId || "");
       if (!sheetId || seen.has(sheetId)) continue;
       seen.add(sheetId);
-      vendors.push({
-        id: `campaign:${p.id}`,
-        name: `Campaign — ${r.name || p.id}`,
-        sheetId,
-        campaignId: p.id,
-        enabled: true,
-      });
+      // The book belongs to no vendor, but its rows do. The service
+      // tabs have no supplier column, so a quote can be attributed only
+      // when the routing names ONE supplier — which, since a shared
+      // book holds one row per request, is the only shape the fan-out
+      // delivers into it (request-fanout.js, "a shared book holds one
+      // row per request"). Attributed, the quote is filed under the
+      // real vendor: the desk's Need booking and Payment received then
+      // resolve a vendor record and a phone number, and the status
+      // pushes reach the row through the campaign's sheet (quote-
+      // outcome.js carries it). Filed under "campaign:<slug>" it was a
+      // quote nobody could act on — "selected vendor has no sheet",
+      // "vendor has no usable phone number" — on every campaign book.
+      // Unattributable (an older routing naming several), it is filed
+      // under the campaign as before, visibly, rather than guessed.
+      const ids = Array.isArray(r.vendorIds) ? r.vendorIds.map(String) : [];
+      const owner = ids.length === 1
+        ? vendors.find((v) => v.id === ids[0]) : null;
+      vendors.push(owner
+        ? { ...owner, sheetId, campaignId: p.id, campaignBook: true }
+        : {
+          id: `campaign:${p.id}`,
+          name: `Campaign — ${r.name || p.id}`,
+          sheetId,
+          campaignId: p.id,
+          enabled: true,
+        });
     }
   } catch { /* a campaign read failure must not stop vendor pulls */ }
 
@@ -823,6 +906,7 @@ async function pullQuotes(db, fetchImpl) {
       }
       let written = 0;
       let unmatched = 0;
+      let incomplete = 0;
       const pulled = [];
       for (const row of rows) {
         const ref = clip(row.requestId).toUpperCase();
@@ -838,6 +922,10 @@ async function pullQuotes(db, fetchImpl) {
         }
         const quote = rowToQuote(row, v, ref);
         if (!quote) continue;
+        if (row.__incomplete) {
+          incomplete++;
+          continue;
+        }
 
         // §4.2 landed cost, one code path for both modes: the vendor's
         // raw rate is converted at the stored rate and the margin rule
@@ -908,16 +996,28 @@ async function pullQuotes(db, fetchImpl) {
         // updates in place. Without this, every quarter-hour would add
         // another copy of the same offer to the comparison screen.
         const quoteRef = db.collection("hotelQuotes").doc(`${v.id}_${ref}`);
+        const beforeSnap = await quoteRef.get().catch(() => null);
+        const before = beforeSnap && beforeSnap.exists
+          ? (beforeSnap.data() || {}) : null;
         // Dedupe key for "tell us when this vendor quotes": the same
         // filled row re-synced every fifteen minutes must notify ONCE.
-        // Rate or response-date changing is a new event; anything else
-        // is the same row seen again.
-        const notifyKey =
-          `${ref}|${quote.respondedAt}|${quote.rate}|${quote.available}`;
-        const beforeSnap = await quoteRef.get().catch(() => null);
-        const alreadyNotified =
-          beforeSnap && beforeSnap.exists &&
-          (beforeSnap.data() || {}).notifiedKey === notifyKey;
+        //
+        // A Gateway row carries no response date, so respondedAt was
+        // "now" on every read — harmless while markPulled stamped the
+        // row and it was never read again, and a repeat every quarter-
+        // hour when that stamp FAILED: the row came back, its "date"
+        // was new, the key was new, the desk was told "Quote received"
+        // again and the owner's WhatsApp was re-queued, until a stamp
+        // landed. The first time we saw the answer is when it was
+        // answered, and the key is the ANSWER — rate, availability,
+        // validity, and the sheet's own date where it has one. Anything
+        // else is the same row seen again.
+        if (!clip(row.vendorResponseDate) && before && before.respondedAt) {
+          quote.respondedAt = before.respondedAt;
+        }
+        const notifyKey = `${ref}|${clip(row.vendorResponseDate)}|` +
+          `${quote.rate}|${quote.available}|${quote.validity}`;
+        const alreadyNotified = !!before && before.notifiedKey === notifyKey;
         await quoteRef.set(quote, { merge: true });
         written++;
 
@@ -1007,10 +1107,22 @@ async function pullQuotes(db, fetchImpl) {
       // Stamp what was collected so the vendor SEES it arrived: their
       // row turns green with Status RECEIVED. This one write does more
       // for supplier trust than any amount of chasing.
+      let stampError = "";
       if (usedGateway && pulled.length) {
-        await postGateway(settings.gatewayUrl, {
+        const stamp = await postGateway(settings.gatewayUrl, {
           token, action: "markPulled", sheetId: v.sheetId, items: pulled,
         });
+        // The answer was discarded. A stamp that fails leaves the row
+        // AWAITING VENDOR RESPONSE on the supplier's screen for a quote
+        // the desk already has, and nothing anywhere said why. The
+        // quotes stay — they are already written — and the failure is
+        // recorded on the vendor and in the report, where Delivery
+        // health reads it. A later success clears it.
+        if (!stamp.ok || !stamp.parsed || stamp.parsed.ok !== true) {
+          stampError = `markPulled ${stamp.status}: ` +
+            String((stamp.parsed && stamp.parsed.error) || stamp.body || "")
+              .slice(0, 160);
+        }
       }
 
       // ── §6 Booking documents, same pass ────────────────────────────
@@ -1159,6 +1271,9 @@ async function pullQuotes(db, fetchImpl) {
           lastSyncAt: new Date().toISOString(),
           lastError: "",
           tokenOk: true,
+          // Why a collected row is still not green on the supplier's
+          // sheet; empty once a stamp lands.
+          lastStampError: stampError,
           // The row hash a legacy sheet's next pull compares against.
           ...(rowsMarkToStamp
             ? { rowsMark: rowsMarkToStamp,
@@ -1173,6 +1288,8 @@ async function pullQuotes(db, fetchImpl) {
         written,
         unmatched,
         rows: rows.length,
+        ...(incomplete ? { incomplete } : {}),
+        ...(stampError ? { stampError } : {}),
         ...(bookings ? { bookings } : {}),
         ...(backfilled ? { attachmentsBackfilled: backfilled } : {}),
       };

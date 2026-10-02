@@ -215,6 +215,13 @@ console.log('\nB. the real fan-out, against the mirror');
   check('the imported lead landed a register row (CRM- identity)',
     !!crmRow && crmRow[1]['Customer Name'] === 'Imported Person');
 
+  // The fan-out now creates the public mirror for a request whose form
+  // never wrote one (reconcileMirror in request-fanout.js), stamped
+  // "now". The refresher below must see exactly ONE change, so the
+  // mirror MF-REQ-1 gained is dated before the watermark.
+  await db.collection('hotelRequestStatus').doc('MF-REQ-1').set({
+    status: 'new', updatedAt: '2026-08-18T09:00:00Z',
+  });
   // The status refresher: mirror-side row gets its Status refreshed.
   await db.collection('hotelRequestStatus').doc('MF-REQ-2').set({
     status: 'quoted', updatedAt: '2026-08-19T09:00:00Z',
@@ -287,6 +294,22 @@ console.log('\nC. contracts and wiring cannot drift');
   check('pktDisplay renders PKT, not the server timezone',
     pktDisplay('2026-08-19T19:30:00Z') === '20 Aug 2026, 12:30 AM',
     pktDisplay('2026-08-19T19:30:00Z'));
+}
+
+console.log('\n── a picked date lands on its own day ──');
+{
+  // The hotel form stores "12 Aug" as 2026-08-11T19:00:00.000Z (local
+  // midnight, in UTC); the register printed the instant and the owner
+  // read the 11th.
+  const row = centralRow({ number: 'MF-REQ-DATE', at: '2026-08-01T05:00:00Z',
+    service: 'hotel', source: 'web',
+    customer: { name: 'Date Test', phone: '03001112222', email: '', city: 'Lahore' },
+    details: { checkIn: '2026-08-11T19:00:00.000Z',
+      checkOut: '2026-08-15T19:00:00.000Z', city: 'Makkah' } });
+  check('Check-in is the day the customer picked', row['Check-in'] === '2026-08-12',
+    row['Check-in']);
+  check('and so is Travel Date', row['Travel Date'] === '2026-08-12');
+  check('Check-out too', row['Check-out'] === '2026-08-16');
 }
 
 console.log(`\ncentrallead: ${pass} passed, ${fail} failed`);

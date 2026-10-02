@@ -68,6 +68,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   // uploading — step 2 must not dead-end them.
   bool _docsViaWhatsApp = false;
   String? _confirmedId;
+  /// The MF-REQ-… reference the booking was created with — what staff
+  /// see in Leads & CRM and what the public tracker answers to. The
+  /// screen used to show the first eight characters of the Firestore
+  /// id, upper-cased, as "MF-K3JD9A2P": a reference nobody else used,
+  /// so a customer quoting it found nothing in the tracker and staff
+  /// searching for it found nothing in the CRM.
+  String _confirmedRef = '';
   int _confirmedTotal = 0;
 
   /// Manual traveler count — any group size, entered by the customer.
@@ -202,9 +209,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   // ---- submit ------------------------------------------------------------
 
-  Future<void> _submit(
-      TravelPackage package, List<DocRequirement> requirements, int total)
-      async {
+  Future<void> _submit(TravelPackage package,
+      List<DocRequirement> requirements, int total,
+      // Passed rather than re-derived: settings/pricing.taxPct is read
+      // once in build() and this is the component of `total` it made.
+      {required int taxPkr}) async {
     setState(() => _submitting = true);
     String? receiptData;
     if (_receiptBytes != null) {
@@ -220,7 +229,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       // No name field per owner: the WhatsApp number identifies the lead.
       customerName: _phone.text.trim(),
       phone: _phone.text.trim(),
-      email: _email.text.trim().isEmpty ? null : _email.text.trim(),
+      // Lower-cased on the way in. Firebase normalises the token's email
+      // to lower case, and the My Account hub queries `email ==` the
+      // token's — so a customer who typed Bilal@Example.com here never
+      // saw this booking in their hub and was told they had none.
+      email: _email.text.trim().isEmpty
+          ? null
+          : _email.text.trim().toLowerCase(),
       travelers: _travelers,
       status: BookingStatus.paymentReview,
       paymentMethod: _method,
@@ -228,6 +243,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       checkIn: _dates?.start,
       checkOut: _dates?.end,
       totalPkr: total,
+      // The split that Finance needs. `total` is taxable + tax, and the
+      // rate that produced it is the rate that applied TODAY — so the
+      // component is recorded now rather than re-derived at import,
+      // when settings/pricing.taxPct may have moved.
+      taxPkr: taxPkr,
     );
     try {
       final actions = ref.read(customerActionsProvider);
@@ -261,6 +281,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       if (mounted) {
         setState(() {
           _confirmedId = id;
+          _confirmedRef = booking.requestRef;
           _confirmedTotal = total;
           _step = 3;
         });
@@ -316,6 +337,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       return _Confirmation(
         package: package,
         bookingId: _confirmedId!,
+        reference: _confirmedRef,
         method: _method,
         total: _confirmedTotal,
         travelers: _travelers,
@@ -388,7 +410,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 ),
               ),
               const SizedBox(height: AppSpace.xl),
-              _buildNavButtons(package, requirements, cardEnabled, p.total),
+              _buildNavButtons(package, requirements, cardEnabled, p.total,
+                  taxPkr: p.tax),
             ],
           ),
         ),
@@ -398,7 +421,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   }
 
   Widget _buildNavButtons(TravelPackage package,
-      List<DocRequirement> requirements, bool cardEnabled, int total) {
+      List<DocRequirement> requirements, bool cardEnabled, int total,
+      {required int taxPkr}) {
     final last = _step == 2;
     return Row(
       children: [
@@ -427,7 +451,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     return;
                   }
                   if (last) {
-                    _submit(package, requirements, total);
+                    _submit(package, requirements, total, taxPkr: taxPkr);
                   } else {
                     setState(() => _step += 1);
                   }
@@ -1331,6 +1355,7 @@ class _Confirmation extends StatelessWidget {
   const _Confirmation(
       {required this.package,
       required this.bookingId,
+      required this.reference,
       required this.method,
       required this.total,
       required this.travelers,
@@ -1338,6 +1363,9 @@ class _Confirmation extends StatelessWidget {
 
   final TravelPackage package;
   final String bookingId;
+
+  /// The booking's own MF-REQ-… reference (Booking.requestRef).
+  final String reference;
   final PaymentMethod method;
   final int total;
   final int travelers;
@@ -1345,7 +1373,6 @@ class _Confirmation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reference = bookingId.substring(0, 8).toUpperCase();
     return Column(
       children: [
         const SizedBox(height: 80),
@@ -1371,7 +1398,7 @@ class _Confirmation extends StatelessWidget {
                   Text('Booking received!',
                       textAlign: TextAlign.center, style: AppType.h2()),
                   const SizedBox(height: AppSpace.sm),
-                  Text('Reference: MF-$reference',
+                  Text('Reference: $reference',
                       style: AppType.h3(color: AppColors.gold700)),
                   const SizedBox(height: 4),
                   Text('Amount: ${formatPkr(total)}',
@@ -1392,13 +1419,13 @@ class _Confirmation extends StatelessWidget {
                     onPressed: () => openWhatsApp(
                         message:
                             'Assalam o Alaikum! I just submitted booking '
-                            'MF-$reference for "${package.title}".'),
+                            '$reference for "${package.title}".'),
                   ),
                   const SizedBox(height: AppSpace.sm),
                   OutlinedButton.icon(
                     onPressed: () => LazyPdf.printBookingPdf(
                       context,
-                      reference: 'MF-$reference',
+                      reference: reference,
                       package: package,
                       travelers: travelers,
                       totalPkr: total,

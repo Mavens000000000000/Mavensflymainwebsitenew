@@ -6,8 +6,29 @@ service cloud.firestore {
     // Super admin: the owner. Staff: whitelisted by email in /staff by the
     // super admin; each staff doc carries a department. Staff create their
     // own Firebase Auth accounts — access only activates once whitelisted.
-    function isSuperAdmin() {
+    // ── AN ADDRESS IS AN IDENTITY ONLY ONCE IT IS PROVEN ─────────────
+    //
+    // Every staff decision below keys on `request.auth.token.email`,
+    // and that claim is whatever the account was CREATED with. Firebase
+    // Email/Password sign-up is open to the public (/account offers it
+    // directly), so anyone could register a soon-to-be-whitelisted
+    // staff address — or either of the two addresses just below, had
+    // they no Auth account yet — pick any password, and hold
+    // procurement.view, crm.view and bookings.view across the whole
+    // business. Nothing checked that the person could read mail at
+    // that address.
+    //
+    // `email_verified` is set by Firebase itself and cannot be forged
+    // by a client. Staff sign in with Google, which sets it true on
+    // every token, so no real account is locked out by this; an
+    // Email/Password squatter never clicks a link that went to the
+    // address's actual owner.
+    function verifiedEmail() {
       return request.auth != null
+        && request.auth.token.email_verified == true;
+    }
+    function isSuperAdmin() {
+      return verifiedEmail()
         && request.auth.token.email in [
           'm.mukhtar.ali445@gmail.com',
           'mavensflytravelandtours@gmail.com'
@@ -21,7 +42,7 @@ service cloud.firestore {
     }
     function isStaff() {
       return isSuperAdmin()
-        || (request.auth != null
+        || (verifiedEmail()
             && exists(staffPath())
             && get(staffPath()).data.enabled == true);
     }
@@ -199,9 +220,26 @@ service cloud.firestore {
     // documents (they carry personal data). Tracking happens through the
     // status mirror below.
     // A signed-in customer may read documents that carry their own
-    // verified email — powers the "My Account" hub.
+    // VERIFIED email — powers the "My Account" hub.
+    //
+    // ── THE WORD "VERIFIED" USED TO BE ONLY IN THIS COMMENT ──────────
+    //
+    // The condition was `resource.data.email == request.auth.token.email`
+    // and nothing else, while /account offers open self-registration
+    // ("Create account" → createUserWithEmailAndPassword) and
+    // sendEmailVerification is called nowhere in the app. So anyone
+    // could type a customer's address, pick any six-character password,
+    // and be signed in AS that customer: the hub then streams
+    // `hotelRequests where email == <token email>` and `bookings where
+    // email == …`, handing over their name, mobile, travel dates, pax,
+    // operator notes, the quoted sellingPkr and the quoteViewToken that
+    // opens their quotation document. Almost no customer has
+    // registered, so almost every address was unclaimed and free to
+    // take.
+    //
+    // Firebase sets this claim itself; it cannot be forged by a client.
     function ownsEmail() {
-      return request.auth != null
+      return verifiedEmail()
         && resource.data.email == request.auth.token.email;
     }
 
@@ -287,7 +325,14 @@ service cloud.firestore {
       // Lookup by phone still works — it goes through the trackRequest
       // function, where the caller has to know the number rather than
       // download the set. See functions/track.js.
-      allow get: if true;
+      //
+      // And lookup by REFERENCE goes through it too. `get` was public —
+      // "the reference is the id, so having it is the permission" — but
+      // the document carries phoneKey and references are sequential
+      // (MF-REQ-<day>-0001, 0002, …), so two hundred gets a day, by
+      // number, read every customer's phone off this collection. The
+      // function answers by reference through the same allowlist.
+      allow get: if isStaff();
       allow list: if isStaff();
       allow create: if request.resource.data.keys().hasOnly(
           ['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);
@@ -393,7 +438,7 @@ service cloud.firestore {
     match /gatewayJobs/{id} {
       allow read: if isSuperAdmin()
         || hasPerm('procurement.view')
-        || (request.auth != null
+        || (verifiedEmail()
             && resource.data.get('by', '') == request.auth.token.email);
       allow write: if false;
     }
@@ -568,9 +613,16 @@ service cloud.firestore {
     }
 
     // ── Accounting (Accounts department + super admin only) ─────────────
+    //
+    // Built on the same proof isStaff() demands. This re-implemented the
+    // staff lookup inline and kept `request.auth != null` when the
+    // verified-email gate went in above, so the squat the file's header
+    // describes as closed stayed open on the MONEY side: an Email/
+    // Password sign-up at a not-yet-signed-in accounts address held the
+    // ledger, the parties, the vouchers and the payments.
     function isAccounts() {
       return isSuperAdmin()
-        || (request.auth != null
+        || (verifiedEmail()
             && exists(staffPath())
             && get(staffPath()).data.enabled == true
             && get(staffPath()).data.department == 'accounts');
@@ -704,12 +756,23 @@ service cloud.firestore {
     // Finance Users with full admin controls and cannot create the very
     // record that would end the bridge. The console (finPermsProvider)
     // already treats them as admin; the rule now agrees.
+    //
+    // The record clause is gated on isAccounts() like the bridge clause.
+    // It used to hang off `request.auth != null` alone — no staff
+    // document, no enabled check, no verified email — so parking an
+    // accountant (staff.enabled = false) left their financeUsers record
+    // in force: through the SDK they could still grant `admin` to any
+    // address, delete the costing table, and rewrite the scanned
+    // receipts attached to every voucher. finPermsProvider has never
+    // treated a non-accounts or disabled account as admin whatever the
+    // record says; the rule now agrees with it, as the comment above
+    // always claimed.
     function isFinanceAdmin() {
       return isSuperAdmin()
         || (isAccounts() && !exists(financeUserPath()))
-        || (request.auth != null
-            && exists(/databases/$(database)/documents/financeUsers/$(request.auth.token.email))
-            && get(/databases/$(database)/documents/financeUsers/$(request.auth.token.email)).data.admin == true);
+        || (isAccounts()
+            && exists(financeUserPath())
+            && get(financeUserPath()).data.get('admin', false) == true);
     }
     match /financeUsers/{email} {
       allow read: if isAccounts();
@@ -985,7 +1048,7 @@ service cloud.firestore {
         // account can do to itself here is go quiet. `perms`,
         // `department`, `enabled` and `role` stay out of reach, which is
         // what the hasOnly() rail is for.
-        || (request.auth != null
+        || (verifiedEmail()
             && request.auth.token.email == email
             && request.resource.data.diff(resource.data)
                 .affectedKeys().hasOnly(['mustChangePassword', 'notify']));

@@ -128,7 +128,10 @@ class _HotelRequestSectionState extends State<HotelRequestSection> {
       '• Name: ${_name.text.trim()}';
 
   Future<void> _submit() async {
-    if (_name.text.trim().isEmpty || _phone.text.trim().length < 7) {
+    // Ten digits at least — "+92 300" is seven characters and no number.
+    // The ticketing, marketing and booking forms already ask for ten.
+    if (_name.text.trim().isEmpty ||
+        _phone.text.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Please add your name and WhatsApp number.')));
       return;
@@ -684,12 +687,36 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
   /// live on Coolify. That degrades to "no request found", and the
   /// tracker's message already points at WhatsApp, which is where this
   /// audience would go anyway.
-  Future<Map<String, dynamic>?> _trackByPhone(String digits) async {
-    final uri = Uri.parse('$kApiBase/trackRequest?phone=$digits');
+  /// Marks a throttled lookup so it is not reported as "not found".
+  /// A key no server payload carries, so it cannot collide with one.
+  static const _kThrottled = r'$throttled';
+
+  Future<Map<String, dynamic>?> _trackByPhone(String digits) =>
+      _lookup(Uri.parse('$kApiBase/trackRequest?phone=$digits'));
+
+  /// By reference, on the server too. This used to `get` the mirror
+  /// document straight from Firestore — "the reference is the id, so
+  /// having it is the permission" — but the document carries the phone
+  /// key, and references are sequential (`MF-REQ-<day>-0001`, 0002, …):
+  /// two hundred gets a day, by number, read every customer's phone off
+  /// a public collection. The server answers through the same allowlist
+  /// and the same per-connection ceiling as the phone lookup.
+  Future<Map<String, dynamic>?> _trackByRef(String reference) =>
+      _lookup(Uri.parse(
+          '$kApiBase/trackRequest?ref=${Uri.encodeQueryComponent(reference)}'));
+
+  Future<Map<String, dynamic>?> _lookup(Uri uri) async {
     try {
       final r = await http
           .get(uri)
           .timeout(const Duration(seconds: 12));
+      // The lookup is rate-limited per connection (see the route). A
+      // throttled customer fell into the `!= 200` branch and was told
+      // "No request found" — their booking, reported as missing,
+      // because somebody else on the same carrier address had been
+      // busy. Returned as a marker rather than thrown: this method's
+      // own `catch (_)` would swallow an exception on the way out.
+      if (r.statusCode == 429) return const {_kThrottled: true};
       if (r.statusCode != 200) return null;
       final body = json.decode(r.body);
       if (body is! Map || body['found'] != true) return null;
@@ -711,7 +738,6 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       if (!FirebaseBootstrap.initialized) {
         throw Exception('offline');
       }
-      final db = FirebaseFirestore.instance;
       Map<String, dynamic>? data;
       final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
       final upper = input.toUpperCase();
@@ -725,12 +751,9 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
       // Phone numbers have no letters, so this covers both formats and
       // anything the desk issues next.
       if (RegExp(r'[A-Z]').hasMatch(upper)) {
-        // A `get` by document id: the reference is the id, so having it
-        // is the permission. This is the one path that still talks to
-        // Firestore directly.
-        final doc =
-            await db.collection('hotelRequestStatus').doc(upper).get();
-        data = doc.data();
+        // Reference lookup, on the server — see _trackByRef for why
+        // this no longer reads the mirror document directly.
+        data = await _trackByRef(upper);
       } else if (digits.length >= 7) {
         // Phone lookup runs on the server now.
         //
@@ -740,7 +763,12 @@ class _HotelRequestTrackerState extends State<HotelRequestTracker> {
         // dates is the agency's customer book with the lock left off.
         data = await _trackByPhone(digits);
       }
-      if (data == null) {
+      if (data != null && data[_kThrottled] == true) {
+        setState(() => _error =
+            'Too many lookups from your connection just now. Wait a '
+            'minute and try again — or message us on WhatsApp and we '
+            'will look it up for you.');
+      } else if (data == null) {
         setState(() => _error =
             'No request found. Check the reference (it looks like '
             'MF-REQ-260810-4821) or the WhatsApp number you used, or '

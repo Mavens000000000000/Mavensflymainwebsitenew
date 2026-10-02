@@ -227,7 +227,19 @@ class SheetsSyncService {
       if (c.tabName.isNotEmpty) 'tab': c.tabName,
       if (c.gid.isNotEmpty) 'gid': c.gid,
     });
-    final rows = r['rows'];
+    // `rows` is an array of arrays, which Firestore cannot hold, so the
+    // server records it as JSON text on the job document and it arrives
+    // here as a String. It came back as a List when the API still
+    // answered synchronously; both are accepted, because which one you
+    // get is a detail of how the answer travelled, not of what it is.
+    var rows = r['rows'];
+    if (rows is String) {
+      try {
+        rows = json.decode(rows);
+      } on FormatException {
+        throw Exception('Gateway answered with unreadable rows');
+      }
+    }
     if (rows is! List) {
       throw Exception('Gateway answered without rows');
     }

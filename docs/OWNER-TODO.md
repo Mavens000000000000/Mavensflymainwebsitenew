@@ -318,9 +318,19 @@ receive it:
 4. In the admin, run the **sheet migration** action. It adds *"Travel
    dates"* to the Hajj tab and *"Travel date"* to the Visas tab.
 
-You can confirm it took: the Gateway health check reports **version 27**
+You can confirm it took: the Gateway health check reports **version 28**
 (it was 21). Deploying once covers Task 9 **and** Task 11 below — they
 are the same paste of the same file.
+
+**Also in this paste (v28): one writer at a time, and phone numbers
+stay phone numbers.** Two deliveries could repaint the same vendor tab
+at once, and one of them was reported as failed although its row was
+written; the script now takes a lock around every write. And the
+**Phone** column on the Central Leads and Confirmed Booking Data
+registers was being stored as a number — *03001234567* showed as
+*3001234567* — so it is text from now on. Rows written before this keep
+the shortened figure; the real number is on the request in the admin.
+Nothing to re-run.
 
 **Also in this paste (v27): the customer's own words reach every
 supplier.** All eight public forms end with *"anything else we should
@@ -534,6 +544,53 @@ instance, is skipped, because re-posting one would undo a cancellation
 somebody meant.
 
 ---
+
+## 🟡 Task 14 — Lower-case old customer emails, once (2 minutes)
+
+**Why.** Until the fix in PR #217, every public form saved a customer's
+email exactly as typed — capitals and all. The My Account hub (and the
+security rule behind it) matches on the lower-case form, because that is
+how Firebase stores a signed-in address. So a customer who typed
+`Bilal@Example.com` on the booking form, then signed in and confirmed
+their email, saw an empty hub and was told they had no bookings. New
+forms lower-case on the way in now; this repairs the records already
+saved.
+
+**What it does.** Only the `email` field, only where it has capitals or
+stray spaces, only on requests, bookings and inquiries. It deletes
+nothing and adds nothing. It is a DRY RUN unless you add `--apply`, and
+the dry run prints every record it would change — before and after.
+
+**Do this on the server (the Coolify host), where the API's credentials
+already are:**
+
+1. `cd server && npm ci`
+2. `node ../tool/backfill/lowercase-emails.mjs` — read the list it prints.
+   Expect a handful; each line is `collection/id "As@Typed.com" → "as@typed.com"`.
+3. If the list looks right: `node ../tool/backfill/lowercase-emails.mjs --apply`
+4. It ends with `N written`. Run step 2 again — it should now say
+   `0 carry a mixed-case email`.
+
+Nothing else in the system calls this; it is yours to run once.
+
+## 🟡 Task 15 — Coolify: one API container at a time (1 minute)
+
+Every safety guard inside the API — the one that stops a notification
+going out twice, the one that stops a double-click starting two sheet
+migrations, the vendor-sheet pull clock — lives in the memory of **one**
+running copy of the server. Coolify's default *rolling update* starts
+the new copy, waits for it to pass its health check, and only **then**
+stops the old one — so for 30–60 seconds on every deploy **two copies
+run side by side**, both watching Firestore, both running the
+background jobs.
+
+1. Coolify → the **API** application → **General** → **Advanced**.
+2. Turn on **Consistent Container Names**.
+3. Save. The next deploy stops the old copy *before* starting the new
+   one (about one second of API downtime — the public site is static
+   and unaffected).
+
+`docs/COOLIFY-DEPLOY.md` Step 11 explains it.
 
 ## 🤝 Handing this list to an assistant
 

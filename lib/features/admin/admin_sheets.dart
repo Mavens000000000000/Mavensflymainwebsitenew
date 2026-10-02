@@ -15,6 +15,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/permissions.dart' show staffCan;
 import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_providers.dart';
@@ -34,6 +35,23 @@ class _AdminSheetsSectionState
     extends ConsumerState<AdminSheetsSection> {
   Timer? _autoTimer;
   final _syncing = <String>{};
+
+  /// Running a sync, or testing one, which is a dry-run of the same
+  /// call. firestore.rules lets `sheets.manage`, `sheets.sync` OR
+  /// `crm.edit` stamp a connection's lastSync fields, and server/app.js
+  /// now accepts the same three on syncLeadSheet/readLeadsSheet — so
+  /// this asks the same question they do, and no more.
+  bool get _canSync =>
+      staffCan(ref.watch(staffSelfProvider).value, 'sheets.sync') ||
+      staffCan(ref.watch(staffSelfProvider).value, 'sheets.manage') ||
+      staffCan(ref.watch(staffSelfProvider).value, 'crm.edit');
+
+  /// Connecting a new sheet, or disconnecting one: create and delete on
+  /// `sheetConnections`, which the rules hold to `sheets.manage` alone.
+  /// Repointing the lead importer at another spreadsheet is the one
+  /// thing on this screen that changes where customer data comes from.
+  bool get _canManage =>
+      staffCan(ref.watch(staffSelfProvider).value, 'sheets.manage');
 
   @override
   void initState() {
@@ -214,13 +232,15 @@ class _AdminSheetsSectionState
                 OutlinedButton.icon(
                   icon: const Icon(Icons.sync, size: 16),
                   label: const Text('Sync all now'),
-                  onPressed: list.isEmpty ? null : () => _syncAll(),
+                  onPressed:
+                      list.isEmpty || !_canSync ? null : () => _syncAll(),
                 ),
-                FilledButton.icon(
-                  icon: const Icon(Icons.add_link, size: 18),
-                  label: const Text('Connect Sheet'),
-                  onPressed: () => _editConnection(context, null),
-                ),
+                if (_canManage)
+                  FilledButton.icon(
+                    icon: const Icon(Icons.add_link, size: 18),
+                    label: const Text('Connect Sheet'),
+                    onPressed: () => _editConnection(context, null),
+                  ),
               ],
             ),
             const SizedBox(height: AppSpace.md),
@@ -233,12 +253,14 @@ class _AdminSheetsSectionState
                           'Connect the Google Sheet behind a campaign '
                           'form and its leads will appear in Leads & '
                           'CRM automatically.',
-                      action: FilledButton.icon(
-                        icon: const Icon(Icons.add_link, size: 18),
-                        label: const Text('Connect your first sheet'),
-                        onPressed: () =>
-                            _editConnection(context, null),
-                      ),
+                      action: _canManage
+                          ? FilledButton.icon(
+                              icon: const Icon(Icons.add_link, size: 18),
+                              label: const Text('Connect your first sheet'),
+                              onPressed: () =>
+                                  _editConnection(context, null),
+                            )
+                          : null,
                     )
                   : ListView.separated(
                       itemCount: list.length,
@@ -321,13 +343,19 @@ class _AdminSheetsSectionState
         ),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(
-            tooltip: 'Test connection (reads, writes nothing)',
-            onPressed: busy ? null : () => _testConnection(c),
+            // A dry run of the import, so it goes through the same
+            // server action and answers to the same permission.
+            tooltip: _canSync
+                ? 'Test connection (reads, writes nothing)'
+                : 'Needs Sheets · Run syncs (or CRM · Edit)',
+            onPressed: busy || !_canSync ? null : () => _testConnection(c),
             icon: const Icon(Icons.network_check, size: 18),
           ),
           IconButton(
-            tooltip: 'Sync now',
-            onPressed: busy ? null : () => _sync(c),
+            tooltip: _canSync
+                ? 'Sync now'
+                : 'Needs Sheets · Run syncs (or CRM · Edit)',
+            onPressed: busy || !_canSync ? null : () => _sync(c),
             icon: busy
                 ? const SizedBox(
                     width: 16,
@@ -337,20 +365,27 @@ class _AdminSheetsSectionState
           ),
           IconButton(
             tooltip: 'Column mapping',
-            onPressed: () => _editMapping(context, c),
+            onPressed:
+                _canManage ? () => _editMapping(context, c) : null,
             icon: const Icon(Icons.account_tree_outlined, size: 18),
           ),
           IconButton(
             tooltip: 'Edit',
-            onPressed: () => _editConnection(context, c),
+            onPressed:
+                _canManage ? () => _editConnection(context, c) : null,
             icon: const Icon(Icons.edit_outlined, size: 18),
           ),
           IconButton(
+            // Pausing an importer is an UPDATE, which the rules open to
+            // the sync holders too — a sales lead who can run the
+            // import can stop one that is pulling in rubbish.
             tooltip: c.enabled ? 'Disable' : 'Enable',
-            onPressed: () => ref.read(adminRepoProvider).saveDoc(
-                'sheetConnections', c.id, {'enabled': !c.enabled},
-                logAs:
-                    'Sheet "${c.name}" ${c.enabled ? 'disabled' : 'enabled'}'),
+            onPressed: !_canSync
+                ? null
+                : () => ref.read(adminRepoProvider).saveDoc(
+                    'sheetConnections', c.id, {'enabled': !c.enabled},
+                    logAs: 'Sheet "${c.name}" '
+                        '${c.enabled ? 'disabled' : 'enabled'}'),
             icon: Icon(
                 c.enabled
                     ? Icons.toggle_on_outlined
@@ -362,7 +397,7 @@ class _AdminSheetsSectionState
           ),
           IconButton(
             tooltip: 'Remove',
-            onPressed: () async {
+            onPressed: !_canManage ? null : () async {
               final ok = await confirmDialog(context,
                   title: 'Remove sheet connection?',
                   message:

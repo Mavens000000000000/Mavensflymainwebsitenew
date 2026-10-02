@@ -18,6 +18,7 @@
  * and GET ?action=rows returns what the supplier typed.
  */
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { clearEmulator, projectFor } from './fresh.mjs';
 
@@ -293,6 +294,15 @@ await db.collection('hotelRequestStatus').doc(REF).set({
     'tracker response carries no identifying field');
   const rMiss = await (await fetch(`${base}/trackRequest?phone=03119999999`)).json();
   ok(rMiss.found === false, 'unknown phone: 200 {found:false}, not a 404 oracle');
+  // By reference, through the same door: the mirror is no longer
+  // readable by its (sequential, guessable) number from a browser.
+  const rRef = await (await fetch(`${base}/trackRequest?ref=${REF.toLowerCase()}`)).json();
+  ok(rRef.found === true && rRef.ref === REF &&
+     rRef.customerStatus === 'Processing Your Request' &&
+     rRef.phoneKey === undefined && !('status' in rRef),
+    'a reference lookup answers the same public view');
+  const rRefMiss = await (await fetch(`${base}/trackRequest?ref=MF-REQ-00000000-0000`)).json();
+  ok(rRefMiss.found === false, 'unknown reference: 200 {found:false}');
   const rMissing = await fetch(`${base}/nope`);
   ok(rMissing.status === 404, 'unknown route is a 404');
 
@@ -430,7 +440,7 @@ console.log('9b. /admin/gateway answers 202 + a truthful job (DEFECT C)');
     sheetToken: 'TEST-TOKEN',
   }, { merge: true });
   const authedApp = createApp(db, { log, auth: {
-    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
   } });
   const aSrv = await new Promise((r) => {
     const s = authedApp.listen(0, '127.0.0.1', () => r(s));
@@ -467,6 +477,9 @@ console.log('9c. a quote with a screenshot gets an AI ticket, exactly once');
     requestNumber: 'MF-REQ-T1', vendorId: 'vT', vendorName: 'Air V',
     rate: 150000, attachmentUrl: 'https://drive.google.com/file/d/ss1',
     status: 'pending',
+    // The listener is windowed on syncedAt (the pull stamps it on
+    // every quote); a quote without one is older than the window.
+    syncedAt: new Date().toISOString(),
   });
   let q = null;
   for (let i = 0; i < 40; i++) {
@@ -536,7 +549,7 @@ console.log('9d. testEmail action + the SMTP credential vault');
     sheetToken: 'TEST-TOKEN',
   }, { merge: true });
   const authedApp2 = createApp(db, { log, auth: {
-    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
   } });
   const aSrv2 = await new Promise((r) => {
     const s = authedApp2.listen(0, '127.0.0.1', () => r(s));
@@ -597,7 +610,7 @@ console.log('9e. vendor OTP verification + template test, through Twilio');
   };
   try {
     const authedApp3 = createApp(db, { log, auth: {
-      verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+      verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
     } });
     const aSrv3 = await new Promise((r) => {
       const s = authedApp3.listen(0, '127.0.0.1', () => r(s));
@@ -1020,6 +1033,66 @@ listeners.stop();
   await flushDeferredMessages(db, flushDeps);
   ok(sends.filter((b) => b === 'keeps failing').length === sendsAtRetire,
     'a retired message is invisible to every later flush');
+
+  // ── THE LISTENER'S FAILURES ARE THE FLUSH'S TO RETRY ──────────────
+  //
+  // A message with no sendAfter — a reminder, a desk re-quote — got
+  // ONE attempt from the listener and was then skipped by every flush
+  // as "create-path territory": no retry, no give-up, for ever.
+  const dropped = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'listener dropped it',
+    sent: false, at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+    attempts: 1, error: 'Twilio not configured',
+  });
+  const fresh = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'just queued',
+    sent: false, at: new Date().toISOString(),
+  });
+  const stale = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, body: 'three days old',
+    sent: false, at: new Date(Date.now() - 3 * 86400_000).toISOString(),
+  });
+  await flushDeferredMessages(db, flushDeps);
+  ok(sends.includes('listener dropped it') &&
+     (await dropped.get()).data().attempts === 2,
+    'a message the listener failed on two hours ago is retried and counted');
+  ok(!sends.includes('just queued') &&
+     (await fresh.get()).data().attempts === undefined,
+    'a message queued seconds ago is still the listener\'s');
+  const st = (await stale.get()).data();
+  ok(!sends.includes('three days old') && st.sent === true &&
+     /stale/.test(st.error || ''),
+    'a chase three days old is retired, not resurrected');
+
+  // ── THE GATE THE LISTENER PATH HAS ─────────────────────────────────
+  //
+  // deliverVendorMessage refuses a body carrying customer contact
+  // details. A message held for quiet hours and released by THIS path
+  // went out with no such check — same text, same supplier, an hour
+  // later, through a different door. A rule that applies on one of two
+  // paths is not a rule.
+  const leaky = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, sent: false, sendAfter: past,
+    body: 'Please confirm. Guest will call you on 0300 9998888.',
+  });
+  await flushDeferredMessages(db, flushDeps);
+  const lk = (await leaky.get()).data();
+  ok(!sends.some((b) => /9998888/.test(String(b))),
+    'a queued message carrying a phone number is NOT sent');
+  ok(lk.sent === false && /contact details/.test(String(lk.error || '')),
+    'it is refused, with the reason on the document');
+  ok(lk.attempts === 1,
+    'and it counts as an attempt, like every other permanent refusal');
+
+  // A clean queued message still goes.
+  const clean = await db.collection('vendorMessages').add({
+    vendorId: 'v1', requestRef: REF, sent: false, sendAfter: past,
+    body: 'Please confirm availability for 4 adults, 3 nights.',
+  });
+  await flushDeferredMessages(db, flushDeps);
+  ok(sends.some((b) => /4 adults, 3 nights/.test(String(b))),
+    'a message with nothing to hide is still delivered');
+  await clean.get();
 }
 
 console.log('17. mutating gateway jobs are serialized per sheet');
@@ -1040,7 +1113,7 @@ console.log('17. mutating gateway jobs are serialized per sheet');
     sheetToken: 'TEST-TOKEN',
   }, { merge: true });
   const lockedApp = createApp(db, { log, auth: {
-    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com' }),
+    verifyIdToken: async () => ({ email: 'm.mukhtar.ali445@gmail.com', email_verified: true }),
   } });
   const lSrv = await new Promise((r) => {
     const s = lockedApp.listen(0, '127.0.0.1', () => r(s));
@@ -1076,8 +1149,268 @@ console.log('17. mutating gateway jobs are serialized per sheet');
   slowGw2.close();
 }
 
+console.log('\n9j. readLeadsSheet opens a REGISTERED sheet, and only that');
+{
+  // The route used to forward whatever `sheetId` the browser sent, and
+  // the Gateway opened it as the company Google account: up to 5,000
+  // rows of ANY spreadsheet that account can see. This section presses
+  // the real route against a Gateway that RECORDS what it was asked
+  // for, because the check is about the payload that leaves the
+  // building, not about the answer that comes back.
+  const seen = [];
+  const gw = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      try { seen.push(JSON.parse(body)); } catch { seen.push({ raw: body }); }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, rows: [['name'], ['Ali']] }));
+    });
+  });
+  await new Promise((r) => gw.listen(0, '127.0.0.1', r));
+  await db.doc('settings/integrations').set({
+    gatewayUrl: `http://127.0.0.1:${gw.address().port}/exec`,
+    sheetToken: 'TEST-TOKEN',
+  }, { merge: true });
+
+  await db.doc('sheetConnections/saudi').set({
+    name: 'Saudi Promo', sheetId: 'LEADS-1', tabName: 'Leads', dept: 'sales',
+  });
+  await db.doc('hotelVendors/vZZ').set({
+    name: 'ZZ INTERNAL TEST VENDOR', sheetId: 'VEND-1',
+    sheetWebhookUrl: 'https://script.google.com/legacy/exec',
+  });
+
+  // `email_verified: true` is what every Google token carries and what
+  // both server gates now require; `appUnverified` below is the one
+  // deliberate exception.
+  const appAs = (email) => createApp(db, { log, auth: {
+    verifyIdToken: async () => ({ email, email_verified: true }),
+  } });
+  const appUnverified = (email) => createApp(db, { log, auth: {
+    verifyIdToken: async () => ({ email, email_verified: false }),
+  } });
+  const serve = async (a) => {
+    const srv2 = await new Promise((r) => {
+      const x = a.listen(0, '127.0.0.1', () => r(x));
+    });
+    return { srv: srv2, base: `http://127.0.0.1:${srv2.address().port}` };
+  };
+  const settle = async (jobId) => {
+    let j = null;
+    for (let i = 0; i < 40 && (!j || j.status === 'running'); i++) {
+      await sleep(150);
+      j = (await db.doc(`gatewayJobs/${jobId}`).get()).data();
+    }
+    return j || {};
+  };
+
+  const owner = await serve(appAs('m.mukhtar.ali445@gmail.com'));
+  const press = async (base, params) => {
+    const r = await fetch(`${base}/admin/gateway`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json',
+        Authorization: 'Bearer x' },
+      body: JSON.stringify({ action: 'readLeadsSheet', ...params }),
+    });
+    const b = await r.json().catch(() => ({}));
+    return { status: r.status, body: b,
+      job: b.jobId ? await settle(b.jobId) : null };
+  };
+
+  // 1. The registered connection, by its sheet id.
+  const a = await press(owner.base, { sheetId: 'LEADS-1' });
+  ok(a.job && a.job.status === 'done',
+    'a registered lead sheet is read');
+  ok(seen.length === 1 && seen[0].sheetId === 'LEADS-1' &&
+     seen[0].tab === 'Leads',
+    'the Gateway is asked for the STORED id and tab');
+  // Firestore cannot hold an array inside an array, which is what a
+  // sheet read IS. Before this, the job write was rejected, the
+  // rejection was swallowed, and the job read 'running' for ever —
+  // every readLeadsSheet through this route, since the day it shipped.
+  const rowsBack = a.job && a.job.result && a.job.result.rows;
+  ok(typeof rowsBack === 'string' &&
+     JSON.parse(rowsBack)[1][0] === 'Ali',
+    'the rows come back whole, as JSON text the client decodes');
+
+  // 2. By connectionId — the id is resolved server-side and the
+  //    connectionId itself never reaches the Apps Script.
+  const b = await press(owner.base, { connectionId: 'saudi' });
+  ok(b.job && b.job.status === 'done', 'a connectionId resolves');
+  ok(seen.length === 2 && seen[1].sheetId === 'LEADS-1' &&
+     !('connectionId' in seen[1]),
+    'the connectionId is consumed here, not forwarded');
+
+  // 3. THE HOLE: an id nobody registered.
+  const c = await press(owner.base, { sheetId: 'SOMEONE-ELSES-SHEET' });
+  ok(c.job && c.job.status === 'failed' &&
+     /not a registered/.test(String(c.job.error || '')),
+    'an unregistered spreadsheet is refused');
+  ok(seen.length === 2,
+    'and the Gateway was never asked for it — refused BEFORE the call');
+
+  // 4. A legacy vendor's own quote sheet is the other register this
+  //    action legitimately reads (the desk's quote pull and the vendor
+  //    diagnostics both come through here).
+  const d = await press(owner.base, { sheetId: 'VEND-1' });
+  ok(d.job && d.job.status === 'done' &&
+     seen.length === 3 && seen[2].sheetId === 'VEND-1',
+    'a vendor quote sheet is still readable');
+  owner.srv.close();
+
+  // 5. A staffer with the sheets key the catalogue sells may sync
+  //    leads — and may NOT read a supplier's rates with it.
+  await db.doc('staff/sheets@mavensfly.test').set({
+    name: 'Sheets Operator', enabled: true, department: 'marketing',
+    perms: { 'sheets.view': true, 'sheets.sync': true },
+  });
+  const op = await serve(appAs('sheets@mavensfly.test'));
+  const e = await press(op.base, { sheetId: 'LEADS-1' });
+  ok(e.status === 202 && e.job && e.job.status === 'done',
+    'sheets.sync alone opens the lead sheet');
+  const f = await press(op.base, { sheetId: 'VEND-1' });
+  ok(f.status === 202 && f.job && f.job.status === 'failed' &&
+     /Procurement/.test(String(f.job.error || '')),
+    'but not the supplier\'s rates — that needs procurement.manage');
+  op.srv.close();
+
+  // 6. A staff document written without `enabled` — an import, a
+  //    script, the Firebase console. Disabled everywhere a human looks;
+  //    this gate used to let it through on `!== false`.
+  await db.doc('staff/ghost@mavensfly.test').set({
+    name: 'Imported Row', department: 'sales',
+    perms: { 'crm.edit': true },
+  });
+  const ghost = await serve(appAs('ghost@mavensfly.test'));
+  const g = await fetch(`${ghost.base}/admin/gateway`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer x' },
+    body: JSON.stringify({ action: 'readLeadsSheet', sheetId: 'LEADS-1' }),
+  });
+  ok(g.status === 403,
+    'a staff row with no `enabled` field is refused, as the rules refuse it');
+  ghost.srv.close();
+
+  // 7. THE SQUATTER. A whitelisted, enabled staffer — but the token's
+  //    address was never verified: an Email/Password account somebody
+  //    created for an address they do not own. firestore.rules refuses
+  //    it; this proves the API refuses the identical token too, instead
+  //    of trusting staff/{email} on the strength of a typed address.
+  const squat = await serve(appUnverified('sheets@mavensfly.test'));
+  const sq = await fetch(`${squat.base}/admin/gateway`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer x' },
+    body: JSON.stringify({ action: 'readLeadsSheet', sheetId: 'LEADS-1' }),
+  });
+  const sqBody = await sq.json().catch(() => ({}));
+  ok(sq.status === 403 && /not verified/i.test(String(sqBody.error || '')),
+    'an UNVERIFIED token is refused by the API, whatever staff/{email} says');
+  squat.srv.close();
+
+  gw.close();
+}
+
+console.log('\n9k. the public tracker has a ceiling, and says so honestly');
+{
+  // functions/track.js defends this endpoint by arguing an attacker
+  // "must guess a full number one at a time instead of downloading the
+  // set". Nothing charged for a guess: open CORS, no auth, no limit.
+  // A hit returns the destination city, the hotel, the price and the
+  // booking reference, so a list of numbers was a list of itineraries.
+  await db.doc('hotelRequestStatus/MF-REQ-CEIL').set({
+    phoneKey: '009998888', status: 'CONFIRMED',
+    city: 'Jeddah', hotel: 'Ceiling Test Hotel',
+    updatedAt: '2026-09-18T00:00:00.000Z',
+  });
+  const pubApp = createApp(db, { log });
+  const pSrv = await new Promise((r) => {
+    const x = pubApp.listen(0, '127.0.0.1', () => r(x));
+  });
+  const pBase = `http://127.0.0.1:${pSrv.address().port}`;
+  // Its OWN number. 03001234567 is seeded by an earlier section of this
+  // rig and its row sorts newer, so the first cut of this test asserted
+  // happily on somebody else's request.
+  const look = () => fetch(`${pBase}/trackRequest?phone=03009998888`);
+
+  const first = await look();
+  const firstBody = await first.json();
+  ok(first.status === 200 && firstBody.found === true &&
+     firstBody.city === 'Jeddah' && firstBody.ref === 'MF-REQ-CEIL',
+    `a real customer gets THEIR request on the first press (${firstBody.ref})`);
+  ok(!('phoneKey' in firstBody) && !('phone' in firstBody),
+    'and the answer still carries nothing that identifies them');
+
+  // 30 a minute. One press is spent; 29 more are allowed.
+  let lastOk = 0;
+  for (let i = 0; i < 29; i++) {
+    const r = await look();
+    if (r.status === 200) lastOk++;
+    await r.json().catch(() => null);
+  }
+  ok(lastOk === 29, `the ceiling is not tripped early (${lastOk}/29)`);
+
+  const over = await look();
+  const overBody = await over.json();
+  ok(over.status === 429, 'the 31st lookup in a minute is refused');
+  ok(/wait a minute|too many/i.test(String(overBody.error || '')),
+    'and is told why, rather than being told the booking does not exist');
+  // The distinction that matters: a throttled customer must NEVER be
+  // handed found:false. Their booking exists; somebody else on the
+  // same carrier address was busy.
+  ok(overBody.found === undefined,
+    'a throttled lookup is never reported as "not found"');
+
+  // The client half — hotel_request.dart's own `catch (_)` would eat a
+  // thrown exception, so the 429 travels back as a marker.
+  const CLIENT = readFileSync(
+    new URL('../../lib/features/hotels/hotel_request.dart', import.meta.url),
+    'utf8');
+  ok(/r\.statusCode == 429/.test(CLIENT) &&
+     /Too many lookups from your connection/.test(CLIENT),
+    'and the app says so in words instead of "No request found"');
+
+  pSrv.close();
+}
+
 listeners.stop();
 srv.close();
 vendorSrv.close();
+console.log('17. a job the previous process died in is not running for ever');
+{
+  const { reapStaleGatewayJobs } = require('../functions/gateway-jobs.js');
+  const old = await db.collection('gatewayJobs').add({
+    action: 'syncVendorTabs', by: 'ops@mavensfly.test', status: 'running',
+    at: new Date(Date.now() - 20 * 60000).toISOString(),
+  });
+  const fresh = await db.collection('gatewayJobs').add({
+    action: 'verifyLayout', by: 'ops@mavensfly.test', status: 'running',
+    at: new Date(Date.now() - 60000).toISOString(),
+  });
+  const done = await db.collection('gatewayJobs').add({
+    action: 'verifyLayout', by: 'ops@mavensfly.test', status: 'done',
+    at: new Date(Date.now() - 40 * 60000).toISOString(),
+  });
+  const r = await reapStaleGatewayJobs(db, { log });
+  const o = (await old.get()).data();
+  ok(o.status === 'failed' && /restarted/.test(o.error) && r.reaped >= 1,
+    'a job running since before the longest action could finish is failed, with the reason');
+  ok((await fresh.get()).data().status === 'running',
+    'a job that may still be running is left alone');
+  ok((await done.get()).data().status === 'done',
+    'a finished job is not touched');
+  const idx = readFileSync(new URL('../../server/index.js', import.meta.url), 'utf8');
+  ok(/reapStaleGatewayJobs\(db, \{ log \}\)/.test(idx), 'and the reap runs at boot');
+  const trig = readFileSync(new URL('../../server/triggers.js', import.meta.url), 'utf8');
+  ok(/collection\("hotelQuotes"\)\.where\("syncedAt", ">=", extractSince\)/.test(trig) &&
+     /collection\("bookingDocuments"\)\.where\("at", ">=", extractSince\)/.test(trig),
+    'the extraction listeners are windowed, like every other listener');
+  ok(/vendorstatus:\$\{doc\.id\}:\$\{data\.selectedQuoteId\}/.test(trig) &&
+     /email:\$\{doc\.id\}:\$\{data\.selectedQuoteId \|\| ""\}/.test(trig),
+    'a re-selection is its own announce and its own email');
+}
+
 console.log(`\nserver rig: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

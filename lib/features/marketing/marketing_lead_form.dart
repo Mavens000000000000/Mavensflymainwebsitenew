@@ -28,13 +28,20 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/marketing/attribution.dart';
 import '../../core/widgets/external_links.dart';
-import '../../data/models/finance_models.dart' show Party;
 import '../../data/models/hotel_procurement.dart';
 import '../../data/repositories.dart';
 import '../../data/models/inquiry.dart';
 import '../../data/submit_request.dart';
 import 'campaign_form_spec.dart';
 import 'campaign_submission.dart';
+
+/// The tracking key: the last nine digits of the number, exactly as the
+/// hotel, flight and service forms store it and `functions/track.js`
+/// looks it up.
+String _trackingPhoneKey(String raw) {
+  final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  return digits.length > 9 ? digits.substring(digits.length - 9) : digits;
+}
 
 class MarketingLeadForm extends ConsumerStatefulWidget {
   const MarketingLeadForm({
@@ -154,7 +161,11 @@ class _MarketingLeadFormState extends ConsumerState<MarketingLeadForm> {
           'hotel': '',
           'city': composed.summary,
           'updatedAt': DateTime.now().toUtc().toIso8601String(),
-          'phoneKey': Party.normalisePhone(_answers['phone'] ?? ''),
+          // The last NINE digits — what every other public form stores and
+          // what the server's phone lookup queries. This used
+          // Party.normalisePhone, which keeps the last TEN, so no campaign
+          // customer could ever track their request by phone.
+          'phoneKey': _trackingPhoneKey(_answers['phone'] ?? ''),
         },
         // NOT optional here. The CRM half being a callback the caller
         // could forget is exactly why a public hotel enquiry has never

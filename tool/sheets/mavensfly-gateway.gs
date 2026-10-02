@@ -2263,6 +2263,24 @@ var CENTRAL_STATUS_COLUMNS = ["Status", "Assigned Department",
   "Assigned To", "Quotation Status", "Booking Status", "Payment Status",
   "Last Updated"];
 
+/**
+ * Keep columns as TEXT. setValues interprets a string the way a typist's
+ * entry is interpreted: "03001234567" becomes the number 3001234567 and
+ * "+923001234567" becomes 923001234567 — the leading zero and the plus
+ * are gone, and a staff member reading the register cannot dial what is
+ * left. Applied to every row the grid has, so a row added by hand keeps
+ * it too. Cells already stored as numbers keep the shortened figure;
+ * the request in the admin has the real one.
+ */
+function keepAsText_(sheet, headers, names) {
+  var rows = sheet.getMaxRows() - 1;
+  if (rows < 1) return;
+  for (var i = 0; i < names.length; i++) {
+    var col = headers.indexOf(names[i]) + 1;
+    if (col > 0) sheet.getRange(2, col, rows, 1).setNumberFormat("@");
+  }
+}
+
 /** The Leads tab, with headers, created/repaired as needed. */
 function centralLeadsTab_(ss) {
   pinSheetLocale_(ss);
@@ -2285,6 +2303,7 @@ function centralLeadsTab_(ss) {
     throw new Error("the Leads tab has no 'Request Number' column — " +
       "this is not a Central Leads sheet");
   }
+  keepAsText_(sheet, headers, ["Phone"]);
   return { sheet: sheet, headers: headers };
 }
 
@@ -2519,6 +2538,7 @@ function bookingTab_(ss, name, columns, index) {
       .setValues([added]).setFontWeight("bold");
     headers = headers.concat(added);
   }
+  keepAsText_(sheet, headers, ["Phone"]);
   return { sheet: sheet, headers: headers };
 }
 
@@ -2893,6 +2913,21 @@ function refreshBookingSheet_(p) {
     tabsAdded: added };
 }
 
+/**
+ * Actions that only READ a sheet. Everything else runs under the script
+ * lock — see doPost. readRequest is deliberately NOT here: it exists to
+ * ask "did that write land?", and the honest answer waits for the write.
+ */
+var READ_ONLY_ACTIONS = ["readQuotes", "readQuoteAttachments",
+  "readBookings", "verifyLayout", "planMigration", "listVendorSheets",
+  "auditVendorSheets", "readLeadsSheet", "sendEmail"];
+
+/** How long a second writer waits for the first. Longer than a routine
+ *  delivery, shorter than the caller's patience (request-fanout.js gives
+ *  appendRequest 30 s), so a caller that gives up is answered "busy"
+ *  and retries rather than left guessing. */
+var LOCK_WAIT_MS = 28000;
+
 function doPost(e) {
   var payload;
   try { payload = JSON.parse((e && e.postData && e.postData.contents) || "{}"); }
@@ -2900,49 +2935,81 @@ function doPost(e) {
   if (!tokenOk_(payload.token)) return reply_({ error: "unauthorized" });
 
   var action = String(payload.action || "");
-  try {
-    switch (action) {
-      case "appendRequest": return reply_(appendRequest_(payload));
-      case "readRequest": return reply_(readRequest_(payload));
-      case "sendEmail": return reply_(sendEmail_(payload));
-      case "readQuotes": return reply_(readQuotes_(payload));
-      case "readQuoteAttachments":
-        return reply_(readQuoteAttachments_(payload));
-      case "markPulled": return reply_(markPulled_(payload));
-      case "readBookings": return reply_(readBookings_(payload));
-      case "markBookingPulled": return reply_(markBookingPulled_(payload));
-      case "setRequestStatus": return reply_(setRequestStatus_(payload));
-      case "createVendorSheet": return reply_(createVendorSheet_(payload));
-      case "syncVendorTabs": return reply_(syncVendorTabs_(payload));
-      case "verifyLayout": return reply_(verifyLayout_wrapped_(payload));
-      case "planMigration": return reply_(planMigration_(payload));
-      case "listVendorSheets": return reply_(listVendorSheets_());
-      case "makeSheetPrivate": return reply_(makeSheetPrivate_(payload));
-      case "auditVendorSheets": return reply_(auditVendorSheets_(payload));
-      case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
-      case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
-      case "allowSheet": return reply_(allowSheet_(payload));
-      case "rotateToken": return reply_(rotateToken_(payload));
-      case "readLeadsSheet": return reply_(readLeadsSheet_(payload));
-      case "createCentralLeadsSheet":
-        return reply_(createCentralLeadsSheet_(payload));
-      case "setCentralLeadsSheet":
-        return reply_(setCentralLeadsSheet_(payload));
-      case "appendCentralLead": return reply_(appendCentralLead_(payload));
-      case "createBookingSheet":
-        return reply_(createBookingSheet_(payload));
-      case "setBookingSheet": return reply_(setBookingSheet_(payload));
-      case "upsertBooking": return reply_(upsertBooking_(payload));
-      case "refreshBookingSheet":
-        return reply_(refreshBookingSheet_(payload));
-      case "updateCentralLeads": return reply_(updateCentralLeads_(payload));
-      default: return reply_({ error: "unknown action: " + action });
+  // ── ONE WRITER AT A TIME ───────────────────────────────────────────
+  //
+  // Two executions of this script can run at once, and nothing here
+  // stopped them touching the same tab. The first delivery to a tab
+  // after a format change migrates and repaints it (ensureTab_), which
+  // takes longer than a caller waits; the caller's retry then started a
+  // SECOND repaint on top of the first — deleteRows past a grid the
+  // first had already trimmed, a Sheets exception, a "DELIVERY FAILED"
+  // recorded for a row the first execution then wrote, and the
+  // operator pressing Resend so every supplier was WhatsApped twice.
+  // Two requests submitted in the same second also computed the same
+  // "next empty row" and overwrote each other while both callers were
+  // told ok. Apps Script's answer to this is the script lock: a second
+  // writer waits for the first, and past LOCK_WAIT_MS is answered
+  // "busy" with transient:true, which request-fanout.js retries like a
+  // dropped connection. Reads do not take it; readRequest does, on
+  // purpose (see READ_ONLY_ACTIONS).
+  var lock = null;
+  if (READ_ONLY_ACTIONS.indexOf(action) === -1) {
+    lock = LockService.getScriptLock();
+    if (!lock.tryLock(LOCK_WAIT_MS)) {
+      return reply_({ error: "busy", transient: true,
+        detail: "another Gateway write is still running — retry" });
     }
+  }
+  try {
+    return dispatch_(action, payload);
   } catch (err) {
     if (String(err) === "forbidden_sheet" || String(err).indexOf("forbidden_sheet") !== -1) {
       return reply_({ error: "forbidden_sheet" });
     }
     return reply_({ error: String(err).slice(0, 300) });
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/** The action table. Every entry answers through reply_. */
+function dispatch_(action, payload) {
+  switch (action) {
+    case "appendRequest": return reply_(appendRequest_(payload));
+    case "readRequest": return reply_(readRequest_(payload));
+    case "sendEmail": return reply_(sendEmail_(payload));
+    case "readQuotes": return reply_(readQuotes_(payload));
+    case "readQuoteAttachments":
+      return reply_(readQuoteAttachments_(payload));
+    case "markPulled": return reply_(markPulled_(payload));
+    case "readBookings": return reply_(readBookings_(payload));
+    case "markBookingPulled": return reply_(markBookingPulled_(payload));
+    case "setRequestStatus": return reply_(setRequestStatus_(payload));
+    case "createVendorSheet": return reply_(createVendorSheet_(payload));
+    case "syncVendorTabs": return reply_(syncVendorTabs_(payload));
+    case "verifyLayout": return reply_(verifyLayout_wrapped_(payload));
+    case "planMigration": return reply_(planMigration_(payload));
+    case "listVendorSheets": return reply_(listVendorSheets_());
+    case "makeSheetPrivate": return reply_(makeSheetPrivate_(payload));
+    case "auditVendorSheets": return reply_(auditVendorSheets_(payload));
+    case "reshareVendorSheet": return reply_(reshareVendorSheet_(payload));
+    case "revokeVendorAccess": return reply_(revokeVendorAccess_(payload));
+    case "allowSheet": return reply_(allowSheet_(payload));
+    case "rotateToken": return reply_(rotateToken_(payload));
+    case "readLeadsSheet": return reply_(readLeadsSheet_(payload));
+    case "createCentralLeadsSheet":
+      return reply_(createCentralLeadsSheet_(payload));
+    case "setCentralLeadsSheet":
+      return reply_(setCentralLeadsSheet_(payload));
+    case "appendCentralLead": return reply_(appendCentralLead_(payload));
+    case "createBookingSheet":
+      return reply_(createBookingSheet_(payload));
+    case "setBookingSheet": return reply_(setBookingSheet_(payload));
+    case "upsertBooking": return reply_(upsertBooking_(payload));
+    case "refreshBookingSheet":
+      return reply_(refreshBookingSheet_(payload));
+    case "updateCentralLeads": return reply_(updateCentralLeads_(payload));
+    default: return reply_({ error: "unknown action: " + action });
   }
 }
 
@@ -3000,6 +3067,19 @@ function doGet(e) {
   // that a re-deploy actually took — Apps Script will happily keep
   // serving the previous version if the deployment step is missed.
   //
+  // v28 = one writer at a time, and a phone number stays a phone number
+  //   (2026-10-01). Two executions could paint the same tab at once:
+  //   the first delivery after a format change migrates and repaints
+  //   the tab, which takes longer than the caller waits, and the
+  //   caller's retry started a second repaint on top of the first — a
+  //   Sheets exception, a DELIVERY FAILED recorded for a row that was
+  //   then written, and two requests submitted in the same second
+  //   landing on the same row. Every writing action now runs under the
+  //   script lock; a second writer waits, and past 28 s is answered
+  //   "busy" and retried by the caller. Also: the Central Leads and
+  //   Booking registers stored Phone as a number — "03001234567" showed
+  //   as 3001234567, "+92…" lost its plus — so the column is text now.
+  //   Nothing to re-run; rows written before keep the shortened figure.
   // v27 = the customer's own words reach every supplier (2026-09-17).
   //   All eight public forms end with "anything else we should know",
   //   and only the Hotels tab had a Special requests column to receive
@@ -3152,7 +3232,7 @@ function doGet(e) {
   // v8 = sendEmail action (customer quote emails go through the
   //      Gateway's own Google account instead of the retired legacy
   //      master-sheet script) (2026-08-12).
-  var health = { ok: true, service: "MavensFLY sheet gateway", version: 27 };
+  var health = { ok: true, service: "MavensFLY sheet gateway", version: 28 };
   // Diagnostic for us, uninformative to a stranger (BUG 3): a wrong
   // token and a missing token used to return the same cheerful ok:true,
   // which kept the health check green while every write was being
