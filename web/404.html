@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found — MavensFly Travel &amp; Tours</title>
+  <!-- A 404 page must never be indexed itself, and it must never claim
+       to be a real page: no canonical, robots noindex. (The in-app
+       Flutter 404 — go_router's errorBuilder — covers unknown paths
+       that DO reach the app; this file is what nginx and Firebase
+       Hosting serve with a real HTTP 404 for paths that never should
+       have reached it. See docs/404-AND-REDIRECTS.md.)
+       Served by nginx as /404.html (error_page) and by Firebase
+       Hosting as the custom 404 page. Flutter copies web/404.html into
+       build/web/ at build time, like manifest.json and favicon.png —
+       confirm it lands in build/web/ on the first Flutter build after
+       this file is added. -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#102748">
+  <meta name="description" content="This MavensFly page does not exist. Find Umrah packages, tours, visa assistance and destination guides, or message the travel desk on WhatsApp.">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: linear-gradient(135deg, #040D19 0%, #0B2545 55%, #103158 100%); color: #fff; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    main { max-width: 620px; padding: 40px 24px; text-align: center; }
+    .code { font-size: 72px; font-weight: 800; color: #C9A227; line-height: 1; margin: 0; }
+    h1 { font-size: 28px; margin: 16px 0 8px; }
+    p { color: #B9D3EE; line-height: 1.6; }
+    ul { list-style: none; padding: 0; margin: 28px 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    a { color: #fff; }
+    ul a { display: inline-block; padding: 11px 18px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; text-decoration: none; font-weight: 600; font-size: 14px; }
+    ul a:hover { border-color: #C9A227; }
+    .wa { display: inline-flex; align-items: center; gap: 9px; margin-top: 8px; padding: 13px 24px; min-height: 48px; box-sizing: border-box; border-radius: 999px; background: #1FAD53; color: #fff; font-weight: 700; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="code">404</p>
+    <h1>We could not find that page</h1>
+    <p>The link may be out of date, or the address may have a typo. Everything below is one tap away — or message the travel desk and we will point you straight to it.</p>
+    <ul>
+      <li><a href="/umrah-packages">Umrah packages</a></li>
+      <li><a href="/tours">International tours</a></li>
+      <li><a href="/visas">Visa assistance</a></li>
+      <li><a href="/destinations">Destination guides</a></li>
+      <li><a href="/faqs">FAQs</a></li>
+      <li><a href="/contact">Contact us</a></li>
+      <li><a href="/">Home</a></li>
+    </ul>
+    <a class="wa" href="https://wa.me/923257359610" rel="noopener">WhatsApp us now</a>
+  </main>
+</body>
+</html>
