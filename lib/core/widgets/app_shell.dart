@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/firebase/firebase_bootstrap.dart';
 import '../../features/assistant/assistant_widget.dart';
 import '../../features/shortlist/shortlist.dart';
 import '../constants/app_constants.dart';
@@ -133,7 +134,30 @@ class _AppShellState extends ConsumerState<AppShell> {
           Positioned.fill(
             child: SingleChildScrollView(
               controller: _controller,
-              child: Column(children: [widget.child, const AppFooter()]),
+              child: Column(children: [
+                // FAIL-VISIBLE backend banner (Phase B, 2026-10-25):
+                // when Firebase never initialised, the package lists
+                // below fall back to bundled sample data (see
+                // repositories.dart). That fallback is honest only if
+                // the visitor can SEE it. This banner is the visibility:
+                // it renders on every shell page while
+                // FirebaseBootstrap.backendFailed, rebuilds off the
+                // bootstrap's state notifier (so it clears the moment a
+                // background init or a Retry succeeds), and it sits at
+                // the top of the scroll content, where every page load
+                // starts. It scrolls away with the page — a fixed overlay
+                // would collide with the floating glass nav — but a
+                // visitor who never scrolls still sees it first.
+                ValueListenableBuilder<int>(
+                  valueListenable: FirebaseBootstrap.state,
+                  builder: (context, _, __) =>
+                      FirebaseBootstrap.backendFailed
+                          ? const _BackendOfflineBanner()
+                          : const SizedBox.shrink(),
+                ),
+                widget.child,
+                const AppFooter(),
+              ]),
             ),
           ),
           if (layerOn('n'))
@@ -198,6 +222,44 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ],
       ),
+      ),
+    );
+  }
+}
+
+/// Banner shown while the live backend is unreachable. Plain words,
+/// no jargon: a customer must understand that the prices on screen may
+/// not be live before they act on them. Retry re-runs the bootstrap's
+/// widening-gap attempts; success clears the banner via the state
+/// notifier (see FirebaseBootstrap.backendFailed).
+class _BackendOfflineBanner extends StatelessWidget {
+  const _BackendOfflineBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFFB3261E),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_outlined, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Live travel-desk connection failed — prices shown may be '
+              'sample data. Please confirm on WhatsApp before booking.',
+              style: TextStyle(color: Colors.white, fontSize: 13.5, height: 1.4),
+            ),
+          ),
+          const SizedBox(width: 10),
+          TextButton(
+            onPressed: () => FirebaseBootstrap.retryUntilUp(),
+            child: const Text('Retry',
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
     );
   }
