@@ -627,7 +627,7 @@ class _WhyUsBand extends ConsumerWidget {
   /// in docs/COMPLIANCE.md as needing a licence number behind it.
   /// TODO(owner): the supporting 'Licensed Pvt Ltd' badge below was
   /// REMOVED for the same reason — no DTS number has been supplied.
-  /// Restore it only as a verifiable "DTS Licence #<number>" via
+  /// Restore it only as a verifiable "DTS Licence #`<number>`" via
   /// lib/core/constants/credentials.dart when the real number arrives.
   static const _lead = (
     Icons.support_agent,
