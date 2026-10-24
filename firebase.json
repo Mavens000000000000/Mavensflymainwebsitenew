@@ -3,7 +3,92 @@
     "site": "mavensfly",
     "public": "build/web",
     "ignore": ["firebase.json", "**/.*"],
-    "rewrites": [{ "source": "**", "destination": "/index.html" }],
+    "rewrites": [
+      {
+        "source": "/admin",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/account",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/track",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/book/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/package/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/destinations/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/visas/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/guides/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/info/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/services/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/news/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/promo/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/apply-visa/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/umrah-packages/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/travel-agency-in-*",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/umrah",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/mavensfly",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/baku-tour-azerbaijan-travel",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/visa-assistancewith-mavensfly",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/about-mavensfly",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/saudi-airline-promo-2026",
+        "destination": "/index.html"
+      }
+    ],
     "headers": [
       {
         "source": "**",
@@ -46,9 +131,6 @@
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
-  },
-  "functions": {
-    "source": "functions"
   },
   "emulators": {
     "firestore": { "host": "127.0.0.1", "port": 8080 },
