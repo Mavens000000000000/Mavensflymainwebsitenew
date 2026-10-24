@@ -1,6 +1,16 @@
 // SEO route manifest — single source of truth for prerendered meta, content,
 // structured data and the sitemap. Mirrors the app's Dart content
 // (lib/data/content/*, lib/data/sample_data.dart); update both when data changes.
+//
+// TODO(owner): the site used to call itself a "licensed" agency in this
+// manifest and in the app's trust badges. No DTS licence number has been
+// supplied, so every self-claim of being licensed was removed (see
+// docs/COMPLIANCE.md and lib/core/constants/credentials.dart). When the
+// real DTS number arrives, restore ONE verifiable form — "DTS Licence
+// #<number>" — in credentials.dart and here, never the bare adjective.
+// Generic industry sentences ("licensed private Hajj Group Organisers"
+// describing the MoRA quota system) were left alone: they describe the
+// system, not this company.
 
 export const BASE = 'https://mavensflytravel.com';
 
@@ -471,7 +481,7 @@ routes.push({
   desc: 'Umrah packages from Pakistan with prices — economy to VIP, 7 to 21 days, from Lahore, Karachi & Islamabad. Turkey, Dubai & Schengen visas, Baku tours. WhatsApp +92 325 7359610.',
   h1: 'Umrah Packages, Tours & Visa Assistance from Pakistan',
   body:
-    `<p>${BRAND} is a licensed Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas. Pakistan sends about 2 million pilgrims for Umrah every year — we make the journey simple with transparent pricing, WhatsApp support and online or bank-transfer payment.</p>` +
+    `<p>${BRAND} is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas. Pakistan sends about 2 million pilgrims for Umrah every year — we make the journey simple with transparent pricing, WhatsApp support and online or bank-transfer payment.</p>` +
     '<h2>Current packages and prices</h2>' + pkgTable +
     '<h2>Our services</h2><ul>' +
     '<li><a href="/umrah-packages">Umrah packages</a> — economy to VIP, all durations, departures from every major Pakistani city</li>' +
@@ -532,7 +542,7 @@ routes.push({
 routes.push({
   path: '/hajj-packages',
   title: 'Hajj Packages Pakistan — Scheme & Registration | MavensFly',
-  desc: 'How Hajj from Pakistan works: government scheme vs private operators, what drives package prices, and how to register early. Straight answers from a licensed Lahore agency.',
+  desc: 'How Hajj from Pakistan works: government scheme vs private operators, what drives package prices, and how to register early. Straight answers from a Lahore travel agency.',
   h1: 'Hajj Packages from Pakistan',
   body:
     '<p>Hajj from Pakistan is allocated under the Ministry of Religious Affairs (MoRA) Hajj Policy, which is announced fresh each season. Seats are split between the <strong>Government Hajj Scheme</strong> — applied for through designated banks, and balloted when applications exceed the quota — and <strong>licensed private Hajj Group Organisers</strong>, who receive a share of the national quota and sell packages directly. Government seats are normally the cheaper route; private packages cost more and buy shorter walking distances, better hotels and smaller groups.</p>' +
@@ -615,7 +625,7 @@ routes.push({
 routes.push({
   path: '/plan',
   title: 'Plan My Trip — Tell Us Your Dates & Budget | MavensFly',
-  desc: 'Tell us where you want to go, when, and what you want to spend. A licensed Pakistani travel agency comes back with two or three honest options — free, no obligation.',
+  desc: 'Tell us where you want to go, when, and what you want to spend. A Pakistani travel agency comes back with two or three honest options — free, no obligation.',
   h1: 'Plan Your Trip With a Human',
   body:
     '<p>Not every trip starts with a package. Tell us the destination (or just the idea), your rough dates, how many are travelling and what you want to spend, and we come back with two or three realistic options — including telling you when the budget does not fit the plan, which a booking engine will never do.</p>' +
@@ -634,7 +644,7 @@ routes.push({
 routes.push({
   path: '/umrah-visa-assistance',
   title: 'Umrah Visa from Pakistan — Price & Requirements | MavensFly',
-  desc: 'Umrah visa for Pakistanis: requirements, documents and 3–7 working day processing via Nusuk. Filed by a licensed operator — individually or for family groups.',
+  desc: 'Umrah visa for Pakistanis: requirements, documents and 3–7 working day processing via Nusuk — individually or for family groups.',
   h1: 'Umrah Visa Assistance for Pakistani Pilgrims',
   body:
     '<p>The Umrah e-visa is processed electronically through licensed operators on the Nusuk platform. MavensFly files your application, tracks approvals and delivers your e-visa in typically 3–7 working days — individually or for whole family groups. The visa allows a stay of up to 90 days.</p>' +
@@ -738,7 +748,7 @@ for (const v of visas) {
     desc,
     h1: `${v.country} Visa for Pakistani Citizens`,
     body:
-      `<p>${esc(v.overview)} Applications are filed through ${esc(v.namedSource)}; MavensFly, a licensed Pakistani travel agency, prepares, submits and tracks your file end-to-end.</p>` +
+      `<p>${esc(v.overview)} Applications are filed through ${esc(v.namedSource)}; MavensFly prepares, submits and tracks your file end-to-end.</p>` +
       `<table><tr><th>Visa type</th><td>${esc(v.visaType)}</td></tr>` +
       `<tr><th>Processing time</th><td>${esc(v.processing)}</td></tr>` +
       `<tr><th>Length of stay</th><td>${esc(v.stay)}</td></tr>` +
@@ -891,7 +901,7 @@ const TRANSPORT_BODY =
 
 const simple = [
   ['/hotels', 'Hotel Bookings in Makkah, Madinah & Worldwide | MavensFly',
-    'Hotel reservations for Umrah (Makkah & Madinah, all distances from Haram) and worldwide — booked by a licensed Pakistani travel agency.',
+    'Hotel reservations for Umrah (Makkah & Madinah, all distances from Haram) and worldwide — booked by MavensFly.',
     'Hotel Bookings', HOTELS_BODY],
   ['/flights', 'Flight Bookings from Pakistan — Umrah & Tours | MavensFly',
     'Flight reservations from Lahore, Karachi, Islamabad and all Pakistani cities — Umrah routes to Jeddah/Madinah and international destinations.',
@@ -908,7 +918,7 @@ const simple = [
   ['/travel-assistant', 'Free Travel Assistant & Trip Planning | MavensFly',
     'Free trip-planning help from real consultants: destination advice, visa guidance and budgeting for Pakistani travelers.',
     'Travel Assistant', '<p>Not sure where to start? Our consultants help you choose destinations, understand visa chances and budget realistically — free, on WhatsApp.</p>'],
-  ['/about', 'About MavensFly — Licensed Pakistani Travel Agency',
+  ['/about', 'About MavensFly — Pakistani Travel Agency',
     'MavensFly Travel And Tours Pvt Ltd is a registered Pakistani travel company for Umrah, tours and visas. Where Devotion Meets Destination.',
     'About MavensFly', `<p>MavensFly Travel And Tours Pvt Ltd is a registered Pakistani travel company specializing in Umrah packages, international tours and visa assistance — serving customers in every city of Pakistan online and on WhatsApp. Our tagline says it best: <em>Where Devotion Meets Destination</em>.</p>`],
   ['/contact', 'Contact MavensFly — WhatsApp +92 325 7359610',
@@ -919,7 +929,7 @@ const simple = [
     'Frequently Asked Questions',
     faqHtml([
       ['How do I pay?', 'Bank transfer with receipt upload (verified within hours), cash at our Lahore office, or secure online card payment.'],
-      ['Are your Umrah visas genuine?', 'Yes — we process visas electronically through the official Nusuk platform as a licensed operator, and you can verify your visa number directly.'],
+      ['Are your Umrah visas genuine?', 'Yes — we process visas electronically through the official Nusuk platform, and you can verify your visa number directly.'],
       ['Can I cancel or change a booking?', 'Yes, subject to airline and hotel policies — see our refund policy page for exact terms per fare and season.'],
       ['Do you serve customers outside Lahore/Karachi/Islamabad?', 'Yes, all of Pakistan. Every step — consultation, documents, payment — works online and on WhatsApp.'],
     ])],
@@ -962,7 +972,7 @@ routes.push({
     '<li>The last 10 nights peak as pilgrims seek Laylatul Qadr inside the Haram</li>' +
     '<li>Airfares from Pakistan also climb with seasonal demand</li></ul>' +
     '<h2>How far ahead to book</h2>' +
-    '<p>Reserve 3–5 months out — roughly October to December 2026 — for the best hotel choice and fares. Umrah visas are issued through the official Nusuk platform; we file yours as a licensed operator once your dates are set.</p>' +
+    '<p>Reserve 3–5 months out — roughly October to December 2026 — for the best hotel choice and fares. Umrah visas are issued through the official Nusuk platform; we file yours once your dates are set.</p>' +
     '<p>See our <a href="/umrah-packages">standard Umrah packages</a>, <a href="/umrah-visa-assistance">Umrah visa assistance</a>, and city guides for <a href="/destinations/makkah">Makkah</a> and <a href="/destinations/madinah">Madinah</a>.</p>' +
     faqHtml([
       ['When is Ramadan 2027 for Umrah?', 'Ramadan 1448 AH is expected to run from about 18 February to 19 March 2027, subject to the sighting of the moon. Laylatul Qadr falls within the last 10 nights (~10–19 March 2027).'],
@@ -1005,7 +1015,7 @@ const cities = [
       ['Are there direct flights from Lahore to Jeddah and Madinah?', 'Yes — Saudia and PIA operate direct flights from Allama Iqbal International Airport (LHE) to Jeddah in about 4.5 hours, with direct and seasonal service to Madinah, and airblue and flynas add more options.'],
       ['Do you run group Umrah departures from Lahore?', 'Yes, we operate coordinated monthly group departures from Lahore with a group leader, plus private and family departures on your chosen dates.'],
     ],
-    agencyDesc: 'Best Umrah and travel agency in Lahore: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Best Umrah and travel agency in Lahore: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'As the largest city in Punjab we serve a big share of pilgrims, and Faisalabad, Sialkot and Gujranwala travelers often depart through the Lahore (LHE) hub.',
   },
   {
@@ -1021,7 +1031,7 @@ const cities = [
       ['How long is the flight from Karachi to Jeddah?', 'About 3.5 hours — the shortest hop to Jeddah from Pakistan. Saudia and PIA fly direct from Jinnah International Airport (KHI), with airblue and flynas also on the route.'],
       ['Can you arrange family and group Umrah from Karachi?', 'Yes — monthly group departures with a leader, plus private family departures on your own dates, all from Karachi.'],
     ],
-    agencyDesc: 'Best Umrah and travel agency in Karachi: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Best Umrah and travel agency in Karachi: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Karachi has the shortest hop to Jeddah from Pakistan — about 3.5 hours — and the busiest international airport in the country, so fares and flight choice are strong.',
   },
   {
@@ -1037,7 +1047,7 @@ const cities = [
       ['Are there direct flights from Islamabad to the holy cities?', 'Yes — Saudia, PIA and airblue fly direct from Islamabad International Airport (ISB) to Jeddah and Madinah in about 4.5 hours, serving Islamabad and Rawalpindi pilgrims.'],
       ['Do you serve Rawalpindi as well as Islamabad?', 'Yes, the twin cities share the ISB airport; we handle document collection and airport transfers for both, plus much of KP and northern Punjab.'],
     ],
-    agencyDesc: 'Best Umrah and travel agency in Islamabad: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Best Umrah and travel agency in Islamabad: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'We serve the twin cities of Islamabad and Rawalpindi plus much of KP and northern Punjab through the modern ISB airport.',
   },
   {
@@ -1053,7 +1063,7 @@ const cities = [
       ['Are there direct flights from Faisalabad to Jeddah or Madinah?', 'During peak Umrah season PIA and airblue run seasonal direct flights from Faisalabad International Airport (LYP); at other times we route you via Lahore (LHE, about 2.5 hours by road) or Islamabad (ISB).'],
       ['How do I reach the departure airport from Faisalabad?', 'We arrange the road transfer to Lahore or Islamabad, or book a connecting flight, so your Faisalabad Umrah is fully coordinated door to door.'],
     ],
-    agencyDesc: 'Best Umrah and travel agency in Faisalabad: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Best Umrah and travel agency in Faisalabad: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Faisalabad pilgrims get the same package rates as the big hubs, with a smooth road or connecting-flight link via Lahore or Islamabad handled by us.',
   },
   {
@@ -1069,7 +1079,7 @@ const cities = [
       ['Are there direct flights from Multan to Jeddah and Madinah?', 'PIA and airblue operate direct flights from Multan International Airport (MUX) to Jeddah and Madinah on select days, with airsial adding seasonal capacity; when direct flights are unavailable we route via Lahore or Islamabad.'],
       ['Do you serve Bahawalpur and DG Khan travelers too?', 'Yes — we coordinate south-Punjab group and family departures from Multan, arranging transfers from nearby cities.'],
     ],
-    agencyDesc: 'Best Umrah and travel agency in Multan: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Best Umrah and travel agency in Multan: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'South Punjab travelers from Multan, Bahawalpur and DG Khan rely on us for direct-season flights and hub connections.',
   },
   {
@@ -1085,7 +1095,7 @@ const cities = [
       ['Are there direct flights from Peshawar to the holy cities?', 'PIA and Saudia fly direct from Bacha Khan International Airport (PEW) to Jeddah and Madinah on select days; otherwise we connect you via Islamabad (ISB), about 2 hours away on the motorway.'],
       ['Do you serve Mardan and the wider KP region?', 'Yes — we run group and family Umrah departures for Peshawar, Mardan and KP, with motorway transfers to Islamabad when needed.'],
     ],
-    agencyDesc: 'Best Umrah and travel agency in Peshawar: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Best Umrah and travel agency in Peshawar: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'We serve Peshawar, Mardan and the wider KP region, with easy motorway connections to Islamabad when direct flights are off-season.',
   },
   // Second wave. These carry the SAME package prices as the hub cities
@@ -1106,7 +1116,7 @@ const cities = [
       ['Is Sialkot better than Lahore for Gujrat and Narowal travellers?', 'On road time, usually yes — SKT is about an hour from Gujranwala and closer still from Daska and Pasrur. Whether it wins on total cost depends on the fare that week, which is why we price both.'],
       ['How early should I reach Sialkot airport?', 'Three hours before an international departure. Sialkot clears faster than the bigger airports, but the airline check-in cut-off is the same everywhere.'],
     ],
-    agencyDesc: 'Umrah and travel agency for Sialkot: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Umrah and travel agency for Sialkot: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Sialkot International is privately run and unusually quick to clear, which matters most when you are travelling with children or elderly parents.',
   },
   {
@@ -1122,7 +1132,7 @@ const cities = [
       ['How long does it take to reach the airport from Rawalpindi?', 'Thirty to forty-five minutes from most of the city, longer in peak traffic. Allow three hours at the airport on top of that for an international departure.'],
       ['Are fares higher from Rawalpindi than Islamabad?', 'No — it is the same airport, so the same fares and the same package prices apply.'],
     ],
-    agencyDesc: 'Umrah and travel agency for Rawalpindi: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Umrah and travel agency for Rawalpindi: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Rawalpindi and Islamabad share one airport, so twin-cities travellers get the full choice of ISB departures with no premium.',
   },
   {
@@ -1138,7 +1148,7 @@ const cities = [
       ['Do you serve Hafizabad and Wazirabad?', 'Yes, the whole Gujranwala division. Passports move by tracked courier in both directions, so nobody needs to travel to hand over a document.'],
       ['Can our family depart together from Gujranwala?', 'Yes. On the smaller Sialkot sectors, seats together need blocking earlier than on Lahore departures — tell us the headcount as soon as you can.'],
     ],
-    agencyDesc: 'Umrah and travel agency for Gujranwala: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Umrah and travel agency for Gujranwala: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Gujranwala has a genuine choice of departure airports, and we quote both rather than defaulting to the nearest one.',
   },
   {
@@ -1154,7 +1164,7 @@ const cities = [
       ['Do you serve travellers from Balochistan?', 'Yes. Documents move by tracked courier and everything else is handled on WhatsApp, so being far from our Lahore office changes nothing about the service you get.'],
       ['Can you book the domestic leg as well?', 'Yes — we ticket Quetta–Karachi together with the international sector, so a delay on the first leg is the airline\'s responsibility to re-route rather than a missed flight you paid for twice.'],
     ],
-    agencyDesc: 'Umrah and travel agency for Quetta: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Umrah and travel agency for Quetta: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Balochistan travellers get an honest comparison between the limited local departures and a Karachi connection, not a push toward whichever is easier to sell.',
   },
   {
@@ -1170,7 +1180,7 @@ const cities = [
       ['Do you arrange the road transfer to Multan?', 'We can add it to your plan. Tell us the headcount and how much luggage you are carrying and we will size the vehicle properly rather than guessing.'],
       ['Do you serve Rahim Yar Khan as well?', 'Yes. Depending on the fare that week, Multan or Karachi may be the better departure, and we price both before recommending one.'],
     ],
-    agencyDesc: 'Umrah and travel agency for Bahawalpur: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Umrah and travel agency for Bahawalpur: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Bahawalpur division travellers depart via Multan, with the road leg planned into the departure day rather than left to chance.',
   },
   {
@@ -1186,7 +1196,7 @@ const cities = [
       ['Do you serve Khushab and Mianwali?', 'Yes. Everything is handled remotely — tracked courier for passports, WhatsApp for the rest — so there is no travelling to an office.'],
       ['Can you plan the departure around a long drive?', 'Yes, and you should ask us to. We avoid pairing a three-hour road trip with a pre-dawn check-in whenever a later departure exists.'],
     ],
-    agencyDesc: 'Umrah and travel agency for Sargodha: packages, visit visas, tours, flights and hotels from a licensed team. WhatsApp +92 325 7359610.',
+    agencyDesc: 'Umrah and travel agency for Sargodha: packages, visit visas, tours, flights and hotels from our team. WhatsApp +92 325 7359610.',
     agencyIntro: 'Sargodha sits equidistant from two hubs, so we quote both and pick on price rather than habit.',
   },
 ];
@@ -1237,7 +1247,7 @@ for (const c of cities) {
   // 2) Travel agency in {City}
   const agencyPath = `/travel-agency-in-${c.slug}`;
   const agencyFaq = [
-    [`Is MavensFly a registered travel agency in ${c.city}?`, `Yes — MavensFly Travel And Tours Pvt Ltd is a licensed Pakistani travel company serving ${c.city} and all of Pakistan for Umrah, international tours and visit visas.`],
+    [`Is MavensFly a registered travel agency in ${c.city}?`, `Yes — MavensFly Travel And Tours Pvt Ltd is a Pakistani travel company serving ${c.city} and all of Pakistan for Umrah, international tours and visit visas.`],
     [`What services does your ${c.city} team offer?`, `Umrah packages, visit visas for 15+ countries, international tours, and flight and hotel bookings — with consultation, documents and payment handled online and on WhatsApp.`],
     // The "where are you actually located" question only has an honest
     // answer in Lahore. Answering it truthfully elsewhere is better for
@@ -1268,9 +1278,9 @@ for (const c of cities) {
     desc: c.agencyDesc,
     h1: `Travel Agency in ${c.city} — Umrah, Tours & Visas`,
     body:
-      `<p><strong>MavensFly is a licensed ${c.city} travel agency</strong> for Umrah, international tours and visit visas, serving ${c.city} and all of Pakistan online and on WhatsApp at ${WHATSAPP}. ${c.agencyIntro}</p>` +
+      `<p><strong>MavensFly is a ${c.city} travel agency</strong> for Umrah, international tours and visit visas, serving ${c.city} and all of Pakistan online and on WhatsApp at ${WHATSAPP}. ${c.agencyIntro}</p>` +
       `<h3>Why ${c.city} travelers choose MavensFly</h3><ul>` +
-      '<li>Licensed Pakistani operator filing Umrah e-visas on the official Nusuk platform</li>' +
+      '<li>Pakistani operator filing Umrah e-visas on the official Nusuk platform</li>' +
       '<li>Transparent, confirmed-before-booking pricing — no hidden charges</li>' +
       `<li>Departures from ${c.airport} (${c.code}) and every major Pakistani airport</li>` +
       '<li>Bank-transfer or online payment with receipt verification</li>' +
