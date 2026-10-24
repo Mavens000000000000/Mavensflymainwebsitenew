@@ -583,7 +583,8 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
               children: [
                 for (final (icon, label) in const [
                   (Icons.lock_outline, 'Secure checkout'),
-                  (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+                  // TODO(owner): licensed claim removed pending real DTS number.
+                  (Icons.verified_outlined, 'Pvt Ltd company'),
                   (Icons.support_agent, '24/7 human support'),
                 ])
                   Row(
