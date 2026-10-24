@@ -233,7 +233,8 @@ class BookDirectRail extends StatelessWidget {
     ),
     (
       Icons.verified_user_outlined,
-      'Licensed Pvt Ltd company',
+      // TODO(owner): licensed claim removed pending real DTS number.
+      'Pvt Ltd company',
       'A registered business with a real office and real accountability.',
     ),
     (
