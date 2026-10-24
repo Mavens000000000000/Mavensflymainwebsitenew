@@ -753,7 +753,8 @@ class _TrustRow extends StatelessWidget {
   const _TrustRow();
 
   static const _items = [
-    (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+    // TODO(owner): licensed claim removed pending real DTS number.
+    (Icons.verified_outlined, 'Pvt Ltd company'),
     (Icons.lock_outline, 'Secure booking'),
     (Icons.groups_outlined, '1,200+ pilgrims served'),
     (Icons.support_agent, '24/7 human support'),
