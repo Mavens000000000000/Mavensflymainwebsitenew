@@ -259,7 +259,8 @@ class HeroTrustStrip extends StatelessWidget {
   const HeroTrustStrip({super.key});
 
   static const _items = [
-    (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+    // TODO(owner): licensed claim removed pending real DTS number.
+    (Icons.verified_outlined, 'Pvt Ltd company'),
     (Icons.support_agent, '24/7 human support'),
   ];
 
