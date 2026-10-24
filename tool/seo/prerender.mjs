@@ -88,6 +88,16 @@ function renderPage(route) {
   const url = BASE + (route.path === '/' ? '/' : route.path);
   let html = template;
 
+  // web/index.html now carries the homepage canonical as the fallback
+  // for routes the prerenderer never covers. Strip it here first: the
+  // per-route canonical injected below would otherwise sit beside it
+  // and crawlers would see TWO canonicals — the exact duplicate-
+  // canonical fault this file's unfence logic exists to prevent.
+  // (The template itself is stripped of injected fences at load, but
+  // the fallback canonical is NOT fenced — it is source HTML — so it
+  // needs this explicit removal.)
+  html = html.replace(/<link rel="canonical"[^>]*>\n?/i, '');
+
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${attr(route.title)}</title>`);
   html = html.replace(/(<meta name="description" content=")[^"]*(">)/, `$1${attr(clampDesc(route.desc))}$2`);
   html = html.replace(/(<meta property="og:title" content=")[^"]*(">)/, `$1${attr(route.title)}$2`);
