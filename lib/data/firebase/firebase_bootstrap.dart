@@ -64,6 +64,22 @@ abstract final class FirebaseBootstrap {
   static int _failures = 0;
   static int get failures => _failures;
 
+  /// FAIL-VISIBLE backend state (Phase B, 2026-10-25). The old code
+  /// swallowed an init failure into a debugPrint and let the storefront
+  /// carry on showing bundled sample prices as if they were live — a
+  /// customer could book against a price the company never set, and
+  /// nobody was alerted. Now a failure is a first-class, observable
+  /// fact: [backendFailed] drives the banner in AppShell, [failureDetail]
+  /// carries the cause, and the catch below logs an MF-ALERT line that
+  /// is greppable in the browser console and in crash logs. The flag
+  /// clears the moment a later attempt succeeds (via [_announce] +
+  /// [_initialized]), so a slow connection that recovers does not
+  /// leave a permanent error on screen.
+  static bool _backendFailed = false;
+  static bool get backendFailed => _backendFailed && !_initialized;
+  static String _failureDetail = '';
+  static String get failureDetail => _failureDetail;
+
   /// `host:port` of a local Auth emulator, empty in every normal build.
   ///
   /// Set only when FIRESTORE_EMULATOR is also set, so a build can never
@@ -144,9 +160,17 @@ abstract final class FirebaseBootstrap {
         debugPrint('Firestore settings not applied: $e');
       }
     } catch (e) {
-      // Never let a backend hiccup take the storefront down.
+      // Never let a backend hiccup take the storefront down — but never
+      // let it pass silently either. The storefront may still render
+      // (see the flagged sample fallback in repositories.dart), but the
+      // failure is now visible: banner + this alert line. A future
+      // successful attempt resets the flag at the top of this method's
+      // success path via _initialized.
       _failures++;
-      debugPrint('Firebase init failed, continuing with sample data: $e');
+      _backendFailed = true;
+      _failureDetail = '$e';
+      debugPrint('MF-ALERT: Firebase init failed (attempt $_failures) — '
+          'live backend unavailable, storefront is NOT showing live data: $e');
     } finally {
       _connecting = false;
       _announce();
