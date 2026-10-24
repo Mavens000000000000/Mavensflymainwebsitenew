@@ -1,4 +1,26 @@
 /**
+ * ═══════════════════════════════════════════════════════════════════
+ * ⛔ DO NOT DEPLOY THIS FILE — READ FIRST ⛔
+ * ═══════════════════════════════════════════════════════════════════
+ * This is a SUPERSEDED Cloud Functions shell, kept for reference only.
+ * Production is server/ running on Coolify (see docs/COOLIFY_MIGRATION.md).
+ * Deploying this shell alongside server/ makes EVERY trigger fire TWICE:
+ * double WhatsApp messages to customers, double vendor-sheet rows,
+ * double fan-out. That is not hypothetical — it is why the guards exist:
+ *
+ *   • deploy.sh --all REFUSES to deploy functions/ unless
+ *     MF_ALLOW_FUNCTIONS_DEPLOY=1 is set deliberately;
+ *   • .github/workflows/deploy.yml FAILS if a functions deploy step
+ *     ever re-enters it;
+ *   • firebase.json no longer declares a functions source, so even a
+ *     bare `firebase deploy` cannot ship this shell by accident.
+ *
+ * If you are here because you want to "move back onto Cloud Functions",
+ * that is a migration decision for the owner, not a deploy flag — it
+ * needs server/ switched OFF first. Until then: do not deploy this.
+ * (Comment-only note. No behaviour in this file or in server/ changed.)
+ * ═══════════════════════════════════════════════════════════════════
+ *
  * MavensFly Cloud Functions shell — kept for reference, superseded by
  * the Coolify server.
  *
