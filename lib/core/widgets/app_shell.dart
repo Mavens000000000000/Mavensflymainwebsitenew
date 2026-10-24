@@ -150,7 +150,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 // visitor who never scrolls still sees it first.
                 ValueListenableBuilder<int>(
                   valueListenable: FirebaseBootstrap.state,
-                  builder: (context, _, __) =>
+                  builder: (context, _, _) =>
                       FirebaseBootstrap.backendFailed
                           ? const _BackendOfflineBanner()
                           : const SizedBox.shrink(),
