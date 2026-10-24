@@ -676,7 +676,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             children: [
               for (final (icon, label) in const [
                 (Icons.lock_outline, 'Secure checkout'),
-                (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+                // TODO(owner): licensed claim removed pending real DTS number.
+                (Icons.verified_outlined, 'Pvt Ltd company'),
                 (Icons.account_balance_outlined,
                     'Bank-verified payments'),
                 (Icons.support_agent, '24/7 human support'),
