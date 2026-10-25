@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/analytics.dart';
@@ -13,8 +14,30 @@ import 'sample_data.dart';
 final backendLiveProvider =
     Provider<bool>((_) => FirebaseBootstrap.initialized);
 
-/// All packages — live Firestore stream when connected, sample data
-/// otherwise. UI never knows the difference.
+/// All packages — live Firestore stream when connected.
+///
+/// FAIL-VISIBLE (Phase B, 2026-10-25) — two different fallbacks, two
+/// different treatments, because they fail differently:
+///
+/// 1. Backend never initialised: the bundled samples are STILL returned
+///    (the storefront opens rather than dying on a slow mobile
+///    connection), but this is now a FLAGGED fallback, not a silent
+///    one — AppShell shows a persistent "live data unavailable" banner
+///    whenever FirebaseBootstrap.backendFailed, and the boot logs an
+///    MF-ALERT line. It cannot mask an outage: the banner is on every
+///    shell page, it clears only when the backend actually connects,
+///    and no booking or inquiry can complete offline (those paths throw
+///    BackendOfflineException and fall back to WhatsApp). Removing this
+///    branch outright was rejected deliberately: providers are created
+///    lazily, and a provider created during the 4s boot window on a
+///    slow connection would otherwise pin a permanent error stream even
+///    after the background init succeeds seconds later.
+/// 2. Backend IS live but the packages collection is EMPTY: this used
+///    to silently substitute the samples too — and that one CAN mask a
+///    real outage (a wiped or mis-pointed live collection would show
+///    sample prices as if they were the company's). It now returns the
+///    honest empty list plus an MF-ALERT log line, so the storefront
+///    shows "no packages" instead of prices nobody set.
 final packagesProvider = StreamProvider<List<TravelPackage>>((ref) {
   if (!FirebaseBootstrap.initialized) {
     return Stream.value(SampleData.packages);
@@ -28,9 +51,12 @@ final packagesProvider = StreamProvider<List<TravelPackage>>((ref) {
         .where((p) => p.enabled)
         .toList()
       ..sort((a, b) => a.order.compareTo(b.order));
-    // An empty live collection means data entry hasn't happened yet —
-    // keep showing samples so the storefront is never blank.
-    return items.isEmpty ? SampleData.packages : items;
+    if (items.isEmpty) {
+      debugPrint('MF-ALERT: live packages collection is EMPTY — '
+          'returning no packages instead of silently substituting '
+          'sample data. Check Firestore data entry / collection name.');
+    }
+    return items;
   });
 });
 

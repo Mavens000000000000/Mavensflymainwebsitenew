@@ -14,6 +14,9 @@
   })(window,document,'script','dataLayer','GTM-55QKTLFW');</script>
   <!-- End Google Tag Manager -->
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Brand navy (AppColors.ink800), not the Flutter default blue:
+       the browser chrome and the PWA splash should match the site. -->
+  <meta name="theme-color" content="#102748">
   <meta name="description" content="MavensFly Travel & Tours — Umrah packages, international tours and visa assistance from Pakistan. Where Devotion Meets Destination.">
   <meta name="keywords" content="Umrah packages, Umrah visa, Baku tour, visa assistance, travel agency Pakistan, MavensFly">
 
@@ -40,8 +43,14 @@
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
-  <!-- Per-route <link rel="canonical"> is injected at build time by
-       tool/seo/prerender.mjs, so none is hard-coded here. -->
+  <!-- Canonical for the homepage, and the FALLBACK for any route the
+       prerenderer does not cover (client-only SPA routes served from
+       this file as-is). tool/seo/prerender.mjs strips this line from
+       its template and injects the route's own canonical instead, so
+       prerendered pages never carry two canonicals. A page with no
+       canonical at all was the gap: crawlers reaching a non-prerendered
+       route got none. -->
+  <link rel="canonical" href="https://mavensflytravel.com/">
 
   <!-- Preconnect for Google Fonts used by the app -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

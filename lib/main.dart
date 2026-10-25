@@ -65,8 +65,17 @@ Future<void> main() async {
     // they would have shown at 8s anyway.
     await FirebaseBootstrap.ensureInitialized()
         .timeout(const Duration(seconds: 4));
-  } catch (_) {
-    // Offline / blocked backend — storefront still works on samples.
+  } catch (e) {
+    // Offline / blocked backend. This used to be a silent catch: the
+    // storefront opened on sample data and nothing anywhere said so.
+    // Now the failure is recorded in FirebaseBootstrap (banner +
+    // MF-ALERT line there) and repeated here, so a boot that never
+    // reached the backend is visible in the console even if the
+    // bootstrap's own log line is missed. Booking/inquiry writes
+    // already refuse to run offline (BackendOfflineException → WhatsApp
+    // fallback), so no order can complete against sample data.
+    debugPrint('MF-ALERT: boot Firebase await failed — live backend '
+        'unavailable, see FirebaseBootstrap.backendFailed: $e');
   }
   // Meta Pixel, admin-configured (settings/marketing.metaPixelId) and
   // never hard-coded: no ID in the database means no Meta script on the

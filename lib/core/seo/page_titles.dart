@@ -15,7 +15,8 @@ const String kBrandTitle = 'MavensFly Travel & Tours';
 /// path → prerendered document title, generated from the SEO manifest.
 const Map<String, String> kPageTitles = {
   '/': 'MavensFly Travel & Tours — Umrah Packages, Tours & Visas from Pakistan',
-  '/about': 'About MavensFly Travel And Tours Pvt Ltd | Licensed Pakistani Agency',
+  // TODO(owner): licensed claim removed pending real DTS number.
+  '/about': 'About MavensFly Travel And Tours Pvt Ltd | Pakistani Travel Agency',
   '/contact': 'Contact MavensFly — WhatsApp +92 325 7359610',
   '/destinations': 'Destination Guides for Pakistani Travelers | MavensFly',
   '/destinations/abu-dhabi': 'Abu Dhabi — Guide for Pakistani Travelers | MavensFly',

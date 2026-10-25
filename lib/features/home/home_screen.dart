@@ -624,10 +624,11 @@ class _WhyUsBand extends ConsumerWidget {
   /// it is verifiable — anyone can message the number and see.
   ///
   /// Deliberately NOT "Licensed Company". That claim is the one flagged
-  /// in docs/COMPLIANCE.md as needing a licence number behind it, and
-  /// promoting an unverified claim to the loudest position on the page is
-  /// the wrong direction to move it. It stays, at supporting weight,
-  /// until there is a number to put beside it.
+  /// in docs/COMPLIANCE.md as needing a licence number behind it.
+  /// TODO(owner): the supporting 'Licensed Pvt Ltd' badge below was
+  /// REMOVED for the same reason — no DTS number has been supplied.
+  /// Restore it only as a verifiable "DTS Licence #`<number>`" via
+  /// lib/core/constants/credentials.dart when the real number arrives.
   static const _lead = (
     Icons.support_agent,
     '24/7 human support',
@@ -640,7 +641,7 @@ class _WhyUsBand extends ConsumerWidget {
   static const _points = [
     (
       Icons.verified_outlined,
-      'Licensed Pvt Ltd',
+      'Pvt Ltd company',
       'A registered company — accountable and insurable.'
     ),
     (
@@ -1034,7 +1035,8 @@ class _CtaPanel extends ConsumerWidget {
                   children: [
                     for (final (icon, label) in const [
                       (Icons.bolt_outlined, 'Replies within minutes'),
-                      (Icons.verified_outlined, 'Licensed Pvt Ltd'),
+                      // TODO(owner): licensed claim removed pending real DTS number.
+                      (Icons.verified_outlined, 'Pvt Ltd company'),
                       (Icons.request_quote_outlined,
                           'Free, no-obligation quotes'),
                     ])

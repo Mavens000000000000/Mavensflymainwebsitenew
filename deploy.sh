@@ -27,11 +27,62 @@ sh tool/build/smoke_server.sh
 echo "▸ Building Flutter web (release)…"
 flutter build web --release --no-web-resources-cdn
 
+# ── PRERENDER GUARD ──────────────────────────────────────────────────────
+# This script used to deploy build/web WITHOUT running the prerenderer,
+# so a manual deploy could ship the Flutter shell with no per-route SEO
+# HTML (no titles, no canonicals, no crawlable content) while the
+# Docker/Coolify build — which DOES run prerender.mjs — kept serving
+# the old, correct pages. Two surfaces disagreeing, silently.
+#
+# So the prerender runs HERE now, and the deploy STOPS unless its
+# output is provably fresh and complete. "Fresh" means the sitemap the
+# prerenderer just wrote; "complete" means every prerendered route got
+# an index.html carrying a canonical, checked by check_meta.mjs (the
+# same check the Dockerfile runs). A failure here exits before ANY
+# firebase deploy step, so a broken SEO build can never reach Hosting.
+echo "▸ Prerendering SEO HTML + guarding it…"
+node tool/seo/prerender.mjs
+if [ ! -f build/web/sitemap.xml ]; then
+  echo "FATAL: prerender produced no build/web/sitemap.xml — refusing to deploy."
+  exit 1
+fi
+prerendered="$(find build/web -mindepth 2 -name 'index.html' | wc -l)"
+if [ "$prerendered" -lt 100 ]; then
+  echo "FATAL: prerender produced only $prerendered route pages (expected 125+) — refusing to deploy."
+  exit 1
+fi
+for probe in umrah-packages hajj-packages visas; do
+  if ! grep -q 'rel="canonical"' "build/web/$probe/index.html"; then
+    echo "FATAL: build/web/$probe/index.html has no canonical — prerender output incomplete, refusing to deploy."
+    exit 1
+  fi
+done
+node tool/seo/check_meta.mjs
+echo "✓ Prerender guard passed ($prerendered route pages, canonicals present, meta check green)."
+
 echo "▸ Deploying hosting + Firestore rules…"
 firebase deploy --only hosting,firestore:rules --project mavensfly
 
 if [ "${1:-}" = "--all" ]; then
-  echo "▸ Deploying notification Cloud Function…"
+  # ── FUNCTIONS DEPLOY GUARD ──────────────────────────────────────────
+  # functions/ is a SUPERSEDED Cloud Functions shell: the production
+  # backend is server/ on Coolify (see docs/COOLIFY_MIGRATION.md).
+  # Deploying both means every trigger fires TWICE — double WhatsApp
+  # messages, double vendor-sheet rows. The old --all path deployed it
+  # on a single flag with no warning. It is now refused by default and
+  # needs an explicit, deliberate opt-in; even then, read the header of
+  # functions/index.js first. There is no normal reason to use this.
+  if [ "${MF_ALLOW_FUNCTIONS_DEPLOY:-}" != "1" ]; then
+    echo "REFUSED: --all would deploy functions/, the superseded Cloud"
+    echo "Functions shell, alongside the production server/ on Coolify."
+    echo "That double-fires every trigger (double WhatsApp, double vendor"
+    echo "rows). Hosting + rules above HAVE been deployed; functions have"
+    echo "NOT. If you truly mean to deploy the shell, re-run with"
+    echo "MF_ALLOW_FUNCTIONS_DEPLOY=1 ./deploy.sh --all — and only after"
+    echo "reading the DO NOT DEPLOY header in functions/index.js."
+    exit 1
+  fi
+  echo "WARNING: MF_ALLOW_FUNCTIONS_DEPLOY=1 — deploying the superseded functions/ shell on purpose."
   (cd functions && npm install)
   firebase deploy --only functions --project mavensfly
 fi
