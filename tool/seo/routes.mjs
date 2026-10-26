@@ -123,9 +123,9 @@ const packages = [
 // Condensed from lib/data/content/visa_countries_data.dart
 const visas = [
   { slug: 'saudi-arabia-umrah', country: 'Saudi Arabia (Umrah)', visaType: 'Umrah e-visa', processing: '3–7 working days', stay: 'Up to 90 days',
-    overview: 'The Umrah visa is processed electronically through licensed operators. As a registered travel company we file your Nusuk application, handle approvals and deliver your e-visa — individually or for whole family groups. Umrah visas are included in all our Umrah packages.',
+    overview: 'The Umrah visa is processed electronically through operators. As a registered travel company we file your Nusuk application, handle approvals and deliver your e-visa — individually or for whole family groups. Umrah visas are included in all our Umrah packages.',
     reqs: ['Passport valid for at least 6 months', 'Recent white-background photograph', 'CNIC copy', 'Polio vaccination certificate (as applicable)', 'For women under 45: mahram details per current policy'],
-    feePkr: 'Included in our Umrah packages; standalone visa approx PKR 25,000–45,000 incl. MavensFly service fee (indicative — confirmed before filing)',
+    feePkr: 'Included in our Umrah packages; standalone visa PKR 32,000 (14 days) / PKR 38,000 (30 days) / PKR 55,000 (90 days) incl. MavensFly service fee (indicative — confirmed before filing)',
     refusalReasons: ['Passport validity under 6 months at travel', 'Missing polio or meningitis vaccination record', 'Name mismatch between passport and CNIC', 'Incomplete Nusuk profile or unclear photograph', 'Mahram documentation gaps for women under 45'],
     namedSource: 'Saudi MOFA / Nusuk' },
   { slug: 'turkey', country: 'Turkey', visaType: 'e-Visa / sticker visa', processing: 'e-Visa 2–4 days; sticker visa 10–15 working days', stay: 'Up to 30 days (single entry)',
@@ -137,13 +137,13 @@ const visas = [
   { slug: 'azerbaijan', country: 'Azerbaijan', visaType: 'ASAN e-Visa', processing: '3 working days (standard) / 3 hours (urgent)', stay: 'Up to 30 days',
     overview: 'Azerbaijan’s ASAN e-visa is one of the easiest for Pakistani travelers — fully online, fast and reliable. It is included free with our Baku tour packages.',
     reqs: ['Passport scan (valid 6+ months)', 'Photograph', 'Basic personal details form'],
-    feePkr: 'Approx PKR 15,000–25,000 incl. visa fee, urgent option & service fee (indicative — confirmed before filing)',
+    feePkr: 'Standard PKR 18,000; urgent (3 hours) PKR 26,000 incl. visa fee & service fee (indicative — confirmed before filing)',
     refusalReasons: ['Passport validity under 6 months', 'Incorrect passport data entered on the form', 'Blurred passport scan or non-compliant photo', 'Previous immigration violation or overstay'],
     namedSource: 'the ASAN Visa portal' },
   { slug: 'uae', country: 'United Arab Emirates (Dubai)', shortCountry: 'UAE (Dubai)', visaType: 'Visit visa (30/60 day)', processing: '3–5 working days', stay: '30 or 60 days',
     overview: 'UAE visit visas for Dubai and Abu Dhabi are processed online through sponsors. We handle the application end-to-end, including Ok-to-Board where airlines require it.',
     reqs: ['Passport copy (valid 6+ months)', 'Photograph (white background)', 'CNIC copy', 'Confirmed return ticket (we can arrange)'],
-    feePkr: '30-day approx PKR 20,000–32,000; 60-day approx PKR 32,000–50,000 incl. service fee (indicative — confirmed before filing)',
+    feePkr: '30-day single-entry approx PKR 20,000–32,000; 60-day single-entry approx PKR 32,000–52,000; multiple-entry PKR 44,000 (30-day) / PKR 61,000 (60-day); child PKR 10,000 (30-day) / PKR 15,000 (60-day) incl. service fee (indicative — confirmed before filing)',
     refusalReasons: ['Prior UAE overstay or absconding record', 'Security or immigration blacklist flag', 'Passport validity under 6 months', 'Incomplete Ok-to-Board or sponsor details', 'Name-match hit on a previous entry'],
     namedSource: 'the UAE GDRFA / ICP' },
   { slug: 'malaysia', country: 'Malaysia', visaType: 'e-Visa', processing: '3–5 working days', stay: 'Up to 30 days',
@@ -161,7 +161,7 @@ const visas = [
   { slug: 'singapore', country: 'Singapore', visaType: 'Visit visa', processing: '5–7 working days', stay: 'Up to 30 days',
     overview: 'Singapore visit visas are filed through authorized agents. We prepare and submit your complete file with the supporting documents approvals depend on.',
     reqs: ['Passport valid 6+ months', 'Photographs', 'Bank statement', 'Employment proof', 'Travel itinerary'],
-    feePkr: 'Approx PKR 12,000–22,000 incl. consular & service fee (indicative — confirmed before filing)',
+    feePkr: 'PKR 28,000 incl. consular & service fee (indicative — confirmed before filing)',
     refusalReasons: ['Weak financial documentation', 'Insufficient ties to Pakistan', 'Incomplete Form 14A or sponsor details', 'Inconsistent supporting documents', 'Prior immigration adverse record'],
     namedSource: 'the Singapore ICA (via an authorised visa agent)' },
   { slug: 'indonesia', country: 'Indonesia (Bali)', visaType: 'e-VoA / B211 visit visa', processing: 'e-VoA instant–2 days; B211 5–7 days', stay: '30 days (extendable)',
@@ -191,7 +191,7 @@ const visas = [
   { slug: 'united-kingdom', country: 'United Kingdom', visaType: 'Standard Visitor visa', processing: '3–6 weeks (priority options exist)', stay: 'Up to 6 months',
     overview: 'UK visitor visas for Pakistanis hinge on financial history and ties to Pakistan. We structure your application and supporting evidence to present them clearly.',
     reqs: ['Passport valid for the whole trip', '6-month bank statement', 'Employment/business proof', 'Accommodation & itinerary details', 'Previous travel history'],
-    feePkr: 'Visa fee approx GBP 115 (~PKR 40,000) plus VFS & service fee; total approx PKR 60,000–90,000 (indicative — confirmed before filing)',
+    feePkr: 'Visa fee approx GBP 115 (~PKR 40,000) plus VFS & service fee; total PKR 55,000 (6 months) / PKR 195,000 (2 years, multiple entry) (indicative — confirmed before filing)',
     refusalReasons: ['Insufficient or unexplained funds', 'Weak ties to Pakistan', 'Doubt over the genuineness of the visit', 'Discrepancies in submitted documents', 'Poor immigration or travel history'],
     namedSource: 'the UK Home Office / UKVI (via VFS Global)' },
   { slug: 'united-states', country: 'United States', visaType: 'B1/B2 visitor visa', processing: 'Interview wait varies; plan months ahead', stay: 'Typically 6 months per entry',
@@ -446,8 +446,8 @@ const umrahDetailTable =
       '<td>Quad-sharing rooms, breakfast, transfers, guided Ziyarat</td></tr>' +
     `<tr><td><a href="/package/umrah-executive-10">Executive</a> (from ${money(425000)})</td>` +
       '<td>Comfortable 4-star</td>' +
-      '<td>~300–700 m, walking distance</td>' +
-      '<td>~200–500 m, walking distance</td>' +
+      '<td>~200–700 m, walking distance</td>' +
+      '<td>~100–500 m, walking distance</td>' +
       '<td>Quad or triple rooms, breakfast/half-board, private transfers, Ziyarat</td></tr>' +
     `<tr><td><a href="/package/umrah-vip-7">VIP</a> (from ${money(695000)})</td>` +
       '<td>Five-star, Haram-view</td>' +
@@ -647,7 +647,7 @@ routes.push({
   desc: 'Umrah visa for Pakistanis: requirements, documents and 3–7 working day processing via Nusuk — individually or for family groups.',
   h1: 'Umrah Visa Assistance for Pakistani Pilgrims',
   body:
-    '<p>The Umrah e-visa is processed electronically through licensed operators on the Nusuk platform. MavensFly files your application, tracks approvals and delivers your e-visa in typically 3–7 working days — individually or for whole family groups. The visa allows a stay of up to 90 days.</p>' +
+    '<p>The Umrah e-visa is processed electronically through operators on the Nusuk platform. MavensFly files your application, tracks approvals and delivers your e-visa in typically 3–7 working days — individually or for whole family groups. The visa allows a stay of up to 90 days.</p>' +
     '<h2>Requirements</h2><ul>' + visas[0].reqs.map((r) => `<li>${esc(r)}</li>`).join('') + '</ul>' +
     faqHtml([
       ['How long does an Umrah visa take from Pakistan?', 'Typically 3–7 working days once documents are complete, processed electronically via Nusuk.'],
@@ -757,8 +757,7 @@ for (const v of visas) {
       '<h2>Common refusal reasons & how we avoid them</h2>' +
       `<p>Most ${esc(v.country.replace(/ \(.*\)/, ''))} refusals for Pakistani applicants come down to documentation, not bad luck. The most frequent grounds — and exactly what our file preparation pre-empts:</p><ul>` +
       v.refusalReasons.map((r) => `<li>${esc(r)}</li>`).join('') + '</ul>' +
-      faqHtml(faqs) +
-      `<p><em>Last updated: ${TODAY}. Fees are indicative and requirements change — we verify against ${esc(v.namedSource)} and current embassy guidance when preparing every file.</em></p>`,
+      faqHtml(faqs),
     jsonld: [
       { '@context': 'https://schema.org', '@type': 'Service', name: `${v.country} visa assistance for Pakistani citizens`, serviceType: 'Visa assistance', provider: { '@id': `${BASE}/#agency` }, areaServed: { '@type': 'Country', name: 'Pakistan' } },
       faqSchema(faqs),
@@ -813,9 +812,25 @@ routes.push({
   body:
     '<p>Practical guides written for Pakistani pilgrims and travelers:</p><ul>' +
     guides.map((g) => `<li><a href="/guides/${g.slug}">${esc(g.title)}</a> — ${esc(g.tagline)}</li>`).join('') +
-    '</ul>',
+    '</ul>' +
+    '<p><a href="/umrah-packages">all Umrah guides</a></p>',
   jsonld: [breadcrumbs([['Home', '/'], ['Guides', '/guides']])],
 });
+
+const GUIDE_MONEY_LINKS = {
+  'ihram-guide': ['/umrah-packages', 'Umrah packages from Pakistan'],
+  'nusuk-app-guide': ['/umrah-packages', 'book a Rawdah visit through Nusuk'],
+  'rawdah-permit': ['/umrah-packages', 'book a Rawdah visit through Nusuk'],
+  'umrah-packing-checklist': ['/umrah-packages', 'What should I pack for Umrah?'],
+  'ziyarat-makkah': ['/umrah-packages', 'Is Ziyarat included in every package?'],
+  'ziyarat-madinah': ['/umrah-packages', 'Is Ziyarat included in every package?'],
+  'money-and-payments-in-saudi': ['/umrah-packages', 'Umrah packages from Pakistan'],
+  'staying-connected-in-saudi': ['/umrah-packages', 'Umrah packages from Pakistan'],
+  'how-to-perform-umrah': ['/umrah-packages', 'Umrah packages from Pakistan'],
+  'umrah-in-ramadan': ['/umrah-packages', 'Ramadan Umrah packages'],
+  'umrah-with-family': ['/umrah-packages', 'family Umrah packages'],
+  'umrah-visa-requirements-pakistan': ['/umrah-visa-assistance', 'Umrah visa assistance'],
+};
 
 // -- Guide pages
 for (const g of guides) {
@@ -826,9 +841,12 @@ for (const g of guides) {
     h1: g.title,
     body:
       `<p>${esc(g.summary)}</p>` +
-      '<p>Read more guides in our <a href="/guides">guide library</a>, or see <a href="/umrah-packages">current Umrah packages</a>.</p>',
+      '<p>Read more guides in our <a href="/guides">guide library</a>, or see <a href="/umrah-packages">current Umrah packages</a>.</p>' +
+      (GUIDE_MONEY_LINKS[g.slug]
+        ? `<p><a href="${GUIDE_MONEY_LINKS[g.slug][0]}">${esc(GUIDE_MONEY_LINKS[g.slug][1])}</a></p>`
+        : ''),
     jsonld: [
-      { '@context': 'https://schema.org', '@type': 'Article', headline: g.title, description: g.summary, datePublished: '2026-07-04', dateModified: TODAY, author: { '@type': 'Organization', name: BRAND }, publisher: { '@id': `${BASE}/#agency` } },
+      { '@context': 'https://schema.org', '@type': 'Article', headline: g.title, description: g.summary, datePublished: '2026-07-04', author: { '@type': 'Organization', name: BRAND }, publisher: { '@id': `${BASE}/#agency` } },
       breadcrumbs([['Home', '/'], ['Guides', '/guides'], [g.title, `/guides/${g.slug}`]]),
     ],
   });
@@ -899,6 +917,32 @@ const TRANSPORT_BODY =
   ]) +
   `<p>Share your route, dates and group size on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> for a confirmed transfer quote across Saudi Arabia.</p>`;
 
+// FAQ batch Q11–Q30, publish-prep 2026-10-27 (FAQ-PUBLISH-PREP.md §1 only).
+// Visible text (faqHtml) and FAQPage schema (faqSchema) MUST both use these
+// single constants — never retype these answers. Q11, Q12, Q13, Q17, Q18,
+// Q28, Q30 are deliberately NOT in MAVENSFLY_FAQS_PUBLISHABLE (held).
+const MAVENSFLY_FAQS_PUBLISHABLE = [
+  ['Does MavensFLY help with Umrah visas?', 'Yes — MavensFLY offers Umrah visa assistance for Pakistani pilgrims, listed on its Umrah visa page. Requirements, documents, and processing are explained on that page.'],
+  ['What documents do I need for an Umrah visa?', 'The documents list is published on MavensFLY\'s Umrah visa page — check that page, not a general blog list, before applying. Document requirements can change; confirm the current list on WhatsApp (+92 325 7359610) at application time. Document list: Passport valid for at least 6 months; Recent white-background photograph; CNIC copy; Polio vaccination certificate (as applicable); For women under 45: mahram details per current policy.'],
+  ['How long does Umrah visa processing take with MavensFLY?', 'Processing time is stated on the Umrah visa page per case. Processing time: typically 3–7 working days once documents are complete. Apply early, especially for Ramadan travel, and confirm the current timeline before booking flights.'],
+  ['Where can I find MavensFLY\'s destination guides?', 'On the destinations pages, covering Makkah, Madinah, Istanbul, Baku, Dubai, Kuala Lumpur, and more. Destination guides are separate from package pages — a guide describes the place; a package page describes what MavensFLY sells for it. Do not treat a guide\'s general advice as a package inclusion.'],
+  ['What are the steps of Umrah?', 'Umrah\'s main steps are Ihram, Tawaf, Sa\'i, and Halq/Taqsir (cutting hair), performed in that order as explained in MavensFLY\'s Umrah guide. Each step has conditions and details — first-time pilgrims should read the full guide and confirm any doubt with a knowledgeable guide before travel, not from a summary alone.'],
+  ['What is Ihram, and when do I enter it?', 'Ihram is the state of pilgrim sanctity entered before the Miqat, with prescribed clothing and restrictions. The exact Miqat depends on your route — confirm yours from the Ihram guide and with your group leader before departure.'],
+  ['What should men and women wear in Ihram?', 'Men wear the two unstitched cloths. Pack and practise wearing Ihram before travel day, and check the Ihram guide for the full clothing and restriction list.'],
+  ['What is not allowed while in Ihram?', 'The Ihram guide lists the restrictions, including no perfume, no hair/nail cutting. If you are unsure whether something breaks Ihram, ask a knowledgeable guide before acting, not after.'],
+  ['What is Nusuk, and why do I need it?', 'Nusuk is the app used for permits and bookings for Umrah-related access, including Rawdah visits. Install and set it up before travel, not on arrival, following the Nusuk/Rawdah guide\'s current steps.'],
+  ['How do I book a Rawdah visit through Nusuk?', 'In the Nusuk app, create your account, verify your details, and book an available slot, following the Nusuk/Rawdah guide\'s current steps. Slots are limited and released on the app\'s schedule. No slot can be guaranteed by MavensFLY or by any agent — keep checking the app for released slots.'],
+  ['What should I pack for Umrah?', 'Ihram clothing, comfortable walking footwear, toiletries without perfume for Ihram days, medicines, copies of documents, and a small bag for Haram visits. The full checklist is in MavensFLY\'s packing guide.'],
+  ['What is Ziyarat in Makkah and Madinah?', 'Ziyarat covers the historic sites around the Haram in Makkah and, in Madinah, sites including Masjid Quba, Uhud, as listed in the Ziyarat guide. Which sites your package covers depends on your package — confirm the list before booking, and note that Rawdah access needs a Nusuk slot where available.'],
+  ['How much cash should I carry, and should I buy a Saudi SIM?', 'Carry Saudi Riyals for daily spending plus a card as backup, as the money/SIM guide advises, and buy a Saudi SIM if you need local data.'],
+];
+const FAQS_EXISTING = [
+  ['How do I pay?', 'Bank transfer with receipt upload (verified within hours) or cash at our Lahore office.'],
+  ['Are your Umrah visas genuine?', 'Yes — we process visas electronically through the official Nusuk platform, and you can verify your visa number directly.'],
+  ['Can I cancel or change a booking?', 'Yes, subject to airline and hotel policies — see our refund policy page for exact terms per fare and season.'],
+  ['Do you serve customers outside Lahore/Karachi/Islamabad?', 'Yes, all of Pakistan. Every step — consultation, documents, payment — works online and on WhatsApp.'],
+];
+
 const simple = [
   ['/hotels', 'Hotel Bookings in Makkah, Madinah & Worldwide | MavensFly',
     'Hotel reservations for Umrah (Makkah & Madinah, all distances from Haram) and worldwide — booked by MavensFly.',
@@ -922,31 +966,56 @@ const simple = [
     'MavensFly Travel And Tours Pvt Ltd is a registered Pakistani travel company for Umrah, tours and visas. Where Devotion Meets Destination.',
     'About MavensFly', `<p>MavensFly Travel And Tours Pvt Ltd is a registered Pakistani travel company specializing in Umrah packages, international tours and visa assistance — serving customers in every city of Pakistan online and on WhatsApp. Our tagline says it best: <em>Where Devotion Meets Destination</em>.</p>`],
   ['/contact', 'Contact MavensFly — WhatsApp +92 325 7359610',
-    'Contact MavensFly Travel & Tours: WhatsApp +92 325 7359610, inquiry form, Facebook, Instagram and TikTok. Replies within business hours, Pakistan-wide.',
-    'Contact Us', `<p>WhatsApp <a href="https://wa.me/923257359610">${WHATSAPP}</a> for the fastest response, or use the inquiry form. We serve every city in Pakistan.</p>`],
+    'Contact MavensFly Travel & Tours: WhatsApp +92 325 7359610, Lahore office, inquiry form, Facebook, Instagram and TikTok. Pakistan-wide.',
+    'Contact Us', `<p>WhatsApp <a href="https://wa.me/923257359610">${WHATSAPP}</a> for the fastest response, or use the inquiry form. We serve every city in Pakistan.</p><h2>Visit our Lahore office</h2><p>3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township, Block 1, Sector B1, Lahore 54770</p><p>Visits are by appointment — message us on WhatsApp first so a consultant is free when you arrive.</p>`],
   ['/faqs', 'FAQs — Bookings, Payments, Visas & Umrah | MavensFly',
-    'Answers about booking, payment methods (bank transfer & online), Umrah visas, package inclusions and cancellations.',
+    'Answers about booking, payment methods (bank transfer with receipt upload or cash at our office), Umrah visas, package inclusions and cancellations.',
     'Frequently Asked Questions',
-    faqHtml([
-      ['How do I pay?', 'Bank transfer with receipt upload (verified within hours), cash at our Lahore office, or secure online card payment.'],
-      ['Are your Umrah visas genuine?', 'Yes — we process visas electronically through the official Nusuk platform, and you can verify your visa number directly.'],
-      ['Can I cancel or change a booking?', 'Yes, subject to airline and hotel policies — see our refund policy page for exact terms per fare and season.'],
-      ['Do you serve customers outside Lahore/Karachi/Islamabad?', 'Yes, all of Pakistan. Every step — consultation, documents, payment — works online and on WhatsApp.'],
-    ])],
+    faqHtml([...FAQS_EXISTING, ...MAVENSFLY_FAQS_PUBLISHABLE])],
   ['/reviews', 'Customer Reviews | MavensFly Travel & Tours',
-    'Reviews from MavensFly customers — Umrah pilgrims, tour groups and visa clients across Pakistan.',
-    'Customer Reviews', '<p>Real reviews from our Umrah pilgrims, tour groups and visa clients across Pakistan. Traveled with us? We would love your feedback on Google or right here.</p>'],
+    'Traveled with MavensFly? Share your Umrah, tour or visa experience with us on WhatsApp.',
+    'Customer Reviews', '<p>Traveled with us? We would love your feedback — message us on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> and tell us about your journey.</p><p>Reviews shared by our pilgrims and travelers will appear here once published.</p>'],
   ['/info/terms-and-conditions', 'Terms & Conditions | MavensFly', 'Booking terms for MavensFly Travel And Tours Pvt Ltd \u2014 payment schedules, documentation, cancellation and liability for Umrah packages, tours, visas and tickets.', 'Terms & Conditions', '<p>The terms that govern bookings with MavensFly Travel And Tours Pvt Ltd, including payment, documentation and liability terms.</p>'],
   ['/info/privacy-policy', 'Privacy Policy | MavensFly', 'How MavensFly Travel And Tours collects, uses, stores and protects your personal information across the website, the app and our WhatsApp desk.', 'Privacy Policy', '<p>How we collect, use and protect your personal information across our website, apps and WhatsApp service.</p>'],
   ['/info/refund-policy', 'Refund Policy | MavensFly', 'Refund and cancellation policy for packages, visas, flights and hotels.', 'Refund Policy', '<p>Refund and cancellation terms per service type — packages, visa processing, flights and hotels — including season-specific airline and hotel rules.</p>'],
-  ['/info/payment-methods', 'Payment Methods — Bank Transfer & Online | MavensFly', 'Pay by bank transfer with receipt upload, cash at our Lahore office, or secure online card payment.', 'Payment Methods', '<p>Pay by direct bank transfer with in-app receipt upload (verified within hours), cash at our Lahore office, or secure online card payment.</p>'],
+  ['/info/payment-methods', 'Payment Methods — Bank Transfer & Office Cash | MavensFly', 'Pay by bank transfer with receipt upload or cash at our Lahore office.', 'Payment Methods', '<p>Pay by direct bank transfer with in-app receipt upload (verified within hours) or cash at our Lahore office.</p>'],
 ];
 
 for (const [path, title, desc, h1, body] of simple) {
   routes.push({
     path, title, desc, h1,
     body: body + (path === '/contact' ? '' : ''),
-    jsonld: [breadcrumbs([['Home', '/'], [h1, path]])],
+    jsonld: path === '/faqs'
+      ? [faqSchema([...FAQS_EXISTING, ...MAVENSFLY_FAQS_PUBLISHABLE]), breadcrumbs([['Home', '/'], [h1, path]])]
+      : [breadcrumbs([['Home', '/'], [h1, path]])],
+  });
+}
+
+
+// -- App routes: /track and /book/* ---------------------------------------
+// Flutter app screens, not marketing pages. Each gets its own prerendered
+// file with its OWN canonical and a noindex tag (audit P1-9); app behaviour
+// untouched. noindex entries are excluded from sitemap.xml by prerender.mjs.
+// Do NOT add these paths to robots.txt Disallow — a disallowed page is never
+// fetched, so its noindex tag would never be seen.
+routes.push({
+  path: '/track',
+  title: 'Track My Booking | MavensFly Travel & Tours',
+  desc: 'Look up your MavensFly booking with the WhatsApp number you booked with.',
+  h1: 'Track My Booking',
+  body: '<p>Use the WhatsApp number you booked with to look up your booking. If you need help, message us on WhatsApp at <a href="https://wa.me/923257359610">+92 325 7359610</a>.</p>',
+  noindex: true,
+  jsonld: [breadcrumbs([['Home', '/'], ['Track My Booking', '/track']])],
+});
+for (const p of packages) {
+  routes.push({
+    path: `/book/${p.id}`,
+    title: `Book ${p.title} | MavensFly Travel & Tours`,
+    desc: `Start your ${p.title} booking with MavensFly — pay by bank transfer with receipt upload or cash at our Lahore office.`,
+    h1: `Book ${p.title}`,
+    body: `<p>Complete your booking for ${p.title}. Payment is by bank transfer with receipt upload, or cash at our Lahore office. Questions first? Message us on WhatsApp at <a href="https://wa.me/923257359610">+92 325 7359610</a>.</p>`,
+    noindex: true,
+    jsonld: [breadcrumbs([['Home', '/'], [`Book ${p.title}`, `/book/${p.id}`]])],
   });
 }
 
@@ -1283,7 +1352,7 @@ for (const c of cities) {
       '<li>Pakistani operator filing Umrah e-visas on the official Nusuk platform</li>' +
       '<li>Transparent, confirmed-before-booking pricing — no hidden charges</li>' +
       `<li>Departures from ${c.airport} (${c.code}) and every major Pakistani airport</li>` +
-      '<li>Bank-transfer or online payment with receipt verification</li>' +
+      '<li>Bank transfer with receipt upload or cash at our office, with receipt verification</li>' +
       '<li>Real consultants on WhatsApp, seven days a week</li></ul>' +
       `<h2>What we do for ${c.city} travelers</h2><ul>` +
       `<li><a href="/umrah-packages">Umrah packages</a> from ${money(c.eco)} with departures from ${c.airport} (${c.code})</li>` +
