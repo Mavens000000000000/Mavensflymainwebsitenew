@@ -481,7 +481,7 @@ routes.push({
   desc: 'Umrah packages from Pakistan with prices — economy to VIP, 7 to 21 days, from Lahore, Karachi & Islamabad. Turkey, Dubai & Schengen visas, Baku tours. WhatsApp +92 325 7359610.',
   h1: 'Umrah Packages, Tours & Visa Assistance from Pakistan',
   body:
-    `<p>${BRAND} is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas. Pakistan sends about 2 million pilgrims for Umrah every year — we make the journey simple with transparent pricing, WhatsApp support and online or bank-transfer payment.</p>` +
+    `<p>${BRAND} is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas. Pakistan sends about 2 million pilgrims for Umrah every year — we make the journey simple with transparent pricing, WhatsApp support and payment by bank transfer with receipt upload or cash at our office.</p>` +
     '<h2>Current packages and prices</h2>' + pkgTable +
     '<h2>Our services</h2><ul>' +
     '<li><a href="/umrah-packages">Umrah packages</a> — economy to VIP, all durations, departures from every major Pakistani city</li>' +
@@ -492,12 +492,12 @@ routes.push({
     faqHtml([
       ['How much does an Umrah package cost from Pakistan in 2026?', 'MavensFly Umrah packages currently range from PKR 285,000 (15-day economy) to PKR 695,000 (VIP with Haram-view five-star hotels) per person, including visa, return airfare, hotels and transfers. Ramadan departures cost more due to demand.'],
       ['Which cities do you serve?', 'All of Pakistan — Lahore, Karachi, Islamabad, Faisalabad, Multan, Peshawar, Sialkot and every other city. Consultation and booking happen online and on WhatsApp.'],
-      ['How do I book?', 'Message us on WhatsApp at ' + WHATSAPP + ' or use the inquiry form. Pay by bank transfer with receipt upload or online payment.'],
+      ['How do I book?', 'Message us on WhatsApp at ' + WHATSAPP + ' or use the inquiry form. Pay by bank transfer with receipt upload or cash at our office.'],
     ]) + CONTACT_P,
   jsonld: [faqSchema([
     ['How much does an Umrah package cost from Pakistan in 2026?', 'MavensFly Umrah packages currently range from PKR 285,000 (15-day economy) to PKR 695,000 (VIP with Haram-view five-star hotels) per person, including visa, return airfare, hotels and transfers. Ramadan departures cost more due to demand.'],
     ['Which cities do you serve?', 'All of Pakistan — Lahore, Karachi, Islamabad, Faisalabad, Multan, Peshawar, Sialkot and every other city. Consultation and booking happen online and on WhatsApp.'],
-    ['How do I book?', 'Message us on WhatsApp at ' + WHATSAPP + ' or use the inquiry form. Pay by bank transfer with receipt upload or online payment.'],
+    ['How do I book?', 'Message us on WhatsApp at ' + WHATSAPP + ' or use the inquiry form. Pay by bank transfer with receipt upload or cash at our office.'],
   ])],
 });
 
