@@ -657,7 +657,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           TextFormField(
             controller: _txnRef,
             decoration: const InputDecoration(
-                hintText: 'Transaction reference from your card payment *'),
+                hintText: 'Bank transfer receipt / reference *'),
           ),
         ],
         const SizedBox(height: AppSpace.lg),
