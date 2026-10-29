@@ -21,7 +21,7 @@ const visaCountries = <VisaCountry>[
       VisaTier(label: '90 days', pricePkr: 55000),
     ],
     overview:
-        'The Umrah visa is processed electronically through licensed '
+        'The Umrah visa is processed electronically through '
         'operators. As a registered travel company we file your Nusuk '
         'application, handle the approvals and deliver your e-visa — '
         'individually or for whole family groups.',
