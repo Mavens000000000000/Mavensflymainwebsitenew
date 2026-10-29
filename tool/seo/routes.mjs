@@ -1010,7 +1010,14 @@ routes.push({
 for (const p of packages) {
   routes.push({
     path: `/book/${p.id}`,
-    title: `Book ${p.title} | MavensFly Travel & Tours`,
+    // Same 60-char cap as /package/* titles (check_meta.mjs fails the
+    // build over it): drop the sub-destinations after the em dash for
+    // the three tours whose full title exceeds it. Other /book/*
+    // titles are unchanged — the fallback only fires when > 60.
+    title: (() => {
+      const full = `Book ${p.title} | MavensFly Travel & Tours`;
+      return full.length <= 60 ? full : `Book ${p.title.split(' — ')[0]} | MavensFly Travel & Tours`;
+    })(),
     desc: `Start your ${p.title} booking with MavensFly — pay by bank transfer with receipt upload or cash at our Lahore office.`,
     h1: `Book ${p.title}`,
     body: `<p>Complete your booking for ${p.title}. Payment is by bank transfer with receipt upload, or cash at our Lahore office. Questions first? Message us on WhatsApp at <a href="https://wa.me/923257359610">+92 325 7359610</a>.</p>`,
