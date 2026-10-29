@@ -332,6 +332,25 @@ const guides = [
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const money = (n) => 'PKR ' + n.toLocaleString('en-PK');
 
+// Price-validity line (research 2026-10-30 §1). A package may carry an
+// optional `priceVerifiedAt: 'YYYY-MM-DD'` — the date its price was last
+// verified by staff. With a date, the stamp renders; with no date the
+// honest generic line below renders verbatim. NEVER invent a date —
+// no date is always better than a fake one. The trust line under it
+// works with zero data.
+function prettyDate(iso) {
+  const months = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${months[m - 1]} ${y}`;
+}
+function priceNote(verifiedAt) {
+  const validity = verifiedAt
+    ? `<p>Prices last verified on ${prettyDate(verifiedAt)}. Confirm today's rate on WhatsApp before booking.</p>`
+    : '<p>Prices are indicative per person and vary with travel dates, hotel category and group size. Current rates are always confirmed before booking.</p>';
+  return validity + '<p>We never take payment until you have confirmed the price on WhatsApp.</p>';
+}
+
 const NAV =
   `<nav><a href="/">Home</a> · <a href="/umrah-packages">Umrah Packages</a> · ` +
   `<a href="/umrah-visa-assistance">Umrah Visa</a> · <a href="/tours">Tours</a> · ` +
@@ -367,10 +386,8 @@ const FOOTER_SECTIONS = [
     ['/group-tickets', 'Group Tickets'],
     ['/transport', 'Transport'],
     ['/visas', 'Visa Assistance'],
-    ['/services', 'All Services & Rates'],
     ['/destinations', 'Destinations'],
     ['/guides', 'Travel Guides'],
-    ['/news', 'News & Offers'],
   ]],
   ['Company', [
     ['/about', 'About Us'],
@@ -426,19 +443,32 @@ function productSchema(p) {
   };
 }
 
-const pkgTable =
-  '<table><tr><th>Package</th><th>Duration</th><th>Price per person</th></tr>' +
-  packages.map((p) =>
+// One row per package: name (linked), duration, from-price. Shared by the
+// homepage split tables, /umrah-packages and the /tours hub.
+const priceRows = (list) =>
+  list.map((p) =>
     `<tr><td><a href="/package/${p.id}">${esc(p.title)}</a></td>` +
-    `<td>${p.days} days / ${p.nights} nights</td><td>from ${money(p.price)}</td></tr>`).join('') +
-  '</table><p>Prices are indicative per person and vary with travel dates, hotel category and group size. Current rates are always confirmed before booking.</p>';
+    `<td>${p.days} days / ${p.nights} nights</td><td>from ${money(p.price)}</td></tr>`).join('');
+
+// Price table with <caption> + column scopes (a11y) and the price-validity
+// line (research 2026-10-30 §1). `verifiedAt` is an optional 'YYYY-MM-DD'
+// from the package data — never invent one; with no date the honest
+// generic line renders (see priceNote).
+const priceTable = (caption, list, verifiedAt) =>
+  `<table><caption>${esc(caption)}</caption>` +
+  '<tr><th scope="col">Package</th><th scope="col">Duration</th><th scope="col">Price per person</th></tr>' +
+  priceRows(list) + '</table>' + priceNote(verifiedAt);
+
+const pkgTable = priceTable('All MavensFly packages — indicative per-person prices', packages);
+const umrahTable = priceTable('Umrah packages — indicative per-person prices', packages.filter((p) => p.type === 'umrah'));
+const tourTable = priceTable('International tours — indicative per-person prices', packages.filter((p) => p.type === 'tour'));
 
 // ------------------------------------------------------------ route list
 const umrahDetailTable =
   '<h2>Hotel class &amp; distance to Haram by package</h2>' +
   '<p>The quoted “from” price for each package is the <strong>quad-sharing</strong> rate (four pilgrims per room) — the most economical basis per person. Hotel class and the typical walking distance to the Haram are the main things that change between tiers; the bands below are indicative and confirmed before booking.</p>' +
-  '<table>' +
-    '<tr><th>Package</th><th>Hotel class</th><th>Makkah — distance to Masjid al-Haram</th><th>Madinah — distance to Masjid an-Nabawi</th><th>Typically included</th></tr>' +
+  '<table><caption>Umrah tiers compared — hotel class and walking distance to the Haram</caption>' +
+    '<tr><th scope="col">Package</th><th scope="col">Hotel class</th><th scope="col">Makkah — distance to Masjid al-Haram</th><th scope="col">Madinah — distance to Masjid an-Nabawi</th><th scope="col">Typically included</th></tr>' +
     `<tr><td><a href="/package/umrah-economy-15">Economy</a> (from ${money(285000)})</td>` +
       '<td>Clean 3-star / economy</td>' +
       '<td>~800 m–1.5 km, walk or short shuttle</td>' +
@@ -458,8 +488,8 @@ const umrahDetailTable =
   '<p>Distance bands are indicative; exact hotels depend on availability and travel dates and are confirmed in writing before booking.</p>' +
   '<h2>How room-sharing changes the per-person price</h2>' +
   '<p>Fewer pilgrims per room means more space and privacy, but the room cost is split between fewer people — so the per-person price rises as you move from quad to double. Each package’s “from” price assumes quad-sharing.</p>' +
-  '<table>' +
-    '<tr><th>Sharing basis</th><th>Pilgrims per room</th><th>Per-person cost</th></tr>' +
+  '<table><caption>How room-sharing changes the per-person price</caption>' +
+    '<tr><th scope="col">Sharing basis</th><th scope="col">Pilgrims per room</th><th scope="col">Per-person cost</th></tr>' +
     '<tr><td>Quad (4-sharing)</td><td>4</td><td>Lowest — equals the package “from” price</td></tr>' +
     '<tr><td>Triple (3-sharing)</td><td>3</td><td>Moderately higher than quad</td></tr>' +
     '<tr><td>Double / twin (2-sharing)</td><td>2</td><td>Highest — most private, larger uplift over quad</td></tr>' +
@@ -482,7 +512,8 @@ routes.push({
   h1: 'Umrah Packages, Tours & Visa Assistance from Pakistan',
   body:
     `<p>${BRAND} is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas. Pakistan sends about 2 million pilgrims for Umrah every year — we make the journey simple with transparent pricing, WhatsApp support and payment by bank transfer with receipt upload or cash at our office.</p>` +
-    '<h2>Current packages and prices</h2>' + pkgTable +
+    '<h2>Umrah packages</h2>' + umrahTable +
+    '<h2>International tours</h2>' + tourTable +
     '<h2>Our services</h2><ul>' +
     '<li><a href="/umrah-packages">Umrah packages</a> — economy to VIP, all durations, departures from every major Pakistani city</li>' +
     '<li><a href="/umrah-visa-assistance">Umrah visa assistance</a> — Nusuk e-visa processing in 3–7 working days</li>' +
@@ -672,10 +703,9 @@ routes.push({
   h1: 'International Tour Packages from Pakistan',
   body:
     '<p>MavensFly group and private tours include flights, hotels, visas or visa assistance, and guided sightseeing — departing from Lahore, Karachi and Islamabad.</p>' +
-    '<table><tr><th>Tour</th><th>Duration</th><th>Price per person</th></tr>' +
-    packages.filter((p) => p.type === 'tour').map((p) =>
-      `<tr><td><a href="/package/${p.id}">${esc(p.title)}</a></td><td>${p.days} days / ${p.nights} nights</td><td>from ${money(p.price)}</td></tr>`).join('') +
-    '</table>' +
+    '<table><caption>International tours — indicative per-person prices</caption><tr><th scope="col">Tour</th><th scope="col">Duration</th><th scope="col">Price per person</th></tr>' +
+    priceRows(packages.filter((p) => p.type === 'tour')) +
+    '</table>' + priceNote() +
     '<p>The Baku tour is Pakistan’s favorite quick international getaway: the Azerbaijan ASAN e-visa takes just 3 working days and is included in the package. See our <a href="/destinations/baku">Baku destination guide</a> and <a href="/visas/azerbaijan">Azerbaijan visa page</a>.</p>' + CONTACT_P,
   jsonld: [breadcrumbs([['Home', '/'], ['Tours', '/tours']])],
 });
@@ -749,10 +779,10 @@ for (const v of visas) {
     h1: `${v.country} Visa for Pakistani Citizens`,
     body:
       `<p>${esc(v.overview)} Applications are filed through ${esc(v.namedSource)}; MavensFly prepares, submits and tracks your file end-to-end.</p>` +
-      `<table><tr><th>Visa type</th><td>${esc(v.visaType)}</td></tr>` +
-      `<tr><th>Processing time</th><td>${esc(v.processing)}</td></tr>` +
-      `<tr><th>Length of stay</th><td>${esc(v.stay)}</td></tr>` +
-      `<tr><th>Visa fee (indicative)</th><td>${esc(v.feePkr)}</td></tr></table>` +
+      `<table><caption>Visa details — type, processing, stay and indicative fee</caption><tr><th scope="row">Visa type</th><td>${esc(v.visaType)}</td></tr>` +
+      `<tr><th scope="row">Processing time</th><td>${esc(v.processing)}</td></tr>` +
+      `<tr><th scope="row">Length of stay</th><td>${esc(v.stay)}</td></tr>` +
+      `<tr><th scope="row">Visa fee (indicative)</th><td>${esc(v.feePkr)}</td></tr></table>` +
       '<h2>Requirements</h2><ul>' + v.reqs.map((r) => `<li>${esc(r)}</li>`).join('') + '</ul>' +
       '<h2>Common refusal reasons & how we avoid them</h2>' +
       `<p>Most ${esc(v.country.replace(/ \(.*\)/, ''))} refusals for Pakistani applicants come down to documentation, not bad luck. The most frequent grounds — and exactly what our file preparation pre-empts:</p><ul>` +
@@ -866,13 +896,13 @@ for (const g of guides) {
 const HOTELS_BODY =
   '<p>For Makkah, a room inside the Abraj Al Bait complex within ~100m of Masjid al-Haram runs roughly <strong>PKR 55,000–120,000+ per night</strong> in normal season, while a comfortable stay 300–800m out in Jabal Omar sits around <strong>PKR 18,000–40,000</strong>. We book every band in both holy cities, matched to your budget and walking distance from the Haram.</p>' +
   '<h2>Makkah hotels by distance to Masjid al-Haram</h2>' +
-  '<table><tr><th>Distance band</th><th>Representative hotels</th><th>Indicative PKR / night</th></tr>' +
+  '<table><caption>Makkah hotels by distance to Masjid al-Haram — indicative nightly rates</caption><tr><th scope="col">Distance band</th><th scope="col">Representative hotels</th><th scope="col">Indicative PKR / night</th></tr>' +
   '<tr><td>Under 100m (Haram view)</td><td>Fairmont Clock Royal Tower, Raffles, Swissôtel Al Maqam, Conrad</td><td>55,000–120,000+</td></tr>' +
   '<tr><td>100–300m</td><td>Hilton Suites, Pullman ZamZam, Makkah Towers, Anjum</td><td>30,000–60,000</td></tr>' +
   '<tr><td>300–800m (Jabal Omar)</td><td>Hyatt Regency, DoubleTree, Marriott, Voco</td><td>18,000–40,000</td></tr>' +
   '<tr><td>1km+ (with shuttle)</td><td>Aziziyah &amp; Kudai area hotels</td><td>8,000–18,000</td></tr></table>' +
   '<h2>Madinah hotels near Masjid an-Nabawi</h2>' +
-  '<table><tr><th>Band</th><th>Representative hotels</th><th>Indicative PKR / night</th></tr>' +
+  '<table><caption>Madinah hotels near Masjid an-Nabawi — indicative nightly rates</caption><tr><th scope="col">Band</th><th scope="col">Representative hotels</th><th scope="col">Indicative PKR / night</th></tr>' +
   '<tr><td>Central, facing the mosque</td><td>Oberoi, Anwar Al Madinah Mövenpick, Pullman ZamZam, Dar Al Taqwa</td><td>25,000–70,000</td></tr>' +
   '<tr><td>Within ~300m</td><td>Millennium Taiba, Frontel Al Harithia, Crowne Plaza, Shaza</td><td>12,000–30,000</td></tr></table>' +
   '<p>Distances and prices vary sharply by season — Ramadan and school holidays can run 2–3× higher, and rates are confirmed before booking.</p>' +
@@ -887,7 +917,7 @@ const HOTELS_BODY =
 const FLIGHTS_BODY =
   '<p>A return Umrah ticket from Pakistan to Jeddah or Madinah typically runs <strong>PKR 150,000–230,000</strong> per person in normal season, with one-way fares from about <strong>PKR 75,000</strong> on low-cost carriers. We arrange seats on Saudia, PIA, airblue and flynas from Lahore (LHE), Karachi (KHI) and Islamabad (ISB) to Jeddah (JED) and Madinah (MED).</p>' +
   '<h2>Airlines & indicative fare bands (LHE / KHI / ISB → JED / MED)</h2>' +
-  '<table><tr><th>Airline</th><th>Typical routes</th><th>One-way (indicative)</th><th>Return (indicative)</th></tr>' +
+  '<table><caption>Airlines and indicative fare bands (LHE / KHI / ISB → JED / MED)</caption><tr><th scope="col">Airline</th><th scope="col">Typical routes</th><th scope="col">One-way (indicative)</th><th scope="col">Return (indicative)</th></tr>' +
   '<tr><td>Saudia</td><td>LHE/KHI/ISB → JED &amp; MED</td><td>PKR 90,000–140,000</td><td>PKR 160,000–230,000</td></tr>' +
   '<tr><td>PIA</td><td>LHE/KHI/ISB → JED &amp; MED</td><td>PKR 90,000–135,000</td><td>PKR 155,000–220,000</td></tr>' +
   '<tr><td>airblue</td><td>KHI/LHE/ISB → JED &amp; MED</td><td>PKR 85,000–130,000</td><td>PKR 150,000–210,000</td></tr>' +
@@ -904,7 +934,7 @@ const FLIGHTS_BODY =
 const TRANSPORT_BODY =
   '<p>A Jeddah airport → Makkah transfer (~90km, about 1–1.5 hours) starts around <strong>PKR 15,000</strong> for a private sedan, while the longer Makkah → Madinah run (~450km, about 4.5–5.5 hours) ranges from roughly <strong>PKR 45,000</strong> by sedan up to coaster rates for large groups. We arrange every vehicle class across Saudi Arabia — included in packages, or bookable separately.</p>' +
   '<h2>Vehicle types & indicative one-way price bands</h2>' +
-  '<table><tr><th>Vehicle</th><th>Seats</th><th>Jeddah ↔ Makkah (~90km)</th><th>Makkah ↔ Madinah (~450km)</th></tr>' +
+  '<table><caption>Vehicle types and indicative one-way transfer price bands</caption><tr><th scope="col">Vehicle</th><th scope="col">Seats</th><th scope="col">Jeddah ↔ Makkah (~90km)</th><th scope="col">Makkah ↔ Madinah (~450km)</th></tr>' +
   '<tr><td>Sedan (Camry / Sonata)</td><td>up to 3–4</td><td>PKR 15,000–25,000</td><td>PKR 45,000–70,000</td></tr>' +
   '<tr><td>GMC SUV (Yukon / Suburban)</td><td>up to 6–7</td><td>PKR 25,000–40,000</td><td>PKR 70,000–110,000</td></tr>' +
   '<tr><td>Hiace van</td><td>up to 11</td><td>PKR 30,000–50,000</td><td>PKR 85,000–130,000</td></tr>' +
@@ -974,7 +1004,7 @@ const simple = [
     faqHtml([...FAQS_EXISTING, ...MAVENSFLY_FAQS_PUBLISHABLE])],
   ['/reviews', 'Customer Reviews | MavensFly Travel & Tours',
     'Traveled with MavensFly? Share your Umrah, tour or visa experience with us on WhatsApp.',
-    'Customer Reviews', '<p>Traveled with us? We would love your feedback — message us on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> and tell us about your journey.</p><p>Reviews shared by our pilgrims and travelers will appear here once published.</p>'],
+    'Customer Reviews', `<p>Traveled with us? We would love your feedback — message us on WhatsApp at <a href="https://wa.me/923257359610">${WHATSAPP}</a> and tell us about your journey.</p><p>Reviews shared by our pilgrims and travelers will appear here once published.</p>`],
   ['/info/terms-and-conditions', 'Terms & Conditions | MavensFly', 'Booking terms for MavensFly Travel And Tours Pvt Ltd \u2014 payment schedules, documentation, cancellation and liability for Umrah packages, tours, visas and tickets.', 'Terms & Conditions', '<p>The terms that govern bookings with MavensFly Travel And Tours Pvt Ltd, including payment, documentation and liability terms.</p>'],
   ['/info/privacy-policy', 'Privacy Policy | MavensFly', 'How MavensFly Travel And Tours collects, uses, stores and protects your personal information across the website, the app and our WhatsApp desk.', 'Privacy Policy', '<p>How we collect, use and protect your personal information across our website, apps and WhatsApp service.</p>'],
   ['/info/refund-policy', 'Refund Policy | MavensFly', 'Refund and cancellation policy for packages, visas, flights and hotels.', 'Refund Policy', '<p>Refund and cancellation terms per service type — packages, visa processing, flights and hotels — including season-specific airline and hotel rules.</p>'],
@@ -990,6 +1020,12 @@ for (const [path, title, desc, h1, body] of simple) {
       : [breadcrumbs([['Home', '/'], [h1, path]])],
   });
 }
+
+// /news has zero published articles — keep the route, but noindex it (same
+// pattern as /track and /book/* above) until the first article publishes, so
+// crawlers don't index a thin page. prerender.mjs excludes noindex routes
+// from sitemap.xml. Remove this line when the first post goes live.
+routes.find((r) => r.path === '/news').noindex = true;
 
 
 // -- App routes: /track and /book/* ---------------------------------------
@@ -1036,12 +1072,12 @@ routes.push({
   body:
     `<p><strong>Ramadan Umrah 2027 falls in Ramadan 1448 AH — an estimated 18 February to 19 March 2027, subject to the sighting of the moon.</strong> Ramadan is the peak Umrah season, and demand pushes hotels near Masjid al-Haram to 2–3× their off-season rates. The last 10 nights, which include Laylatul Qadr, are the most expensive and most sought-after dates of the entire year. Book 3–5 months ahead to secure both your Nusuk visa slot and a near-Haram room.</p>` +
     '<h2>Indicative Ramadan 2027 pricing tiers</h2>' +
-    '<table><tr><th>Ramadan period</th><th>Approx. dates (1448 AH)</th><th>Indicative price per person</th></tr>' +
+    '<table><caption>Indicative Ramadan 2027 pricing tiers</caption><tr><th scope="col">Ramadan period</th><th scope="col">Approx. dates (1448 AH)</th><th scope="col">Indicative price per person</th></tr>' +
     '<tr><td>First 10 days (1–10 Ramadan)</td><td>~18–27 Feb 2027</td><td>PKR 450,000–650,000</td></tr>' +
     '<tr><td>Middle 10 days (11–20 Ramadan)</td><td>~28 Feb–9 Mar 2027</td><td>PKR 550,000–750,000</td></tr>' +
     '<tr><td>Last 10 nights — Laylatul Qadr (21–30 Ramadan)</td><td>~10–19 Mar 2027</td><td>PKR 750,000–1,200,000+</td></tr>' +
-    '</table>' +
-    '<p>Figures are indicative per person spanning economy-to-premium hotel classes and are always confirmed before booking. Exact Ramadan dates depend on the sighting of the moon.</p>' +
+    '</table>' + priceNote() +
+    '<p>Exact Ramadan dates depend on the sighting of the moon.</p>' +
     '<h2>Why Ramadan Umrah prices spike</h2>' +
     '<ul><li>Fasting, Taraweeh and I‘tikaf draw millions of pilgrims, so Makkah and Madinah hotels sell out early</li>' +
     '<li>Rooms within walking distance of the Haram carry a heavy premium — often 2–3× normal</li>' +
@@ -1279,11 +1315,11 @@ const cities = [
 
 for (const c of cities) {
   const cityPkgTable =
-    '<table><tr><th>Package</th><th>Duration</th><th>From (per person)</th></tr>' +
+    '<table><caption>Umrah package prices — indicative per-person rates</caption><tr><th scope="col">Package</th><th scope="col">Duration</th><th scope="col">From (per person)</th></tr>' +
     `<tr><td>Economy Umrah</td><td>15 days / 14 nights</td><td>from ${money(c.eco)}</td></tr>` +
     `<tr><td>Executive Umrah</td><td>10 days / 9 nights</td><td>from ${money(c.exec)}</td></tr>` +
     `<tr><td>VIP Umrah</td><td>8 days / 7 nights</td><td>from ${money(c.vip)}</td></tr>` +
-    '</table><p>Prices are indicative per person and vary with dates, hotel category and group size. Current rates are always confirmed before booking.</p>';
+    '</table>' + priceNote();
 
   const agencyNode = (path) => ({
     '@context': 'https://schema.org', '@type': 'TravelAgency',
