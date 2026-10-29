@@ -110,10 +110,6 @@ const infoPages = <StaticPage>[
           '${AppConstants.whatsappDisplay}. Our team verifies and confirms '
           'your booking, usually within business hours the same day. '
           'Account details are shared at checkout.'),
-      GuideSection('Card payments — PayFast (coming soon)',
-          'Debit and credit card payments through Pakistan\'s PayFast '
-          'gateway are being integrated and will appear at checkout once '
-          'live.'),
       GuideSection('Cash at our Lahore office',
           'Pay in person at our office on any working day and collect a '
           'stamped receipt on the spot.'),
@@ -203,9 +199,8 @@ const faqs = <FaqItem>[
       'complete file and transparent communication.',
       category: 'Visas'),
   FaqItem('How do I pay?',
-      'Bank transfer with receipt upload, cash at our Lahore office, or '
-      'online card payment (PayFast, being integrated). See Payment '
-      'Methods for details.',
+      'Bank transfer with receipt upload, or cash at our Lahore office. '
+      'See Payment Methods for details.',
       category: 'Payments'),
   FaqItem('Is my payment safe?',
       'Pay only to official company accounts communicated through our '
