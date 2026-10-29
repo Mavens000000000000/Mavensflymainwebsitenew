@@ -632,13 +632,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         Text('Payment', style: AppType.h2()),
         const SizedBox(height: AppSpace.lg),
         for (final (method, enabled, description) in gateways)
-          _GatewayTile(
-            method: method,
-            enabled: enabled,
-            description: description,
-            selected: _method == method,
-            onTap: enabled ? () => setState(() => _method = method) : null,
-          ),
+          // The PayFast tile renders only when card payments are actually
+          // enabled — a greyed "coming soon" tile promises what we can't take.
+          if (method != PaymentMethod.payfast || cardEnabled)
+            _GatewayTile(
+              method: method,
+              enabled: enabled,
+              description: description,
+              selected: _method == method,
+              onTap: enabled ? () => setState(() => _method = method) : null,
+            ),
         if (_method == PaymentMethod.bankTransfer) ...[
           const SizedBox(height: AppSpace.lg),
           _BankDetailsCard(),
