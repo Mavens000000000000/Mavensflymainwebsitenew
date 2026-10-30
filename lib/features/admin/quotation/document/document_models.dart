@@ -1,0 +1,512 @@
+/// Shared document data model for the MavensFLY quotation documents.
+///
+/// One model feeds ALL documents: quotation (premium/simple theme),
+/// voucher (PRICE-FREE by construction), invoice/receipt (payments-based).
+/// Field vocabulary mirrors the live Google Sheets "MavensFLY Quotation &
+/// Booking System" v3.6.0 and the two real sample PDFs (see
+/// `PDF-THEMES.md`) — no invented fields.
+///
+/// Numbering (`MFLY-<TYPE>-<YEAR>-<NNNN>`, `MFLY-BKG-…`, `MFLY-VCH-…`) is
+/// issued ONLY by the deployed Apps Script web app under its script lock.
+/// This model carries numbers for DISPLAY after the web app returns them;
+/// it never allocates one.
+library;
+
+import '../admin_quotation_models.dart';
+
+/// The proforma theme. Mirrors the two real sample PDFs:
+/// - [premium]: 4-page navy+gold magazine layout (MFLY-UMR-2026-0312 sample)
+/// - [simple]: 1-page dense table layout (MFLY-UMR-2026-0287 sample)
+enum DocumentTheme {
+  premium('premium', 'Premium'),
+  simple('simple', 'Simple');
+
+  const DocumentTheme(this.code, this.label);
+
+  /// Wire code sent to the web app / stored in settings. Unknown codes
+  /// fall back to the default ([premium]) — never throw on bad data.
+  final String code;
+  final String label;
+
+  static DocumentTheme fromCode(String? code) {
+    for (final t in DocumentTheme.values) {
+      if (t.code == code) return t;
+    }
+    return DocumentTheme.premium;
+  }
+}
+
+/// The document language. Mirrors [DocumentTheme]: per-quotation, default
+/// [english]. Urdu renders with full Arabic-script shaping (see
+/// `document_strings.dart` for the proven pipeline) and RTL layout.
+enum DocumentLanguage {
+  english('en', 'English'),
+  urdu('ur', 'Urdu');
+
+  const DocumentLanguage(this.code, this.label);
+
+  /// Wire code sent to the web app / stored per quotation. Unknown codes
+  /// fall back to the default ([english]) — never throw on bad data.
+  final String code;
+  final String label;
+
+  static DocumentLanguage fromCode(String? code) {
+    for (final l in DocumentLanguage.values) {
+      if (l.code == code) return l;
+    }
+    return DocumentLanguage.english;
+  }
+}
+
+/// Backend document settings. `documentTheme` is ADMIN-ONLY (staff never
+/// see this setting); default is [DocumentTheme.premium].
+///
+/// Persistence: this is a plain value object. The backend persists it with
+/// its admin settings store (the same store that holds company profile,
+/// terms and numbering config); the store interface is injected by the
+/// app — this file defines the shape, not the storage backend.
+class DocumentSettings {
+  const DocumentSettings({
+    this.documentTheme = DocumentTheme.premium,
+  });
+
+  /// Default proforma theme for all new documents. Admin-only.
+  final DocumentTheme documentTheme;
+
+  DocumentSettings copyWith({DocumentTheme? documentTheme}) =>
+      DocumentSettings(documentTheme: documentTheme ?? this.documentTheme);
+
+  Map<String, Object?> toJson() => {'documentTheme': documentTheme.code};
+
+  factory DocumentSettings.fromJson(Map<String, Object?> json) =>
+      DocumentSettings(
+          documentTheme: DocumentTheme.fromCode(json['documentTheme'] as String?));
+}
+
+/// Company profile printed on every document — fields from SYSTEM/COMPANY
+/// SETTINGS in the study (never invented).
+class DocumentCompany {
+  const DocumentCompany({
+    this.name = 'MavensFLY Travel & Tours',
+    this.tagline = 'Umrah • Visas • Air Ticketing • Hotels',
+    this.address = 'Lahore, Pakistan',
+    this.managerPhone = '03115166057',
+    this.supportPhone = '03700752804',
+    this.email = 'mavensflytravelandtours@gmail.com',
+    this.website = 'www.mavensflytravel.com',
+    this.logoAsset = 'assets/images/mavensfly_logo.png',
+    this.paymentNote = 'Payments: bank transfer / JazzCash / EasyPaisa '
+        '(account details shared on request). Booking is confirmed only '
+        'after advance payment is received.',
+  });
+
+  final String name;
+  final String tagline;
+  final String address;
+  final String managerPhone;
+  final String supportPhone;
+  final String email;
+  final String website;
+
+  /// Bundled logo asset path used by the local renderer. The live web app
+  /// uses its own logo URL from SYSTEM SETTINGS — same artwork, different
+  /// storage.
+  final String logoAsset;
+  final String paymentNote;
+}
+
+/// One display row in a document service section. Amounts are optional so
+/// the SAME row shape feeds the price-free voucher (amounts absent).
+class DocumentLine {
+  const DocumentLine({
+    required this.title,
+    this.subtitle = '',
+    this.detail = '',
+    this.columns = const <String>[],
+    this.amountSar,
+    this.rateLabel = '',
+    this.amountNote = '',
+  });
+
+  /// Primary label (hotel name, service name, visa type…).
+  final String title;
+
+  /// Secondary line (stars + dates, route, category…).
+  final String subtitle;
+
+  /// Extra detail line (vehicle info, flight times…).
+  final String detail;
+
+  /// Column values in the section's column order (room, nights, qty…).
+  final List<String> columns;
+
+  /// Line amount in SAR. NULL = price-free rendering (vouchers).
+  final double? amountSar;
+
+  /// Rate display (e.g. "SAR 450" or "PKR 115,000 @ 76.00").
+  final String rateLabel;
+
+  /// Small note under the amount (e.g. converted-at-ROE line).
+  final String amountNote;
+}
+
+/// One document section (01 Accommodation, 02 Visa, …). `number` drives the
+/// premium theme's numbered markers; the simple theme ignores it.
+class DocumentSection {
+  const DocumentSection({
+    required this.number,
+    required this.kicker,
+    required this.title,
+    required this.columns,
+    required this.lines,
+    this.subtotalSar,
+    this.subtotalLabel = '',
+    this.footnotes = const <String>[],
+  });
+
+  /// '01', '02', … — a genuine sequence of the quotation's own sections.
+  final String number;
+
+  /// Letterspaced eyebrow (e.g. 'ACCOMMODATION', 'VISA').
+  final String kicker;
+  final String title;
+
+  /// Column headers for the section table.
+  final List<String> columns;
+  final List<DocumentLine> lines;
+
+  /// Section subtotal in SAR. NULL = no subtotal row (vouchers).
+  final double? subtotalSar;
+  final String subtotalLabel;
+  final List<String> footnotes;
+}
+
+/// Price summary block — the study's pricing grammar, display-ready.
+/// All derivations match `QuotationPricing` semantics (SAR calculation
+/// currency, per-quotation ROE, discount types).
+class DocumentPriceSummary {
+  const DocumentPriceSummary({
+    this.sectionSubtotalsSar = const <String, double>{},
+    this.roe = QuotationPricing.defaultRoe,
+    this.pkrItems = 0,
+    this.discountType = DiscountType.none,
+    this.discountValue = 0,
+    this.adultRatePkr,
+    this.adultRateSar,
+    this.adultCount = 0,
+    this.childRatePkr,
+    this.childRateSar,
+    this.childCount = 0,
+    this.payments = const <QuotationPayment>[],
+  });
+
+  /// Subtotal per section key ('hotels','visa','transport','other') in SAR.
+  final Map<String, double> sectionSubtotalsSar;
+  final double roe;
+  final double pkrItems;
+  final DiscountType discountType;
+  final double discountValue;
+
+  /// Per-person package rates shown on the simple theme.
+  final double? adultRatePkr;
+  final double? adultRateSar;
+  final int adultCount;
+  final double? childRatePkr;
+  final double? childRateSar;
+  final int childCount;
+
+  final List<QuotationPayment> payments;
+
+  double get grossTotalSar =>
+      sectionSubtotalsSar.values.fold(0, (a, b) => a + b);
+  double get sarInPkr => grossTotalSar * roe;
+  double get grossTotalPkr => sarInPkr + pkrItems;
+
+  double get discountPkr {
+    switch (discountType) {
+      case DiscountType.none:
+        return 0;
+      case DiscountType.percentage:
+        return grossTotalPkr * discountValue / 100;
+      case DiscountType.sarAmount:
+        return discountValue * roe;
+      case DiscountType.pkrAmount:
+        return discountValue;
+      case DiscountType.roundToTotal:
+        return grossTotalPkr - discountValue;
+    }
+  }
+
+  double get netTotalPkr => grossTotalPkr - discountPkr;
+  double get netTotalSar => roe == 0 ? 0 : netTotalPkr / roe;
+  double get totalReceivedPkr =>
+      payments.fold(0, (a, p) => a + p.amountPkr);
+  double get remainingPkr => netTotalPkr - totalReceivedPkr;
+}
+
+/// The full quotation document. Built from the builder state at render
+/// time; a saved quotation freezes rates + ROE (snapshot semantics).
+class QuotationDocument {
+  const QuotationDocument({
+    required this.theme,
+    this.language = DocumentLanguage.english,
+    required this.company,
+    this.quotationNo = '',
+    this.clientType = QuotationClientType.b2c,
+    this.status = QuotationStatus.draft,
+    this.documentTitle = 'UMRAH PACKAGE QUOTATION',
+    this.customer = '',
+    this.contact = '',
+    this.whatsapp = '',
+    this.email = '',
+    this.nationality = '',
+    this.city = '',
+    this.adults = 0,
+    this.children = 0,
+    this.infants = 0,
+    this.takeOff,
+    this.returnDate,
+    this.preparedBy = '',
+    this.generatedDate,
+    this.validUntil,
+    this.remarks = '',
+    this.agentOrAgency = '',
+    this.agentCode = '',
+    this.quotationType = QuotationType.umrahFullPackage,
+    this.sections = const <DocumentSection>[],
+    this.pricing = const DocumentPriceSummary(),
+    this.terms = const <String>[],
+    this.included = const <String>[],
+    this.excluded = const <String>[],
+    this.journeyTitle = '',
+    this.journeyRoute = '',
+  });
+
+  final DocumentTheme theme;
+
+  /// Per-quotation language (English default). Mirrors [DocumentTheme].
+  final DocumentLanguage language;
+  final DocumentCompany company;
+
+  /// Empty until the web app issues it — renderers print
+  /// "Issued on save by the web app" for samples without a number.
+  final String quotationNo;
+  final QuotationClientType clientType;
+  final QuotationStatus status;
+  final String documentTitle;
+
+  final String customer;
+  final String contact;
+  final String whatsapp;
+  final String email;
+  final String nationality;
+  final String city;
+  final int adults;
+  final int children;
+  final int infants;
+  final DateTime? takeOff;
+  final DateTime? returnDate;
+  final String preparedBy;
+  final DateTime? generatedDate;
+  final DateTime? validUntil;
+  final String remarks;
+  final String agentOrAgency;
+  final String agentCode;
+  final QuotationType quotationType;
+
+  final List<DocumentSection> sections;
+  final DocumentPriceSummary pricing;
+
+  /// The 6 terms + payment note (company settings).
+  final List<String> terms;
+  final List<String> included;
+  final List<String> excluded;
+
+  /// Premium theme journey hero lines.
+  final String journeyTitle;
+  final String journeyRoute;
+
+  int get totalPax => adults + children + infants;
+  int? get tripDays => takeOff != null && returnDate != null
+      ? returnDate!.difference(takeOff!).inDays
+      : null;
+
+  /// Builds a display document from builder models. Pure mapping — no
+  /// pricing invented here; subtotals come from the pricing passed in.
+  factory QuotationDocument.fromBuilder({
+    required DocumentTheme theme,
+    DocumentLanguage language = DocumentLanguage.english,
+    required DocumentCompany company,
+    required QuotationType type,
+    required QuotationHeader header,
+    required DocumentPriceSummary pricing,
+    required List<DocumentSection> sections,
+    required List<String> terms,
+    List<String> included = const <String>[],
+    List<String> excluded = const <String>[],
+    String journeyTitle = '',
+    String journeyRoute = '',
+  }) {
+    return QuotationDocument(
+      theme: theme,
+      language: language,
+      company: company,
+      quotationNo: header.quotationNo,
+      clientType: header.clientType,
+      status: header.status,
+      documentTitle: header.documentTitle.isEmpty
+          ? '${type.label.toUpperCase()} QUOTATION'
+          : header.documentTitle,
+      customer: header.customer,
+      contact: header.contact,
+      whatsapp: header.whatsapp,
+      email: header.email,
+      nationality: header.nationality,
+      city: header.city,
+      adults: header.adults,
+      children: header.children,
+      infants: header.infants,
+      takeOff: header.takeOff,
+      returnDate: header.returnDate,
+      preparedBy: header.preparedBy,
+      generatedDate: DateTime.now(),
+      validUntil: header.validUntil,
+      remarks: header.remarks,
+      agentOrAgency: header.agentOrAgency,
+      agentCode: header.agentCode,
+      quotationType: type,
+      sections: sections,
+      pricing: pricing,
+      terms: terms,
+      included: included,
+      excluded: excluded,
+      journeyTitle: journeyTitle,
+      journeyRoute: journeyRoute,
+    );
+  }
+}
+
+/// Voucher document — PRICE-FREE BY CONSTRUCTION.
+///
+/// [VoucherDocument.issue] throws if ANY amount is present in the sections
+/// (mirrors the existing guard: the web app refuses amounts before a
+/// voucher number is issued). Renderers additionally never print an amount
+/// column for vouchers.
+class VoucherDocument {
+  const VoucherDocument._({
+    required this.theme,
+    this.language = DocumentLanguage.english,
+    required this.company,
+    required this.voucherNo,
+    required this.scope,
+    required this.customer,
+    required this.adults,
+    required this.children,
+    required this.infants,
+    this.takeOff,
+    this.returnDate,
+    required this.preparedBy,
+    this.generatedDate,
+    required this.sections,
+  });
+
+  final DocumentTheme theme;
+
+  /// Per-voucher language (English default). Mirrors [DocumentTheme].
+  final DocumentLanguage language;
+  final DocumentCompany company;
+  final String voucherNo;
+  final VoucherScope scope;
+  final String customer;
+  final int adults;
+  final int children;
+  final int infants;
+  final DateTime? takeOff;
+  final DateTime? returnDate;
+  final String preparedBy;
+  final DateTime? generatedDate;
+  final List<DocumentSection> sections;
+
+  int get totalPax => adults + children + infants;
+
+  /// Issues a voucher view-model. Throws [StateError] if any section or
+  /// line carries an amount — vouchers cannot carry prices, enforced in
+  /// code (same rule as the live web app).
+  factory VoucherDocument.issue({
+    required DocumentTheme theme,
+    DocumentLanguage language = DocumentLanguage.english,
+    required DocumentCompany company,
+    required String voucherNo,
+    required VoucherScope scope,
+    required String customer,
+    required int adults,
+    required int children,
+    required int infants,
+    DateTime? takeOff,
+    DateTime? returnDate,
+    required String preparedBy,
+    DateTime? generatedDate,
+    required List<DocumentSection> sections,
+  }) {
+    for (final s in sections) {
+      if (s.subtotalSar != null) {
+        throw StateError(
+            'Voucher refused: section "${s.title}" carries a subtotal.');
+      }
+      for (final l in s.lines) {
+        if (l.amountSar != null) {
+          throw StateError(
+              'Voucher refused: line "${l.title}" carries an amount.');
+        }
+      }
+    }
+    return VoucherDocument._(
+      theme: theme,
+      language: language,
+      company: company,
+      voucherNo: voucherNo,
+      scope: scope,
+      customer: customer,
+      adults: adults,
+      children: children,
+      infants: infants,
+      takeOff: takeOff,
+      returnDate: returnDate,
+      preparedBy: preparedBy,
+      generatedDate: generatedDate ?? DateTime.now(),
+      sections: sections,
+    );
+  }
+}
+
+/// Receipt document — payments-based. Shows what was received against a
+/// quotation; never re-prices anything.
+class ReceiptDocument {
+  const ReceiptDocument({
+    required this.theme,
+    this.language = DocumentLanguage.english,
+    required this.company,
+    this.quotationNo = '',
+    this.customer = '',
+    this.preparedBy = '',
+    this.generatedDate,
+    this.payments = const <QuotationPayment>[],
+    this.netTotalPkr = 0,
+  });
+
+  final DocumentTheme theme;
+
+  /// Per-receipt language (English default). Mirrors [DocumentTheme].
+  final DocumentLanguage language;
+  final DocumentCompany company;
+  final String quotationNo;
+  final String customer;
+  final String preparedBy;
+  final DateTime? generatedDate;
+  final List<QuotationPayment> payments;
+  final double netTotalPkr;
+
+  double get totalReceivedPkr =>
+      payments.fold(0, (a, p) => a + p.amountPkr);
+  double get remainingPkr => netTotalPkr - totalReceivedPkr;
+}
