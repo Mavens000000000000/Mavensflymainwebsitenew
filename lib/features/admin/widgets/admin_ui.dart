@@ -351,8 +351,9 @@ class AsyncSection<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return value.when(
-      loading: () =>
-          const Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
+      // Skeleton shimmer instead of a bare spinner: the page keeps its
+      // shape while data loads, so the layout never jumps.
+      loading: () => const _ConsoleSkeleton(),
       error: (e, _) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -378,6 +379,81 @@ class AsyncSection<T> extends StatelessWidget {
         ),
       ),
       data: builder,
+    );
+  }
+}
+
+/// Skeleton loading shimmer for console sections — pulsing placeholder
+/// blocks that hold the page's shape while data loads, so content never
+/// jumps when it arrives. Respects reduced motion by rendering static.
+class _ConsoleSkeleton extends StatefulWidget {
+  const _ConsoleSkeleton();
+
+  @override
+  State<_ConsoleSkeleton> createState() => _ConsoleSkeletonState();
+}
+
+class _ConsoleSkeletonState extends State<_ConsoleSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Reduced motion: render the placeholders statically, in place.
+    final reduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    Widget bar(double width, double height) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: cc.mist,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+        );
+    final body = Padding(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          bar(220, 18),
+          const SizedBox(height: AppSpace.md),
+          Row(
+            children: [
+              Expanded(child: bar(double.infinity, 86)),
+              const SizedBox(width: AppSpace.md),
+              Expanded(child: bar(double.infinity, 86)),
+              const SizedBox(width: AppSpace.md),
+              Expanded(child: bar(double.infinity, 86)),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          bar(double.infinity, 120),
+        ],
+      ),
+    );
+    if (reduceMotion) return body;
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, child) => Opacity(
+        opacity: 0.45 + 0.35 * _ctrl.value,
+        child: child,
+      ),
+      child: body,
     );
   }
 }
@@ -644,6 +720,147 @@ class DetailRow extends StatelessWidget {
                       .copyWith(color: cc.textPrimary))),
         ],
       ),
+    );
+  }
+}
+
+/// Premium selectable-button card — the console's single "selection"
+/// grammar. Replaces checkbox / radio / checkmark-mark selectors with
+/// full selectable buttons: selected = navy fill + white label (the fill
+/// IS the state, never a tick), unselected = white card + ring border.
+/// When [onSelected] is null the card is a display-only status button
+/// (computed state, e.g. the readiness checklist — tapping would do
+/// nothing, so there is deliberately no tap target); otherwise it is a
+/// genuine 44px+ selector with a 160ms transition. Same radius, fill and
+/// typography as the quotation type chips.
+class ConsoleSelectCard extends StatelessWidget {
+  const ConsoleSelectCard({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onSelected,
+    this.leading,
+    this.stretch = true,
+  });
+
+  final String label;
+  final bool selected;
+  final ValueChanged<bool>? onSelected;
+  final IconData? leading;
+  final bool stretch;
+
+  @override
+  Widget build(BuildContext context) {
+    final interactive = onSelected != null;
+    final labelStyle = AppType.bodySmall(
+      color: selected ? Colors.white : cc.textSecondary,
+    ).copyWith(
+      fontSize: 13,
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+    );
+    Widget card = _FocusRing(
+      enabled: interactive,
+      focused: cc.ink500,
+      // Focus outline lives on an OUTER container (not on the
+      // AnimatedContainer): animating the card's padding while the ring
+      // paints would make the ring breathe on every hover/keyboard tick.
+      // 2px ink500 matches the console's other focus rings; it sits on
+      // the quiet side of the pill so it reads at every brightness.
+      builder: (focused) => AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? cc.ink800 : cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+              color: focused
+                  ? cc.ink500
+                  : (selected ? cc.ink800 : cc.line),
+              width: focused ? 2 : 1),
+          boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
+        ),
+        child: Row(
+          mainAxisSize:
+              stretch ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            if (leading != null) ...[
+              Icon(leading,
+                  size: 18,
+                  color: selected ? Colors.white : cc.textTertiary),
+              const SizedBox(width: 10),
+            ],
+            if (stretch)
+              Expanded(child: Text(label, style: labelStyle))
+            else
+              Flexible(child: Text(label, style: labelStyle)),
+            if (!interactive) ...[
+              const SizedBox(width: 10),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 18,
+                color: selected ? Colors.white : cc.textTertiary,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    // Screen readers get the button-ness and the selection STATE —
+    // "navy fill" is meaningless to an ear, so the state is said
+    // explicitly rather than inferred from the paint.
+    card = Semantics(
+      label: label,
+      button: interactive,
+      selected: selected,
+      enabled: true,
+      child: card,
+    );
+    if (!interactive) return card;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: InkWell(
+        onTap: () => onSelected!(!selected),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: card,
+      ),
+    );
+  }
+}
+
+/// Keyboard focus ring for one interactive card. A [Focus] whose
+/// [onFocusChange] is wired to `setState` is what makes the ring show
+/// up at all — reading `Focus.of(context).hasFocus` in a stateless
+/// builder does NOT rebuild when focus arrives, so the ring would have
+/// painted only if some unrelated rebuild happened to catch it.
+class _FocusRing extends StatefulWidget {
+  const _FocusRing({
+    required this.enabled,
+    required this.focused,
+    required this.builder,
+  });
+
+  final bool enabled;
+  final Color focused;
+  final Widget Function(bool focused) builder;
+
+  @override
+  State<_FocusRing> createState() => _FocusRingState();
+}
+
+class _FocusRingState extends State<_FocusRing> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: widget.enabled,
+      onFocusChange: (f) => setState(() => _focused = f),
+      child: widget.builder(_focused),
     );
   }
 }
