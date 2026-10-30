@@ -14,6 +14,7 @@ import '../../core/design/typography.dart';
 import '../../data/models/notification_templates.dart';
 import '../../data/notifications.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 
 class AdminWhatsAppTemplates extends ConsumerStatefulWidget {
@@ -180,8 +181,9 @@ class _AdminWhatsAppTemplatesState
                       ),
                     ]),
                     const SizedBox(height: AppSpace.sm),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    // Editor + live preview sit side by side on desktop
+                    // and stack on phones (AdaptiveRow).
+                    AdaptiveRow(
                       children: [
                         Expanded(
                           child: TextField(
@@ -196,7 +198,6 @@ class _AdminWhatsAppTemplatesState
                             onChanged: (_) => setState(() {}),
                           ),
                         ),
-                        const SizedBox(width: AppSpace.md),
                         // WhatsApp-style live preview bubble.
                         Expanded(
                           child: Container(
