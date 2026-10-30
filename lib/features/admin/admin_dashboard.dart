@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/widgets/brand_logo.dart';
 import 'firestore_health.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
@@ -41,6 +40,10 @@ import 'admin_journal.dart';
 import 'admin_reconcile.dart';
 import 'admin_visas.dart';
 import 'finance_statement.dart';
+import 'widgets/admin_nav_config.dart';
+import 'widgets/admin_quotation_button.dart';
+import 'widgets/admin_sidebar.dart';
+import 'widgets/admin_topbar.dart';
 
 class _Section {
   const _Section(this.icon, this.label, this.builder, this.allowed,
@@ -292,6 +295,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   }
 
   int _index = 0;
+  bool _navCollapsed = false;
   bool _remindersSent = false;
 
   @override
@@ -450,39 +454,83 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       );
     }
 
-    final visible = _sections
+    // Quotations for EVERY console user (owner order 2026-10-30): the
+    // entry sits right after Dashboard in OPERATIONS. The gate is `_any`;
+    // the screens it opens are role-aware (ADMIN sees all, STAFF sees
+    // their own — see the quotation module). `_sections` itself is left
+    // untouched so the procurement desk and every other entry keep
+    // their exact predicates.
+    final allSections = <_Section>[
+      _sections.first,
+      _Section(Icons.request_quote_outlined, 'Quotations',
+          () => AdminQuotationModule(viewer: me), _any,
+          group: 'OPERATIONS'),
+      ..._sections.skip(1),
+    ];
+    final visible = allSections
         .where((s) => s.allowed(me))
         .toList(growable: false);
     final index = _index.clamp(0, visible.length - 1);
     final wide = MediaQuery.sizeOf(context).width >= 980;
 
-    final sideNav = _SideNav(
-      me: me,
-      sections: visible,
-      selected: index,
-      onSelect: (i) {
-        _go(i);
-        if (!wide) Navigator.of(context).maybePop(); // close drawer
-      },
-    );
+    // Notifications feed the top bar's bell (same source the old
+    // _TopBar read — moved here because AdminTopBar is stateless).
+    final notifications = [
+      for (final n in ref.watch(notificationsProvider(me)).value ??
+          const <AppNotification>[])
+        if (n.visibleTo(me)) n
+    ];
+    final dueCount =
+        notifications.where((n) => !n.readFor(me.email)).length;
+
+    // New premium chrome (Agent B). The sidebar renders only the
+    // pre-filtered visible list, so it can never leak a gated
+    // destination; the dashboard keeps owning the permission logic.
+    final navItems = <AdminNavItem>[
+      for (final s in visible)
+        AdminNavItem(
+          icon: s.icon,
+          label: s.label,
+          builderKey: s.label,
+          permissionKey: '',
+          group: s.group,
+        ),
+    ];
+    AdminSidebar buildSideNav({required bool drawer}) => AdminSidebar(
+          items: navItems,
+          selected: index,
+          onSelect: (i) {
+            _go(i);
+            if (drawer) Navigator.of(context).maybePop(); // close drawer
+          },
+          collapsed: _navCollapsed,
+          onToggleCollapse: () =>
+              setState(() => _navCollapsed = !_navCollapsed),
+          isDrawer: drawer,
+          me: me, // identity card at the foot of the rail (display only)
+        );
 
     return Scaffold(
       backgroundColor: cc.paper,
-      drawer: wide ? null : Drawer(width: 264, child: sideNav),
+      drawer: wide
+          ? null
+          : Drawer(width: 264, child: buildSideNav(drawer: true)),
       body: Row(
         children: [
-          if (wide) SizedBox(width: 248, child: sideNav),
+          if (wide) buildSideNav(drawer: false),
           Expanded(
             child: Column(
               children: [
                 // Loud, persistent warning when THIS TAB's writes are
                 // silently dying (wedged Firestore persistence).
                 const FirestoreHealthBanner(),
-                _TopBar(
+                AdminTopBar(
                   title: visible[index].label,
                   group: visible[index].group,
                   me: me,
-                  showMenu: !wide,
+                  showMenuButton: !wide,
+                  onMenuPressed: () =>
+                      Scaffold.of(context).openDrawer(),
                   onBack: _back.isEmpty ? null : _goBack,
                   onForward: _forward.isEmpty ? null : _goForward,
                   // The breadcrumb's group jumps to the first section in
@@ -493,6 +541,14 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                         .indexWhere((s) => s.group == visible[index].group);
                     if (i >= 0) _go(i);
                   },
+                  dueCount: dueCount,
+                  onOpenNotifications: () =>
+                      _openNotifications(context, me, notifications),
+                  isDark: cc.dark,
+                  onToggleBrightness: () =>
+                      setConsoleBrightness(!cc.dark),
+                  onViewWebsite: () => context.go('/'),
+                  onSignOut: () => FirebaseAuth.instance.signOut(),
                 ),
                 const Divider(height: 1),
                 Expanded(child: visible[index].builder()),
@@ -505,203 +561,14 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   }
 }
 
-/// SaaS-grade top bar: breadcrumb trail, notification bell, avatar with
-/// name + role chip, website & sign-out actions.
-class _TopBar extends ConsumerWidget {
-  const _TopBar({
-    required this.title,
-    required this.group,
-    required this.me,
-    required this.showMenu,
-    this.onBack,
-    this.onForward,
-    this.onGroup,
-  });
-
-  final String title;
-  final String group;
-  final StaffMember me;
-  final bool showMenu;
-
-  /// Null when there is nowhere to go — a disabled control that says so
-  /// beats one that looks live and does nothing.
-  final VoidCallback? onBack;
-  final VoidCallback? onForward;
-  final VoidCallback? onGroup;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final wide = MediaQuery.sizeOf(context).width > 760;
-    final isSuper = me.department == Department.superAdmin;
-    final notifications = [
-      for (final n in ref.watch(notificationsProvider(me)).value ??
-          const <AppNotification>[])
-        if (n.visibleTo(me)) n
-    ];
-    final dueCount =
-        notifications.where((n) => !n.readFor(me.email)).length;
-    return Container(
-      // 52, not 62. Ten pixels of chrome on every screen is ten pixels
-      // of rows an operator cannot see.
-      height: 52,
-      color: cc.surface,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
-      child: Row(
-        children: [
-          if (showMenu)
-            IconButton(
-              onPressed: () => Scaffold.of(context).openDrawer(),
-              icon: Icon(Icons.menu, color: cc.ink800),
-            ),
-          // ── the trail ───────────────────────────────────────────────
-          IconButton(
-            tooltip: onBack == null ? 'Nothing to go back to' : 'Back',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back),
-          ),
-          IconButton(
-            tooltip: onForward == null ? 'Nothing ahead' : 'Forward',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
-            onPressed: onForward,
-            icon: const Icon(Icons.arrow_forward),
-          ),
-          const SizedBox(width: 4),
-          // Breadcrumb trail. The group crumb navigates.
-          if (wide && group.isNotEmpty) ...[
-            InkWell(
-              onTap: onGroup,
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 6, vertical: 3),
-                child: Text(group,
-                    style: AppType.labelSmall(color: cc.textTertiary)),
-              ),
-            ),
-            Icon(Icons.chevron_right,
-                size: 14, color: cc.textTertiary),
-            const SizedBox(width: 2),
-          ],
-          Flexible(
-            child: Text(title,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.h3().copyWith(fontSize: 14.5)),
-          ),
-          const Spacer(),
-          // Notification center bell with unread badge.
-          Stack(children: [
-            IconButton(
-              tooltip: dueCount == 0
-                  ? 'Notifications'
-                  : '$dueCount unread notifications',
-              onPressed: () => _openNotifications(
-                  context, me, notifications),
-              icon: Icon(Icons.notifications_none,
-                  color: cc.ink800),
-            ),
-            if (dueCount > 0)
-              Positioned(
-                right: 9,
-                top: 9,
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                      color: cc.error, shape: BoxShape.circle),
-                  constraints:
-                      const BoxConstraints(minWidth: 15, minHeight: 15),
-                  child: Text('$dueCount',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: cc.onAccent,
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w800)),
-                ),
-              ),
-          ]),
-          IconButton(
-            tooltip: cc.dark ? 'Switch to light' : 'Switch to dark',
-            onPressed: () => setConsoleBrightness(!cc.dark),
-            icon: Icon(
-                cc.dark
-                    ? Icons.light_mode_outlined
-                    : Icons.dark_mode_outlined,
-                color: cc.ink800),
-          ),
-          IconButton(
-            tooltip: 'View website',
-            onPressed: () => context.go('/'),
-            icon: Icon(Icons.storefront_outlined,
-                color: cc.ink800),
-          ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: () => FirebaseAuth.instance.signOut(),
-            icon: Icon(Icons.logout, color: cc.ink800),
-          ),
-          const SizedBox(width: 4),
-          // Identity: avatar + name + role chip.
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: cc.mist,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-            child: Row(children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: const BoxDecoration(
-                    gradient: AppColors.goldGradient,
-                    shape: BoxShape.circle),
-                alignment: Alignment.center,
-                child: Text(
-                    (me.name.isNotEmpty ? me.name : me.email)[0]
-                        .toUpperCase(),
-                    style: AppType.h3(color: Colors.white)
-                        .copyWith(fontSize: 14)),
-              ),
-              if (wide) ...[
-                const SizedBox(width: 8),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        me.name.isNotEmpty
-                            ? me.name
-                            : me.email.split('@').first,
-                        style: AppType.h3().copyWith(fontSize: 12.5)),
-                    Text(isSuper ? 'CEO / SUPER ADMIN' : me.department.label.toUpperCase(),
-                        style: AppType.eyebrow(color: cc.gold700)
-                            .copyWith(fontSize: 8, letterSpacing: 1.2)),
-                  ],
-                ),
-              ],
-            ]),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Notification center: newest first, per-user read state, mark-all.
-  ///
-  /// Three things a list of notifications has to do that a plain list
-  /// does not: separate what is still OUTSTANDING from what has been
-  /// read, show which of them are urgent without making everything look
-  /// urgent, and open the thing it is about. The third is what turns a
-  /// notification from a note into a way in.
-  void _openNotifications(BuildContext context, StaffMember me,
-      List<AppNotification> items) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => _NotificationCentre(me: me, items: items),
-    );
-  }
+/// Notification center launcher (moved out of the old _TopBar so the
+/// new stateless AdminTopBar can raise it via callback).
+void _openNotifications(BuildContext context, StaffMember me,
+    List<AppNotification> items) {
+  showDialog<void>(
+    context: context,
+    builder: (context) => _NotificationCentre(me: me, items: items),
+  );
 }
 
 class _NotificationCentre extends StatefulWidget {
@@ -901,355 +768,5 @@ class _NotificationCentreState extends State<_NotificationCentre> {
       return n.refPath.substring(prefix.length);
     }
     return '';
-  }
-}
-
-/// Premium dark sidebar: brand at top, gradient-pill selection, staff
-/// identity at the bottom. Used full-height on desktop, as a drawer on
-/// tablets/phones.
-class _SideNav extends StatefulWidget {
-  const _SideNav(
-      {required this.me,
-      required this.sections,
-      required this.selected,
-      required this.onSelect});
-
-  final StaffMember me;
-  final List<_Section> sections;
-  final int selected;
-  final ValueChanged<int> onSelect;
-
-  @override
-  State<_SideNav> createState() => _SideNavState();
-}
-
-class _SideNavState extends State<_SideNav> {
-  /// Collapsed group names, session-local. The console opens with every
-  /// group expanded — exactly the old rail — and collapsing is an
-  /// opt-in tidy for accounts that hold many modules. Selection is an
-  /// index into the sections list, so hiding rows never moves it.
-  final Set<String> _collapsed = {};
-
-  /// What the operator has typed into the rail's search box.
-  ///
-  /// Thirty-five modules is more than anybody scans. Search is the only
-  /// control here that makes a large console feel small, and it filters
-  /// which rows are DRAWN — never which exist, because selection is an
-  /// index into the full list and a filtered list would move it.
-  final _search = TextEditingController();
-  String _q = '';
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  bool _matches(int i) =>
-      _q.isEmpty ||
-      sections[i].label.toLowerCase().contains(_q) ||
-      sections[i].group.toLowerCase().contains(_q);
-
-  /// Whether any row under this group survives the search, so an empty
-  /// group heading is never left hanging over nothing.
-  bool _anyMatch() {
-    for (var i = 0; i < sections.length; i++) {
-      if (_matches(i)) return true;
-    }
-    return false;
-  }
-
-  bool _groupHasMatch(String group) {
-    for (var i = 0; i < sections.length; i++) {
-      if (sections[i].group == group && _matches(i)) return true;
-    }
-    return false;
-  }
-
-  StaffMember get me => widget.me;
-  List<_Section> get sections => widget.sections;
-  int get selected => widget.selected;
-  ValueChanged<int> get onSelect => widget.onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(gradient: AppColors.inkGradient),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpace.md, AppSpace.lg, AppSpace.md, AppSpace.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Logo on a white card — reads crisp on the dark rail.
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.md, vertical: AppSpace.md),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      boxShadow: AppShadows.rest,
-                    ),
-                    child: const Center(child: BrandLogo(height: 34)),
-                  ),
-                  const SizedBox(height: AppSpace.sm2),
-                  Center(
-                    child: Text('ADMIN CONSOLE',
-                        style: AppType.eyebrow(
-                                color: AppColors.navGroup)
-                            .copyWith(fontSize: 9, letterSpacing: 3)),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-                height: 1,
-                margin:
-                    const EdgeInsets.symmetric(horizontal: AppSpace.md),
-                color: Colors.white.withValues(alpha: .08)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpace.md, AppSpace.sm, AppSpace.md, 0),
-              child: TextField(
-                controller: _search,
-                onChanged: (v) =>
-                    setState(() => _q = v.trim().toLowerCase()),
-                style: AppType.body(color: Colors.white)
-                    .copyWith(fontSize: 12.5),
-                cursorColor: cc.gold600,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Search the console',
-                  hintStyle: AppType.bodySmall(color: AppColors.navGroup)
-                      .copyWith(fontSize: 12),
-                  prefixIcon: const Icon(Icons.search,
-                      size: 16, color: AppColors.navGroup),
-                  prefixIconConstraints:
-                      const BoxConstraints(minWidth: 30, minHeight: 30),
-                  suffixIcon: _q.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.close,
-                              size: 14, color: AppColors.navGroup),
-                          tooltip: 'Clear',
-                          onPressed: () => setState(() {
-                            _search.clear();
-                            _q = '';
-                          }),
-                        ),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: .06),
-                  contentPadding:
-                      const EdgeInsets.symmetric(vertical: 9),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Expanded(
-              child: ListView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-                children: [
-                  if (_q.isNotEmpty && !_anyMatch())
-                    Padding(
-                      padding: const EdgeInsets.all(AppSpace.md),
-                      child: Text(
-                          'Nothing here matches "$_q". It may belong to '
-                          'a department you do not work in.',
-                          style: AppType.bodySmall(
-                              color: AppColors.navGroup)),
-                    ),
-                  for (var i = 0; i < sections.length; i++) ...[
-                    if (sections[i].group.isNotEmpty &&
-                        _groupHasMatch(sections[i].group) &&
-                        (i == 0 ||
-                            sections[i - 1].group != sections[i].group))
-                      InkWell(
-                        onTap: () => setState(() {
-                          final g = sections[i].group;
-                          if (!_collapsed.remove(g)) _collapsed.add(g);
-                        }),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.sm),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                              AppSpace.md, AppSpace.md, AppSpace.sm, 6),
-                          child: Row(children: [
-                            Text(sections[i].group,
-                                style: AppType.eyebrow(
-                                        color: AppColors.navGroup)
-                                    .copyWith(
-                                        fontSize: 9, letterSpacing: 2)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Container(
-                                  height: 1,
-                                  color: Colors.white
-                                      .withValues(alpha: .07)),
-                            ),
-                            Icon(
-                                _collapsed.contains(sections[i].group)
-                                    ? Icons.expand_more
-                                    : Icons.expand_less,
-                                size: 14,
-                                color: AppColors.navGroup),
-                          ]),
-                        ),
-                      ),
-                    // A collapsed group hides its rows — except the one
-                    // you are ON, so the rail always shows where you
-                    // are. A search overrides the collapse: hiding a
-                    // result because its group happens to be shut is
-                    // the search failing at its one job.
-                    if (_matches(i) &&
-                        (_q.isNotEmpty ||
-                            !_collapsed.contains(sections[i].group) ||
-                            i == selected))
-                      _NavItem(
-                        icon: sections[i].icon,
-                        label: sections[i].label,
-                        selected: i == selected,
-                        onTap: () => onSelect(i),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            Container(
-                height: 1,
-                margin:
-                    const EdgeInsets.symmetric(horizontal: AppSpace.md),
-                color: Colors.white.withValues(alpha: .08)),
-            Padding(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 15,
-                    backgroundColor:
-                        Colors.white.withValues(alpha: .12),
-                    child: Text(
-                        me.email.isEmpty
-                            ? '•'
-                            : me.email[0].toUpperCase(),
-                        style: AppType.h3(color: Colors.white)
-                            .copyWith(fontSize: 13)),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(me.email,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.bodySmall(
-                                    color: AppColors.navIcon)
-                                .copyWith(fontSize: 11)),
-                        // Which desk this console belongs to. The rail
-                        // already shows only that department's modules;
-                        // saying so out loud is the difference between
-                        // "there is nothing here" and "this is not
-                        // mine".
-                        Text(me.department.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.eyebrow(
-                                    color: AppColors.navGroup)
-                                .copyWith(fontSize: 8.5,
-                                    letterSpacing: 1.4)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NavItem extends StatefulWidget {
-  const _NavItem(
-      {required this.icon,
-      required this.label,
-      required this.selected,
-      required this.onTap});
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  State<_NavItem> createState() => _NavItemState();
-}
-
-class _NavItemState extends State<_NavItem> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = widget.selected;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: AppMotion.uiBase,
-            // 11 gave a ~46px row. At 7 it is ~38 — four more
-            // destinations visible in the same rail, and still well
-            // over the 24px hit target with the icon and label inside.
-            padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md, vertical: 7),
-            decoration: BoxDecoration(
-              gradient: selected ? AppColors.navSelectedGradient : null,
-              color: selected
-                  ? null
-                  : _hovered
-                      ? Colors.white.withValues(alpha: .06)
-                      : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              boxShadow: selected ? AppShadows.goldGlow : null,
-            ),
-            child: Row(
-              children: [
-                Icon(widget.icon,
-                    size: 18,
-                    color: selected
-                        ? Colors.white
-                        : AppColors.navIcon),
-                const SizedBox(width: AppSpace.sm2),
-                Expanded(
-                  child: Text(widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.button().copyWith(
-                          fontSize: 12.5,
-                          letterSpacing: .3,
-                          color: selected
-                              ? Colors.white
-                              : AppColors.navItem)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
