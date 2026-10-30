@@ -25,6 +25,7 @@ import '../../data/models/cms_models.dart';
 import 'admin_providers.dart';
 import 'booking_providers.dart';
 import 'booking_reports.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 
 /// How many rows the on-screen preview draws before it stops.
@@ -112,12 +113,12 @@ class _BookingReportsDialogState
           ),
           const Divider(height: AppSpace.lg),
           Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-              SizedBox(width: 250, child: _picker()),
-              const VerticalDivider(width: 1),
-              Expanded(child: _body(table, note, now)),
-            ]),
+            // Report picker + report body sit side by side on desktop
+            // and stack (picker capped, scrolls internally) on phones.
+            child: DualPane(
+              side: _picker(),
+              main: _body(context, table, note, now),
+            ),
           ),
         ]),
       ),
@@ -181,7 +182,7 @@ class _BookingReportsDialogState
     );
   }
 
-  Widget _body(ReportTable table, String note, DateTime now) {
+  Widget _body(BuildContext context, ReportTable table, String note, DateTime now) {
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -244,7 +245,7 @@ class _BookingReportsDialogState
             label: const Text('PDF'),
             onPressed: table.isEmpty || _busy
                 ? null
-                : () => _export(() => exportPdf(
+                : () => _export(() => exportPdf(context,
                     _report.title, table.headers, table.rows,
                     note: note)),
           ),
