@@ -13,6 +13,10 @@ import '../../data/models/procurement.dart';
 import '../../data/seed_frontend_data.dart';
 import 'admin_hotel_desk.dart';
 import 'admin_providers.dart';
+import 'dashboard/dashboard_kpi_card.dart';
+import 'dashboard/dashboard_panel.dart';
+import 'dashboard/dashboard_progress_bar.dart';
+import 'dashboard/dashboard_section_header.dart';
 import 'widgets/admin_ui.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
@@ -232,6 +236,27 @@ class AdminDashboardHome extends ConsumerWidget {
                                       'and documents in real time.',
                               style: AppType.bodySmall(
                                   color: const Color(0xFFC9D9EC))),
+                          const SizedBox(height: AppSpace.sm),
+                          // Real context, not decoration: the actual
+                          // calendar date the figures on screen belong to.
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.calendar_today_outlined,
+                                  size: 13,
+                                  color: Color(0xFF9DB6D4)),
+                              const SizedBox(width: 6),
+                              Text(
+                                DateFormat('EEEE, d MMMM yyyy')
+                                    .format(now),
+                                style: AppType.labelSmall(
+                                        color:
+                                            const Color(0xFF9DB6D4))
+                                    .copyWith(
+                                        fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -281,7 +306,7 @@ class AdminDashboardHome extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: AppSpace.xl),
-              const _GroupHeader(
+              const DashboardSectionHeader(
                   icon: Icons.bolt_outlined, title: 'Leads Pulse'),
               const SizedBox(height: AppSpace.md),
               LayoutBuilder(builder: (context, constraints) {
@@ -303,7 +328,7 @@ class AdminDashboardHome extends ConsumerWidget {
                         IconData icon) =>
                     SizedBox(
                         width: width,
-                        child: _KpiCard(
+                        child: DashboardKpiCard(
                             label: label,
                             value: value,
                             color: color,
@@ -331,7 +356,7 @@ class AdminDashboardHome extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpace.xl),
-                    const _GroupHeader(
+                    const DashboardSectionHeader(
                         icon: Icons.timeline_outlined,
                         title: 'Pipeline & Payments'),
                     const SizedBox(height: AppSpace.md),
@@ -382,37 +407,64 @@ class AdminDashboardHome extends ConsumerWidget {
                 children: [
                   Expanded(
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
-                    child: _Panel(
+                    child: DashboardPanel(
                       title: 'Staff performance',
                       child: byStaff.isEmpty
-                          ? Text('Assign leads to staff to see '
-                              'performance here.',
-                              style: AppType.bodySmall())
+                          ? _DashboardEmpty(
+                              icon: Icons.group_outlined,
+                              message: 'Assign leads to staff to see '
+                                  'performance here.',
+                            )
                           : Column(children: [
-                              for (final k in staffKeys.take(8))
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 4),
-                                  child: Row(children: [
-                                    Expanded(
-                                      child: Text(k,
-                                          maxLines: 1,
-                                          overflow:
-                                              TextOverflow.ellipsis,
-                                          style: AppType.bodySmall(
-                                                  color: AppColors
-                                                      .textPrimary)
-                                              .copyWith(
-                                                  fontSize: 12.5)),
-                                    ),
-                                    Text(
-                                        '${byStaff[k]!.total} leads · '
-                                        '${byStaff[k]!.won} won · '
-                                        '${byStaff[k]!.open} open',
-                                        style: AppType.bodySmall()
-                                            .copyWith(fontSize: 11.5)),
-                                  ]),
-                                ),
+                              for (var si = 0;
+                                  si < staffKeys.take(8).length;
+                                  si++)
+                                Builder(builder: (_) {
+                                  final k =
+                                      staffKeys.take(8).elementAt(si);
+                                  final s = byStaff[k]!;
+                                  // Win rate is computed from the very
+                                  // figures displayed beside it — never
+                                  // invented, never fetched.
+                                  final winRate = s.total == 0
+                                      ? 0.0
+                                      : s.won / s.total;
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (si > 0)
+                                        const Divider(height: 17),
+                                      Row(children: [
+                                        Expanded(
+                                          child: Text(k,
+                                              maxLines: 1,
+                                              overflow:
+                                                  TextOverflow.ellipsis,
+                                              style: AppType.bodySmall(
+                                                      color: AppColors
+                                                          .textPrimary)
+                                                  .copyWith(
+                                                      fontSize: 12.5,
+                                                      fontWeight:
+                                                          FontWeight
+                                                              .w600)),
+                                        ),
+                                        Text(
+                                            '${s.total} leads · '
+                                            '${s.won} won · '
+                                            '${s.open} open',
+                                            style: AppType.bodySmall()
+                                                .copyWith(
+                                                    fontSize: 11.5)),
+                                      ]),
+                                      const SizedBox(height: 6),
+                                      DashboardProgressBar(
+                                          value: winRate),
+                                      const SizedBox(height: 2),
+                                    ],
+                                  );
+                                }),
                             ]),
                     ),
                   ),
@@ -420,11 +472,14 @@ class AdminDashboardHome extends ConsumerWidget {
                       width: AppSpace.lg, height: AppSpace.lg),
                   Expanded(
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
-                    child: _Panel(
+                    child: DashboardPanel(
                       title: 'Campaign & source performance',
                       child: byCampaign.isEmpty
-                          ? Text('No leads yet.',
-                              style: AppType.bodySmall())
+                          ? _DashboardEmpty(
+                              icon: Icons.campaign_outlined,
+                              message: 'No leads yet — campaigns that '
+                                  'bring leads will rank here.',
+                            )
                           : Column(children: [
                               for (final k in campaignKeys.take(8))
                                 Padding(
@@ -463,7 +518,7 @@ class AdminDashboardHome extends ConsumerWidget {
                 children: [
                   Expanded(
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
-                    child: _Panel(
+                    child: DashboardPanel(
                       title: 'Follow-ups due',
                       child: dueFollowUps.isEmpty
                           ? Text('Nothing due — clear desk!',
@@ -490,7 +545,7 @@ class AdminDashboardHome extends ConsumerWidget {
                       width: AppSpace.lg, height: AppSpace.lg),
                   Expanded(
                     flex: _paneWidth(context) > 1000 ? 1 : 0,
-                    child: _Panel(
+                    child: DashboardPanel(
                       title: 'Daily work report',
                       child: activity.when(
                         loading: () => const LinearProgressIndicator(),
@@ -577,87 +632,6 @@ class AdminDashboardHome extends ConsumerWidget {
   }
 }
 
-/// Section group header: icon in a navy roundel + bold title — the
-/// "Bookings Pulse"-style grouping that structures the dashboard.
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.icon, required this.title});
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(children: [
-      Container(
-        width: 30,
-        height: 30,
-        decoration: const BoxDecoration(
-            gradient: AppColors.inkGradient, shape: BoxShape.circle),
-        child: Icon(icon, size: 15, color: cc.gold300),
-      ),
-      const SizedBox(width: AppSpace.sm2),
-      Text(title, style: AppType.h3().copyWith(fontSize: 17)),
-    ]);
-  }
-}
-
-/// SaaS stat card: tiny uppercase label + big number on the left, soft
-/// tinted icon chip on the right.
-class _KpiCard extends StatelessWidget {
-  const _KpiCard(
-      {required this.label,
-      required this.value,
-      required this.color,
-      required this.icon});
-  final String label;
-  final String value;
-  final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.md + 2),
-      decoration: BoxDecoration(
-        color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-        boxShadow: AppShadows.rest,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 9, letterSpacing: 1.4)),
-                const SizedBox(height: 6),
-                Text(value,
-                    style: AppType.price().copyWith(fontSize: 30)),
-              ],
-            ),
-          ),
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .1),
-              shape: BoxShape.circle,
-              border:
-                  Border.all(color: color.withValues(alpha: .25)),
-            ),
-            child: Icon(icon, size: 17, color: color),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Responsive KPI row — the same column math as the Leads Pulse, shared
 /// by the department pulses so every card row breaks at the same widths.
 /// The width of the CONTENT PANE — which is not the width of the window.
@@ -713,7 +687,7 @@ class _KpiWrap extends StatelessWidget {
           for (final c in cards)
             SizedBox(
               width: width,
-              child: _KpiCard(
+              child: DashboardKpiCard(
                   label: c.label,
                   value: c.value,
                   color: c.color,
@@ -739,7 +713,7 @@ class _ProcurementPulse extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _GroupHeader(
+        const DashboardSectionHeader(
             icon: Icons.hotel_outlined, title: 'Procurement Pulse'),
         const SizedBox(height: AppSpace.md),
         _KpiWrap(cards: [
@@ -799,7 +773,7 @@ class _AccountsPulse extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const header = _GroupHeader(
+    const header = DashboardSectionHeader(
         icon: Icons.account_balance_outlined, title: 'Accounts Pulse');
     final txnsAsync = ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
@@ -892,23 +866,41 @@ class _AccountsPulse extends ConsumerWidget {
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({required this.title, required this.child});
-  final String title;
-  final Widget child;
+/// Illustrated empty state for dashboard panels — an invitation, not a
+/// dead end. Icon + helpful copy, centered; never a blank panel, never
+/// a fake row.
+class _DashboardEmpty extends StatelessWidget {
+  const _DashboardEmpty({required this.icon, required this.message});
+
+  final IconData icon;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(title.toUpperCase(),
-                style: AppType.eyebrow(color: cc.gold600)),
-            const SizedBox(height: AppSpace.md),
-            child,
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: cc.mist,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 24, color: cc.ink500),
+            ),
+            const SizedBox(height: AppSpace.smd),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 280),
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall(color: cc.textSecondary),
+              ),
+            ),
           ],
         ),
       ),
