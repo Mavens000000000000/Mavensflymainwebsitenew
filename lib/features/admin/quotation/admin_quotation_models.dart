@@ -1,0 +1,506 @@
+/// MavensFLY Quotation module — vocabulary models.
+///
+/// Source of truth: the live Google Sheets "MavensFLY Quotation & Booking
+/// System" v3.6.0 (study: `~/workspace/mavensfly/QUOTATION-SCRIPT-STUDY-2026-10-30.md`).
+/// This file mirrors that system's vocabulary EXACTLY — no new quotation
+/// types, statuses, rules, or metrics are invented here. Anything the study
+/// does not define is not present.
+///
+/// Conventions:
+/// - `code` values (UMR, HTL, …) are the TYPECODEs the central web app uses
+///   to issue `MFLY-<TYPE>-<YEAR>-<NNNN>` numbers. The UI never invents a
+///   number — numbering stays with the deployed Apps Script web app.
+/// - Display strings use the study's own wording (e.g. "Same as adult").
+library;
+
+/// The 8 quotation types shipped in the QUOTATION TYPES tab.
+///
+/// `sections` are the form blocks each type shows, keyed to the study:
+/// H = Hotel block, V = Visa block, T = Transport & Ziyarat block,
+/// O = Flights / Tours / Other services block.
+///
+/// Per-type section sets are a DERIVED mapping (the study lists the 8 types
+/// and the H/V/T/O block grammar but does not publish a per-type matrix);
+/// each type shows exactly the blocks its business line needs and OTH shows
+/// all. Any correction belongs in the QUOTATION TYPES tab of the Admin
+/// workbook, not here.
+enum QuotationType {
+  umrahFullPackage('UMR', 'Umrah Full Package', 'HVTO'),
+  hotel('HTL', 'Hotel', 'H'),
+  umrahVisa('VSA', 'Umrah Visa', 'V'),
+  transportZiyarat('TRN', 'Transport+Ziyarat', 'T'),
+  tourPackage('TUR', 'Tour Package', 'O'),
+  visitVisa('VIS', 'Visit Visa', 'V'),
+  airTicket('TKT', 'Air Ticket', 'O'),
+  customOther('OTH', 'Custom/Other', 'HVTO');
+
+  const QuotationType(this.code, this.label, this.sections);
+
+  /// TYPECODE used in `MFLY-<TYPE>-<YEAR>-<NNNN>`.
+  final String code;
+
+  /// Human label from the QUOTATION TYPES tab.
+  final String label;
+
+  /// Subset of 'H','V','T','O' — the blocks this type's form shows.
+  final String sections;
+
+  bool get showsHotels => sections.contains('H');
+  bool get showsVisas => sections.contains('V');
+  bool get showsTransport => sections.contains('T');
+  bool get showsOther => sections.contains('O');
+}
+
+/// Client types on the quotation header.
+enum QuotationClientType {
+  b2c('B2C'),
+  b2b('B2B');
+
+  const QuotationClientType(this.label);
+  final String label;
+}
+
+/// The status machine from the study. A daily job moves Sent/Follow-up
+/// past "Valid Until" to Expired; validity defaults to 3 days.
+enum QuotationStatus {
+  draft('Draft'),
+  sent('Sent'),
+  followUp('Follow-up'),
+  confirmed('Confirmed'),
+  partiallyPaid('Partially Paid'),
+  fullyPaid('Fully Paid'),
+  paidClosed('Paid Closed'),
+  cancelled('Cancelled'),
+  expired('Expired');
+
+  const QuotationStatus(this.label);
+  final String label;
+
+  /// The confirmed/paid family is what creates a booking when set.
+  bool get isConfirmedFamily =>
+      this == confirmed ||
+      this == partiallyPaid ||
+      this == fullyPaid ||
+      this == paidClosed;
+}
+
+/// The four child/infant pricing rules. "Same as adult" is an explicit
+/// decision, never a silent fallback.
+enum ChildInfantRule {
+  ownRate('Own rate'),
+  sameAsAdult('Same as adult'),
+  free('Free'),
+  notAvailable('Not available');
+
+  const ChildInfantRule(this.label);
+  final String label;
+}
+
+/// Rate bases from the study — the unit a rate is quoted in.
+enum RateBasis {
+  perPerson('Per Person'),
+  perAdult('Per Adult'),
+  perChild('Per Child'),
+  perInfant('Per Infant'),
+  perRoom('Per Room'),
+  perNight('Per Night'),
+  perVehicle('Per Vehicle'),
+  perTrip('Per Trip'),
+  perGroup('Per Group'),
+  perTicket('Per Ticket'),
+  perService('Per Service');
+
+  const RateBasis(this.label);
+  final String label;
+}
+
+/// Discount types applied after GROSS TOTAL (PKR).
+enum DiscountType {
+  none('None'),
+  percentage('Percentage'),
+  sarAmount('SAR Amount'),
+  pkrAmount('PKR Amount'),
+  roundToTotal('Round To Total');
+
+  const DiscountType(this.label);
+  final String label;
+}
+
+/// Voucher scopes. Vouchers are PRICE-FREE by design — enforced in code
+/// (any amount in the view-model is refused before a number is issued).
+enum VoucherScope {
+  full('FULL'),
+  hotel('HOTEL'),
+  transport('TRANSPORT'),
+  ziyarat('ZIYARAT'),
+  visa('VISA'),
+  flight('FLIGHT'),
+  tour('TOUR');
+
+  const VoucherScope(this.label);
+  final String label;
+}
+
+/// Actions on the MavensFLY menu of the QUOTATION tab, in the study's order.
+/// "Prepare for Print" and "Export PDF" are document actions; PDF output
+/// goes to Drive (no email-sending step exists in the real system).
+enum QuotationAction {
+  newQuotation('New'),
+  save('Save'),
+  open('Open'),
+  duplicate('Duplicate'),
+  updateStatus('Update Status'),
+  prepareForPrint('Prepare for Print'),
+  exportPdf('Export PDF'),
+  addServiceFromCatalog('Add service from catalog'),
+  printVoucher('Print voucher'),
+  bookingsAndSearch('Bookings & search');
+
+  const QuotationAction(this.label);
+  final String label;
+}
+
+/// Number series patterns. Central numbering is issued by the deployed
+/// Apps Script web app under a script lock; these are PATTERNS ONLY for
+/// display/validation — the UI never allocates a number itself.
+class QuotationNumbering {
+  const QuotationNumbering._();
+
+  /// `MFLY-<TYPE>-<YEAR>-<NNNN>`, e.g. MFLY-UMR-2026-0315.
+  static const quotationPattern = 'MFLY-<TYPE>-<YEAR>-<NNNN>';
+
+  /// `MFLY-BKG-YYYY-NNNN` — created when a quotation reaches a confirmed
+  /// status. Bookings carry NO money columns by design.
+  static const bookingPattern = 'MFLY-BKG-YYYY-NNNN';
+
+  /// `MFLY-VCH-YYYY-NNNN` — price-free, 7 scopes, APPROVED stamp.
+  static const voucherPattern = 'MFLY-VCH-YYYY-NNNN';
+}
+
+/// Header of the QUOTATION tab — customer & trip fields, in the study's
+/// wording and grouping.
+class QuotationHeader {
+  const QuotationHeader({
+    this.clientType = QuotationClientType.b2c,
+    this.quotationNo = '',
+    this.status = QuotationStatus.draft,
+    this.documentTitle = '',
+    this.customer = '',
+    this.contact = '',
+    this.whatsapp = '',
+    this.email = '',
+    this.nationality = '',
+    this.city = '',
+    this.adults = 0,
+    this.children = 0,
+    this.infants = 0,
+    this.takeOff,
+    this.returnDate,
+    this.preparedBy = '',
+    this.validUntil,
+    this.remarks = '',
+    this.agentOrAgency = '',
+    this.agentCode = '',
+  });
+
+  final QuotationClientType clientType;
+
+  /// Issued by the web app. Empty until saved — the UI shows
+  /// "Issued on save by the web app" and never invents one.
+  final String quotationNo;
+  final QuotationStatus status;
+
+  /// Per quotation type (from QUOTATION TYPES tab).
+  final String documentTitle;
+
+  final String customer;
+  final String contact;
+  final String whatsapp;
+  final String email;
+  final String nationality;
+  final String city;
+  final int adults;
+  final int children;
+  final int infants;
+  final DateTime? takeOff;
+  final DateTime? returnDate;
+  final String preparedBy;
+
+  /// Defaults to 3 days from date in the real system.
+  final DateTime? validUntil;
+  final String remarks;
+
+  /// B2B only.
+  final String agentOrAgency;
+  final String agentCode;
+
+  int get totalPax => adults + children + infants;
+
+  int? get tripDays => takeOff != null && returnDate != null
+      ? returnDate!.difference(takeOff!).inDays
+      : null;
+}
+
+/// One hotel line — columns from the study's Hotel block.
+class HotelLine {
+  const HotelLine({
+    this.city = '',
+    this.hotel = '',
+    this.stars = '',
+    this.metersFromHaram = '',
+    this.roomType = '',
+    this.rooms = 0,
+    this.pax = 0,
+    this.checkIn,
+    this.checkOut,
+    this.rateSar = 0,
+    this.basis = RateBasis.perRoom,
+    this.extraBeds = 0,
+    this.extraBedRatePerNightSar = 0,
+  });
+
+  final String city;
+  final String hotel;
+  final String stars;
+  final String metersFromHaram;
+  final String roomType;
+  final int rooms;
+  final int pax;
+  final DateTime? checkIn;
+  final DateTime? checkOut;
+
+  /// Nights are auto-derived from check-in/out in the real system.
+  int? get nights => checkIn != null && checkOut != null
+      ? checkOut!.difference(checkIn!).inDays
+      : null;
+
+  /// Master rate pre-fills; editable per quotation (override recorded in
+  /// LINE ITEMS + AUDIT LOG, never propagated to the master).
+  final double rateSar;
+
+  /// Per Person / Per Room from the master; editable per line.
+  final RateBasis basis;
+  final int extraBeds;
+  final double extraBedRatePerNightSar;
+}
+
+/// One visa line — one line PER CATEGORY (Adult/Child/Infant).
+class VisaLine {
+  const VisaLine({
+    this.visaType = '',
+    this.duration = '',
+    this.category = 'Adult',
+    this.pax = 0,
+    this.rateSar = 0,
+  });
+
+  final String visaType;
+  final String duration;
+
+  /// 'Adult' | 'Child' | 'Infant' — one line per category.
+  final String category;
+  final int pax;
+  final double rateSar;
+}
+
+/// One transport / ziyarat line.
+class TransportLine {
+  const TransportLine({
+    this.service = '',
+    this.route = '',
+    this.vehicle = '',
+    this.date,
+    this.basis = RateBasis.perVehicle,
+    this.qty = 0,
+    this.rate = 0,
+    this.currency = 'SAR',
+    this.category = '',
+  });
+
+  final String service;
+  final String route;
+  final String vehicle;
+  final DateTime? date;
+  final RateBasis basis;
+  final int qty;
+  final double rate;
+  final String currency;
+  final String category;
+}
+
+/// One flights / tours / other-services line (from the SERVICE CATALOG).
+class ServiceLine {
+  const ServiceLine({
+    this.service = '',
+    this.route = '',
+    this.details = '',
+    this.travelClass = '',
+    this.type = '',
+    this.date,
+    this.basis = RateBasis.perPerson,
+    this.qty = 0,
+    this.rate = 0,
+    this.currency = 'SAR',
+    this.category = '',
+  });
+
+  final String service;
+  final String route;
+  final String details;
+  final String travelClass;
+  final String type;
+  final DateTime? date;
+  final RateBasis basis;
+  final int qty;
+  final double rate;
+  final String currency;
+  final String category;
+}
+
+/// Price-summary grammar from the study.
+///
+/// SAR is the calculation currency. PKR lines convert at the quotation's
+/// own ROE. A saved quotation FREEZES its rates + ROE (snapshot semantics —
+/// later master changes never re-price old quotes).
+class QuotationPricing {
+  const QuotationPricing({
+    this.hotelSubtotalSar = 0,
+    this.visaSubtotalSar = 0,
+    this.transportSubtotalSar = 0,
+    this.otherSubtotalSar = 0,
+    this.pkrItems = 0,
+    this.roe = defaultRoe,
+    this.discountType = DiscountType.none,
+    this.discountValue = 0,
+  });
+
+  /// Per-quotation ROE: 1 SAR = PKR. Default 77.
+  static const double defaultRoe = 77;
+
+  final double hotelSubtotalSar;
+  final double visaSubtotalSar;
+  final double transportSubtotalSar;
+  final double otherSubtotalSar;
+
+  /// Line items already priced in PKR.
+  final double pkrItems;
+  final double roe;
+  final DiscountType discountType;
+  final double discountValue;
+
+  double get grossTotalSar =>
+      hotelSubtotalSar + visaSubtotalSar + transportSubtotalSar + otherSubtotalSar;
+
+  double get sarInPkr => grossTotalSar * roe;
+  double get grossTotalPkr => sarInPkr + pkrItems;
+
+  double get discountPkr {
+    switch (discountType) {
+      case DiscountType.none:
+        return 0;
+      case DiscountType.percentage:
+        return grossTotalPkr * discountValue / 100;
+      case DiscountType.sarAmount:
+        return discountValue * roe;
+      case DiscountType.pkrAmount:
+        return discountValue;
+      case DiscountType.roundToTotal:
+        // "Round To Total": the NET is the stated total; the discount is
+        // whatever bridges gross → that total. discountValue carries the
+        // target NET TOTAL (PKR) in that mode.
+        return grossTotalPkr - discountValue;
+    }
+  }
+
+  double get netTotalPkr => grossTotalPkr - discountPkr;
+  double get netTotalSar => roe == 0 ? 0 : netTotalPkr / roe;
+}
+
+/// One payment row — Date / Method / Reference / Amount (PKR) / Recorded By.
+class QuotationPayment {
+  const QuotationPayment({
+    this.date,
+    this.method = '',
+    this.reference = '',
+    this.amountPkr = 0,
+    this.recordedBy = '',
+  });
+
+  final DateTime? date;
+  final String method;
+  final String reference;
+  final double amountPkr;
+  final String recordedBy;
+}
+
+/// Masters vocabulary. Masters are the single source of truth, edited ONLY
+/// in the Admin workbook; the backend UI shows them admin-only with the
+/// rate-change log. Column lists below mirror the study's master tabs.
+class QuotationMasters {
+  const QuotationMasters._();
+
+  /// HOTEL master columns.
+  static const hotelColumns = <String>[
+    'Name',
+    'City',
+    'Stars',
+    'Meters from Haram',
+    'Room Type',
+    'Meal',
+    'Season',
+    'B2B Adult',
+    'B2B Child',
+    'B2B Infant',
+    'B2C Adult',
+    'B2C Child',
+    'B2C Infant',
+    'Child/Infant Rule',
+    'Extra-bed Rate',
+    'Validity',
+  ];
+
+  /// VISA master columns.
+  static const visaColumns = <String>[
+    'Visa Type',
+    'Duration',
+    'BRN',
+    'B2B Adult',
+    'B2B Child',
+    'B2B Infant',
+    'B2C Adult',
+    'B2C Child',
+    'B2C Infant',
+    'Currency',
+    'Validity',
+  ];
+
+  /// TRANSPORT + ZIYARAT master columns.
+  static const transportColumns = <String>[
+    'Service',
+    'Route',
+    'Vehicle',
+    'Capacity',
+    'B2B Adult',
+    'B2B Child',
+    'B2B Infant',
+    'B2C Adult',
+    'B2C Child',
+    'B2C Infant',
+    'Child/Infant Rule',
+  ];
+
+  /// SERVICE CATALOG columns.
+  static const catalogColumns = <String>[
+    'Service',
+    'Section',
+    'Category',
+    'Voucher Category',
+    'B2B Adult',
+    'B2B Child',
+    'B2B Infant',
+    'B2C Adult',
+    'B2C Child',
+    'B2C Infant',
+    'Child/Infant Rule',
+  ];
+}
