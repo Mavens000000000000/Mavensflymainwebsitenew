@@ -38,11 +38,18 @@ import 'package:flutter/material.dart';
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
+import '../../../core/utils/export/pdf_branding.dart'
+    show mfDocSettings, mfLogoBytes;
+import '../../../core/utils/export/pdf_deliver.dart';
+import '../../../core/utils/export/print_language.dart';
 import '../../../data/models/cms_models.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import '../widgets/admin_ui.dart';
 import 'admin_quotation_models.dart';
-import 'admin_quotation_bookings.dart';
 import 'document/document_models.dart';
+import 'document/document_pdf.dart';
+import 'document/document_pdf_fonts.dart';
+import 'document/document_wiring.dart';
 
 /// Builder for one quotation. `type` selects the visible blocks (H/V/T/O);
 /// `header` carries the customer's trip data; `viewer` is for scope notes.
@@ -141,6 +148,174 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   bool get _ready => _readiness.every((r) => r.ok);
 
+  /// Ensures the document renderers' fonts + logos are loaded, then
+  /// applies the settings-driven logo override when the admin set a
+  /// `logoUrl`. Called once per export; `DocPdfFonts.init` is idempotent
+  /// in practice (re-init reloads — cheap enough for a per-export call,
+  /// and it keeps the override fresh if the admin changed the URL).
+  static bool _fontsReady = false;
+
+  Future<void> _ensurePdfFonts(Map<String, dynamic>? settings) async {
+    if (!_fontsReady) {
+      await DocPdfFonts.init(
+        (name) => rootBundle.load('assets/pdf/$name').then(
+              (d) => d.buffer.asUint8List(),
+            ),
+      );
+      _fontsReady = true;
+    }
+    // Settings-driven logo: when the admin set logoUrl, the fetched
+    // bytes replace the bundled lockup for this session's renders.
+    final logoBytes = await mfLogoBytes();
+    // mfLogoBytes falls back to the bundled asset, which DocPdfFonts
+    // already loaded — only override when the URL actually produced
+    // something different. We detect that by checking the settings key
+    // directly: if logoUrl is set, the bytes came from the URL.
+    final url = (settings?['logoUrl'] as String?)?.trim();
+    if (url != null && url.isNotEmpty && logoBytes != null) {
+      DocPdfFonts.overrideLogos(white: logoBytes);
+    }
+  }
+
+  /// Export PDF — the wired path the audit found missing. Builds a real
+  /// [QuotationDocument] from the builder's own state (lines, header,
+  /// pricing, settings), asks the print-language gate first, then renders
+  /// through the theme dispatch and downloads the file.
+  Future<void> _exportPdf() async {
+    final lang = await showPrintLanguageDialog(context);
+    if (lang == null) return; // user cancelled — no document.
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final settings = await mfDocSettings();
+      await _ensurePdfFonts(settings);
+      final company = DocumentCompany.fromSettings(settings);
+      final sections = buildQuotationSections(
+        hotels: _hotels,
+        visas: _visas,
+        transport: _transport,
+        services: _services,
+        roe: _roe,
+      );
+      final pricing = buildQuotationPricing(
+        hotels: _hotels,
+        visas: _visas,
+        transport: _transport,
+        services: _services,
+        roe: _roe,
+        discountType: _discountType,
+        payments: _payments,
+      );
+      final doc = QuotationDocument.fromBuilder(
+        theme: _theme,
+        language: lang,
+        company: company,
+        type: _type,
+        header: _header,
+        pricing: pricing,
+        sections: sections,
+        terms: loadQuotationTerms(settings, lang),
+        included: loadIncluded(settings),
+        excluded: loadExcluded(settings),
+        journeyTitle: _journeyTitle(),
+        journeyRoute: _journeyRoute(),
+      );
+      final bytes = await renderQuotationPdf(doc);
+      final title =
+          '${doc.quotationNo.isEmpty ? 'quotation' : doc.quotationNo}-${_header.customer}';
+      await deliverPdf(bytes, title);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not build the PDF: $e')),
+      );
+    }
+  }
+
+  /// Print voucher — price-free by construction. Builds the voucher from
+  /// the builder's lines with amounts stripped (the issue guard throws if
+  /// any amount slips through), then the same language gate + download.
+  Future<void> _printVoucher() async {
+    final lang = await showPrintLanguageDialog(context);
+    if (lang == null) return;
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final settings = await mfDocSettings();
+      await _ensurePdfFonts(settings);
+      final company = DocumentCompany.fromSettings(settings);
+      final sections = buildVoucherSections(
+        hotels: _hotels,
+        visas: _visas,
+        transport: _transport,
+        services: _services,
+        roe: _roe,
+      );
+      final doc = VoucherDocument.issue(
+        theme: _theme,
+        language: lang,
+        company: company,
+        // Voucher numbers are issued by the web app under its lock; a
+        // builder preview carries no number yet.
+        voucherNo: '',
+        scope: _voucherScope(),
+        customer: _header.customer,
+        adults: _header.adults,
+        children: _header.children,
+        infants: _header.infants,
+        takeOff: _header.takeOff,
+        returnDate: _header.returnDate,
+        preparedBy: _header.preparedBy,
+        sections: sections,
+      );
+      final bytes = await renderVoucherPdf(doc);
+      final title =
+          'voucher-${_header.customer.isEmpty ? 'draft' : _header.customer}';
+      await deliverPdf(bytes, title);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not build the voucher: $e')),
+      );
+    }
+  }
+
+  /// The voucher scope follows the quotation type: a full package gets a
+  /// FULL voucher; single-block types map to their block's scope.
+  VoucherScope _voucherScope() {
+    switch (_type) {
+      case QuotationType.umrahFullPackage:
+      case QuotationType.tourPackage:
+      case QuotationType.customOther:
+        return VoucherScope.full;
+      case QuotationType.hotel:
+        return VoucherScope.hotel;
+      case QuotationType.umrahVisa:
+      case QuotationType.visitVisa:
+        return VoucherScope.visa;
+      case QuotationType.transportZiyarat:
+        return VoucherScope.transport;
+      case QuotationType.airTicket:
+        return VoucherScope.flight;
+    }
+  }
+
+  String _journeyTitle() {
+    final days = _header.tripDays;
+    final pax = _header.totalPax;
+    final bits = <String>[];
+    if (days != null) bits.add('$days days');
+    if (pax > 0) bits.add('$pax travellers');
+    return bits.join(' · ');
+  }
+
+  String _journeyRoute() {
+    // Route is derived from the transport lines when present.
+    final routes =
+        _transport.map((t) => t.route).where((r) => r.isNotEmpty).toList();
+    return routes.isEmpty ? '' : routes.first;
+  }
+
   @override
   Widget build(BuildContext context) {
     final steps = _steps();
@@ -202,15 +377,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onNext: () => setState(() => _step++),
             ready: _ready,
             onSave: () {},
-            onExportPdf: () {},
-            onPrintVoucher: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      AdminQuotationBookings(viewer: widget.viewer),
-                ),
-              );
-            },
+            onExportPdf: _exportPdf,
+            onPrintVoucher: _printVoucher,
           ),
         ],
       ),
@@ -1241,38 +1409,47 @@ class _ActionBar extends StatelessWidget {
         children: [
           if (canGoBack)
             TextButton(onPressed: onBack, child: const Text('Back')),
-          const Spacer(),
-          if (isLast) ...[
-            OutlinedButton.icon(
-              onPressed: onPrintVoucher,
-              icon: const Icon(Icons.receipt_long_outlined, size: 18),
-              label: const Text('Print voucher'),
+          // Wrap (not Row+Spacer): the trailing buttons wrap instead of
+          // clipping on a narrow console. Build check: check_toolbars.mjs.
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              children: [
+                if (isLast) ...[
+                  OutlinedButton.icon(
+                    onPressed: onPrintVoucher,
+                    icon:
+                        const Icon(Icons.receipt_long_outlined, size: 18),
+                    label: const Text('Print voucher'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: onExportPdf,
+                    icon: const Icon(Icons.picture_as_pdf_outlined,
+                        size: 18),
+                    label: const Text('Export PDF'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: ready ? onSave : null,
+                    icon: const Icon(Icons.save_outlined, size: 18),
+                    label: const Text('Save quotation'),
+                  ),
+                ] else
+                  FilledButton(
+                    onPressed: onNext,
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Next'),
+                        SizedBox(width: 6),
+                        Icon(Icons.arrow_forward, size: 16),
+                      ],
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(width: AppSpace.sm),
-            OutlinedButton.icon(
-              onPressed: onExportPdf,
-              icon:
-                  const Icon(Icons.picture_as_pdf_outlined, size: 18),
-              label: const Text('Export PDF'),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            FilledButton.icon(
-              onPressed: ready ? onSave : null,
-              icon: const Icon(Icons.save_outlined, size: 18),
-              label: const Text('Save quotation'),
-            ),
-          ] else
-            FilledButton(
-              onPressed: onNext,
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Next'),
-                  SizedBox(width: 6),
-                  Icon(Icons.arrow_forward, size: 16),
-                ],
-              ),
-            ),
+          ),
         ],
       ),
     );
