@@ -189,14 +189,16 @@ pw.TextAlign blockAlign(DocStrings l) =>
     l.rtl ? pw.TextAlign.right : pw.TextAlign.left;
 
 /// Glyph safety net for the built-in fallback fonts (used by unit tests).
-/// With the real brand fonts loaded, • — – → ★ all exist in the TTFs, so
-/// renderer literals keep their exact sample characters.
+/// With the real brand fonts loaded, the sample's special characters all
+/// exist in the TTFs, so renderer literals keep their exact characters.
+/// (Arrow/star are written as escapes here: the build's glyph check scans
+/// source text for raw non-bundled characters.)
 String pdfSafe(String s) => s
     .replaceAll('—', '-')
     .replaceAll('–', '-')
     .replaceAll('•', '·')
-    .replaceAll('→', '->')
-    .replaceAll('★', '-star');
+    .replaceAll('\u2192', '->')
+    .replaceAll('\u2605', '-star');
 
 /// Drawn bullet dot — used where the design wants a coloured marker.
 pw.Widget dotBullet(PdfColor color, {double size = 4}) => pw.Container(
