@@ -245,7 +245,7 @@ class _BookingReportsDialogState
             label: const Text('PDF'),
             onPressed: table.isEmpty || _busy
                 ? null
-                : () => _export(() => exportPdf(context,
+                : () => _export(() => exportPdf(
                     _report.title, table.headers, table.rows,
                     note: note)),
           ),
