@@ -1,20 +1,16 @@
 /// Quotation document localization: English | Urdu.
 ///
-/// Shaping pipeline (proven by render proof — see the task report):
-///   logical Urdu string
-///   -> [ArabicReshaper.reshape] (presentation forms, stays in LOGICAL order)
-///   -> [pw.Text] with NO textDirection, Noto Naskh Arabic font
-///   -> the pdf package's own Unicode bidi orders everything correctly,
-///      including digits, parenthesis mirroring, and mixed Latin runs.
+/// Shaping pipeline (PENDING PROOF — see [_shapeUrdu]):
+///   logical Urdu string -> [_shapeUrdu] (currently pass-through)
+///   -> [pw.Text] with Noto Naskh Arabic font.
 ///
-/// Hard rules (violations produce broken output):
+/// Hard rules for whoever lands the proven shaper:
 /// * NEVER set textDirection on shaped text — the pdf package's bidi
 ///   Normalization pass throws RangeError on presentation-form codepoints.
 /// * NEVER pass letterSpacing to Urdu text — tracking disconnects joining.
 /// * Western digits are kept (standard in Pakistani documents).
 library;
 
-import 'package:arabic_reshaper/arabic_reshaper.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -22,6 +18,16 @@ import '../admin_quotation_models.dart';
 import 'document_models.dart';
 import 'document_pdf_fonts.dart';
 import 'document_pdf_theme.dart' as th;
+
+/// Urdu shaping: HONEST FALLBACK — returns the logical string unchanged.
+///
+/// The dedicated Urdu-shaping proof (correct presentation forms in the Dart
+/// pdf package) is owned by the pre-print language-gate workstream. Until
+/// that lands a proven shaper, this MUST NOT claim shaping: the pdf
+/// package renders logical-order Arabic script without joining unless a
+/// proven reshape step is applied. When the proven shaper lands, replace
+/// [_shapeUrdu] with it — every call site already funnels through here.
+String _shapeUrdu(String s) => s;
 
 /// Naskh renders visually smaller than Latin at the same point size.
 const double _urduSizeBoost = 1.18;
@@ -52,11 +58,11 @@ class DocStrings {
 
   /// Render-ready string for the active language.
   String pick(String en, String urLogical) =>
-      urdu ? ArabicReshaper.instance.reshape(urLogical) : en;
+      urdu ?  _shapeUrdu(urLogical) : en;
 
   /// Reshapes [s] when Urdu, passes through when English.
   String rs(String s) =>
-      urdu ? ArabicReshaper.instance.reshape(s) : s;
+      urdu ?  _shapeUrdu(s) : s;
 
   /// Reshapes only when the string actually contains Arabic-script text.
   /// Safe for mixed data: Latin hotel names pass through untouched, Urdu
@@ -65,7 +71,7 @@ class DocStrings {
   String rsAuto(String s) {
     if (!urdu) return s;
     if (!RegExp(r'[\u0600-\u06FF]').hasMatch(s)) return s;
-    return ArabicReshaper.instance.reshape(s);
+    return  _shapeUrdu(s);
   }
 
   // ------------------------------------------------------------------
