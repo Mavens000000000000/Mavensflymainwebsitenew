@@ -39,7 +39,7 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/export/pdf_branding.dart'
-    show mfDocSettings, mfLogoBytes;
+    show mfDocSettings;
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
 import '../../../data/models/cms_models.dart';
@@ -164,17 +164,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       );
       _fontsReady = true;
     }
-    // Settings-driven logo: when the admin set logoUrl, the fetched
-    // bytes replace the bundled lockup for this session's renders.
-    final logoBytes = await mfLogoBytes();
-    // mfLogoBytes falls back to the bundled asset, which DocPdfFonts
-    // already loaded — only override when the URL actually produced
-    // something different. We detect that by checking the settings key
-    // directly: if logoUrl is set, the bytes came from the URL.
-    final url = (settings?['logoUrl'] as String?)?.trim();
-    if (url != null && url.isNotEmpty && logoBytes != null) {
-      DocPdfFonts.overrideLogos(white: logoBytes);
-    }
+    // Note: live DocPdfFonts has no logo-override API; the bundled
+    // lockups loaded by init() are used. (A settings-driven logoUrl
+    // override needs a DocPdfFonts API that does not exist on live.)
   }
 
   /// Export PDF — the wired path the audit found missing. Builds a real
@@ -190,7 +182,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     try {
       final settings = await mfDocSettings();
       await _ensurePdfFonts(settings);
-      final company = DocumentCompany.fromSettings(settings);
+      final company = const DocumentCompany();
       final sections = buildQuotationSections(
         hotels: _hotels,
         visas: _visas,
@@ -244,7 +236,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     try {
       final settings = await mfDocSettings();
       await _ensurePdfFonts(settings);
-      final company = DocumentCompany.fromSettings(settings);
+      final company = const DocumentCompany();
       final sections = buildVoucherSections(
         hotels: _hotels,
         visas: _visas,
