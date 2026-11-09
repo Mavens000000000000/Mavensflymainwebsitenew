@@ -383,7 +383,6 @@ const visaCountries = <VisaCountry>[
     visaType: 'Tourist visa',
     processingTime: '3–7 working days',
     stayLength: 'Up to 3 months',
-    imageUrl: '$_u/photo-1621680751216-8bda3c1fcb85$_q',
     overview:
         'Oman\'s tourist visa opens up Muscat\'s corniche, Nizwa\'s '
         'forts and wadi adventures — an easy Gulf escape processed '
