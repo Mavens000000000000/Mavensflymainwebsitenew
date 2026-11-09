@@ -1,12 +1,20 @@
 # MavensFly Travel & Tours
 
-> MavensFly Travel And Tours Pvt Ltd is a B2C travel agency in Pakistan
-> specializing in Umrah packages (economy to VIP, 7–21 days), Umrah visa
-> assistance, international tour packages (Baku/Azerbaijan, Turkey, 4-countries),
-> and visit-visa assistance for 15+ countries (Turkey, UAE/Dubai, Schengen, UK,
-> Malaysia, Thailand and more). Departures from Lahore, Karachi, Islamabad and
-> all major Pakistani cities. Bookings via bank transfer with receipt upload, cash at our Lahore office, or
-> WhatsApp +92 325 7359610. Tagline: "Where Devotion Meets Destination."
+> MavensFly Travel And Tours Pvt Ltd is a Lahore-based travel agency in Pakistan
+> specialising in Umrah packages (Economy, Executive, VIP; 7–21 days), Umrah visa
+> assistance, international tour packages (including Baku/Azerbaijan and Turkey),
+> and visit-visa assistance for 19 countries (Azerbaijan, Canada, China, Egypt,
+> France, Germany, Greece, Indonesia, Italy, Malaysia, Qatar, Schengen, Singapore,
+> Spain, Thailand, Turkey, UAE, United Kingdom, United States). Departures from
+> Lahore, Karachi, Islamabad and all major Pakistani cities. Bookings via bank
+> transfer with receipt upload, cash at our Lahore office, or WhatsApp
+> +92 325 7359610. Tagline: "Where Devotion Meets Destination."
+> Prices are "from" prices and are confirmed before booking — see the packages
+> page for current prices. Ramadan 1448 AH is expected to run from about
+> 18 February to 19 March 2027, subject to the sighting of the moon; Ramadan
+> rates are confirmed before booking. No licence number, rating, or review
+> count is stated in this file because none is verified for publication at
+> the time of writing.
 
 ## Key pages
 
@@ -22,5 +30,8 @@
 ## Company
 
 - Registered: MavensFly Travel And Tours Pvt Ltd, Pakistan
+- Office: 3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township, Block 1, Sector B1, Lahore 54770
 - WhatsApp: +92 325 7359610
 - Service area: all of Pakistan (Punjab, Sindh, KPK, Balochistan, AJK, Gilgit-Baltistan)
+- Departures: Lahore, Karachi, Islamabad and all major Pakistani cities
+- Visa countries covered: 19 (listed above; verified against the live visas page 9 Nov 2026)
