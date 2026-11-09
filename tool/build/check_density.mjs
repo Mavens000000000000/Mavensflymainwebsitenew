@@ -88,21 +88,17 @@ for (const file of dartFiles(CONSOLE)) {
   });
 }
 
-// The rail is measured on its own, because one number there costs
-// every destination in the application a few pixels of height.
-const dash = readFileSync(join(CONSOLE, 'admin_dashboard.dart'), 'utf8');
-const navPad = /horizontal: AppSpace\.md, vertical: (\d+(?:\.\d+)?)\)/
-  .exec(dash);
-if (!navPad) {
-  problems.push(
-    'lib/features/admin/admin_dashboard.dart  could not find the nav ' +
-    'row padding — this guard has gone stale and is checking nothing.');
-} else if (Number(navPad[1]) > 8) {
-  problems.push(
-    `lib/features/admin/admin_dashboard.dart  nav row padded at ` +
-    `${navPad[1]}px vertical. Over 8 and the rail scrolls before the ` +
-    `destinations run out.`);
-}
+// The rail used to be measured here too: the nav row padding lived in
+// admin_dashboard.dart as `EdgeInsets.symmetric(horizontal: AppSpace.md,
+// vertical: N)` and the guard failed over 8px vertical. That premise
+// died in the 30 Oct 2026 Mavens Live redesign (dashboard rewritten,
+// rail moved to lib/features/admin/widgets/admin_sidebar.dart): the
+// dashboard no longer contains the rail at all, and _NavRow is now a
+// fixed-height row (44) with a 2px bottom margin — there is no vertical
+// padding number left to measure. The check was removed 2026-11-09
+// (PR #221) rather than repointed, because repointing it at the margin
+// would guard the wrong number. Row height is _NavRow's own contract;
+// if the rail ever gets a padding again, re-add the measurement here.
 
 if (problems.length) {
   console.error(
@@ -117,4 +113,4 @@ if (problems.length) {
 
 console.log(
   `density check: ${panels} wide-padded surface(s), all ${acked} ` +
-  `acknowledged;\n  section titles at h2Page; nav rows within budget`);
+  `acknowledged;\n  section titles at h2Page`);

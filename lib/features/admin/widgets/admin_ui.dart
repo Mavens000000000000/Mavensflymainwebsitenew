@@ -352,8 +352,10 @@ class AsyncSection<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return value.when(
       // Skeleton shimmer instead of a bare spinner: the page keeps its
-      // shape while data loads, so the layout never jumps.
-      loading: () => const _ConsoleSkeleton(),
+      // shape while data loads, so the layout never jumps. Keyed so
+      // tests can find the loading state without reaching into the
+      // private class (see console_states_test.dart).
+      loading: () => const _ConsoleSkeleton(key: ValueKey('console-skeleton')),
       error: (e, _) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -387,7 +389,7 @@ class AsyncSection<T> extends StatelessWidget {
 /// blocks that hold the page's shape while data loads, so content never
 /// jumps when it arrives. Respects reduced motion by rendering static.
 class _ConsoleSkeleton extends StatefulWidget {
-  const _ConsoleSkeleton();
+  const _ConsoleSkeleton({super.key});
 
   @override
   State<_ConsoleSkeleton> createState() => _ConsoleSkeletonState();

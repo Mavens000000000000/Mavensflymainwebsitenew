@@ -31,7 +31,7 @@ import '../admin_quotation_models.dart';
 /// - `TransportLine.category` / `ServiceLine.category` are internal
 ///   groupings; the PDF shows service + route instead.
 /// - `QuotationHeader.documentTitle` IS mapped (falls back to
-///   "<TYPE> QUOTATION" when empty — see fromBuilder).
+///   "`<TYPE>` QUOTATION" when empty — see fromBuilder).
 /// - Discount VALUE: the builder tracks only the discount type (the
 ///   value field does not exist in builder state), so discounts render
 ///   as type-only with value 0. The web app is the system of record

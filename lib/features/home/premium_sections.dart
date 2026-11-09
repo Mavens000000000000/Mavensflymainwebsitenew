@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/external_links.dart';
@@ -216,7 +217,7 @@ class _SupportStatusPillState extends State<SupportStatusPill>
 }
 
 /// "Why book through us" rail — the four commitments that separate a
-/// licensed agency from a price-comparison tab.
+/// government-registered agency from a price-comparison tab.
 ///
 /// Placed immediately below the hero because it answers the objection a
 /// visitor forms in the first three seconds, before they scroll away to
@@ -233,8 +234,10 @@ class BookDirectRail extends StatelessWidget {
     ),
     (
       Icons.verified_user_outlined,
-      // TODO(owner): licensed claim removed pending real DTS number.
-      'Pvt Ltd company',
+      // 2026-11-09 (owner): registration status confirmed — this promise
+      // now reads "Government Registered" (no number). The "licensed"
+      // claim stays removed pending a real DTS number (credentials.dart).
+      AppConstants.trustRegistered,
       'A registered business with a real office and real accountability.',
     ),
     (

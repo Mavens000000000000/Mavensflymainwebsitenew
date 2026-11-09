@@ -4,6 +4,15 @@ abstract final class AppConstants {
   static const companyLegalName = 'MavensFly Travel And Tours Pvt Ltd';
   static const tagline = 'Where Devotion Meets Destination';
 
+  /// Trust badge — owner-confirmed 9 Nov 2026 (06:22 PKT): the company IS
+  /// government-registered ("hm government registered hn"). Status ONLY:
+  /// no licence number, no department, no "licensed" claim — those need
+  /// the real DTS number via lib/core/constants/credentials.dart (see
+  /// docs/COMPLIANCE.md). Rendered in the footer, the homepage hero
+  /// trust strip, the Why Us band and the BookDirectRail; mirrored in
+  /// tool/seo/routes.mjs (TRUST_LINE) and web/llms.txt.
+  static const trustRegistered = 'Government Registered';
+
   static const whatsappNumber = '923257359610';
   /// The number, wrapped in a Unicode LTR isolate.
   ///

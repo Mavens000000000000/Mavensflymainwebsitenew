@@ -625,9 +625,12 @@ class _WhyUsBand extends ConsumerWidget {
   ///
   /// Deliberately NOT "Licensed Company". That claim is the one flagged
   /// in docs/COMPLIANCE.md as needing a licence number behind it.
-  /// TODO(owner): the supporting 'Licensed Pvt Ltd' badge below was
-  /// REMOVED for the same reason — no DTS number has been supplied.
-  /// Restore it only as a verifiable "DTS Licence #`<number>`" via
+  /// PREMISE CHANGE 2026-11-09 (owner, 06:22 PKT): the owner confirmed
+  /// the company IS government-registered, so the supporting point
+  /// below now reads the confirmed status "Government Registered"
+  /// (AppConstants.trustRegistered — no number, no department).
+  /// The "licensed" claim itself stays removed: restore it only as a
+  /// verifiable "DTS Licence #`<number>`" via
   /// lib/core/constants/credentials.dart when the real number arrives.
   static const _lead = (
     Icons.support_agent,
@@ -641,7 +644,7 @@ class _WhyUsBand extends ConsumerWidget {
   static const _points = [
     (
       Icons.verified_outlined,
-      'Pvt Ltd company',
+      AppConstants.trustRegistered,
       'A registered company — accountable and insurable.'
     ),
     (
@@ -1035,8 +1038,11 @@ class _CtaPanel extends ConsumerWidget {
                   children: [
                     for (final (icon, label) in const [
                       (Icons.bolt_outlined, 'Replies within minutes'),
-                      // TODO(owner): licensed claim removed pending real DTS number.
-                      (Icons.verified_outlined, 'Pvt Ltd company'),
+                      // 2026-11-09 (owner): registration status confirmed —
+                      // this chip now reads "Government Registered" (no
+                      // number). The "licensed" claim stays removed pending
+                      // a real DTS number (credentials.dart).
+                      (Icons.verified_outlined, AppConstants.trustRegistered),
                       (Icons.request_quote_outlined,
                           'Free, no-obligation quotes'),
                     ])

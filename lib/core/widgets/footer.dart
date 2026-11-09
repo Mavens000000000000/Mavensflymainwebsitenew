@@ -239,6 +239,32 @@ class AppFooter extends ConsumerWidget {
                       color: AppColors.textOnDarkFaint,
                     ).copyWith(fontSize: 12),
                   ),
+                  const SizedBox(height: AppSpace.sm + 4),
+                  // Trust line — owner-confirmed status only (9 Nov 2026):
+                  // "Government Registered", no licence number. The footer
+                  // reads admin settings/site overrides first for the
+                  // blurb, phone and socials — this line is a code
+                  // constant, not an override field, so after deploy
+                  // confirm no admin override hides or contradicts it.
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.verified_outlined,
+                        size: 15,
+                        color: AppColors.gold400,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '${AppConstants.trustRegistered} — '
+                          '${AppConstants.companyLegalName}',
+                          style: AppType.bodySmall(
+                            color: AppColors.textOnDarkMuted,
+                          ).copyWith(fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
