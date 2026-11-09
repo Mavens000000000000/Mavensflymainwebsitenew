@@ -44,6 +44,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    # Homepage trust badges (2026-11-10): the `images/` entry above
+    # does NOT pick up this subdirectory in the test bundle, so it is
+    # declared explicitly. Do not remove.
+    - assets/images/trust/
     # Bundled brand fonts: google_fonts prefers these over its runtime
     # CDN download, so text renders even where fonts.gstatic.com is
     # blocked or slow (previously: invisible text → "white page").
