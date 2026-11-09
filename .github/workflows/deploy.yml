@@ -115,6 +115,16 @@ jobs:
           node tool/build/check_motion.mjs
           node tool/build/check_package_consistency.mjs
           node tool/build/check_toolbars.mjs
+      # Every route the SEO manifest prerenders must exist in the Flutter
+      # router at RUNTIME. check_links (Dockerfile) treats the router's
+      # '/umrah-packages/${city.slug}' loop as a wildcard matching any
+      # segment, so six Tier-1 pages passed it and rendered NotFoundScreen
+      # in the app (2026-11-09, fixed in bb15ed74); the cost page had the
+      # mirror fault and broke the deploy (5f3d207). This expands the city
+      # loop into the real slugs, so the next missing route fails HERE —
+      # on the PR — instead of the deploy. Source-only, no build needed.
+      - name: Every manifest route exists in the router at runtime
+        run: node tool/build/check_routes_parity.mjs
 
       - name: Build Flutter web
         run: |
