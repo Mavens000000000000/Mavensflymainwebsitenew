@@ -9,6 +9,7 @@ import '../../core/currency/app_currency.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/i18n/app_lang.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/constants/brand_images.dart';
 import '../../core/widgets/cinematic_grade.dart';
 import '../../core/widgets/animated_counter.dart';
@@ -259,8 +260,11 @@ class HeroTrustStrip extends StatelessWidget {
   const HeroTrustStrip({super.key});
 
   static const _items = [
-    // TODO(owner): licensed claim removed pending real DTS number.
-    (Icons.verified_outlined, 'Pvt Ltd company'),
+    // 2026-11-09 (owner): registration status confirmed — this chip now
+    // reads the confirmed "Government Registered" status (no number).
+    // The "licensed" claim stays removed pending a real DTS number
+    // (lib/core/constants/credentials.dart).
+    (Icons.verified_outlined, AppConstants.trustRegistered),
     (Icons.support_agent, '24/7 human support'),
   ];
 
