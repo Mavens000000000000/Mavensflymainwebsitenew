@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/bank_accounts_section.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart'
@@ -55,6 +56,11 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
   bool _docsViaWhatsApp = false;
   bool _submitting = false;
   String? _confirmedId;
+
+  /// The MF-REQ-… reference the application was filed with — what staff
+  /// see in the CRM and what the tracker answers to. (Was: the raw
+  /// Firestore document id, which nobody else uses.)
+  String _confirmedRef = '';
 
   int get _travelers =>
       (int.tryParse(_travelersCtrl.text.trim()) ?? 1).clamp(1, 99);
@@ -184,7 +190,12 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
             'uploadedAt': DateTime.now().toUtc().toIso8601String(),
           }),
       ]);
-      if (mounted) setState(() => _confirmedId = id);
+      if (mounted) {
+        setState(() {
+          _confirmedId = id;
+          _confirmedRef = booking.requestRef;
+        });
+      }
     } on BackendOfflineException {
       await openWhatsApp(service: 'visa',
         message: 'Assalam o Alaikum! I want to apply for the '
@@ -232,7 +243,7 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
               ? _Confirmation(
                   visa: v,
                   tierLabel: tier?.label,
-                  bookingId: _confirmedId!,
+                  reference: _confirmedRef,
                   travelers: _travelers,
                   total: total,
                   payLater: _payLater && _receiptBytes == null)
@@ -546,6 +557,8 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
           ),
           if (!_payLater) ...[
             const SizedBox(height: AppSpace.md),
+            const BankAccountsSection(),
+            const SizedBox(height: AppSpace.md),
             OutlinedButton.icon(
               onPressed: () async {
                 final bytes = await _pickFile();
@@ -566,6 +579,11 @@ class _VisaApplyScreenState extends ConsumerState<VisaApplyScreen> {
               label: Text(_receiptBytes == null
                   ? 'Attach bank transfer receipt'
                   : 'Receipt attached: ${_receiptName ?? ''}'),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              'Photo or PDF, up to 600 KB.',
+              style: AppType.bodySmall(color: AppColors.textTertiary),
             ),
           ],
           const SizedBox(height: AppSpace.lg),
@@ -853,14 +871,16 @@ class _Confirmation extends StatelessWidget {
   const _Confirmation(
       {required this.visa,
       required this.tierLabel,
-      required this.bookingId,
+      required this.reference,
       required this.travelers,
       required this.total,
       required this.payLater});
 
   final VisaCountry visa;
   final String? tierLabel;
-  final String bookingId;
+
+  /// The application's own MF-REQ-… reference (not the Firestore id).
+  final String reference;
   final int travelers;
   final int total;
   final bool payLater;
@@ -876,7 +896,9 @@ class _Confirmation extends StatelessWidget {
           Text('Application received!',
               style: AppType.h2().copyWith(fontSize: 22)),
           const SizedBox(height: 6),
-          Text('Reference: $bookingId',
+          // Copyable: the customer quotes this reference back to the
+          // desk and pastes it into the transfer note.
+          SelectableText('Reference: $reference',
               style: AppType.bodySmall(color: AppColors.textTertiary)),
           const SizedBox(height: AppSpace.md),
           Text(
@@ -904,7 +926,7 @@ class _Confirmation extends StatelessWidget {
           FilledButton.icon(
             onPressed: () => openWhatsApp(service: 'visa',
                 message: 'Assalam o Alaikum! I just submitted a '
-                    '${visa.country} visa application (ref $bookingId).'),
+                    '${visa.country} visa application (ref $reference).'),
             style: FilledButton.styleFrom(
                 backgroundColor: AppColors.whatsapp),
             icon: const Icon(Icons.chat, size: 18),
