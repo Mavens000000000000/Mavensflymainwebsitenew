@@ -36,6 +36,7 @@ import 'home_sections.dart';
 import 'marketplace_section.dart';
 import 'premium_sections.dart';
 import 'share_journey.dart';
+import 'trust_badges_section.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -193,8 +194,31 @@ class HomeScreen extends ConsumerWidget {
             child: Reveal(
                 offset: 44, scaleFrom: 0.97, child: _CtaPanel()))),
         SizedBox(height: gap),
+        // The five authorisations the owner ordered onto the end of the
+        // homepage (2026-11-10): IATA, SECP, DTS, Serene Air PSA, PIA
+        // PSA. Last section before the footer — the final trust signal
+        // before a visitor leaves or books. Reserved height is
+        // responsive: one stacked column on phones is ~3x the desktop
+        // row, and a too-short placeholder shifts the footer.
+        StagedSection(
+            stage: 6,
+            reservedHeight: _trustBadgesReserve(context),
+            child: const Reveal(child: TrustBadgesSection())),
+        SizedBox(height: gap),
       ],
     );
+  }
+
+  /// Placeholder height for the trust badges while stage 6 is pending.
+  /// Desktop: header + one row of cards (~420). Tablet: three rows
+  /// (~900). Phones: five stacked cards (~1400). Generous on purpose —
+  /// a too-tall placeholder corrects invisibly below the fold; a
+  /// too-short one shifts the footer.
+  static double _trustBadgesReserve(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    if (w >= Breakpoints.desktop) return 420;
+    if (w >= Breakpoints.mobile) return 900;
+    return 1400;
   }
 }
 
