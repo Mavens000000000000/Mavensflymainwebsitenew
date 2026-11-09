@@ -28,13 +28,21 @@ void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   group('a console section says which of the three things happened', () {
-    testWidgets('loading is a spinner, not an empty list', (t) async {
+    // 30 Oct 2026 redesign: loading renders a skeleton shimmer that
+    // holds the page's shape (see _ConsoleSkeleton in admin_ui.dart),
+    // not the bare CircularProgressIndicator this test used to expect.
+    // The skeleton is keyed so the loading state stays findable
+    // without reaching into the private class.
+    testWidgets('loading holds the page shape with a skeleton, not an empty list',
+        (t) async {
       await t.pumpWidget(host(AsyncSection<List<String>>(
         value: const AsyncValue.loading(),
         what: 'the leads',
         builder: (d) => Text('${d.length} rows'),
       )));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(const ValueKey('console-skeleton')),
+          findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.textContaining('rows'), findsNothing);
     });
 
@@ -164,43 +172,61 @@ void main() {
 
 /// The rail a department user actually looks at.
 ///
-/// Source-read rather than pumped: the sidebar lives inside
-/// `AdminDashboard`, which needs Firebase, a signed-in staff record and
-/// every provider in the console. Asserting the behaviour from the
-/// source is honest about what is being checked — that the code says
-/// what the brief asked for — and does not pretend to be an end-to-end
-/// test of a widget it cannot build.
+/// Source-read rather than pumped: the sidebar needs a signed-in staff
+/// record and every provider in the console. Asserting the behaviour
+/// from the source is honest about what is being checked — that the
+/// code says what the brief asked for — and does not pretend to be an
+/// end-to-end test of a widget it cannot build.
+///
+/// NOTE (9 Nov 2026): these tests used to assert the rail search that
+/// landed 23 Aug 2026 (d01f965: 'Search the console', `_matches`,
+/// collapsed-group override, 'a department you do not work in'). The
+/// 30 Oct 2026 Mavens Live redesign (1a013531) rewrote the dashboard
+/// and moved the rail into `AdminSidebar`, dropping the search
+/// entirely — the tests were never updated, so all five failed on
+/// main. The tests below assert the rail as it is now. If the search
+/// comes back, that is a feature decision, not a test fix — restore
+/// the search tests with it.
 void _navigation() {
   group('the console rail is navigable by a human', () {
-    final nav =
-        File('lib/features/admin/admin_dashboard.dart').readAsStringSync();
+    final nav = File('lib/features/admin/widgets/admin_sidebar.dart')
+        .readAsStringSync();
 
-    test('there is a search, and it filters what is DRAWN', () {
-      expect(nav.contains('Search the console'), isTrue);
-      // Selection is an index into the full section list. Filtering the
-      // list itself would move it, and the operator would land on a
-      // different screen than the one they clicked.
-      expect(nav.contains('bool _matches(int i)'), isTrue);
-      expect(nav.contains('_matches(i) &&'), isTrue);
+    test('group headings are drawn only when the group has destinations',
+        () {
+      // An empty group heading over nothing is a heading lying about
+      // what is under it. The rail skips empty groups outright.
+      expect(nav.contains('if (inGroup.isEmpty) continue;'), isTrue);
     });
 
-    test('a search result is never hidden by a collapsed group', () {
-      // Hiding a result because its group happens to be shut is the
-      // search failing at its one job.
-      expect(nav.contains("_q.isNotEmpty ||\n"
-          "                            !_collapsed.contains"), isTrue);
-    });
-
-    test('an empty group heading is never left over nothing', () {
-      expect(nav.contains('_groupHasMatch(sections[i].group)'), isTrue);
-    });
-
-    test('a search that finds nothing says why', () {
-      expect(nav.contains('a department you do not work in'), isTrue);
+    test('a collapsed rail never hides a destination name', () {
+      // The collapsed rail is 72px of icons. A label you cannot read
+      // is a guess — every row carries its name as a styled tooltip.
+      expect(nav.contains('message: widget.item.label'), isTrue);
     });
 
     test('the rail says which desk this console belongs to', () {
+      // The identity card at the foot of the rail names the signed-in
+      // user's department, so "there is nothing here" can never be
+      // mistaken for "this is not mine".
       expect(nav.contains('me.department.label'), isTrue);
+    });
+
+    test('the rail renders only what the dashboard lets through, and '
+        'selection is an index into those items', () {
+      // The dashboard pre-filters by permission; the rail can never
+      // leak a destination. Selection is an index into the given
+      // items, so the operator always lands where they clicked.
+      expect(
+          nav.contains(
+              'Pre-filtered, permission-visible destinations in nav order.'),
+          isTrue);
+      expect(nav.contains('active: i == selected,'), isTrue);
+    });
+
+    test('the rail can collapse to an icon rail and back', () {
+      expect(nav.contains('_CollapseToggle'), isTrue);
+      expect(nav.contains('onToggleCollapse'), isTrue);
     });
   });
 }
