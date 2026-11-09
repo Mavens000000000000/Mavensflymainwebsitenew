@@ -47,7 +47,7 @@ abstract final class AppConstants {
   static const officeStreet =
       '3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road';
   static const officeArea = 'Township, Block 1, Sector B1';
-  static const officeCity = 'Lahore 54770, Punjab, Pakistan';
+  static const officeCity = 'Lahore, Punjab 54770, PK';
 
   /// One-line form for footers and meta.
   static const officeOneLine =
