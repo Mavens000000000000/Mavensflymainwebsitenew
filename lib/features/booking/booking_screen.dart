@@ -10,6 +10,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/design/tokens.dart';
 import '../../core/analytics.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/bank_accounts_section.dart';
 import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart' show PriceText, formatPkr;
@@ -149,7 +150,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   }
 
   Future<void> _pickReceipt() async {
-    final bytes = await _pickFile();
+    final bytes = await _pickFile(allowPdf: true);
     if (bytes == null) return;
     setState(() {
       _receiptBytes = bytes;
@@ -644,7 +645,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             ),
         if (_method == PaymentMethod.bankTransfer) ...[
           const SizedBox(height: AppSpace.lg),
-          _BankDetailsCard(),
+          const BankAccountsSection(),
           const SizedBox(height: AppSpace.md),
           _ReceiptPicker(
             receiptName: _receiptName,
@@ -653,6 +654,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               _receiptBytes = null;
               _receiptName = null;
             }),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            'Photo or PDF, up to 600 KB.',
+            style: AppType.bodySmall(color: AppColors.textTertiary),
           ),
         ],
         if (_method == PaymentMethod.payfast && cardEnabled) ...[
@@ -1172,52 +1178,6 @@ class _GatewayTile extends StatelessWidget {
   }
 }
 
-class _BankDetailsCard extends ConsumerWidget {
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(paymentSettingsProvider).value;
-    final bank = settings?['bankName'] as String?;
-    final title = settings?['accountTitle'] as String?;
-    final iban = settings?['iban'] as String?;
-    final hasDetails = bank != null && iban != null;
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.md),
-      decoration: BoxDecoration(
-        color: AppColors.gold100.withValues(alpha: .5),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.gold300),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            const Icon(Icons.account_balance_outlined,
-                color: AppColors.gold700, size: 20),
-            const SizedBox(width: 8),
-            Text('Bank transfer details',
-                style: AppType.h3().copyWith(fontSize: 15)),
-          ]),
-          const SizedBox(height: AppSpace.sm),
-          if (hasDetails)
-            SelectableText(
-              'Bank: $bank\n'
-              'Account title: ${title ?? '-'}\n'
-              'IBAN: $iban',
-              style: AppType.body(color: AppColors.textPrimary),
-            )
-          else
-            Text(
-              'Our team shares the official company account details on '
-              'WhatsApp right after you submit — always verify the account '
-              'with us before transferring.',
-              style: AppType.bodySmall(color: AppColors.textPrimary),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ReceiptPicker extends StatelessWidget {
   const _ReceiptPicker(
       {required this.receiptName,
@@ -1402,7 +1362,9 @@ class _Confirmation extends StatelessWidget {
                   Text('Booking received!',
                       textAlign: TextAlign.center, style: AppType.h2()),
                   const SizedBox(height: AppSpace.sm),
-                  Text('Reference: $reference',
+                  // Copyable: the customer quotes this reference back
+                  // to the desk and pastes it into the transfer note.
+                  SelectableText('Reference: $reference',
                       style: AppType.h3(color: AppColors.gold700)),
                   const SizedBox(height: 4),
                   Text('Amount: ${formatPkr(total)}',
