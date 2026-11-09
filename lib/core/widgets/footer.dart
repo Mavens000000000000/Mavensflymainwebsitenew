@@ -217,6 +217,13 @@ class AppFooter extends ConsumerWidget {
                               maxLines: 8,
                               onTap: () => openExternal(AppConstants.mapsUrl),
                             ),
+                            const SizedBox(height: AppSpace.sm + 4),
+                            _ContactRow(
+                              icon: Icons.public,
+                              text: 'https://mavensflytravel.com/',
+                              onTap: () =>
+                                  openExternal('https://mavensflytravel.com/'),
+                            ),
                           ],
                         ),
                       ),
