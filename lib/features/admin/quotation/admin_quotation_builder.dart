@@ -340,13 +340,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              padding: const EdgeInsets.all(AppSpace.md),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 880),
                   // E1: the working surface sits ON the page.
                   child: Container(
-                    padding: const EdgeInsets.all(AppSpace.xl),
+                    padding: const EdgeInsets.all(AppSpace.md),
                     decoration: BoxDecoration(
                       color: cc.surface,
                       borderRadius:
