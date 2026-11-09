@@ -346,6 +346,15 @@ final appRouter = GoRouter(
             path: '/ramadan-umrah-packages-2027',
             pageBuilder: (_, state) =>
                 _page(state, const UmrahPackagesScreen())),
+        // Cost guide added to the SEO manifest (tool/seo/routes.mjs)
+        // without a matching app route: prerendered pages linked to it,
+        // go_router had no route for it, and the Docker link check
+        // failed the deploy. Same product screen as the Ramadan landing
+        // page above — the guide funnels to Umrah packages.
+        GoRoute(
+            path: '/umrah-cost-from-pakistan',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
       ],
     ),
   ],
