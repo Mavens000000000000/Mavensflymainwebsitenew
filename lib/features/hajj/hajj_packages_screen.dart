@@ -132,6 +132,35 @@ class HajjPackagesScreen extends StatelessWidget {
           'there rather than through Pakistan. We will tell you straight '
           'whether we can help rather than take a booking we cannot fulfil.',
     ),
+    (
+      'What is a private Hajj package from Pakistan?',
+      'A private Hajj package is sold directly by a licensed private Hajj '
+          'Group Organiser from that operator\'s share of Pakistan\'s quota — '
+          'there is no ballot, but seats are limited to the operator\'s quota. '
+          'It costs more than the government scheme, and the price depends on '
+          'hotel proximity to the Haram, Mina camp category and length of '
+          'stay. No figure can be fixed until that season\'s Hajj Policy is '
+          'announced, so tell us your city and preferences and we will quote '
+          'in writing against the current season.',
+    ),
+    (
+      'Can I get a Hajj package from Lahore?',
+      'Lahore is one of the main departure cities for Hajj from Pakistan, '
+          'alongside Karachi and Islamabad, and a direct flight from your own '
+          'city is one of the things that moves the price. Tell us you are '
+          'travelling from Lahore, how many are travelling and your '
+          'preferences, and we will quote in writing once that season\'s Hajj '
+          'Policy is announced — no figure is published in advance.',
+    ),
+    (
+      'Is there a 15-day Hajj package from Pakistan?',
+      'No fixed 15-day package is published. A Hajj stay can be shorter or '
+          'longer: a shorter stay costs less in hotel nights, while a longer '
+          'one gives more time in Madinah and a gentler schedule, so length of '
+          'stay is one of the things that moves the price. Tell us how many '
+          'days you have in mind and we will quote in writing against the '
+          'current season once the Hajj Policy is announced.',
+    ),
   ];
 
   @override
@@ -444,7 +473,7 @@ class _RegisterCta extends StatelessWidget {
           children: [
             Semantics(
               headingLevel: 2,
-              child: Text('Register your interest for Hajj',
+              child: Text('Register your interest for Hajj 2027',
                   textAlign: TextAlign.center,
                   style: AppType.h1(color: Colors.white)
                       .copyWith(fontSize: 30)),
@@ -453,7 +482,8 @@ class _RegisterCta extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620),
               child: Text(
-                'Send us your city, how many are travelling and whether you '
+                'Hajj 2027 policy has not been announced yet. Send us your '
+                'city, how many are travelling and whether you '
                 'are considering the government scheme or a private '
                 'package. We will come back the day this season\'s scheme is '
                 'announced — with a real figure, in writing, and no '
