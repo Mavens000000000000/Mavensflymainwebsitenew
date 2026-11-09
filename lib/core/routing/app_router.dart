@@ -355,6 +355,41 @@ final appRouter = GoRouter(
             path: '/umrah-cost-from-pakistan',
             pageBuilder: (_, state) =>
                 _page(state, const UmrahPackagesScreen())),
+        // Family page added to the SEO manifest (tool/seo/routes.mjs)
+        // without a matching app route: the link check passed it only
+        // because the city routes read as a wildcard in source, but
+        // in-app no city matches 'family-umrah' and the page rendered
+        // NotFoundScreen. Same product screen as the Ramadan landing
+        // page above — the family page funnels to Umrah packages.
+        GoRoute(
+            path: '/umrah-packages/family-umrah',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
+        // Same runtime gap as the family page above, for the other five
+        // new Tier-1 duration pages: they exist in the SEO manifest and
+        // pass the link check through the city wildcard, but no city
+        // matches these slugs, so in-app they rendered NotFoundScreen.
+        // All five resolve to the product screen behind them.
+        GoRoute(
+            path: '/umrah-packages/5-days-umrah',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
+        GoRoute(
+            path: '/umrah-packages/7-days-umrah',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
+        GoRoute(
+            path: '/umrah-packages/14-days-umrah',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
+        GoRoute(
+            path: '/umrah-packages/15-days-umrah',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
+        GoRoute(
+            path: '/umrah-packages/short-umrah-packages',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
       ],
     ),
   ],
