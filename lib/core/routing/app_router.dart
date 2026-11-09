@@ -390,6 +390,19 @@ final appRouter = GoRouter(
             path: '/umrah-packages/short-umrah-packages',
             pageBuilder: (_, state) =>
                 _page(state, const UmrahPackagesScreen())),
+        // 10-day and 21-day duration pages (Batch 3, 2026-11-09): the
+        // 10-day page anchors the live Executive package (PKR 425,000);
+        // the 21-day page has no fixed product and is an extended /
+        // custom departure. Both resolve to the product screen, same as
+        // the other duration pages above.
+        GoRoute(
+            path: '/umrah-packages/10-days-umrah',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
+        GoRoute(
+            path: '/umrah-packages/21-days-umrah',
+            pageBuilder: (_, state) =>
+                _page(state, const UmrahPackagesScreen())),
       ],
     ),
   ],
