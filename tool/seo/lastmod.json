@@ -1,51 +1,59 @@
 {
  "/": {
-  "hash": "e8fbe8da4fd5da6f",
+  "hash": "bb1386dd5c72975a",
   "date": "2026-11-09"
  },
  "/umrah-packages": {
-  "hash": "165d4b5c081a0b2d",
+  "hash": "8e243cb5d793bad4",
   "date": "2026-11-09"
  },
  "/umrah-packages/15-days-umrah": {
-  "hash": "9880baadc7b4a0d2",
+  "hash": "73560b198877632d",
   "date": "2026-11-09"
  },
  "/umrah-packages/7-days-umrah": {
-  "hash": "d8d1101de530d6cb",
+  "hash": "75f8d9c50e452099",
   "date": "2026-11-09"
  },
  "/umrah-packages/5-days-umrah": {
-  "hash": "fcd55b17311db5f3",
+  "hash": "768847d1e5b2af82",
   "date": "2026-11-09"
  },
  "/umrah-packages/14-days-umrah": {
-  "hash": "2603f5b8d5e2603a",
+  "hash": "b373e118cb7a6f0d",
   "date": "2026-11-09"
  },
  "/umrah-packages/short-umrah-packages": {
-  "hash": "7539505d5d567717",
+  "hash": "27ff2cdd3c63be7c",
+  "date": "2026-11-09"
+ },
+ "/umrah-packages/10-days-umrah": {
+  "hash": "4de82d04fbbb5536",
+  "date": "2026-11-09"
+ },
+ "/umrah-packages/21-days-umrah": {
+  "hash": "94d7fb536f0c4f70",
   "date": "2026-11-09"
  },
  "/umrah-cost-from-pakistan": {
-  "hash": "9e89105bfec00567",
+  "hash": "f19e9b4b15da3cb0",
   "date": "2026-11-09"
  },
  "/umrah-packages/family-umrah": {
-  "hash": "7340c88d77030475",
+  "hash": "70fac454fc9772a2",
   "date": "2026-11-09"
  },
  "/hajj-packages": {
-  "hash": "94cd0262f14bd573",
+  "hash": "70109db523bfb7bd",
   "date": "2026-11-09"
  },
  "/group-tickets": {
-  "hash": "e899f57a11e1345e",
-  "date": "2026-08-08"
+  "hash": "e627771d84854781",
+  "date": "2026-11-09"
  },
  "/plan": {
-  "hash": "bedfc30858ff9a0e",
-  "date": "2026-10-24"
+  "hash": "bff496f1f488aab4",
+  "date": "2026-11-09"
  },
  "/umrah-visa-assistance": {
   "hash": "a0e7904989c9fe47",
@@ -56,48 +64,48 @@
   "date": "2026-11-09"
  },
  "/package/umrah-economy-15": {
-  "hash": "2462c0ca2129ee9f",
+  "hash": "cfc00e26688e70d3",
   "date": "2026-11-09"
  },
  "/package/umrah-executive-10": {
-  "hash": "8779fa72439e3575",
-  "date": "2026-08-05"
+  "hash": "02674563b1569368",
+  "date": "2026-11-09"
  },
  "/package/umrah-vip-7": {
-  "hash": "2cbfc55bad2bc37f",
-  "date": "2026-08-05"
+  "hash": "15cea6ff6ebcce6d",
+  "date": "2026-11-09"
  },
  "/package/baku-tour": {
-  "hash": "357854c7b5838034",
-  "date": "2026-08-10"
+  "hash": "a1a11956d926947d",
+  "date": "2026-11-09"
  },
  "/package/4-countries-tour": {
-  "hash": "3053cac30f790c60",
-  "date": "2026-08-10"
+  "hash": "0cab686dcd3aabe3",
+  "date": "2026-11-09"
  },
  "/package/turkey-tour": {
-  "hash": "6db3a1d92cfecf14",
-  "date": "2026-08-08"
+  "hash": "209739f473fa0ac7",
+  "date": "2026-11-09"
  },
  "/package/dubai-tour": {
-  "hash": "707afb368839814c",
+  "hash": "5f2baa745090feaa",
   "date": "2026-11-09"
  },
  "/package/maldives-honeymoon": {
-  "hash": "833029315f59ddf6",
-  "date": "2026-08-05"
+  "hash": "aecdc845629d4bfc",
+  "date": "2026-11-09"
  },
  "/package/malaysia-tour": {
-  "hash": "47975d5cff97168c",
-  "date": "2026-08-08"
+  "hash": "df5fee35e59bd67e",
+  "date": "2026-11-09"
  },
  "/package/thailand-tour": {
-  "hash": "5ed486ecf41eb865",
-  "date": "2026-08-05"
+  "hash": "fbd7a6e1c132bc15",
+  "date": "2026-11-09"
  },
  "/visas": {
-  "hash": "6548cf6c29259e64",
-  "date": "2026-08-08"
+  "hash": "d17b55fcce349f6a",
+  "date": "2026-11-09"
  },
  "/visas/saudi-arabia-umrah": {
   "hash": "d787240617c1e71a",
@@ -180,87 +188,87 @@
   "date": "2026-11-09"
  },
  "/destinations": {
-  "hash": "ea1a4fcd0bfe8264",
-  "date": "2026-08-05"
+  "hash": "f3331a181b3d489b",
+  "date": "2026-11-09"
  },
  "/destinations/makkah": {
-  "hash": "42eecc370f3e7f24",
+  "hash": "9040a4083abc0666",
   "date": "2026-11-09"
  },
  "/destinations/madinah": {
-  "hash": "3c23d3b019c91b1d",
+  "hash": "c7fa4f82531be320",
   "date": "2026-11-09"
  },
  "/destinations/jeddah": {
-  "hash": "7ba17f5bb8da22c5",
+  "hash": "c488f308c33751e6",
   "date": "2026-11-09"
  },
  "/destinations/taif": {
-  "hash": "fdaec34ff991cd19",
+  "hash": "71c6fcf685676e21",
   "date": "2026-11-09"
  },
  "/destinations/dubai": {
-  "hash": "1bc4612fc240d01b",
+  "hash": "d6f3107d09237967",
   "date": "2026-11-09"
  },
  "/destinations/abu-dhabi": {
-  "hash": "40de89bc58b2ed92",
+  "hash": "3a7854f7213c6c68",
   "date": "2026-11-09"
  },
  "/destinations/istanbul": {
-  "hash": "6852179b79c39a2f",
+  "hash": "be43ef14d643d45e",
   "date": "2026-11-09"
  },
  "/destinations/cappadocia": {
-  "hash": "425e5132eb736cbc",
+  "hash": "261c1cbfa4c9a83a",
   "date": "2026-11-09"
  },
  "/destinations/baku": {
-  "hash": "14b29e506121c45d",
+  "hash": "d7881831cad15728",
   "date": "2026-11-09"
  },
  "/destinations/doha": {
-  "hash": "12a78fa2fe9d9273",
+  "hash": "3ff367e78f992860",
   "date": "2026-11-09"
  },
  "/destinations/cairo": {
-  "hash": "c56977cabc3a86da",
+  "hash": "e9f3252decfddc60",
   "date": "2026-11-09"
  },
  "/destinations/kuala-lumpur": {
-  "hash": "6b7854b4307aed4f",
+  "hash": "74195da8ce9aca4f",
   "date": "2026-11-09"
  },
  "/destinations/langkawi": {
-  "hash": "add5cd6029685f6e",
+  "hash": "ec120ff6c4095666",
   "date": "2026-11-09"
  },
  "/destinations/bangkok": {
-  "hash": "cee4590ebfbb82b3",
+  "hash": "a384244e656b52e3",
   "date": "2026-11-09"
  },
  "/destinations/phuket": {
-  "hash": "96a142aa88dec4e6",
+  "hash": "67f2cb801163d20f",
   "date": "2026-11-09"
  },
  "/destinations/maldives": {
-  "hash": "605fd7ebade37d5b",
-  "date": "2026-08-05"
+  "hash": "63a9b1a7373be874",
+  "date": "2026-11-09"
  },
  "/destinations/singapore": {
-  "hash": "672e3e04ac4ca455",
+  "hash": "06b9570e1c505524",
   "date": "2026-11-09"
  },
  "/destinations/paris": {
-  "hash": "089150f5c8b74164",
+  "hash": "9a019b3c0bbbfa53",
   "date": "2026-11-09"
  },
  "/destinations/london": {
-  "hash": "60c59f89dbcba9c6",
+  "hash": "4d60124b4a671d0b",
   "date": "2026-11-09"
  },
  "/destinations/switzerland": {
-  "hash": "f97bec01c15d3476",
+  "hash": "ff62f20184eda5ce",
   "date": "2026-11-09"
  },
  "/guides": {
@@ -272,39 +280,39 @@
   "date": "2026-11-09"
  },
  "/guides/ihram-guide": {
-  "hash": "ca286417c6738bd1",
+  "hash": "0c29cd7d99555ab8",
   "date": "2026-11-09"
  },
  "/guides/ziyarat-makkah": {
-  "hash": "6ccf69285c4cfbf6",
+  "hash": "d92b69c24b26f0f1",
   "date": "2026-11-09"
  },
  "/guides/ziyarat-madinah": {
-  "hash": "aa07e5e2bb016885",
+  "hash": "f0628bc7b73b6851",
   "date": "2026-11-09"
  },
  "/guides/umrah-packing-checklist": {
-  "hash": "ba6676d071394617",
+  "hash": "309e5a2df6b52470",
   "date": "2026-11-09"
  },
  "/guides/umrah-with-family": {
-  "hash": "eeed949be7dc89d3",
+  "hash": "dc5dd812101a0c04",
   "date": "2026-11-09"
  },
  "/guides/best-time-for-umrah": {
-  "hash": "d14dff6bc25facd5",
+  "hash": "26416fe4a3ea2413",
   "date": "2026-11-09"
  },
  "/guides/first-international-trip": {
-  "hash": "f33f3a283c8108fd",
+  "hash": "873aa401e3f799b3",
   "date": "2026-11-09"
  },
  "/guides/halal-travel-tips": {
-  "hash": "1be99d3434388033",
+  "hash": "4f1d1938d5ef457e",
   "date": "2026-11-09"
  },
  "/guides/travel-insurance-why": {
-  "hash": "e97965f4038dbbe4",
+  "hash": "a13b336d3f3cfe3a",
   "date": "2026-11-09"
  },
  "/guides/nusuk-app-guide": {
@@ -384,43 +392,43 @@
   "date": "2026-10-29"
  },
  "/travel-assistant": {
-  "hash": "f397677fc18f7ac8",
-  "date": "2026-08-05"
+  "hash": "eea93e9bc9436bcc",
+  "date": "2026-11-09"
  },
  "/about": {
-  "hash": "04cf75f08bbd7914",
-  "date": "2026-10-24"
+  "hash": "4dcd886e6476de5d",
+  "date": "2026-11-09"
  },
  "/contact": {
-  "hash": "d99d7061ac2865ef",
-  "date": "2026-10-26"
+  "hash": "ff6d3a8910d0e1d7",
+  "date": "2026-11-09"
  },
  "/faqs": {
   "hash": "d5dac52323f7b90d",
   "date": "2026-11-09"
  },
  "/reviews": {
-  "hash": "e89b9e515bae4622",
-  "date": "2026-10-29"
+  "hash": "4c38da1d0748b87d",
+  "date": "2026-11-09"
  },
  "/info/terms-and-conditions": {
-  "hash": "b4415fb5249180e2",
-  "date": "2026-08-09"
+  "hash": "f318ee70af57fae9",
+  "date": "2026-11-09"
  },
  "/info/privacy-policy": {
-  "hash": "e1c527a69e1ad196",
-  "date": "2026-08-09"
+  "hash": "d238467cef08ea1b",
+  "date": "2026-11-09"
  },
  "/info/refund-policy": {
-  "hash": "d6a2f7a199010793",
-  "date": "2026-08-05"
+  "hash": "82ad07f058dc184c",
+  "date": "2026-11-09"
  },
  "/info/payment-methods": {
-  "hash": "ac7f58acd786ef0e",
-  "date": "2026-10-26"
+  "hash": "0874b5222cd8cb26",
+  "date": "2026-11-09"
  },
  "/ramadan-umrah-packages-2027": {
-  "hash": "56f9d25308d28da7",
+  "hash": "e79ff9665e189e9c",
   "date": "2026-11-09"
  },
  "/umrah-packages/lahore": {

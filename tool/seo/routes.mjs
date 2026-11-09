@@ -91,6 +91,7 @@ const packages = [
   {
     id: 'umrah-executive-10', title: 'Executive Umrah Package', days: 10, nights: 9, price: 425000,
     subtitle: 'Closer hotels, shorter stay, premium comfort',
+    seoDesc: '10-day Executive Umrah package from Pakistan — priced from PKR 425,000 per person. Visa, flights, hotels, transfers & Ziyarat included. Book on WhatsApp.',
     detail: '10 days / 9 nights with hotels closer to Haram, visa, return airfare, private transfers and guided Ziyarat — premium comfort on a working-family schedule.',
     extraBody:
       '<h2>Closer hotels, shorter stay</h2>' +
@@ -105,6 +106,7 @@ const packages = [
   {
     id: 'umrah-vip-7', title: 'VIP Umrah Package', days: 8, nights: 7, price: 695000,
     subtitle: 'Five-star Haram-view stay for the ultimate experience',
+    seoDesc: '8-day VIP Umrah package from Pakistan — priced from PKR 695,000 per person. Haram-view hotels, visa, flights & VIP transfers included. Book on WhatsApp.',
     detail: '7 nights in five-star Haram-view hotels with VIP transfers, visa, return airfare and a dedicated coordinator throughout your pilgrimage.',
     extraBody:
       '<h2>Five-star Haram-view stay</h2>' +
@@ -119,6 +121,7 @@ const packages = [
   {
     id: 'baku-tour', title: 'Azerbaijan Tour Package', days: 5, nights: 4, price: 240000,
     subtitle: 'The Land of Fire — city lights, old town & Caspian shores',
+    seoDesc: '5-day Azerbaijan tour from Pakistan — priced from PKR 240,000 per person. Flights, hotels, visa support & guided tours included. Book on WhatsApp.',
     detail: '4 nights in Baku including visa processing assistance, return airfare, hotel, airport transfers and guided tours — the Old City, Ateshgah Fire Temple, Yanar Dag and a full-day Baku city tour. Azerbaijan is one of the easiest visas for Pakistani travelers. Meals are not included.',
     extraBody:
       '<h2>Baku in 4 nights</h2>' +
@@ -133,6 +136,7 @@ const packages = [
   {
     id: '4-countries-tour', title: '4 Countries Tour', days: 10, nights: 9, price: 475000,
     subtitle: 'Sri Lanka · Thailand · Indonesia · Malaysia — one journey, four countries',
+    seoDesc: '10-day 4 Countries tour from Pakistan — priced from PKR 475,000 per person. Flights, hotels, visa support & guided tours included. Book on WhatsApp.',
     detail: '9 nights across Sri Lanka, Thailand, Indonesia and Malaysia in one itinerary with visa guidance, flights, premium hotels, daily breakfast and guided sightseeing — our signature multi-country group tour from Pakistan.',
     extraBody:
       '<h2>Four countries, one journey</h2>' +
@@ -147,6 +151,7 @@ const packages = [
 {
     id: 'turkey-tour', title: 'Turkey Tour — Istanbul & Cappadocia', days: 8, nights: 7, price: 320000,
     subtitle: 'Two continents, hot-air balloons and Ottoman grandeur',
+    seoDesc: '8-day Turkey tour from Pakistan — priced from PKR 320,000 per person. Flights, hotels, visa support & guided tours included. Book on WhatsApp.',
     detail: '7 nights split between Istanbul and Cappadocia with return airfare from Pakistan, hotels, daily breakfast, Turkey e-visa/sticker visa assistance, and guided tours of the Blue Mosque, Hagia Sophia, Topkapi Palace, the Bosphorus and the Grand Bazaar — plus the fairy-chimney valleys of Cappadocia with an optional dawn hot-air-balloon add-on. A halal-friendly favorite for families and honeymooners.',
     extraBody:
       '<h2>Istanbul and Cappadocia in 7 nights</h2>' +
@@ -161,6 +166,7 @@ const packages = [
   {
     id: 'dubai-tour', title: 'Dubai Tour from Lahore', days: 5, nights: 4, price: 245000,
     subtitle: 'Superlatives in the desert — sky, sea and souqs',
+    seoDesc: '5-day Dubai tour from Lahore — priced from PKR 245,000 per person. Flights, hotels, visa support & guided tours included. Book on WhatsApp.',
     detail: 'Dubai tour package from Lahore (LHE) — 5 days / 4 nights in Dubai with return airfare from Pakistan, hotel, daily breakfast, UAE visit-visa processing (3–5 working days, Ok-to-Board where required), airport transfers and a guided city tour taking in Burj Khalifa, Dubai Mall and the fountain show, the Marina and a desert safari with dinner. Easy to combine with Abu Dhabi on the same UAE visa.',
     type: 'tour',
     extraBody:
@@ -174,6 +180,7 @@ const packages = [
   {
     id: 'maldives-honeymoon', title: 'Maldives Honeymoon Escape', days: 6, nights: 5, price: 385000,
     subtitle: 'Overwater villas in a turquoise infinity',
+    seoDesc: '6-day Maldives honeymoon escape from Pakistan — priced from PKR 385,000 per person. Overwater villas, flights, hotels & visa on arrival. Book on WhatsApp.',
     detail: '5 nights in the Maldives with return airfare from Pakistan, resort or overwater-villa stay, speedboat or seaplane transfer, daily breakfast and a romantic honeymoon touch. Pakistani passport holders receive a free 30-day visa on arrival — the simplest luxury honeymoon from Pakistan, with snorkeling, sandbank picnics and sunset cruises on request.',
     extraBody:
       '<h2>Honeymoon in the Maldives</h2>' +
@@ -188,6 +195,7 @@ const packages = [
   {
     id: 'malaysia-tour', title: 'Malaysia Tour — Kuala Lumpur & Langkawi', days: 7, nights: 6, price: 265000,
     subtitle: 'Twin towers, street food and island beaches',
+    seoDesc: '7-day Malaysia tour from Pakistan — priced from PKR 265,000 per person. Flights, hotels, visa support & guided tours included. Book on WhatsApp.',
     detail: '6 nights across Kuala Lumpur and the island of Langkawi with return airfare from Pakistan, hotels, daily breakfast, Malaysia e-visa assistance (3–5 working days) and guided sightseeing — the Petronas Twin Towers, Batu Caves and KL city tour, then the Langkawi cable car, island-hopping and beaches. Abundant halal food makes it an easy first long-haul trip for families.',
     extraBody:
       '<h2>Kuala Lumpur and Langkawi in 6 nights</h2>' +
@@ -752,7 +760,7 @@ const umrahDetailTable =
   '</table>' +
   '<p>The exact uplift for triple and double/twin depends on the hotel and season and is confirmed before booking — message us for your family or group’s per-person rate.</p>' +
   '<p>Prefer to plan by departure city? See Umrah packages from <a href="/umrah-packages/lahore">Lahore</a>, <a href="/umrah-packages/karachi">Karachi</a>, <a href="/umrah-packages/islamabad">Islamabad</a> and other cities for fares matched to your local airport.</p>' +
-  '<p>Prefer to plan by duration? See our <a href="/umrah-packages/5-days-umrah">5-day Umrah package</a>, <a href="/umrah-packages/7-days-umrah">7-day Umrah package</a>, <a href="/umrah-packages/14-days-umrah">14-day Umrah package</a>, <a href="/umrah-packages/15-days-umrah">15-day Umrah package</a> and <a href="/umrah-packages/short-umrah-packages">short Umrah packages (5, 7 &amp; 10 days)</a>.</p>' +
+  '<p>Prefer to plan by duration? See our <a href="/umrah-packages/5-days-umrah">5-day Umrah package</a>, <a href="/umrah-packages/7-days-umrah">7-day Umrah package</a>, <a href="/umrah-packages/10-days-umrah">10-day Umrah package</a>, <a href="/umrah-packages/14-days-umrah">14-day Umrah package</a>, <a href="/umrah-packages/15-days-umrah">15-day Umrah package</a>, <a href="/umrah-packages/21-days-umrah">21-day Umrah package</a> and <a href="/umrah-packages/short-umrah-packages">short Umrah packages (5, 7 &amp; 10 days)</a>.</p>' +
   '<p>Travelling as a family, or working out the total cost? See our <a href="/umrah-packages/family-umrah">family Umrah packages</a> and the <a href="/umrah-cost-from-pakistan">Umrah cost breakdown from Pakistan</a>.</p>';
 
 export const routes = [];
@@ -987,7 +995,75 @@ routes.push({
   ],
 });
 
-// -- Umrah cost guide (V2 Tier-1, 2026-11-09)
+// -- 10-day Umrah packages (Batch 3, 2026-11-09)
+// Anchors the live Executive 10-day package (PKR 425,000, 10 days /
+// 9 nights) — the only fixed 10-day product. GSC evidence: "10 days
+// umrah package from lahore 2026", 111 impressions, pos 41.5.
+routes.push({
+  path: '/umrah-packages/10-days-umrah',
+  title: '10-Day Umrah Package Pakistan from PKR 425,000',
+  desc: '10-day Umrah package from Pakistan: Executive 10 days / 9 nights from PKR 425,000. Nusuk e-visa, return airfare, hotels, transfers & Ziyarat included.',
+  h1: '10-Day Umrah Package from Pakistan',
+  body:
+    '<p><strong>Our <a href="/package/umrah-executive-10">10-day Executive Umrah package</a> starts at PKR 425,000 per person</strong> — 10 days / 9 nights in Makkah and Madinah with hotels closer to the Haram, visa, return airfare, private transfers and guided Ziyarat. Premium comfort on a working-family schedule.</p>' +
+    '<h2>10-day Umrah prices 2026</h2>' + umrahTable +
+    '<h2>What is included</h2><ul><li>Umrah e-visa processed via Nusuk (3–7 working days)</li><li>Return international airfare from your departure city</li><li>Makkah and Madinah hotels (distance to Haram varies by package)</li><li>Airport and inter-city transfers</li><li>Guided Ziyarat in both holy cities</li><li>WhatsApp support throughout your journey</li></ul>' +
+    '<p>Prefer a longer stay? See our <a href="/umrah-packages/15-days-umrah">15-day Umrah package (Economy, PKR 285,000)</a> or a <a href="/umrah-packages/21-days-umrah">21-day Umrah stay</a>. Prefer a shorter stay? See the <a href="/package/umrah-vip-7">8-day VIP package (PKR 695,000)</a>. Planning by city? See Umrah packages from <a href="/umrah-packages/lahore">Lahore</a>, <a href="/umrah-packages/karachi">Karachi</a> and <a href="/umrah-packages/islamabad">Islamabad</a>.</p>' +
+    '<p>Travelling in Ramadan? See our <a href="/ramadan-umrah-packages-2027">Ramadan Umrah packages 2027</a> (~18 Feb–19 Mar 2027, PKR 450,000–1,200,000+ per person).</p>' +
+    faqHtml([
+      ['How much does a 10-day Umrah package from Pakistan cost?', 'Our 10-day Executive package starts at PKR 425,000 per person — 10 days / 9 nights with hotels closer to the Haram, visa, return airfare, private transfers and guided Ziyarat. Rates are confirmed before booking.'],
+      ['Which departure cities offer the 10-day Umrah package?', 'Lahore, Karachi, Islamabad and all other Pakistani cities — fares are adjusted to your departure airport.'],
+      ['Can you customise the 10-day package for my family?', 'Yes. Durations, hotel classes and departure cities are all adjustable; group and family discounts apply. Message us on WhatsApp for a same-day quote.'],
+    ]) + CONTACT_P,
+  jsonld: [
+    productSchema(packages.find((p) => p.id === 'umrah-executive-10')),
+    faqSchema([
+      ['How much does a 10-day Umrah package from Pakistan cost?', 'Our 10-day Executive package starts at PKR 425,000 per person — 10 days / 9 nights with hotels closer to the Haram, visa, return airfare, private transfers and guided Ziyarat. Rates are confirmed before booking.'],
+      ['Which departure cities offer the 10-day Umrah package?', 'Lahore, Karachi, Islamabad and all other Pakistani cities — fares are adjusted to your departure airport.'],
+      ['Can you customise the 10-day package for my family?', 'Yes. Durations, hotel classes and departure cities are all adjustable; group and family discounts apply. Message us on WhatsApp for a same-day quote.'],
+    ]),
+    breadcrumbs([['Home', '/'], ['Umrah Packages', '/umrah-packages'], ['10-Day Umrah Package', '/umrah-packages/10-days-umrah']]),
+  ],
+});
+
+// -- 21-day Umrah packages (Batch 3, 2026-11-09)
+// HONESTY NOTE: MavensFly has NO fixed 21-day Umrah package in live
+// data. The longest standard package is Economy at 15 days / 14 nights
+// (PKR 285,000). This page says so plainly and offers a 21-day stay as
+// an extended / custom departure priced on WhatsApp. Do NOT add a fixed
+// 21-day from-price here until the desk publishes one — a 21-day price
+// would be invented. ("21 days" elsewhere in code is a free-date-change
+// window, 21 days before travel — not a product.)
+routes.push({
+  path: '/umrah-packages/21-days-umrah',
+  title: '21-Day Umrah Package Pakistan | MavensFly',
+  desc: '21-day Umrah from Pakistan: longest standard package is 15 days / 14 nights from PKR 285,000; longer stays and extensions priced on WhatsApp.',
+  h1: '21-Day Umrah Packages from Pakistan',
+  body:
+    '<p><strong>We do not publish a fixed 21-day Umrah package</strong> — our longest standard package is the 15-day Economy, from PKR 285,000 per person (15 days / 14 nights). A 21-day stay is available as an extended or custom departure: tell us your dates, departure city and hotel preference on WhatsApp and we price it for you. No fixed 21-day from-price is published here, because fares and hotel rates vary by dates — we do not publish a figure we cannot stand behind.</p>' +
+    '<h2>Umrah prices 2026 — compare all durations</h2>' + umrahTable +
+    '<h2>21 din ka Umrah package — keemat</h2>' +
+    '<p>Pakistan se 21 din ka Umrah: hamara sab se lamba standard package 15 din ka Economy hai, PKR 285,000 se shuru — visa, return airfare, Makkah aur Madinah mein hotel, transfers aur Ziyarat shamil hain. 21 din ka stay extended ya custom departure ke tor par mil sakta hai; keemat aap ki dates aur sheher ke hisab se WhatsApp par batayi jati hai.</p>' +
+    '<p>Prefer our longest standard stay? See our <a href="/umrah-packages/15-days-umrah">15-day Umrah package (Economy, PKR 285,000)</a>. Prefer a shorter stay? See the <a href="/umrah-packages/10-days-umrah">10-day Executive package (PKR 425,000)</a>. Planning by city? See Umrah packages from <a href="/umrah-packages/lahore">Lahore</a>, <a href="/umrah-packages/karachi">Karachi</a> and <a href="/umrah-packages/islamabad">Islamabad</a>.</p>' +
+    '<p>Travelling in Ramadan? See our <a href="/ramadan-umrah-packages-2027">Ramadan Umrah packages 2027</a> (~18 Feb–19 Mar 2027, PKR 450,000–1,200,000+ per person).</p>' +
+    faqHtml([
+      ['Is there a 21-day Umrah package from Pakistan?', 'We do not publish a fixed 21-day package. Our longest standard package is the 15-day Economy, from PKR 285,000 per person. A 21-day stay is available as an extended or custom departure — dates, hotels and flights are priced for you on WhatsApp, and no fixed 21-day from-price is published because fares vary by departure city and dates.'],
+      ['What is the cheapest Umrah package from Pakistan?', 'Our 15-day Economy package at PKR 285,000 per person is the most affordable, with comfortable family-suitable hotels and all essentials included.'],
+      ['What is included in a MavensFly Umrah package?', 'Every MavensFly Umrah package includes the Umrah e-visa, return airfare from Pakistan, hotels in Makkah and Madinah, airport transfers and guided Ziyarat.'],
+    ]) + CONTACT_P,
+  jsonld: [
+    productSchema(packages.find((p) => p.id === 'umrah-economy-15')),
+    faqSchema([
+      ['Is there a 21-day Umrah package from Pakistan?', 'We do not publish a fixed 21-day package. Our longest standard package is the 15-day Economy, from PKR 285,000 per person. A 21-day stay is available as an extended or custom departure — dates, hotels and flights are priced for you on WhatsApp, and no fixed 21-day from-price is published because fares vary by departure city and dates.'],
+      ['What is the cheapest Umrah package from Pakistan?', 'Our 15-day Economy package at PKR 285,000 per person is the most affordable, with comfortable family-suitable hotels and all essentials included.'],
+      ['What is included in a MavensFly Umrah package?', 'Every MavensFly Umrah package includes the Umrah e-visa, return airfare from Pakistan, hotels in Makkah and Madinah, airport transfers and guided Ziyarat.'],
+    ]),
+    breadcrumbs([['Home', '/'], ['Umrah Packages', '/umrah-packages'], ['21-Day Umrah Package', '/umrah-packages/21-days-umrah']]),
+  ],
+});
+
+
+// -- Umrah cost guide
 // Component breakdown using ONLY figures already live on this site:
 // visa feePkr (visas[0], live line 129), /flights fare bands
 // (FLIGHTS_BODY, live lines 917-932), /hotels nightly bands
@@ -1318,7 +1394,7 @@ for (const p of packages) {
 // -- Visas hub
 routes.push({
   path: '/visas',
-  title: 'Visit Visas from Pakistan — 15+ Countries | MavensFly',
+  title: 'Visit Visas from Pakistan — 19 Countries | MavensFly',
   desc: 'Visit visa assistance for Pakistani passport holders: Turkey, UAE/Dubai, UK, Schengen, Malaysia, Thailand, Azerbaijan & more. Requirements, fees and honest file preparation.',
   h1: 'Visit Visa Assistance by Country',
   body:
