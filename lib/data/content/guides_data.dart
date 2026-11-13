@@ -320,7 +320,8 @@ const guides = <Guide>[
       GuideSection('The documents',
           'A machine-readable passport valid at least six months beyond '
           'travel, a recent white-background photograph, proof of the '
-          'meningococcal ACWY vaccination, and confirmed hotel and return '
+          'meningococcal ACWY vaccination and a polio vaccination certificate '
+          '(required for travellers from Pakistan), and confirmed hotel and return '
           'flight bookings. Women no longer require a mahram under '
           'current Saudi rules, though some airlines and agents still ask '
           '— we confirm the position for your dates rather than quoting '
@@ -347,15 +348,20 @@ const guides = <Guide>[
   Guide(
     slug: 'umrah-health-and-vaccinations',
     title: 'Health and Vaccinations for Umrah',
-    tagline: 'The one required jab, and the things that actually go wrong',
+    tagline: 'The two required jabs, and the things that actually go wrong',
     category: 'umrah',
     sections: [
-      GuideSection('The required vaccination',
+      GuideSection('The required vaccinations',
           'Saudi Arabia requires proof of meningococcal ACWY vaccination '
-          'for pilgrims, given at least ten days before arrival and valid '
-          'for a defined period. Get it early: leaving it to the last '
-          'week is the single most common reason a file is not ready in '
-          'time. Keep the certificate with your passport.'),
+          'for pilgrims, given at least ten days before arrival — a '
+          'conjugate vaccine is valid for 5 years, a polysaccharide '
+          'vaccine for 3 years, and the certificate must state the '
+          'vaccine name and date. Travellers from Pakistan must also show '
+          'a polio vaccination certificate: at least one dose of bOPV or '
+          'IPV, ideally within the previous 12 months and at least four '
+          'weeks before arrival. Get both jabs early: leaving them to '
+          'the last week is the single most common reason a file is not '
+          'ready in time. Keep both certificates with your passport.'),
       GuideSection('Heat is the real risk',
           'Makkah regularly exceeds 40°C from late spring to early autumn, '
           'and the marble around the Haram radiates it back. Most medical '
@@ -734,9 +740,10 @@ const guides = <Guide>[
           'without intention obliges a damm.'),
       GuideSection('Booking the vaccination too late',
           'The meningococcal ACWY vaccination must be given at least ten '
-          'days before arrival. Every season we have travelers who leave '
-          'it to the final week and have to move their dates. Do it '
-          'first, not last.'),
+          'days before arrival, and the polio dose at least four weeks '
+          'before arrival. Every season we have travelers who leave them '
+          'to the final week and have to move their dates. Do them first, '
+          'not last.'),
       GuideSection('Believing a permit can be bought',
           'Rawdah permits are free and issued only through Nusuk. Nobody '
           'can sell you one, prioritise you, or arrange it outside the '

@@ -179,7 +179,8 @@ const faqs = <FaqItem>[
       'season can take longer — apply early.',
       category: 'Umrah'),
   FaqItem('Can women travel for Umrah without a mahram?',
-      'Saudi policy has relaxed mahram rules for many age groups, but '
+      'No. Saudi Arabia no longer requires a mahram for women '
+      'performing Umrah. Some airlines and agents still ask, so '
       'requirements change — ask our team for the current policy for '
       'your case.',
       category: 'Umrah'),
