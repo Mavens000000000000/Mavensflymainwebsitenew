@@ -20,6 +20,7 @@ import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'finance_statement.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/voucher_pdf_button.dart';
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -782,6 +783,18 @@ class _VoucherTile extends ConsumerWidget {
                       : cc.textPrimary,
                   decoration:
                       txn.voided ? TextDecoration.lineThrough : null)),
+          // Per-voucher PDF download (owner request 2026-11-16): one tap
+          // per row, file named after the voucher ref. Gated on the
+          // `export` permission — the same gate as the whole-register
+          // PDF export above. The icon is a neutral download, NOT the
+          // red block icon beside it (that is VOID). A voided voucher
+          // still downloads, stamped VOID in the PDF.
+          if (ref.watch(finPermsProvider).can('export'))
+            VoucherPdfDownloadButton(
+                txn: txn,
+                debit: debit,
+                credit: credit,
+                partyName: partyName),
           if (!txn.approved &&
               !txn.voided &&
               ref.watch(finPermsProvider).can('approve'))
