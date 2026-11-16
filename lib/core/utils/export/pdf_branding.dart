@@ -27,7 +27,7 @@ const _headerMeta = PdfColor.fromInt(0xFF9FC3E8);
 /// The WHITE silhouette on purpose: every mfDocHeader draws the logo
 /// on the navy band, where the site's navy logo was invisible. The
 /// navy original stays at assets/images/logo.png for white
-/// backgrounds (the website header).
+/// backgrounds (the website header) — see [mfLogoImageNavy].
 Uint8List? _logoBytes;
 bool _logoTried = false;
 
@@ -42,6 +42,26 @@ Future<pw.MemoryImage?> mfLogoImage() async {
     }
   }
   return _logoBytes == null ? null : pw.MemoryImage(_logoBytes!);
+}
+
+/// The NAVY logo — the admin's own brand logo (BrandLogo,
+/// assets/images/logo.png). For documents whose header is WHITE
+/// (the voucher proforma), where the white silhouette would be
+/// invisible. Same caching pattern as [mfLogoImage].
+Uint8List? _logoNavyBytes;
+bool _logoNavyTried = false;
+
+Future<pw.MemoryImage?> mfLogoImageNavy() async {
+  if (!_logoNavyTried) {
+    _logoNavyTried = true;
+    try {
+      final data = await rootBundle.load('assets/images/logo.png');
+      _logoNavyBytes = data.buffer.asUint8List();
+    } catch (_) {
+      _logoNavyBytes = null;
+    }
+  }
+  return _logoNavyBytes == null ? null : pw.MemoryImage(_logoNavyBytes!);
 }
 
 /// Document-wide type theme on the bundled brand fonts.
@@ -94,6 +114,10 @@ const Map<String, PdfColor> _statusColors = {
   'UNPAID': PdfColor.fromInt(0xFFB3261E),
   'EXPIRED': PdfColor.fromInt(0xFFB3261E),
   'CANCELLED': PdfColor.fromInt(0xFFB3261E),
+  // A voided accounting voucher (MF-VCH-…) is stamped VOID in its PDF
+  // header — same red as CANCELLED, because it is excluded from every
+  // balance and report. Added for the per-voucher PDF download.
+  'VOID': PdfColor.fromInt(0xFFB3261E),
 };
 
 /// Shared premium document header: a full-width navy band with the
