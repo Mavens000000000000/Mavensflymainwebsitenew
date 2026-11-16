@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/finance_providers.dart';
@@ -126,9 +127,23 @@ final finPermsProvider = Provider<FinanceUser>((ref) {
 final staffListProvider = StreamProvider<List<StaffMember>>((ref) {
   if (!FirebaseBootstrap.initialized) return Stream.value(const []);
   return FirebaseFirestore.instance.collection('staff').snapshots().map(
-      (s) => s.docs
-          .map((d) => StaffMember.fromMap(d.id, d.data()))
-          .toList(growable: false));
+    (s) {
+      // One malformed staff doc must not kill the whole list: parse
+      // each doc on its own and skip the ones that still fail
+      // (REG-015 class — a Timestamp `createdAt` used to do exactly
+      // that). The skip is logged so a bad doc stays visible in
+      // DevTools instead of silently vanishing from the list.
+      final out = <StaffMember>[];
+      for (final d in s.docs) {
+        try {
+          out.add(StaffMember.fromMap(d.id, d.data()));
+        } catch (e) {
+          debugPrint('staffListProvider: skipping ${d.id}: $e');
+        }
+      }
+      return out;
+    },
+  );
 });
 
 /// Live packages straight from Firestore — NO sample fallback.
@@ -221,6 +236,31 @@ final _rawBookingsProvider =
           s.docs.map((d) => (d.id, d.data())).toList(growable: false));
 });
 
+/// Firestore dates arrive in three shapes (Timestamp, ISO string,
+/// millis int): the web console and `FieldValue.serverTimestamp()`
+/// both write real Timestamps, while `toMap()` writes ISO strings.
+/// Never cast a date field to String first — a Timestamp cast throws
+/// `type 'Timestamp' is not a subtype of type 'String?'` and kills
+/// the whole leads pipeline (`leadsProvider` maps EVERY inquiry and
+/// booking doc through `_leadFromInquiry` / `_leadFromBooking` with
+/// no per-doc try/catch — same class as the staff-list crash, web
+/// admin, 2026-11-16). Same shape as the `_dt` helper in the staff
+/// app (`lib/models/staff_member.dart`, REG-015, 2026-11-11) and in
+/// the model files. Uses dynamic dispatch on `millisecondsSinceEpoch`
+/// so this file needs no `cloud_firestore` import. (`_dt` is
+/// library-private, so each file carries its own copy.)
+DateTime? _dt(dynamic v) {
+  if (v == null) return null;
+  if (v is DateTime) return v.toLocal();
+  try {
+    final ms = (v as dynamic).millisecondsSinceEpoch as int;
+    return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  } catch (_) {}
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
+  return null;
+}
+
 Lead _leadFromInquiry(String id, Map<String, dynamic> m) => Lead(
       id: id,
       kind: LeadKind.inquiry,
@@ -239,10 +279,8 @@ Lead _leadFromInquiry(String id, Map<String, dynamic> m) => Lead(
               .id,
       status: LeadStatus.byId(m['status'] as String? ??
           ((m['handled'] as bool? ?? false) ? 'won' : 'new')),
-      followUpAt:
-          DateTime.tryParse(m['followUpAt'] as String? ?? '')?.toLocal(),
-      createdAt:
-          DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+      followUpAt: _dt(m['followUpAt']),
+      createdAt: _dt(m['createdAt']),
       raw: m,
     );
 
@@ -262,10 +300,8 @@ Lead _leadFromBooking(String id, Map<String, dynamic> m) => Lead(
                   kUnroutedDepartment)
               .id,
       status: LeadStatus.byId(m['crmStatus'] as String? ?? 'new'),
-      followUpAt:
-          DateTime.tryParse(m['followUpAt'] as String? ?? '')?.toLocal(),
-      createdAt:
-          DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+      followUpAt: _dt(m['followUpAt']),
+      createdAt: _dt(m['createdAt']),
       raw: m,
     );
 
