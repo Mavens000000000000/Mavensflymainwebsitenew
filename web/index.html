@@ -264,9 +264,19 @@
          decodes progressively, so on a slow connection the first thing
          a visitor saw was half a wordmark — a plane and two dashes,
          which reads as a broken image rather than a loading one. -->
-    <img src="assets/assets/images/logo.png" alt="MavensFly Travel and Tours"
-         decoding="async" onload="this.style.opacity=1"
-         style="width:min(320px,72vw);filter:brightness(0) invert(1);opacity:0;transition:opacity .35s ease;animation:mf-float 2.6s ease-in-out infinite">
+    <!-- Splash logo at its displayed size (Stage A, 16 Nov 2026): the
+         <picture> serves logo-640.webp (32,838 B) to WebP browsers and
+         falls back to the 111 KB PNG for the rest. AVIF is deliberately
+         NOT listed: the available encoders drop the logo's alpha channel
+         (verified), which would paint a black box behind the wordmark.
+         The <img> keeps every attribute it had (decoding, onload fade,
+         size, float animation); only the source selection changed. -->
+    <picture>
+      <source srcset="assets/assets/images/logo-640.webp" type="image/webp">
+      <img src="assets/assets/images/logo.png" alt="MavensFly Travel and Tours"
+           decoding="async" onload="this.style.opacity=1"
+           style="width:min(320px,72vw);filter:brightness(0) invert(1);opacity:0;transition:opacity .35s ease;animation:mf-float 2.6s ease-in-out infinite">
+    </picture>
     <!--mf-boot-copy-->
     <div class="mf-boot">
       <p class="mf-boot-title">Umrah packages, tours and visas from Pakistan</p>
