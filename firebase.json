@@ -3,6 +3,53 @@
     "site": "mavensfly",
     "public": "build/web",
     "ignore": ["firebase.json", "**/.*"],
+    "redirects": [
+      {
+        "source": "/umrah",
+        "destination": "/umrah-packages",
+        "type": 301
+      },
+      {
+        "source": "/mavensfly",
+        "destination": "/tours",
+        "type": 301
+      },
+      {
+        "source": "/baku-tour-azerbaijan-travel",
+        "destination": "/package/baku-tour",
+        "type": 301
+      },
+      {
+        "source": "/4-countries-tour",
+        "destination": "/package/4-countries-tour",
+        "type": 301
+      },
+      {
+        "source": "/visa-assistancewith-mavensfly",
+        "destination": "/visas",
+        "type": 301
+      },
+      {
+        "source": "/about-mavensfly",
+        "destination": "/about",
+        "type": 301
+      },
+      {
+        "source": "/mavensfly-umrah-packages",
+        "destination": "/umrah-packages",
+        "type": 301
+      },
+      {
+        "source": "/28-days-umrah-packages",
+        "destination": "/umrah-packages",
+        "type": 301
+      },
+      {
+        "source": "/saudi-airline-promo-2026",
+        "destination": "/promo/saudi-promo-tickets",
+        "type": 301
+      }
+    ],
     "rewrites": [
       {
         "source": "/admin",
@@ -13,7 +60,7 @@
         "destination": "/index.html"
       },
       {
-        "source": "/track",
+        "source": "/services",
         "destination": "/index.html"
       },
       {
@@ -25,19 +72,7 @@
         "destination": "/index.html"
       },
       {
-        "source": "/destinations/**",
-        "destination": "/index.html"
-      },
-      {
         "source": "/visas/**",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/guides/**",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/info/**",
         "destination": "/index.html"
       },
       {
@@ -54,38 +89,6 @@
       },
       {
         "source": "/apply-visa/**",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/umrah-packages/**",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/travel-agency-in-*",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/umrah",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/mavensfly",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/baku-tour-azerbaijan-travel",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/visa-assistancewith-mavensfly",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/about-mavensfly",
-        "destination": "/index.html"
-      },
-      {
-        "source": "/saudi-airline-promo-2026",
         "destination": "/index.html"
       }
     ],
@@ -124,6 +127,30 @@
         "source": "/index.html",
         "headers": [
           { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
+        ]
+      },
+      {
+        "source": "/apply-visa/**",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        ]
+      },
+      {
+        "source": "/account",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        ]
+      },
+      {
+        "source": "/services",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        ]
+      },
+      {
+        "source": "/book/**",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
         ]
       }
     ]

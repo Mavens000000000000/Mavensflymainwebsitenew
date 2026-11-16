@@ -64,7 +64,7 @@ RUN flutter build web --release --no-web-resources-cdn
 # Flutter/CanvasKit renders no crawlable text, so tool/seo/prerender.mjs stamps
 # build/web/<route>/index.html for each of the 71 sitemap routes (unique title,
 # meta description, canonical, JSON-LD, H1 + body) and regenerates sitemap.xml.
-# nginx's `try_files $uri $uri/ /index.html` then serves these per-route files to
+# nginx's `try_files $uri $uri/index.html @mf_fallback` then serves these per-route files to
 # crawlers while the Flutter app hydrates over them for users. Needs Node.
 FROM node:20-alpine AS seo
 WORKDIR /app
@@ -214,6 +214,18 @@ RUN apk add --no-cache curl \
       && sh /tmp/check_cache_policy.sh /etc/nginx/http.d/default.conf \
       && apk del curl \
       && rm -f /tmp/check_cache_policy.sh
+
+# P0-01 (2026-11-16): prove the SPA-fallback routing under real nginx.
+# check_spa_fallback.mjs (CI) proves the maps agree with the router
+# and the manifest; this proves they BEHAVE — status + body + tag for
+# every route class, including the `break` rewrite and the if-guarded
+# X-Robots-Tag. Same apk add/del pattern as the cache-policy check
+# above (curl is the only extra tool it needs).
+COPY tool/build/check_spa_fallback.sh /tmp/check_spa_fallback.sh
+RUN apk add --no-cache curl \
+      && sh /tmp/check_spa_fallback.sh /etc/nginx/http.d/default.conf \
+      && apk del curl \
+      && rm -f /tmp/check_spa_fallback.sh
 
 # Prerendered static site (Flutter build + per-route SEO HTML from stage 2),
 # with the .br/.gz siblings written by tool/build/precompress.mjs.
