@@ -126,6 +126,15 @@ jobs:
       - name: Every manifest route exists in the router at runtime
         run: node tool/build/check_routes_parity.mjs
 
+      # P0-01 (2026-11-16): the nginx SPA-fallback maps must agree with
+      # the router, the manifest and the Dart data. The old map was
+      # prefix-granular, so any bogus slug under a real prefix got the
+      # homepage shell with HTTP 200. This proves the exact entries,
+      # the 7 justified prefixes, the robots-tag set, the saudi 301
+      # and the firebase.json shape — no nginx needed, source-only.
+      - name: SPA fallback maps agree with the router and manifest
+        run: node tool/build/check_spa_fallback.mjs
+
       - name: Build Flutter web
         run: |
           flutter pub get
