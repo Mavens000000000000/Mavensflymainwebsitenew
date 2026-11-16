@@ -228,7 +228,7 @@ const packages = [
 const visas = [
   { slug: 'saudi-arabia-umrah', country: 'Saudi Arabia (Umrah)', visaType: 'Umrah e-visa', processing: '3–7 working days', stay: 'Up to 90 days',
     overview: 'The Umrah visa is processed electronically through operators. As a registered travel company we file your Nusuk application, handle approvals and deliver your e-visa — individually or for whole family groups. Umrah visas are included in all our Umrah packages.',
-    reqs: ['Passport valid for at least 6 months', 'Recent white-background photograph', 'CNIC copy', 'Polio vaccination certificate (as applicable)', 'For women under 45: mahram details per current policy'],
+    reqs: ['Passport valid for at least 6 months', 'Recent white-background photograph', 'CNIC copy', 'Meningococcal ACWY vaccination is required at least ten days before arrival, and travellers from Pakistan must also show a polio vaccination certificate', 'For women under 45: mahram details per current policy'],
     feePkr: 'Included in our Umrah packages; standalone visa PKR 32,000 (14 days) / PKR 38,000 (30 days) / PKR 55,000 (90 days) incl. MavensFly service fee (indicative — confirmed before filing)',
     refusalReasons: ['Passport validity under 6 months at travel', 'Missing polio or meningitis vaccination record', 'Name mismatch between passport and CNIC', 'Incomplete Nusuk profile or unclear photograph', 'Mahram documentation gaps for women under 45'],
     namedSource: 'Saudi MOFA / Nusuk' },
@@ -2182,7 +2182,7 @@ for (const c of cities) {
     h1: `Travel Agency in ${c.city} — Umrah, Tours & Visas`,
     body:
       `<p><strong>MavensFly is a ${c.city} travel agency</strong> for Umrah, international tours and visit visas, serving ${c.city} and all of Pakistan online and on WhatsApp at ${WHATSAPP}. ${c.agencyIntro}</p>` +
-      `<h3>Why ${c.city} travelers choose MavensFly</h3><ul>` +
+      `<h2>Why ${c.city} travelers choose MavensFly</h2><ul>` +
       '<li>Pakistani operator filing Umrah e-visas on the official Nusuk platform</li>' +
       '<li>Transparent, confirmed-before-booking pricing — no hidden charges</li>' +
       `<li>Departures from ${c.airport} (${c.code}) and every major Pakistani airport</li>` +
