@@ -2,6 +2,29 @@
 /// parties, double-entry vouchers and booking files (file costing).
 library;
 
+/// Firestore dates arrive in three shapes (Timestamp, ISO string,
+/// millis int): the web console and `FieldValue.serverTimestamp()`
+/// both write real Timestamps, while `toMap()` writes ISO strings.
+/// Never cast a date field to String first — a Timestamp cast throws
+/// `type 'Timestamp' is not a subtype of type 'String?'` and kills
+/// the whole list that maps through `fromMap` (same class as the
+/// staff-list crash, web admin, 2026-11-16). Same shape as the `_dt`
+/// helper in the staff app (`lib/models/staff_member.dart`, REG-015,
+/// 2026-11-11) and in `cms_models.dart` / `booking.dart`. Uses dynamic
+/// dispatch on `millisecondsSinceEpoch` so this file needs no
+/// `cloud_firestore` import.
+DateTime? _dt(dynamic v) {
+  if (v == null) return null;
+  if (v is DateTime) return v.toLocal();
+  try {
+    final ms = (v as dynamic).millisecondsSinceEpoch as int;
+    return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  } catch (_) {}
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
+  return null;
+}
+
 enum AccountType {
   asset('Asset'),
   liability('Liability'),
@@ -344,8 +367,7 @@ class FinTxn {
   factory FinTxn.fromMap(String id, Map<String, dynamic> m) => FinTxn(
         id: id,
         voucher: VoucherType.byName(m['voucher'] as String?),
-        date: DateTime.tryParse(m['date'] as String? ?? '')?.toLocal() ??
-            DateTime(2000),
+        date: _dt(m['date']) ?? DateTime(2000),
         debitAccountId: m['debitAccountId'] as String? ?? '',
         creditAccountId: m['creditAccountId'] as String? ?? '',
         amountPkr: (m['amountPkr'] as num?)?.toInt() ?? 0,
@@ -358,8 +380,7 @@ class FinTxn {
         fxRate: (m['fxRate'] as num?)?.toDouble() ?? 1,
         amountFx: (m['amountFx'] as num?)?.toInt() ?? 0,
         createdBy: m['createdBy'] as String? ?? '',
-        createdAt:
-            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        createdAt: _dt(m['createdAt']),
         voided: m['voided'] as bool? ?? false,
         approved: m['approved'] as bool? ?? true,
         reconciled: m['reconciled'] as bool? ?? false,
@@ -593,8 +614,7 @@ class BookingFile {
         ],
         status: m['status'] as String? ?? 'open',
         notes: m['notes'] as String? ?? '',
-        createdAt:
-            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        createdAt: _dt(m['createdAt']),
       );
 }
 

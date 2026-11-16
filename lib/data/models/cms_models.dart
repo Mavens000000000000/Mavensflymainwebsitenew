@@ -109,6 +109,28 @@ Department? departmentForService(String? service) {
 /// because it happened to be first in an enum.
 const Department kUnroutedDepartment = Department.sales;
 
+/// Firestore dates arrive in three shapes (Timestamp, ISO string,
+/// millis int): the web console and `FieldValue.serverTimestamp()`
+/// both write real Timestamps, while `toMap()` writes ISO strings.
+/// Never cast a date field to String first — a Timestamp cast throws
+/// `type 'Timestamp' is not a subtype of type 'String?'` and kills
+/// the whole staff list (web admin, User Management, 2026-11-16).
+/// Same shape as the `_dt` helper in the staff app
+/// (`lib/models/staff_member.dart`, REG-015, 2026-11-11).
+/// Uses dynamic dispatch on `millisecondsSinceEpoch` so this file
+/// needs no `cloud_firestore` import.
+DateTime? _dt(dynamic v) {
+  if (v == null) return null;
+  if (v is DateTime) return v.toLocal();
+  try {
+    final ms = (v as dynamic).millisecondsSinceEpoch as int;
+    return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  } catch (_) {}
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
+  return null;
+}
+
 class StaffMember {
   const StaffMember({
     required this.email,
@@ -210,8 +232,7 @@ class StaffMember {
         name: m['name'] as String? ?? email,
         department: Department.byId(m['department'] as String?),
         enabled: m['enabled'] as bool? ?? false,
-        createdAt:
-            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        createdAt: _dt(m['createdAt']),
         phone: m['phone'] as String? ?? '',
         jobTitle: m['jobTitle'] as String? ?? '',
         branch: m['branch'] as String? ?? '',
@@ -622,8 +643,7 @@ class Post {
         title: m['title'] as String? ?? '',
         body: m['body'] as String? ?? '',
         imageUrl: m['imageUrl'] as String?,
-        publishedAt:
-            DateTime.tryParse(m['publishedAt'] as String? ?? '')?.toLocal(),
+        publishedAt: _dt(m['publishedAt']),
         enabled: m['enabled'] as bool? ?? true,
       );
 }
@@ -829,10 +849,8 @@ class InvoiceDoc {
         notes: m['notes'] as String? ?? '',
         terms: m['terms'] as String? ?? '',
         createdBy: m['createdBy'] as String? ?? '',
-        createdAt:
-            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
-        paidAt:
-            DateTime.tryParse(m['paidAt'] as String? ?? '')?.toLocal(),
+        createdAt: _dt(m['createdAt']),
+        paidAt: _dt(m['paidAt']),
         paymentMethod: m['paymentMethod'] as String?,
         relatedNumber: m['relatedNumber'] as String?,
       );
@@ -987,8 +1005,7 @@ class Lead {
 
   /// When the deal was actually won — stamped on the status
   /// transition since Aug 2026; null for wins recorded before that.
-  DateTime? get wonAt =>
-      DateTime.tryParse(raw['wonAt'] as String? ?? '');
+  DateTime? get wonAt => _dt(raw['wonAt']);
 
   /// The chase list: the deal is WON and the money has not arrived.
   /// A fresh or quoted lead has not been asked to pay yet. Three
@@ -1044,7 +1061,7 @@ class LeadNote {
         id: id,
         text: m['text'] as String? ?? '',
         byEmail: m['byEmail'] as String? ?? '',
-        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+        at: _dt(m['at']),
       );
 }
 
@@ -1110,6 +1127,6 @@ class ActivityEntry {
         field: m['field'] as String? ?? '',
         previousValue: m['previousValue'] as String? ?? '',
         newValue: m['newValue'] as String? ?? '',
-        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal(),
+        at: _dt(m['at']),
       );
 }

@@ -265,10 +265,8 @@ class Vendor {
         notifyOnQuote: m['notifyOnQuote'] as bool?,
         tier: m['tier'] as String? ?? 'standard',
         includeInFanout: m['includeInFanout'] as bool? ?? true,
-        lastSyncAt:
-            DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
-        lastTabSyncAt:
-            DateTime.tryParse(m['lastTabSyncAt'] as String? ?? '')?.toLocal(),
+        lastSyncAt: _dateFrom(m['lastSyncAt']),
+        lastTabSyncAt: _dateFrom(m['lastTabSyncAt']),
         // Absent means healthy. A vendor record written before this
         // field existed has never failed a sync, and defaulting it to
         // false would paint every existing supplier red.

@@ -4,6 +4,29 @@
 /// as a custom form answer on the lead.
 library;
 
+/// Firestore dates arrive in three shapes (Timestamp, ISO string,
+/// millis int): the web console and `FieldValue.serverTimestamp()`
+/// both write real Timestamps, while `toMap()` writes ISO strings.
+/// Never cast a date field to String first — a Timestamp cast throws
+/// `type 'Timestamp' is not a subtype of type 'String?'` and kills
+/// the whole list that maps through `fromMap` (same class as the
+/// staff-list crash, web admin, 2026-11-16). Same shape as the `_dt`
+/// helper in the staff app (`lib/models/staff_member.dart`, REG-015,
+/// 2026-11-11) and in `cms_models.dart` / `booking.dart`. Uses dynamic
+/// dispatch on `millisecondsSinceEpoch` so this file needs no
+/// `cloud_firestore` import.
+DateTime? _dt(dynamic v) {
+  if (v == null) return null;
+  if (v is DateTime) return v.toLocal();
+  try {
+    final ms = (v as dynamic).millisecondsSinceEpoch as int;
+    return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  } catch (_) {}
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
+  return null;
+}
+
 /// CRM fields a sheet column can be mapped onto.
 const kSheetMappableFields = <(String, String)>[
   ('name', 'Customer name'),
@@ -118,12 +141,10 @@ class SheetConnection {
         headers: List<String>.from(m['headers'] as List? ?? const []),
         autoSync: m['autoSync'] as bool? ?? true,
         enabled: m['enabled'] as bool? ?? true,
-        lastSyncAt:
-            DateTime.tryParse(m['lastSyncAt'] as String? ?? '')?.toLocal(),
+        lastSyncAt: _dt(m['lastSyncAt']),
         lastError: m['lastError'] as String? ?? '',
         importedCount: (m['importedCount'] as num?)?.toInt() ?? 0,
-        createdAt:
-            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        createdAt: _dt(m['createdAt']),
         lastImported: (m['lastImported'] as num?)?.toInt() ?? 0,
         lastSkipped: (m['lastSkipped'] as num?)?.toInt() ?? 0,
         lastUnusable: (m['lastUnusable'] as num?)?.toInt() ?? 0,

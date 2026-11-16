@@ -1,5 +1,28 @@
 import 'procurement.dart';
 
+/// Firestore dates arrive in three shapes (Timestamp, ISO string,
+/// millis int): the web console and `FieldValue.serverTimestamp()`
+/// both write real Timestamps, while `toMap()` writes ISO strings.
+/// Never cast a date field to String first — a Timestamp cast throws
+/// `type 'Timestamp' is not a subtype of type 'String?'` and kills
+/// the whole list that maps through `fromMap` (same class as the
+/// staff-list crash, web admin, 2026-11-16). Same shape as the `_dt`
+/// helper in the staff app (`lib/models/staff_member.dart`, REG-015,
+/// 2026-11-11) and in `cms_models.dart`. Uses dynamic dispatch on
+/// `millisecondsSinceEpoch` so this file needs no `cloud_firestore`
+/// import.
+DateTime? _dt(dynamic v) {
+  if (v == null) return null;
+  if (v is DateTime) return v.toLocal();
+  try {
+    final ms = (v as dynamic).millisecondsSinceEpoch as int;
+    return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  } catch (_) {}
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
+  return null;
+}
+
 enum BookingStatus { pending, paymentReview, confirmed, cancelled }
 
 /// The agency takes bank transfer, online card payment and cash.
@@ -119,13 +142,10 @@ class Booking {
         paymentMethod:
             PaymentMethod.values.asNameMap()[map['paymentMethod']],
         receiptUrl: map['receiptUrl'] as String?,
-        checkIn:
-            DateTime.tryParse(map['checkIn'] as String? ?? '')?.toLocal(),
-        checkOut:
-            DateTime.tryParse(map['checkOut'] as String? ?? '')?.toLocal(),
+        checkIn: _dt(map['checkIn']),
+        checkOut: _dt(map['checkOut']),
         totalPkr: (map['totalPkr'] as num?)?.toInt(),
         taxPkr: (map['taxPkr'] as num?)?.toInt(),
-        createdAt:
-            DateTime.tryParse(map['createdAt'] as String? ?? '')?.toLocal(),
+        createdAt: _dt(map['createdAt']),
       );
 }

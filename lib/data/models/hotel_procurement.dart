@@ -8,6 +8,29 @@ library;
 
 import 'procurement.dart';
 
+/// Firestore dates arrive in three shapes (Timestamp, ISO string,
+/// millis int): the web console and `FieldValue.serverTimestamp()`
+/// both write real Timestamps, while `toMap()` writes ISO strings.
+/// Never cast a date field to String first — a Timestamp cast throws
+/// `type 'Timestamp' is not a subtype of type 'String?'` and kills
+/// the whole list that maps through `fromMap` (same class as the
+/// staff-list crash, web admin, 2026-11-16). Same shape as the `_dt`
+/// helper in the staff app (`lib/models/staff_member.dart`, REG-015,
+/// 2026-11-11) and in `cms_models.dart` / `booking.dart`. Uses dynamic
+/// dispatch on `millisecondsSinceEpoch` so this file needs no
+/// `cloud_firestore` import.
+DateTime? _dt(dynamic v) {
+  if (v == null) return null;
+  if (v is DateTime) return v.toLocal();
+  try {
+    final ms = (v as dynamic).millisecondsSinceEpoch as int;
+    return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  } catch (_) {}
+  if (v is String) return DateTime.tryParse(v)?.toLocal();
+  if (v is int) return DateTime.fromMillisecondsSinceEpoch(v).toLocal();
+  return null;
+}
+
 /// One step in a request's status history.
 class StatusEvent {
   const StatusEvent({required this.status, required this.at, this.note = ''});
@@ -23,8 +46,7 @@ class StatusEvent {
 
   factory StatusEvent.fromMap(Map<String, dynamic> m) => StatusEvent(
         status: m['status'] as String? ?? '',
-        at: DateTime.tryParse(m['at'] as String? ?? '')?.toLocal() ??
-            DateTime(2000),
+        at: _dt(m['at']) ?? DateTime(2000),
         note: m['note'] as String? ?? '',
       );
 }
@@ -265,18 +287,12 @@ class HotelRequest {
         city: m['city'] as String? ?? '',
         hotelName: m['hotelName'] as String? ?? '',
         serviceType: m['serviceType'] as String? ?? '',
-        hasCheckIn:
-            DateTime.tryParse(m['checkIn'] as String? ?? '') != null,
-        hasCheckOut:
-            DateTime.tryParse(m['checkOut'] as String? ?? '') != null,
+        hasCheckIn: _dt(m['checkIn']) != null,
+        hasCheckOut: _dt(m['checkOut']) != null,
         hasRooms: m['rooms'] != null,
         hasPax: m['adults'] != null,
-        checkIn:
-            DateTime.tryParse(m['checkIn'] as String? ?? '')?.toLocal() ??
-                DateTime(2000),
-        checkOut:
-            DateTime.tryParse(m['checkOut'] as String? ?? '')?.toLocal() ??
-                DateTime(2000),
+        checkIn: _dt(m['checkIn']) ?? DateTime(2000),
+        checkOut: _dt(m['checkOut']) ?? DateTime(2000),
         rooms: (m['rooms'] as num?)?.toInt() ?? 1,
         adults: (m['adults'] as num?)?.toInt() ?? 2,
         children: (m['children'] as num?)?.toInt() ?? 0,
@@ -301,8 +317,7 @@ class HotelRequest {
         issuedDocument: Map<String, dynamic>.from(
             m['issuedDocument'] as Map? ?? const {}),
         voucherNumber: m['voucherNumber'] as String? ?? '',
-        createdAt:
-            DateTime.tryParse(m['createdAt'] as String? ?? '')?.toLocal(),
+        createdAt: _dt(m['createdAt']),
       );
 }
 
@@ -492,12 +507,9 @@ class VendorQuote {
         extractNote: m['extractNote'] as String? ?? '',
         reviewNote: m['reviewNote'] as String? ?? '',
         reviewedBy: m['reviewedBy'] as String? ?? '',
-        reviewedAt:
-            DateTime.tryParse(m['reviewedAt'] as String? ?? '')?.toLocal(),
-        respondedAt:
-            DateTime.tryParse(m['respondedAt'] as String? ?? '')?.toLocal(),
-        syncedAt:
-            DateTime.tryParse(m['syncedAt'] as String? ?? '')?.toLocal(),
+        reviewedAt: _dt(m['reviewedAt']),
+        respondedAt: _dt(m['respondedAt']),
+        syncedAt: _dt(m['syncedAt']),
       );
 }
 
