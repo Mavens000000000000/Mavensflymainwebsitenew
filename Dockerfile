@@ -150,6 +150,17 @@ RUN node tool/seo/indexnow.mjs || true
 # still served.
 RUN node tool/build/precompress.mjs
 
+# Bundle-size budget (Stage C). The Flutter web bundle is the whole
+# performance story: one 4.8 MB main.dart.js is why mobile LCP is 17 s.
+# This gate fails the build when any compressed artifact grows past
+# its budget, so a heavy import can never slip in silently again. It
+# runs AFTER precompress.mjs because it measures the .br files the
+# browser actually downloads. Budgets live in the script itself and
+# are regression guards, not targets: after a successful split wave,
+# LOWER the main.dart.js budget in the same commit — never raise a
+# budget to make a red build green without a written reason.
+RUN node tool/build/check_bundle_size.mjs
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 3 — Serve the static bundle with nginx
 # ─────────────────────────────────────────────────────────────────────────────
