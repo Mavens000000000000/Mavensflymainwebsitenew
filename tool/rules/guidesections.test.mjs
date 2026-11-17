@@ -172,9 +172,14 @@ console.log('\n── 5. Visa price block ──');
     !v.body.includes('online card payment') && !v.body.includes('online payment'));
   check('no 4th FAQ added (validity date does not exist)',
     (v.body.match(/How much does a standalone Umrah visa cost/g) || []).length === 0);
-  check('polio stays as the visa page states it; no ACWY added',
-    v.body.includes('Polio vaccination certificate (as applicable)') &&
-    !v.body.includes('ACWY'));
+  // Corrected 17 Nov 2026: this check used to assert the old polio-only
+  // wording ("(as applicable)", no ACWY). Since 16 Nov the page states both
+  // jabs (Saudi MOH Umrah 1447H: ACWY for every traveller, polio for
+  // travellers from Pakistan), so the check asserts the corrected sentence
+  // and that the old phrase is gone.
+  check('both jabs stated as the visa page states them: ACWY required, polio required for Pakistanis',
+    v.body.includes('Meningococcal ACWY vaccination is required at least ten days before arrival, and travellers from Pakistan must also show a polio vaccination certificate') &&
+    !v.body.includes('Polio vaccination certificate (as applicable)'));
 }
 
 console.log(`\nguidesections: ${pass} passed, ${fail} failed`);
