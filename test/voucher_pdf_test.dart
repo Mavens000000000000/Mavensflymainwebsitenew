@@ -21,10 +21,13 @@
 //
 // Text assertions run with `compress: false` so the content streams
 // are uncompressed and the rendered text is readable in the raw
-// bytes. They also run against the FALLBACK theme (Helvetica): the
-// scratch project carries no Nunito font assets, so `mfDocTheme()`
-// degrades exactly as it does in production when the bundle cannot
-// load them. The field-to-widget mapping is identical either way.
+// bytes. They run against the REAL theme, not the Helvetica fallback:
+// the test bundle carries the Nunito assets (pubspec declares
+// assets/google_fonts/), so `mfDocTheme()` loads exactly as in
+// production — and Nunito text is subsetted hex plus a ToUnicode CMap,
+// which is why `_pdfText` decodes through the CMaps instead of
+// scanning literal strings (a literal scan only ever found the CMap's
+// own `(Adobe)` / `(UCS)`).
 //
 // The logo tests run FIRST in this file: `mfLogoImageNavy()` caches
 // the loaded logo, and every builder call after it renders the header
@@ -47,35 +50,229 @@ bool _isPdf(Uint8List bytes) =>
     bytes[2] == 0x44 && // D
     bytes[3] == 0x46; // F
 
-/// The pdf package writes each word as its own `[(word)]TJ` operation,
-/// so the raw bytes never contain a multi-word phrase contiguously
-/// ("Salaries & Staff" is three separate operations). Rebuild the
-/// readable text by collecting every parenthesised literal in the
-/// content stream, in order, and joining with spaces.
+/// Read the rendered text back out of a voucher PDF.
 ///
-/// The embedded logo's compressed image data is binary: it contains
-/// '(' and ')' bytes by chance, which would pollute the text with
-/// garbage (and stray '?' characters). Skip the image XObject and the
-/// cross-reference stream — only the page content stream carries
-/// text. (A block is skipped when its dictionary names an image
-/// XObject or the xref stream; the content stream has neither.)
+/// The `pdf` package does NOT write readable text for a TrueType font.
+/// Nunito is subsetted and written as a CID (`/Type0`) font, so every
+/// word is a hex string of per-font codes — `<000100020003>` — and the
+/// code → character mapping lives in that font's own ToUnicode CMap
+/// (`beginbfchar` entries). A literal-string scan therefore finds
+/// nothing from the document itself, only the CMap's own
+/// `/Registry (Adobe)` / `/Ordering (UCS)` literals — which is exactly
+/// what the old extractor returned (the failures' actual value ended
+/// "Adobe UCS").
+///
+/// So: resolve each page's content stream, track the active font
+/// (`/F… … Tf`), decode each hex string through that font's CMap, and
+/// join the words with spaces — the widgets layer paints one word per
+/// `TJ` operation, so joining the runs rebuilds the phrases the tests
+/// assert on. A standard (non-TTF) font has no CMap; its text is a
+/// literal string, decoded as Latin-1 the way the old code did. Runs
+/// of whitespace collapse to one space, so a double space in the
+/// source (the footer's `Admin  -  Accounting`) still matches the
+/// single-spaced phrase the tests expect.
+///
+/// Only page content streams are scanned: the embedded font program
+/// and the logo image are binary, and reading text operators out of
+/// them would be garbage. Unmapped codes are skipped, never rendered
+/// as `?`: a stray `?` would fail the "never a question mark"
+/// assertion below.
 String _pdfText(Uint8List bytes) {
   final raw = latin1.decode(bytes);
-  final words = <String>[];
-  for (final block in raw.split('endobj')) {
-    if (block.contains('/Subtype') || block.contains('/Type/XRef')) {
-      continue;
+
+  // ── 1. Indirect objects: number → body. ──
+  final objects = <int, String>{};
+  for (final m in RegExp(r'(\d+)\s+\d+\s+obj(.*?)endobj', dotAll: true)
+      .allMatches(raw)) {
+    objects[int.parse(m.group(1)!)] = m.group(2)!;
+  }
+
+  // ── 2. ToUnicode CMaps: CMap object number → code → character. ──
+  // Only the `beginbfchar` block is read: the codespace range above
+  // it (`<0000> <FFFF>`) is not a mapping.
+  final cmaps = <int, Map<int, String>>{};
+  for (final entry in objects.entries) {
+    final body = entry.value;
+    final begin = body.indexOf('beginbfchar');
+    if (begin < 0) continue;
+    final end = body.indexOf('endbfchar', begin);
+    if (end < 0) continue;
+    final map = <int, String>{};
+    for (final e in RegExp(r'<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]+)>')
+        .allMatches(body.substring(begin, end))) {
+      map[int.parse(e.group(1)!, radix: 16)] =
+          String.fromCharCode(int.parse(e.group(2)!, radix: 16));
     }
-    for (final m in RegExp(r'\((?:[^()\\]|\\.)*\)').allMatches(block)) {
-      final s = m.group(0)!;
-      words.add(s
-          .substring(1, s.length - 1)
-          .replaceAll(r'\(', '(')
-          .replaceAll(r'\)', ')')
-          .replaceAll(r'\\', r'\'));
+    cmaps[entry.key] = map;
+  }
+
+  // ── 3. Font name → CMap, via the page Resources (`/F… <font obj>
+  // 0 R`) and each font dict's `/ToUnicode <cmap obj> 0 R`. The codes
+  // are per font (first-use order), so fonts must NOT be merged.
+  final fontToCmap = <int, int>{};
+  for (final entry in objects.entries) {
+    final m =
+        RegExp(r'/ToUnicode\s+(\d+)\s+\d+\s+R').firstMatch(entry.value);
+    if (m != null) fontToCmap[entry.key] = int.parse(m.group(1)!);
+  }
+  final fontCmaps = <String, Map<int, String>>{};
+  for (final m in RegExp(r'/Font\s*<<([^>]*)>>').allMatches(raw)) {
+    for (final e in RegExp(r'/([A-Za-z]+\d+)\s+(\d+)\s+\d+\s+R')
+        .allMatches(m.group(1)!)) {
+      final cmapObj = fontToCmap[int.parse(e.group(2)!)];
+      final cmap = cmapObj == null ? null : cmaps[cmapObj];
+      if (cmap != null) fontCmaps[e.group(1)!] = cmap;
     }
   }
-  return words.join(' ');
+
+  // ── 4. Page content streams, in page order. ──
+  final contents = <String>[];
+  for (final body in objects.values) {
+    if (!RegExp(r'/Type\s*/Page\b').hasMatch(body)) continue;
+    final single =
+        RegExp(r'/Contents\s+(\d+)\s+\d+\s+R').firstMatch(body);
+    if (single != null) {
+      final stream = _streamText(objects[int.parse(single.group(1)!)]);
+      if (stream != null) contents.add(stream);
+      continue;
+    }
+    final list = RegExp(r'/Contents\s*\[([^\]]*)\]').firstMatch(body);
+    if (list != null) {
+      final refs =
+          RegExp(r'(\d+)\s+\d+\s+R').allMatches(list.group(1)!);
+      for (final r in refs) {
+        final stream = _streamText(objects[int.parse(r.group(1)!)]);
+        if (stream != null) contents.add(stream);
+      }
+    }
+  }
+
+  // ── 5. Walk each content stream: font switches, strings, show ops.
+  final words = <String>[];
+  for (final content in contents) {
+    var font = '';
+    final pending = StringBuffer();
+    void flush() {
+      if (pending.isNotEmpty) {
+        words.add(pending.toString());
+        pending.clear();
+      }
+    }
+
+    for (final m in _contentToken.allMatches(content)) {
+      if (m.group(1) != null) {
+        font = m.group(1)!;
+      } else if (m.group(2) != null) {
+        pending.write(_decodeHex(m.group(2)!, fontCmaps[font]));
+      } else if (m.group(3) != null) {
+        pending.write(_decodeLiteral(m.group(3)!));
+      } else if (m.group(4) != null) {
+        flush();
+      } else {
+        // BT / ET: a text object ends; drop any unshown string.
+        pending.clear();
+      }
+    }
+    flush();
+  }
+  return words.join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// One content-stream token, in stream order: a font switch, a hex
+/// string, a literal string, a show operator, or a text-object bound.
+/// Strings are only ever consumed when a show operator follows them.
+final _contentToken = RegExp(
+  r'/([A-Za-z]+\d+)\s+[0-9.]+\s+Tf'
+  r'|(<[0-9A-Fa-f\s]*>)'
+  r'|(\((?:[^()\\]|\\.)*\))'
+  r'|\b(Tj|TJ)\b'
+  r'|\b(BT|ET)\b',
+);
+
+/// The raw bytes of a stream object (`stream` … `endstream`), or null
+/// if [body] is not a stream object.
+String? _streamText(String? body) {
+  if (body == null) return null;
+  final start = body.indexOf('stream');
+  if (start < 0) return null;
+  var i = start + 'stream'.length;
+  // The EOL after `stream` is part of the keyword, not the data.
+  if (body.startsWith('\r\n', i)) {
+    i += 2;
+  } else if (i < body.length && (body[i] == '\n' || body[i] == '\r')) {
+    i += 1;
+  }
+  final end = body.indexOf('endstream', i);
+  if (end < 0) return null;
+  return body.substring(i, end);
+}
+
+/// Decode one hex string from a content stream. With a ToUnicode CMap
+/// the bytes are two-byte codes, looked up in that font's map; without
+/// one there is nothing reliable to decode to, so the string is
+/// skipped rather than guessed.
+String _decodeHex(String hex, Map<int, String>? cmap) {
+  if (cmap == null) return '';
+  final digits = hex
+      .substring(1, hex.length - 1)
+      .replaceAll(RegExp(r'\s'), '');
+  final padded = digits.length.isOdd ? '${digits}0' : digits;
+  final out = StringBuffer();
+  for (var i = 0; i + 3 < padded.length; i += 4) {
+    final ch = cmap[int.parse(padded.substring(i, i + 4), radix: 16)];
+    if (ch != null) out.write(ch);
+  }
+  return out.toString();
+}
+
+/// Decode one literal string `(…)`: unescape `\(`, `\)`, `\\`, the
+/// whitespace escapes and octal `\ddd`, then read the bytes as
+/// Latin-1 — the encoding a standard font's text is written in.
+String _decodeLiteral(String literal) {
+  final inner = literal.substring(1, literal.length - 1);
+  final bytes = <int>[];
+  for (var i = 0; i < inner.length; i++) {
+    final c = inner[i];
+    if (c != '\\') {
+      bytes.add(c.codeUnitAt(0));
+      continue;
+    }
+    if (++i >= inner.length) break;
+    final e = inner[i];
+    switch (e) {
+      case 'n':
+        bytes.add(0x0A);
+      case 'r':
+        bytes.add(0x0D);
+      case 't':
+        bytes.add(0x09);
+      case 'b':
+        bytes.add(0x08);
+      case 'f':
+        bytes.add(0x0C);
+      case '(':
+      case ')':
+      case '\\':
+        bytes.add(e.codeUnitAt(0));
+      case '\n':
+      case '\r':
+        break;
+      default:
+        if (e.codeUnitAt(0) >= 0x30 && e.codeUnitAt(0) <= 0x37) {
+          var octal = e;
+          while (octal.length < 3 &&
+              i + 1 < inner.length &&
+              inner[i + 1].codeUnitAt(0) >= 0x30 &&
+              inner[i + 1].codeUnitAt(0) <= 0x37) {
+            octal += inner[++i];
+          }
+          bytes.add(int.parse(octal, radix: 8));
+        } else {
+          bytes.add(e.codeUnitAt(0));
+        }
+    }
+  }
+  return latin1.decode(bytes);
 }
 
 /// The salary expense voucher from the owner's screenshot of the
