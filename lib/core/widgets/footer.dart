@@ -120,7 +120,7 @@ class AppFooter extends ConsumerWidget {
                         height: mobile ? AppSpace.xl : 0,
                       ),
                       Expanded(
-                        flex: 3,
+                        flex: mobile ? 0 : 3,
                         child: _FooterLinks(
                           title: L.t(lang, 'footer.explore'),
                           links: {
@@ -144,7 +144,7 @@ class AppFooter extends ConsumerWidget {
                         height: mobile ? AppSpace.xl : 0,
                       ),
                       Expanded(
-                        flex: 3,
+                        flex: mobile ? 0 : 3,
                         child: _FooterLinks(
                           title: L.t(lang, 'footer.company'),
                           links: {
