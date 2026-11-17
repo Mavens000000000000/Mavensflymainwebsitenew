@@ -69,14 +69,20 @@ check() {
 # The brand faces, at the path Flutter actually serves them from.
 check /assets/assets/google_fonts/Nunito-Regular.ttf  "public, max-age=604800"
 check /assets/assets/google_fonts/Montserrat-Bold.ttf "public, max-age=604800"
-check /assets/fonts/MaterialIcons-Regular.otf         "public, max-age=604800"
-# Pinned for a year: the filename carries the engine revision.
-check /canvaskit/chromium/canvaskit.wasm              "public, max-age=31536000, immutable"
+check /assets/fonts/MaterialIcons-Regular.otf        "public, max-age=604800"
+check /canvaskit/chromium/canvaskit.wasm             "public, max-age=31536000, immutable"
 # These two MUST revalidate. Flutter emits main.dart.js unhashed, so a
 # long cache here is exactly the "owner keeps seeing the old version"
 # failure that got the service worker removed.
-check /main.dart.js                                   "no-cache, must-revalidate"
-check /index.html                                     "no-cache, must-revalidate"
+check /main.dart.js                                  "no-cache, must-revalidate"
+check /index.html                                    "no-cache, must-revalidate"
+# Stage B (B-1): prerendered route HTML is edge-cacheable for 60 s
+# (+ 300 s SWR). The shell itself must still revalidate (checked above).
+# The harness serves no files — the URL requested IS the map input, so
+# these probe the post-try_files URI (/umrah-packages/index.html) that
+# a slash-less request is judged as at response time.
+check /umrah-packages/index.html                     "public, max-age=60, stale-while-revalidate=300"
+check /visas/index.html                              "public, max-age=60, stale-while-revalidate=300"
 
 nginx -s stop -c "$DIR/test.conf" -p "$DIR" >/dev/null 2>&1 || true
 rm -rf "$DIR"
