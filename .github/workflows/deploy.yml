@@ -148,6 +148,21 @@ jobs:
         with:
           node-version: 20
 
+      # Bundle-size budget (Stage C). The Flutter web bundle is the
+      # whole performance story: one 4.8 MB main.dart.js is why mobile
+      # LCP is 17 s. This gate fails the run when any compressed
+      # artifact grows past its budget, so a heavy import can never
+      # slip in silently again. It reads the .br files, so
+      # precompress.mjs runs first — the workflow never produced .br
+      # files before this step (only the Dockerfile did). The .br/.gz
+      # siblings are harmless here: the Firebase deploy step is already
+      # broken at auth, and the Coolify trigger builds its own image
+      # from the repo. Budgets live in the script itself.
+      - name: Bundle size is under budget
+        run: |
+          node tool/build/precompress.mjs
+          node tool/build/check_bundle_size.mjs
+
       # The production-image require graph, against a dev-pruned
       # install in the exact layout server/Dockerfile ships. A runtime
       # dependency missing from `dependencies` — or installed where
