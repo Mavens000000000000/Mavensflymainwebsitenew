@@ -4,14 +4,14 @@ import 'package:go_router/go_router.dart';
 import '../../data/content/city_data.dart';
 import '../theme/app_theme.dart';
 import '../pixel/meta_pixel.dart';
-import '../../features/marketing/campaign_screen.dart';
+import '../../features/marketing/campaign_screen.dart' deferred as campaign;
 import '../../features/cities/city_landing_screen.dart';
 import '../../features/about/about_screen.dart';
 // Deferred: the admin portal (the largest subtree in the app, plus the
 // PDF engines it drags in) downloads only when /admin is opened — the
 // public storefront's first paint no longer pays for the back office.
 import '../../features/admin/admin_screen.dart' deferred as admin;
-import '../../features/booking/booking_screen.dart';
+import '../../features/booking/booking_screen.dart' deferred as booking;
 import '../../features/contact/contact_screen.dart';
 import '../../features/destinations/destination_screen.dart';
 import '../../features/destinations/destinations_hub_screen.dart';
@@ -23,16 +23,16 @@ import '../../features/info/faq_screen.dart';
 import '../../features/info/info_page_screen.dart';
 import '../../features/info/not_found_screen.dart';
 import '../../features/info/reviews_screen.dart';
-import '../../features/news/news_screens.dart';
+import '../../features/news/news_screens.dart' deferred as news;
 import '../../features/packages/package_detail_screen.dart';
-import '../../features/planner/trip_planner_screen.dart';
+import '../../features/planner/trip_planner_screen.dart' deferred as planner;
 import '../../features/services/category_screen.dart';
 import '../../features/services/service_pages.dart';
 import '../../features/tickets/group_tickets_screen.dart';
 import '../../features/tours/tours_screen.dart';
 import '../../features/account/account_screen.dart' deferred as account;
 import '../../features/tracking/track_screen.dart';
-import '../../features/travel_assistant/travel_assistant_screen.dart';
+import '../../features/travel_assistant/travel_assistant_screen.dart' deferred as assistant;
 import '../../features/umrah/umrah_packages_screen.dart';
 import '../../features/umrah/umrah_visa_screen.dart';
 import '../../features/ramadan_offer/ramadan_offer_page.dart';
@@ -116,13 +116,30 @@ final appRouter = GoRouter(
       path: '/promo/:slug',
       pageBuilder: (_, state) => _page(
           state,
-          CampaignScreen(
-            slug: state.pathParameters['slug'] ?? '',
-            utm: {
-              for (final e in state.uri.queryParameters.entries)
-                if (e.key.startsWith('utm_') || e.key == 'fbclid')
-                  e.key: e.value,
-            },
+          FutureBuilder<void>(
+            future: campaign.loadLibrary(),
+            builder: (context, snap) =>
+                snap.connectionState == ConnectionState.done
+                    ? campaign.CampaignScreen(
+                        slug: state.pathParameters['slug'] ?? '',
+                        utm: {
+                          for (final e in state.uri.queryParameters.entries)
+                            if (e.key.startsWith('utm_') ||
+                                e.key == 'fbclid')
+                              e.key: e.value,
+                        },
+                      )
+                    // Outside the shell, so the bare _RouteLoading
+                    // (a SizedBox, no Scaffold) would float over
+                    // nothing — use the admin route's Scaffold
+                    // placeholder instead.
+                    : const Scaffold(
+                        backgroundColor: AppColors.paper,
+                        body: Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.gold500),
+                        ),
+                      ),
           )),
     ),
     ShellRoute(
@@ -156,14 +173,28 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: '/plan',
-          pageBuilder: (_, state) =>
-              _page(state, const TripPlannerScreen()),
+          pageBuilder: (_, state) => _page(
+              state,
+              FutureBuilder<void>(
+                future: planner.loadLibrary(),
+                builder: (context, snap) =>
+                    snap.connectionState == ConnectionState.done
+                        ? planner.TripPlannerScreen()
+                        : const _RouteLoading(),
+              )),
         ),
         GoRoute(
           path: '/book/:id',
           pageBuilder: (_, state) => _page(
             state,
-            BookingScreen(packageId: state.pathParameters['id']!),
+            FutureBuilder<void>(
+              future: booking.loadLibrary(),
+              builder: (context, snap) =>
+                  snap.connectionState == ConnectionState.done
+                      ? booking.BookingScreen(
+                          packageId: state.pathParameters['id']!)
+                      : const _RouteLoading(),
+            ),
           ),
         ),
 
@@ -234,11 +265,27 @@ final appRouter = GoRouter(
         ),
         GoRoute(
             path: '/news',
-            pageBuilder: (_, state) => _page(state, const NewsListScreen())),
+            pageBuilder: (_, state) => _page(
+                state,
+                FutureBuilder<void>(
+                  future: news.loadLibrary(),
+                  builder: (context, snap) =>
+                      snap.connectionState == ConnectionState.done
+                          ? news.NewsListScreen()
+                          : const _RouteLoading(),
+                ))),
         GoRoute(
           path: '/news/:id',
           pageBuilder: (_, state) => _page(
-              state, NewsDetailScreen(postId: state.pathParameters['id']!)),
+              state,
+              FutureBuilder<void>(
+                future: news.loadLibrary(),
+                builder: (context, snap) =>
+                    snap.connectionState == ConnectionState.done
+                        ? news.NewsDetailScreen(
+                            postId: state.pathParameters['id']!)
+                        : const _RouteLoading(),
+              )),
         ),
 
         // Guide library (10+ pages)
@@ -274,8 +321,15 @@ final appRouter = GoRouter(
                 ))),
         GoRoute(
             path: '/travel-assistant',
-            pageBuilder: (_, state) =>
-                _page(state, const TravelAssistantScreen())),
+            pageBuilder: (_, state) => _page(
+                state,
+                FutureBuilder<void>(
+                  future: assistant.loadLibrary(),
+                  builder: (context, snap) =>
+                      snap.connectionState == ConnectionState.done
+                          ? assistant.TravelAssistantScreen()
+                          : const _RouteLoading(),
+                ))),
         GoRoute(
             path: '/about',
             pageBuilder: (_, state) => _page(state, const AboutScreen())),
