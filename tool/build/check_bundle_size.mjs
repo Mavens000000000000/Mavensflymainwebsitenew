@@ -18,6 +18,8 @@
 //   canvaskit/skwasm.wasm.br         1,206,207 B
 // (The Dockerfile comment's older "1.56 MB canvaskit.wasm" figure is
 // stale — the live .br served on 16 Nov 2026 is 2,247,369 B.)
+// Lowered 18 Nov 2026 after Stage C Wave 2 (live 993,481 B;
+// CI-built 1,014,180 B): main.dart.js.br budget 1,150,000 → 1,050,000.
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,7 +27,7 @@ const root = process.argv[2] ?? 'build/web';
 
 // [relative path, budget bytes, required?]
 const CHECKS = [
-  ['main.dart.js.br', 1150000, true],
+  ['main.dart.js.br', 1050000, true],
   ['canvaskit/canvaskit.wasm.br', 2500000, false],
   ['canvaskit/chromium/canvaskit.wasm.br', 2500000, false],
   ['canvaskit/skwasm.wasm.br', 1400000, false],
