@@ -96,6 +96,7 @@ const Map<String, String> kPageTitles = {
   '/package/umrah-executive-10': 'Executive Umrah Package 2026 — 10 Days from PKR 425,000',
   '/package/umrah-vip-7': 'VIP Umrah Package 2026 — 8 Days from PKR 695,000',
   '/plan': 'Plan My Trip — Tell Us Your Dates & Budget | MavensFly',
+  '/ramadan-offer': 'Ramadan Umrah on Installments in Pakistan | MavensFly',
   '/ramadan-umrah-packages-2027': 'Ramadan Umrah Packages 2027 Price in Pakistan | MavensFly',
   '/reviews': 'Customer Reviews | MavensFly Travel & Tours',
   '/tours': 'International Tour Packages from Pakistan 2026 | MavensFly',
