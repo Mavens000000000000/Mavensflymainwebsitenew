@@ -90,11 +90,9 @@ final appRouter = GoRouter(
               // compiled out by a landing-page decision — which
               // is most of what "the admin looks basic" meant.
               load: admin.loadLibrary,
-              loaded: (_) => _AdminErrorBoundary(
-                child: Theme(
-                  data: AppTheme.console,
-                  child: admin.AdminScreen()),
-              ),
+              loaded: (_) => Theme(
+                data: AppTheme.console,
+                child: admin.AdminScreen()),
               loading: const Scaffold(
                 backgroundColor: AppColors.paper,
                 body: Center(
@@ -658,117 +656,4 @@ class _DeferredLoadError extends StatelessWidget {
           ],
         ),
       );
-}
-
-/// Catches build/layout/paint errors in the loaded admin screen and shows
-/// them instead of Flutter's release-mode grey placeholder.
-///
-/// The load-failure guard in [_DeferredRoute] catches loadLibrary() failures
-/// only. If the loaded screen's own build throws — as /admin did on
-/// 18 Nov 2026 (load completed, sign-in form never appeared, plain grey
-/// box) — the FutureBuilder completes successfully and the grey
-/// placeholder appears with no message. This boundary makes that throw
-/// visible: the exception text plus the stack trace (which names the
-/// throwing widget — the exception message alone usually does not), and a
-/// Try again button that re-attempts the child's build.
-///
-/// Scoped to the /admin route only: the boundary is mounted inside the
-/// route's `loaded:` builder, so it exists only while the console is on
-/// screen, and it never touches the storefront. No global
-/// `ErrorWidget.builder` is set.
-///
-/// Mechanics: [FlutterError.onError] fires synchronously during the failed
-/// build, so the state change is deferred to a post-frame callback —
-/// calling setState directly inside the handler would throw
-/// "setState() called during build". The previous handler is saved,
-/// forwarded to (so console reporting is preserved), and restored on
-/// dispose. Retry clears the error and rebuilds the child; the child's
-/// build is genuinely re-attempted on a parent rebuild, so a transient
-/// throw can recover and a deterministic one is caught again.
-class _AdminErrorBoundary extends StatefulWidget {
-  const _AdminErrorBoundary({required this.child});
-
-  /// The loaded screen (including its Theme wrapper).
-  final Widget child;
-
-  @override
-  State<_AdminErrorBoundary> createState() => _AdminErrorBoundaryState();
-}
-
-class _AdminErrorBoundaryState extends State<_AdminErrorBoundary> {
-  FlutterErrorDetails? _error;
-  late final FlutterErrorHandler? _previous;
-
-  @override
-  void initState() {
-    super.initState();
-    _previous = FlutterError.onError;
-    FlutterError.onError = (details) {
-      // Keep the default reporting chain intact.
-      _previous?.call(details);
-      // Already showing an error: do not schedule another rebuild.
-      if (_error != null || !mounted) return;
-      // The handler runs inside the failed build; defer the rebuild
-      // until the frame is done.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _error = details);
-      });
-    };
-  }
-
-  @override
-  void dispose() {
-    FlutterError.onError = _previous;
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final error = _error;
-    if (error == null) return widget.child;
-    final stack = error.stack;
-    return Scaffold(
-      backgroundColor: AppColors.paper,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline,
-                    size: 40, color: AppColors.gold600),
-                const SizedBox(height: 12),
-                const Text('The console failed to render',
-                    style: AppType.h3()),
-                const SizedBox(height: 8),
-                SelectableText('${error.exception}',
-                    textAlign: TextAlign.center,
-                    style: AppType.bodySmall(
-                        color: AppColors.textSecondary)),
-                if (stack != null) ...[
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 200,
-                    child: SingleChildScrollView(
-                      child: SelectableText('$stack',
-                          style: const TextStyle(
-                              fontSize: 11, fontFamily: 'monospace')),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => setState(() => _error = null),
-                  icon: const Icon(Icons.refresh, size: 17),
-                  label: const Text('Try again'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
