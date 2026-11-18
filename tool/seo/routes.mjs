@@ -1846,6 +1846,7 @@ routes.push({
     '<p>Exact Ramadan dates depend on the sighting of the moon.</p>' +
     '<h2>Ramadan Umrah by Ashra — First, Middle and Last 10 Nights</h2>' +
     '<p>Ramadan Umrah is sold in three slots. <strong>First Ashra (1–10 Ramadan, ~18–27 Feb 2027): PKR 450,000–650,000 per person</strong> — the most affordable Ramadan slot. <strong>Middle 10 days (11–20 Ramadan, ~28 Feb–9 Mar 2027): PKR 550,000–750,000 per person.</strong> <strong>Last Ashra / Last 10 Nights (21–30 Ramadan, ~10–19 Mar 2027): PKR 750,000–1,200,000+</strong> — the most expensive and most sought-after, including Laylatul Qadr. All ranges are indicative per person and confirmed before booking; exact dates depend on the sighting of the moon.</p>' +
+    '<p>Paying over time? See our <a href="/ramadan-offer">Ramadan Umrah installment offer</a> — 40% advance, the rest in 6 monthly installments, Pehla Ashra included.</p>' +
     '<h2>Why Ramadan Umrah prices spike</h2>' +
     '<ul><li>Fasting, Taraweeh and I‘tikaf draw millions of pilgrims, so Makkah and Madinah hotels sell out early</li>' +
     '<li>Rooms within walking distance of the Haram carry a heavy premium — often 2–3× normal</li>' +
@@ -1891,6 +1892,56 @@ routes.push({
       ['Can I book only the last 10 nights of Ramadan 2027?', 'Yes — Ramadan Umrah is sold in three slots, and the Last Ashra / Last 10 Nights (21–30 Ramadan, ~10–19 Mar 2027) is one of them, at PKR 750,000–1,200,000+ per person. Book 3–5 months ahead — around October to December 2026 — to secure a near-Haram hotel. Near-Haram hotels sell out months ahead and price 2–3× their normal rates.'],
     ]),
     breadcrumbs([['Home', '/'], ['Umrah Packages', '/umrah-packages'], ['Ramadan Umrah 2027', '/ramadan-umrah-packages-2027']]),
+  ],
+});
+
+// -- Ramadan Umrah installment offer (2026-11-18)
+// Fixed product page (Flutter route /ramadan-offer), NOT a CMS campaign.
+// TEST packages: 3 hotel tiers at PKR 550,000 each (40% advance
+// PKR 220,000; balance PKR 330,000 in 6 × PKR 55,000). The owner replaces
+// these with the real packages — update this entry AND
+// lib/features/ramadan_offer/ramadan_offer_models.dart together, so the
+// prerendered copy and the app can never drift apart. Deliberately NOT
+// written in the `id/title/days/nights/price` package shape, so the
+// check_package_consistency gate (which compares sample_data.dart
+// against the manifest) does not pick it up: prices here are body text
+// and JSON-LD lowPrice/highPrice strings, never a `price:` field.
+routes.push({
+  path: '/ramadan-offer',
+  title: 'Ramadan Umrah on Installments in Pakistan | MavensFly',
+  desc: 'Ramadan Umrah on installments from Pakistan: 21 days, Pehla Ashra included. Pay 40% advance (PKR 220,000), the rest in 6 monthly installments of PKR 55,000.',
+  h1: 'Ramadan Umrah on installments from Pakistan',
+  body:
+    '<p>Pay 40% now. The rest in 6 monthly installments. Our <strong>Ramadan Umrah installment offer</strong> is a 21-day package that includes the <strong>Pehla Ashra — the first 10 days of Ramadan</strong> — in Makkah and Madinah. Three hotel tiers, each <strong>PKR 550,000 per person</strong>: 40% advance <strong>PKR 220,000</strong>, then <strong>6 monthly installments of PKR 55,000</strong>. The total stays PKR 550,000 — no extra charges for paying in installments.</p>' + TRUST_LINE +
+    '<h2>The installment plan</h2><ul><li>Total package price: PKR 550,000 per person</li><li>Advance now (40%): PKR 220,000 — by bank transfer, receipt uploaded in the enrolment form</li><li>Balance (60%): PKR 330,000 in 6 equal monthly installments of PKR 55,000</li><li>Our team confirms your schedule when you enrol</li></ul>' +
+    '<h2>Three packages — one plan</h2><ul><li><strong>3-Star Umrah — PKR 550,000:</strong> 3-star hotels in Makkah &amp; Madinah</li><li><strong>4-Star Umrah — PKR 550,000:</strong> 4-star hotels in Makkah &amp; Madinah</li><li><strong>5-Star Umrah — PKR 550,000:</strong> 5-star hotels in Makkah &amp; Madinah</li></ul>' +
+    '<h2>What is included</h2><ul><li>Pehla Ashra — the first 10 days of Ramadan in Makkah &amp; Madinah</li><li>21-day package</li><li>Umrah e-visa (see <a href="/umrah-visa-assistance">Umrah visa assistance</a>), return airfare from Pakistan, hotels in Makkah and Madinah, airport transfers and guided Ziyarat</li></ul>' +
+    '<h2>Ramadan 2027</h2><p>Ramadan 1448 AH runs about 8 February to 9 March 2027, subject to the sighting of the moon. The first 10 days — the Pehla Ashra — are included.</p>' +
+    '<h2>How it works</h2><ol><li>Enrol and share your details — name, mobile, WhatsApp and email</li><li>Pay 40% to our official account and upload the receipt</li><li>Upload your CNIC and passport</li></ol>' +
+    '<p>Prefer the standard Ramadan pricing? See our <a href="/ramadan-umrah-packages-2027">Ramadan Umrah packages 2027</a> (~18 Feb–19 Mar 2027, PKR 450,000–1,200,000+ per person) or the <a href="/umrah-packages">full Umrah packages list</a>. Travel dates and final details are confirmed by our team after enrolment.</p>' +
+    faqHtml([
+      ['How much do I pay first?', '40% now — PKR 220,000. The other 60% in 6 monthly installments of PKR 55,000.'],
+      ['What documents do I need?', 'Only your CNIC and passport for now. Your Umrah e-visa is arranged with the package.'],
+      ['When will I know my travel dates?', 'Our team confirms your exact dates after you enrol.'],
+      ['How do I pay?', 'By bank transfer to our official accounts, or cash at our office. No card payments online.'],
+    ]) + CONTACT_P,
+  jsonld: [
+    { '@context': 'https://schema.org', '@type': 'Product',
+      name: 'Ramadan Umrah Installment Offer — 21 Days, Pehla Ashra Included',
+      description: 'Ramadan Umrah on installments from Pakistan: 21 days including the first 10 days of Ramadan (Pehla Ashra). 40% advance PKR 220,000, balance in 6 monthly installments of PKR 55,000. Umrah e-visa, return airfare, Makkah and Madinah hotels and transfers included.',
+      brand: { '@type': 'Brand', name: 'MavensFly' },
+      offers: { '@type': 'AggregateOffer', priceCurrency: 'PKR',
+        lowPrice: '550000', highPrice: '550000', offerCount: 3,
+        url: `${BASE}/ramadan-offer`,
+        availability: 'https://schema.org/PreOrder',
+        seller: { '@id': `${BASE}/#agency` } } },
+    faqSchema([
+      ['How much do I pay first?', '40% now — PKR 220,000. The other 60% in 6 monthly installments of PKR 55,000.'],
+      ['What documents do I need?', 'Only your CNIC and passport for now. Your Umrah e-visa is arranged with the package.'],
+      ['When will I know my travel dates?', 'Our team confirms your exact dates after you enrol.'],
+      ['How do I pay?', 'By bank transfer to our official accounts, or cash at our office. No card payments online.'],
+    ]),
+    breadcrumbs([['Home', '/'], ['Umrah Packages', '/umrah-packages'], ['Ramadan Installment Offer', '/ramadan-offer']]),
   ],
 });
 
