@@ -83,32 +83,32 @@ final appRouter = GoRouter(
         path: '/admin',
         pageBuilder: (_, state) => _page(
             state,
-            FutureBuilder<void>(
-              future: admin.loadLibrary(),
-              builder: (context, snap) =>
-                  snap.connectionState == ConnectionState.done
-                      // The console wears its OWN theme. Until now it
-                      // inherited the marketing site's — 57px buttons,
-                      // 62px fields, 24px card radius, all animation
-                      // compiled out by a landing-page decision — which
-                      // is most of what "the admin looks basic" meant.
-                      ? Theme(
-                          data: AppTheme.console,
-                          child: admin.AdminScreen())
-                      : const Scaffold(
-                          backgroundColor: AppColors.paper,
-                          body: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircularProgressIndicator(
-                                    color: AppColors.gold500),
-                                SizedBox(height: 16),
-                                Text('Opening the MavensFly console…'),
-                              ],
-                            ),
-                          ),
-                        ),
+            _DeferredRoute(
+              // The console wears its OWN theme. Until now it
+              // inherited the marketing site's — 57px buttons,
+              // 62px fields, 24px card radius, all animation
+              // compiled out by a landing-page decision — which
+              // is most of what "the admin looks basic" meant.
+              load: admin.loadLibrary,
+              loaded: (_) => Theme(
+                data: AppTheme.console,
+                child: admin.AdminScreen()),
+              loading: const Scaffold(
+                backgroundColor: AppColors.paper,
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(
+                          color: AppColors.gold500),
+                      SizedBox(height: 16),
+                      Text('Opening the MavensFly console…'),
+                    ],
+                  ),
+                ),
+              ),
+              errorTitle: 'The console failed to load',
+              outsideShell: true,
             ))),
     // Marketing campaign pages — deliberately OUTSIDE the shell: a paid
     // click gets a slim header and one job, not the whole site's nav.
@@ -116,30 +116,30 @@ final appRouter = GoRouter(
       path: '/promo/:slug',
       pageBuilder: (_, state) => _page(
           state,
-          FutureBuilder<void>(
-            future: campaign.loadLibrary(),
-            builder: (context, snap) =>
-                snap.connectionState == ConnectionState.done
-                    ? campaign.CampaignScreen(
-                        slug: state.pathParameters['slug'] ?? '',
-                        utm: {
-                          for (final e in state.uri.queryParameters.entries)
-                            if (e.key.startsWith('utm_') ||
-                                e.key == 'fbclid')
-                              e.key: e.value,
-                        },
-                      )
-                    // Outside the shell, so the bare _RouteLoading
-                    // (a SizedBox, no Scaffold) would float over
-                    // nothing — use the admin route's Scaffold
-                    // placeholder instead.
-                    : const Scaffold(
-                        backgroundColor: AppColors.paper,
-                        body: Center(
-                          child: CircularProgressIndicator(
-                              color: AppColors.gold500),
-                        ),
-                      ),
+          _DeferredRoute(
+            load: campaign.loadLibrary,
+            loaded: (_) => campaign.CampaignScreen(
+              slug: state.pathParameters['slug'] ?? '',
+              utm: {
+                for (final e in state.uri.queryParameters.entries)
+                  if (e.key.startsWith('utm_') ||
+                      e.key == 'fbclid')
+                    e.key: e.value,
+              },
+            ),
+            // Outside the shell, so the bare _RouteLoading
+            // (a SizedBox, no Scaffold) would float over
+            // nothing — use the admin route's Scaffold
+            // placeholder instead.
+            loading: const Scaffold(
+              backgroundColor: AppColors.paper,
+              body: Center(
+                child: CircularProgressIndicator(
+                    color: AppColors.gold500),
+              ),
+            ),
+            errorTitle: 'This offer failed to load',
+            outsideShell: true,
           )),
     ),
     ShellRoute(
@@ -158,12 +158,11 @@ final appRouter = GoRouter(
             path: '/hajj-packages',
             pageBuilder: (_, state) => _page(
                 state,
-                FutureBuilder<void>(
-                  future: hajj.loadLibrary(),
-                  builder: (context, snap) =>
-                      snap.connectionState == ConnectionState.done
-                          ? hajj.HajjPackagesScreen()
-                          : const _RouteLoading(),
+                _DeferredRoute(
+                  load: hajj.loadLibrary,
+                  loaded: (_) => hajj.HajjPackagesScreen(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
                 ))),
         GoRoute(
             path: '/umrah-visa-assistance',
@@ -175,13 +174,12 @@ final appRouter = GoRouter(
           path: '/package/:id',
           pageBuilder: (_, state) => _page(
             state,
-            FutureBuilder<void>(
-              future: package_detail.loadLibrary(),
-              builder: (context, snap) =>
-                  snap.connectionState == ConnectionState.done
-                      ? package_detail.PackageDetailScreen(
-                          packageId: state.pathParameters['id']!)
-                      : const _RouteLoading(),
+            _DeferredRoute(
+              load: package_detail.loadLibrary,
+              loaded: (_) => package_detail.PackageDetailScreen(
+                packageId: state.pathParameters['id']!),
+              loading: const _RouteLoading(),
+              errorTitle: 'This page failed to load',
             ),
           ),
         ),
@@ -189,25 +187,23 @@ final appRouter = GoRouter(
           path: '/plan',
           pageBuilder: (_, state) => _page(
               state,
-              FutureBuilder<void>(
-                future: planner.loadLibrary(),
-                builder: (context, snap) =>
-                    snap.connectionState == ConnectionState.done
-                        ? planner.TripPlannerScreen()
-                        : const _RouteLoading(),
+              _DeferredRoute(
+                load: planner.loadLibrary,
+                loaded: (_) => planner.TripPlannerScreen(),
+                loading: const _RouteLoading(),
+                errorTitle: 'This page failed to load',
               )),
         ),
         GoRoute(
           path: '/book/:id',
           pageBuilder: (_, state) => _page(
             state,
-            FutureBuilder<void>(
-              future: booking.loadLibrary(),
-              builder: (context, snap) =>
-                  snap.connectionState == ConnectionState.done
-                      ? booking.BookingScreen(
-                          packageId: state.pathParameters['id']!)
-                      : const _RouteLoading(),
+            _DeferredRoute(
+              load: booking.loadLibrary,
+              loaded: (_) => booking.BookingScreen(
+                packageId: state.pathParameters['id']!),
+              loading: const _RouteLoading(),
+              errorTitle: 'This page failed to load',
             ),
           ),
         ),
@@ -241,13 +237,12 @@ final appRouter = GoRouter(
           path: '/apply-visa/:slug',
           pageBuilder: (_, state) => _page(
             state,
-            FutureBuilder<void>(
-              future: visa_apply.loadLibrary(),
-              builder: (context, snap) =>
-                  snap.connectionState == ConnectionState.done
-                      ? visa_apply.VisaApplyScreen(
-                          slug: state.pathParameters['slug']!)
-                      : const _RouteLoading(),
+            _DeferredRoute(
+              load: visa_apply.loadLibrary,
+              loaded: (_) => visa_apply.VisaApplyScreen(
+                slug: state.pathParameters['slug']!),
+              loading: const _RouteLoading(),
+              errorTitle: 'This page failed to load',
             ),
           ),
         ),
@@ -257,23 +252,21 @@ final appRouter = GoRouter(
             path: '/hotels',
             pageBuilder: (_, state) => _page(
                 state,
-                FutureBuilder<void>(
-                  future: services.loadLibrary(),
-                  builder: (context, snap) =>
-                      snap.connectionState == ConnectionState.done
-                          ? services.HotelsScreen()
-                          : const _RouteLoading(),
+                _DeferredRoute(
+                  load: services.loadLibrary,
+                  loaded: (_) => services.HotelsScreen(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
                 ))),
         GoRoute(
             path: '/flights',
             pageBuilder: (_, state) => _page(
                 state,
-                FutureBuilder<void>(
-                  future: services.loadLibrary(),
-                  builder: (context, snap) =>
-                      snap.connectionState == ConnectionState.done
-                          ? services.FlightsScreen()
-                          : const _RouteLoading(),
+                _DeferredRoute(
+                  load: services.loadLibrary,
+                  loaded: (_) => services.FlightsScreen(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
                 ))),
         GoRoute(
             path: '/saudi-airline-promo-2026',
@@ -285,12 +278,11 @@ final appRouter = GoRouter(
             path: '/transport',
             pageBuilder: (_, state) => _page(
                 state,
-                FutureBuilder<void>(
-                  future: services.loadLibrary(),
-                  builder: (context, snap) =>
-                      snap.connectionState == ConnectionState.done
-                          ? services.TransportScreen()
-                          : const _RouteLoading(),
+                _DeferredRoute(
+                  load: services.loadLibrary,
+                  loaded: (_) => services.TransportScreen(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
                 ))),
         GoRoute(
             path: '/group-tickets',
@@ -311,24 +303,22 @@ final appRouter = GoRouter(
             path: '/news',
             pageBuilder: (_, state) => _page(
                 state,
-                FutureBuilder<void>(
-                  future: news.loadLibrary(),
-                  builder: (context, snap) =>
-                      snap.connectionState == ConnectionState.done
-                          ? news.NewsListScreen()
-                          : const _RouteLoading(),
+                _DeferredRoute(
+                  load: news.loadLibrary,
+                  loaded: (_) => news.NewsListScreen(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
                 ))),
         GoRoute(
           path: '/news/:id',
           pageBuilder: (_, state) => _page(
               state,
-              FutureBuilder<void>(
-                future: news.loadLibrary(),
-                builder: (context, snap) =>
-                    snap.connectionState == ConnectionState.done
-                        ? news.NewsDetailScreen(
-                            postId: state.pathParameters['id']!)
-                        : const _RouteLoading(),
+              _DeferredRoute(
+                load: news.loadLibrary,
+                loaded: (_) => news.NewsDetailScreen(
+                  postId: state.pathParameters['id']!),
+                loading: const _RouteLoading(),
+                errorTitle: 'This page failed to load',
               )),
         ),
 
@@ -356,23 +346,21 @@ final appRouter = GoRouter(
             path: '/account',
             pageBuilder: (_, state) => _page(
                 state,
-                FutureBuilder<void>(
-                  future: account.loadLibrary(),
-                  builder: (context, snap) =>
-                      snap.connectionState == ConnectionState.done
-                          ? account.AccountScreen()
-                          : const _RouteLoading(),
+                _DeferredRoute(
+                  load: account.loadLibrary,
+                  loaded: (_) => account.AccountScreen(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
                 ))),
         GoRoute(
             path: '/travel-assistant',
             pageBuilder: (_, state) => _page(
                 state,
-                FutureBuilder<void>(
-                  future: assistant.loadLibrary(),
-                  builder: (context, snap) =>
-                      snap.connectionState == ConnectionState.done
-                          ? assistant.TravelAssistantScreen()
-                          : const _RouteLoading(),
+                _DeferredRoute(
+                  load: assistant.loadLibrary,
+                  loaded: (_) => assistant.TravelAssistantScreen(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
                 ))),
         GoRoute(
             path: '/about',
@@ -535,6 +523,137 @@ class _RouteLoading extends StatelessWidget {
         height: 420,
         child: Center(
           child: CircularProgressIndicator(color: AppColors.gold500),
+        ),
+      );
+}
+
+/// Loads one deferred library for a route, with a visible error and a
+/// retry when the load fails.
+///
+/// Before this guard, every deferred route's FutureBuilder checked only
+/// `connectionState == done`: a failed load fell through to the "done"
+/// branch, touched a symbol of the unloaded library, and the page blanked
+/// into Flutter's release-mode grey error placeholder with no message and
+/// no retry — exactly what /admin did for signed-out visitors on
+/// 18 Nov 2026 (the sign-in form never appeared). The guard turns any
+/// load failure into a readable error plus a Try again button.
+///
+/// The retry re-calls [load] inside setState, which hands FutureBuilder a
+/// new future — no navigation, no URL change, no history entry. It does
+/// NOT catch a throw inside the loaded screen itself: if the screen's own
+/// build throws (e.g. the admin auth provider), the grey placeholder can
+/// still appear, and that throw is a separate fix once the console log
+/// names it.
+class _DeferredRoute extends StatefulWidget {
+  const _DeferredRoute({
+    required this.load,
+    required this.loaded,
+    required this.loading,
+    required this.errorTitle,
+    this.outsideShell = false,
+  });
+
+  /// The deferred library's load function, e.g. `admin.loadLibrary`.
+  /// Called once on first build and again on every retry.
+  final Future<void> Function() load;
+
+  /// The screen to show once the library has loaded.
+  final WidgetBuilder loaded;
+
+  /// What to show while the library is still downloading. The two routes
+  /// outside the shell pass a Scaffold placeholder; the rest pass the
+  /// bare [_RouteLoading].
+  final Widget loading;
+
+  /// Heading for the error screen, e.g. 'The console failed to load'.
+  final String errorTitle;
+
+  /// True for the two routes outside the storefront shell (/admin and
+  /// /promo/:slug): the error screen needs its own Scaffold there,
+  /// because there is no shell behind it.
+  final bool outsideShell;
+
+  @override
+  State<_DeferredRoute> createState() => _DeferredRouteState();
+}
+
+class _DeferredRouteState extends State<_DeferredRoute> {
+  late Future<void> _load;
+
+  @override
+  void initState() {
+    super.initState();
+    _load = widget.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _load,
+      builder: (context, snap) {
+        if (snap.hasError) {
+          final error = _DeferredLoadError(
+            title: widget.errorTitle,
+            error: snap.error!,
+            onRetry: () => setState(() => _load = widget.load()),
+          );
+          if (widget.outsideShell) {
+            return Scaffold(
+              backgroundColor: AppColors.paper,
+              body: Center(child: error),
+            );
+          }
+          return SizedBox(
+            height: 420,
+            child: Center(child: error),
+          );
+        }
+        if (snap.connectionState != ConnectionState.done) {
+          return widget.loading;
+        }
+        return widget.loaded(context);
+      },
+    );
+  }
+}
+
+/// The error content for a failed deferred load: an icon, a heading, the
+/// load error itself (so the next report names the cause), and a Try
+/// again button. Content only — [_DeferredRoute] wraps it in a Scaffold
+/// outside the shell and in a 420-high box inside it (the same height as
+/// [_RouteLoading], so the shell header never collapses onto the footer).
+class _DeferredLoadError extends StatelessWidget {
+  const _DeferredLoadError({
+    required this.title,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final String title;
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off_outlined,
+                size: 38, color: AppColors.gold600),
+            const SizedBox(height: 16),
+            Text(title, style: AppType.h3()),
+            const SizedBox(height: 8),
+            Text('$error',
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall(color: AppColors.textSecondary)),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 17),
+              label: const Text('Try again'),
+            ),
+          ],
         ),
       );
 }
