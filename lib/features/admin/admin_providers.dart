@@ -261,24 +261,35 @@ DateTime? _dt(dynamic v) {
   return null;
 }
 
+/// Firestore text that arrived in another shape (a phone stored as a
+/// number, a flag stored as the string "true") reads as missing, never
+/// as a crash — one mistyped document must not take the whole pipeline
+/// down. Mirrors the `_dt` rule already in this file. The nullable form
+/// exists because `dept` / `status` fall back to a derived value when
+/// the field is absent — an empty string is not absent, so those call
+/// sites need null, not ''.
+String _s(dynamic v) => v is String ? v : '';
+String? _sn(dynamic v) => v is String ? v : null;
+bool _b(dynamic v) => v is bool ? v : false;
+
 Lead _leadFromInquiry(String id, Map<String, dynamic> m) => Lead(
       id: id,
       kind: LeadKind.inquiry,
-      name: m['name'] as String? ?? '',
-      phone: m['phone'] as String? ?? '',
-      summary: m['message'] as String? ?? '',
+      name: _s(m['name']),
+      phone: _s(m['phone']),
+      summary: _s(m['message']),
       // A lead with no `dept` used to be read as UMRAH — so every
       // unlabelled enquiry in the business joined one delivery team's
       // queue because that string happened to be the fallback somebody
       // typed. The service is tried first (it is on the document and it
       // is what actually decides), and anything still unrouted goes to
       // the triage desk rather than to a team it was never for.
-      dept: m['dept'] as String? ??
-          (departmentForService(m['service'] as String?) ??
+      dept: _sn(m['dept']) ??
+          (departmentForService(_sn(m['service'])) ??
                   kUnroutedDepartment)
               .id,
-      status: LeadStatus.byId(m['status'] as String? ??
-          ((m['handled'] as bool? ?? false) ? 'won' : 'new')),
+      status: LeadStatus.byId(
+          _sn(m['status']) ?? (_b(m['handled']) ? 'won' : 'new')),
       followUpAt: _dt(m['followUpAt']),
       createdAt: _dt(m['createdAt']),
       raw: m,
@@ -287,19 +298,19 @@ Lead _leadFromInquiry(String id, Map<String, dynamic> m) => Lead(
 Lead _leadFromBooking(String id, Map<String, dynamic> m) => Lead(
       id: id,
       kind: LeadKind.booking,
-      name: m['customerName'] as String? ?? '',
-      phone: m['phone'] as String? ?? '',
+      name: _s(m['customerName']),
+      phone: _s(m['phone']),
       summary:
           '${m['packageTitle'] ?? 'Booking'} · ${m['travelers'] ?? 1} pax'
           '${m['notes'] == null ? '' : ' · ${m['notes']}'}',
       // Same rule as inquiries above. A package booking names its
       // package, which is the best routing signal it has.
-      dept: m['dept'] as String? ??
+      dept: _sn(m['dept']) ??
           (departmentForService(
                       '${m['packageTitle'] ?? ''} ${m['service'] ?? ''}') ??
                   kUnroutedDepartment)
               .id,
-      status: LeadStatus.byId(m['crmStatus'] as String? ?? 'new'),
+      status: LeadStatus.byId(_sn(m['crmStatus']) ?? 'new'),
       followUpAt: _dt(m['followUpAt']),
       createdAt: _dt(m['createdAt']),
       raw: m,
@@ -339,14 +350,34 @@ final leadsProvider = Provider<AsyncValue<List<Lead>>>((ref) {
         'nor bookings (bookings.view) access.',
         StackTrace.current);
   }
-  final leads = <Lead>[
-    for (final (id, m)
-        in inq.value ?? const <(String, Map<String, dynamic>)>[])
-      _leadFromInquiry(id, m),
-    for (final (id, m)
-        in book.value ?? const <(String, Map<String, dynamic>)>[])
-      _leadFromBooking(id, m),
-  ]..sort((a, b) => (b.createdAt ?? DateTime(2000))
+  // One malformed document must not take the whole dashboard down: a
+  // mapper throw here used to rethrow out of `ref.watch(leadsProvider)`
+  // in AdminDashboardHome.build and grey-box the console (the load
+  // guard in the router only catches loadLibrary() failures, and
+  // AsyncSection can only render an error it actually receives). Parse
+  // each doc on its own and skip the ones that still fail — same shape
+  // as staffListProvider above (REG-015 class). The skip is logged so
+  // a bad doc stays visible in DevTools instead of silently vanishing.
+  // The whole pipeline is never errored for one bad row: that would
+  // hide all leads behind it, which is the same outage with nicer text.
+  final leads = <Lead>[];
+  for (final (id, m)
+      in inq.value ?? const <(String, Map<String, dynamic>)>[]) {
+    try {
+      leads.add(_leadFromInquiry(id, m));
+    } catch (e) {
+      debugPrint('leadsProvider: skipping malformed inquiry $id: $e');
+    }
+  }
+  for (final (id, m)
+      in book.value ?? const <(String, Map<String, dynamic>)>[]) {
+    try {
+      leads.add(_leadFromBooking(id, m));
+    } catch (e) {
+      debugPrint('leadsProvider: skipping malformed booking $id: $e');
+    }
+  }
+  leads.sort((a, b) => (b.createdAt ?? DateTime(2000))
       .compareTo(a.createdAt ?? DateTime(2000)));
   return AsyncValue.data(leads);
 });
