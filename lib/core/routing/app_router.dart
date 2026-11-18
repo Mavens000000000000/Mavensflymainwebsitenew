@@ -17,17 +17,17 @@ import '../../features/destinations/destination_screen.dart';
 import '../../features/destinations/destinations_hub_screen.dart';
 import '../../features/guides/guide_screen.dart';
 import '../../features/guides/guides_hub_screen.dart';
-import '../../features/hajj/hajj_packages_screen.dart';
+import '../../features/hajj/hajj_packages_screen.dart' deferred as hajj;
 import '../../features/home/home_screen.dart';
 import '../../features/info/faq_screen.dart';
 import '../../features/info/info_page_screen.dart';
 import '../../features/info/not_found_screen.dart';
 import '../../features/info/reviews_screen.dart';
 import '../../features/news/news_screens.dart' deferred as news;
-import '../../features/packages/package_detail_screen.dart';
+import '../../features/packages/package_detail_screen.dart' deferred as packageDetail;
 import '../../features/planner/trip_planner_screen.dart' deferred as planner;
 import '../../features/services/category_screen.dart';
-import '../../features/services/service_pages.dart';
+import '../../features/services/service_pages.dart' deferred as services;
 import '../../features/tickets/group_tickets_screen.dart';
 import '../../features/tours/tours_screen.dart';
 import '../../features/account/account_screen.dart' deferred as account;
@@ -36,7 +36,7 @@ import '../../features/travel_assistant/travel_assistant_screen.dart' deferred a
 import '../../features/umrah/umrah_packages_screen.dart';
 import '../../features/umrah/umrah_visa_screen.dart';
 import '../../features/ramadan_offer/ramadan_offer_page.dart';
-import '../../features/visas/visa_apply_screen.dart';
+import '../../features/visas/visa_apply_screen.dart' deferred as visaApply;
 import '../../features/visas/visa_assistance_screen.dart';
 import '../../features/visas/visa_country_screen.dart';
 import '../widgets/app_shell.dart';
@@ -156,8 +156,15 @@ final appRouter = GoRouter(
                 _page(state, const UmrahPackagesScreen())),
         GoRoute(
             path: '/hajj-packages',
-            pageBuilder: (_, state) =>
-                _page(state, const HajjPackagesScreen())),
+            pageBuilder: (_, state) => _page(
+                state,
+                FutureBuilder<void>(
+                  future: hajj.loadLibrary(),
+                  builder: (context, snap) =>
+                      snap.connectionState == ConnectionState.done
+                          ? hajj.HajjPackagesScreen()
+                          : const _RouteLoading(),
+                ))),
         GoRoute(
             path: '/umrah-visa-assistance',
             pageBuilder: (_, state) => _page(state, const UmrahVisaScreen())),
@@ -168,7 +175,14 @@ final appRouter = GoRouter(
           path: '/package/:id',
           pageBuilder: (_, state) => _page(
             state,
-            PackageDetailScreen(packageId: state.pathParameters['id']!),
+            FutureBuilder<void>(
+              future: packageDetail.loadLibrary(),
+              builder: (context, snap) =>
+                  snap.connectionState == ConnectionState.done
+                      ? packageDetail.PackageDetailScreen(
+                          packageId: state.pathParameters['id']!)
+                      : const _RouteLoading(),
+            ),
           ),
         ),
         GoRoute(
@@ -227,17 +241,40 @@ final appRouter = GoRouter(
           path: '/apply-visa/:slug',
           pageBuilder: (_, state) => _page(
             state,
-            VisaApplyScreen(slug: state.pathParameters['slug']!),
+            FutureBuilder<void>(
+              future: visaApply.loadLibrary(),
+              builder: (context, snap) =>
+                  snap.connectionState == ConnectionState.done
+                      ? visaApply.VisaApplyScreen(
+                          slug: state.pathParameters['slug']!)
+                      : const _RouteLoading(),
+            ),
           ),
         ),
 
         // Service verticals
         GoRoute(
             path: '/hotels',
-            pageBuilder: (_, state) => _page(state, const HotelsScreen())),
+            pageBuilder: (_, state) => _page(
+                state,
+                FutureBuilder<void>(
+                  future: services.loadLibrary(),
+                  builder: (context, snap) =>
+                      snap.connectionState == ConnectionState.done
+                          ? services.HotelsScreen()
+                          : const _RouteLoading(),
+                ))),
         GoRoute(
             path: '/flights',
-            pageBuilder: (_, state) => _page(state, const FlightsScreen())),
+            pageBuilder: (_, state) => _page(
+                state,
+                FutureBuilder<void>(
+                  future: services.loadLibrary(),
+                  builder: (context, snap) =>
+                      snap.connectionState == ConnectionState.done
+                          ? services.FlightsScreen()
+                          : const _RouteLoading(),
+                ))),
         GoRoute(
             path: '/saudi-airline-promo-2026',
             redirect: (_, state) {
@@ -246,8 +283,15 @@ final appRouter = GoRouter(
             }),
         GoRoute(
             path: '/transport',
-            pageBuilder: (_, state) =>
-                _page(state, const TransportScreen())),
+            pageBuilder: (_, state) => _page(
+                state,
+                FutureBuilder<void>(
+                  future: services.loadLibrary(),
+                  builder: (context, snap) =>
+                      snap.connectionState == ConnectionState.done
+                          ? services.TransportScreen()
+                          : const _RouteLoading(),
+                ))),
         GoRoute(
             path: '/group-tickets',
             pageBuilder: (_, state) =>
