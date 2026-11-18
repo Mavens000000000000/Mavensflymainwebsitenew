@@ -131,6 +131,16 @@ DateTime? _dt(dynamic v) {
   return null;
 }
 
+/// Firestore text that arrived in another shape (an object where a
+/// name was expected, a number where a status was expected) reads as
+/// missing, never as a crash — one mistyped document must not take
+/// the whole dashboard down. Mirrors the `_dt` rule already in this
+/// file. The nullable form exists because several getters fall back
+/// to a derived value when the field is absent — an empty string is
+/// not absent, so those call sites need null, not ''.
+String _s(dynamic v) => v is String ? v : '';
+String? _sn(dynamic v) => v is String ? v : null;
+
 class StaffMember {
   const StaffMember({
     required this.email,
@@ -937,15 +947,15 @@ class Lead {
 
   // ── CRM extras carried in [raw] so both inquiries and bookings share
   //    one lead pipeline without schema migrations.
-  String get email => raw['email'] as String? ?? '';
-  String get city => raw['city'] as String? ?? '';
+  String get email => _s(raw['email']);
+  String get city => _s(raw['city']);
   String get service =>
-      raw['service'] as String? ?? raw['packageTitle'] as String? ?? '';
-  String get campaign => raw['campaign'] as String? ?? '';
+      _sn(raw['service']) ?? _sn(raw['packageTitle']) ?? '';
+  String get campaign => _s(raw['campaign']);
   String get source =>
-      raw['source'] as String? ??
+      _sn(raw['source']) ??
       (kind == LeadKind.booking ? 'website booking' : 'website');
-  String get assignedTo => raw['assignedTo'] as String? ?? '';
+  String get assignedTo => _s(raw['assignedTo']);
 
   /// WHICH AD produced this lead — source, medium, campaign, campaign
   /// id, ad set, ad, click id, referring host and landing page.
@@ -960,8 +970,11 @@ class Lead {
   /// attribution_labels.dart), never raw: `utm_term` is an AD SET on
   /// Meta and a KEYWORD on Google, and printing the key would state one
   /// of those wrongly.
-  Map<String, dynamic> get attribution =>
-      Map<String, dynamic>.from(raw['attribution'] as Map? ?? const {});
+  Map<String, dynamic> get attribution {
+    final a = raw['attribution'];
+    if (a is! Map) return const {};
+    return {for (final e in a.entries) '${e.key}': e.value};
+  }
 
   /// The MF-REQ- reference the customer was shown and quotes back.
   ///
@@ -974,7 +987,7 @@ class Lead {
   /// `requestNumber` is the key a booking carries; both are the same
   /// thing under different names in two collections.
   String get requestRef =>
-      raw['requestRef'] as String? ?? raw['number'] as String? ?? '';
+      _sn(raw['requestRef']) ?? _sn(raw['number']) ?? '';
 
   /// What this lead is worth, in rupees. Zero when nobody has said.
   ///
@@ -1001,7 +1014,7 @@ class Lead {
     return 0;
   }
   String get paymentStatus =>
-      raw['paymentStatus'] as String? ?? 'pending';
+      _sn(raw['paymentStatus']) ?? 'pending';
 
   /// When the deal was actually won — stamped on the status
   /// transition since Aug 2026; null for wins recorded before that.
@@ -1014,16 +1027,16 @@ class Lead {
   /// the number changed depending on which screen you trusted.
   bool get paymentPending =>
       status == LeadStatus.won && paymentStatus != 'received';
-  String get docsStatus => raw['docsStatus'] as String? ?? 'pending';
+  String get docsStatus => _sn(raw['docsStatus']) ?? 'pending';
 
   /// Google Sheet the lead was imported from ('' = not sheet-imported).
-  String get sheetSource => raw['sheetSource'] as String? ?? '';
+  String get sheetSource => _s(raw['sheetSource']);
 
   /// Customer requirements captured by the handling department.
-  String get requirements => raw['requirements'] as String? ?? '';
+  String get requirements => _s(raw['requirements']);
 
   /// Final outcome/result noted by the department.
-  String get finalResult => raw['finalResult'] as String? ?? '';
+  String get finalResult => _s(raw['finalResult']);
 
   /// Custom form questions & answers (unmapped sheet columns, campaign
   /// form extras) — header → answer.
