@@ -16,10 +16,21 @@ import 'geometric_pattern.dart';
 /// than loading. Now something branded is there from the first frame and
 /// the photo fades in on top of it.
 class SmartImage extends StatelessWidget {
-  const SmartImage({super.key, required this.url, this.fit = BoxFit.cover});
+  const SmartImage({
+    super.key,
+    required this.url,
+    this.fit = BoxFit.cover,
+    this.semanticLabel,
+  });
 
   final String url;
   final BoxFit fit;
+
+  /// Alt text for the image — rendered as the img alt attribute on web
+  /// and announced by screen readers. Null (the default) leaves the
+  /// image unlabeled, as before; pass a real description for images
+  /// that carry content (heroes, bands), never for decoration.
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +66,7 @@ class SmartImage extends StatelessWidget {
             width: double.infinity,
             height: double.infinity,
             cacheWidth: cacheWidth,
+            semanticLabel: semanticLabel,
             frameBuilder: (context, child, frame, wasSync) {
               if (wasSync) return child;
               return AnimatedOpacity(
