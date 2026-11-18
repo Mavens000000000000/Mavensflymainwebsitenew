@@ -99,6 +99,17 @@ abstract final class BrandImages {
       '$_base/photo-1667456416191-43ba057635c1$_card';
   static const tawafNight =
       '$_base/photo-1513072064285-240f87fa81e8$_card';
+  // Ramadan installment offer page (2026-11-18) — the vetted Unsplash
+  // hero ID, at the size the page actually needs. The hero renders at
+  // most ~1440 CSS px wide, so 2560 was oversized: it is now the
+  // site's standard banner size (w=1920 q=75 — 1.83 MB JPEG vs 2.99 MB
+  // at w=2560, −39%), which also covers DPR 1.33 fully; the navy scrim
+  // over it hides any softness at DPR 2. NOTE: the hero is a DAYTIME
+  // aerial Tawaf photo — earlier notes called it "night"; it is not.
+  // §12: the Pehla Ashra band photo (ramadanHaramWide, w=1600) is gone
+  // — the date strip carries no image, so the constant and the
+  // `_wide1600` suffix were deleted with it.
+  static const ramadanHero = '$_base/photo-1513072064285-240f87fa81e8$_wide';
   static const ihramPilgrims =
       '$_base/photo-1782798559003-de508cf19252$_card';
   static const quranReading =
