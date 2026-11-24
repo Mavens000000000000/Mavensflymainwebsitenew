@@ -35,6 +35,8 @@
 const express = require("express");
 const { trackByPhone, trackByRef } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
+const { QUOTATION_GATEWAY_ACTIONS } =
+  require("../functions/quotation-channel");
 
 /**
  * The vendor whose record holds this sheet, or "" when no vendor does.
@@ -127,6 +129,21 @@ const ADMIN_GATEWAY_ACTIONS = [
   // pair verifies a supplier's WhatsApp number; testWaTemplate sends a
   // registered template to the CEO number so the admin can see exactly
   // what a vendor would receive.
+  // Quotation wiring (Phase 1): the web admin's quotation wizard talks
+  // to the deployed Apps Script quotation web app through these actions.
+  // They do NOT go to settings.gatewayUrl (the VENDOR gateway) — the
+  // job runner routes them to the quotation web app with the vault-held
+  // per-workspace token (functions/quotation-channel.js). One action per
+  // wizard call; quotationSave composes next -> upsert -> mirror write
+  // in ONE job so no browser round-trip can interrupt the numbering
+  // (D-09: the PDF is rendered locally by the Dart client and stored
+  // afterwards via quotationPdfStore — no server-side render step).
+  // quotationList / quotationMasters are NOT here yet: the script has no
+  // such action (deploy-gated, additive `list` / `masters` — see the
+  // Phase 1 adapter contract). The list reads the Firestore `quotations`
+  // mirror meanwhile; masters use a labelled mock locally.
+  "quotationSave", "quotationPdfStore", "quotationVoucher", "quotationStatus",
+  "quotationBookings",
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
   "validateWaTemplate",
   // Same question asked of every registered template at once — what the
@@ -169,6 +186,14 @@ const SERIALIZED_GATEWAY_ACTIONS = {
   // Same connection synced from the button while a previous button
   // press still runs = two imports racing one dedupe scan.
   syncLeadSheet: (p) => `leads:${p.connectionId || "?"}`,
+  // Quotation writes serialize per quotation number: two concurrent
+  // saves of the SAME draft must not both issue numbers for it. Different
+  // quotations proceed in parallel (the script lock serializes numbering).
+  quotationSave: (p) =>
+    `quotation:${p.quotationNo || (p.quotation || {}).quotationNo || "new"}`,
+  quotationStatus: (p) => `quotation:${p.quotationNo || "?"}`,
+  quotationVoucher: (p) => `quotation:${p.quotationNo || "?"}`,
+  quotationPdfStore: (p) => `quotation:${p.quotationNo || "?"}`,
 };
 
 /** Server-side actions that work without a Sheet Gateway configured. */
@@ -1227,6 +1252,12 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // browser importer — which works only on a link-shared sheet,
         // the one thing a sheet of customer names must never be.
         const sheetActions = ["syncLeadSheet", "readLeadsSheet"];
+        // Quotation actions (Phase 1): reads are `quotations.view`,
+        // writes are `quotations.manage` — their own keys, not
+        // procurement.manage (a vendor-sheet right must never open the
+        // quotation book) and not crm.edit (a leads right must not
+        // either). Super admins hold everything via `allowed` above.
+        const quotationReadActions = ["quotationBookings"];
         // `=== true`, not `!== false`. firestore.rules reads
         // `enabled == true` and StaffMember.fromMap defaults it to
         // false, so a staff document written without the field — an
@@ -1242,7 +1273,11 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           ? holds("crm.edit", "sheets.sync", "sheets.manage")
           : crmActions.includes(act)
             ? holds("crm.edit")
-            : holds("procurement.manage");
+            : QUOTATION_GATEWAY_ACTIONS.includes(act)
+              ? holds(quotationReadActions.includes(act)
+                  ? "quotations.view"
+                  : "quotations.manage")
+              : holds("procurement.manage");
       }
       if (!allowed) {
         log.warn("admin gateway denied", { email });
@@ -1257,8 +1292,12 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       }
       const settings =
         (await db.doc("settings/integrations").get()).data() || {};
+      // Quotation actions do NOT need the vendor Gateway: they ride the
+      // quotation web app (vault secrets/quotation), checked inside
+      // runQuotationAction. Everything else still needs gatewayUrl.
       if (!settings.gatewayUrl &&
-          !NON_GATEWAY_ACTIONS.includes(String(action))) {
+          !NON_GATEWAY_ACTIONS.includes(String(action)) &&
+          !QUOTATION_GATEWAY_ACTIONS.includes(String(action))) {
         res.status(409).json({
           error: "no Gateway configured — set the Gateway URL in " +
             "Admin -> Integrations first",
@@ -1993,6 +2032,29 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
           ? { serviceViews: require("../functions/booking-mirror")
               .bookingServiceViews() }
           : {};
+        // ── Quotation actions: a DIFFERENT upstream ──────────────────
+        // Not the vendor Gateway (settings.gatewayUrl) and not the
+        // vendor sheetToken: the quotation web app, with the vault-held
+        // per-workspace token. runQuotationAction composes the web-app
+        // calls (quotationSave: next -> upsert -> mirror write in ONE
+        // job; quotationPdfStore stores the locally-rendered PDF)
+        // and returns the finish() outcome directly. The `return` skips
+        // the vendor-only handling below; the finally still releases
+        // the per-quotation lock.
+        if (QUOTATION_GATEWAY_ACTIONS.includes(String(action))) {
+          // eslint-disable-next-line global-require
+          const { runQuotationAction } =
+            require("../functions/quotation-channel");
+          const out = await runQuotationAction({
+            db, log, postGateway, action, params, by: email,
+          });
+          log.info("admin gateway quotation", {
+            email, action, ok: out.status === "done",
+            code: out.code || "",
+          });
+          await finish(out);
+          return;
+        }
         const r = await postGateway(settings.gatewayUrl, {
           token: settings.sheetToken || "",
           action,
