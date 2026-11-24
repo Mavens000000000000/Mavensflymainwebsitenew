@@ -82,6 +82,12 @@ const kPermRequires = <String, String>{
   'marketing.publish': 'marketing.view',
   // Vouchers
   'vouchers.issue': 'vouchers.view',
+  // Quotations (Phase 1 — PREPARED, UNDEPLOYED with the rules below:
+  // the server gate in server/app.js already enforces these keys, and
+  // the `quotations` collection rule is a prepared diff, not live.
+  // Department defaults do NOT grant them yet — that is an owner
+  // decision; until then only super-admins and systemAdmins pass.)
+  'quotations.manage': 'quotations.view',
   // Sheets
   'sheets.sync': 'sheets.view',
   'sheets.manage': 'sheets.view',
@@ -134,6 +140,16 @@ const kPermCatalog = <PermModule>[
     ('delete', 'Delete documents'),
     ('print', 'Print / download PDF'),
     ('export', 'Export Excel'),
+  ]),
+  // Quotations (Phase 1 — PREPARED, UNDEPLOYED: the `quotations`
+  // collection rule is a prepared diff in firestore.rules, not live.
+  // `view` reads the console list (Firestore mirror); `manage` saves,
+  // changes status, and issues vouchers/PDFs through the gateway.
+  // Client create/update stay forbidden by the rule — the server writes
+  // the mirror via the Admin SDK.
+  PermModule('quotations', 'Quotations', [
+    ('view', 'View quotations'),
+    ('manage', 'Save quotations, change status, issue vouchers & PDFs'),
   ]),
   // The customer's service voucher — the document that carries the
   // supplier's confirmation number, the driver's name and mobile, the
