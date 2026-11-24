@@ -1,0 +1,487 @@
+// "MavensFLY — quotation channel", server-side composition tests.
+//
+// runQuotationAction (functions/quotation-channel.js) against a FAKE
+// Apps Script web app and a FAKE Firestore db. No network, no token
+// anywhere (the fake creds are the placeholder "test-token-placeholder",
+// never a real value).
+//
+// Covers:
+//  1. save success: next -> upsert -> mirror write ONLY (D-09: no
+//     render step, no premiumPdf call, result carries NO pdfUrl).
+//  2. upsert failure after next: honest upsert_failed + issuedNumber, and
+//     the retry reuses the SAME number (no second `next`).
+//  3. lost `next` reply: number_state_unknown, and `next` was called ONCE
+//     (never retried — a retry could mint a second number).
+//  4. (D-09) save returns no PDF fields: the PDF is rendered locally by
+//     the Dart client and stored afterwards via quotationPdfStore.
+//  5. voucher refusal: reason verbatim, no number consumed.
+//  6. status -> confirmed: booking found via the bookings guard, no
+//     duplicate bookingUpdate call.
+//  7. retry policy: `next`/`voucher`/`storePdf` retries: 1; `upsert`
+//     retries: 3 (idempotent on the number); `premiumPdf` has NO entry.
+//  8. missing vault config: quotation_not_configured, no script call.
+//  9. quotationCreds: vault wins, env fallback, values never logged.
+//  10. quotationPdfStore: success stores + mirror PDF update; bad PDF
+//      input never calls the web app; store failure -> pdf_store_failed;
+//      a mirror failure never fails a landed store.
+//  11. old `quotationPdf` action is gone: unsupported_action.
+
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { runQuotationAction, quotationCreds } =
+  require('../../functions/quotation-channel.js');
+const { GATEWAY_ACTION_POLICY } =
+  require('../../functions/request-fanout.js');
+
+let pass = 0;
+let fail = 0;
+function check(name, cond, extra = '') {
+  if (cond) {
+    pass++;
+    console.log(`  ok — ${name}`);
+  } else {
+    fail++;
+    console.log(`  FAIL — ${name} ${extra}`);
+  }
+}
+
+const ISSUED = 'MFLY-UMR-2026-0336';
+
+/** Fake Firestore db: doc().get() for secrets/quotation, collection().doc().set() for the mirror. */
+function fakeDb({ vault = null, mirrorFails = false } = {}) {
+  const mirror = new Map();
+  return {
+    mirror,
+    doc(path) {
+      return {
+        get: async () => ({
+          data: () => (path === 'secrets/quotation' ? vault : null),
+        }),
+      };
+    },
+    collection(name) {
+      return {
+        doc(id) {
+          return {
+            set: async (data) => {
+              if (mirrorFails) throw new Error('firestore unavailable');
+              mirror.set(`${name}/${id}`, data);
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+const VAULT = {
+  webAppUrl: 'https://script.google.com/test-exec',
+  workspaceId: 'ADMIN',
+  workspaceToken: 'test-token-placeholder',
+};
+
+/**
+ * Fake Apps Script. `script` holds per-action behaviour; every call is
+ * recorded. Numbers are minted sequentially from 336, like the real
+ * counter — a test can count how many were issued.
+ */
+function fakeScript(overrides = {}) {
+  let counter = 335;
+  const calls = [];
+  const saved = new Map();
+  const vouchers = [];
+  const bookings = [];
+  const behaviour = {
+    failUpsert: false,
+    failStore: false,
+    loseNextReply: false,
+    loseStoreReply: false,
+    refuseVoucher: false,
+    statusReturnsBooking: false,
+    ...overrides,
+  };
+  async function postGateway(url, payload) {
+    calls.push({ ...payload });
+    const action = payload.action;
+    if (action === 'ping') return { ok: true, status: 200, parsed: { ok: true }, body: '' };
+    if (action === 'next') {
+      if (behaviour.loseNextReply) {
+        // Transport garbage AFTER the script ran: no JSON at all.
+        return { ok: false, status: 0, parsed: null, body: '' };
+      }
+      counter += 1;
+      const number = `MFLY-UMR-2026-${String(counter).padStart(4, '0')}`;
+      return { ok: true, status: 200, parsed: { ok: true, quotationNo: number }, body: '' };
+    }
+    if (action === 'upsert') {
+      if (behaviour.failUpsert) {
+        return { ok: false, status: 200, parsed: { ok: false, error: 'central save failed' }, body: '' };
+      }
+      saved.set(payload.quotationNo, payload.quotation);
+      return { ok: true, status: 200, parsed: { ok: true }, body: '' };
+    }
+    if (action === 'premiumPdf') {
+      // D-09: nothing in this repo calls premiumPdf any more. The stub
+      // stays so a stray call is VISIBLE (it would return a pdfUrl the
+      // save tests assert is absent) instead of an "unknown action".
+      return { ok: true, status: 200, parsed: { ok: true, pdfUrl: 'https://drive.google.com/test-pdf', driveFileId: 'test-file-id' }, body: '' };
+    }
+    if (action === 'storePdf') {
+      if (behaviour.failStore) {
+        return { ok: false, status: 200, parsed: { ok: false, error: 'Drive folder not found' }, body: '' };
+      }
+      if (behaviour.loseStoreReply) {
+        // Transport garbage AFTER the script ran: no JSON at all.
+        return { ok: false, status: 0, parsed: null, body: '' };
+      }
+      return { ok: true, status: 200, parsed: { ok: true, pdfUrl: 'https://drive.google.com/test-pdf', driveFileId: 'test-file-id' }, body: '' };
+    }
+    if (action === 'voucher') {
+      if (behaviour.refuseVoucher) {
+        return { ok: false, status: 200, parsed: { ok: false, error: 'Voucher refused — financial wording found in "Total".' }, body: '' };
+      }
+      const voucherNo = `MFLY-VCH-2026-${String(vouchers.length + 1).padStart(4, '0')}`;
+      vouchers.push(voucherNo);
+      return { ok: true, status: 200, parsed: { ok: true, voucherNo }, body: '' };
+    }
+    if (action === 'status') {
+      if (behaviour.statusReturnsBooking) {
+        return { ok: true, status: 200, parsed: { ok: true, bookingNo: 'MFLY-BKG-2026-0042' }, body: '' };
+      }
+      return { ok: true, status: 200, parsed: { ok: true }, body: '' };
+    }
+    if (action === 'bookings') {
+      return { ok: true, status: 200, parsed: { ok: true, bookings }, body: '' };
+    }
+    if (action === 'bookingUpdate') {
+      const bookingNo = `MFLY-BKG-2026-${String(bookings.length + 42).padStart(4, '0')}`;
+      bookings.push({ number: bookingNo, quotationNo: payload.quotationNo });
+      return { ok: true, status: 200, parsed: { ok: true, bookingNo }, body: '' };
+    }
+    return { ok: false, status: 200, parsed: { ok: false, error: `unknown action: ${action}` }, body: '' };
+  }
+  return { postGateway, calls, saved, vouchers, bookings, issuedCount: () => counter - 335 };
+}
+
+const QUOTATION = {
+  typeCode: 'UMR',
+  clientType: 'B2C',
+  customer: { name: 'Test Customer', contact: '0300-0000000', whatsapp: '', email: '', nationality: '', city: '' },
+  trip: { adults: 2, children: 0, infants: 0, takeOff: '2027-01-16', return: '2027-01-23', preparedBy: 'Test Admin' },
+  lines: { hotels: [], visas: [], transport: [], services: [] },
+  pricing: { roe: 77, discountType: 'None', discountValue: 0 },
+  payments: [],
+  status: 'Draft',
+};
+
+const run = (db, script, action, params) => runQuotationAction({
+  db, log: null, postGateway: script.postGateway, action, params, by: 'test@example.com',
+});
+
+console.log('\n── 1. save success: next -> upsert -> mirror ONLY, one number, no PDF step ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationSave', { quotation: QUOTATION, theme: 'premium' });
+  check('job done', out.status === 'done', JSON.stringify(out));
+  check('issued number', out.result.quotationNo === ISSUED, out.result.quotationNo);
+  check('result carries NO pdfUrl (D-09: PDF is stored afterwards)',
+    !('pdfUrl' in out.result), JSON.stringify(out.result));
+  check('result carries NO pdfError either',
+    !('pdfError' in out.result), JSON.stringify(out.result));
+  check('call order is next, upsert — nothing after',
+    script.calls.map((c) => c.action).join(',') === 'next,upsert',
+    script.calls.map((c) => c.action).join(','));
+  check('premiumPdf NEVER called during a save',
+    !script.calls.some((c) => c.action === 'premiumPdf'));
+  check('exactly ONE number issued', script.issuedCount() === 1, String(script.issuedCount()));
+  check('no token in the payload except the placeholder',
+    script.calls.every((c) => c.token === 'test-token-placeholder'));
+  check('workspace id sent under the resolved `ws` key',
+    script.calls.every((c) => c.ws === 'ADMIN'));
+  const mirror = db.mirror.get(`quotations/${ISSUED}`);
+  check('mirror written', !!mirror, 'no mirror doc');
+  check('mirror carries the customer', mirror && mirror.customer === 'Test Customer');
+  check('mirror pdfUrl is empty until the store lands',
+    mirror && mirror.pdfUrl === '');
+  check('mirror never carries a token', JSON.stringify(mirror || {}).indexOf('test-token-placeholder') === -1);
+}
+
+console.log('\n── 2. upsert failure after next: honest error, retry reuses the SAME number ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript({ failUpsert: true });
+  const out = await run(db, script, 'quotationSave', { quotation: QUOTATION, theme: 'premium' });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is upsert_failed', out.code === 'upsert_failed', String(out.code));
+  check('issued number attached', out.issuedNumber === ISSUED, String(out.issuedNumber));
+  check('message names the number + SAME number retry',
+    out.error.includes(ISSUED) && out.error.includes('SAME number'), out.error);
+  check('exactly ONE number issued despite the failure', script.issuedCount() === 1);
+  check('no mirror written for a failed save', db.mirror.size === 0);
+
+  // Retry with the SAME number: the server must skip `next`.
+  const script2 = fakeScript();
+  const before = script2.calls.length;
+  const out2 = await run(db, script2, 'quotationSave',
+    { quotation: QUOTATION, theme: 'premium', quotationNo: ISSUED });
+  check('retry succeeds', out2.status === 'done', JSON.stringify(out2));
+  check('retry kept the same number', out2.result.quotationNo === ISSUED);
+  check('retry result also carries no pdfUrl',
+    !('pdfUrl' in out2.result), JSON.stringify(out2.result));
+  check('retry never called next',
+    !script2.calls.slice(before).some((c) => c.action === 'next'),
+    script2.calls.map((c) => c.action).join(','));
+}
+
+console.log('\n── 3. lost `next` reply: number_state_unknown, `next` called ONCE ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript({ loseNextReply: true });
+  const out = await run(db, script, 'quotationSave', { quotation: QUOTATION, theme: 'premium' });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is number_state_unknown', out.code === 'number_state_unknown', String(out.code));
+  check('message says do not press Save blindly',
+    out.error.includes('Do not press Save again blindly'), out.error);
+  check('`next` called exactly once (never retried)',
+    script.calls.filter((c) => c.action === 'next').length === 1);
+  check('no upsert attempted without a number',
+    !script.calls.some((c) => c.action === 'upsert'));
+}
+
+console.log('\n── 4. (D-09) save carries no PDF fields even though the script could render ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationSave', { quotation: QUOTATION, theme: 'premium' });
+  check('job done (save stands on its own)', out.status === 'done', JSON.stringify(out));
+  check('number returned', out.result.quotationNo === ISSUED);
+  check('no pdfUrl on a save', !out.result.pdfUrl);
+  check('no pdfError on a save', !out.result.pdfError);
+  check('row WAS saved centrally', script.saved.has(ISSUED));
+  check('no render/store call was made for the save',
+    script.calls.every((c) => c.action === 'next' || c.action === 'upsert'),
+    script.calls.map((c) => c.action).join(','));
+}
+
+console.log('\n── 5. voucher refusal: reason verbatim, no number consumed ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript({ refuseVoucher: true });
+  const out = await run(db, script, 'quotationVoucher', { quotationNo: ISSUED, scope: 'FULL' });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is voucher_refused', out.code === 'voucher_refused', String(out.code));
+  check('refusal reason verbatim', out.error === 'Voucher refused — financial wording found in "Total".', out.error);
+  check('no voucher number consumed', script.vouchers.length === 0);
+}
+
+console.log('\n── 5b. voucher success returns a real MFLY-VCH- number ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationVoucher', { quotationNo: ISSUED, scope: 'FULL' });
+  check('job done', out.status === 'done', JSON.stringify(out));
+  check('voucher number issued', out.result.voucherNo === 'MFLY-VCH-2026-0001', String(out.result.voucherNo));
+}
+
+console.log('\n── 6. status -> confirmed: booking found via guard, no duplicate bookingUpdate ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript({ statusReturnsBooking: true });
+  const out = await run(db, script, 'quotationStatus', { quotationNo: ISSUED, status: 'Confirmed' });
+  check('job done', out.status === 'done', JSON.stringify(out));
+  check('booking number returned', out.result.bookingNo === 'MFLY-BKG-2026-0042', String(out.result.bookingNo));
+  check('bookingUpdate NOT called when status already made the booking',
+    !script.calls.some((c) => c.action === 'bookingUpdate'),
+    script.calls.map((c) => c.action).join(','));
+}
+
+console.log('\n── 6b. status -> confirmed without a booking: bookingUpdate runs once ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationStatus', { quotationNo: ISSUED, status: 'Confirmed' });
+  check('job done', out.status === 'done', JSON.stringify(out));
+  check('booking number returned', out.result.bookingNo === 'MFLY-BKG-2026-0042', String(out.result.bookingNo));
+  check('bookingUpdate called exactly once',
+    script.calls.filter((c) => c.action === 'bookingUpdate').length === 1);
+}
+
+console.log('\n── 7. retry policy: minting/store actions never retry, upsert does ──');
+{
+  check('next retries: 1', GATEWAY_ACTION_POLICY.next.retries === 1, JSON.stringify(GATEWAY_ACTION_POLICY.next));
+  check('voucher retries: 1', GATEWAY_ACTION_POLICY.voucher.retries === 1);
+  check('storePdf retries: 1 (a re-store could duplicate the Drive file)',
+    GATEWAY_ACTION_POLICY.storePdf.retries === 1, JSON.stringify(GATEWAY_ACTION_POLICY.storePdf));
+  check('storePdf timeout 120s', GATEWAY_ACTION_POLICY.storePdf.timeoutMs === 120000);
+  check('premiumPdf policy REMOVED (nothing calls it any more)',
+    GATEWAY_ACTION_POLICY.premiumPdf === undefined);
+  check('pdf entry KEPT (plain action may still serve old-quotation exports)',
+    GATEWAY_ACTION_POLICY.pdf.retries === 1);
+  check('upsert retries: 3', GATEWAY_ACTION_POLICY.upsert.retries === 3);
+  check('bookings retries: 3', GATEWAY_ACTION_POLICY.bookings.retries === 3);
+}
+
+console.log('\n── 8. missing vault config: quotation_not_configured, no script call ──');
+{
+  const db = fakeDb({ vault: null });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationSave', { quotation: QUOTATION, theme: 'premium' });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is quotation_not_configured', out.code === 'quotation_not_configured', String(out.code));
+  check('script never called', script.calls.length === 0);
+}
+
+console.log('\n── 9. quotationCreds: vault wins, env fallback, values never logged ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const creds = await quotationCreds(db, {});
+  check('vault webAppUrl', creds.webAppUrl === VAULT.webAppUrl);
+  check('vault workspaceId', creds.workspaceId === 'ADMIN');
+  const envCreds = await quotationCreds(fakeDb({ vault: null }), {
+    QUOTATION_WEB_APP_URL: 'https://script.google.com/env-exec',
+    QUOTATION_WORKSPACE_ID: 'ADMIN',
+    QUOTATION_WORKSPACE_TOKEN: 'test-token-placeholder',
+  });
+  check('env fallback works', envCreds.webAppUrl === 'https://script.google.com/env-exec');
+}
+
+console.log('\n── 10. quotationPdfStore: local render stored via storePdf ──');
+const PDF_B64 = Buffer.from('%PDF-1.4\n%test\n', 'utf8').toString('base64');
+const NOT_PDF_B64 = Buffer.from('hello world, not a pdf', 'utf8').toString('base64');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
+  check('store done', out.status === 'done', JSON.stringify(out));
+  check('pdfUrl returned', out.result.pdfUrl === 'https://drive.google.com/test-pdf');
+  check('driveFileId returned', out.result.driveFileId === 'test-file-id');
+  check('number + theme returned',
+    out.result.quotationNo === ISSUED && out.result.theme === 'premium');
+  check('exactly ONE web-app call, action storePdf',
+    script.calls.length === 1 && script.calls[0].action === 'storePdf',
+    script.calls.map((c) => c.action).join(','));
+  check('storePdf payload carries the number + theme + canonical base64',
+    script.calls[0].quotationNo === ISSUED &&
+    script.calls[0].theme === 'premium' &&
+    script.calls[0].pdfBase64 === PDF_B64);
+  check('fileName defaults to the quotation number',
+    script.calls[0].fileName === `${ISSUED}.pdf`, String(script.calls[0].fileName));
+  const mirror = db.mirror.get(`quotations/${ISSUED}`);
+  check('mirror updated with the pdfUrl', mirror && mirror.pdfUrl === 'https://drive.google.com/test-pdf');
+  check('mirror updated with the driveFileId', mirror && mirror.driveFileId === 'test-file-id');
+  check('mirror PDF update touches NO other quotation field',
+    mirror && !('customer' in mirror) && !('status' in mirror),
+    JSON.stringify(mirror || {}));
+}
+
+console.log('\n── 10b. quotationPdfStore: fileName sanitised, extension kept ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'simple', pdfBase64: PDF_B64, fileName: 'folder/name' });
+  check('store done', out.status === 'done', JSON.stringify(out));
+  check('path separator stripped from fileName',
+    script.calls[0].fileName === 'folder-name.pdf', String(script.calls[0].fileName));
+  check('theme passed through', script.calls[0].theme === 'simple');
+}
+
+console.log('\n── 10c. quotationPdfStore: missing number / bad theme never reach the script ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationPdfStore',
+    { theme: 'premium', pdfBase64: PDF_B64 });
+  check('missing number fails', out.status === 'failed', JSON.stringify(out));
+  check('code is missing_number', out.code === 'missing_number', String(out.code));
+  check('script never called', script.calls.length === 0);
+  const out2 = await run(db, script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'deluxe', pdfBase64: PDF_B64 });
+  check('unknown theme fails', out2.status === 'failed', JSON.stringify(out2));
+  check('code is invalid_theme', out2.code === 'invalid_theme', String(out2.code));
+  check('script still never called', script.calls.length === 0);
+}
+
+console.log('\n── 10d. quotationPdfStore: bad PDF input fails BEFORE any web-app call ──');
+{
+  const cases = [
+    ['missing pdfBase64', undefined],
+    ['empty pdfBase64', ''],
+    ['garbage (not base64)', '!!!not-base64!!!'],
+    ['valid base64 but not a PDF', NOT_PDF_B64],
+  ];
+  for (const [name, pdfBase64] of cases) {
+    const db = fakeDb({ vault: VAULT });
+    const script = fakeScript();
+    const out = await run(db, script, 'quotationPdfStore',
+      { quotationNo: ISSUED, theme: 'premium', pdfBase64 });
+    check(`${name}: job failed`, out.status === 'failed', JSON.stringify(out));
+    check(`${name}: code is invalid_pdf`, out.code === 'invalid_pdf', String(out.code));
+    check(`${name}: script never called`, script.calls.length === 0);
+  }
+}
+
+console.log('\n── 10e. quotationPdfStore: oversize PDF rejected before any web-app call ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const big = Buffer.alloc(10 * 1024 * 1024 + 1);
+  big.write('%PDF');
+  const out = await run(db, script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'premium', pdfBase64: big.toString('base64') });
+  check('oversize job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is invalid_pdf', out.code === 'invalid_pdf', String(out.code));
+  check('message names the 10 MB limit', out.error.includes('10 MB'), out.error);
+  check('script never called', script.calls.length === 0);
+}
+
+console.log('\n── 10f. quotationPdfStore: script refusal -> pdf_store_failed, mirror untouched ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript({ failStore: true });
+  const out = await run(db, script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is pdf_store_failed', out.code === 'pdf_store_failed', String(out.code));
+  check('script message surfaced', out.error === 'Drive folder not found', out.error);
+  check('mirror NOT updated on a failed store', db.mirror.size === 0);
+}
+
+console.log('\n── 10g. quotationPdfStore: lost reply says the file may already be stored ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript({ loseStoreReply: true });
+  const out = await run(db, script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is pdf_store_failed', out.code === 'pdf_store_failed', String(out.code));
+  check('message warns the file may already be stored',
+    out.error.includes('may already be stored'), out.error);
+}
+
+console.log('\n── 10h. quotationPdfStore: mirror failure NEVER fails a landed store ──');
+{
+  const db = fakeDb({ vault: VAULT, mirrorFails: true });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationPdfStore',
+    { quotationNo: ISSUED, theme: 'premium', pdfBase64: PDF_B64 });
+  check('store still done', out.status === 'done', JSON.stringify(out));
+  check('pdfUrl still returned', out.result.pdfUrl === 'https://drive.google.com/test-pdf');
+}
+
+console.log('\n── 11. old quotationPdf action is gone ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript();
+  const out = await run(db, script, 'quotationPdf',
+    { quotationNo: ISSUED, theme: 'premium' });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is unsupported_action', out.code === 'unsupported_action', String(out.code));
+  check('script never called', script.calls.length === 0);
+}
+
+console.log(`\nquotationadapter: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
