@@ -45,16 +45,20 @@ Future<void> main() async {
   // Clean URLs on web (no /#/ prefix) — matters for SEO and shared links.
   usePathUrlStrategy();
   // Connects to Firebase when configured; sample-data mode otherwise.
-  // HARD TIMEOUT: the Firebase JS SDK is fetched from gstatic.com at
-  // runtime — on networks where that stalls, an unbounded await kept
-  // the site on a blank white canvas forever. Better to open in
-  // sample-data mode than to never open.
+  // HARD TIMEOUT: the Firebase JS SDK is vendored from our own origin
+  // (./vendor/firebase/) — the plugin falls back to the gstatic.com CDN
+  // only if the vendored load fails. On networks where that stalls, an
+  // unbounded await kept the site on a blank white canvas forever.
+  // Better to open in sample-data mode than to never open.
   try {
-    // 4s, was 8s. This await blocks runApp, so it is not overlapped with
-    // anything — it is added on top of the ~3.6 MB of JS and CanvasKit the
-    // browser has already downloaded. On a weak mobile connection that
-    // turned an already-slow first paint into a visitor staring at the
-    // splash for another eight seconds, which is where they leave.
+    // 4s, was 8s. This await blocks runApp: the vendored SDK download
+    // itself now overlaps the engine/bundle download (the loader waits
+    // for it in onEntrypointLoaded before main() runs), but this await
+    // is still sequential in main() — in the CDN-fallback path it is
+    // added on top of the JS and CanvasKit the browser has already
+    // downloaded. On a weak mobile connection that turned an
+    // already-slow first paint into a visitor staring at the splash
+    // for another eight seconds, which is where they leave.
     //
     // The downside is bounded: the future is not cancelled by the timeout,
     // so Firebase keeps initializing in the background and flips
