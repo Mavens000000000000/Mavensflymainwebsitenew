@@ -210,8 +210,12 @@ pw.Widget dotBullet(PdfColor color, {double size = 4}) => pw.Container(
     );
 
 /// Unmistakable sample marker - printed at the top of EVERY sample page.
-/// Production renders never include this.
-pw.Widget sampleBanner(DocStrings l) => pw.Container(
+/// Production renders never include this (D-09: the caller passes
+/// `show: doc.isSample`; a saved, numbered quotation renders with no
+/// banner, so the Drive PDF is the real document).
+pw.Widget sampleBanner(DocStrings l, {bool show = true}) {
+  if (!show) return pw.SizedBox();
+  return pw.Container(
       width: double.infinity,
       color: DocPdfColors.navy,
       padding: const pw.EdgeInsets.symmetric(vertical: 5),
@@ -222,6 +226,7 @@ pw.Widget sampleBanner(DocStrings l) => pw.Container(
         ),
       ),
     );
+}
 
 /// Gold hairline (premium band divider) — #C9A961, ~4pt like the sample.
 pw.Widget goldHairline() => pw.Container(

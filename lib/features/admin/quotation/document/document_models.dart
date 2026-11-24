@@ -251,6 +251,7 @@ class QuotationDocument {
     required this.theme,
     this.language = DocumentLanguage.english,
     required this.company,
+    this.isSample = false,
     this.quotationNo = '',
     this.clientType = QuotationClientType.b2c,
     this.status = QuotationStatus.draft,
@@ -287,6 +288,13 @@ class QuotationDocument {
   /// Per-quotation language (English default). Mirrors [DocumentTheme].
   final DocumentLanguage language;
   final DocumentCompany company;
+
+  /// D-09: true for the Phase 6 sample documents (and for previews of
+  /// unsaved drafts) — the renderers print the navy "SAMPLE — NOT A
+  /// REAL QUOTATION" banner on every page. False for a saved, numbered
+  /// quotation: the Drive PDF is the real document and carries no
+  /// banner. A stored PDF is never a sample.
+  final bool isSample;
 
   /// Empty until the web app issues it — renderers print
   /// "Issued on save by the web app" for samples without a number.
@@ -351,6 +359,11 @@ class QuotationDocument {
       theme: theme,
       language: language,
       company: company,
+      // D-09: a draft with no number yet is a sample preview (banner
+      // on); a saved quotation's number makes it the real document
+      // (banner off). The adapter stamps the saved number in before
+      // building, so a stored PDF is never a sample.
+      isSample: header.quotationNo.isEmpty,
       quotationNo: header.quotationNo,
       clientType: header.clientType,
       status: header.status,

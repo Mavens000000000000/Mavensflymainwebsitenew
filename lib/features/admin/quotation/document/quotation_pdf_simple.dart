@@ -39,7 +39,7 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
   pw.Widget page1Body() => pw.Column(
         crossAxisAlignment: cross,
         children: [
-          sampleBanner(L),
+          sampleBanner(L, show: doc.isSample),
           pw.SizedBox(height: 4),
           _topMetaRow(doc, L),
           pw.SizedBox(height: 3),
@@ -61,7 +61,7 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
   pw.Widget page2Body() => pw.Column(
         crossAxisAlignment: cross,
         children: [
-          sampleBanner(L),
+          sampleBanner(L, show: doc.isSample),
           pw.SizedBox(height: 4),
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,

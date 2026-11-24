@@ -47,7 +47,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
     build: (_) => pw.Column(
       crossAxisAlignment: cross,
       children: [
-        sampleBanner(L),
+        sampleBanner(L, show: doc.isSample),
         premiumHeaderBand(doc.company, title1, title2, L),
         goldHairline(),
         pw.Padding(
@@ -87,7 +87,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
       build: (_) => pw.Column(
         crossAxisAlignment: cross,
         children: [
-          sampleBanner(L),
+          sampleBanner(L, show: doc.isSample),
           _pageMiniHeader(doc, L.pageContinued, L),
           pw.Padding(
             padding: const pw.EdgeInsets.fromLTRB(20, 16, 20, 12),
@@ -117,7 +117,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
     build: (_) => pw.Column(
       crossAxisAlignment: cross,
       children: [
-        sampleBanner(L),
+        sampleBanner(L, show: doc.isSample),
         _pageMiniHeader(doc, L.investmentTitle, L),
         pw.Padding(
           padding: const pw.EdgeInsets.fromLTRB(20, 14, 20, 12),
@@ -174,7 +174,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
       build: (_) => pw.Column(
         crossAxisAlignment: cross,
         children: [
-          sampleBanner(L),
+          sampleBanner(L, show: doc.isSample),
           _pageMiniHeader(doc, L.termsTitle, L),
           pw.Padding(
             padding: const pw.EdgeInsets.fromLTRB(20, 14, 20, 12),
@@ -219,7 +219,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
     build: (_) => pw.Column(
       crossAxisAlignment: cross,
       children: [
-        sampleBanner(L),
+        sampleBanner(L, show: doc.isSample),
         pw.Padding(
           padding: const pw.EdgeInsets.fromLTRB(24, 18, 24, 0),
           child: pw.Row(

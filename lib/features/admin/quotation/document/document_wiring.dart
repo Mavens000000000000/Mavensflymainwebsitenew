@@ -32,27 +32,31 @@ import '../admin_quotation_models.dart';
 ///   groupings; the PDF shows service + route instead.
 /// - `QuotationHeader.documentTitle` IS mapped (falls back to
 ///   "`<TYPE>` QUOTATION" when empty — see fromBuilder).
-/// - Discount VALUE: the builder tracks only the discount type (the
-///   value field does not exist in builder state), so discounts render
-///   as type-only with value 0. The web app is the system of record
-///   for real discount values.
 const List<String> unmappedBuilderFields = [
   'HotelLine.basis (beyond rate label; shared-cost split not rendered)',
   'TransportLine.category / ServiceLine.category (internal grouping)',
-  'Discount value (builder tracks type only; value is 0)',
 ];
 
-String _fmt(double v) =>
-    v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
+String _fmt(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
 
 String _date(DateTime? d) => d == null
     ? ''
     : '${d.day.toString().padLeft(2, '0')} '
-        '${_months[d.month - 1]} ${d.year}';
+          '${_months[d.month - 1]} ${d.year}';
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// SAR total for one hotel line (see library docs for the formula).
@@ -84,6 +88,90 @@ double serviceLineTotal(ServiceLine l) => l.rate * l.qty;
 
 bool _isPkr(String currency) => currency.trim().toUpperCase() == 'PKR';
 
+/// Phase 1 (wizard wiring) — a line counts as PRICED only when its
+/// computed total is above zero. A blank line (rate 0, qty 0, no nights)
+/// totals 0 and must NOT satisfy the "at least one priced line"
+/// readiness check (audit §2 F12).
+bool hotelLineIsPriced(HotelLine h) => hotelLineTotalSar(h) > 0;
+bool visaLineIsPriced(VisaLine v) => visaLineTotalSar(v) > 0;
+bool transportLineIsPriced(TransportLine l) => lineTotal(l) > 0;
+bool serviceLineIsPriced(ServiceLine l) => serviceLineTotal(l) > 0;
+
+/// Live on-screen pricing: the same line-total functions the PDF path
+/// uses, applied to the builder's current lines. The old builder kept an
+/// all-zero [QuotationPricing] on screen, so the summary always read
+/// PKR 0 (audit §2 F5). PKR transport/service lines convert to SAR at
+/// ROE, matching [buildQuotationPricing].
+QuotationPricing liveQuotationPricing({
+  required List<HotelLine> hotels,
+  required List<VisaLine> visas,
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+  required double roe,
+  required DiscountType discountType,
+  required double discountValue,
+}) {
+  final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
+  final visaSub = visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
+  double transportSub = 0;
+  for (final t in transport) {
+    final total = lineTotal(t);
+    transportSub += _isPkr(t.currency) ? (roe == 0 ? 0 : total / roe) : total;
+  }
+  double otherSub = 0;
+  for (final s in services) {
+    final total = serviceLineTotal(s);
+    otherSub += _isPkr(s.currency) ? (roe == 0 ? 0 : total / roe) : total;
+  }
+  return QuotationPricing(
+    hotelSubtotalSar: hotelSub,
+    visaSubtotalSar: visaSub,
+    transportSubtotalSar: transportSub,
+    otherSubtotalSar: otherSub,
+    roe: roe,
+    discountType: discountType,
+    discountValue: discountValue,
+  );
+}
+
+/// Readiness checks that gate Save — the same five checks the QUOTATION
+/// tab shows, computed from live builder state. Pure function so tests
+/// can prove the gate without pumping widgets.
+List<({String label, bool ok})> quotationReadinessChecks({
+  required QuotationHeader header,
+  required QuotationClientType clientType,
+  required List<HotelLine> hotels,
+  required List<VisaLine> visas,
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+}) {
+  return [
+    (label: 'Customer name', ok: header.customer.trim().isNotEmpty),
+    (label: 'Adults/Children/Infants pax', ok: header.totalPax > 0),
+    (
+      label: 'Take-off and return dates',
+      ok: header.takeOff != null && header.returnDate != null,
+    ),
+    (
+      label: 'At least one priced line',
+      ok:
+          hotels.any(hotelLineIsPriced) ||
+          visas.any(visaLineIsPriced) ||
+          transport.any(transportLineIsPriced) ||
+          services.any(serviceLineIsPriced),
+    ),
+    (
+      label: clientType == QuotationClientType.b2b
+          ? 'Agent / Agency + Agent Code (B2B)'
+          : 'Client type B2C',
+      ok:
+          clientType == QuotationClientType.b2c ||
+          (header.agentOrAgency.trim().isNotEmpty &&
+              header.agentCode.trim().isNotEmpty),
+    ),
+  ];
+}
+
 /// Builds the document sections from the builder's line blocks, in the
 /// proforma's 01/02/03/04 order. Empty blocks produce no section.
 List<DocumentSection> buildQuotationSections({
@@ -104,27 +192,31 @@ List<DocumentSection> buildQuotationSections({
       final total = hotelLineTotalSar(h);
       sub += total;
       final nights = h.nights ?? 0;
-      lines.add(DocumentLine(
-        title: h.hotel.isEmpty ? 'Hotel' : h.hotel,
-        subtitle:
-            '${h.city} · ${h.stars} · ${_date(h.checkIn)} - ${_date(h.checkOut)}',
-        detail: h.metersFromHaram.isEmpty
-            ? ''
-            : '${h.metersFromHaram} from Haram',
-        columns: [h.roomType, '$nights', '${h.rooms}'],
-        rateLabel: 'SAR ${_fmt(h.rateSar)}',
-        amountSar: total,
-      ));
+      lines.add(
+        DocumentLine(
+          title: h.hotel.isEmpty ? 'Hotel' : h.hotel,
+          subtitle:
+              '${h.city} · ${h.stars} · ${_date(h.checkIn)} - ${_date(h.checkOut)}',
+          detail: h.metersFromHaram.isEmpty
+              ? ''
+              : '${h.metersFromHaram} from Haram',
+          columns: [h.roomType, '$nights', '${h.rooms}'],
+          rateLabel: 'SAR ${_fmt(h.rateSar)}',
+          amountSar: total,
+        ),
+      );
     }
-    sections.add(DocumentSection(
-      number: num(),
-      kicker: 'ACCOMMODATION',
-      title: 'Accommodation',
-      columns: const ['HOTEL & LOCATION', 'ROOM', 'NIGHTS', 'ROOMS'],
-      lines: lines,
-      subtotalSar: sub,
-      subtotalLabel: 'ACCOMMODATION SUBTOTAL',
-    ));
+    sections.add(
+      DocumentSection(
+        number: num(),
+        kicker: 'ACCOMMODATION',
+        title: 'Accommodation',
+        columns: const ['HOTEL & LOCATION', 'ROOM', 'NIGHTS', 'ROOMS'],
+        lines: lines,
+        subtotalSar: sub,
+        subtotalLabel: 'ACCOMMODATION SUBTOTAL',
+      ),
+    );
   }
 
   if (visas.isNotEmpty) {
@@ -133,23 +225,27 @@ List<DocumentSection> buildQuotationSections({
     for (final v in visas) {
       final total = visaLineTotalSar(v);
       sub += total;
-      lines.add(DocumentLine(
-        title: v.visaType.isEmpty ? 'Visa' : v.visaType,
-        subtitle: v.duration,
-        columns: [v.visaType, v.category, '${v.pax}'],
-        rateLabel: 'SAR ${_fmt(v.rateSar)}',
-        amountSar: total,
-      ));
+      lines.add(
+        DocumentLine(
+          title: v.visaType.isEmpty ? 'Visa' : v.visaType,
+          subtitle: v.duration,
+          columns: [v.visaType, v.category, '${v.pax}'],
+          rateLabel: 'SAR ${_fmt(v.rateSar)}',
+          amountSar: total,
+        ),
+      );
     }
-    sections.add(DocumentSection(
-      number: num(),
-      kicker: 'VISA',
-      title: 'Visa',
-      columns: const ['SERVICE', 'TRAVELLERS', 'QTY'],
-      lines: lines,
-      subtotalSar: sub,
-      subtotalLabel: 'VISA SUBTOTAL',
-    ));
+    sections.add(
+      DocumentSection(
+        number: num(),
+        kicker: 'VISA',
+        title: 'Visa',
+        columns: const ['SERVICE', 'TRAVELLERS', 'QTY'],
+        lines: lines,
+        subtotalSar: sub,
+        subtotalLabel: 'VISA SUBTOTAL',
+      ),
+    );
   }
 
   if (transport.isNotEmpty) {
@@ -158,29 +254,35 @@ List<DocumentSection> buildQuotationSections({
     for (final t in transport) {
       final total = lineTotal(t);
       final pkr = _isPkr(t.currency);
-      final double sar = pkr ? (roe == 0 ? 0.0 : total / roe) : total.toDouble();
+      final double sar = pkr
+          ? (roe == 0 ? 0.0 : total / roe)
+          : total.toDouble();
       sub += sar;
-      lines.add(DocumentLine(
-        title: t.service.isEmpty ? 'Transport' : t.service,
-        subtitle: t.route,
-        detail: t.vehicle,
-        columns: [t.service, t.basis.label, '${t.qty}'],
-        rateLabel: pkr
-            ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
-            : 'SAR ${_fmt(total)}',
-        amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
-        amountSar: sar,
-      ));
+      lines.add(
+        DocumentLine(
+          title: t.service.isEmpty ? 'Transport' : t.service,
+          subtitle: t.route,
+          detail: t.vehicle,
+          columns: [t.service, t.basis.label, '${t.qty}'],
+          rateLabel: pkr
+              ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
+              : 'SAR ${_fmt(total)}',
+          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          amountSar: sar,
+        ),
+      );
     }
-    sections.add(DocumentSection(
-      number: num(),
-      kicker: 'GROUND TRANSPORT',
-      title: 'Ground Transport',
-      columns: const ['SERVICE', 'BASIS', 'QTY'],
-      lines: lines,
-      subtotalSar: sub,
-      subtotalLabel: 'TRANSPORT SUBTOTAL',
-    ));
+    sections.add(
+      DocumentSection(
+        number: num(),
+        kicker: 'GROUND TRANSPORT',
+        title: 'Ground Transport',
+        columns: const ['SERVICE', 'BASIS', 'QTY'],
+        lines: lines,
+        subtotalSar: sub,
+        subtotalLabel: 'TRANSPORT SUBTOTAL',
+      ),
+    );
   }
 
   if (services.isNotEmpty) {
@@ -189,37 +291,43 @@ List<DocumentSection> buildQuotationSections({
     for (final s in services) {
       final total = serviceLineTotal(s);
       final pkr = _isPkr(s.currency);
-      final double sar = pkr ? (roe == 0 ? 0.0 : total / roe) : total.toDouble();
+      final double sar = pkr
+          ? (roe == 0 ? 0.0 : total / roe)
+          : total.toDouble();
       sub += sar;
       final detailBits = [
         if (s.details.isNotEmpty) s.details,
         if (s.travelClass.isNotEmpty) s.travelClass,
       ].join(' · ');
-      lines.add(DocumentLine(
-        title: s.service.isEmpty ? 'Service' : s.service,
-        subtitle: s.route,
-        detail: detailBits,
-        columns: [
-          s.type.isEmpty ? 'Service' : s.type,
-          s.basis.label,
-          '${s.qty}'
-        ],
-        rateLabel: pkr
-            ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
-            : '${s.currency} ${_fmt(total)}',
-        amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
-        amountSar: sar,
-      ));
+      lines.add(
+        DocumentLine(
+          title: s.service.isEmpty ? 'Service' : s.service,
+          subtitle: s.route,
+          detail: detailBits,
+          columns: [
+            s.type.isEmpty ? 'Service' : s.type,
+            s.basis.label,
+            '${s.qty}',
+          ],
+          rateLabel: pkr
+              ? 'PKR ${_fmt(total)} @ ${_fmt(roe)}'
+              : '${s.currency} ${_fmt(total)}',
+          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          amountSar: sar,
+        ),
+      );
     }
-    sections.add(DocumentSection(
-      number: num(),
-      kicker: 'SERVICES',
-      title: 'Services',
-      columns: const ['SERVICE', 'BASIS', 'QTY'],
-      lines: lines,
-      subtotalSar: sub,
-      subtotalLabel: 'SERVICES SUBTOTAL',
-    ));
+    sections.add(
+      DocumentSection(
+        number: num(),
+        kicker: 'SERVICES',
+        title: 'Services',
+        columns: const ['SERVICE', 'BASIS', 'QTY'],
+        lines: lines,
+        subtotalSar: sub,
+        subtotalLabel: 'SERVICES SUBTOTAL',
+      ),
+    );
   }
 
   return sections;
@@ -228,6 +336,10 @@ List<DocumentSection> buildQuotationSections({
 /// Builds the price summary from the same lines. PKR transport/service
 /// lines are converted to SAR at ROE (matching the sample proformas);
 /// `pkrItems` stays 0 because nothing is kept in PKR past conversion.
+///
+/// Phase 1: `discountValue` is now a real parameter (it was hardcoded to
+/// 0, so every discount rendered as PKR 0 — audit §2 F13). Callers that
+/// omit it keep the old behaviour.
 DocumentPriceSummary buildQuotationPricing({
   required List<HotelLine> hotels,
   required List<VisaLine> visas,
@@ -235,24 +347,20 @@ DocumentPriceSummary buildQuotationPricing({
   required List<ServiceLine> services,
   required double roe,
   required DiscountType discountType,
+  double discountValue = 0,
   required List<QuotationPayment> payments,
 }) {
-  final hotelSub =
-      hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
+  final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
   final visaSub = visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
   double transportSub = 0;
   for (final t in transport) {
     final total = lineTotal(t);
-    transportSub += _isPkr(t.currency)
-        ? (roe == 0 ? 0 : total / roe)
-        : total;
+    transportSub += _isPkr(t.currency) ? (roe == 0 ? 0 : total / roe) : total;
   }
   double otherSub = 0;
   for (final s in services) {
     final total = serviceLineTotal(s);
-    otherSub += _isPkr(s.currency)
-        ? (roe == 0 ? 0 : total / roe)
-        : total;
+    otherSub += _isPkr(s.currency) ? (roe == 0 ? 0 : total / roe) : total;
   }
   return DocumentPriceSummary(
     sectionSubtotalsSar: {
@@ -263,10 +371,9 @@ DocumentPriceSummary buildQuotationPricing({
     },
     roe: roe,
     discountType: discountType,
-    // Builder tracks discount type only; the value field does not exist
-    // in builder state (see unmappedBuilderFields). The web app is the
-    // system of record for real discount values.
-    discountValue: 0,
+    // Phase 1: the builder now tracks a real discount value; pass it
+    // through instead of 0.
+    discountValue: discountValue,
     payments: payments,
   );
 }
@@ -314,7 +421,9 @@ List<DocumentSection> buildVoucherSections({
 /// then `terms`, then the hardcoded fallback. Urdu pulls
 /// `quotationTermsUrdu` when the language is Urdu and the admin set it.
 List<String> loadQuotationTerms(
-    Map<String, dynamic>? settings, DocumentLanguage language) {
+  Map<String, dynamic>? settings,
+  DocumentLanguage language,
+) {
   List<String>? split(String? raw) {
     if (raw == null) return null;
     final lines = raw
@@ -329,7 +438,8 @@ List<String> loadQuotationTerms(
     final ur = split(settings?['quotationTermsUrdu'] as String?);
     if (ur != null) return ur;
   }
-  final en = split(settings?['quotationTerms'] as String?) ??
+  final en =
+      split(settings?['quotationTerms'] as String?) ??
       split(settings?['terms'] as String?);
   return en ?? const <String>[];
 }
