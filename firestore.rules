@@ -612,6 +612,24 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // ── PREPARED — UNDEPLOYED (Phase 1 quotation wiring) ────────────
+    // The `quotations` collection is a READ MIRROR of the Sheets
+    // central database, written server-side by the gateway job (Admin
+    // SDK, bypasses rules) after a successful save. The Sheets system
+    // stays the system of record; this collection is NEVER a save
+    // destination, so clients cannot create or update it at all.
+    // DO NOT DEPLOY by copying this file alone: deployment is a
+    // separate owner step (firebase deploy --only firestore:rules),
+    // and the gateway actions + vault config must land with it.
+    // Until then the console list read is permission-denied (the rules
+    // do not exist live yet), and the wizard shows its honest error
+    // state + Retry — not an empty list.
+    match /quotations/{number} {
+      allow read: if hasPerm('quotations.view');
+      allow create, update: if false;
+      allow delete: if isSuperAdmin();
+    }
+
     // ── Accounting (Accounts department + super admin only) ─────────────
     //
     // Built on the same proof isStaff() demands. This re-implemented the
