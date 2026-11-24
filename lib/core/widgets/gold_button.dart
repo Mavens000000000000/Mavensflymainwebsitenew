@@ -12,11 +12,17 @@ class GoldButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.compact = false,
   });
 
   final String label;
   final VoidCallback onPressed;
   final IconData? icon;
+
+  /// Smaller padding (~48px tall instead of ~56px) for tight slots
+  /// such as the Ramadan sticky Enrol bar. Default false: every
+  /// existing call site keeps the standard size.
+  final bool compact;
 
   @override
   State<GoldButton> createState() => _GoldButtonState();
@@ -82,8 +88,9 @@ class _GoldButtonState extends State<GoldButton> {
           child: AnimatedContainer(
           duration: AppMotion.fast,
           curve: AppMotion.easeOut,
-          padding:
-              const EdgeInsets.symmetric(horizontal: 30, vertical: 18),
+          padding: widget.compact
+              ? const EdgeInsets.symmetric(horizontal: 18, vertical: 12)
+              : const EdgeInsets.symmetric(horizontal: 30, vertical: 18),
           decoration: BoxDecoration(
             gradient: AppColors.goldGradient,
             borderRadius: BorderRadius.circular(AppRadius.sm),
