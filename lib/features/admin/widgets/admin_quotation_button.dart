@@ -22,13 +22,20 @@ import '../../../data/models/cms_models.dart';
 import '../quotation/admin_quotation_bookings.dart';
 import '../quotation/admin_quotation_list.dart';
 import '../quotation/admin_quotation_masters.dart';
+import '../quotation/quotation_adapter.dart';
 
 /// The full quotation module: list + bookings/vouchers + masters tabs.
 /// One widget so the chrome agent has a single entry point.
+/// `adapter` is the data seam (Phase 1), shared by all three tabs.
 class AdminQuotationModule extends StatelessWidget {
-  const AdminQuotationModule({required this.viewer, super.key});
+  AdminQuotationModule({
+    required this.viewer,
+    QuotationAdapter? adapter,
+    super.key,
+  }) : adapter = adapter ?? LiveQuotationAdapter();
 
   final StaffMember viewer;
+  final QuotationAdapter adapter;
 
   @override
   Widget build(BuildContext context) {
@@ -50,9 +57,9 @@ class AdminQuotationModule extends StatelessWidget {
           Expanded(
             child: TabBarView(
               children: [
-                AdminQuotationList(viewer: viewer),
-                AdminQuotationBookings(viewer: viewer),
-                AdminQuotationMasters(viewer: viewer),
+                AdminQuotationList(viewer: viewer, adapter: adapter),
+                AdminQuotationBookings(viewer: viewer, adapter: adapter),
+                AdminQuotationMasters(viewer: viewer, adapter: adapter),
               ],
             ),
           ),
@@ -89,18 +96,18 @@ class AdminQuotationButton extends StatelessWidget {
         ? FilledButton.styleFrom(
             backgroundColor: cc.ink800,
             foregroundColor: Colors.white,
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8)),
+              borderRadius: BorderRadius.circular(8),
+            ),
           )
         : FilledButton.styleFrom(
             backgroundColor: cc.ink800,
             foregroundColor: Colors.white,
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8)),
+              borderRadius: BorderRadius.circular(8),
+            ),
           );
     return FilledButton.icon(
       style: style,
@@ -108,9 +115,12 @@ class AdminQuotationButton extends StatelessWidget {
       icon: const Icon(Icons.request_quote_outlined, size: 18),
       label: compact
           ? const SizedBox.shrink()
-          : Text('Quotation',
-              style: AppType.labelSmall(color: Colors.white)
-                  .copyWith(fontSize: 14, fontWeight: FontWeight.w600)),
+          : Text(
+              'Quotation',
+              style: AppType.labelSmall(
+                color: Colors.white,
+              ).copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
     );
   }
 }
