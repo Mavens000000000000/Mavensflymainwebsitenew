@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:mavensfly/core/constants/brand_images.dart';
 import 'package:mavensfly/features/ramadan_offer/ramadan_enrol_form.dart';
 import 'package:mavensfly/features/ramadan_offer/ramadan_enrol_service.dart';
+import 'package:mavensfly/features/ramadan_offer/ramadan_image_compress.dart';
 import 'package:mavensfly/features/ramadan_offer/ramadan_offer_models.dart';
 import 'package:mavensfly/features/ramadan_offer/ramadan_offer_page.dart';
 
@@ -328,7 +330,10 @@ void main() {
       expect(find.text('Questions, answered'), findsOneWidget);
       expect(find.text('Ready for Ramadan?'), findsOneWidget);
       // Trust badges (verbatim, reused widget).
-      expect(find.text('IATA'), findsOneWidget);
+      // S6 (refined): 'IATA' now appears twice — once in the small
+      // trust cards under the math card, once in the five-badge section
+      // at the bottom. 'PIA PSA' stays bottom-only.
+      expect(find.text('IATA'), findsWidgets);
       expect(find.text('PIA PSA'), findsOneWidget);
     });
 
@@ -539,6 +544,9 @@ void main() {
     // label IS on the Image, and on the web the framework turns it into
     // the img alt attribute whenever the photo loads (the normal case).
     // §12: the band is gone, so only the hero image is asserted.
+    // S1: the 5-Star card reuses the same Tawaf photo, so the label now
+    // appears twice — hero and 5-Star card. Same photo, same alt: that
+    // is correct, not a duplicate.
     testWidgets('hero image carries real alt text', (tester) async {
       await pumpPage(tester);
       Finder labelled(String label) => find.byWidgetPredicate(
@@ -548,8 +556,151 @@ void main() {
         labelled(
           'Pilgrims performing Tawaf around the Kaaba in Masjid al-Haram, Makkah',
         ),
+        findsNWidgets(2),
+      );
+    });
+
+    // S1: each card carries its own Makkah photo — the featured 4-Star
+    // the golden-hour Haram, 3-Star and 5-Star different crops of the
+    // Tawaf photo. Asserted on the Image widget's URL + label, the same
+    // wiring proof as the hero test above (network images fail in tests).
+    testWidgets('S1 package cards are image-led with distinct photos', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      // SmartImage passes cacheWidth, so Image.network wraps the
+      // NetworkImage in a ResizeImage — unwrap one level to read the URL.
+      String? networkUrl(Image w) {
+        final image = w.image;
+        if (image is NetworkImage) return image.url;
+        if (image is ResizeImage &&
+            image.imageProvider is NetworkImage) {
+          return (image.imageProvider as NetworkImage).url;
+        }
+        return null;
+      }
+
+      Finder networked(String url) => find.byWidgetPredicate(
+        (w) => w is Image && networkUrl(w) == url,
+      );
+      Finder labelled(String label) => find.byWidgetPredicate(
+        (w) => w is Image && w.semanticLabel == label,
+      );
+      expect(networked(BrandImages.ramadanCardHaram), findsOneWidget);
+      expect(networked(BrandImages.ramadanCardTawafKaaba), findsOneWidget);
+      expect(networked(BrandImages.ramadanCardTawafCrowd), findsOneWidget);
+      expect(
+        labelled('Masjid al-Haram at golden hour, Makkah'),
         findsOneWidget,
       );
+      expect(
+        labelled('Pilgrims performing Tawaf in Masjid al-Haram, Makkah'),
+        findsOneWidget,
+      );
+      // The three card photos are three different images, not one
+      // photo reused three times.
+      expect(
+        <String>{
+          BrandImages.ramadanCardHaram,
+          BrandImages.ramadanCardTawafKaaba,
+          BrandImages.ramadanCardTawafCrowd,
+        }.length,
+        3,
+      );
+    });
+
+    // S1 (constants): the card crops are the verified ones — the
+    // golden-hour Haram photo for the featured card, and two genuinely
+    // different focalpoint crops of the Tawaf photo (fp-y 0.5 keeps the
+    // Kaaba in frame, fp-y 0.8 is the crowd below it).
+    test('S1 card photo URLs are the verified crops', () {
+      expect(
+        BrandImages.ramadanCardHaram,
+        contains('photo-1592326871020-04f58c1a52f3'),
+      );
+      expect(
+        BrandImages.ramadanCardTawafKaaba,
+        contains('photo-1513072064285-240f87fa81e8'),
+      );
+      expect(
+        BrandImages.ramadanCardTawafKaaba,
+        contains('fp-y=0.5'),
+      );
+      expect(
+        BrandImages.ramadanCardTawafCrowd,
+        contains('photo-1513072064285-240f87fa81e8'),
+      );
+      expect(
+        BrandImages.ramadanCardTawafCrowd,
+        contains('fp-y=0.8'),
+      );
+    });
+
+    // S3: the monthly price where the eye lands — hero chip and the
+    // same figure again in the final CTA.
+    testWidgets('S3 hero chip and final CTA carry the monthly price', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      expect(
+        find.text('PKR 55,000 / month · after a PKR 220,000 advance'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('PKR 55,000 a month after a PKR 220,000 advance.'),
+        findsOneWidget,
+      );
+    });
+
+    // S4: the tier leads — 12 stars across the three cards (3 + 4 + 5),
+    // tier name at h2 (32px) with the price one step smaller (26px),
+    // and the one approved line under the packages subtitle.
+    testWidgets('S4 tier-first hierarchy: stars, big tier name, smaller price', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      expect(find.byIcon(Icons.star), findsNWidgets(12));
+      expect(
+        find.text(
+          'Only the hotel class changes — the flights, visa, transfers, '
+          'Ziyarat and installment plan are the same for all three.',
+        ),
+        findsOneWidget,
+      );
+      final tier = tester.widget<Text>(find.text('4-Star Umrah'));
+      expect(tier.style?.fontSize, 32);
+      for (final element in find.text('PKR 550,000').evaluate()) {
+        expect((element.widget as Text).style?.fontSize, 26);
+      }
+    });
+
+    // S6 (refined): three small logo cards under the math card — IATA,
+    // SECP, DTS only. Each bundled logo appears twice on the page (the
+    // card + the five-badge section at the bottom); the 'AUTHORIZED BY'
+    // eyebrow above the cards appears once.
+    testWidgets('S6 trust cards: three small logo cards under the math card', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      expect(find.text('AUTHORIZED BY'), findsOneWidget);
+      for (final asset in <String>[
+        'assets/images/trust/iata.png',
+        'assets/images/trust/secp.png',
+        'assets/images/trust/dts.png',
+      ]) {
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Image &&
+                w.image is AssetImage &&
+                (w.image as AssetImage).assetName == asset,
+          ),
+          findsNWidgets(2),
+        );
+      }
+      // Serene Air PSA and PIA PSA stay bottom-only — no second copy.
+      expect(find.text('Serene Air PSA'), findsOneWidget);
+      expect(find.text('PIA PSA'), findsOneWidget);
     });
 
     testWidgets('form labels are shorter but mean the same', (tester) async {
@@ -569,6 +720,176 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+  });
+
+  // S2: the sticky Enrol bar lives in an overlay driven by the SHELL's
+  // scroll position, so these tests pump the page inside a
+  // SingleChildScrollView that plays the shell's part — the page's own
+  // scroll view never scrolls in production.
+  group('S2 sticky enrol bar', () {
+    const barKey = ValueKey('ramadan-sticky-enrol-bar');
+
+    Future<void> pumpPageInShellScroll(
+      WidgetTester tester, {
+      Size size = const Size(390, 844),
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: RamadanOfferPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // A drag would be swallowed by the page's own (non-scrolling) scroll
+    // view, so move the shell's scroll position directly.
+    Future<void> scrollShellTo(WidgetTester tester, double offset) async {
+      final scrollable =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      scrollable.position.jumpTo(offset);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('hidden at the top, shown after scrolling past the hero', (
+      tester,
+    ) async {
+      await pumpPageInShellScroll(tester);
+      expect(find.byKey(barKey), findsNothing);
+      await scrollShellTo(tester, 600);
+      expect(find.byKey(barKey), findsOneWidget);
+      expect(find.text('6 × PKR 55,000 / month'), findsOneWidget);
+      // Back to the top and it goes away again.
+      await scrollShellTo(tester, 0);
+      expect(find.byKey(barKey), findsNothing);
+    });
+
+    testWidgets('never appears on desktop widths', (tester) async {
+      await pumpPageInShellScroll(tester, size: const Size(1440, 900));
+      await scrollShellTo(tester, 600);
+      expect(find.byKey(barKey), findsNothing);
+    });
+
+    testWidgets('hides while the form is open, returns when it closes', (
+      tester,
+    ) async {
+      await pumpPageInShellScroll(tester);
+      await scrollShellTo(tester, 600);
+      expect(find.byKey(barKey), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(barKey),
+          matching: find.text('Enrol now'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Step 1 of 3 — Your details'), findsOneWidget);
+      expect(find.byKey(barKey), findsNothing);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(barKey), findsOneWidget);
+    });
+  });
+
+  // S5: on-device photo compression (ramadan_image_compress.dart).
+  group('S5 image compression', () {
+    // A JPEG of pure noise, generated in-test: real photos are large
+    // the same way (high-frequency detail), and a solid colour would
+    // compress to almost nothing and prove nothing.
+    Uint8List makeNoiseJpeg({required int width, required int height}) {
+      final image = img.Image(width: width, height: height);
+      var seed = 987654321;
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+          image.setPixelRgb(
+            x,
+            y,
+            (seed >> 16) & 0xff,
+            (seed >> 8) & 0xff,
+            seed & 0xff,
+          );
+        }
+      }
+      return Uint8List.fromList(img.encodeJpg(image, quality: 100));
+    }
+
+    test('PDFs pass through untouched', () {
+      final pdf = Uint8List.fromList(List<int>.generate(900000, (i) => i % 256));
+      final out = compressForUpload(
+        bytes: pdf,
+        mime: 'application/pdf',
+        name: 'receipt.pdf',
+      );
+      expect(out.bytes, pdf);
+      expect(out.mime, 'application/pdf');
+      expect(out.name, 'receipt.pdf');
+    });
+
+    test('small photos pass through untouched', () {
+      final small = Uint8List.fromList(const <int>[1, 2, 3]);
+      final out = compressForUpload(
+        bytes: small,
+        mime: 'image/jpeg',
+        name: 'cnic.jpg',
+      );
+      expect(out.bytes, small);
+      expect(out.mime, 'image/jpeg');
+      expect(out.name, 'cnic.jpg');
+    });
+
+    test('undecodable bytes pass through untouched', () {
+      final junk = Uint8List.fromList(
+        List<int>.generate(900000, (i) => (i * 7) % 256),
+      );
+      final out = compressForUpload(
+        bytes: junk,
+        mime: 'image/jpeg',
+        name: 'broken.jpg',
+      );
+      expect(out.bytes, junk);
+      expect(out.name, 'broken.jpg');
+    });
+
+    test('a large photo shrinks and becomes a JPEG', () {
+      final original = makeNoiseJpeg(width: 1200, height: 900);
+      expect(original.lengthInBytes, greaterThan(800 * 1024));
+      final out = compressForUpload(
+        bytes: original,
+        mime: 'image/png',
+        name: 'passport.png',
+      );
+      expect(out.bytes.lengthInBytes, lessThan(original.lengthInBytes));
+      expect(out.mime, 'image/jpeg');
+      expect(out.name, 'passport.jpg');
+    });
+
+    test('a large photo is resized to a 1600px long edge', () {
+      final original = makeNoiseJpeg(width: 2000, height: 1500);
+      expect(original.lengthInBytes, greaterThan(800 * 1024));
+      final out = compressForUpload(
+        bytes: original,
+        mime: 'image/jpeg',
+        name: 'cnic.jpg',
+      );
+      expect(out.bytes.lengthInBytes, lessThan(original.lengthInBytes));
+      final decoded = img.decodeJpg(out.bytes)!;
+      expect(decoded.width, 1600);
+      expect(decoded.height, 1200);
+    });
+
+    test('formatUploadSize reads like a person would say it', () {
+      expect(formatUploadSize(3), '3 B');
+      expect(formatUploadSize(480 * 1024), '480 KB');
+      expect(formatUploadSize(1258291), '1.2 MB');
     });
   });
 
@@ -695,6 +1016,80 @@ void main() {
       await tapVisible(tester, find.text('Submit enrolment'));
       expect(find.text('Sheet is full'), findsOneWidget);
       expect(find.text('Step 3 of 3 — Documents'), findsOneWidget);
+    });
+
+    // S5: a picked file shows what it is — a thumbnail, its name AND
+    // its size — plus Remove. The 3-byte fake pick reads as '3 B'.
+    testWidgets('S5 picked file shows thumbnail, name, size and Remove', (
+      tester,
+    ) async {
+      await pumpDialog(
+        tester,
+        service: serviceReturning(<String, dynamic>{
+          'ok': true,
+          'ref': 'MF-RAM-260118-1234',
+        }),
+      );
+      await fillDetailsAndAdvance(tester);
+      await tapVisible(tester, find.text('Upload'));
+      expect(find.text('receipt.jpg'), findsOneWidget);
+      expect(find.text('3 B'), findsOneWidget);
+      expect(find.text('Remove'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Image && w.image is MemoryImage,
+        ),
+        findsOneWidget,
+      );
+    });
+
+    // S5: while the submit is in flight the form says what it is doing
+    // (not a bare bar), and the success screen offers Copy reference.
+    testWidgets('S5 submit shows staged status; success offers Copy reference', (
+      tester,
+    ) async {
+      // Clipboard has no platform side in a widget test — swallow it.
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async => null,
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+      final slowService = RamadanEnrolService(
+        endpoint: 'https://example.invalid/exec',
+        client: MockClient((_) async {
+          await Future.delayed(const Duration(milliseconds: 300));
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'ok': true,
+              'ref': 'MF-RAM-260118-1234',
+            }),
+            200,
+          );
+        }),
+      );
+      await pumpDialog(tester, service: slowService);
+      await fillDetailsAndAdvance(tester);
+      await tapVisible(tester, find.text('Upload'));
+      await tapVisible(tester, find.text('Continue'));
+      await tapVisible(tester, find.text('Upload').first);
+      await tapVisible(tester, find.text('Upload').first);
+      await tester.ensureVisible(find.text('Submit enrolment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Submit enrolment'));
+      // One frame in: the three files are prepared, the POST is in
+      // flight, and the staged label says so.
+      await tester.pump();
+      expect(find.text('Sending your enrolment…'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Enrolment received'), findsOneWidget);
+      expect(find.text('Copy reference'), findsOneWidget);
+      await tapVisible(tester, find.text('Copy reference'));
+      expect(find.text('Copied'), findsOneWidget);
     });
   });
 }
