@@ -104,12 +104,34 @@ abstract final class BrandImages {
   // most ~1440 CSS px wide, so 2560 was oversized: it is now the
   // site's standard banner size (w=1920 q=75 — 1.83 MB JPEG vs 2.99 MB
   // at w=2560, −39%), which also covers DPR 1.33 fully; the navy scrim
-  // over it hides any softness at DPR 2. NOTE: the hero is a DAYTIME
-  // aerial Tawaf photo — earlier notes called it "night"; it is not.
+  // over it hides any softness at DPR 2. NOTE (corrected 2026-11-23):
+  // the photo is a NIGHT shot — starry sky above the floodlit Mataaf.
+  // The §11 note calling it "daytime" was wrong; the hero's visible
+  // band is the floodlit Mataaf, which reads bright. The alt text
+  // says only what is visible (Tawaf around the Kaaba), so it stands.
   // §12: the Pehla Ashra band photo (ramadanHaramWide, w=1600) is gone
   // — the date strip carries no image, so the constant and the
   // `_wide1600` suffix were deleted with it.
   static const ramadanHero = '$_base/photo-1513072064285-240f87fa81e8$_wide';
+  // ── Ramadan offer package-card headers (S1, 2026-11-23) ─────────────
+  // Same two licensed photos as the hero, cropped to a 1000x520 card
+  // header. The Tawaf photo is a PORTRAIT night shot (starry sky on
+  // top, floodlit Mataaf below) — the §11 note calling it "daytime" is
+  // wrong; the hero's visible band is the floodlit Mataaf, which is
+  // why it reads bright. Without an explicit height the focalpoint
+  // params are ignored (verified 2026-11-23: fp-y 0.2 vs 0.8 returned
+  // byte-identical images), and fp-y 0.2 is unusable (sky + cranes).
+  // fp-y 0.5 is the Kaaba with Tawaf crowds; fp-y 0.8 is the crowd.
+  // All three crops were downloaded and viewed before being committed.
+  static const _cardCrop = '?auto=format&fit=crop&w=1000&h=520&q=70';
+  static const ramadanCardHaram =
+      '$_base/photo-1592326871020-04f58c1a52f3$_cardCrop';
+  static const ramadanCardTawafKaaba =
+      '$_base/photo-1513072064285-240f87fa81e8$_cardCrop'
+      '&crop=focalpoint&fp-x=0.5&fp-y=0.5';
+  static const ramadanCardTawafCrowd =
+      '$_base/photo-1513072064285-240f87fa81e8$_cardCrop'
+      '&crop=focalpoint&fp-x=0.5&fp-y=0.8';
   static const ihramPilgrims =
       '$_base/photo-1782798559003-de508cf19252$_card';
   static const quranReading =
