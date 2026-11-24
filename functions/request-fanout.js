@@ -834,6 +834,31 @@ const GATEWAY_ACTION_POLICY = {
   // image to Drive is the slow part, and repeats reuse the filed copy.
   readQuoteAttachments: { timeoutMs: 45000, retries: 2 },
   readBookings: { timeoutMs: 30000, retries: 3 },
+  // ── Quotation web-app actions (functions/quotation-channel.js) ─────
+  // The default policy ({timeoutMs: 15000, retries: 3}) must NEVER apply
+  // here: a blind retry after a lost reply can mint a SECOND number.
+  // `next` mints the number: NEVER retried — if the reply is lost the
+  // job fails as number_state_unknown and the operator checks the
+  // control tab before saving again (the 9-UNKNOWN-numbers lesson).
+  next: { timeoutMs: 30000, retries: 1 },
+  // `upsert` is keyed on the quotation number, so a retry re-saves the
+  // same quotation instead of minting a second one.
+  upsert: { timeoutMs: 60000, retries: 3 },
+  // D-09: the PDF is rendered locally by the Dart client and stored
+  // with `storePdf`. A re-store may duplicate the Drive file if the
+  // first write landed and the reply was lost: no retry — the
+  // Export-PDF button retries instead.
+  storePdf: { timeoutMs: 120000, retries: 1 },
+  pdf: { timeoutMs: 120000, retries: 1 },
+  // Setting a status twice is the same end state.
+  status: { timeoutMs: 30000, retries: 2 },
+  // A lost reply + retry could mint a second MFLY-VCH- number.
+  voucher: { timeoutMs: 30000, retries: 1 },
+  // Reads.
+  bookings: { timeoutMs: 30000, retries: 3 },
+  bookingUpdate: { timeoutMs: 30000, retries: 2 },
+  activity: { timeoutMs: 30000, retries: 3 },
+  ping: { timeoutMs: 15000, retries: 2 },
   // "Did that write land?" — it waits for the writer under the script
   // lock, so it is given as long as the writer itself.
   readRequest: { timeoutMs: 30000, retries: 3 },
