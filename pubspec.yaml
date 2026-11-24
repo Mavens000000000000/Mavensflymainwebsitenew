@@ -32,6 +32,12 @@ dependencies:
   archive: ^4.0.9
   pdf: ^3.11.3
   printing: ^5.14.2
+  # Declared EXPLICITLY, not leaned on as a transitive of `pdf`: the
+  # Ramadan enrolment form compresses picked photos on-device
+  # (ramadan_image_compress.dart), and a direct import of a package
+  # nothing declares breaks the day the package that pulled it in
+  # drops it. Version pinned to the locked 4.9.1.
+  image: ^4.9.1
   web: ^1.1.1
   firebase_analytics: ^12.4.5
 
