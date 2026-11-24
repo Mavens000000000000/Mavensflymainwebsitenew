@@ -207,7 +207,7 @@ void main() {
   testWidgets('redesign: quotation list (empty state)', (t) async {
     await t.binding.setSurfaceSize(const Size(1280, 800));
     await t.pumpWidget(
-        _frame(const AdminQuotationList(viewer: _demoUser)));
+        _frame(AdminQuotationList(viewer: _demoUser)));
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('goldens/redesign-quotation-list.png'));
@@ -215,7 +215,7 @@ void main() {
 
   testWidgets('redesign: quotation builder', (t) async {
     await t.binding.setSurfaceSize(const Size(1280, 900));
-    await t.pumpWidget(_frame(const AdminQuotationBuilder(
+    await t.pumpWidget(_frame(AdminQuotationBuilder(
       viewer: _demoUser,
       header: QuotationHeader(),
     )));
@@ -226,7 +226,7 @@ void main() {
 
   testWidgets('redesign: quotation review — readiness buttons', (t) async {
     await t.binding.setSurfaceSize(const Size(1280, 1000));
-    await t.pumpWidget(_frame(const AdminQuotationBuilder(
+    await t.pumpWidget(_frame(AdminQuotationBuilder(
       viewer: _demoUser,
       header: QuotationHeader(),
     )));
@@ -251,7 +251,7 @@ void main() {
   testWidgets('redesign: vouchers — scope buttons', (t) async {
     await t.binding.setSurfaceSize(const Size(1280, 800));
     await t.pumpWidget(
-        _frame(const AdminQuotationBookings(viewer: _demoUser)));
+        _frame(AdminQuotationBookings(viewer: _demoUser)));
     await t.pumpAndSettle();
     await t.tap(find.text('VOUCHERS'));
     await t.pumpAndSettle();
