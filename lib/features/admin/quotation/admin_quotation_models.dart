@@ -239,6 +239,53 @@ class QuotationHeader {
   int? get tripDays => takeOff != null && returnDate != null
       ? returnDate!.difference(takeOff!).inDays
       : null;
+
+  /// Phase 1 (wizard wiring): headers are edited in place by the builder.
+  QuotationHeader copyWith({
+    QuotationClientType? clientType,
+    String? quotationNo,
+    QuotationStatus? status,
+    String? documentTitle,
+    String? customer,
+    String? contact,
+    String? whatsapp,
+    String? email,
+    String? nationality,
+    String? city,
+    int? adults,
+    int? children,
+    int? infants,
+    DateTime? takeOff,
+    DateTime? returnDate,
+    String? preparedBy,
+    DateTime? validUntil,
+    String? remarks,
+    String? agentOrAgency,
+    String? agentCode,
+  }) {
+    return QuotationHeader(
+      clientType: clientType ?? this.clientType,
+      quotationNo: quotationNo ?? this.quotationNo,
+      status: status ?? this.status,
+      documentTitle: documentTitle ?? this.documentTitle,
+      customer: customer ?? this.customer,
+      contact: contact ?? this.contact,
+      whatsapp: whatsapp ?? this.whatsapp,
+      email: email ?? this.email,
+      nationality: nationality ?? this.nationality,
+      city: city ?? this.city,
+      adults: adults ?? this.adults,
+      children: children ?? this.children,
+      infants: infants ?? this.infants,
+      takeOff: takeOff ?? this.takeOff,
+      returnDate: returnDate ?? this.returnDate,
+      preparedBy: preparedBy ?? this.preparedBy,
+      validUntil: validUntil ?? this.validUntil,
+      remarks: remarks ?? this.remarks,
+      agentOrAgency: agentOrAgency ?? this.agentOrAgency,
+      agentCode: agentCode ?? this.agentCode,
+    );
+  }
 }
 
 /// One hotel line — columns from the study's Hotel block.
@@ -282,6 +329,40 @@ class HotelLine {
   final RateBasis basis;
   final int extraBeds;
   final double extraBedRatePerNightSar;
+
+  /// Phase 1 (wizard wiring): lines are edited in place by the builder.
+  HotelLine copyWith({
+    String? city,
+    String? hotel,
+    String? stars,
+    String? metersFromHaram,
+    String? roomType,
+    int? rooms,
+    int? pax,
+    DateTime? checkIn,
+    DateTime? checkOut,
+    double? rateSar,
+    RateBasis? basis,
+    int? extraBeds,
+    double? extraBedRatePerNightSar,
+  }) {
+    return HotelLine(
+      city: city ?? this.city,
+      hotel: hotel ?? this.hotel,
+      stars: stars ?? this.stars,
+      metersFromHaram: metersFromHaram ?? this.metersFromHaram,
+      roomType: roomType ?? this.roomType,
+      rooms: rooms ?? this.rooms,
+      pax: pax ?? this.pax,
+      checkIn: checkIn ?? this.checkIn,
+      checkOut: checkOut ?? this.checkOut,
+      rateSar: rateSar ?? this.rateSar,
+      basis: basis ?? this.basis,
+      extraBeds: extraBeds ?? this.extraBeds,
+      extraBedRatePerNightSar:
+          extraBedRatePerNightSar ?? this.extraBedRatePerNightSar,
+    );
+  }
 }
 
 /// One visa line — one line PER CATEGORY (Adult/Child/Infant).
@@ -301,6 +382,23 @@ class VisaLine {
   final String category;
   final int pax;
   final double rateSar;
+
+  /// Phase 1 (wizard wiring).
+  VisaLine copyWith({
+    String? visaType,
+    String? duration,
+    String? category,
+    int? pax,
+    double? rateSar,
+  }) {
+    return VisaLine(
+      visaType: visaType ?? this.visaType,
+      duration: duration ?? this.duration,
+      category: category ?? this.category,
+      pax: pax ?? this.pax,
+      rateSar: rateSar ?? this.rateSar,
+    );
+  }
 }
 
 /// One transport / ziyarat line.
@@ -326,6 +424,31 @@ class TransportLine {
   final double rate;
   final String currency;
   final String category;
+
+  /// Phase 1 (wizard wiring).
+  TransportLine copyWith({
+    String? service,
+    String? route,
+    String? vehicle,
+    DateTime? date,
+    RateBasis? basis,
+    int? qty,
+    double? rate,
+    String? currency,
+    String? category,
+  }) {
+    return TransportLine(
+      service: service ?? this.service,
+      route: route ?? this.route,
+      vehicle: vehicle ?? this.vehicle,
+      date: date ?? this.date,
+      basis: basis ?? this.basis,
+      qty: qty ?? this.qty,
+      rate: rate ?? this.rate,
+      currency: currency ?? this.currency,
+      category: category ?? this.category,
+    );
+  }
 }
 
 /// One flights / tours / other-services line (from the SERVICE CATALOG).
@@ -355,6 +478,35 @@ class ServiceLine {
   final double rate;
   final String currency;
   final String category;
+
+  /// Phase 1 (wizard wiring).
+  ServiceLine copyWith({
+    String? service,
+    String? route,
+    String? details,
+    String? travelClass,
+    String? type,
+    DateTime? date,
+    RateBasis? basis,
+    int? qty,
+    double? rate,
+    String? currency,
+    String? category,
+  }) {
+    return ServiceLine(
+      service: service ?? this.service,
+      route: route ?? this.route,
+      details: details ?? this.details,
+      travelClass: travelClass ?? this.travelClass,
+      type: type ?? this.type,
+      date: date ?? this.date,
+      basis: basis ?? this.basis,
+      qty: qty ?? this.qty,
+      rate: rate ?? this.rate,
+      currency: currency ?? this.currency,
+      category: category ?? this.category,
+    );
+  }
 }
 
 /// Price-summary grammar from the study.
@@ -389,7 +541,10 @@ class QuotationPricing {
   final double discountValue;
 
   double get grossTotalSar =>
-      hotelSubtotalSar + visaSubtotalSar + transportSubtotalSar + otherSubtotalSar;
+      hotelSubtotalSar +
+      visaSubtotalSar +
+      transportSubtotalSar +
+      otherSubtotalSar;
 
   double get sarInPkr => grossTotalSar * roe;
   double get grossTotalPkr => sarInPkr + pkrItems;
@@ -431,6 +586,23 @@ class QuotationPayment {
   final String reference;
   final double amountPkr;
   final String recordedBy;
+
+  /// Phase 1 (wizard wiring).
+  QuotationPayment copyWith({
+    DateTime? date,
+    String? method,
+    String? reference,
+    double? amountPkr,
+    String? recordedBy,
+  }) {
+    return QuotationPayment(
+      date: date ?? this.date,
+      method: method ?? this.method,
+      reference: reference ?? this.reference,
+      amountPkr: amountPkr ?? this.amountPkr,
+      recordedBy: recordedBy ?? this.recordedBy,
+    );
+  }
 }
 
 /// Masters vocabulary. Masters are the single source of truth, edited ONLY

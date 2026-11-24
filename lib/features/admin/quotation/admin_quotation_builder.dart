@@ -38,8 +38,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
-import '../../../core/utils/export/pdf_branding.dart'
-    show mfDocSettings;
+import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
 import '../../../data/models/cms_models.dart';
@@ -50,20 +49,31 @@ import 'document/document_models.dart';
 import 'document/document_pdf.dart';
 import 'document/document_pdf_fonts.dart';
 import 'document/document_wiring.dart';
+import 'quotation_adapter.dart';
 
 /// Builder for one quotation. `type` selects the visible blocks (H/V/T/O);
 /// `header` carries the customer's trip data; `viewer` is for scope notes.
+/// `adapter` is the data seam (Phase 1): masters, save, and Drive PDF go
+/// through it. It defaults to [LiveQuotationAdapter] (gateway transport +
+/// Firestore mirror list + mock masters, labelled as samples until the
+/// live `masters` script action lands). [UnconnectedQuotationAdapter]
+/// stays for tests / offline use: every call fails honestly — the wizard
+/// never pretends a save happened.
 class AdminQuotationBuilder extends StatefulWidget {
-  const AdminQuotationBuilder({
+  // The adapter is not const (its transport holds state), so the
+  // default is applied in the initializer, not the parameter list.
+  AdminQuotationBuilder({
     required this.viewer,
     required this.header,
     this.type = QuotationType.umrahFullPackage,
+    QuotationAdapter? adapter,
     super.key,
-  });
+  }) : adapter = adapter ?? LiveQuotationAdapter();
 
   final StaffMember viewer;
   final QuotationHeader header;
   final QuotationType type;
+  final QuotationAdapter adapter;
 
   @override
   State<AdminQuotationBuilder> createState() => _AdminQuotationBuilderState();
@@ -76,6 +86,67 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   late QuotationStatus _status;
   late double _roe;
   late DiscountType _discountType;
+
+  /// Discount VALUE (Phase 1): the amount the discount type applies.
+  /// Percentage = percent off the total; SAR/PKR Amount = that amount;
+  /// Round To Total = the target NET TOTAL (PKR). Was always 0 before.
+  late double _discountValue;
+
+  // Step 1 text fields keep controllers (not initialValue) so typing
+  // survives the rebuilds every keystroke causes.
+  late final TextEditingController _customerCtrl;
+  late final TextEditingController _contactCtrl;
+  late final TextEditingController _whatsappCtrl;
+  late final TextEditingController _emailCtrl;
+  late final TextEditingController _nationalityCtrl;
+  late final TextEditingController _cityCtrl;
+  late final TextEditingController _remarksCtrl;
+  late final TextEditingController _agentCtrl;
+  late final TextEditingController _agentCodeCtrl;
+  late final TextEditingController _docTitleCtrl;
+
+  // Save state (Phase 1): never claim a save that did not happen.
+  bool _saving = false;
+  String? _saveError;
+  QuotationSaveResult? _saved;
+
+  /// Set when a save failed AFTER the number was issued
+  /// (`upsert_failed`): the retry must reuse THIS number, never mint
+  /// a second one (contract M-4).
+  String? _retryNumber;
+
+  // Status change state (Phase 1, contract M-1): a confirmed status
+  // creates the booking.
+  late QuotationStatus _newStatus;
+  bool _statusBusy = false;
+  String? _statusError;
+  QuotationStatusResult? _statusResult;
+
+  // "Save PDF to Drive" state (Phase 1): the real PDF via the adapter.
+  bool _driveBusy = false;
+  String? _driveError;
+  QuotationPdfResult? _driveResult;
+
+  // Masters from the adapter (Phase 1). A failed load never blocks
+  // typing: every line can still be filled in by hand.
+  bool _mastersLoading = true;
+  String? _mastersError;
+  final Map<MasterKind, List<MasterRow>> _masters = {};
+
+  // Stable keys per line, so a field's typed text survives rebuilds and
+  // stays with its line when another line is deleted (indices shift).
+  int _nextLineKey = 0;
+  final List<int> _hotelKeys = [];
+  final List<int> _visaKeys = [];
+  final List<int> _transportKeys = [];
+  final List<int> _serviceKeys = [];
+
+  // Step 7 "add payment" form state.
+  DateTime? _payDate;
+  String _payMethod = 'Bank transfer';
+  late final TextEditingController _payRefCtrl;
+  late final TextEditingController _payAmountCtrl;
+  String? _payError;
 
   /// Per-quotation proforma theme override. Defaults to the backend's
   /// admin-only `DocumentSettings.documentTheme` (premium); the wired-up
@@ -106,47 +177,256 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _status = widget.header.status;
     _roe = QuotationPricing.defaultRoe;
     _discountType = DiscountType.none;
+    _discountValue = 0;
+    _newStatus = widget.header.status;
     _theme = DocumentTheme.premium;
     _language = DocumentLanguage.english;
+    _customerCtrl = TextEditingController(text: _header.customer);
+    _contactCtrl = TextEditingController(text: _header.contact);
+    _whatsappCtrl = TextEditingController(text: _header.whatsapp);
+    _emailCtrl = TextEditingController(text: _header.email);
+    _nationalityCtrl = TextEditingController(text: _header.nationality);
+    _cityCtrl = TextEditingController(text: _header.city);
+    _remarksCtrl = TextEditingController(text: _header.remarks);
+    _agentCtrl = TextEditingController(text: _header.agentOrAgency);
+    _agentCodeCtrl = TextEditingController(text: _header.agentCode);
+    _docTitleCtrl = TextEditingController(text: _header.documentTitle);
+    _payRefCtrl = TextEditingController();
+    _payAmountCtrl = TextEditingController();
+    _loadMasters();
   }
 
-  QuotationPricing get _pricing => QuotationPricing(roe: _roe, discountType: _discountType);
+  @override
+  void dispose() {
+    _customerCtrl.dispose();
+    _contactCtrl.dispose();
+    _whatsappCtrl.dispose();
+    _emailCtrl.dispose();
+    _nationalityCtrl.dispose();
+    _cityCtrl.dispose();
+    _remarksCtrl.dispose();
+    _agentCtrl.dispose();
+    _agentCodeCtrl.dispose();
+    _docTitleCtrl.dispose();
+    _payRefCtrl.dispose();
+    _payAmountCtrl.dispose();
+    super.dispose();
+  }
 
-  double get _received =>
-      _payments.fold(0.0, (s, p) => s + p.amountPkr);
+  /// Masters for the line pickers. Loads all four kinds; a kind that
+  /// fails leaves its picker as a hand-typed field instead.
+  Future<void> _loadMasters() async {
+    String? firstError;
+    for (final kind in MasterKind.values) {
+      try {
+        final rows = await widget.adapter.getMasters(kind);
+        if (!mounted) return;
+        _masters[kind] = rows;
+      } on QuotationAdapterException catch (e) {
+        firstError ??= e.message;
+      } catch (_) {
+        firstError ??=
+            'Could not load the rate masters. You can still type each line by hand.';
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _mastersLoading = false;
+      _mastersError = firstError;
+    });
+  }
+
+  /// The pre-fill rate for a master row: B2B quotations use the B2B rate.
+  double _masterRate(MasterRow m) =>
+      _clientType == QuotationClientType.b2b ? m.rateB2BAdult : m.rateB2CAdult;
+
+  /// Live pricing: the on-screen summary uses the same line-total
+  /// functions as the PDF path (Phase 1 — was an all-zero pricing object).
+  QuotationPricing get _pricing => liveQuotationPricing(
+    hotels: _hotels,
+    visas: _visas,
+    transport: _transport,
+    services: _services,
+    roe: _roe,
+    discountType: _discountType,
+    discountValue: _discountValue,
+  );
+
+  double get _received => _payments.fold(0.0, (s, p) => s + p.amountPkr);
 
   /// Readiness check — the checks the QUOTATION tab shows before save.
-  List<({String label, bool ok})> get _readiness => [
-        (
-          label: 'Customer name',
-          ok: _header.customer.trim().isNotEmpty
-        ),
-        (
-          label: 'Adults/Children/Infants pax',
-          ok: _header.totalPax > 0
-        ),
-        (
-          label: 'Take-off and return dates',
-          ok: _header.takeOff != null && _header.returnDate != null
-        ),
-        (
-          label: 'At least one priced line',
-          ok: _hotels.isNotEmpty ||
-              _visas.isNotEmpty ||
-              _transport.isNotEmpty ||
-              _services.isNotEmpty
-        ),
-        (
-          label: _clientType == QuotationClientType.b2b
-              ? 'Agent / Agency + Agent Code (B2B)'
-              : 'Client type B2C',
-          ok: _clientType == QuotationClientType.b2c ||
-              (_header.agentOrAgency.trim().isNotEmpty &&
-                  _header.agentCode.trim().isNotEmpty)
-        ),
-      ];
+  /// Pure function in document_wiring (testable): a blank line totals 0
+  /// and does NOT count as priced.
+  List<({String label, bool ok})> get _readiness => quotationReadinessChecks(
+    header: _header,
+    clientType: _clientType,
+    hotels: _hotels,
+    visas: _visas,
+    transport: _transport,
+    services: _services,
+  );
 
   bool get _ready => _readiness.every((r) => r.ok);
+
+  /// Plain-words reason Save is off, or null when it is on.
+  String? get _saveHint {
+    if (_ready) return null;
+    final missing = _readiness
+        .where((r) => !r.ok)
+        .map((r) => r.label)
+        .join(', ');
+    return 'To save, still needed: $missing.';
+  }
+
+  /// The draft Save sends to the adapter (contract JSON shape).
+  QuotationDraft _draft() => QuotationDraft(
+    type: _type,
+    clientType: _clientType,
+    header: _header,
+    hotels: List.of(_hotels),
+    visas: List.of(_visas),
+    transport: List.of(_transport),
+    services: List.of(_services),
+    payments: List.of(_payments),
+    roe: _roe,
+    discountType: _discountType,
+    discountValue: _discountValue,
+    theme: _theme,
+    language: _language,
+    preparedBy: widget.viewer.name,
+  );
+
+  /// Save through the adapter. On success the real MFLY- number shows;
+  /// on failure the honest error shows and nothing is claimed saved.
+  /// Save through the adapter. On success the real MFLY- number shows;
+  /// on failure the honest error shows and nothing is claimed saved.
+  /// [retryNo] reuses a number issued by a failed save (contract M-4):
+  /// the adapter skips `next` and upserts with the SAME number.
+  Future<void> _save({String? retryNo}) async {
+    if (!_ready || _saving) return;
+    setState(() {
+      _saving = true;
+      _saveError = null;
+      _retryNumber = null;
+    });
+    try {
+      final result = await widget.adapter.saveQuotation(
+        _draft(),
+        retryQuotationNo: retryNo,
+      );
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saved = result;
+        _retryNumber = null;
+        _header = _header.copyWith(quotationNo: result.quotationNo);
+      });
+    } on QuotationAdapterException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = e.message;
+        // Only an `upsert_failed` failure carries a number to retry.
+        _retryNumber = e.code == 'upsert_failed' ? e.issuedNumber : null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError =
+            'Could not save this quotation. Nothing was saved. '
+            'Check the connection and try again.';
+        _retryNumber = null;
+      });
+    }
+  }
+
+  /// Change the quotation's status through the adapter. A confirmed
+  /// status creates the booking (MFLY-BKG-…); the result carries it.
+  Future<void> _changeStatus() async {
+    final no = _header.quotationNo;
+    if (no.isEmpty) {
+      setState(() => _statusError =
+          'Save the quotation first — a status needs its MFLY number.');
+      return;
+    }
+    if (_statusBusy) return;
+    setState(() {
+      _statusBusy = true;
+      _statusError = null;
+      _statusResult = null;
+    });
+    try {
+      final result = await widget.adapter.changeStatus(
+        quotationNo: no,
+        status: _newStatus,
+      );
+      if (!mounted) return;
+      setState(() {
+        _statusBusy = false;
+        _statusResult = result;
+        _status = result.status;
+        _newStatus = result.status;
+        _header = _header.copyWith(status: result.status);
+      });
+    } on QuotationAdapterException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusBusy = false;
+        _statusError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _statusBusy = false;
+        _statusError =
+            'Could not change the status. Nothing changed. Try again.';
+      });
+    }
+  }
+
+  /// "Save PDF to Drive": the real PDF, in the selected theme, rendered
+  /// locally from the draft and stored through the adapter (D-09:
+  /// `quotationPdfStore`). Needs a saved quotation number first.
+  Future<void> _savePdfToDrive() async {
+    final no = _header.quotationNo;
+    if (no.isEmpty) {
+      setState(() {
+        _driveError = 'Save the quotation first — Drive needs its MFLY number.';
+      });
+      return;
+    }
+    if (_driveBusy) return;
+    setState(() {
+      _driveBusy = true;
+      _driveError = null;
+    });
+    try {
+      final result = await widget.adapter.savePdfToDrive(
+        quotationNo: no,
+        theme: _theme,
+        draft: _draft(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _driveBusy = false;
+        _driveResult = result;
+      });
+    } on QuotationAdapterException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _driveBusy = false;
+        _driveError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _driveBusy = false;
+        _driveError =
+            'Could not save the PDF to Drive. Download PDF still works.';
+      });
+    }
+  }
 
   /// Ensures the document renderers' fonts + logos are loaded, then
   /// applies the settings-driven logo override when the admin set a
@@ -158,9 +438,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _ensurePdfFonts(Map<String, dynamic>? settings) async {
     if (!_fontsReady) {
       await DocPdfFonts.init(
-        (name) => rootBundle.load('assets/pdf/$name').then(
-              (d) => d.buffer.asUint8List(),
-            ),
+        (name) => rootBundle
+            .load('assets/pdf/$name')
+            .then((d) => d.buffer.asUint8List()),
       );
       _fontsReady = true;
     }
@@ -197,6 +477,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         services: _services,
         roe: _roe,
         discountType: _discountType,
+        discountValue: _discountValue,
         payments: _payments,
       );
       final doc = QuotationDocument.fromBuilder(
@@ -303,8 +584,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   String _journeyRoute() {
     // Route is derived from the transport lines when present.
-    final routes =
-        _transport.map((t) => t.route).where((r) => r.isNotEmpty).toList();
+    final routes = _transport
+        .map((t) => t.route)
+        .where((r) => r.isNotEmpty)
+        .toList();
     return routes.isEmpty ? '' : routes.first;
   }
 
@@ -324,9 +607,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               : '${_header.quotationNo} — ${_type.label}',
           style: AppType.h3(color: cc.textPrimary),
         ),
-        actions: [
-          _actionMenu(),
-        ],
+        actions: [_actionMenu()],
       ),
       body: Column(
         children: [
@@ -349,8 +630,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     padding: const EdgeInsets.all(AppSpace.md),
                     decoration: BoxDecoration(
                       color: cc.surface,
-                      borderRadius:
-                          BorderRadius.circular(AppRadius.md),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: cc.line),
                       boxShadow: AppShadows.e1,
                     ),
@@ -368,32 +648,52 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             isLast: isLast,
             onNext: () => setState(() => _step++),
             ready: _ready,
-            onSave: () {},
+            saving: _saving,
+            saveHint: isLast ? _saveHint : null,
+            onSave: _save,
             onExportPdf: _exportPdf,
             onPrintVoucher: _printVoucher,
+            onSavePdfToDrive: _savePdfToDrive,
+            driveBusy: _driveBusy,
           ),
         ],
       ),
     );
   }
 
-  /// The MavensFLY menu actions, in the study's order.
+  /// The MavensFLY menu actions — only actions that DO something are
+  /// listed. Each one calls a real handler: Save goes to the adapter,
+  /// the two downloads save a local file made on this device (D-09:
+  /// the downloaded quotation PDF is the same document that goes to
+  /// Drive — no longer a preview of a server render).
+  /// The other menu items (New / Open / Duplicate / Update Status /
+  /// Prepare for Print / Add service / Bookings & search) were snackbars
+  /// promising a connection that does not exist; they are removed, not
+  /// relabelled — a dead menu item is worse than no menu item.
   Widget _actionMenu() {
-    return PopupMenuButton<QuotationAction>(
+    return PopupMenuButton<String>(
       icon: const Icon(Icons.more_vert),
       tooltip: 'Quotation actions',
       onSelected: (a) {
-        // Wired-up backend: these call the web app (save/numbering/PDF)
-        // or open the matching screen (open/duplicate/status/voucher).
-        // This build presents the action grammar; side effects stay
-        // with the system of record.
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${a.label} — connects to the web app')),
-        );
+        switch (a) {
+          case 'save':
+            _save();
+          case 'downloadPdf':
+            _exportPdf();
+          case 'previewVoucher':
+            _printVoucher();
+        }
       },
-      itemBuilder: (_) => [
-        for (final a in QuotationAction.values)
-          PopupMenuItem(value: a, child: Text(a.label)),
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'save', child: Text('Save quotation')),
+        PopupMenuItem(
+          value: 'downloadPdf',
+          child: Text('Download PDF'),
+        ),
+        PopupMenuItem(
+          value: 'previewVoucher',
+          child: Text('Preview voucher (download)'),
+        ),
       ],
     );
   }
@@ -408,17 +708,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         content: _typeAndCustomer(),
       ),
       if (_type.showsHotels)
-        (
-          title: 'Hotels',
-          icon: Icons.hotel_outlined,
-          content: _hotelBlock(),
-        ),
+        (title: 'Hotels', icon: Icons.hotel_outlined, content: _hotelBlock()),
       if (_type.showsVisas)
-        (
-          title: 'Visas',
-          icon: Icons.badge_outlined,
-          content: _visaBlock(),
-        ),
+        (title: 'Visas', icon: Icons.badge_outlined, content: _visaBlock()),
       if (_type.showsTransport)
         (
           title: 'Transport & Ziyarat',
@@ -446,6 +738,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   // ── Step 1: type & customer ──────────────────────────────────────────
 
+  /// Step 1 — every customer/trip field is a real input now (Phase 1).
+  /// Names, phone, pax, and dates can all be entered here; the readiness
+  /// card on step 7 reads from this state.
   Widget _typeAndCustomer() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -465,14 +760,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ),
         const SizedBox(height: 16),
         _blockTitle('Header'),
-        _kv('Client Type', _clientType.label),
-        _kv('Quotation No',
-            _header.quotationNo.isEmpty
-                ? 'Issued on save by the web app'
-                : _header.quotationNo),
+        _kv(
+          'Quotation No',
+          _header.quotationNo.isEmpty
+              ? 'Issued on save by the web app'
+              : _header.quotationNo,
+        ),
         _kv('Status', _status.label),
-        _kv('Document Title',
-            _header.documentTitle.isEmpty ? 'Per type' : _header.documentTitle),
+        _textField(
+          label: 'Document title',
+          controller: _docTitleCtrl,
+          onChanged: (v) =>
+              setState(() => _header = _header.copyWith(documentTitle: v)),
+          helper: 'Shown on the PDF. Leave blank for the default title.',
+        ),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -482,31 +783,118 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 child: _choiceChip(
                   label: c.label,
                   selected: _clientType == c,
-                  onSelected: (_) =>
-                      setState(() => _clientType = c),
+                  onSelected: (_) => setState(() => _clientType = c),
                 ),
               ),
           ],
         ),
         const SizedBox(height: 16),
         _blockTitle('Customer & trip'),
-        _kv('Customer', _header.customer),
-        _kv('Contact', _header.contact),
-        _kv('WhatsApp', _header.whatsapp),
-        _kv('Email', _header.email),
-        _kv('Nationality', _header.nationality),
-        _kv('City', _header.city),
-        _kv('Adults', '${_header.adults}'),
-        _kv('Children', '${_header.children}'),
-        _kv('Infants', '${_header.infants}'),
-        _kv('Total Pax', '${_header.totalPax}'),
-        _kv('Trip Days', '${_header.tripDays ?? '—'}'),
-        _kv('Prepared By', _header.preparedBy),
-        _kv('Valid Until', 'Defaults to 3 days from date'),
-        _kv('Remarks', _header.remarks),
+        _textField(
+          label: 'Customer name',
+          controller: _customerCtrl,
+          onChanged: (v) =>
+              setState(() => _header = _header.copyWith(customer: v)),
+          helper: 'Full name of the person this price is for.',
+        ),
+        _fieldRow([
+          _textField(
+            label: 'Phone',
+            controller: _contactCtrl,
+            keyboardType: TextInputType.phone,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(contact: v)),
+          ),
+          _textField(
+            label: 'WhatsApp',
+            controller: _whatsappCtrl,
+            keyboardType: TextInputType.phone,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(whatsapp: v)),
+          ),
+        ]),
+        _fieldRow([
+          _textField(
+            label: 'Email',
+            controller: _emailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(email: v)),
+          ),
+          _textField(
+            label: 'Nationality',
+            controller: _nationalityCtrl,
+            onChanged: (v) =>
+                setState(() => _header = _header.copyWith(nationality: v)),
+          ),
+        ]),
+        _textField(
+          label: 'City',
+          controller: _cityCtrl,
+          onChanged: (v) => setState(() => _header = _header.copyWith(city: v)),
+          helper: 'The customer\u2019s home city.',
+        ),
+        const SizedBox(height: 12),
+        _stepper(
+          label: 'Adults',
+          value: _header.adults,
+          onChanged: (v) =>
+              setState(() => _header = _header.copyWith(adults: v)),
+        ),
+        _stepper(
+          label: 'Children',
+          value: _header.children,
+          onChanged: (v) =>
+              setState(() => _header = _header.copyWith(children: v)),
+        ),
+        _stepper(
+          label: 'Infants',
+          value: _header.infants,
+          onChanged: (v) =>
+              setState(() => _header = _header.copyWith(infants: v)),
+        ),
+        _kv('Total travellers', '${_header.totalPax}'),
+        const SizedBox(height: 8),
+        _fieldRow([
+          _dateButton(
+            label: 'Take-off date',
+            value: _header.takeOff,
+            onPick: (d) =>
+                setState(() => _header = _header.copyWith(takeOff: d)),
+          ),
+          _dateButton(
+            label: 'Return date',
+            value: _header.returnDate,
+            onPick: (d) =>
+                setState(() => _header = _header.copyWith(returnDate: d)),
+          ),
+        ]),
+        _kv('Trip days', '${_header.tripDays ?? '—'}'),
+        _kv('Prepared by', _header.preparedBy),
+        _kv('Valid until', '3 days from the save date'),
+        _textField(
+          label: 'Remarks',
+          controller: _remarksCtrl,
+          onChanged: (v) =>
+              setState(() => _header = _header.copyWith(remarks: v)),
+          helper: 'Anything the desk should remember. Optional.',
+        ),
         if (_clientType == QuotationClientType.b2b) ...[
-          _kv('Agent / Agency', _header.agentOrAgency),
-          _kv('Agent Code', _header.agentCode),
+          const SizedBox(height: 8),
+          _fieldRow([
+            _textField(
+              label: 'Agent / Agency',
+              controller: _agentCtrl,
+              onChanged: (v) =>
+                  setState(() => _header = _header.copyWith(agentOrAgency: v)),
+            ),
+            _textField(
+              label: 'Agent code',
+              controller: _agentCodeCtrl,
+              onChanged: (v) =>
+                  setState(() => _header = _header.copyWith(agentCode: v)),
+            ),
+          ]),
         ],
       ],
     );
@@ -520,22 +908,27 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         _blockTitle('Hotel lines'),
         _blockNote(
-            'City, Hotel, Stars, Meters from Haram, Room Type, Rooms, Pax, '
-            'Check-in/out, Nights (auto from dates), Rate, Total (SAR), '
-            'Basis (Per Person/Per Room from master, editable), extra beds '
-            '(count + bed/night rate). Master rate pre-fills; overrides are '
-            'recorded in LINE ITEMS + AUDIT LOG.'),
+          'Pick a hotel from the masters — the rate fills in. Change '
+          'any field after picking. Nights count from check-in to '
+          'check-out.',
+        ),
+        _mastersNote(),
         if (_hotels.isEmpty)
-          _emptyBlock('No hotel lines yet — add the first from the catalog.'),
+          _emptyBlock('No hotel lines yet — add the first below.'),
         for (var i = 0; i < _hotels.length; i++) _hotelRow(_hotels[i], i),
         _addLineButton('Add hotel line', () {
-          setState(() => _hotels.add(const HotelLine()));
+          setState(() {
+            _hotels.add(const HotelLine());
+            _hotelKeys.add(_nextLineKey++);
+          });
         }),
       ],
     );
-
   }
+
   Widget _hotelRow(HotelLine h, int i) {
+    final k = _hotelKeys[i];
+    void update(HotelLine next) => setState(() => _hotels[i] = next);
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
@@ -551,27 +944,135 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             Row(
               children: [
                 Expanded(
-                  child: Text('Hotel line ${i + 1}',
-                      style: AppType.body(color: cc.textPrimary)
-                          .copyWith(fontWeight: FontWeight.w600)),
+                  child: Text(
+                    'Hotel line ${i + 1}',
+                    style: AppType.body(
+                      color: cc.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w600),
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline, size: 18),
                   tooltip: 'Remove line',
-                  onPressed: () => setState(() => _hotels.removeAt(i)),
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  onPressed: () => setState(() {
+                    _hotels.removeAt(i);
+                    _hotelKeys.removeAt(i);
+                  }),
                 ),
               ],
             ),
-            _kv('Hotel', h.hotel.isEmpty ? '—' : h.hotel),
-            _kv('City / Stars / Meters',
-                '${h.city} / ${h.stars} / ${h.metersFromHaram}'),
-            _kv('Room Type / Rooms / Pax',
-                '${h.roomType} / ${h.rooms} / ${h.pax}'),
+            _masterPicker(
+              label: 'Hotel — pick from masters',
+              kind: MasterKind.hotel,
+              onPick: (m) => update(
+                h.copyWith(
+                  hotel: m.name,
+                  city: m.city,
+                  stars: m.stars,
+                  roomType: m.roomType.isNotEmpty ? m.roomType : h.roomType,
+                  rateSar: _masterRate(m),
+                  extraBedRatePerNightSar: m.extraBedRateSar,
+                ),
+              ),
+            ),
+            _fieldRow([
+              _keyedTextField(
+                fieldKey: 'hotel-$k-name',
+                label: 'Hotel name',
+                initialValue: h.hotel,
+                onChanged: (v) => update(h.copyWith(hotel: v)),
+              ),
+              _keyedTextField(
+                fieldKey: 'hotel-$k-city',
+                label: 'City',
+                initialValue: h.city,
+                onChanged: (v) => update(h.copyWith(city: v)),
+              ),
+            ]),
+            _fieldRow([
+              _keyedTextField(
+                fieldKey: 'hotel-$k-stars',
+                label: 'Stars',
+                initialValue: h.stars,
+                onChanged: (v) => update(h.copyWith(stars: v)),
+              ),
+              _keyedTextField(
+                fieldKey: 'hotel-$k-room',
+                label: 'Room type',
+                initialValue: h.roomType,
+                onChanged: (v) => update(h.copyWith(roomType: v)),
+              ),
+            ]),
+            _fieldRow([
+              _keyedTextField(
+                fieldKey: 'hotel-$k-meters',
+                label: 'Meters from Haram',
+                initialValue: h.metersFromHaram,
+                onChanged: (v) => update(h.copyWith(metersFromHaram: v)),
+              ),
+              _dropdownField<RateBasis>(
+                label: 'Rate basis',
+                value: h.basis,
+                items: RateBasis.values,
+                display: (b) => b.label,
+                onChanged: (b) {
+                  if (b != null) update(h.copyWith(basis: b));
+                },
+              ),
+            ]),
+            _fieldRow([
+              _keyedIntField(
+                fieldKey: 'hotel-$k-rooms',
+                label: 'Rooms',
+                initialValue: h.rooms,
+                onChanged: (v) => update(h.copyWith(rooms: v)),
+              ),
+              _keyedIntField(
+                fieldKey: 'hotel-$k-pax',
+                label: 'Travellers in room',
+                initialValue: h.pax,
+                onChanged: (v) => update(h.copyWith(pax: v)),
+              ),
+            ]),
+            _fieldRow([
+              _dateButton(
+                label: 'Check-in date',
+                value: h.checkIn,
+                onPick: (d) => update(h.copyWith(checkIn: d)),
+              ),
+              _dateButton(
+                label: 'Check-out date',
+                value: h.checkOut,
+                onPick: (d) => update(h.copyWith(checkOut: d)),
+              ),
+            ]),
             _kv('Nights (auto)', '${h.nights ?? '—'}'),
-            _kv('Rate (SAR)', '${h.rateSar}'),
-            _kv('Basis', h.basis.label),
-            _kv('Extra beds',
-                '${h.extraBeds} × ${h.extraBedRatePerNightSar}/night'),
+            _fieldRow([
+              _keyedNumField(
+                fieldKey: 'hotel-$k-rate',
+                label: 'Rate (SAR)',
+                initialValue: h.rateSar,
+                onChanged: (v) => update(h.copyWith(rateSar: v)),
+              ),
+              _keyedIntField(
+                fieldKey: 'hotel-$k-beds',
+                label: 'Extra beds',
+                initialValue: h.extraBeds,
+                onChanged: (v) => update(h.copyWith(extraBeds: v)),
+              ),
+              _keyedNumField(
+                fieldKey: 'hotel-$k-bedrate',
+                label: 'Extra-bed rate / night (SAR)',
+                initialValue: h.extraBedRatePerNightSar,
+                onChanged: (v) =>
+                    update(h.copyWith(extraBedRatePerNightSar: v)),
+              ),
+            ]),
+            _kv('Line total (SAR)', _fmtNum(hotelLineTotalSar(h))),
           ],
         ),
       ),
@@ -584,10 +1085,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         _blockTitle('Visa lines'),
         _blockNote(
-            'Visa Type, Duration, Category (one line per Adult/Child/Infant), '
-            'Pax, Rate, Total (SAR).'),
-        if (_visas.isEmpty)
-          _emptyBlock('No visa lines yet.'),
+          'One line per group: Adult, Child, or Infant. Pick the visa '
+          'type from the masters — the rate fills in.',
+        ),
+        _mastersNote(),
+        if (_visas.isEmpty) _emptyBlock('No visa lines yet.'),
         for (var i = 0; i < _visas.length; i++)
           Card(
             elevation: 0,
@@ -604,21 +1106,75 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   Row(
                     children: [
                       Expanded(
-                        child: Text('Visa line ${i + 1} — ${_visas[i].category}',
-                            style: AppType.body(color: cc.textPrimary)
-                                .copyWith(fontWeight: FontWeight.w600)),
+                        child: Text(
+                          'Visa line ${i + 1} — ${_visas[i].category}',
+                          style: AppType.body(
+                            color: cc.textPrimary,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, size: 18),
                         tooltip: 'Remove line',
-                        onPressed: () => setState(() => _visas.removeAt(i)),
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () => setState(() {
+                          _visas.removeAt(i);
+                          _visaKeys.removeAt(i);
+                        }),
                       ),
                     ],
                   ),
-                  _kv('Visa Type / Duration',
-                      '${_visas[i].visaType} / ${_visas[i].duration}'),
-                  _kv('Pax', '${_visas[i].pax}'),
-                  _kv('Rate (SAR)', '${_visas[i].rateSar}'),
+                  _masterPicker(
+                    label: 'Visa type — pick from masters',
+                    kind: MasterKind.visa,
+                    onPick: (m) => setState(
+                      () => _visas[i] = _visas[i].copyWith(
+                        visaType: m.name,
+                        duration: m.duration,
+                        rateSar: _masterRate(m),
+                      ),
+                    ),
+                  ),
+                  _fieldRow([
+                    _keyedTextField(
+                      fieldKey: 'visa-${_visaKeys[i]}-type',
+                      label: 'Visa type',
+                      initialValue: _visas[i].visaType,
+                      onChanged: (v) => setState(
+                        () => _visas[i] = _visas[i].copyWith(visaType: v),
+                      ),
+                    ),
+                    _keyedTextField(
+                      fieldKey: 'visa-${_visaKeys[i]}-duration',
+                      label: 'Duration',
+                      initialValue: _visas[i].duration,
+                      onChanged: (v) => setState(
+                        () => _visas[i] = _visas[i].copyWith(duration: v),
+                      ),
+                    ),
+                  ]),
+                  _fieldRow([
+                    _keyedIntField(
+                      fieldKey: 'visa-${_visaKeys[i]}-pax',
+                      label: 'Travellers',
+                      initialValue: _visas[i].pax,
+                      onChanged: (v) => setState(
+                        () => _visas[i] = _visas[i].copyWith(pax: v),
+                      ),
+                    ),
+                    _keyedNumField(
+                      fieldKey: 'visa-${_visaKeys[i]}-rate',
+                      label: 'Rate (SAR)',
+                      initialValue: _visas[i].rateSar,
+                      onChanged: (v) => setState(
+                        () => _visas[i] = _visas[i].copyWith(rateSar: v),
+                      ),
+                    ),
+                  ]),
+                  _kv('Line total (SAR)', _fmtNum(visaLineTotalSar(_visas[i]))),
                 ],
               ),
             ),
@@ -628,8 +1184,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           children: [
             for (final cat in ['Adult', 'Child', 'Infant'])
               OutlinedButton(
-                onPressed: () => setState(
-                    () => _visas.add(VisaLine(category: cat))),
+                onPressed: () => setState(() {
+                  _visas.add(VisaLine(category: cat));
+                  _visaKeys.add(_nextLineKey++);
+                }),
                 child: Text('Add $cat line'),
               ),
           ],
@@ -644,8 +1202,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         _blockTitle('Transport & Ziyarat lines'),
         _blockNote(
-            'Service, Route, Vehicle, Date, Basis, Qty, Rate, Currency, '
-            'Total, Category.'),
+          'Pick a service from the masters — the rate fills in. '
+          'Change any field after picking.',
+        ),
+        _mastersNote(),
         if (_transport.isEmpty) _emptyBlock('No transport lines yet.'),
         for (var i = 0; i < _transport.length; i++)
           Card(
@@ -664,31 +1224,148 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     children: [
                       Expanded(
                         child: Text(
-                            'Line ${i + 1} — ${_transport[i].service.isEmpty ? '—' : _transport[i].service}',
-                            style: AppType.body(color: cc.textPrimary)
-                                .copyWith(fontWeight: FontWeight.w600)),
+                          'Line ${i + 1} — ${_transport[i].service.isEmpty ? '—' : _transport[i].service}',
+                          style: AppType.body(
+                            color: cc.textPrimary,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, size: 18),
                         tooltip: 'Remove line',
-                        onPressed: () =>
-                            setState(() => _transport.removeAt(i)),
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () => setState(() {
+                          _transport.removeAt(i);
+                          _transportKeys.removeAt(i);
+                        }),
                       ),
                     ],
                   ),
-                  _kv('Route / Vehicle',
-                      '${_transport[i].route} / ${_transport[i].vehicle}'),
-                  _kv('Basis / Qty',
-                      '${_transport[i].basis.label} / ${_transport[i].qty}'),
-                  _kv('Rate',
-                      '${_transport[i].rate} ${_transport[i].currency}'),
-                  _kv('Category', _transport[i].category),
+                  _masterPicker(
+                    label: 'Service — pick from masters',
+                    kind: MasterKind.transport,
+                    onPick: (m) => setState(
+                      () => _transport[i] = _transport[i].copyWith(
+                        service: m.name,
+                        route: m.route,
+                        vehicle: m.vehicle,
+                        rate: _masterRate(m),
+                        currency: m.currency,
+                      ),
+                    ),
+                  ),
+                  _fieldRow([
+                    _keyedTextField(
+                      fieldKey: 'trn-${_transportKeys[i]}-service',
+                      label: 'Service',
+                      initialValue: _transport[i].service,
+                      onChanged: (v) => setState(
+                        () =>
+                            _transport[i] = _transport[i].copyWith(service: v),
+                      ),
+                    ),
+                    _keyedTextField(
+                      fieldKey: 'trn-${_transportKeys[i]}-route',
+                      label: 'Route',
+                      initialValue: _transport[i].route,
+                      onChanged: (v) => setState(
+                        () => _transport[i] = _transport[i].copyWith(route: v),
+                      ),
+                    ),
+                  ]),
+                  _fieldRow([
+                    _keyedTextField(
+                      fieldKey: 'trn-${_transportKeys[i]}-vehicle',
+                      label: 'Vehicle',
+                      initialValue: _transport[i].vehicle,
+                      onChanged: (v) => setState(
+                        () =>
+                            _transport[i] = _transport[i].copyWith(vehicle: v),
+                      ),
+                    ),
+                    _keyedTextField(
+                      fieldKey: 'trn-${_transportKeys[i]}-category',
+                      label: 'Category',
+                      initialValue: _transport[i].category,
+                      onChanged: (v) => setState(
+                        () =>
+                            _transport[i] = _transport[i].copyWith(category: v),
+                      ),
+                    ),
+                  ]),
+                  _dateButton(
+                    label: 'Date',
+                    value: _transport[i].date,
+                    onPick: (d) => setState(
+                      () => _transport[i] = _transport[i].copyWith(date: d),
+                    ),
+                  ),
+                  _fieldRow([
+                    _dropdownField<RateBasis>(
+                      label: 'Rate basis',
+                      value: _transport[i].basis,
+                      items: RateBasis.values,
+                      display: (b) => b.label,
+                      onChanged: (b) {
+                        if (b != null) {
+                          setState(
+                            () => _transport[i] = _transport[i].copyWith(
+                              basis: b,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    _keyedIntField(
+                      fieldKey: 'trn-${_transportKeys[i]}-qty',
+                      label: 'Quantity',
+                      initialValue: _transport[i].qty,
+                      onChanged: (v) => setState(
+                        () => _transport[i] = _transport[i].copyWith(qty: v),
+                      ),
+                    ),
+                  ]),
+                  _fieldRow([
+                    _keyedNumField(
+                      fieldKey: 'trn-${_transportKeys[i]}-rate',
+                      label: 'Rate',
+                      initialValue: _transport[i].rate,
+                      onChanged: (v) => setState(
+                        () => _transport[i] = _transport[i].copyWith(rate: v),
+                      ),
+                    ),
+                    _dropdownField<String>(
+                      label: 'Currency',
+                      value: _transport[i].currency,
+                      items: const ['SAR', 'PKR'],
+                      display: (c) => c,
+                      onChanged: (c) {
+                        if (c != null) {
+                          setState(
+                            () => _transport[i] = _transport[i].copyWith(
+                              currency: c,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ]),
+                  _kv(
+                    'Line total',
+                    '${_transport[i].currency} ${_fmtNum(lineTotal(_transport[i]))}',
+                  ),
                 ],
               ),
             ),
           ),
         _addLineButton('Add transport / ziyarat line', () {
-          setState(() => _transport.add(const TransportLine()));
+          setState(() {
+            _transport.add(const TransportLine());
+            _transportKeys.add(_nextLineKey++);
+          });
         }),
       ],
     );
@@ -700,8 +1377,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         _blockTitle('Flights / Tours / Other services'),
         _blockNote(
-            'Service, Route, Details, Class, Type, Date, Basis, Qty, Rate, '
-            'Currency, Total, Category — from the SERVICE CATALOG.'),
+          'Pick a service from the catalog — the rate fills in. '
+          'Change any field after picking.',
+        ),
+        _mastersNote(),
         if (_services.isEmpty) _emptyBlock('No service lines yet.'),
         for (var i = 0; i < _services.length; i++)
           Card(
@@ -720,33 +1399,163 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     children: [
                       Expanded(
                         child: Text(
-                            'Line ${i + 1} — ${_services[i].service.isEmpty ? '—' : _services[i].service}',
-                            style: AppType.body(color: cc.textPrimary)
-                                .copyWith(fontWeight: FontWeight.w600)),
+                          'Line ${i + 1} — ${_services[i].service.isEmpty ? '—' : _services[i].service}',
+                          style: AppType.body(
+                            color: cc.textPrimary,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, size: 18),
                         tooltip: 'Remove line',
-                        onPressed: () =>
-                            setState(() => _services.removeAt(i)),
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () => setState(() {
+                          _services.removeAt(i);
+                          _serviceKeys.removeAt(i);
+                        }),
                       ),
                     ],
                   ),
-                  _kv('Route / Details',
-                      '${_services[i].route} / ${_services[i].details}'),
-                  _kv('Class / Type',
-                      '${_services[i].travelClass} / ${_services[i].type}'),
-                  _kv('Basis / Qty',
-                      '${_services[i].basis.label} / ${_services[i].qty}'),
-                  _kv('Rate',
-                      '${_services[i].rate} ${_services[i].currency}'),
-                  _kv('Category', _services[i].category),
+                  _masterPicker(
+                    label: 'Service — pick from catalog',
+                    kind: MasterKind.service,
+                    onPick: (m) => setState(
+                      () => _services[i] = _services[i].copyWith(
+                        service: m.name,
+                        route: m.route,
+                        rate: _masterRate(m),
+                        currency: m.currency,
+                      ),
+                    ),
+                  ),
+                  _fieldRow([
+                    _keyedTextField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-service',
+                      label: 'Service',
+                      initialValue: _services[i].service,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(service: v),
+                      ),
+                    ),
+                    _keyedTextField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-route',
+                      label: 'Route',
+                      initialValue: _services[i].route,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(route: v),
+                      ),
+                    ),
+                  ]),
+                  _fieldRow([
+                    _keyedTextField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-details',
+                      label: 'Details',
+                      initialValue: _services[i].details,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(details: v),
+                      ),
+                    ),
+                    _keyedTextField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-class',
+                      label: 'Class',
+                      initialValue: _services[i].travelClass,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(
+                          travelClass: v,
+                        ),
+                      ),
+                    ),
+                  ]),
+                  _fieldRow([
+                    _keyedTextField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-type',
+                      label: 'Type',
+                      initialValue: _services[i].type,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(type: v),
+                      ),
+                    ),
+                    _keyedTextField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-category',
+                      label: 'Category',
+                      initialValue: _services[i].category,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(category: v),
+                      ),
+                    ),
+                  ]),
+                  _dateButton(
+                    label: 'Date',
+                    value: _services[i].date,
+                    onPick: (d) => setState(
+                      () => _services[i] = _services[i].copyWith(date: d),
+                    ),
+                  ),
+                  _fieldRow([
+                    _dropdownField<RateBasis>(
+                      label: 'Rate basis',
+                      value: _services[i].basis,
+                      items: RateBasis.values,
+                      display: (b) => b.label,
+                      onChanged: (b) {
+                        if (b != null) {
+                          setState(
+                            () =>
+                                _services[i] = _services[i].copyWith(basis: b),
+                          );
+                        }
+                      },
+                    ),
+                    _keyedIntField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-qty',
+                      label: 'Quantity',
+                      initialValue: _services[i].qty,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(qty: v),
+                      ),
+                    ),
+                  ]),
+                  _fieldRow([
+                    _keyedNumField(
+                      fieldKey: 'svc-${_serviceKeys[i]}-rate',
+                      label: 'Rate',
+                      initialValue: _services[i].rate,
+                      onChanged: (v) => setState(
+                        () => _services[i] = _services[i].copyWith(rate: v),
+                      ),
+                    ),
+                    _dropdownField<String>(
+                      label: 'Currency',
+                      value: _services[i].currency,
+                      items: const ['SAR', 'PKR'],
+                      display: (c) => c,
+                      onChanged: (c) {
+                        if (c != null) {
+                          setState(
+                            () => _services[i] = _services[i].copyWith(
+                              currency: c,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ]),
+                  _kv(
+                    'Line total',
+                    '${_services[i].currency} ${_fmtNum(serviceLineTotal(_services[i]))}',
+                  ),
                 ],
               ),
             ),
           ),
         _addLineButton('Add service from catalog', () {
-          setState(() => _services.add(const ServiceLine()));
+          setState(() {
+            _services.add(const ServiceLine());
+            _serviceKeys.add(_nextLineKey++);
+          });
         }),
       ],
     );
@@ -761,8 +1570,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         _blockTitle('Price summary'),
         _blockNote(
-            'SAR is the calculation currency. A saved quotation FREEZES its '
-            'rates + ROE — later master changes never re-price old quotes.'),
+          'SAR is the calculation currency. A saved quotation FREEZES its '
+          'rates + ROE — later master changes never re-price old quotes.',
+        ),
         Card(
           elevation: 0,
           // E2: the price panel is the most important object on the
@@ -778,30 +1588,42 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               children: [
                 _moneyRow('Subtotal — Hotels (SAR)', p.hotelSubtotalSar, 'SAR'),
                 _moneyRow('Subtotal — Visas (SAR)', p.visaSubtotalSar, 'SAR'),
-                _moneyRow('Subtotal — Transport (SAR)',
-                    p.transportSubtotalSar, 'SAR'),
+                _moneyRow(
+                  'Subtotal — Transport (SAR)',
+                  p.transportSubtotalSar,
+                  'SAR',
+                ),
                 _moneyRow('Subtotal — Other (SAR)', p.otherSubtotalSar, 'SAR'),
                 const Divider(),
-                _moneyRow('GROSS TOTAL (SAR)', p.grossTotalSar, 'SAR',
-                    strong: true),
+                _moneyRow(
+                  'GROSS TOTAL (SAR)',
+                  p.grossTotalSar,
+                  'SAR',
+                  strong: true,
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text('ROE (1 SAR = PKR)',
-                        style: AppType.body(color: cc.textPrimary)),
+                    Text(
+                      'ROE (1 SAR = PKR)',
+                      style: AppType.body(color: cc.textPrimary),
+                    ),
                     const SizedBox(width: 12),
                     SizedBox(
                       width: 96,
                       height: 40,
                       child: TextFormField(
                         initialValue: '$_roe',
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         // 40px field with a visible focus ring (E3).
                         decoration: InputDecoration(
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadius.xs),
                             borderSide: BorderSide(color: cc.line),
@@ -812,52 +1634,84 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide:
-                                BorderSide(color: cc.ink500, width: 2),
+                            borderSide: BorderSide(color: cc.ink500, width: 2),
                           ),
                         ),
-                        onChanged: (v) => setState(
-                            () => _roe = double.tryParse(v) ?? _roe),
+                        onChanged: (v) =>
+                            setState(() => _roe = double.tryParse(v) ?? _roe),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text('per quotation',
-                        style: AppType.bodySmall(color: cc.textTertiary)),
+                    Text(
+                      'per quotation',
+                      style: AppType.bodySmall(color: cc.textTertiary),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 _moneyRow('SAR in PKR', p.sarInPkr, 'PKR'),
                 _moneyRow('PKR items', p.pkrItems, 'PKR'),
-                _moneyRow('GROSS TOTAL (PKR)', p.grossTotalPkr, 'PKR',
-                    strong: true),
+                _moneyRow(
+                  'GROSS TOTAL (PKR)',
+                  p.grossTotalPkr,
+                  'PKR',
+                  strong: true,
+                ),
                 const SizedBox(height: 12),
+                _fieldLabel('Discount'),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Discount',
-                        style: AppType.body(color: cc.textPrimary)),
-                    const SizedBox(width: 12),
-                    Container(
-                      height: 40,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: cc.line),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.xs),
+                    Expanded(
+                      child: Container(
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: cc.line),
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                        ),
+                        child: DropdownButton<DiscountType>(
+                          value: _discountType,
+                          isExpanded: true,
+                          underline: const SizedBox.shrink(),
+                          items: [
+                            for (final d in DiscountType.values)
+                              DropdownMenuItem(value: d, child: Text(d.label)),
+                          ],
+                          onChanged: (d) => setState(() {
+                            _discountType = d ?? _discountType;
+                            if (_discountType == DiscountType.none) {
+                              _discountValue = 0;
+                            }
+                          }),
+                        ),
                       ),
-                      child: DropdownButton<DiscountType>(
-                        value: _discountType,
-                        underline: const SizedBox.shrink(),
-                        items: [
-                          for (final d in DiscountType.values)
-                            DropdownMenuItem(
-                                value: d, child: Text(d.label)),
-                        ],
-                        onChanged: (d) =>
-                            setState(() => _discountType = d ?? _discountType),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 140,
+                      height: 48,
+                      child: TextFormField(
+                        key: const ValueKey('discount-value'),
+                        initialValue: _fmtNum(_discountValue),
+                        enabled: _discountType != DiscountType.none,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: _discountValueHint(),
+                        ),
+                        onChanged: (v) {
+                          final parsed = double.tryParse(v);
+                          if (parsed != null) {
+                            setState(() => _discountValue = parsed);
+                          }
+                        },
                       ),
                     ),
                   ],
                 ),
+                _helperText(_discountValueHelp()),
                 _moneyRow('Discount (PKR)', p.discountPkr, 'PKR'),
                 const SizedBox(height: 12),
                 // NET TOTAL hero band — the single most important number
@@ -866,15 +1720,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.lg, vertical: AppSpace.lg),
+                    horizontal: AppSpace.lg,
+                    vertical: AppSpace.lg,
+                  ),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [cc.ink800, cc.ink500],
                     ),
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.sm),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                     boxShadow: AppShadows.e2,
                   ),
                   child: Column(
@@ -883,26 +1738,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       Text(
                         'NET TOTAL (PKR)',
                         style: AppType.eyebrow(
-                                color: Colors.white
-                                    .withValues(alpha: .72))
-                            .copyWith(
-                                fontSize: 11,
-                                letterSpacing: 1.4),
+                          color: Colors.white.withValues(alpha: .72),
+                        ).copyWith(fontSize: 11, letterSpacing: 1.4),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'PKR ${p.netTotalPkr.toStringAsFixed(0)}',
-                        style: AppType.price(color: Colors.white)
-                            .copyWith(fontSize: 34),
+                        style: AppType.price(
+                          color: Colors.white,
+                        ).copyWith(fontSize: 34),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'NET (SAR) ${p.netTotalSar.toStringAsFixed(0)} · '
                         'ROE $_roe',
                         style: AppType.bodySmall(
-                                color: Colors.white
-                                    .withValues(alpha: .78))
-                            .copyWith(fontSize: 12.5),
+                          color: Colors.white.withValues(alpha: .78),
+                        ).copyWith(fontSize: 12.5),
                       ),
                     ],
                   ),
@@ -915,23 +1767,59 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  Widget _moneyRow(String label, double value, String ccy,
-      {bool strong = false}) {
+  /// Hint + helper for the discount value field, per discount type.
+  String _discountValueHint() {
+    switch (_discountType) {
+      case DiscountType.none:
+        return '—';
+      case DiscountType.percentage:
+        return '%';
+      case DiscountType.sarAmount:
+        return 'SAR';
+      case DiscountType.pkrAmount:
+        return 'PKR';
+      case DiscountType.roundToTotal:
+        return 'PKR total';
+    }
+  }
+
+  String _discountValueHelp() {
+    switch (_discountType) {
+      case DiscountType.none:
+        return 'Choose a discount type first.';
+      case DiscountType.percentage:
+        return 'Percent off the total. Example: 10 means 10% off.';
+      case DiscountType.sarAmount:
+        return 'Amount off, in SAR.';
+      case DiscountType.pkrAmount:
+        return 'Amount off, in PKR.';
+      case DiscountType.roundToTotal:
+        return 'The final total in PKR. The discount is the difference.';
+    }
+  }
+
+  Widget _moneyRow(
+    String label,
+    double value,
+    String ccy, {
+    bool strong = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
           Expanded(
-              child: Text(label,
-                  style: AppType.bodySmall(color: cc.textSecondary))),
+            child: Text(
+              label,
+              style: AppType.bodySmall(color: cc.textSecondary),
+            ),
+          ),
           // Tabular figures keep money columns aligned as they change.
           Text(
             '$ccy ${value.toStringAsFixed(0)}',
             style: AppType.body(color: cc.textPrimary).copyWith(
               fontWeight: FontWeight.w700,
-              fontFeatures: const [
-                ui.FontFeature.tabularFigures()
-              ],
+              fontFeatures: const [ui.FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -941,6 +1829,31 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   // ── Payments & review ────────────────────────────────────────────────
 
+  /// Adds the payment form's row. Amount must be more than 0; a bad
+  /// amount shows a plain-words error and adds nothing.
+  void _addPayment() {
+    final amount = double.tryParse(_payAmountCtrl.text.trim());
+    if (amount == null || amount <= 0) {
+      setState(() => _payError = 'Enter an amount more than 0, in PKR.');
+      return;
+    }
+    setState(() {
+      _payments.add(
+        QuotationPayment(
+          date: _payDate ?? DateTime.now(),
+          method: _payMethod,
+          reference: _payRefCtrl.text.trim(),
+          amountPkr: amount,
+          recordedBy: widget.viewer.name,
+        ),
+      );
+      _payError = null;
+      _payRefCtrl.clear();
+      _payAmountCtrl.clear();
+      _payDate = null;
+    });
+  }
+
   Widget _paymentsAndReview() {
     final p = _pricing;
     final remaining = p.netTotalPkr - _received;
@@ -949,8 +1862,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       children: [
         _blockTitle('Payments'),
         _blockNote(
-            'Date / Method / Reference / Amount (PKR) / Recorded By — '
-            'recorded against the quotation.'),
+          'Add each payment as it arrives: date, method, reference, '
+          'amount in PKR.',
+        ),
         Card(
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -962,19 +1876,84 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             child: Column(
               children: [
                 if (_payments.isEmpty)
-                  Text('No payments recorded.',
-                      style: AppType.bodySmall(color: cc.textTertiary)),
-                for (final pay in _payments)
-                  _kv('${pay.date ?? '—'} — ${pay.method}',
-                      'PKR ${pay.amountPkr.toStringAsFixed(0)}'
-                      '${pay.reference.isEmpty ? '' : ' (${pay.reference})'}'),
+                  Text(
+                    'No payments added yet — add the first one below.',
+                    style: AppType.bodySmall(color: cc.textTertiary),
+                  ),
+                for (var i = 0; i < _payments.length; i++)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${_fmtDate(_payments[i].date)} — ${_payments[i].method} — '
+                          'PKR ${_payments[i].amountPkr.toStringAsFixed(0)}'
+                          '${_payments[i].reference.isEmpty ? '' : ' (${_payments[i].reference})'}',
+                          style: AppType.bodySmall(color: cc.textPrimary),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        tooltip: 'Remove payment',
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () => setState(() => _payments.removeAt(i)),
+                      ),
+                    ],
+                  ),
                 const Divider(),
                 _moneyRow('Total Received (PKR)', _received, 'PKR'),
-                _moneyRow('Remaining Balance (PKR)', remaining, 'PKR',
-                    strong: true),
+                _moneyRow(
+                  'Remaining Balance (PKR)',
+                  remaining,
+                  'PKR',
+                  strong: true,
+                ),
               ],
             ),
           ),
+        ),
+        const SizedBox(height: 12),
+        _blockTitle('Add a payment'),
+        _dateButton(
+          label: 'Payment date',
+          value: _payDate,
+          onPick: (d) => setState(() => _payDate = d),
+        ),
+        _fieldRow([
+          _dropdownField<String>(
+            label: 'Method',
+            value: _payMethod,
+            items: const ['Bank transfer', 'Cash at office', 'Other'],
+            display: (m) => m,
+            onChanged: (m) {
+              if (m != null) setState(() => _payMethod = m);
+            },
+          ),
+          _textField(
+            label: 'Reference',
+            controller: _payRefCtrl,
+            onChanged: (_) {},
+            helper: 'Bank reference, if any.',
+          ),
+        ]),
+        _textField(
+          label: 'Amount (PKR)',
+          controller: _payAmountCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() => _payError = null),
+          helper: 'Amount the customer paid, in PKR.',
+        ),
+        if (_payError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(_payError!, style: AppType.bodySmall(color: cc.error)),
+          ),
+        OutlinedButton.icon(
+          onPressed: _addPayment,
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('Add payment'),
         ),
         const SizedBox(height: 16),
         _blockTitle('Review before save'),
@@ -991,13 +1970,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               children: [
                 _kv('Type', '${_type.label} (${_type.code})'),
                 _kv('Client', _clientType.label),
-                _kv('Pax',
-                    '${_header.adults}A / ${_header.children}C / ${_header.infants}I'),
+                _kv(
+                  'Pax',
+                  '${_header.adults}A / ${_header.children}C / ${_header.infants}I',
+                ),
                 _kv('Status', _status.label),
-                _kv('NET TOTAL',
-                    'PKR ${p.netTotalPkr.toStringAsFixed(0)}'),
-                _kv('Readiness',
-                    _ready ? 'All checks pass' : 'Some checks incomplete'),
+                _kv('NET TOTAL', 'PKR ${p.netTotalPkr.toStringAsFixed(0)}'),
+                _kv(
+                  'Readiness',
+                  _ready ? 'All checks pass' : 'Some checks incomplete',
+                ),
                 _kv('Terms', 'Terms 1–6 + payment note (company settings)'),
               ],
             ),
@@ -1006,9 +1988,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         const SizedBox(height: 16),
         _blockTitle('Proforma theme'),
         _blockNote(
-            'Which proforma renders on Export PDF. Defaults to the '
-            'admin-only backend setting (Premium); this overrides it for '
-            'this quotation only.'),
+          'Which proforma renders on Export PDF. Defaults to the '
+          'admin-only backend setting (Premium); this overrides it for '
+          'this quotation only.',
+        ),
         Row(
           children: [
             for (final t in DocumentTheme.values)
@@ -1031,9 +2014,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         const SizedBox(height: 16),
         _blockTitle('Document language'),
         _blockNote(
-            'Which language renders on Export PDF. Urdu is fully '
-            'right-to-left in Naskh type — for clients who read Urdu. '
-            'Defaults to English; this overrides it for this quotation only.'),
+          'Which language renders on Export PDF. Urdu is fully '
+          'right-to-left in Naskh type — for clients who read Urdu. '
+          'Defaults to English; this overrides it for this quotation only.',
+        ),
         Row(
           children: [
             for (final l in DocumentLanguage.values)
@@ -1056,24 +2040,604 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         const SizedBox(height: 16),
         _readinessCard(),
         const SizedBox(height: 8),
+        // Plain-words reason Save is off, shown where the operator looks.
+        if (_saveHint != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              _saveHint!,
+              style: AppType.bodySmall(color: cc.warning),
+            ),
+          ),
+        if (_saving)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: LinearProgressIndicator(),
+          ),
+        if (_saveError != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: cc.error.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: cc.error.withValues(alpha: .4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Not saved. ${_saveError!}',
+                  style: AppType.bodySmall(color: cc.error),
+                ),
+                // The number was issued but the save failed: retry with
+                // the SAME number, never mint a second one (M-4).
+                if (_retryNumber != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _save(retryNo: _retryNumber),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Retry save with the SAME number'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        if (_saved != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: cc.success.withValues(alpha: .1),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: cc.success.withValues(alpha: .4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Saved. Quotation number: ${_saved!.quotationNo}',
+                  style: AppType.bodySmall(
+                    color: cc.success,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+                // The save landed but the PDF render failed (M-3): the
+                // save stands — say so, and point at the retry.
+                if (_saved!.pdfError != null)
+                  Text(
+                    'Saved, but the PDF could not be rendered: '
+                    '${_saved!.pdfError}. Tap Save PDF to Drive to try again.',
+                    style: AppType.bodySmall(color: cc.warning),
+                  ),
+                if (_saved!.pdfUrl != null)
+                  SelectableText(
+                    'PDF: ${_saved!.pdfUrl}',
+                    style: AppType.bodySmall(color: cc.textPrimary),
+                  ),
+              ],
+            ),
+          ),
         Text(
-          'Save issues the MFLY-<TYPE>-<YEAR>-<NNNN> number via the web app '
-          'and stores the full JSON snapshot (rates + ROE frozen). Export '
-          'PDF renders via PDFShift to Drive — no email step exists in the '
-          'system.',
+          'Save sends this quotation to the web app. The web app issues '
+          'the MFLY number and stores it. Download PDF saves the same '
+          'document to this device. Save PDF to Drive puts the same '
+          'document in Drive.',
           style: AppType.bodySmall(color: cc.textTertiary),
         ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _driveBusy ? null : _savePdfToDrive,
+          icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+          label: Text(_driveBusy ? 'Saving to Drive…' : 'Save PDF to Drive'),
+        ),
+        if (_driveError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _driveError!,
+              style: AppType.bodySmall(color: cc.error),
+            ),
+          ),
+        if (_driveResult != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'PDF saved to Drive.',
+                  style: AppType.bodySmall(
+                    color: cc.success,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+                SelectableText(
+                  _driveResult!.pdfUrl,
+                  style: AppType.bodySmall(color: cc.textPrimary),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        _blockTitle('Change status'),
+        _blockNote(
+          'A confirmed status creates the booking (MFLY-BKG-…). Save '
+          'the quotation first — a status needs its MFLY number.',
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _dropdownField<QuotationStatus>(
+                label: 'New status',
+                value: _newStatus,
+                items: QuotationStatus.values,
+                display: (s) => s.label,
+                onChanged: (s) {
+                  if (s != null) setState(() => _newStatus = s);
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Padding(
+              padding: const EdgeInsets.only(top: 30),
+              child: OutlinedButton(
+                onPressed: (_header.quotationNo.isEmpty || _statusBusy)
+                    ? null
+                    : _changeStatus,
+                child:
+                    Text(_statusBusy ? 'Updating…' : 'Update status'),
+              ),
+            ),
+          ],
+        ),
+        if (_statusError != null)
+          Text(_statusError!,
+              style: AppType.bodySmall(color: cc.error)),
+        if (_statusResult != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Status updated to ${_statusResult!.status.label}.',
+                  style: AppType.bodySmall(color: cc.success)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (_statusResult!.bookingNo != null)
+                  Text(
+                    'Booking created: ${_statusResult!.bookingNo}',
+                    style: AppType.bodySmall(color: cc.textPrimary),
+                  ),
+                if (_statusResult!.bookingError != null)
+                  Text(
+                    'Status saved, but the booking could not be created: '
+                    '${_statusResult!.bookingError}',
+                    style: AppType.bodySmall(color: cc.warning),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }
 
   // ── Small builders ───────────────────────────────────────────────────
 
-  Widget _blockTitle(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(t,
-            style: AppType.h3(color: cc.textPrimary)),
+  // Phase 1 form helpers (dev-skill §3.3): a real label above every
+  // field, 48px targets, helper text that answers "what do I type here?".
+  static const _monthsShort = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  String _fmtDate(DateTime? d) =>
+      d == null ? '—' : '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
+
+  InputDecoration _inputDecoration({String? hint}) => InputDecoration(
+    hintText: hint,
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+      borderSide: BorderSide(color: cc.line),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+      borderSide: BorderSide(color: cc.line),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+      borderSide: BorderSide(color: cc.ink500, width: 2),
+    ),
+  );
+
+  Widget _fieldLabel(String label) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      label,
+      style: AppType.bodySmall(
+        color: cc.textPrimary,
+      ).copyWith(fontWeight: FontWeight.w600, fontSize: 13),
+    ),
+  );
+
+  Widget _helperText(String helper) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Text(helper, style: AppType.bodySmall(color: cc.textTertiary)),
+  );
+
+  /// Text field kept by a controller (step 1, payment form): typing
+  /// survives rebuilds.
+  Widget _textField({
+    required String label,
+    required TextEditingController controller,
+    required ValueChanged<String> onChanged,
+    TextInputType? keyboardType,
+    String? helper,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 48,
+            child: TextFormField(
+              controller: controller,
+              keyboardType: keyboardType,
+              decoration: _inputDecoration(),
+              onChanged: onChanged,
+            ),
+          ),
+          if (helper != null) _helperText(helper),
+        ],
+      ),
+    );
+  }
+
+  /// Text field for a line row, kept by a stable key so typed text stays
+  /// with its line across rebuilds and deletions.
+  Widget _keyedTextField({
+    required String fieldKey,
+    required String label,
+    required String initialValue,
+    required ValueChanged<String> onChanged,
+    TextInputType? keyboardType,
+    String? helper,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 48,
+            child: TextFormField(
+              key: ValueKey(fieldKey),
+              initialValue: initialValue,
+              keyboardType: keyboardType,
+              decoration: _inputDecoration(),
+              onChanged: onChanged,
+            ),
+          ),
+          if (helper != null) _helperText(helper),
+        ],
+      ),
+    );
+  }
+
+  String _fmtNum(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+  /// Number field for a line row. A value that does not parse is ignored
+  /// (the old value stays) — the field never crashes the form.
+  Widget _keyedNumField({
+    required String fieldKey,
+    required String label,
+    required double initialValue,
+    required ValueChanged<double> onChanged,
+    String? helper,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 48,
+            child: TextFormField(
+              key: ValueKey(fieldKey),
+              initialValue: _fmtNum(initialValue),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: _inputDecoration(),
+              onChanged: (v) {
+                final parsed = double.tryParse(v);
+                if (parsed != null) onChanged(parsed);
+              },
+            ),
+          ),
+          if (helper != null) _helperText(helper),
+        ],
+      ),
+    );
+  }
+
+  /// Whole-number field for a line row.
+  Widget _keyedIntField({
+    required String fieldKey,
+    required String label,
+    required int initialValue,
+    required ValueChanged<int> onChanged,
+    String? helper,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 48,
+            child: TextFormField(
+              key: ValueKey(fieldKey),
+              initialValue: '$initialValue',
+              keyboardType: TextInputType.number,
+              decoration: _inputDecoration(),
+              onChanged: (v) {
+                final parsed = int.tryParse(v);
+                if (parsed != null && parsed >= 0) onChanged(parsed);
+              },
+            ),
+          ),
+          if (helper != null) _helperText(helper),
+        ],
+      ),
+    );
+  }
+
+  /// Two fields side by side (one column on very narrow screens is
+  /// handled by the panel's own width; fields shrink, never clip).
+  Widget _fieldRow(List<Widget> children) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: children[i]),
+        ],
+      ],
+    );
+  }
+
+  /// Date picker button (48px). Shows the picked date, or "Choose date".
+  Widget _dateButton({
+    required String label,
+    required DateTime? value,
+    required ValueChanged<DateTime?> onPick,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 48,
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: value ?? DateTime.now(),
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2100),
+                );
+                if (picked != null) onPick(picked);
+              },
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: Text(value == null ? 'Choose date' : _fmtDate(value)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Minus / value / plus stepper with 48px targets.
+  Widget _stepper({
+    required String label,
+    required int value,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 170,
+            child: Text(
+              label,
+              style: AppType.bodySmall(
+                color: cc.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.remove),
+            tooltip: 'One less',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: value > 0 ? () => onChanged(value - 1) : null,
+          ),
+          SizedBox(
+            width: 36,
+            child: Text(
+              '$value',
+              textAlign: TextAlign.center,
+              style: AppType.body(
+                color: cc.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: 'One more',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => onChanged(value + 1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Dropdown field (48px) with a real label above it.
+  Widget _dropdownField<T>({
+    required String label,
+    required T value,
+    required List<T> items,
+    required String Function(T) display,
+    required ValueChanged<T?> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 48,
+            child: DropdownButtonFormField<T>(
+              initialValue: value,
+              isExpanded: true,
+              decoration: _inputDecoration(),
+              items: [
+                for (final item in items)
+                  DropdownMenuItem(value: item, child: Text(display(item))),
+              ],
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "Pick from masters" dropdown. A picker, not the value: choosing a
+  /// row fills the line's fields (name + pre-filled rate) and the fields
+  /// stay editable afterwards. When masters failed to load, this shows a
+  /// short honest note and the hand-typed fields still work.
+  Widget _masterPicker({
+    required String label,
+    required MasterKind kind,
+    required ValueChanged<MasterRow> onPick,
+  }) {
+    if (_mastersLoading) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(
+          'Loading rate masters…',
+          style: AppType.bodySmall(color: cc.textTertiary),
+        ),
       );
+    }
+    final rows = _masters[kind] ?? const <MasterRow>[];
+    if (rows.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(
+          'No master rows loaded — type the name by hand below.',
+          style: AppType.bodySmall(color: cc.textTertiary),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          SizedBox(
+            height: 48,
+            child: DropdownButtonFormField<MasterRow>(
+              initialValue: null,
+              isExpanded: true,
+              decoration: _inputDecoration(),
+              hint: const Text('Pick from masters'),
+              items: [
+                for (final row in rows)
+                  DropdownMenuItem(
+                    value: row,
+                    child: Text(
+                      row.city.isNotEmpty
+                          ? '${row.name} — ${row.city}'
+                          : row.name,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (row) {
+                if (row != null) onPick(row);
+              },
+            ),
+          ),
+          // The live masters read is deploy-gated (contract §7.5): until
+          // it lands the adapter serves labelled sample rows. Say so,
+          // right where the operator picks — never present samples as
+          // real workbook rates.
+          if (widget.adapter.mastersIsMock)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Sample rows — not real workbook rates yet. The live '
+                'masters need the approved script update.',
+                style: AppType.bodySmall(color: cc.textTertiary),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Banner shown on line steps when masters failed to load.
+  Widget _mastersNote() {
+    if (_mastersLoading || _mastersError == null) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: cc.ink50,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cc.line),
+      ),
+      child: Text(
+        'Masters could not load ($_mastersError). You can still type '
+        'each line by hand.',
+        style: AppType.bodySmall(color: cc.ink700),
+      ),
+    );
+  }
+
+  Widget _blockTitle(String t) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(t, style: AppType.h3(color: cc.textPrimary)),
+  );
 
   /// Brand-styled choice chip: navy fill when selected, no checkmark
   /// (the fill IS the state), pill radius from the token scale.
@@ -1091,16 +2655,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       backgroundColor: cc.surface,
       side: BorderSide(color: selected ? cc.ink800 : cc.line),
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.pill)),
-      labelStyle: AppType.bodySmall(
-        color: selected ? Colors.white : cc.textSecondary,
-      ).copyWith(
-        fontSize: 13,
-        fontWeight:
-            selected ? FontWeight.w700 : FontWeight.w500,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
-      padding:
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      labelStyle:
+          AppType.bodySmall(
+            color: selected ? Colors.white : cc.textSecondary,
+          ).copyWith(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     );
   }
 
@@ -1125,26 +2689,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           Row(
             children: [
-              Text('Readiness check',
-                  style: AppType.h3(color: cc.textPrimary)),
+              Text('Readiness check', style: AppType.h3(color: cc.textPrimary)),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 4),
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: (allDone ? cc.success : cc.warning)
-                      .withValues(alpha: .14),
-                  borderRadius:
-                      BorderRadius.circular(AppRadius.pill),
+                  color: (allDone ? cc.success : cc.warning).withValues(
+                    alpha: .14,
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text(
                   '$done/${checks.length} ready',
                   style: AppType.bodySmall(
-                          color:
-                              allDone ? cc.success : cc.warning)
-                      .copyWith(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700),
+                    color: allDone ? cc.success : cc.warning,
+                  ).copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -1157,7 +2719,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               minHeight: 6,
               backgroundColor: cc.mist,
               valueColor: AlwaysStoppedAnimation(
-                  allDone ? cc.success : cc.ink500),
+                allDone ? cc.success : cc.ink500,
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.smd),
@@ -1178,25 +2741,28 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   Widget _blockNote(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(t, style: AppType.bodySmall(color: cc.textTertiary)),
-      );
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text(t, style: AppType.bodySmall(color: cc.textTertiary)),
+  );
 
   Widget _emptyBlock(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(t,
-            style: AppType.bodySmall(color: cc.textTertiary)
-                .copyWith(fontStyle: FontStyle.italic)),
-      );
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Text(
+      t,
+      style: AppType.bodySmall(
+        color: cc.textTertiary,
+      ).copyWith(fontStyle: FontStyle.italic),
+    ),
+  );
 
   Widget _addLineButton(String label, VoidCallback onPressed) => Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: OutlinedButton.icon(
-          onPressed: onPressed,
-          icon: const Icon(Icons.add, size: 18),
-          label: Text(label),
-        ),
-      );
+    padding: const EdgeInsets.only(top: 4),
+    child: OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.add, size: 18),
+      label: Text(label),
+    ),
+  );
 
   Widget _kv(String label, String value) {
     if (value.trim().isEmpty) return const SizedBox.shrink();
@@ -1207,12 +2773,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         children: [
           SizedBox(
             width: 170,
-            child: Text(label,
-                style: AppType.bodySmall(color: cc.textTertiary)),
+            child: Text(
+              label,
+              style: AppType.bodySmall(color: cc.textTertiary),
+            ),
           ),
           Expanded(
-            child: Text(value,
-                style: AppType.bodySmall(color: cc.textPrimary)),
+            child: Text(value, style: AppType.bodySmall(color: cc.textPrimary)),
           ),
         ],
       ),
@@ -1238,7 +2805,9 @@ class _StepRail extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.lg, vertical: AppSpace.smd),
+        horizontal: AppSpace.lg,
+        vertical: AppSpace.smd,
+      ),
       decoration: BoxDecoration(
         color: cc.surface,
         border: Border(bottom: BorderSide(color: cc.line)),
@@ -1252,8 +2821,7 @@ class _StepRail extends StatelessWidget {
                 Container(
                   width: 28,
                   height: 2,
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                   decoration: BoxDecoration(
                     color: i <= current ? cc.ink500 : cc.line,
                     borderRadius: BorderRadius.circular(1),
@@ -1265,8 +2833,8 @@ class _StepRail extends StatelessWidget {
                 state: i < current
                     ? _RailState.done
                     : i == current
-                        ? _RailState.current
-                        : _RailState.todo,
+                    ? _RailState.current
+                    : _RailState.todo,
                 onTap: () => onTap(i),
               ),
             ],
@@ -1301,7 +2869,9 @@ class _RailStep extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.sm, vertical: AppSpace.xs),
+          horizontal: AppSpace.sm,
+          vertical: AppSpace.xs,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1314,39 +2884,37 @@ class _RailStep extends StatelessWidget {
                 color: done
                     ? cc.success
                     : current
-                        ? cc.ink800
-                        : cc.mist,
+                    ? cc.ink800
+                    : cc.mist,
               ),
               alignment: Alignment.center,
               child: done
-                  ? const Icon(Icons.check,
-                      size: 16, color: Colors.white)
+                  ? const Icon(Icons.check, size: 16, color: Colors.white)
                   : Text(
                       '${index + 1}',
                       style: AppType.bodySmall(
-                              color: current
-                                  ? Colors.white
-                                  : cc.textSecondary)
-                          .copyWith(fontWeight: FontWeight.w700),
+                        color: current ? Colors.white : cc.textSecondary,
+                      ).copyWith(fontWeight: FontWeight.w700),
                     ),
             ),
             const SizedBox(width: AppSpace.sm),
             Text(
               title,
-              style: AppType.bodySmall(
-                color: current
-                    ? cc.ink800
-                    : done
+              style:
+                  AppType.bodySmall(
+                    color: current
+                        ? cc.ink800
+                        : done
                         ? cc.textPrimary
                         : cc.textTertiary,
-              ).copyWith(
-                fontSize: 12.5,
-                fontWeight: current
-                    ? FontWeight.w700
-                    : done
+                  ).copyWith(
+                    fontSize: 12.5,
+                    fontWeight: current
+                        ? FontWeight.w700
+                        : done
                         ? FontWeight.w600
                         : FontWeight.w500,
-              ),
+                  ),
             ),
           ],
         ),
@@ -1358,7 +2926,10 @@ class _RailStep extends StatelessWidget {
 /// Sticky action bar (E2) pinned to the bottom of the builder: the
 /// quotation's actions are always one tap away. Exactly one primary
 /// action per view — Next while building, Save on the review step
-/// (enabled only when every readiness check passes).
+/// (enabled only when every readiness check passes). The PDF button
+/// downloads the local document (D-09: the same document that goes to
+/// Drive through the adapter); the voucher button downloads a local
+/// preview.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.canGoBack,
@@ -1366,9 +2937,13 @@ class _ActionBar extends StatelessWidget {
     required this.isLast,
     required this.onNext,
     required this.ready,
+    required this.saving,
+    required this.saveHint,
     required this.onSave,
     required this.onExportPdf,
     required this.onPrintVoucher,
+    required this.onSavePdfToDrive,
+    required this.driveBusy,
   });
 
   final bool canGoBack;
@@ -1376,15 +2951,21 @@ class _ActionBar extends StatelessWidget {
   final bool isLast;
   final VoidCallback onNext;
   final bool ready;
+  final bool saving;
+  final String? saveHint;
   final VoidCallback onSave;
   final VoidCallback onExportPdf;
   final VoidCallback onPrintVoucher;
+  final VoidCallback onSavePdfToDrive;
+  final bool driveBusy;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.lg, vertical: AppSpace.smd),
+        horizontal: AppSpace.lg,
+        vertical: AppSpace.smd,
+      ),
       decoration: BoxDecoration(
         color: cc.surface,
         border: Border(top: BorderSide(color: cc.line)),
@@ -1397,51 +2978,74 @@ class _ActionBar extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (canGoBack)
-            TextButton(onPressed: onBack, child: const Text('Back')),
-          // Wrap (not Row+Spacer): the trailing buttons wrap instead of
-          // clipping on a narrow console. Build check: check_toolbars.mjs.
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: AppSpace.sm,
-              runSpacing: AppSpace.xs,
-              children: [
-                if (isLast) ...[
-                  OutlinedButton.icon(
-                    onPressed: onPrintVoucher,
-                    icon:
-                        const Icon(Icons.receipt_long_outlined, size: 18),
-                    label: const Text('Print voucher'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: onExportPdf,
-                    icon: const Icon(Icons.picture_as_pdf_outlined,
-                        size: 18),
-                    label: const Text('Export PDF'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: ready ? onSave : null,
-                    icon: const Icon(Icons.save_outlined, size: 18),
-                    label: const Text('Save quotation'),
-                  ),
-                ] else
-                  FilledButton(
-                    onPressed: onNext,
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('Next'),
-                        SizedBox(width: 6),
-                        Icon(Icons.arrow_forward, size: 16),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+          Row(
+            children: [
+              if (canGoBack)
+                TextButton(onPressed: onBack, child: const Text('Back')),
+              // Wrap (not Row+Spacer): the trailing buttons wrap instead of
+              // clipping on a narrow console. Build check: check_toolbars.mjs.
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
+                  children: [
+                    if (isLast) ...[
+                      OutlinedButton.icon(
+                        onPressed: onPrintVoucher,
+                        icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                        label: const Text('Preview voucher'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: onExportPdf,
+                        icon: const Icon(
+                          Icons.picture_as_pdf_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Download PDF'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: driveBusy ? null : onSavePdfToDrive,
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                        label: Text(
+                          driveBusy ? 'Saving to Drive…' : 'Save PDF to Drive',
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: (ready && !saving) ? onSave : null,
+                        icon: const Icon(Icons.save_outlined, size: 18),
+                        label: Text(saving ? 'Saving…' : 'Save quotation'),
+                      ),
+                    ] else
+                      FilledButton(
+                        onPressed: onNext,
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Next'),
+                            SizedBox(width: 6),
+                            Icon(Icons.arrow_forward, size: 16),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          // Plain-words reason Save is off, right under the buttons.
+          if (isLast && saveHint != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                saveHint!,
+                style: AppType.bodySmall(color: cc.warning),
+              ),
+            ),
         ],
       ),
     );
