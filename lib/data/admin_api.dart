@@ -88,7 +88,15 @@ Future<Map<String, dynamic>> adminGateway(Map<String, dynamic> body) async {
     }
     if (job != null && job['status'] != 'running') {
       if (job['status'] == 'failed') {
-        throw Exception(job['error']?.toString() ?? 'Gateway action failed');
+        // Structured failure: the message stays exactly what the job
+        // recorded (existing callers read it as an Exception), and the
+        // jobId lets a caller re-read the job document for the
+        // structured fields the server wrote alongside it (`code`,
+        // `issuedNumber` — e.g. the quotation adapter's retry path).
+        throw GatewayFailure(
+          job['error']?.toString() ?? 'Gateway action failed',
+          jobId: jobId,
+        );
       }
       return {
         'ok': true,
@@ -170,6 +178,22 @@ Future<VoucherLink> _issueVoucherAt(String path) async {
   );
 }
 
+/// A Gateway job that finished as `failed`.
+///
+/// An [Exception] whose message is exactly the job's recorded error, so
+/// existing callers are unaffected — plus the `jobId`, so a caller that
+/// needs the structured fields the server wrote on the job document
+/// (`code`, `issuedNumber`) can re-read `gatewayJobs/{jobId}` itself.
+class GatewayFailure implements Exception {
+  const GatewayFailure(this.message, {this.jobId});
+
+  final String message;
+  final String? jobId;
+
+  @override
+  String toString() => message;
+}
+
 /// A voucher and the unguessable link that serves it.
 class VoucherLink {
   const VoucherLink({required this.number, required this.url});
@@ -209,6 +233,15 @@ const Map<String, Duration> kGatewayWait = {
   'setCentralLeadsSheet': Duration(seconds: 90),
   'appendCentralLead': Duration(seconds: 90),
   'updateCentralLeads': Duration(minutes: 2),
+  // Quotation wiring (Phase 1, D-09): save composes next -> upsert
+  // server-side; the PDF renders locally in the browser and uploads via
+  // quotationPdfStore (the upload is the long pole); voucher/status are
+  // single script calls; bookings is a read.
+  'quotationSave': Duration(minutes: 6),
+  'quotationPdfStore': Duration(minutes: 3),
+  'quotationVoucher': Duration(minutes: 2),
+  'quotationStatus': Duration(seconds: 90),
+  'quotationBookings': Duration(seconds: 90),
 };
 
 /// Service key → the tab name on the vendor sheet, matching
