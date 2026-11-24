@@ -1,5 +1,6 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -8,6 +9,7 @@ import '../../core/widgets/external_links.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import 'ramadan_enrol_service.dart';
+import 'ramadan_image_compress.dart';
 import 'ramadan_offer_models.dart';
 
 /// The per-file upload ceiling, 5 MB.
@@ -78,6 +80,10 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
   bool _sameAsMobile = false;
   String? _submitError;
   String? _successRef;
+  // S5: the staged submit status shown under the progress bar, and
+  // whether the success-screen reference has been copied.
+  RamadanSubmitStage? _submitStage;
+  bool _copiedRef = false;
 
   final GlobalKey<FormState> _detailsFormKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
@@ -131,10 +137,18 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
       }
       return null;
     }
-    return RamadanUploadFile(
-      name: file.name,
-      mime: _mimeFor(file.name),
+    // S5: photos shrink on the device before upload (JPEG q80, max
+    // 1600px) — the latency fix. PDFs, small files and undecodable
+    // bytes pass through unchanged; see ramadan_image_compress.dart.
+    final compressed = compressForUpload(
       bytes: bytes,
+      mime: _mimeFor(file.name),
+      name: file.name,
+    );
+    return RamadanUploadFile(
+      name: compressed.name,
+      mime: compressed.mime,
+      bytes: compressed.bytes,
     );
   }
 
@@ -191,6 +205,8 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
     setState(() {
       _submitting = true;
       _submitError = null;
+      _submitStage = null;
+      _copiedRef = false;
     });
     final result = await _service.submit(
       package: _package,
@@ -201,10 +217,17 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
       receipt: _receipt!,
       cnic: _cnic!,
       passport: _passport!,
+      // S5: staged honest status while the submit is in flight — the
+      // service reports preparation of each file, then the send.
+      onProgress: (stage) {
+        if (!mounted) return;
+        setState(() => _submitStage = stage);
+      },
     );
     if (!mounted) return;
     setState(() {
       _submitting = false;
+      _submitStage = null;
       if (result.ok) {
         _successRef = result.ref;
       } else {
@@ -214,6 +237,37 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
                 'details are still here — please try again.';
       }
     });
+  }
+
+  /// The staged submit status, and how far along the bar shows.
+  ///
+  /// The three preparation stages are quick (base64-encoding); the
+  /// send is where the time goes, so it runs indeterminate rather than
+  /// pretending a percentage.
+  static String submitStageLabel(RamadanSubmitStage stage) {
+    switch (stage) {
+      case RamadanSubmitStage.preparingReceipt:
+        return 'Preparing receipt… 1 of 3 files';
+      case RamadanSubmitStage.preparingCnic:
+        return 'Preparing CNIC… 2 of 3 files';
+      case RamadanSubmitStage.preparingPassport:
+        return 'Preparing passport… 3 of 3 files';
+      case RamadanSubmitStage.sending:
+        return 'Sending your enrolment…';
+    }
+  }
+
+  static double? submitStageProgress(RamadanSubmitStage stage) {
+    switch (stage) {
+      case RamadanSubmitStage.preparingReceipt:
+        return 0.25;
+      case RamadanSubmitStage.preparingCnic:
+        return 0.5;
+      case RamadanSubmitStage.preparingPassport:
+        return 0.75;
+      case RamadanSubmitStage.sending:
+        return null;
+    }
   }
 
   @override
@@ -241,7 +295,7 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
         const SizedBox(height: 12),
         Text('Enrolment received', style: AppType.h3()),
         const SizedBox(height: 8),
-        if (_successRef != null)
+        if (_successRef != null) ...[
           Text(
             'Your reference: $_successRef',
             style: AppType.body().copyWith(
@@ -249,6 +303,21 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
               color: AppColors.ink800,
             ),
           ),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(
+                ClipboardData(text: _successRef!),
+              );
+              if (mounted) setState(() => _copiedRef = true);
+            },
+            icon: Icon(
+              _copiedRef ? Icons.check : Icons.copy,
+              size: 18,
+            ),
+            label: Text(_copiedRef ? 'Copied' : 'Copy reference'),
+          ),
+        ],
         const SizedBox(height: 8),
         Text(
           'Thank you — our team will contact you on WhatsApp to confirm '
@@ -354,7 +423,18 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
         ),
         if (_submitting) ...[
           const SizedBox(height: 16),
-          const LinearProgressIndicator(),
+          LinearProgressIndicator(
+            value: _submitStage == null
+                ? null
+                : submitStageProgress(_submitStage!),
+          ),
+          if (_submitStage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              submitStageLabel(_submitStage!),
+              style: AppType.bodyDense(),
+            ),
+          ],
         ],
       ],
     );
@@ -697,6 +777,10 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
     required VoidCallback onPick,
     required VoidCallback onRemove,
   }) {
+    // S5: a picked file shows what it is — a thumbnail for images, a
+    // document icon for PDFs — plus its name AND its size, so the
+    // visitor can see the right file attached before submitting.
+    final isImage = file != null && file.mime.startsWith('image/');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -712,13 +796,34 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
           ),
           child: Row(
             children: [
-              Icon(
-                file != null ? Icons.check_circle : Icons.upload_file,
-                color: file != null
-                    ? AppColors.gold600
-                    : AppColors.textSecondary,
-                size: 28,
-              ),
+              if (file != null && isImage)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(
+                    file.bytes,
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                    // A corrupt pick must not break the form: fall
+                    // back to the generic image mark.
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Icon(
+                          Icons.image,
+                          color: AppColors.textSecondary,
+                          size: 28,
+                        ),
+                  ),
+                )
+              else
+                Icon(
+                  file != null
+                      ? Icons.picture_as_pdf
+                      : Icons.upload_file,
+                  color: file != null
+                      ? AppColors.gold600
+                      : AppColors.textSecondary,
+                  size: 28,
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -735,18 +840,31 @@ class _RamadanEnrolFormDialogState extends State<RamadanEnrolFormDialog> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
-                      'PDF, JPG, PNG or WebP · up to 5 MB',
-                      style: AppType.bodyDense(),
-                    ),
+                    if (file != null)
+                      Text(
+                        formatUploadSize(file.bytes.lengthInBytes),
+                        style: AppType.bodyDense(),
+                      )
+                    else
+                      Text(
+                        'PDF, JPG, PNG or WebP · up to 5 MB',
+                        style: AppType.bodyDense(),
+                      ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               if (file == null)
                 OutlinedButton(onPressed: onPick, child: const Text('Upload'))
-              else
+              else ...[
+                const Icon(
+                  Icons.check_circle,
+                  color: AppColors.gold600,
+                  size: 20,
+                ),
+                const SizedBox(width: 4),
                 TextButton(onPressed: onRemove, child: const Text('Remove')),
+              ],
             ],
           ),
         ),

@@ -31,6 +31,24 @@ class RamadanEnrolResult {
   final String? error;
 }
 
+/// The stages of an enrolment submission, reported through
+/// [RamadanEnrolService.submit]'s `onProgress` so the form can show
+/// honest staged status instead of a bare bar.
+///
+/// Honesty note: the endpoint takes ONE POST with all three files, so
+/// there is no per-file network upload to report. The three
+/// `preparing…` stages are the base64-encoding of each file (the work
+/// the client does before the POST), and `sending` is the POST itself
+/// — which is where the time actually goes (measured 2026-11-18: ~8s
+/// server time plus the upload). The labels say "Preparing…", never
+/// "Uploading…", because that is what is happening.
+enum RamadanSubmitStage {
+  preparingReceipt,
+  preparingCnic,
+  preparingPassport,
+  sending,
+}
+
 /// Posts Ramadan enrolments to the Apps Script endpoint.
 ///
 /// The POST goes out with `Content-Type: text/plain` on purpose: a
@@ -60,6 +78,7 @@ class RamadanEnrolService {
     required RamadanUploadFile receipt,
     required RamadanUploadFile cnic,
     required RamadanUploadFile passport,
+    void Function(RamadanSubmitStage stage)? onProgress,
   }) async {
     if (_endpoint.contains('REPLACE-WITH-DEPLOYED')) {
       return const RamadanEnrolResult(
@@ -69,6 +88,12 @@ class RamadanEnrolService {
             'WhatsApp and our team will enrol you directly.',
       );
     }
+    onProgress?.call(RamadanSubmitStage.preparingReceipt);
+    final receiptJson = receipt.toJson();
+    onProgress?.call(RamadanSubmitStage.preparingCnic);
+    final cnicJson = cnic.toJson();
+    onProgress?.call(RamadanSubmitStage.preparingPassport);
+    final passportJson = passport.toJson();
     final payload = <String, dynamic>{
       'package': package.id,
       'name': name.trim(),
@@ -78,11 +103,12 @@ class RamadanEnrolService {
       'packagePrice': package.pricePkr,
       'advance': package.advancePkr,
       'monthly': package.monthlyPkr,
-      'receipt': receipt.toJson(),
-      'cnic': cnic.toJson(),
-      'passport': passport.toJson(),
+      'receipt': receiptJson,
+      'cnic': cnicJson,
+      'passport': passportJson,
     };
     try {
+      onProgress?.call(RamadanSubmitStage.sending);
       final response = await _client
           .post(
             Uri.parse(_endpoint),
