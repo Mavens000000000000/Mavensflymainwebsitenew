@@ -59,13 +59,17 @@
   <!-- Preconnect for Google Fonts used by the app -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Warm the two hosts startup actually blocks on.
-       main() awaits Firebase for up to 4 seconds before runApp, and that
-       await is a cold DNS + TCP + TLS handshake to www.gstatic.com (the
-       Firebase JS SDK is fetched from there at runtime) and then to
-       firestore.googleapis.com. On a Pakistani mobile connection those
-       handshakes are a large share of the wait, and they are the part
-       that can be paid in parallel with the engine download instead of
-       after it.
+       main() awaits Firebase for up to 4 seconds before runApp. The
+       Firebase JS SDK itself is vendored from our own origin
+       (./vendor/firebase/, see the note above the module script at the
+       end of <body>), NOT fetched from gstatic at runtime — the
+       www.gstatic.com preconnect below is only for the plugin's CDN
+       fallback, used when the vendored load fails. The
+       firestore.googleapis.com preconnect warms the host of the first
+       live query after first paint. On a Pakistani mobile connection
+       those handshakes are a large share of the wait, and they are the
+       part that can be paid in parallel with the engine download
+       instead of after it.
        The await itself stays: it is what stops sample prices being shown
        and then silently replaced by live ones. -->
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -313,12 +317,12 @@
       }, 250);
       // Last-resort fallback.
       setTimeout(hideSplash, 30000);
-
+      
       // Fresh-deploy guarantee: when a newly deployed service worker
       // takes control, reload once so visitors always see the latest
       // version — no more "refresh twice to see changes".
       if ('serviceWorker' in navigator) {
-        var mfReloaded = false;
+              var mfReloaded = false;
         // First-time visitors gain a controller on install — that must
         // NOT reload. Only a handover from an OLD worker (= a new
         // deploy) triggers the one-time refresh.
@@ -396,8 +400,13 @@
     FAIL-SAFE BY CONSTRUCTION: the globals are only published when ALL
     four modules load. If anything here throws, they stay unset, the
     plugin injects from the CDN exactly as it does today, and the worst
-    case is the behaviour we already had. Flutter is booted from inside
-    both paths, so the app starts either way.
+    case is the behaviour we already had. The combined outcome is
+    published as window.__mfVendorFirebase (true = vendored SDK live,
+    false = CDN fallback), and Flutter is booted in parallel with the
+    download — web/flutter_bootstrap.js awaits that promise in
+    onEntrypointLoaded before the engine starts, so initializeApp()
+    still never runs before the vendor outcome is known. The gate
+    moved to the loader; it was not removed.
   -->
   <script type="module">
     const V = './vendor/firebase/';
@@ -407,7 +416,23 @@
       s.async = true;
       document.body.appendChild(s);
     };
-    (async () => {
+    // Boot Flutter in PARALLEL with the vendor SDK download (19 Nov 2026):
+    // the old code awaited all four imports before boot(), so a slow
+    // ~1 MB vendor fetch held flutter_bootstrap.js — and therefore the
+    // engine, CanvasKit and main.dart.js execution — hostage, even though
+    // the main.dart.js preload was already downloading in parallel. The
+    // imports still start here, first thing, and the combined promise is
+    // published as window.__mfVendorFirebase for the loader
+    // (web/flutter_bootstrap.js awaits it in onEntrypointLoaded, before
+    // initializeEngine, so Firebase.initializeApp() still never runs
+    // before the vendor outcome is known). The gate moved; it was not
+    // removed.
+    //
+    // The promise resolves true only when ALL four modules loaded and the
+    // globals were published together, and false when any of them failed
+    // — it never rejects, so the loader can await it without a catch and
+    // the 4 s race timeout there is the only other exit.
+    window.__mfVendorFirebase = (async () => {
       try {
         const [app, auth, firestore, analytics] = await Promise.all([
           import(V + 'firebase-app.js'),
@@ -422,12 +447,14 @@
         window.firebase_firestore = firestore;
         window.firebase_analytics = analytics;
         window.firebase_core = app;
+        return true;
       } catch (e) {
         console.warn('Local Firebase SDK unavailable, falling back to '
           + 'the CDN:', e);
+        return false;
       }
-      boot();
     })();
+    boot();
   </script>
   <noscript><script src="flutter_bootstrap.js" async></script></noscript>
 </body>
