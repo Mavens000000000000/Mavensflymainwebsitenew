@@ -35,7 +35,8 @@ import '../../features/tracking/track_screen.dart';
 import '../../features/travel_assistant/travel_assistant_screen.dart' deferred as assistant;
 import '../../features/umrah/umrah_packages_screen.dart';
 import '../../features/umrah/umrah_visa_screen.dart';
-import '../../features/ramadan_offer/ramadan_offer_page.dart';
+import '../../features/ramadan_offer/ramadan_offer_page.dart'
+    deferred as ramadan_offer;
 import '../../features/visas/visa_apply_screen.dart' deferred as visa_apply;
 import '../../features/visas/visa_assistance_screen.dart';
 import '../../features/visas/visa_country_screen.dart';
@@ -441,8 +442,14 @@ final appRouter = GoRouter(
         GoRoute(
             path: '/ramadan-offer',
             name: 'ramadanOffer',
-            pageBuilder: (_, state) =>
-                _page(state, const RamadanOfferPage())),
+            pageBuilder: (_, state) => _page(
+                state,
+                _DeferredRoute(
+                  load: ramadan_offer.loadLibrary,
+                  loaded: (_) => ramadan_offer.RamadanOfferPage(),
+                  loading: const _RouteLoading(),
+                  errorTitle: 'This page failed to load',
+                ))),
         // Cost guide added to the SEO manifest (tool/seo/routes.mjs)
         // without a matching app route: prerendered pages linked to it,
         // go_router had no route for it, and the Docker link check
