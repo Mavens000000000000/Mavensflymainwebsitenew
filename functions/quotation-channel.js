@@ -173,7 +173,24 @@ async function callQuotationWebApp({ postGateway, creds, action, params = {},
 
 const issuedNumberOf = (parsed) => {
   const p = parsed || {};
-  return String(p.quotationNo || p.number || p.quotationNumber || "");
+  // The deployed script returns the issued number under `no`
+  // (verified live 2026-11-27: `next` -> {ok:true, no:"MFLY-..."}).
+  return String(p.no || p.quotationNo || p.number || p.quotationNumber || "");
+};
+
+// The script's `next` reads `p.type` as the quotation-type NAME and
+// resolves the number code from QUOTATION TYPES (verified live
+// 2026-11-27). The wizard sends a type CODE, so map code -> the exact
+// sheet name here. Unknown codes fall through to the script default.
+const TYPE_LABEL_BY_CODE = {
+  UMR: "Umrah Full Package",
+  HTL: "Hotel Quotation",
+  VSA: "Umrah Visa",
+  TRN: "Transport + Ziyarat",
+  TUR: "Tour Package",
+  VIS: "Visit Visa",
+  TKT: "Air Ticket",
+  OTH: "Custom / Other Service",
 };
 
 const pdfOf = (parsed) => {
@@ -182,6 +199,17 @@ const pdfOf = (parsed) => {
     pdfUrl: String(p.pdfUrl || p.url || p.driveUrl || ""),
     driveFileId: String(p.driveFileId || p.fileId || p.driveId || ""),
   };
+};
+
+// The script's `bookings` action returns two lists, `b2b` and `b2c`
+// (verified live 2026-11-27); rows carry 'Booking ID' / 'Quotation No'.
+const bookingsRowsOf = (listed) => {
+  const p = listed || {};
+  const rows = [];
+  for (const key of ["b2b", "b2c", "bookings", "rows"]) {
+    if (Array.isArray(p[key])) rows.push(...p[key]);
+  }
+  return rows;
 };
 
 /**
@@ -326,11 +354,14 @@ async function runQuotationAction({ db, log = null, postGateway, action,
       // caller does not already hold one. A second `next` for the same
       // quotation would orphan the first number.
       let number = String(params.quotationNo || "");
+      let freshlyIssued = false;
       if (!number) {
         let issued;
         try {
-          issued = await call("next",
-            { typeCode: String(quotation.typeCode || "") });
+          issued = await call("next", {
+            type: TYPE_LABEL_BY_CODE[String(quotation.typeCode || "")] || "",
+            typeCode: String(quotation.typeCode || ""),
+          });
         } catch (e) {
           if (e && e.code === "transport_lost") {
             // The script may have issued a number and the reply was
@@ -349,14 +380,17 @@ async function runQuotationAction({ db, log = null, postGateway, action,
             "The quotation system did not return a number — nothing " +
             "was saved. Try again.");
         }
+        freshlyIssued = true;
       }
       // The save. `upsert` is keyed on the number, so a transport retry
       // re-saves the same quotation instead of minting a second one.
       let saved;
       try {
+        // The script's centralUpsert_ reads the quotation object under
+        // `q` with the number at `q.no` (verified live 2026-11-27).
         saved = await call("upsert", {
-          [QUOTATION_WIRE.numberField]: number,
-          [QUOTATION_WIRE.quotationField]: quotation,
+          q: { ...quotation, no: number },
+          event: freshlyIssued ? "CREATE" : "UPDATE",
         });
       } catch (e) {
         // The number is ISSUED but NOT SAVED. Surface both facts: the
@@ -458,9 +492,9 @@ async function runQuotationAction({ db, log = null, postGateway, action,
       if (!number) return failed("missing_number", "quotationNo is required.");
       let out;
       try {
-        out = await call("voucher", {
-          [QUOTATION_WIRE.numberField]: number, scope,
-        });
+        // The script's voucher handler reads the reference under `ref`
+        // (a Booking ID or Quotation No — both accepted).
+        out = await call("voucher", { ref: number, scope });
       } catch (e) {
         const msg = String((e && e.message) || e);
         // The script refuses with "Voucher refused — …" BEFORE numbering;
@@ -477,7 +511,8 @@ async function runQuotationAction({ db, log = null, postGateway, action,
         return failed("voucher_failed", msg.slice(0, 300));
       }
       const voucherNo = String(
-        (out && (out.voucherNo || out.number || out.voucherNumber)) || "");
+        (out && (out.no || out.voucherNo || out.number ||
+          out.voucherNumber)) || "");
       if (!voucherNo) {
         return failed("voucher_failed",
           "The quotation system did not return a voucher number.");
@@ -496,29 +531,29 @@ async function runQuotationAction({ db, log = null, postGateway, action,
       }
       let changed;
       try {
-        changed = await call("status", {
-          [QUOTATION_WIRE.numberField]: number, status,
-        });
+        // The script's centralStatus_ reads the number under `no`.
+        changed = await call("status", { no: number, status });
       } catch (e) {
         return failed("status_failed",
           String((e && e.message) || e).slice(0, 300));
       }
       let bookingNo = String(
         (changed && (changed.bookingNo || changed.bookingNumber)) || "");
-      // Whether `status` itself creates the booking on a confirmed
-      // status is UNCONFIRMED from the .gs read (M-8). So: read the
-      // bookings first — if one already exists for this quotation, use
-      // it; only then call bookingUpdate. The guard is what prevents a
-      // duplicate MFLY-BKG- if the script already created one.
+      // M-8 ANSWERED (verified live 2026-11-27): centralStatus_ calls
+      // bkOnStatus_, which creates/refreshes the booking server-side —
+      // but the status response carries no booking number. So read the
+      // bookings mirror and pick this quotation's booking from it.
+      // (`bookingUpdate` cannot create: it edits by Booking ID.)
       if (!bookingNo && CONFIRMED_FAMILY.includes(status)) {
         try {
           const listed = await call("bookings", {});
-          const rows = (listed && (listed.bookings || listed.rows)) || [];
+          const rows = bookingsRowsOf(listed);
           const found = rows.find((b) =>
-            String((b && (b.quotationNo || b.quotationNumber)) || "") ===
-            number);
+            String((b && (b["Quotation No"] || b.quotationNo ||
+              b.quotationNumber)) || "") === number);
           bookingNo = found
-            ? String(found.number || found.bookingNo || "")
+            ? String(found["Booking ID"] || found.number ||
+              found.bookingNo || "")
             : "";
         } catch (e) {
           if (log) {
@@ -528,26 +563,13 @@ async function runQuotationAction({ db, log = null, postGateway, action,
           }
         }
         if (!bookingNo) {
-          try {
-            const created = await call("bookingUpdate", {
-              [QUOTATION_WIRE.numberField]: number, status,
-            });
-            bookingNo = String((created &&
-              (created.bookingNo || created.number ||
-                created.bookingNumber)) || "");
-          } catch (e) {
-            // The status change itself landed; only the booking leg
-            // failed. Report it honestly on a successful status change
-            // rather than failing the whole call.
-            if (log) {
-              log.warn("quotation booking creation failed (status stands)", {
-                number, status,
-                error: String((e && e.message) || e).slice(0, 160),
-              });
-            }
-            return done({ quotationNo: number, status,
-              bookingError: String((e && e.message) || e).slice(0, 300) });
-          }
+          // The status change itself landed and the script creates the
+          // booking; only the number lookup came back empty. Report it
+          // honestly on a successful status change.
+          return done({ quotationNo: number, status,
+            bookingError: "Status updated. The booking number was not " +
+              "found in the bookings list yet — check Bookings & " +
+              "Vouchers before issuing anything." });
         }
       }
       const result = { quotationNo: number, status };
@@ -557,8 +579,7 @@ async function runQuotationAction({ db, log = null, postGateway, action,
 
     if (action === "quotationBookings") {
       const listed = await call("bookings", {});
-      const rows = (listed && (listed.bookings || listed.rows)) || [];
-      return done({ bookings: rows });
+      return done({ bookings: bookingsRowsOf(listed) });
     }
 
     return failed("unsupported_action", `unsupported action: ${action}`);
