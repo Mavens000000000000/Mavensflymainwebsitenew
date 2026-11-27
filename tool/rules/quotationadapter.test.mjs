@@ -120,9 +120,11 @@ function fakeScript(overrides = {}) {
       if (behaviour.failUpsert) {
         return { ok: false, status: 200, parsed: { ok: false, error: 'central save failed' }, body: '' };
       }
-      // Real script reads the object under `q`, number at `q.no`.
-      saved.set(payload.q && payload.q.no, payload.q);
-      return { ok: true, status: 200, parsed: { ok: true, no: payload.q && payload.q.no }, body: '' };
+      // Real script reads params from `body.payload` (p = body.payload):
+      // the object at payload.q, number at payload.q.no.
+      const p = payload.payload || {};
+      saved.set(p.q && p.q.no, p.q);
+      return { ok: true, status: 200, parsed: { ok: true, no: p.q && p.q.no }, body: '' };
     }
     if (action === 'premiumPdf') {
       // D-09: nothing in this repo calls premiumPdf any more. The stub
@@ -154,7 +156,7 @@ function fakeScript(overrides = {}) {
       // the booking server-side (bkOnStatus_). `statusCreatesBooking`
       // models that; without it the booking never appears (6b).
       if (behaviour.statusCreatesBooking) {
-        bookings.push({ 'Booking ID': 'MFLY-BKG-2026-0042', 'Quotation No': payload.no });
+        bookings.push({ 'Booking ID': 'MFLY-BKG-2026-0042', 'Quotation No': (payload.payload || {}).no });
       }
       return { ok: true, status: 200, parsed: { ok: true }, body: '' };
     }
@@ -201,6 +203,10 @@ console.log('\n── 1. save success: next -> upsert -> mirror ONLY, one number
   check('call order is next, upsert — nothing after',
     script.calls.map((c) => c.action).join(',') === 'next,upsert',
     script.calls.map((c) => c.action).join(','));
+  check('upsert payload nested under `payload` (script reads body.payload)',
+    script.calls[1] && script.calls[1].payload &&
+    script.calls[1].payload.q && script.calls[1].payload.q.no === ISSUED,
+    JSON.stringify(script.calls[1] && script.calls[1].payload));
   check('premiumPdf NEVER called during a save',
     !script.calls.some((c) => c.action === 'premiumPdf'));
   check('exactly ONE number issued', script.issuedCount() === 1, String(script.issuedCount()));
