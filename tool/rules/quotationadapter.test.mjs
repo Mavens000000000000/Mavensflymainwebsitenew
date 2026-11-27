@@ -25,13 +25,18 @@
 //      input never calls the web app; store failure -> pdf_store_failed;
 //      a mirror failure never fails a landed store.
 //  11. old `quotationPdf` action is gone: unsupported_action.
+//  12. voucher timeout (real postGateway, stubbed slow fetch): a short
+//      ceiling aborts (the 2026-11-28 live false-negative); the 180 s
+//      policy lets the script's PDF render land. Never retried.
+//  13. voucher reply truly lost: voucher_state_unknown, VOUCHER LOG
+//      pointer, exactly one call, no number invented.
 
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { runQuotationAction, quotationCreds, toScriptQuotation } =
   require('../../functions/quotation-channel.js');
-const { GATEWAY_ACTION_POLICY } =
+const { GATEWAY_ACTION_POLICY, postGateway } =
   require('../../functions/request-fanout.js');
 
 let pass = 0;
@@ -97,6 +102,7 @@ function fakeScript(overrides = {}) {
     failStore: false,
     loseNextReply: false,
     loseStoreReply: false,
+    loseVoucherReply: false,
     refuseVoucher: false,
     statusCreatesBooking: false,
     ...overrides,
@@ -143,6 +149,11 @@ function fakeScript(overrides = {}) {
       return { ok: true, status: 200, parsed: { ok: true, pdfUrl: 'https://drive.google.com/test-pdf', driveFileId: 'test-file-id' }, body: '' };
     }
     if (action === 'voucher') {
+      if (behaviour.loseVoucherReply) {
+        // The script ran (and may have issued the voucher) but the
+        // reply never arrived: transport garbage, no JSON.
+        return { ok: false, status: 0, parsed: null, body: '' };
+      }
       if (behaviour.refuseVoucher) {
         return { ok: false, status: 200, parsed: { ok: false, error: 'Voucher refused — financial wording found in "Total".' }, body: '' };
       }
@@ -259,6 +270,20 @@ console.log('\n── 1b. toScriptQuotation: draft -> staff shape (script upsert
     JSON.stringify(q.customer));
   check('summary discType/discValue/roe',
     q.summary.discType === 'Percentage' && q.summary.discValue === 10 && q.summary.roe === 77);
+  // V-19 D1: a blank discount value must stay blank — coercing it to
+  // 0 defeated the sheet's discBlank guard (NET 0 for Round To Total).
+  const blankDraft = JSON.parse(JSON.stringify(draft));
+  blankDraft.pricing = { roe: 77, discountType: 'Round To Total', discountValue: null, discBlank: true };
+  const qb = toScriptQuotation(blankDraft, ISSUED);
+  check('blank discount stays blank (discValue "" + discBlank true)',
+    qb.summary.discValue === '' && qb.summary.discBlank === true,
+    JSON.stringify(qb.summary));
+  const typedDraft = JSON.parse(JSON.stringify(draft));
+  typedDraft.pricing = { roe: 77, discountType: 'Round To Total', discountValue: 0, discBlank: false };
+  const qt = toScriptQuotation(typedDraft, ISSUED);
+  check('typed 0 stays 0 (not blank)',
+    qt.summary.discValue === 0 && qt.summary.discBlank === false,
+    JSON.stringify(qt.summary));
   check('payments ref/amount keys', q.payments[0].ref === 'REF1' && q.payments[0].amount === 100000);
   check('agent object present (script reads q.agent.code)', q.agent && q.agent.code === '');
   check('empty draft still yields all four arrays',
@@ -374,6 +399,9 @@ console.log('\n── 7. retry policy: minting/store actions never retry, upsert
 {
   check('next retries: 1', GATEWAY_ACTION_POLICY.next.retries === 1, JSON.stringify(GATEWAY_ACTION_POLICY.next));
   check('voucher retries: 1', GATEWAY_ACTION_POLICY.voucher.retries === 1);
+  check('voucher timeout 180s (script renders the PDF before answering)',
+    GATEWAY_ACTION_POLICY.voucher.timeoutMs === 180000,
+    JSON.stringify(GATEWAY_ACTION_POLICY.voucher));
   check('storePdf retries: 1 (a re-store could duplicate the Drive file)',
     GATEWAY_ACTION_POLICY.storePdf.retries === 1, JSON.stringify(GATEWAY_ACTION_POLICY.storePdf));
   check('storePdf timeout 120s', GATEWAY_ACTION_POLICY.storePdf.timeoutMs === 120000);
@@ -543,6 +571,64 @@ console.log('\n── 11. old quotationPdf action is gone ──');
   check('job failed', out.status === 'failed', JSON.stringify(out));
   check('code is unsupported_action', out.code === 'unsupported_action', String(out.code));
   check('script never called', script.calls.length === 0);
+}
+
+console.log('\n── 12. voucher timeout: slow script (PDF render) still lands ──');
+{
+  // The REAL postGateway against a stubbed fetch that answers only
+  // after a delay — the shape of bkIssueVoucher_ rendering a PDF.
+  // At the OLD 30 s ceiling (scaled to 25 ms here) the fetch aborts
+  // and the reply is "lost" while the script keeps running (the
+  // 2026-11-28 live false-negative). At the policy timeout the same
+  // slow answer arrives intact. retries: 1 — exactly one fetch each.
+  const realFetch = globalThis.fetch;
+  const counter = { count: 0 };
+  const VOUCHER_BODY = { ok: true, no: 'MFLY-VCH-2026-0016', url: 'https://drive.google.com/test-voucher' };
+  globalThis.fetch = (url, opts = {}) => {
+    counter.count += 1;
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => resolve({
+        ok: true, status: 200,
+        text: async () => JSON.stringify(VOUCHER_BODY),
+      }), 80);
+      if (opts.signal) {
+        opts.signal.addEventListener('abort', () => {
+          clearTimeout(t);
+          reject(new Error('AbortError: The operation was aborted'));
+        });
+      }
+    });
+  };
+  try {
+    const payload = { action: 'voucher', ref: ISSUED, scope: 'FULL' };
+    const tooShort = await postGateway(VAULT.webAppUrl, payload, { timeoutMs: 25 });
+    check('short timeout aborts (the old false-negative)',
+      tooShort.ok === false && tooShort.status === 0 && tooShort.parsed === null,
+      JSON.stringify(tooShort));
+    check('aborted voucher was NOT retried', counter.count === 1, String(counter.count));
+    const patient = await postGateway(VAULT.webAppUrl, payload);
+    check('policy timeout lets the slow voucher land',
+      patient.ok === true && patient.parsed && patient.parsed.no === 'MFLY-VCH-2026-0016',
+      JSON.stringify(patient));
+    check('patient voucher also exactly one fetch', counter.count === 2, String(counter.count));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+console.log('\n── 13. voucher reply truly lost: honest state-unknown, no retry ──');
+{
+  const db = fakeDb({ vault: VAULT });
+  const script = fakeScript({ loseVoucherReply: true });
+  const out = await run(db, script, 'quotationVoucher', { quotationNo: ISSUED, scope: 'FULL' });
+  check('job failed', out.status === 'failed', JSON.stringify(out));
+  check('code is voucher_state_unknown', out.code === 'voucher_state_unknown', String(out.code));
+  check('message points at the VOUCHER LOG', out.error.includes('VOUCHER LOG'), out.error);
+  check('voucher called exactly once (never auto-retried)',
+    script.calls.filter((c) => c.action === 'voucher').length === 1,
+    script.calls.map((c) => c.action).join(','));
+  check('no voucher number invented', !out.result || !out.result.voucherNo,
+    JSON.stringify(out.result || {}));
 }
 
 console.log(`\nquotationadapter: ${pass} passed, ${fail} failed`);

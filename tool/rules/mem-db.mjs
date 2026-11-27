@@ -10,6 +10,7 @@
 export function memDb() {
   const store = new Map();
   let autoId = 0;
+  let txChain = Promise.resolve();
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const setPath = (obj, key, val) => {
     const parts = key.split('.');
@@ -99,6 +100,27 @@ export function memDb() {
     store,
     doc: (path) => { const [c, i] = path.split('/'); return docRef(c, i); },
     collection,
+    // Transactions, serialized through a promise chain so concurrent
+    // callers queue instead of interleaving — the counter tests lean
+    // on this to prove two same-second issues cannot mint one number.
+    // tx.set/update/delete delegate to the docRef methods, whose
+    // bodies mutate the store synchronously (no awaits inside), so an
+    // un-awaited tx.set still lands before the transaction returns.
+    // No rollback simulation: a throwing fn leaves earlier writes in
+    // place, unlike real Firestore — nothing here tests mid-tx abort.
+    runTransaction(fn) {
+      const run = txChain.then(async () => {
+        const tx = {
+          get: (ref) => ref.get(),
+          set: (ref, d, opts) => ref.set(d, opts),
+          update: (ref, d) => ref.update(d),
+          delete: (ref) => ref.delete(),
+        };
+        return fn(tx);
+      });
+      txChain = run.catch(() => {});
+      return run;
+    },
     // WriteBatch, as far as this pipeline leans on it: queued set/delete
     // applied on commit. (No atomicity simulation — nothing here tests
     // mid-batch failure against the fake.)
