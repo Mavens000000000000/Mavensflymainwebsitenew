@@ -91,13 +91,17 @@ const QUOTATION_WIRE = {
   themeField: "theme",
 };
 
-/** Gateway actions (server/app.js /admin/gateway) that ride this channel. */
+/** Gateway actions (server/app.js /admin/gateway) that ride this channel.
+ * `quotationMasters` is served natively (functions/quotation-native.js);
+ * on this sheet channel it answers `unsupported_action`, which the Dart
+ * live masters source maps to the honest deploy-gated message. */
 const QUOTATION_GATEWAY_ACTIONS = [
   "quotationSave",
   "quotationPdfStore",
   "quotationVoucher",
   "quotationStatus",
   "quotationBookings",
+  "quotationMasters",
 ];
 
 /**
@@ -295,7 +299,14 @@ function toScriptQuotation(quotation, number) {
     summary: {
       roe: num(pricing.roe),
       discType: String(pricing.discountType || ""),
-      discValue: num(pricing.discountValue),
+      // V-19 D1: a BLANK discount value must stay blank. Coercing it
+      // to 0 defeated the sheet's discBlank guard (computeQuotation_
+      // refuses to discount while the value is blank) and produced
+      // NET 0 for "Round To Total" with no target typed yet.
+      discValue: pricing.discBlank === true || pricing.discountValue == null
+        ? ""
+        : num(pricing.discountValue),
+      discBlank: pricing.discBlank === true || pricing.discountValue == null,
     },
     received: 0, remaining: 0,
   };
@@ -495,9 +506,7 @@ async function runQuotationAction({ db, log = null, postGateway, action,
       let saved;
       try {
         // The script's centralUpsert_ reads the quotation object under
-        // `q` with the number at `q.no` (verified live 2026-11-27),
-        // in the STAFF shape (flat line arrays — see
-        // toScriptQuotation; verified live 2026-11-28).
+        // `q` with the number at `q.no` (verified live 2026-11-27).
         saved = await call("upsert", {
           q: toScriptQuotation(quotation, number),
           event: freshlyIssued ? "CREATE" : "UPDATE",
@@ -725,4 +734,5 @@ module.exports = {
   toScriptQuotation,
   runQuotationAction,
   quotationPing,
+  validatePdfBase64,
 };

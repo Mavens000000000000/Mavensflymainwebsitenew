@@ -852,8 +852,18 @@ const GATEWAY_ACTION_POLICY = {
   pdf: { timeoutMs: 120000, retries: 1 },
   // Setting a status twice is the same end state.
   status: { timeoutMs: 30000, retries: 2 },
-  // A lost reply + retry could mint a second MFLY-VCH- number.
-  voucher: { timeoutMs: 30000, retries: 1 },
+  // A lost reply + retry could mint a second MFLY-VCH- number, so
+  // retries stay at 1 — but the WAIT must cover the script's PDF
+  // render. bkIssueVoucher_ renders HTML -> PDF and writes it to
+  // Drive before answering; that routinely outruns 30 s. Proven live
+  // 2026-11-28: at 30 s the fetch aborted while the script kept
+  // running and issued MFLY-VCH-2026-0016 — the backend reported
+  // "reply lost" for a voucher that EXISTS. 180 s (render + Drive
+  // write + sheet rows; storePdf's write-only path already gets
+  // 120 s) stays well inside Apps Script's own execution ceiling.
+  // A genuine loss past 180 s still surfaces as transport_lost ->
+  // voucher_state_unknown, and is still never retried.
+  voucher: { timeoutMs: 180000, retries: 1 },
   // Reads.
   bookings: { timeoutMs: 30000, retries: 3 },
   bookingUpdate: { timeoutMs: 30000, retries: 2 },
