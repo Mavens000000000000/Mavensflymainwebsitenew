@@ -190,7 +190,7 @@ class DocumentPriceSummary {
     this.roe = QuotationPricing.defaultRoe,
     this.pkrItems = 0,
     this.discountType = DiscountType.none,
-    this.discountValue = 0,
+    this.discountValue,
     this.adultRatePkr,
     this.adultRateSar,
     this.adultCount = 0,
@@ -205,7 +205,11 @@ class DocumentPriceSummary {
   final double roe;
   final double pkrItems;
   final DiscountType discountType;
-  final double discountValue;
+
+  /// The discount value as typed, or null while BLANK — blank applies
+  /// no discount (sheet `discBlank` guard, V-19 D1; see
+  /// [QuotationPricing.discountValue]).
+  final double? discountValue;
 
   /// Per-person package rates shown on the simple theme.
   final double? adultRatePkr;
@@ -223,17 +227,19 @@ class DocumentPriceSummary {
   double get grossTotalPkr => sarInPkr + pkrItems;
 
   double get discountPkr {
+    final dv = discountValue;
+    if (dv == null) return 0; // blank value → no discount (sheet discBlank)
     switch (discountType) {
       case DiscountType.none:
         return 0;
       case DiscountType.percentage:
-        return grossTotalPkr * discountValue / 100;
+        return grossTotalPkr * dv / 100;
       case DiscountType.sarAmount:
-        return discountValue * roe;
+        return dv * roe;
       case DiscountType.pkrAmount:
-        return discountValue;
+        return dv;
       case DiscountType.roundToTotal:
-        return grossTotalPkr - discountValue;
+        return grossTotalPkr - dv;
     }
   }
 

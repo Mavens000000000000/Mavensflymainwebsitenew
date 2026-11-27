@@ -11,10 +11,14 @@
 /// Line totals follow the study's pricing grammar:
 /// - SAR is the calculation currency; PKR lines convert at the
 ///   quotation's own ROE (same as the live web app).
-/// - Hotel: rate × rooms × nights (perRoom), rate × pax × nights
-///   (perPerson/perAdult/perChild/perInfant), rate × nights × rooms
-///   (perNight); extra beds add bedRate × beds × nights.
+/// - Hotel: rate × rooms × nights (perRoom), rate × pax × nights for
+///   EVERY other basis (perPerson/perAdult/perChild/perInfant/perNight/
+///   perVehicle/…) — the sheet engine's rule (V-19 D2: `perRoom ?
+///   rooms × nights : pax × nights`); extra beds add
+///   bedRate × beds × nights.
 /// - Visa: rate × pax. Transport/Service: rate × qty (currency-aware).
+/// - A line with a BLANK name (hotel / visa type / service) contributes
+///   nothing — the sheet excludes it from totals (V-19 D6).
 ///
 /// Anything the builder collects that has no PDF representation is
 /// documented in [unmappedBuilderFields], not silently dropped.
@@ -60,31 +64,29 @@ const _months = [
 ];
 
 /// SAR total for one hotel line (see library docs for the formula).
+/// V-19 D2: qty = Per Room ? rooms × nights : pax × nights for EVERY
+/// basis (the sheet's `computeQuotation_`); the old perNight ×rooms
+/// special case made the wizard PDF disagree with the central DB.
+/// V-19 D6: a blank hotel name excludes the line (extra beds too —
+/// the sheet gates its extra-bed line on the same name check).
 double hotelLineTotalSar(HotelLine h) {
+  if (h.hotel.trim().isEmpty) return 0;
   final nights = h.nights ?? 0;
-  final double base;
-  switch (h.basis) {
-    case RateBasis.perRoom:
-      base = h.rateSar * h.rooms * nights;
-    case RateBasis.perPerson:
-    case RateBasis.perAdult:
-    case RateBasis.perChild:
-    case RateBasis.perInfant:
-      base = h.rateSar * h.pax * nights;
-    case RateBasis.perNight:
-      base = h.rateSar * nights * (h.rooms > 0 ? h.rooms : 1);
-    default:
-      base = h.rateSar * h.rooms * nights;
-  }
-  return base + h.extraBeds * h.extraBedRatePerNightSar * nights;
+  final qty = h.basis == RateBasis.perRoom
+      ? h.rooms * nights
+      : h.pax * nights;
+  return h.rateSar * qty + h.extraBeds * h.extraBedRatePerNightSar * nights;
 }
 
-/// SAR total for one visa line.
-double visaLineTotalSar(VisaLine v) => v.rateSar * v.pax;
+/// SAR total for one visa line. Blank visa type → excluded (V-19 D6).
+double visaLineTotalSar(VisaLine v) =>
+    v.visaType.trim().isEmpty ? 0 : v.rateSar * v.pax;
 
-/// Total for a transport/service line in its own currency.
-double lineTotal(TransportLine l) => l.rate * l.qty;
-double serviceLineTotal(ServiceLine l) => l.rate * l.qty;
+/// Total for a transport/service line in its own currency. Blank
+/// service name → excluded (V-19 D6).
+double lineTotal(TransportLine l) => l.service.trim().isEmpty ? 0 : l.rate * l.qty;
+double serviceLineTotal(ServiceLine l) =>
+    l.service.trim().isEmpty ? 0 : l.rate * l.qty;
 
 bool _isPkr(String currency) => currency.trim().toUpperCase() == 'PKR';
 
@@ -109,7 +111,7 @@ QuotationPricing liveQuotationPricing({
   required List<ServiceLine> services,
   required double roe,
   required DiscountType discountType,
-  required double discountValue,
+  required double? discountValue,
 }) {
   final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
   final visaSub = visas.fold(0.0, (a, v) => a + visaLineTotalSar(v));
@@ -338,8 +340,9 @@ List<DocumentSection> buildQuotationSections({
 /// `pkrItems` stays 0 because nothing is kept in PKR past conversion.
 ///
 /// Phase 1: `discountValue` is now a real parameter (it was hardcoded to
-/// 0, so every discount rendered as PKR 0 — audit §2 F13). Callers that
-/// omit it keep the old behaviour.
+/// 0, so every discount rendered as PKR 0 — audit §2 F13). It is
+/// nullable: null = the field is blank = NO discount (the sheet's
+/// `discBlank` guard, V-19 D1). Callers that omit it get blank.
 DocumentPriceSummary buildQuotationPricing({
   required List<HotelLine> hotels,
   required List<VisaLine> visas,
@@ -347,7 +350,7 @@ DocumentPriceSummary buildQuotationPricing({
   required List<ServiceLine> services,
   required double roe,
   required DiscountType discountType,
-  double discountValue = 0,
+  double? discountValue,
   required List<QuotationPayment> payments,
 }) {
   final hotelSub = hotels.fold(0.0, (a, h) => a + hotelLineTotalSar(h));
