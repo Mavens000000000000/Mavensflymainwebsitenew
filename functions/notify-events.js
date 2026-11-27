@@ -85,6 +85,33 @@ const EVENTS = [
   ev("lead.imported", "Leads imported from a sheet", {
     group: "Leads", audience: AUDIENCE.DEPARTMENT, priority: "normal",
   }),
+  // v1.3.0 Wave G (P2) — handling / lock / sheet events. The staff app
+  // writes the lock (`handledBy`) and the `activity` rows; the SERVER
+  // emits these from the transitions (functions/lead-handling-alerts.js,
+  // wired in server/triggers.js). Spec: staff-app-rebuild
+  // upgrade-1.3.0/server-changes.md. handled/released are the
+  // department's in-app record; reassigned is loud, to the new holder
+  // only; sentToSheet is quiet, to the sheet owner only.
+  ev("lead.handled", "Lead handling started", {
+    group: "Leads", audience: AUDIENCE.DEPARTMENT, priority: "normal",
+    channels: ["inApp"],
+    about: "A staff member started handling a lead — the department " +
+      "can see who holds it.",
+  }),
+  ev("lead.released", "Lead handling released", {
+    group: "Leads", audience: AUDIENCE.DEPARTMENT, priority: "normal",
+    channels: ["inApp"],
+    about: "A handling lock was released — the lead is available again.",
+  }),
+  ev("lead.reassigned", "Lead reassigned to you", {
+    group: "Leads", audience: AUDIENCE.ASSIGNEE, priority: "high",
+    channels: ["inApp", "push"],
+  }),
+  ev("lead.sentToSheet", "Lead sent to My Sheet", {
+    group: "Leads", audience: AUDIENCE.ASSIGNEE, priority: "low",
+    channels: ["inApp"],
+    about: "A handled lead was added to a staff member's My Sheet.",
+  }),
 
   // ── Procurement ───────────────────────────────────────────────────
   ev("request.new", "New customer request", {
