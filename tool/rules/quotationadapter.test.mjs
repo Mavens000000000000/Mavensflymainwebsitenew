@@ -29,7 +29,7 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { runQuotationAction, quotationCreds } =
+const { runQuotationAction, quotationCreds, toScriptQuotation } =
   require('../../functions/quotation-channel.js');
 const { GATEWAY_ACTION_POLICY } =
   require('../../functions/request-fanout.js');
@@ -220,6 +220,52 @@ console.log('\n── 1. save success: next -> upsert -> mirror ONLY, one number
   check('mirror pdfUrl is empty until the store lands',
     mirror && mirror.pdfUrl === '');
   check('mirror never carries a token', JSON.stringify(mirror || {}).indexOf('test-token-placeholder') === -1);
+}
+
+console.log('\n── 1b. toScriptQuotation: draft -> staff shape (script upsert contract) ──');
+{
+  const draft = {
+    typeCode: 'UMR', clientType: 'B2C',
+    customer: { name: 'Test Customer', contact: '0300-0000000', whatsapp: '0324-0000000', email: 'a@b.c', nationality: 'Pakistani', city: 'Lahore' },
+    trip: { adults: 2, children: 1, infants: 0, takeOff: '2026-12-15', return: '2026-12-29', preparedBy: 'Test Admin' },
+    lines: {
+      hotels: [{ city: 'Makkah', hotel: 'TEST HOTEL MAKKAH', stars: 4, metersFromHaram: 300, roomType: 'Double', rooms: 1, pax: 3, checkIn: '2026-12-15', checkOut: '2026-12-22', rateSar: 300, basis: 'Per room', extraBeds: 1, extraBedRatePerNightSar: 50 }],
+      visas: [{ visaType: 'Umrah Visa Adult', duration: '90 days', category: 'Adult', pax: 2, rateSar: 500 }],
+      transport: [{ service: 'Airport Transfer', route: 'JED-MAK', vehicle: 'Car', date: '2026-12-15', basis: 'Per vehicle', qty: 1, rate: 200, currency: 'SAR', category: 'Transport' }],
+      services: [{ service: 'Ziyarat', route: 'Makkah', details: 'Half day', travelClass: '', type: 'Tour', date: '2026-12-18', basis: 'Per person', qty: 3, rate: 40, currency: 'SAR', category: 'Ziyarat' }],
+    },
+    pricing: { roe: 77, discountType: 'Percentage', discountValue: 10 },
+    payments: [{ date: '2026-12-01', method: 'Bank', reference: 'REF1', amountPkr: 100000, recordedBy: 'Test Admin' }],
+    status: 'Draft',
+  };
+  const q = toScriptQuotation(draft, ISSUED);
+  check('number at q.no', q.no === ISSUED, q.no);
+  check('type is the sheet label', q.type === 'Umrah Full Package', q.type);
+  check('hotels FLAT at q.hotels', Array.isArray(q.hotels) && q.hotels.length === 1);
+  check('hotel item keys (hotel/checkin/rate/meters/room)',
+    q.hotels[0].hotel === 'TEST HOTEL MAKKAH' &&
+    q.hotels[0].checkin === '2026-12-15T00:00:00.000Z' &&
+    q.hotels[0].rate === 300 && q.hotels[0].meters === 300 &&
+    q.hotels[0].room === 'Double' && q.hotels[0].nights === 7,
+    JSON.stringify(q.hotels[0]));
+  check('visas FLAT with name key', q.visas[0].name === 'Umrah Visa Adult' && q.visas[0].rate === 500);
+  check('transport FLAT', q.transport[0].service === 'Airport Transfer' && q.transport[0].details === 'JED-MAK');
+  check('services -> other', q.other[0].service === 'Ziyarat' && q.other[0].details === 'Half day');
+  check('customer wa/nat/takeoff/ret/days/pax',
+    q.customer.wa === '0324-0000000' && q.customer.nat === 'Pakistani' &&
+    q.customer.takeoff === '2026-12-15T00:00:00.000Z' &&
+    q.customer.ret === '2026-12-29T00:00:00.000Z' &&
+    q.customer.days === 14 && q.customer.pax === 3,
+    JSON.stringify(q.customer));
+  check('summary discType/discValue/roe',
+    q.summary.discType === 'Percentage' && q.summary.discValue === 10 && q.summary.roe === 77);
+  check('payments ref/amount keys', q.payments[0].ref === 'REF1' && q.payments[0].amount === 100000);
+  check('agent object present (script reads q.agent.code)', q.agent && q.agent.code === '');
+  check('empty draft still yields all four arrays',
+    (() => { const e = toScriptQuotation({}, ISSUED);
+      return Array.isArray(e.hotels) && Array.isArray(e.visas) &&
+        Array.isArray(e.transport) && Array.isArray(e.other) &&
+        Array.isArray(e.payments) && e.customer && e.summary; })());
 }
 
 console.log('\n── 2. upsert failure after next: honest error, retry reuses the SAME number ──');
