@@ -16,7 +16,9 @@ import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
 import 'admin_quotation_builder.dart';
 import 'admin_quotation_models.dart';
+import 'document/document_models.dart';
 import 'quotation_adapter.dart';
+import 'quotation_pdf_actions.dart';
 
 /// A row in the quotation list. In the wired-up backend this is hydrated
 /// from the CENTRAL QUOTATION DATABASE (one row per quotation); until the
@@ -33,6 +35,9 @@ class QuotationRow {
     required this.netTotalPkr,
     required this.status,
     required this.preparedBy,
+    this.pdfUrl = '',
+    this.driveFileId = '',
+    this.theme = DocumentTheme.premium,
   });
 
   final String number;
@@ -46,6 +51,14 @@ class QuotationRow {
 
   /// Staff identity from the assignment table (MFLY-Q-NN owner).
   final String preparedBy;
+
+  /// Stored PDF pointer ('' until a PDF is stored) — drives the
+  /// row's download/share actions.
+  final String pdfUrl;
+  final String driveFileId;
+
+  /// Proforma theme the stored PDF was rendered in.
+  final DocumentTheme theme;
 }
 
 /// Quotation list + entry point to the builder.
@@ -155,8 +168,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
   }
 
-  void _openNew() {
-    Navigator.of(context).push(
+  Future<void> _openNew() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => AdminQuotationBuilder(
           viewer: widget.viewer,
@@ -165,6 +178,30 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         ),
       ),
     );
+    // A save inside the builder must show here without a manual
+    // refresh (Step E follow-up: the list kept stale totals/status).
+    if (mounted) _load();
+  }
+
+  Future<void> _openExisting(QuotationRow r) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AdminQuotationBuilder(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          type: r.type,
+          header: QuotationHeader(
+            quotationNo: r.number,
+            status: r.status,
+            customer: r.customer,
+            preparedBy: r.preparedBy,
+          ),
+        ),
+      ),
+    );
+    // Status changes / re-saves inside the builder must show here
+    // without a manual refresh.
+    if (mounted) _load();
   }
 
   @override
@@ -251,20 +288,19 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               emptyHint: _isAdmin
                   ? 'Quotations issued in the system will appear here.'
                   : 'Quotations you prepare will appear here.',
-              onOpen: (r) => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AdminQuotationBuilder(
-                    viewer: widget.viewer,
-                    adapter: widget.adapter,
-                    header: QuotationHeader(
-                      quotationNo: r.number,
-                      status: r.status,
-                      customer: r.customer,
-                      preparedBy: r.preparedBy,
-                    ),
-                  ),
+              onOpen: _openExisting,
+              // Download / share the stored PDF without opening the
+              // builder. Disabled (with the reason as tooltip) until
+              // a PDF is stored for the row.
+              rowActions: (ctx, r) => [
+                QuotationPdfActions(
+                  number: r.number,
+                  customer: r.customer,
+                  pdfUrl: r.pdfUrl,
+                  driveFileId: r.driveFileId,
+                  compact: true,
                 ),
-              ),
+              ],
               columns: [
                 AppColumn<QuotationRow>(
                   id: 'number',

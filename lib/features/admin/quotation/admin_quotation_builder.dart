@@ -50,6 +50,7 @@ import 'document/document_pdf.dart';
 import 'document/document_pdf_fonts.dart';
 import 'document/document_wiring.dart';
 import 'quotation_adapter.dart';
+import 'quotation_pdf_actions.dart';
 
 /// Builder for one quotation. `type` selects the visible blocks (H/V/T/O);
 /// `header` carries the customer's trip data; `viewer` is for scope notes.
@@ -90,7 +91,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Discount VALUE (Phase 1): the amount the discount type applies.
   /// Percentage = percent off the total; SAR/PKR Amount = that amount;
   /// Round To Total = the target NET TOTAL (PKR). Was always 0 before.
-  late double _discountValue;
+  /// Null while the field is BLANK — blank applies no discount (the
+  /// sheet's `discBlank` guard, V-19 D1; picking "Round To Total"
+  /// before typing must not read as a target of 0 → NET 0).
+  late double? _discountValue;
 
   // Step 1 text fields keep controllers (not initialValue) so typing
   // survives the rebuilds every keystroke causes.
@@ -126,6 +130,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   bool _driveBusy = false;
   String? _driveError;
   QuotationPdfResult? _driveResult;
+
+  // Reopen hydration (Step E follow-up, 2026-11-28): when the
+  // builder opens an EXISTING quotation, the saved record loads
+  // through the adapter and populates every field — before this,
+  // reopening showed blank lines and a Rs 0 total, and a re-save
+  // would have gutted the record. [_existingSummaryOnly] is set when
+  // the stored document is a summary-only mirror (sheet engine):
+  // its lines live in the Sheets system and cannot load here, and
+  // the banner says so instead of pretending blank means empty.
+  bool _loadingExisting = false;
+  String? _existingError;
+  bool _existingSummaryOnly = false;
+
+  // Stored PDF pointer from the reopened document — feeds the
+  // download/share actions before any fresh save in this session.
+  String _storedPdfUrl = '';
+  String _storedDriveFileId = '';
 
   // Masters from the adapter (Phase 1). A failed load never blocks
   // typing: every line can still be filled in by hand.
@@ -177,7 +198,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _status = widget.header.status;
     _roe = QuotationPricing.defaultRoe;
     _discountType = DiscountType.none;
-    _discountValue = 0;
+    _discountValue = null;
     _newStatus = widget.header.status;
     _theme = DocumentTheme.premium;
     _language = DocumentLanguage.english;
@@ -194,6 +215,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _payRefCtrl = TextEditingController();
     _payAmountCtrl = TextEditingController();
     _loadMasters();
+    if (widget.header.quotationNo.isNotEmpty) _loadExisting();
   }
 
   @override
@@ -234,6 +256,161 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       _mastersLoading = false;
       _mastersError = firstError;
     });
+  }
+
+  /// Reopen hydration: load the saved record for the header's
+  /// quotation number and populate every field from it. A failed
+  /// load never blocks the screen — it shows an honest banner and
+  /// the fields stay as the list passed them. A summary-only
+  /// document (sheet engine) sets [_existingSummaryOnly]: the lines
+  /// exist in the Sheets system, not here, and the banner warns that
+  /// saving from this screen would replace them.
+  Future<void> _loadExisting() async {
+    final number = widget.header.quotationNo;
+    setState(() {
+      _loadingExisting = true;
+      _existingError = null;
+    });
+    try {
+      final saved = await widget.adapter.getQuotation(number);
+      if (!mounted) return;
+      if (saved == null) {
+        setState(() {
+          _loadingExisting = false;
+          _existingError =
+              'Quotation $number was not found in the console records. '
+              'The fields below start blank — check the number before '
+              'saving.';
+        });
+        return;
+      }
+      setState(() {
+        _loadingExisting = false;
+        _storedPdfUrl = saved.pdfUrl;
+        _storedDriveFileId = saved.driveFileId;
+        _theme = saved.theme;
+        if (saved.draft != null) {
+          _applyDraft(saved.draft!);
+        } else {
+          _existingSummaryOnly = true;
+          _status = saved.status;
+          _newStatus = saved.status;
+          _header = _header.copyWith(status: saved.status);
+        }
+      });
+    } on QuotationAdapterException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingExisting = false;
+        _existingError =
+            'Could not load the saved quotation: ${e.message} '
+            'The fields below may be incomplete — do not save over '
+            'this quotation until it loads.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingExisting = false;
+        _existingError =
+            'Could not load the saved quotation. Check the connection '
+            'and reopen it — do not save over it until it loads.';
+      });
+    }
+  }
+
+  /// Populate every working field from a hydrated draft. Controllers
+  /// keep their identity (typing state survives); only their text is
+  /// replaced. Line keys are regenerated in step with the lines.
+  void _applyDraft(QuotationDraft draft) {
+    _type = draft.type;
+    _clientType = draft.clientType;
+    _status = draft.status;
+    _newStatus = draft.status;
+    _header = draft.header;
+    _roe = draft.roe;
+    _discountType = draft.discountType;
+    _discountValue = draft.discountValue;
+    _theme = draft.theme;
+    _language = draft.language;
+    _customerCtrl.text = draft.header.customer;
+    _contactCtrl.text = draft.header.contact;
+    _whatsappCtrl.text = draft.header.whatsapp;
+    _emailCtrl.text = draft.header.email;
+    _nationalityCtrl.text = draft.header.nationality;
+    _cityCtrl.text = draft.header.city;
+    _remarksCtrl.text = draft.header.remarks;
+    _agentCtrl.text = draft.header.agentOrAgency;
+    _agentCodeCtrl.text = draft.header.agentCode;
+    _docTitleCtrl.text = draft.header.documentTitle;
+    _hotels
+      ..clear()
+      ..addAll(draft.hotels);
+    _visas
+      ..clear()
+      ..addAll(draft.visas);
+    _transport
+      ..clear()
+      ..addAll(draft.transport);
+    _services
+      ..clear()
+      ..addAll(draft.services);
+    _payments
+      ..clear()
+      ..addAll(draft.payments);
+    _hotelKeys
+      ..clear()
+      ..addAll([for (var i = 0; i < _hotels.length; i++) _nextLineKey++]);
+    _visaKeys
+      ..clear()
+      ..addAll([for (var i = 0; i < _visas.length; i++) _nextLineKey++]);
+    _transportKeys
+      ..clear()
+      ..addAll(
+          [for (var i = 0; i < _transport.length; i++) _nextLineKey++]);
+    _serviceKeys
+      ..clear()
+      ..addAll([for (var i = 0; i < _services.length; i++) _nextLineKey++]);
+  }
+
+  /// The reopen banner: loading / failed / summary-only states, in
+  /// plain words, above every step so it cannot be missed.
+  Widget _existingBanner() {
+    if (_loadingExisting) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+        child: LinearProgressIndicator(),
+      );
+    }
+    final String? message = _existingError ??
+        (_existingSummaryOnly
+            ? 'This quotation was saved in the Sheets system — its '
+                'lines and prices are stored there and cannot be '
+                'loaded here yet, so the fields below start blank. '
+                'Do not save from this screen unless you mean to '
+                'replace the saved quotation.'
+            : null);
+    if (message == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: cc.warning.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cc.warning.withValues(alpha: .45)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, size: 16, color: cc.warning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: AppType.bodySmall(color: cc.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// The pre-fill rate for a master row: B2B quotations use the B2B rate.
@@ -619,6 +796,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             current: _step,
             onTap: (i) => setState(() => _step = i),
           ),
+          _existingBanner(),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpace.md),
@@ -1681,7 +1859,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           onChanged: (d) => setState(() {
                             _discountType = d ?? _discountType;
                             if (_discountType == DiscountType.none) {
-                              _discountValue = 0;
+                              _discountValue = null;
                             }
                           }),
                         ),
@@ -1693,7 +1871,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       height: 48,
                       child: TextFormField(
                         key: const ValueKey('discount-value'),
-                        initialValue: _fmtNum(_discountValue),
+                        // Blank (null) shows an empty field — never a
+                        // fake 0 (V-19 D1).
+                        initialValue: _discountValue == null
+                            ? ''
+                            : _fmtNum(_discountValue!),
                         enabled: _discountType != DiscountType.none,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
@@ -1702,10 +1884,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           hint: _discountValueHint(),
                         ),
                         onChanged: (v) {
-                          final parsed = double.tryParse(v);
-                          if (parsed != null) {
-                            setState(() => _discountValue = parsed);
-                          }
+                          // Clearing the field (or typing something
+                          // unparseable) is BLANK = no discount —
+                          // it must not keep a stale value (V-19 D1).
+                          setState(() => _discountValue = double.tryParse(v));
                         },
                       ),
                     ),
@@ -2157,6 +2339,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ],
             ),
           ),
+        // Download / share the stored PDF (owner order 2026-11-28).
+        // Shown once this quotation has a number; the actions enable
+        // when a PDF is actually stored (fresh save, explicit Drive
+        // store, or the reopened document's pointer) and stay
+        // disabled with the reason otherwise.
+        if (_header.quotationNo.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          QuotationPdfActions(
+            number: _saved?.quotationNo ?? _header.quotationNo,
+            customer: _header.customer,
+            pdfUrl: _driveResult?.pdfUrl ??
+                _saved?.pdfUrl ??
+                (_storedPdfUrl.isEmpty ? null : _storedPdfUrl),
+            driveFileId: _driveResult?.driveFileId ??
+                _saved?.driveFileId ??
+                (_storedDriveFileId.isEmpty ? null : _storedDriveFileId),
+            whatsappPhone: _header.whatsapp,
+            email: _header.email,
+          ),
+        ],
         const SizedBox(height: 16),
         _blockTitle('Change status'),
         _blockNote(

@@ -35,10 +35,13 @@
 /// (server-written on save; console-saved quotations only — the 322
 /// historical Sheets rows are NOT in it until a backfill or the live
 /// `list` action lands, deploy-gated). Masters come from an injected
-/// source; the default is a labelled MOCK (sample rows, rates 0 — never
-/// invented real rates) until the additive `masters` script action is
-/// approved and deployed. `mastersIsMock` tells the UI which it is.
-/// Bookings, voucher and status go live through the gateway.
+/// source; the default is the live-first fallback chain (Batch 3):
+/// the native `quotationMasters` read when the server engine serves
+/// it, else the labelled MOCK (sample rows, rates 0 — never invented
+/// real rates) — sheet mode answers "unsupported action", so the
+/// wizard keeps showing the labelled samples exactly as before.
+/// `mastersIsMock` tells the UI which it is. Bookings, voucher and
+/// status go live through the gateway.
 ///
 /// No secret ever passes through this file: no token, no URL, no
 /// password. Tests use "test-token-placeholder" — and only in the fake
@@ -206,7 +209,10 @@ class QuotationDraft {
   final List<QuotationPayment> payments;
   final double roe;
   final DiscountType discountType;
-  final double discountValue;
+
+  /// The discount value as typed, or null while BLANK (no discount —
+  /// sheet `discBlank`, V-19 D1; see [QuotationPricing.discountValue]).
+  final double? discountValue;
   final DocumentTheme theme;
   final DocumentLanguage language;
   final String preparedBy;
@@ -217,7 +223,34 @@ class QuotationDraft {
       : '${d.year}-${d.month.toString().padLeft(2, '0')}-'
           '${d.day.toString().padLeft(2, '0')}';
 
+  /// V-19 D7: round a stored total to the sheet's stored precision
+  /// (PKR figures 0dp, SAR figures 2dp). Dart's roundToDouble is
+  /// ties-away-from-zero — identical to the sheet's roundTo_ for the
+  /// positive amounts stored here.
+  static double _roundTo(double v, int dp) {
+    final f = dp == 0 ? 1.0 : 100.0;
+    return (v * f).roundToDouble() / f;
+  }
+
   Map<String, dynamic> toJson() {
+    // Batch 3 (totals decision, web-native programme): the client
+    // sends the totals it computed with the SAME grammar the stored
+    // PDF prints (`liveQuotationPricing` — the on-screen summary and
+    // the PDF path share it, so the stored total always equals the
+    // printed total). The server stores them verbatim
+    // (`totalsSource: "client"`) and never recomputes money from an
+    // unproven grammar — the sheet's rounding/allocation rules are
+    // UNVERIFIED (V-19) and are never guessed. Additive keys: a
+    // payload without them still saves (totals stay absent).
+    final totals = liveQuotationPricing(
+      hotels: hotels,
+      visas: visas,
+      transport: transport,
+      services: services,
+      roe: roe,
+      discountType: discountType,
+      discountValue: discountValue,
+    );
     return {
       'typeCode': type.code,
       'clientType': clientType.label,
@@ -300,7 +333,20 @@ class QuotationDraft {
       'pricing': {
         'roe': roe,
         'discountType': discountType.label,
+        // V-19 D1: a blank value travels as null + discBlank — never
+        // coerced to 0 (the sheet's discBlank guard refuses to
+        // discount while the value is blank; a coerced 0 defeated it
+        // and produced NET 0 for "Round To Total").
         'discountValue': discountValue,
+        'discBlank': discountValue == null,
+        // Batch 3 additive totals (see the note at the top of toJson):
+        // the four totals the server stores verbatim. V-19 D7: rounded
+        // at this boundary to the sheet's stored figures (PKR 0dp,
+        // SAR 2dp) so stored == central-DB numbers exactly.
+        'grossTotalSar': _roundTo(totals.grossTotalSar, 2),
+        'grossTotalPkr': _roundTo(totals.grossTotalPkr, 0),
+        'netTotalSar': _roundTo(totals.netTotalSar, 2),
+        'netTotalPkr': _roundTo(totals.netTotalPkr, 0),
       },
       'payments': [
         for (final p in payments)
@@ -315,6 +361,206 @@ class QuotationDraft {
       'status': status.label,
     };
   }
+
+  /// Inverse of [toJson] — rebuilds a draft from a stored quotation
+  /// payload (the native engine keeps the complete payload verbatim
+  /// on `quotations/{number}`; see `writeQuotation` in
+  /// `functions/quotation-native.js`). This is what makes REOPEN
+  /// work: without it the builder opened saved quotations with only
+  /// a header and every line blank (Step E follow-up, 2026-11-28).
+  ///
+  /// Parsing is tolerant, never throwing: unknown enum labels fall
+  /// back to the safe default (type → [QuotationType.customOther],
+  /// which shows every block so nothing is hidden), missing numbers
+  /// read 0, missing strings read ''. [quotationNo] is stamped onto
+  /// the header (the payload itself does not carry it — the document
+  /// id is the number). [theme] / [language] are not in the payload
+  /// either (theme rides on the document's top-level field); the
+  /// caller supplies what it knows.
+  factory QuotationDraft.fromJson(
+    Map<String, dynamic> json, {
+    required String quotationNo,
+    DocumentTheme theme = DocumentTheme.premium,
+    DocumentLanguage language = DocumentLanguage.english,
+    String preparedByFallback = '',
+  }) {
+    final customer = _jsonMap(json['customer']);
+    final trip = _jsonMap(json['trip']);
+    final lines = _jsonMap(json['lines']);
+    final pricing = _jsonMap(json['pricing']);
+    final preparedBy = _jsonString(trip['preparedBy']);
+    return QuotationDraft(
+      type: QuotationType.values.firstWhere(
+        (t) => t.code == _jsonString(json['typeCode']),
+        orElse: () => QuotationType.customOther,
+      ),
+      clientType: QuotationClientType.values.firstWhere(
+        (c) => c.label == _jsonString(json['clientType']),
+        orElse: () => QuotationClientType.b2c,
+      ),
+      header: QuotationHeader(
+        clientType: QuotationClientType.values.firstWhere(
+          (c) => c.label == _jsonString(json['clientType']),
+          orElse: () => QuotationClientType.b2c,
+        ),
+        quotationNo: quotationNo,
+        status: QuotationStatus.values.firstWhere(
+          (s) => s.label == _jsonString(json['status']),
+          orElse: () => QuotationStatus.draft,
+        ),
+        customer: _jsonString(customer['name']),
+        contact: _jsonString(customer['contact']),
+        whatsapp: _jsonString(customer['whatsapp']),
+        email: _jsonString(customer['email']),
+        nationality: _jsonString(customer['nationality']),
+        city: _jsonString(customer['city']),
+        adults: _jsonInt(trip['adults']),
+        children: _jsonInt(trip['children']),
+        infants: _jsonInt(trip['infants']),
+        takeOff: _parseDate(trip['takeOff']),
+        returnDate: _parseDate(trip['return']),
+        preparedBy: preparedBy.isNotEmpty ? preparedBy : preparedByFallback,
+      ),
+      hotels: [
+        for (final h in _jsonList(lines['hotels']))
+          HotelLine(
+            city: _jsonString(h['city']),
+            hotel: _jsonString(h['hotel']),
+            stars: _jsonString(h['stars']),
+            metersFromHaram: _jsonString(h['metersFromHaram']),
+            roomType: _jsonString(h['roomType']),
+            rooms: _jsonInt(h['rooms']),
+            pax: _jsonInt(h['pax']),
+            checkIn: _parseDate(h['checkIn']),
+            checkOut: _parseDate(h['checkOut']),
+            rateSar: _jsonDouble(h['rateSar']),
+            basis: RateBasis.values.firstWhere(
+              (b) => b.label == _jsonString(h['basis']),
+              orElse: () => RateBasis.perRoom,
+            ),
+            extraBeds: _jsonInt(h['extraBeds']),
+            extraBedRatePerNightSar:
+                _jsonDouble(h['extraBedRatePerNightSar']),
+          ),
+      ],
+      visas: [
+        for (final v in _jsonList(lines['visas']))
+          VisaLine(
+            visaType: _jsonString(v['visaType']),
+            duration: _jsonString(v['duration']),
+            category: _jsonString(v['category']).isEmpty
+                ? 'Adult'
+                : _jsonString(v['category']),
+            pax: _jsonInt(v['pax']),
+            rateSar: _jsonDouble(v['rateSar']),
+          ),
+      ],
+      transport: [
+        for (final t in _jsonList(lines['transport']))
+          TransportLine(
+            service: _jsonString(t['service']),
+            route: _jsonString(t['route']),
+            vehicle: _jsonString(t['vehicle']),
+            date: _parseDate(t['date']),
+            basis: RateBasis.values.firstWhere(
+              (b) => b.label == _jsonString(t['basis']),
+              orElse: () => RateBasis.perVehicle,
+            ),
+            qty: _jsonInt(t['qty']),
+            rate: _jsonDouble(t['rate']),
+            currency: _jsonString(t['currency']).isEmpty
+                ? 'SAR'
+                : _jsonString(t['currency']),
+            category: _jsonString(t['category']),
+          ),
+      ],
+      services: [
+        for (final s in _jsonList(lines['services']))
+          ServiceLine(
+            service: _jsonString(s['service']),
+            route: _jsonString(s['route']),
+            details: _jsonString(s['details']),
+            travelClass: _jsonString(s['travelClass']),
+            type: _jsonString(s['type']),
+            date: _parseDate(s['date']),
+            basis: RateBasis.values.firstWhere(
+              (b) => b.label == _jsonString(s['basis']),
+              orElse: () => RateBasis.perPerson,
+            ),
+            qty: _jsonInt(s['qty']),
+            rate: _jsonDouble(s['rate']),
+            currency: _jsonString(s['currency']).isEmpty
+                ? 'SAR'
+                : _jsonString(s['currency']),
+            category: _jsonString(s['category']),
+          ),
+      ],
+      payments: [
+        for (final p in _jsonList(json['payments']))
+          QuotationPayment(
+            date: _parseDate(p['date']),
+            method: _jsonString(p['method']),
+            reference: _jsonString(p['reference']),
+            amountPkr: _jsonDouble(p['amountPkr']),
+            recordedBy: _jsonString(p['recordedBy']),
+          ),
+      ],
+      roe: pricing['roe'] == null
+          ? QuotationPricing.defaultRoe
+          : _jsonDouble(pricing['roe']),
+      discountType: DiscountType.values.firstWhere(
+        (d) => d.label == _jsonString(pricing['discountType']),
+        orElse: () => DiscountType.none,
+      ),
+      // V-19 D1: blank stays blank. discBlank (or a missing /
+      // unparseable value) → null; a stored number (incl. a typed 0
+      // from older saves) is preserved exactly as stored.
+      discountValue: pricing['discBlank'] == true
+          ? null
+          : _jsonDoubleOrNull(pricing['discountValue']),
+      theme: theme,
+      language: language,
+      preparedBy: preparedBy.isNotEmpty ? preparedBy : preparedByFallback,
+      status: QuotationStatus.values.firstWhere(
+        (s) => s.label == _jsonString(json['status']),
+        orElse: () => QuotationStatus.draft,
+      ),
+    );
+  }
+}
+
+/// Tolerant JSON readers for [QuotationDraft.fromJson]: a stored
+/// payload must never crash the reopen path. Numbers may arrive as
+/// int/double (Firestore) or numeric strings (migration tooling).
+Map<String, dynamic> _jsonMap(Object? v) =>
+    v is Map<String, dynamic> ? v : const {};
+
+List<Map<String, dynamic>> _jsonList(Object? v) => [
+      if (v is List)
+        for (final e in v)
+          if (e is Map<String, dynamic>) e,
+    ];
+
+String _jsonString(Object? v) => v == null ? '' : '$v';
+
+double _jsonDouble(Object? v) {
+  if (v is num) return v.toDouble();
+  if (v is String) return double.tryParse(v) ?? 0;
+  return 0;
+}
+
+/// Nullable variant for the discount value (V-19 D1): missing /
+/// unparseable reads as BLANK (null), never as a typed 0.
+double? _jsonDoubleOrNull(Object? v) {
+  if (v is num) return v.toDouble();
+  if (v is String) return double.tryParse(v);
+  return null;
+}
+
+int _jsonInt(Object? v) {
+  if (v is num) return v.toInt();
+  if (v is String) return int.tryParse(v) ?? (double.tryParse(v)?.toInt() ?? 0);
+  return 0;
 }
 
 /// What a successful save returns. [quotationNo] is the real number
@@ -461,6 +707,12 @@ Future<Map<String, dynamic>?> _defaultDocSettingsLoader() async {
 /// script has no masters action yet); the mock is the local default.
 abstract class QuotationMastersSource {
   Future<List<MasterRow>> fetch(MasterKind kind);
+
+  /// True while the rows this source serves are the labelled mock
+  /// (SAMPLE rows, rates 0). The UI must say so via
+  /// [QuotationAdapter.mastersIsMock]. The live source is never mock;
+  /// the fallback chain reports mock until a live fetch succeeds.
+  bool get isMock;
 }
 
 /// LOCAL ONLY — clearly-labelled sample rows so the wizard UI can be
@@ -470,6 +722,9 @@ abstract class QuotationMastersSource {
 /// presented as real workbook rates.
 class MockQuotationMastersSource implements QuotationMastersSource {
   const MockQuotationMastersSource();
+
+  @override
+  bool get isMock => true;
 
   @override
   Future<List<MasterRow>> fetch(MasterKind kind) async {
@@ -521,20 +776,47 @@ class MockQuotationMastersSource implements QuotationMastersSource {
 }
 
 /// Live masters source — implemented against the deploy-gated additive
-/// `masters` script action (contract §7.5). Until that action exists the
-/// script answers "unknown action" and this maps it to the deploy-gated
-/// message; it never invents rows and never falls back to the mock
-/// silently.
+/// `masters` script action (contract §7.5) and, in the web-native
+/// programme, the native `quotationMasters` gateway action (same wire
+/// shape: `{kind}` → `{rows}`). Until an engine serves it the sheet
+/// channel answers "unsupported action" and this maps it to the
+/// deploy-gated message; it never invents rows and never falls back
+/// to the mock by itself (the labelled fallback is
+/// [FallbackQuotationMastersSource]).
 class LiveQuotationMastersSource implements QuotationMastersSource {
   const LiveQuotationMastersSource(this.transport);
 
   final QuotationTransport transport;
 
   @override
+  bool get isMock => false;
+
+  @override
   Future<List<MasterRow>> fetch(MasterKind kind) async {
+    // Batch 3 mapping (transport/ziyarat picker): the workbook keeps
+    // TRANSPORT and ZIYARAT as two masters (S1 §20/§21) and the
+    // native store keeps both kinds for migration fidelity, but the
+    // wizard's Transport & Ziyarat block is ONE picker
+    // (QuotationType sections 'T'). So a Dart `transport` fetch
+    // merges the two server kinds — transport rows first, then
+    // ziyarat, each in stored order — all tagged MasterKind.transport
+    // (they are picked into TransportLine either way). Every other
+    // Dart kind maps 1:1 to its server kind.
+    final serverKinds = kind == MasterKind.transport
+        ? const ['transport', 'ziyarat']
+        : [kind.name];
+    final out = <MasterRow>[];
+    for (final serverKind in serverKinds) {
+      out.addAll(await _fetchServerKind(kind, serverKind));
+    }
+    return out;
+  }
+
+  Future<List<MasterRow>> _fetchServerKind(
+      MasterKind kind, String serverKind) async {
     late final Map<String, dynamic> result;
     try {
-      result = await transport.call('quotationMasters', {'kind': kind.name});
+      result = await transport.call('quotationMasters', {'kind': serverKind});
     } on QuotationAdapterException catch (e) {
       if (e.message.contains('unsupported action')) {
         throw const QuotationAdapterException(
@@ -577,6 +859,54 @@ class LiveQuotationMastersSource implements QuotationMastersSource {
   }
 }
 
+/// Live-first masters chain (Batch 3, web-native programme): try the
+/// live source; ONLY the deploy-gated signal (`masters_deploy_gated`
+/// — the sheet engine does not serve masters) falls back to the
+/// labelled mock. Any other failure (network, gateway) propagates
+/// honestly — a real failure must never silently become sample data.
+///
+/// This is how the wizard runs on native masters behind the
+/// server-side `QUOTATION_ENGINE` flag without the client knowing
+/// the flag: sheet mode answers unsupported → mock rows, labelled
+/// SAMPLE exactly as before (visible behaviour unchanged); native
+/// mode answers real rows from `quotationMasters/{kind}`.
+///
+/// [isMock] tracks the last fetch outcome in a STATIC (the same
+/// pattern as the adapter's skip counters — this class is const-
+/// constructed as the adapter default, so it cannot hold mutable
+/// per-instance state; each screen reads the flag right after its
+/// own load, so sharing is harmless). It starts `true` — the
+/// conservative label — until a live fetch actually succeeds.
+class FallbackQuotationMastersSource implements QuotationMastersSource {
+  const FallbackQuotationMastersSource({
+    required this.live,
+    this.mock = const MockQuotationMastersSource(),
+  });
+
+  final QuotationMastersSource live;
+  final QuotationMastersSource mock;
+
+  static bool _usedMock = true;
+
+  @override
+  bool get isMock => _usedMock;
+
+  @override
+  Future<List<MasterRow>> fetch(MasterKind kind) async {
+    try {
+      final rows = await live.fetch(kind);
+      _usedMock = false;
+      return rows;
+    } on QuotationAdapterException catch (e) {
+      if (e.code == 'masters_deploy_gated') {
+        _usedMock = true;
+        return mock.fetch(kind);
+      }
+      rethrow;
+    }
+  }
+}
+
 /// Where the list reads from. The default reads the Firestore
 /// `quotations` mirror (server-written on save). Tests inject canned rows.
 abstract class QuotationListSource {
@@ -602,6 +932,63 @@ class FirestoreQuotationListSource implements QuotationListSource {
   }
 }
 
+/// One saved quotation as read back for REOPEN (Step E follow-up,
+/// 2026-11-28). [draft] is the full hydrated draft when the stored
+/// document carries the complete payload (native engine docs); it is
+/// null for summary-only mirror docs (sheet engine), where the lines
+/// live in the Sheets system and cannot be loaded here — the UI must
+/// say so honestly instead of opening blank fields that look saved.
+class SavedQuotation {
+  const SavedQuotation({
+    required this.number,
+    required this.draft,
+    required this.status,
+    required this.customer,
+    required this.preparedBy,
+    required this.theme,
+    required this.pdfUrl,
+    required this.driveFileId,
+  });
+
+  final String number;
+
+  /// The full draft, or null when only the summary mirror exists.
+  final QuotationDraft? draft;
+  final QuotationStatus status;
+  final String customer;
+  final String preparedBy;
+  final DocumentTheme theme;
+
+  /// Stored PDF pointer ('' until a PDF is stored).
+  final String pdfUrl;
+  final String driveFileId;
+
+  bool get hasFullRecord => draft != null;
+}
+
+/// Where one saved quotation document reads from. The default reads
+/// the Firestore `quotations/{number}` document (the same collection
+/// the list reads — full records in native mode, summary mirror in
+/// sheet mode). Tests inject canned documents.
+abstract class QuotationDocSource {
+  Future<Map<String, dynamic>?> fetchDoc(String number);
+}
+
+/// Firestore single-document source. A missing document reads null.
+class FirestoreQuotationDocSource implements QuotationDocSource {
+  const FirestoreQuotationDocSource();
+
+  @override
+  Future<Map<String, dynamic>?> fetchDoc(String number) async {
+    final snap = await FirebaseFirestore.instance
+        .collection('quotations')
+        .doc(number)
+        .get();
+    if (!snap.exists) return null;
+    return {'number': snap.id, ...?snap.data()};
+  }
+}
+
 /// The seam the wizard calls. Implemented by the ADAPTER specialist;
 /// see PHASE-1-ADAPTER-CONTRACT.md §1.
 abstract class QuotationAdapter {
@@ -611,6 +998,12 @@ abstract class QuotationAdapter {
   /// parsed are skipped, never invented, and counted in
   /// [lastListSkipped].)
   Future<List<QuotationRow>> listQuotations();
+
+  /// One saved quotation for reopening in the builder. Returns null
+  /// when no document exists for [number]. When the document is a
+  /// summary-only mirror (sheet engine), [SavedQuotation.draft] is
+  /// null — the caller must not pretend the lines loaded.
+  Future<SavedQuotation?> getQuotation(String number);
 
   /// One master tab's rows, in workbook order.
   Future<List<MasterRow>> getMasters(MasterKind kind);
@@ -749,7 +1142,8 @@ String _draftJourneyRoute(List<TransportLine> transport) {
 }
 
 /// The wired adapter: gateway transport + Firestore mirror list +
-/// injected masters source (mock by default).
+/// injected masters source (live-first fallback chain by default —
+/// Batch 3; see [FallbackQuotationMastersSource]).
 ///
 /// The constructor is `const` deliberately: the wizard's widgets may
 /// default to `const LiveQuotationAdapter()` or fall back to a non-const
@@ -762,15 +1156,26 @@ class LiveQuotationAdapter implements QuotationAdapter {
   const LiveQuotationAdapter({
     QuotationTransport? transport,
     QuotationListSource? listSource,
+    QuotationDocSource? docSource,
     QuotationMastersSource? mastersSource,
     this._docSettingsLoader,
     this._pdfRenderer,
   })  : _transport = transport ?? const GatewayQuotationTransport(),
         _listSource = listSource ?? const FirestoreQuotationListSource(),
-        _mastersSource = mastersSource ?? const MockQuotationMastersSource();
+        _docSource = docSource ?? const FirestoreQuotationDocSource(),
+        // Batch 3: the default masters source is the live-first
+        // fallback chain on the gateway transport (the only
+        // transport the app wires). Sheet mode → labelled mock,
+        // exactly as before; native mode → real masters. Tests
+        // inject `mastersSource` to control masters behaviour.
+        _mastersSource = mastersSource ??
+            const FallbackQuotationMastersSource(
+              live: LiveQuotationMastersSource(GatewayQuotationTransport()),
+            );
 
   final QuotationTransport _transport;
   final QuotationListSource _listSource;
+  final QuotationDocSource _docSource;
   final QuotationMastersSource _mastersSource;
 
   /// D-09: document-settings loader (null = the Firestore default) and
@@ -783,7 +1188,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
   static int _lastBookingsSkipped = 0;
 
   @override
-  bool get mastersIsMock => _mastersSource is MockQuotationMastersSource;
+  bool get mastersIsMock => _mastersSource.isMock;
 
   @override
   int get lastListSkipped => _lastListSkipped;
@@ -808,11 +1213,57 @@ class LiveQuotationAdapter implements QuotationAdapter {
     return out;
   }
 
+  @override
+  Future<SavedQuotation?> getQuotation(String number) async {
+    final doc = await _docSource.fetchDoc(number);
+    if (doc == null) return null;
+    final theme = DocumentTheme.values.firstWhere(
+      (t) => t.code == _jsonString(doc['theme']),
+      orElse: () => DocumentTheme.premium,
+    );
+    final status = QuotationStatus.values.firstWhere(
+      (s) => s.label == _jsonString(doc['status']),
+      orElse: () => QuotationStatus.draft,
+    );
+    final preparedBy = _jsonString(doc['preparedBy']);
+    // The native engine stores the complete payload verbatim under
+    // `quotation`; the sheet mirror does not. Only a real payload
+    // hydrates a draft — a summary-only doc returns draft: null so
+    // the builder can say so instead of opening blank fields.
+    final payload = doc['quotation'];
+    final draft = payload is Map<String, dynamic>
+        ? QuotationDraft.fromJson(
+            payload,
+            quotationNo: number,
+            theme: theme,
+            preparedByFallback: preparedBy,
+          )
+        : null;
+    return SavedQuotation(
+      number: number,
+      draft: draft,
+      status: status,
+      customer: _jsonString(doc['customer']),
+      preparedBy: preparedBy,
+      theme: theme,
+      pdfUrl: _jsonString(doc['pdfUrl']),
+      driveFileId: _jsonString(doc['driveFileId']),
+    );
+  }
+
   QuotationRow? _quotationRow(Map<String, dynamic> r) {
     final number = '${r['number'] ?? ''}';
     if (number.isEmpty) return null;
     final date = _parseDate(r['date']) ?? _parseDate(r['updatedAt']);
     if (date == null) return null;
+    // Native docs carry the full payload under `quotation`; the
+    // summary fields are lifted from it at write time. Fall back to
+    // the payload when a summary field is missing/zero (docs written
+    // before the Batch 3 totals landed, or a totals-less re-save) —
+    // the list must show the real total, never a Rs 0 it can avoid.
+    final payload = _jsonMap(r['quotation']);
+    final payloadPricing = _jsonMap(payload['pricing']);
+    final payloadTrip = _jsonMap(payload['trip']);
     QuotationType? type;
     for (final t in QuotationType.values) {
       if (t.code == '${r['type'] ?? ''}') type = t;
@@ -832,16 +1283,36 @@ class LiveQuotationAdapter implements QuotationAdapter {
       if (s.label == '${r['status'] ?? ''}') status = s;
     }
     if (status == null) return null;
+    var netTotalPkr = _jsonDouble(r['netTotalPkr']);
+    if (netTotalPkr == 0) {
+      netTotalPkr = _jsonDouble(payloadPricing['netTotalPkr']);
+    }
+    var totalPax = _jsonInt(r['totalPax']);
+    if (totalPax == 0) {
+      totalPax = _jsonInt(payloadTrip['adults']) +
+          _jsonInt(payloadTrip['children']) +
+          _jsonInt(payloadTrip['infants']);
+    }
+    var customer = '${r['customer'] ?? ''}';
+    if (customer.isEmpty) {
+      customer = _jsonString(_jsonMap(payload['customer'])['name']);
+    }
     return QuotationRow(
       number: number,
       date: date,
-      customer: '${r['customer'] ?? ''}',
+      customer: customer,
       type: type,
       clientType: clientType,
-      totalPax: (r['totalPax'] as num?)?.toInt() ?? 0,
-      netTotalPkr: (r['netTotalPkr'] as num?)?.toDouble() ?? 0,
+      totalPax: totalPax,
+      netTotalPkr: netTotalPkr,
       status: status,
       preparedBy: '${r['preparedBy'] ?? ''}',
+      pdfUrl: _jsonString(r['pdfUrl']),
+      driveFileId: _jsonString(r['driveFileId']),
+      theme: DocumentTheme.values.firstWhere(
+        (t) => t.code == _jsonString(r['theme']),
+        orElse: () => DocumentTheme.premium,
+      ),
     );
   }
 
@@ -1167,6 +1638,11 @@ class UnconnectedQuotationAdapter implements QuotationAdapter {
 
   @override
   Future<List<QuotationRow>> listQuotations() async {
+    throw const QuotationAdapterException(_message);
+  }
+
+  @override
+  Future<SavedQuotation?> getQuotation(String number) async {
     throw const QuotationAdapterException(_message);
   }
 

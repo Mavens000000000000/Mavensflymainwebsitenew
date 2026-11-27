@@ -523,7 +523,7 @@ class QuotationPricing {
     this.pkrItems = 0,
     this.roe = defaultRoe,
     this.discountType = DiscountType.none,
-    this.discountValue = 0,
+    this.discountValue,
   });
 
   /// Per-quotation ROE: 1 SAR = PKR. Default 77.
@@ -538,7 +538,13 @@ class QuotationPricing {
   final double pkrItems;
   final double roe;
   final DiscountType discountType;
-  final double discountValue;
+
+  /// The discount value as typed, or null while the field is BLANK.
+  /// Blank means NO discount at all — the sheet engine's `discBlank`
+  /// guard (V-19 D1): picking "Round To Total" before typing a target
+  /// must never read as a target of 0 (that produced NET 0). A typed
+  /// 0 is a real value and behaves like the sheet's typed 0.
+  final double? discountValue;
 
   double get grossTotalSar =>
       hotelSubtotalSar +
@@ -550,20 +556,22 @@ class QuotationPricing {
   double get grossTotalPkr => sarInPkr + pkrItems;
 
   double get discountPkr {
+    final dv = discountValue;
+    if (dv == null) return 0; // blank value → no discount (sheet discBlank)
     switch (discountType) {
       case DiscountType.none:
         return 0;
       case DiscountType.percentage:
-        return grossTotalPkr * discountValue / 100;
+        return grossTotalPkr * dv / 100;
       case DiscountType.sarAmount:
-        return discountValue * roe;
+        return dv * roe;
       case DiscountType.pkrAmount:
-        return discountValue;
+        return dv;
       case DiscountType.roundToTotal:
         // "Round To Total": the NET is the stated total; the discount is
         // whatever bridges gross → that total. discountValue carries the
         // target NET TOTAL (PKR) in that mode.
-        return grossTotalPkr - discountValue;
+        return grossTotalPkr - dv;
     }
   }
 

@@ -21,6 +21,7 @@ import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
 import 'admin_quotation_models.dart';
 import 'quotation_adapter.dart';
+import 'quotation_pdf_actions.dart';
 
 /// A confirmed booking. NOTE: no amount fields exist on this class —
 /// bookings carry no money by design (operations-safe).
@@ -444,6 +445,17 @@ class _VouchersTabState extends State<_VouchersTab> {
                         style:
                             AppType.bodySmall(color: cc.textPrimary),
                       ),
+                    // Download / share the voucher PDF (owner order
+                    // 2026-11-28). The voucher number is real; the
+                    // actions enable only when the PDF link came
+                    // back with the issuance.
+                    const SizedBox(height: 8),
+                    QuotationPdfActions(
+                      number: _issued!.voucherNo,
+                      customer: '',
+                      kindLabel: 'Voucher',
+                      pdfUrl: _issued!.pdfUrl,
+                    ),
                   ],
                 ),
               ),
