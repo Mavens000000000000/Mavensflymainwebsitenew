@@ -43,10 +43,12 @@ Future<void> deliverPdf(Uint8List bytes, String title) async {
   final name = pdfFileName(title);
   try {
     await downloadPdfBytes(bytes, name);
-  } catch (e) {
+  } catch (_) {
     // A download that fails does so silently in the browser; without this the
-    // press is indistinguishable from a working one.
-    showRootSnack('Could not save $name. $e', error: true);
+    // press is indistinguishable from a working one. Plain words only —
+    // no raw exception text for the operator (Console UX Phase 1, item 18).
+    showRootSnack('Could not save $name to your downloads. Try again.',
+        error: true);
     rethrow;
   }
   showRootSnack('Saved $name to your downloads.');
