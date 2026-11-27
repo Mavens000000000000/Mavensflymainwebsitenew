@@ -298,6 +298,13 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   bool _navCollapsed = false;
   bool _remindersSent = false;
 
+  /// The console Scaffold's key. The top bar's menu button opens the
+  /// drawer through this key, NOT Scaffold.of(context): the callback
+  /// is created in _console with the ValueListenableBuilder's context,
+  /// which sits ABOVE this Scaffold — Scaffold.of from there throws
+  /// "does not contain a Scaffold" (live crash, 2026-11-26).
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
   @override
   void initState() {
     super.initState();
@@ -334,19 +341,14 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   /// what this codebase does, and without this wrapper they would stay
   /// white over a dark console.
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-        valueListenable: consoleBrightness,
-        builder: (context, _, _) => Theme(
-          data: consoleTheme(cc, Theme.of(context)),
-          child: _console(context),
-        ),
-      );
-
-  Widget _console(BuildContext context) {
-    final self = ref.watch(staffSelfProvider);
-    final me = self.value;
+  Widget build(BuildContext context) {
     // Fire follow-up-due reminders once per console session, as soon
-    // as the lead pipeline has loaded.
+    // as the lead pipeline has loaded. This listen lives in build —
+    // NOT in _console, which runs inside the ValueListenableBuilder's
+    // builder below: ref.listen from there is outside this element's
+    // build phase and asserts in debug ("ref.listen can only be used
+    // within the build method of a ConsumerWidget"), and in release
+    // it re-registers a listener on every brightness rebuild.
     ref.listen(leadsProvider, (_, next) {
       final leads = next.value;
       if (leads != null && !_remindersSent) {
@@ -354,6 +356,18 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         ref.read(adminRepoProvider).sendFollowUpReminders(leads);
       }
     });
+    return ValueListenableBuilder<bool>(
+      valueListenable: consoleBrightness,
+      builder: (context, _, _) => Theme(
+        data: consoleTheme(cc, Theme.of(context)),
+        child: _console(context),
+      ),
+    );
+  }
+
+  Widget _console(BuildContext context) {
+    final self = ref.watch(staffSelfProvider);
+    final me = self.value;
     // Still looking. Rendering the lockout here is how the Super Admin
     // got told they had no access on every cold load: the role read had
     // simply not come back yet, and "no value" is not "no access".
@@ -511,6 +525,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         );
 
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: cc.paper,
       drawer: wide
           ? null
@@ -530,7 +545,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                   me: me,
                   showMenuButton: !wide,
                   onMenuPressed: () =>
-                      Scaffold.of(context).openDrawer(),
+                      _scaffoldKey.currentState?.openDrawer(),
                   onBack: _back.isEmpty ? null : _goBack,
                   onForward: _forward.isEmpty ? null : _goForward,
                   // The breadcrumb's group jumps to the first section in
