@@ -41,6 +41,8 @@ class FakeQuotationAdapter implements QuotationAdapter {
     this.listRows = const [],
     this.listError,
     this.bookingsRows = const [],
+    this.savedQuotation,
+    this.getError,
   });
 
   final SaveMode saveMode;
@@ -51,14 +53,26 @@ class FakeQuotationAdapter implements QuotationAdapter {
   final QuotationAdapterException? listError;
   final List<AdminBooking> bookingsRows;
 
+  /// What `getQuotation` returns (reopen hydration tests).
+  final SavedQuotation? savedQuotation;
+  final QuotationAdapterException? getError;
+
   /// Every save call's `retryQuotationNo`, in order.
   final List<String?> saveRetries = [];
   int saveCalls = 0;
+  int getCalls = 0;
 
   @override
   Future<List<QuotationRow>> listQuotations() async {
     if (listError != null) throw listError!;
     return listRows;
+  }
+
+  @override
+  Future<SavedQuotation?> getQuotation(String number) async {
+    getCalls++;
+    if (getError != null) throw getError!;
+    return savedQuotation;
   }
 
   @override
@@ -165,7 +179,7 @@ final _readyHeader = QuotationHeader(
 /// 1 visa line (SAR 100 × 2 travellers = SAR 200).
 QuotationPricing _twoHotelsOneVisa({
   DiscountType discountType = DiscountType.none,
-  double discountValue = 0,
+  double? discountValue = 0,
 }) =>
     liveQuotationPricing(
       hotels: [
@@ -215,9 +229,12 @@ Future<void> _pumpBuilder(
 }
 
 /// Fill one priced visa line through the UI: Visas step → Add Adult line
-/// → Travellers 2 → Rate (SAR) 100 (SAR 200 total). The line fields carry
-/// stable keys (`visa-<n>-pax`, `visa-<n>-rate`); the label sits ABOVE the
-/// field, so the fields are found by key, not by label ancestry.
+/// → Visa type → Travellers 2 → Rate (SAR) 100 (SAR 200 total). The line
+/// fields carry stable keys (`visa-<n>-type`, `visa-<n>-pax`,
+/// `visa-<n>-rate`); the label sits ABOVE the field, so the fields are
+/// found by key, not by label ancestry. The visa TYPE must be filled:
+/// an unnamed line is excluded from totals (sheet parity, V-19 D6), so
+/// it would not count as priced and Save would stay blocked.
 Future<void> _addPricedVisaLine(WidgetTester tester) async {
   await tester.ensureVisible(find.text('Visas'));
   await tester.pumpAndSettle();
@@ -225,6 +242,12 @@ Future<void> _addPricedVisaLine(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Add Adult line'));
   await tester.pumpAndSettle();
+  final type = find.byWidgetPredicate(
+    (w) =>
+        w is TextFormField &&
+        (w.key as ValueKey<String>?)?.value.startsWith('visa-') == true &&
+        (w.key as ValueKey<String>?)?.value.endsWith('-type') == true,
+  );
   final travellers = find.byWidgetPredicate(
     (w) =>
         w is TextFormField &&
@@ -235,8 +258,10 @@ Future<void> _addPricedVisaLine(WidgetTester tester) async {
         w is TextFormField &&
         (w.key as ValueKey<String>?)?.value.endsWith('-rate') == true,
   );
+  expect(type, findsOneWidget);
   expect(travellers, findsOneWidget);
   expect(rate, findsOneWidget);
+  await tester.enterText(type, 'Umrah Visa');
   await tester.enterText(travellers, '2');
   await tester.enterText(rate, '100');
   await tester.pumpAndSettle();
@@ -284,6 +309,141 @@ void main() {
       );
       expect(p.discountPkr, 0);
       expect(p.netTotalPkr, 92400);
+    });
+  });
+
+  // ── V-19 pricing parity (D1/D2/D6) ───────────────────────────────────
+  // The sheet engine (computeQuotation_) is the parity target; see
+  // phase-a/V19-PARITY.md. TEST values only — never real rates.
+  group('V-19 parity — blank discount, hotel qty, unnamed lines', () {
+    test('D1: Round To Total with a BLANK value applies no discount '
+        '(net == gross, never NET 0)', () {
+      final p = _twoHotelsOneVisa(
+        discountType: DiscountType.roundToTotal,
+        discountValue: null,
+      );
+      expect(p.discountPkr, 0);
+      expect(p.netTotalPkr, p.grossTotalPkr);
+      expect(p.netTotalPkr, greaterThan(0));
+    });
+
+    test('D1: blank value = no discount for percentage / SAR / PKR too',
+        () {
+      for (final t in [
+        DiscountType.percentage,
+        DiscountType.sarAmount,
+        DiscountType.pkrAmount,
+      ]) {
+        final p = _twoHotelsOneVisa(discountType: t, discountValue: null);
+        expect(p.discountPkr, 0, reason: '$t with a blank value');
+        expect(p.netTotalPkr, p.grossTotalPkr,
+            reason: '$t with a blank value');
+      }
+    });
+
+    test('D1: a TYPED 0 is a real value (sheet parity) — Round To '
+        'Total target 0 means net 0', () {
+      final p = _twoHotelsOneVisa(
+        discountType: DiscountType.roundToTotal,
+        discountValue: 0,
+      );
+      expect(p.netTotalPkr, 0);
+    });
+
+    test('D2: hotel Per Night prices rate × pax × nights (sheet rule), '
+        'not × rooms', () {
+      final h = HotelLine(
+        hotel: 'Hotel A',
+        rooms: 5, // rooms must NOT drive a Per Night line
+        pax: 2,
+        rateSar: 100,
+        basis: RateBasis.perNight,
+        checkIn: DateTime(2026, 12, 1),
+        checkOut: DateTime(2026, 12, 6), // 5 nights
+      );
+      expect(hotelLineTotalSar(h), 100 * 2 * 5);
+    });
+
+    test('D2: every non-Per-Room hotel basis uses pax; Per Room uses '
+        'rooms', () {
+      HotelLine line(RateBasis b) => HotelLine(
+            hotel: 'Hotel A',
+            rooms: 3,
+            pax: 2,
+            rateSar: 100,
+            basis: b,
+            checkIn: DateTime(2026, 12, 1),
+            checkOut: DateTime(2026, 12, 4), // 3 nights
+          );
+      expect(hotelLineTotalSar(line(RateBasis.perRoom)), 100 * 3 * 3);
+      for (final b in [
+        RateBasis.perPerson,
+        RateBasis.perAdult,
+        RateBasis.perChild,
+        RateBasis.perInfant,
+        RateBasis.perNight,
+        RateBasis.perVehicle,
+        RateBasis.perTrip,
+        RateBasis.perGroup,
+        RateBasis.perTicket,
+        RateBasis.perService,
+      ]) {
+        expect(hotelLineTotalSar(line(b)), 100 * 2 * 3, reason: '$b');
+      }
+    });
+
+    test('D6: unnamed lines are excluded from totals (sheet rule)', () {
+      final p = liveQuotationPricing(
+        hotels: [
+          HotelLine(
+            hotel: '', // blank name — excluded even with rate + dates
+            rooms: 2,
+            pax: 2,
+            rateSar: 100,
+            checkIn: DateTime(2026, 12, 1),
+            checkOut: DateTime(2026, 12, 6),
+          ),
+          HotelLine(
+            hotel: 'Hotel B',
+            rooms: 1,
+            rateSar: 100,
+            checkIn: DateTime(2026, 12, 1),
+            checkOut: DateTime(2026, 12, 6),
+          ),
+        ],
+        visas: const [VisaLine(visaType: '', pax: 2, rateSar: 100)],
+        transport: const [TransportLine(service: '', qty: 1, rate: 200)],
+        services: const [ServiceLine(service: '', qty: 2, rate: 30)],
+        roe: 77,
+        discountType: DiscountType.none,
+        discountValue: null,
+      );
+      // Only the named hotel counts: 100 × 1 room × 5 nights.
+      expect(p.hotelSubtotalSar, 500);
+      expect(p.visaSubtotalSar, 0);
+      expect(p.transportSubtotalSar, 0);
+      expect(p.otherSubtotalSar, 0);
+      expect(p.grossTotalSar, 500);
+    });
+
+    test('D6: an unnamed line does not count as priced (readiness)', () {
+      final checks = quotationReadinessChecks(
+        header: _readyHeader,
+        clientType: QuotationClientType.b2c,
+        hotels: [
+          HotelLine(
+            hotel: '',
+            rooms: 1,
+            rateSar: 100,
+            checkIn: DateTime(2026, 12, 1),
+            checkOut: DateTime(2026, 12, 6),
+          ),
+        ],
+        visas: const [],
+        transport: const [],
+        services: const [],
+      );
+      expect(_checkOk(checks, 'At least one priced line'), isFalse);
     });
   });
 
@@ -450,6 +610,141 @@ void main() {
         find.text('Saved. Quotation number: MFLY-UMR-2026-0001'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('builder — reopen hydration (Step E follow-up)', () {
+    QuotationDraft hydratedDraft() => QuotationDraft(
+          type: QuotationType.umrahFullPackage,
+          clientType: QuotationClientType.b2c,
+          header: QuotationHeader(
+            quotationNo: 'MFLY-UMR-2026-0009',
+            customer: 'Hydrated Customer',
+            contact: '0300-1111111',
+            adults: 2,
+            takeOff: DateTime(2026, 12, 1),
+            returnDate: DateTime(2026, 12, 15),
+            preparedBy: 'Test User',
+          ),
+          hotels: const [],
+          visas: const [
+            VisaLine(visaType: 'Umrah Visa', pax: 2, rateSar: 100),
+          ],
+          transport: const [],
+          services: const [],
+          payments: const [],
+          roe: 77,
+          discountType: DiscountType.none,
+          discountValue: 0,
+          theme: DocumentTheme.premium,
+          language: DocumentLanguage.english,
+          preparedBy: 'Test User',
+        );
+
+    testWidgets(
+        'reopening a saved quotation repopulates fields and totals',
+        (tester) async {
+      final fake = FakeQuotationAdapter(
+        savedQuotation: SavedQuotation(
+          number: 'MFLY-UMR-2026-0009',
+          draft: hydratedDraft(),
+          status: QuotationStatus.draft,
+          customer: 'Hydrated Customer',
+          preparedBy: 'Test User',
+          theme: DocumentTheme.premium,
+          pdfUrl: 'https://drive.example/MFLY-UMR-2026-0009.pdf',
+          driveFileId: 'file-9',
+        ),
+      );
+      await _pumpBuilder(
+        tester,
+        fake,
+        header: const QuotationHeader(
+          quotationNo: 'MFLY-UMR-2026-0009',
+          customer: 'Hydrated Customer',
+          preparedBy: 'Test User',
+        ),
+      );
+
+      expect(fake.getCalls, 1);
+      // Customer field repopulated from the saved record.
+      expect(find.text('Hydrated Customer'), findsWidgets);
+      // No summary-only / error banner.
+      expect(find.textContaining('Sheets system'), findsNothing);
+      expect(find.textContaining('Could not load'), findsNothing);
+
+      // The price summary carries the real total (200 SAR × 77),
+      // not the Rs 0 the blank reopen used to show.
+      await tester.ensureVisible(find.text('Price summary'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price summary'));
+      await tester.pumpAndSettle();
+      expect(find.text('PKR 15400'), findsWidgets);
+    });
+
+    testWidgets(
+        'summary-only document (sheet engine) shows the honest banner',
+        (tester) async {
+      final fake = FakeQuotationAdapter(
+        savedQuotation: const SavedQuotation(
+          number: 'MFLY-UMR-2026-0010',
+          draft: null,
+          status: QuotationStatus.sent,
+          customer: 'Sheet Customer',
+          preparedBy: 'Test User',
+          theme: DocumentTheme.premium,
+          pdfUrl: '',
+          driveFileId: '',
+        ),
+      );
+      await _pumpBuilder(
+        tester,
+        fake,
+        header: const QuotationHeader(
+          quotationNo: 'MFLY-UMR-2026-0010',
+          customer: 'Sheet Customer',
+          preparedBy: 'Test User',
+        ),
+      );
+
+      expect(fake.getCalls, 1);
+      expect(
+        find.textContaining('saved in the Sheets system'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Do not save from this screen'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a failed load shows the honest error banner',
+        (tester) async {
+      final fake = FakeQuotationAdapter(
+        getError: const QuotationAdapterException(
+          'Could not reach the quotation system.',
+        ),
+      );
+      await _pumpBuilder(
+        tester,
+        fake,
+        header: const QuotationHeader(
+          quotationNo: 'MFLY-UMR-2026-0011',
+          preparedBy: 'Test User',
+        ),
+      );
+
+      expect(
+        find.textContaining('Could not load the saved quotation'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a NEW quotation never calls getQuotation',
+        (tester) async {
+      final fake = FakeQuotationAdapter();
+      await _pumpBuilder(tester, fake);
+      expect(fake.getCalls, 0);
     });
   });
 

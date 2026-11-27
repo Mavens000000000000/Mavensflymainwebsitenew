@@ -1,0 +1,227 @@
+/// PDF download/share action tests (owner order 2026-11-28).
+///
+/// Pure tests: link resolution (stored URL → Drive view link →
+/// null), share text (number + customer + link, never an amount),
+/// WhatsApp/mailto URL building. Widget tests: actions enabled only
+/// when a PDF is actually stored; disabled with the honest reason
+/// otherwise; Copy link really writes the clipboard.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/features/admin/quotation/quotation_pdf_actions.dart';
+
+Widget _host(Widget child) => MaterialApp(
+      home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: child)),
+    );
+
+void main() {
+  group('quotationPdfShareLink', () {
+    test('stored URL wins', () {
+      expect(
+        quotationPdfShareLink(
+          pdfUrl: 'https://drive.example/q.pdf',
+          driveFileId: 'file-1',
+        ),
+        'https://drive.example/q.pdf',
+      );
+    });
+
+    test('Drive view link from the file id when no URL stored', () {
+      expect(
+        quotationPdfShareLink(pdfUrl: '', driveFileId: 'file-1'),
+        'https://drive.google.com/file/d/file-1/view',
+      );
+      expect(
+        quotationPdfShareLink(driveFileId: 'file-1'),
+        'https://drive.google.com/file/d/file-1/view',
+      );
+    });
+
+    test('null when nothing is stored (never a made-up link)', () {
+      expect(quotationPdfShareLink(), isNull);
+      expect(quotationPdfShareLink(pdfUrl: '  ', driveFileId: ''), isNull);
+    });
+  });
+
+  group('share text + URLs', () {
+    test('share text carries number + customer + link, no amounts', () {
+      final text = quotationShareText(
+        kindLabel: 'Quotation',
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        link: 'https://drive.example/352.pdf',
+      );
+      expect(
+        text,
+        'Assalam-o-Alaikum TEST WALKTHROUGH, your Quotation '
+        'MFLY-UMR-2026-0352 from MavensFLY Travel & Tours is ready: '
+        'https://drive.example/352.pdf',
+      );
+      expect(text.contains('PKR'), isFalse);
+      expect(text.contains('SAR'), isFalse);
+    });
+
+    test('share text without a customer name stays clean', () {
+      final text = quotationShareText(
+        kindLabel: 'Voucher',
+        number: 'MFLY-VCH-2026-0016',
+        customer: '',
+        link: 'https://drive.example/v.pdf',
+      );
+      expect(text, startsWith('Assalam-o-Alaikum, your Voucher'));
+    });
+
+    test('WhatsApp: local 03xx number becomes international 92xx', () {
+      final url = quotationWhatsAppUrl(
+        phone: '0324-4619805',
+        text: 'Hello there',
+      );
+      expect(url, 'https://wa.me/923244619805?text=Hello%20there');
+    });
+
+    test('WhatsApp: already-international number passes through', () {
+      final url = quotationWhatsAppUrl(
+        phone: '+92 325 7359610',
+        text: 'Hi',
+      );
+      expect(url, 'https://wa.me/923257359610?text=Hi');
+    });
+
+    test('WhatsApp: no phone opens the share picker', () {
+      final url = quotationWhatsAppUrl(text: 'Hi there');
+      expect(url, 'https://wa.me/?text=Hi%20there');
+    });
+
+    test('mailto carries subject + body, recipient optional', () {
+      final url = quotationMailtoUrl(
+        email: 'customer@example.com',
+        subject: 'Quotation MFLY-UMR-2026-0352 — MavensFLY Travel & Tours',
+        body: 'Your PDF: https://drive.example/352.pdf',
+      );
+      expect(url, startsWith('mailto:customer@example.com?subject='));
+      expect(url, contains('body=Your%20PDF%3A'));
+      final bare = quotationMailtoUrl(subject: 'S', body: 'B');
+      expect(bare, 'mailto:?subject=S&body=B');
+    });
+  });
+
+  group('QuotationPdfActions widget', () {
+    testWidgets('panel: all four actions enabled with a stored PDF',
+        (tester) async {
+      await tester.pumpWidget(_host(const QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        pdfUrl: 'https://drive.example/352.pdf',
+      )));
+      for (final label in ['Download PDF', 'WhatsApp', 'Copy link', 'Email']) {
+        final button = tester.widget<OutlinedButton>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        expect(button.onPressed, isNotNull, reason: label);
+      }
+      expect(find.textContaining('PDF not stored yet'), findsNothing);
+    });
+
+    testWidgets('panel: no stored PDF disables everything, with reason',
+        (tester) async {
+      await tester.pumpWidget(_host(const QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+      )));
+      for (final label in ['Download PDF', 'WhatsApp', 'Copy link', 'Email']) {
+        final button = tester.widget<OutlinedButton>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        expect(button.onPressed, isNull, reason: label);
+      }
+      // The honest reason is visible (caption) and on the tooltips.
+      expect(
+        find.text('PDF not stored yet — save the PDF to Drive first'),
+        findsOneWidget,
+      );
+      expect(find.byType(Tooltip), findsWidgets);
+    });
+
+    testWidgets('panel: Drive file id alone enables the actions',
+        (tester) async {
+      await tester.pumpWidget(_host(const QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        driveFileId: 'file-352',
+      )));
+      final button = tester.widget<OutlinedButton>(
+        find.ancestor(
+          of: find.text('Download PDF'),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(button.onPressed, isNotNull);
+    });
+
+    testWidgets('copy link writes the link to the clipboard',
+        (tester) async {
+      String? copied;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      await tester.pumpWidget(_host(const QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        pdfUrl: 'https://drive.example/352.pdf',
+      )));
+      await tester.tap(find.text('Copy link'));
+      await tester.pump();
+      expect(copied, 'https://drive.example/352.pdf');
+      expect(find.text('PDF link copied'), findsOneWidget);
+    });
+
+    testWidgets('compact: menu opens with the four actions',
+        (tester) async {
+      await tester.pumpWidget(_host(const QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        pdfUrl: 'https://drive.example/352.pdf',
+        compact: true,
+      )));
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      expect(find.text('Download PDF'), findsOneWidget);
+      expect(find.text('Share on WhatsApp'), findsOneWidget);
+      expect(find.text('Copy link'), findsOneWidget);
+      expect(find.text('Email'), findsOneWidget);
+    });
+
+    testWidgets('compact: disabled without a stored PDF', (tester) async {
+      await tester.pumpWidget(_host(const QuotationPdfActions(
+        number: 'MFLY-UMR-2026-0352',
+        customer: 'TEST WALKTHROUGH',
+        compact: true,
+      )));
+      final menu = tester.widget<PopupMenuButton<String>>(
+        find.byType(PopupMenuButton<String>),
+      );
+      expect(menu.enabled, isFalse);
+      expect(
+        menu.tooltip,
+        'PDF not stored yet — save the PDF to Drive first',
+      );
+    });
+  });
+}

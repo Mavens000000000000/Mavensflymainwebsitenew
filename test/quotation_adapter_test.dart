@@ -53,6 +53,16 @@ class FakeListSource implements QuotationListSource {
   Future<List<Map<String, dynamic>>> fetchRows() async => rows;
 }
 
+class FakeDocSource implements QuotationDocSource {
+  FakeDocSource(this.docs);
+
+  final Map<String, Map<String, dynamic>> docs;
+
+  @override
+  Future<Map<String, dynamic>?> fetchDoc(String number) async =>
+      docs[number];
+}
+
 QuotationDraft _draft() => QuotationDraft(
       type: QuotationType.umrahFullPackage,
       clientType: QuotationClientType.b2c,
@@ -109,6 +119,403 @@ void main() {
       expect(pricing['discountType'], 'None');
       expect(json['status'], 'Draft');
       expect((json['payments'] as List).isEmpty, isTrue);
+    });
+  });
+
+  group('QuotationDraft.toJson totals (Batch 3)', () {
+    // Priced fixture (TEST values only — never real rates):
+    //   hotel: 100 SAR × 2 rooms × 3 nights + 1 extra bed × 10 × 3 = 630
+    //   visa: 50 × 2 pax = 100
+    //   transport SAR: 200 × 1 = 200; transport PKR: 7700 ÷ 77 = 100
+    //   service: 30 × 2 = 60
+    //   gross = 1090 SAR = 83,930 PKR at ROE 77.
+    QuotationDraft priced({
+      DiscountType discountType = DiscountType.percentage,
+      double? discountValue = 10,
+    }) =>
+        QuotationDraft(
+          type: QuotationType.umrahFullPackage,
+          clientType: QuotationClientType.b2c,
+          header: const QuotationHeader(
+            customer: 'Test Customer',
+            adults: 2,
+            preparedBy: 'Test Admin',
+          ),
+          hotels: [
+            HotelLine(
+              city: 'Makkah',
+              hotel: 'TEST Hotel',
+              rooms: 2,
+              pax: 3,
+              checkIn: DateTime(2026, 12, 1),
+              checkOut: DateTime(2026, 12, 4),
+              rateSar: 100,
+              basis: RateBasis.perRoom,
+              extraBeds: 1,
+              extraBedRatePerNightSar: 10,
+            ),
+          ],
+          visas: const [
+            VisaLine(
+                visaType: 'Umrah',
+                duration: '30 days',
+                category: 'Adult',
+                pax: 2,
+                rateSar: 50),
+          ],
+          transport: const [
+            TransportLine(
+                service: 'Transfer', route: 'JED-MAK', qty: 1, rate: 200),
+            TransportLine(
+                service: 'Transfer',
+                route: 'MAK-MED',
+                qty: 1,
+                rate: 7700,
+                currency: 'PKR'),
+          ],
+          services: const [
+            ServiceLine(service: 'Ziyarat', qty: 2, rate: 30),
+          ],
+          payments: const [],
+          roe: 77,
+          discountType: discountType,
+          discountValue: discountValue,
+          theme: DocumentTheme.premium,
+          language: DocumentLanguage.english,
+          preparedBy: 'Test Admin',
+        );
+
+    test('sends the four computed totals (same grammar as the PDF)', () {
+      final pricing =
+          priced().toJson()['pricing'] as Map<String, dynamic>;
+      expect(pricing['grossTotalSar'], closeTo(1090, 0.001));
+      expect(pricing['grossTotalPkr'], closeTo(83930, 0.001));
+      // 10% discount: net = 83,930 × 0.9 = 75,537 PKR = 981 SAR.
+      expect(pricing['netTotalPkr'], closeTo(75537, 0.001));
+      expect(pricing['netTotalSar'], closeTo(981, 0.001));
+    });
+
+    test('roundToTotal: net is the stated target total', () {
+      final pricing = priced(
+        discountType: DiscountType.roundToTotal,
+        discountValue: 80000,
+      ).toJson()['pricing'] as Map<String, dynamic>;
+      expect(pricing['grossTotalPkr'], closeTo(83930, 0.001));
+      expect(pricing['netTotalPkr'], closeTo(80000, 0.001));
+    });
+
+    test('D1: blank discount value travels as null + discBlank, '
+        'net == gross (never NET 0)', () {
+      final pricing = priced(
+        discountType: DiscountType.roundToTotal,
+        discountValue: null,
+      ).toJson()['pricing'] as Map<String, dynamic>;
+      expect(pricing['discountValue'], isNull);
+      expect(pricing['discBlank'], isTrue);
+      expect(pricing['netTotalPkr'], pricing['grossTotalPkr']);
+      expect(pricing['netTotalPkr'], greaterThan(0));
+    });
+
+    test('D1: a typed value sends discBlank false', () {
+      final pricing = priced().toJson()['pricing'] as Map<String, dynamic>;
+      expect(pricing['discountValue'], 10);
+      expect(pricing['discBlank'], isFalse);
+    });
+
+    test('D7: stored totals are rounded (PKR 0dp, SAR 2dp)', () {
+      // Fractional fixture (TEST values only): one visa line at
+      // 10.125 SAR × 1 pax, ROE 77 → gross SAR 10.125 (→ 10.13 at
+      // 2dp), gross PKR 779.625 (→ 780 at 0dp). 10.125 and 779.625
+      // are exact in binary, so the rounding is unambiguous.
+      final draft = QuotationDraft(
+        type: QuotationType.umrahFullPackage,
+        clientType: QuotationClientType.b2c,
+        header: const QuotationHeader(
+          customer: 'Test Customer',
+          adults: 1,
+          preparedBy: 'Test Admin',
+        ),
+        hotels: const [],
+        visas: const [
+          VisaLine(visaType: 'Umrah', category: 'Adult', pax: 1,
+              rateSar: 10.125),
+        ],
+        transport: const [],
+        services: const [],
+        payments: const [],
+        roe: 77,
+        discountType: DiscountType.none,
+        discountValue: null,
+        theme: DocumentTheme.premium,
+        language: DocumentLanguage.english,
+        preparedBy: 'Test Admin',
+      );
+      final pricing = draft.toJson()['pricing'] as Map<String, dynamic>;
+      expect(pricing['grossTotalSar'], 10.13);
+      expect(pricing['grossTotalPkr'], 780);
+      expect(pricing['netTotalSar'], 10.13);
+      expect(pricing['netTotalPkr'], 780);
+    });
+
+    test('unpriced draft sends honest zero totals (keys present)', () {
+      final pricing =
+          _draft().toJson()['pricing'] as Map<String, dynamic>;
+      // _draft's hotel has no dates → 0 nights → 0 total.
+      expect(pricing['grossTotalSar'], 0);
+      expect(pricing['grossTotalPkr'], 0);
+      expect(pricing['netTotalSar'], 0);
+      expect(pricing['netTotalPkr'], 0);
+    });
+  });
+
+  group('QuotationDraft.fromJson round-trip (reopen hydration)', () {
+    // The Step E follow-up: reopening a saved quotation must rebuild
+    // the SAME draft — fields, lines, pricing inputs, payments — so
+    // totals and any re-rendered PDF carry the real numbers.
+    QuotationDraft rich() => QuotationDraft(
+          type: QuotationType.umrahFullPackage,
+          clientType: QuotationClientType.b2b,
+          header: QuotationHeader(
+            customer: 'Round Trip Customer',
+            contact: '0300-2222222',
+            whatsapp: '0324-3333333',
+            email: 'rt@example.com',
+            nationality: 'Pakistani',
+            city: 'Lahore',
+            adults: 2,
+            children: 1,
+            infants: 1,
+            takeOff: DateTime(2026, 12, 1),
+            returnDate: DateTime(2026, 12, 15),
+            preparedBy: 'Test Admin',
+          ),
+          hotels: [
+            HotelLine(
+              city: 'Makkah',
+              hotel: 'TEST Hotel',
+              stars: '5',
+              metersFromHaram: '300',
+              roomType: 'Quad',
+              rooms: 1,
+              pax: 4,
+              checkIn: DateTime(2026, 12, 1),
+              checkOut: DateTime(2026, 12, 8),
+              rateSar: 250,
+              basis: RateBasis.perRoom,
+              extraBeds: 1,
+              extraBedRatePerNightSar: 40,
+            ),
+          ],
+          visas: const [
+            VisaLine(
+                visaType: 'Umrah Visa',
+                duration: '90 days',
+                category: 'Adult',
+                pax: 2,
+                rateSar: 500),
+            VisaLine(
+                visaType: 'Umrah Visa',
+                duration: '90 days',
+                category: 'Child',
+                pax: 1,
+                rateSar: 450),
+          ],
+          transport: [
+            TransportLine(
+              service: 'Airport transfer',
+              route: 'JED-MAK',
+              vehicle: 'GMC',
+              date: DateTime(2026, 12, 1),
+              basis: RateBasis.perVehicle,
+              qty: 1,
+              rate: 350,
+              currency: 'SAR',
+              category: 'Transport',
+            ),
+          ],
+          services: [
+            ServiceLine(
+              service: 'Ziyarat Makkah',
+              route: 'Makkah',
+              details: 'Half day',
+              travelClass: 'Economy',
+              type: 'Tour',
+              date: DateTime(2026, 12, 3),
+              basis: RateBasis.perPerson,
+              qty: 4,
+              rate: 60,
+              currency: 'SAR',
+              category: 'Ziyarat',
+            ),
+          ],
+          payments: [
+            QuotationPayment(
+              date: DateTime(2026, 11, 20),
+              method: 'Bank transfer',
+              reference: 'REF-1',
+              amountPkr: 100000,
+              recordedBy: 'Test Admin',
+            ),
+          ],
+          roe: 78.5,
+          discountType: DiscountType.percentage,
+          discountValue: 10,
+          theme: DocumentTheme.simple,
+          language: DocumentLanguage.urdu,
+          preparedBy: 'Test Admin',
+          status: QuotationStatus.sent,
+        );
+
+    test('toJson -> fromJson -> toJson is identical (totals included)',
+        () {
+      final original = rich().toJson();
+      final restored = QuotationDraft.fromJson(
+        original,
+        quotationNo: 'MFLY-UMR-2026-0352',
+        theme: DocumentTheme.simple,
+        language: DocumentLanguage.urdu,
+      );
+      expect(restored.toJson(), equals(original));
+    });
+
+    test('header, lines and payments survive with values intact', () {
+      final restored = QuotationDraft.fromJson(
+        rich().toJson(),
+        quotationNo: 'MFLY-UMR-2026-0352',
+      );
+      expect(restored.header.quotationNo, 'MFLY-UMR-2026-0352');
+      expect(restored.header.customer, 'Round Trip Customer');
+      expect(restored.header.whatsapp, '0324-3333333');
+      expect(restored.header.adults, 2);
+      expect(restored.header.children, 1);
+      expect(restored.header.infants, 1);
+      expect(restored.header.takeOff, DateTime(2026, 12, 1));
+      expect(restored.header.returnDate, DateTime(2026, 12, 15));
+      expect(restored.hotels.single.hotel, 'TEST Hotel');
+      expect(restored.hotels.single.nights, 7);
+      expect(restored.hotels.single.extraBedRatePerNightSar, 40);
+      expect(restored.visas.length, 2);
+      expect(restored.visas[1].category, 'Child');
+      expect(restored.transport.single.vehicle, 'GMC');
+      expect(restored.services.single.details, 'Half day');
+      expect(restored.payments.single.reference, 'REF-1');
+      expect(restored.payments.single.amountPkr, 100000);
+      expect(restored.roe, 78.5);
+      expect(restored.discountType, DiscountType.percentage);
+      expect(restored.discountValue, 10);
+      expect(restored.status, QuotationStatus.sent);
+      expect(restored.clientType, QuotationClientType.b2b);
+    });
+
+    test('D1: a blank discount value round-trips as blank', () {
+      final json = rich().toJson();
+      (json['pricing'] as Map<String, dynamic>)['discountValue'] = null;
+      (json['pricing'] as Map<String, dynamic>)['discBlank'] = true;
+      final restored = QuotationDraft.fromJson(
+        json,
+        quotationNo: 'MFLY-UMR-2026-0352',
+      );
+      expect(restored.discountValue, isNull);
+    });
+
+    test('D1: a stored typed 0 (older saves) is preserved, not blanked',
+        () {
+      final json = rich().toJson();
+      (json['pricing'] as Map<String, dynamic>)['discountValue'] = 0;
+      (json['pricing'] as Map<String, dynamic>)['discBlank'] = false;
+      final restored = QuotationDraft.fromJson(
+        json,
+        quotationNo: 'MFLY-UMR-2026-0352',
+      );
+      expect(restored.discountValue, 0);
+    });
+
+    test('an empty payload parses to safe defaults, never throws', () {
+      final restored = QuotationDraft.fromJson(
+        const {},
+        quotationNo: 'MFLY-UMR-2026-0001',
+      );
+      expect(restored.type, QuotationType.customOther);
+      expect(restored.header.customer, '');
+      expect(restored.hotels, isEmpty);
+      expect(restored.roe, QuotationPricing.defaultRoe);
+      expect(restored.discountType, DiscountType.none);
+    });
+
+    test('numeric strings from migration tooling still parse', () {
+      final restored = QuotationDraft.fromJson(
+        {
+          'typeCode': 'UMR',
+          'clientType': 'B2C',
+          'customer': {'name': 'Stringy'},
+          'trip': {'adults': '2'},
+          'lines': {
+            'visas': [
+              {'visaType': 'Umrah', 'pax': '2', 'rateSar': '500.5'},
+            ],
+          },
+          'pricing': {'roe': '77'},
+          'status': 'Draft',
+        },
+        quotationNo: 'MFLY-UMR-2026-0002',
+      );
+      expect(restored.header.adults, 2);
+      expect(restored.visas.single.rateSar, 500.5);
+      expect(restored.roe, 77);
+    });
+  });
+
+  group('getQuotation (reopen read)', () {
+    Map<String, dynamic> nativeDoc() => {
+          'number': 'MFLY-UMR-2026-0352',
+          'date': '2026-11-28',
+          'customer': 'TEST WALKTHROUGH',
+          'type': 'UMR',
+          'clientType': 'B2C',
+          'totalPax': 2,
+          'netTotalPkr': 336105,
+          'status': 'Confirmed',
+          'preparedBy': 'Test Admin',
+          'theme': 'simple',
+          'pdfUrl': 'https://drive.example/MFLY-UMR-2026-0352.pdf',
+          'driveFileId': 'file-352',
+          'quotation': _draft().toJson(),
+        };
+
+    test('native doc hydrates a full draft + PDF pointer', () async {
+      final adapter = LiveQuotationAdapter(
+        docSource: FakeDocSource({'MFLY-UMR-2026-0352': nativeDoc()}),
+      );
+      final saved = await adapter.getQuotation('MFLY-UMR-2026-0352');
+      expect(saved, isNotNull);
+      expect(saved!.hasFullRecord, isTrue);
+      expect(saved.draft!.header.quotationNo, 'MFLY-UMR-2026-0352');
+      expect(saved.draft!.header.customer, 'Test Customer');
+      expect(saved.draft!.hotels.single.hotel, 'Test Hotel');
+      expect(saved.status, QuotationStatus.confirmed);
+      expect(saved.theme, DocumentTheme.simple);
+      expect(saved.pdfUrl, 'https://drive.example/MFLY-UMR-2026-0352.pdf');
+      expect(saved.driveFileId, 'file-352');
+    });
+
+    test('summary-only mirror doc returns draft: null (honest)',
+        () async {
+      final doc = nativeDoc()..remove('quotation');
+      final adapter = LiveQuotationAdapter(
+        docSource: FakeDocSource({'MFLY-UMR-2026-0352': doc}),
+      );
+      final saved = await adapter.getQuotation('MFLY-UMR-2026-0352');
+      expect(saved, isNotNull);
+      expect(saved!.hasFullRecord, isFalse);
+      expect(saved.draft, isNull);
+      // The summary + PDF pointer still read back.
+      expect(saved.customer, 'TEST WALKTHROUGH');
+      expect(saved.pdfUrl, 'https://drive.example/MFLY-UMR-2026-0352.pdf');
+    });
+
+    test('missing document reads null', () async {
+      final adapter = LiveQuotationAdapter(docSource: FakeDocSource({}));
+      expect(await adapter.getQuotation('MFLY-UMR-2026-9999'), isNull);
     });
   });
 
@@ -414,17 +821,177 @@ void main() {
       expect(rows.first.netTotalPkr, 500000);
       expect(adapter.lastListSkipped, 1);
     });
+
+    test('payload fallbacks: totals/pax/customer read from the full '
+        'record when summary fields are zero or missing', () async {
+      // A doc written before the Batch 3 totals landed (or by a
+      // totals-less re-save): summary netTotalPkr/totalPax are 0,
+      // but the stored payload carries the real figures.
+      final payload = _draft().toJson();
+      (payload['pricing'] as Map<String, dynamic>)['netTotalPkr'] = 336105;
+      final adapter = LiveQuotationAdapter(
+        listSource: FakeListSource([
+          {
+            'number': 'MFLY-UMR-2026-0352',
+            'date': '2026-11-28',
+            'customer': '',
+            'type': 'UMR',
+            'clientType': 'B2C',
+            'totalPax': 0,
+            'netTotalPkr': 0,
+            'status': 'Confirmed',
+            'preparedBy': 'Test Admin',
+            'pdfUrl': 'https://drive.example/352.pdf',
+            'driveFileId': 'file-352',
+            'theme': 'simple',
+            'quotation': payload,
+          },
+        ]),
+      );
+      final rows = await adapter.listQuotations();
+      expect(rows.length, 1);
+      expect(rows.first.netTotalPkr, 336105);
+      expect(rows.first.totalPax, 2);
+      expect(rows.first.customer, 'Test Customer');
+      expect(rows.first.status, QuotationStatus.confirmed);
+      expect(rows.first.pdfUrl, 'https://drive.example/352.pdf');
+      expect(rows.first.driveFileId, 'file-352');
+      expect(rows.first.theme, DocumentTheme.simple);
+    });
+
+    test('summary fields win over the payload when present', () async {
+      final payload = _draft().toJson();
+      (payload['pricing'] as Map<String, dynamic>)['netTotalPkr'] = 1;
+      final adapter = LiveQuotationAdapter(
+        listSource: FakeListSource([
+          {
+            'number': 'MFLY-UMR-2026-0353',
+            'date': '2026-11-28',
+            'customer': 'Summary Customer',
+            'type': 'UMR',
+            'clientType': 'B2C',
+            'totalPax': 5,
+            'netTotalPkr': 999,
+            'status': 'Draft',
+            'preparedBy': 'Test Admin',
+            'quotation': payload,
+          },
+        ]),
+      );
+      final rows = await adapter.listQuotations();
+      expect(rows.first.netTotalPkr, 999);
+      expect(rows.first.totalPax, 5);
+      expect(rows.first.customer, 'Summary Customer');
+    });
   });
 
   group('getMasters', () {
-    test('mock source is labelled and returns sample rows at rate 0',
-        () async {
-      final adapter = LiveQuotationAdapter();
-      expect(adapter.mastersIsMock, isTrue);
+    test('sheet mode (deploy-gated) serves labelled mock rows', () async {
+      // The default source is this exact fallback chain on the
+      // gateway transport; the fake stands in for the sheet engine's
+      // "unsupported action" answer.
+      final transport = FakeQuotationTransport({
+        'quotationMasters': (_) {
+          throw const QuotationAdapterException(
+              'unsupported action: quotationMasters');
+        },
+      });
+      final adapter = LiveQuotationAdapter(
+        transport: transport,
+        mastersSource: FallbackQuotationMastersSource(
+            live: LiveQuotationMastersSource(transport)),
+      );
       final rows = await adapter.getMasters(MasterKind.hotel);
       expect(rows.isNotEmpty, isTrue);
       expect(rows.first.name, contains('SAMPLE'));
       expect(rows.first.rateB2CAdult, 0);
+      expect(adapter.mastersIsMock, isTrue);
+    });
+
+    test('native mode serves real rows, not labelled mock', () async {
+      final transport = FakeQuotationTransport({
+        'quotationMasters': (_) => {
+              'kind': 'hotel',
+              'rows': [
+                {'name': 'TEST Hotel', 'city': 'Makkah', 'b2cAdult': 100},
+              ],
+            },
+      });
+      final source = FallbackQuotationMastersSource(
+          live: LiveQuotationMastersSource(transport));
+      final adapter = LiveQuotationAdapter(
+        transport: transport,
+        mastersSource: source,
+      );
+      final rows = await adapter.getMasters(MasterKind.hotel);
+      expect(rows.single.name, 'TEST Hotel');
+      expect(rows.single.rateB2CAdult, 100);
+      expect(source.isMock, isFalse);
+      expect(adapter.mastersIsMock, isFalse);
+    });
+
+    test('non-gated failure propagates — never silently mock', () async {
+      final transport = FakeQuotationTransport({
+        'quotationMasters': (_) {
+          throw const QuotationAdapterException('gateway down',
+              code: 'quotation_failed');
+        },
+      });
+      final source = FallbackQuotationMastersSource(
+          live: LiveQuotationMastersSource(transport));
+      await expectLater(
+        source.fetch(MasterKind.hotel),
+        throwsA(isA<QuotationAdapterException>().having(
+            (e) => e.code, 'code', 'quotation_failed')),
+      );
+    });
+
+    test('transport picker merges transport + ziyarat server kinds',
+        () async {
+      final transport = FakeQuotationTransport({
+        'quotationMasters': (params) {
+          switch (params['kind']) {
+            case 'transport':
+              return {
+                'kind': 'transport',
+                'rows': [
+                  {
+                    'name': 'TEST Transfer',
+                    'route': 'JED-MAK',
+                    'vehicle': 'Bus',
+                    'b2cAdult': 200,
+                  },
+                ],
+              };
+            case 'ziyarat':
+              return {
+                'kind': 'ziyarat',
+                'rows': [
+                  {
+                    'name': 'TEST Ziyarat',
+                    'route': 'Makkah',
+                    'vehicle': 'Van',
+                    'b2cAdult': 80,
+                  },
+                ],
+              };
+            default:
+              return {'kind': params['kind'], 'rows': []};
+          }
+        },
+      });
+      final source = LiveQuotationMastersSource(transport);
+      final rows = await source.fetch(MasterKind.transport);
+      expect(rows.length, 2);
+      expect(rows[0].name, 'TEST Transfer');
+      expect(rows[1].name, 'TEST Ziyarat');
+      expect(rows.every((r) => r.kind == MasterKind.transport), isTrue);
+      expect(transport.calls.map((c) => c.$2['kind']).toList(),
+          ['transport', 'ziyarat']);
+      // Other kinds stay a single 1:1 call.
+      await source.fetch(MasterKind.hotel);
+      expect(transport.calls.last.$2['kind'], 'hotel');
+      expect(transport.calls.length, 3);
     });
 
     test('masters fetch failure throws plain-words, no invented rows',
