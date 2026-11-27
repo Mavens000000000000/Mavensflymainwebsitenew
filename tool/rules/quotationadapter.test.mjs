@@ -98,7 +98,7 @@ function fakeScript(overrides = {}) {
     loseNextReply: false,
     loseStoreReply: false,
     refuseVoucher: false,
-    statusReturnsBooking: false,
+    statusCreatesBooking: false,
     ...overrides,
   };
   async function postGateway(url, payload) {
@@ -112,14 +112,17 @@ function fakeScript(overrides = {}) {
       }
       counter += 1;
       const number = `MFLY-UMR-2026-${String(counter).padStart(4, '0')}`;
-      return { ok: true, status: 200, parsed: { ok: true, quotationNo: number }, body: '' };
+      // Real script shape (verified live 2026-11-27): the number is
+      // returned under `no`.
+      return { ok: true, status: 200, parsed: { ok: true, no: number }, body: '' };
     }
     if (action === 'upsert') {
       if (behaviour.failUpsert) {
         return { ok: false, status: 200, parsed: { ok: false, error: 'central save failed' }, body: '' };
       }
-      saved.set(payload.quotationNo, payload.quotation);
-      return { ok: true, status: 200, parsed: { ok: true }, body: '' };
+      // Real script reads the object under `q`, number at `q.no`.
+      saved.set(payload.q && payload.q.no, payload.q);
+      return { ok: true, status: 200, parsed: { ok: true, no: payload.q && payload.q.no }, body: '' };
     }
     if (action === 'premiumPdf') {
       // D-09: nothing in this repo calls premiumPdf any more. The stub
@@ -143,21 +146,26 @@ function fakeScript(overrides = {}) {
       }
       const voucherNo = `MFLY-VCH-2026-${String(vouchers.length + 1).padStart(4, '0')}`;
       vouchers.push(voucherNo);
-      return { ok: true, status: 200, parsed: { ok: true, voucherNo }, body: '' };
+      // Real script shape: number under `no`, PDF under `url`.
+      return { ok: true, status: 200, parsed: { ok: true, no: voucherNo, url: 'https://drive.google.com/test-voucher' }, body: '' };
     }
     if (action === 'status') {
-      if (behaviour.statusReturnsBooking) {
-        return { ok: true, status: 200, parsed: { ok: true, bookingNo: 'MFLY-BKG-2026-0042' }, body: '' };
+      // Real script: returns {ok:true} only; a confirmed status creates
+      // the booking server-side (bkOnStatus_). `statusCreatesBooking`
+      // models that; without it the booking never appears (6b).
+      if (behaviour.statusCreatesBooking) {
+        bookings.push({ 'Booking ID': 'MFLY-BKG-2026-0042', 'Quotation No': payload.no });
       }
       return { ok: true, status: 200, parsed: { ok: true }, body: '' };
     }
     if (action === 'bookings') {
-      return { ok: true, status: 200, parsed: { ok: true, bookings }, body: '' };
+      // Real script shape: two lists, `b2b` and `b2c`.
+      return { ok: true, status: 200, parsed: { ok: true, b2b: [], b2c: bookings, services: [], at: new Date().toISOString() }, body: '' };
     }
     if (action === 'bookingUpdate') {
-      const bookingNo = `MFLY-BKG-2026-${String(bookings.length + 42).padStart(4, '0')}`;
-      bookings.push({ number: bookingNo, quotationNo: payload.quotationNo });
-      return { ok: true, status: 200, parsed: { ok: true, bookingNo }, body: '' };
+      // Real script: edits an existing booking by Booking ID; it never
+      // creates one. The channel must not call it to create.
+      return { ok: true, status: 200, parsed: { ok: true, booking: { 'Booking ID': 'MFLY-BKG-2026-0042' }, services: [] }, body: '' };
     }
     return { ok: false, status: 200, parsed: { ok: false, error: `unknown action: ${action}` }, body: '' };
   }
@@ -285,27 +293,29 @@ console.log('\n── 5b. voucher success returns a real MFLY-VCH- number ──
   check('voucher number issued', out.result.voucherNo === 'MFLY-VCH-2026-0001', String(out.result.voucherNo));
 }
 
-console.log('\n── 6. status -> confirmed: booking found via guard, no duplicate bookingUpdate ──');
+console.log('\n── 6. status -> confirmed: booking found via guard, no bookingUpdate ──');
 {
   const db = fakeDb({ vault: VAULT });
-  const script = fakeScript({ statusReturnsBooking: true });
+  const script = fakeScript({ statusCreatesBooking: true });
   const out = await run(db, script, 'quotationStatus', { quotationNo: ISSUED, status: 'Confirmed' });
   check('job done', out.status === 'done', JSON.stringify(out));
   check('booking number returned', out.result.bookingNo === 'MFLY-BKG-2026-0042', String(out.result.bookingNo));
-  check('bookingUpdate NOT called when status already made the booking',
+  check('bookingUpdate NOT called (status creates the booking server-side)',
     !script.calls.some((c) => c.action === 'bookingUpdate'),
     script.calls.map((c) => c.action).join(','));
 }
 
-console.log('\n── 6b. status -> confirmed without a booking: bookingUpdate runs once ──');
+console.log('\n── 6b. status -> confirmed, booking not in list: honest bookingError ──');
 {
   const db = fakeDb({ vault: VAULT });
   const script = fakeScript();
   const out = await run(db, script, 'quotationStatus', { quotationNo: ISSUED, status: 'Confirmed' });
-  check('job done', out.status === 'done', JSON.stringify(out));
-  check('booking number returned', out.result.bookingNo === 'MFLY-BKG-2026-0042', String(out.result.bookingNo));
-  check('bookingUpdate called exactly once',
-    script.calls.filter((c) => c.action === 'bookingUpdate').length === 1);
+  check('job done (status change stands)', out.status === 'done', JSON.stringify(out));
+  check('no booking number invented', out.result.bookingNo === undefined, String(out.result.bookingNo));
+  check('bookingError reported', typeof out.result.bookingError === 'string' && out.result.bookingError.length > 0, JSON.stringify(out.result));
+  check('bookingUpdate NOT called (it cannot create a booking)',
+    !script.calls.some((c) => c.action === 'bookingUpdate'),
+    script.calls.map((c) => c.action).join(','));
 }
 
 console.log('\n── 7. retry policy: minting/store actions never retry, upsert does ──');
