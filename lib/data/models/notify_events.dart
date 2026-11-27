@@ -91,6 +91,39 @@ const kNotifyEvents = <NotifyEvent>[
       group: 'Leads', priority: 'normal',
       channels: ['inApp'],
       audience: 'department'),
+  // v1.3.0 Wave G (P2) — handling / lock / sheet events. The client
+  // catalogue only: the SERVER is the emitter and the authority
+  // (functions/lead-handling-alerts.js; spec in staff-app-rebuild
+  // upgrade-1.3.0/server-changes.md). Shapes mirror the existing
+  // `lead.*` events: `handled`/`released` are the department's in-app
+  // record; `reassigned` is loud, to the new holder; `sentToSheet` is
+  // quiet, to the sheet owner.
+  NotifyEvent('lead.handled', 'Lead handling started',
+      group: 'Leads',
+      priority: 'normal',
+      channels: ['inApp'],
+      audience: 'department',
+      about:
+          'A staff member started handling a lead — the department can see who holds it.'),
+  NotifyEvent('lead.released', 'Lead handling released',
+      group: 'Leads',
+      priority: 'normal',
+      channels: ['inApp'],
+      audience: 'department',
+      about:
+          'A handling lock was released — the lead is available again.'),
+  NotifyEvent('lead.reassigned', 'Lead reassigned to you',
+      group: 'Leads',
+      priority: 'high',
+      channels: ['inApp', 'push'],
+      audience: 'assignee'),
+  NotifyEvent('lead.sentToSheet', 'Lead sent to My Sheet',
+      group: 'Leads',
+      priority: 'low',
+      channels: ['inApp'],
+      audience: 'assignee',
+      about:
+          'A handled lead was added to a staff member\'s My Sheet.'),
   NotifyEvent('request.new', 'New customer request',
       group: 'Procurement', priority: 'high',
       channels: ['inApp', 'whatsapp', 'push'],
