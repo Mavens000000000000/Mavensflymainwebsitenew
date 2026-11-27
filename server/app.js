@@ -142,8 +142,14 @@ const ADMIN_GATEWAY_ACTIONS = [
   // such action (deploy-gated, additive `list` / `masters` — see the
   // Phase 1 adapter contract). The list reads the Firestore `quotations`
   // mirror meanwhile; masters use a labelled mock locally.
+  // Phase A (web-native programme): `quotationMasters` IS whitelisted —
+  // the native engine (functions/quotation-native.js) serves it from
+  // Firestore; on the sheet engine it answers `unsupported_action`,
+  // which the Dart live masters source maps to the honest deploy-gated
+  // message. `quotationList` stays out: the list reads the Firestore
+  // `quotations` collection directly (full records in native mode).
   "quotationSave", "quotationPdfStore", "quotationVoucher", "quotationStatus",
-  "quotationBookings",
+  "quotationBookings", "quotationMasters",
   "testEmail", "vendorOtpSend", "vendorOtpCheck", "testWaTemplate",
   "validateWaTemplate",
   // Same question asked of every registered template at once — what the
@@ -1257,7 +1263,7 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // procurement.manage (a vendor-sheet right must never open the
         // quotation book) and not crm.edit (a leads right must not
         // either). Super admins hold everything via `allowed` above.
-        const quotationReadActions = ["quotationBookings"];
+        const quotationReadActions = ["quotationBookings", "quotationMasters"];
         // `=== true`, not `!== false`. firestore.rules reads
         // `enabled == true` and StaffMember.fromMap defaults it to
         // false, so a staff document written without the field — an
@@ -2042,12 +2048,31 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
         // the vendor-only handling below; the finally still releases
         // the per-quotation lock.
         if (QUOTATION_GATEWAY_ACTIONS.includes(String(action))) {
+          // Phase A (web-native programme): QUOTATION_ENGINE selects the
+          // backend behind the adapter. Default (unset) is "sheet" — the
+          // Apps Script web app stays the engine and this branch behaves
+          // exactly as before. "native" routes to the Firestore engine
+          // (functions/quotation-native.js), which ships dark until the
+          // Phase C cutover flips the flag.
           // eslint-disable-next-line global-require
-          const { runQuotationAction } =
-            require("../functions/quotation-channel");
-          const out = await runQuotationAction({
-            db, log, postGateway, action, params, by: email,
-          });
+          const { quotationEngine } =
+            require("../functions/quotation-native");
+          let out;
+          if (quotationEngine() === "native") {
+            // eslint-disable-next-line global-require
+            const { runNativeQuotationAction } =
+              require("../functions/quotation-native");
+            out = await runNativeQuotationAction({
+              db, log, postGateway, action, params, by: email,
+            });
+          } else {
+            // eslint-disable-next-line global-require
+            const { runQuotationAction } =
+              require("../functions/quotation-channel");
+            out = await runQuotationAction({
+              db, log, postGateway, action, params, by: email,
+            });
+          }
           log.info("admin gateway quotation", {
             email, action, ok: out.status === "done",
             code: out.code || "",

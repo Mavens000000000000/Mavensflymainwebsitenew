@@ -81,6 +81,32 @@ async function runPullOnce(db, { log, fetchImpl = fetch }) {
   return result;
 }
 
+/**
+ * Web-native quotation crons (Phase A Batch 4): auto-expire — the
+ * native successor of the sheet's dailyMaintenance expiry sub-step
+ * (Sent/Follow-up past Valid Until -> Expired) — and the nightly
+ * integrity report (the reconcile successor). Both live in
+ * functions/quotation-native.js and ship DARK behind
+ * QUOTATION_ENGINE: with the flag on "sheet" they return
+ * { skipped: true } without touching Firestore, so these wrappers
+ * stay silent until the Phase C cutover.
+ */
+async function runQuotationExpireOnce(db, { log }) {
+  // eslint-disable-next-line global-require
+  const { runQuotationExpire } = require("../functions/quotation-native");
+  const r = await runQuotationExpire(db, { log });
+  if (r.expired) log.info("quotation expire", r);
+  return r;
+}
+
+async function runQuotationIntegrityOnce(db, { log }) {
+  // eslint-disable-next-line global-require
+  const { runQuotationIntegrity } = require("../functions/quotation-native");
+  // The job logs its own one-line summary (clean vs findings) and
+  // writes the owner-readable report doc; nothing more to say here.
+  return runQuotationIntegrity(db, { log });
+}
+
 async function runRemindersOnce(db, { log }) {
   const result = await queueReminders(db, Date.now());
   let flushed = { released: 0, internal: 0 };
@@ -133,6 +159,8 @@ function startCrons(db, { log, messaging = null }) {
   };
   let outboxSweeping = false;
   let bookingAlertsRunning = false;
+  let quotationExpireRunning = false;
+  let quotationIntegrityRunning = false;
   const jobs = [
     // The notification queue's second chance.
     //
@@ -343,6 +371,47 @@ function startCrons(db, { log, messaging = null }) {
           : log.error("reminders failed",
             { error: String(e).slice(0, 400) }));
     }),
+    // Web-native quotation auto-expire — 01:00 UTC = 06:00 PKT, the
+    // sheet trigger's proven 06:00–07:00 Asia/Karachi window
+    // (GS-READ #4). Dark until QUOTATION_ENGINE=native: the job
+    // returns { skipped: true } and this stays silent.
+    cron.schedule("0 1 * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      if (quotationExpireRunning) return;
+      quotationExpireRunning = true;
+      try {
+        await runQuotationExpireOnce(db, { log });
+      } catch (e) {
+        if (isQuotaExhausted(e)) { quotaHold("quotation expire", e); }
+        else {
+          log.error("quotation expire failed",
+            { error: String(e).slice(0, 400) });
+        }
+      } finally {
+        quotationExpireRunning = false;
+      }
+    }),
+    // Web-native quotation integrity — 21:30 UTC = 02:30 PKT, the
+    // nightly reconcile successor: read-only consistency checks
+    // (counters vs docs, orphan bookings, audit completeness)
+    // written to quotationIntegrityReports for the owner. Dark
+    // until the cutover, same as the expire job above.
+    cron.schedule("30 21 * * *", async () => {
+      if (Date.now() < quotaHoldUntil) return;
+      if (quotationIntegrityRunning) return;
+      quotationIntegrityRunning = true;
+      try {
+        await runQuotationIntegrityOnce(db, { log });
+      } catch (e) {
+        if (isQuotaExhausted(e)) { quotaHold("quotation integrity", e); }
+        else {
+          log.error("quotation integrity failed",
+            { error: String(e).slice(0, 400) });
+        }
+      } finally {
+        quotationIntegrityRunning = false;
+      }
+    }),
   ];
   return {
     stop() {
@@ -352,4 +421,5 @@ function startCrons(db, { log, messaging = null }) {
 }
 
 module.exports = { startCrons, runPullOnce, runRemindersOnce, pullMinutes,
+  runQuotationExpireOnce, runQuotationIntegrityOnce,
   isQuotaExhausted, readReport: report };
