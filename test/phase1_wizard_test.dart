@@ -85,9 +85,14 @@ class FakeQuotationAdapter implements QuotationAdapter {
   Future<QuotationSaveResult> saveQuotation(
     QuotationDraft draft, {
     String? retryQuotationNo,
+    void Function(QuotationSaveStage stage)? onStage,
   }) async {
     saveCalls++;
     saveRetries.add(retryQuotationNo);
+    // Report the stages a real save passes through (Phase 1, item 3).
+    onStage?.call(QuotationSaveStage.saving);
+    onStage?.call(QuotationSaveStage.rendering);
+    onStage?.call(QuotationSaveStage.storing);
     switch (saveMode) {
       case SaveMode.success:
         return saveResult;
@@ -119,11 +124,15 @@ class FakeQuotationAdapter implements QuotationAdapter {
     required String quotationNo,
     required DocumentTheme theme,
     required QuotationDraft draft,
-  }) async =>
-      const QuotationPdfResult(
-        pdfUrl: 'https://drive.example/pdf',
-        driveFileId: 'file-1',
-      );
+    void Function(QuotationSaveStage stage)? onStage,
+  }) async {
+    onStage?.call(QuotationSaveStage.rendering);
+    onStage?.call(QuotationSaveStage.storing);
+    return const QuotationPdfResult(
+      pdfUrl: 'https://drive.example/pdf',
+      driveFileId: 'file-1',
+    );
+  }
 
   @override
   Future<QuotationVoucherResult> issueVoucher({
