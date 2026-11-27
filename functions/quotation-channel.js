@@ -199,6 +199,108 @@ const TYPE_LABEL_BY_CODE = {
   OTH: "Custom / Other Service",
 };
 
+// The script's upsert chain (centralUpsert_ -> upsertDb_ /
+// writeLineItems_ / writePaymentsLedger_) expects the STAFF
+// quotation shape built by readTemplate_ (verified live 2026-11-28):
+// line items FLAT at q.hotels/q.visas/q.transport/q.other, customer
+// fields wa/nat/takeoff/ret/days, q.type (label), q.summary
+// (discType/discValue/roe), payments {date, method, ref, amount}.
+// The wizard draft nests lines under `lines`, prices under
+// `pricing`, trip fields under `trip` — upsertDb_ throws on the
+// missing q.hotels ("reading 'filter'"). Map the draft into the
+// staff shape here; the script's own engine (normaliseIncoming_)
+// recomputes canonical figures from the lines, so sent totals are
+// best-effort. Original draft keys ride along as harmless extras.
+const isoDay = (s) => {
+  const v = String(s || "");
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00.000Z` : v;
+};
+const dayDiff = (a, b) => {
+  const ta = Date.parse(String(a || ""));
+  const tb = Date.parse(String(b || ""));
+  if (!Number.isFinite(ta) || !Number.isFinite(tb)) return 0;
+  return Math.round((tb - ta) / 86400000);
+};
+const num = (v) => Number(v) || 0;
+
+function toScriptQuotation(quotation, number) {
+  const q = quotation || {};
+  const customer = q.customer || {};
+  const trip = q.trip || {};
+  const lines = q.lines || {};
+  const pricing = q.pricing || {};
+  const adults = num(trip.adults);
+  const children = num(trip.children);
+  const infants = num(trip.infants);
+  const hotels = (lines.hotels || []).map((h) => {
+    const nights = dayDiff(h.checkIn, h.checkOut);
+    return {
+      city: String(h.city || ""), hotel: String(h.hotel || ""),
+      stars: num(h.stars), meters: num(h.metersFromHaram),
+      room: String(h.roomType || ""), rooms: num(h.rooms),
+      pax: num(h.pax), checkin: isoDay(h.checkIn),
+      checkout: isoDay(h.checkOut), nights,
+      rate: num(h.rateSar), total: num(h.rateSar) * nights * num(h.rooms),
+      basis: String(h.basis || ""), cur: "SAR", meal: "",
+      xbeds: num(h.extraBeds), xrate: num(h.extraBedRatePerNightSar),
+      xtotal: num(h.extraBeds) * num(h.extraBedRatePerNightSar) * nights,
+    };
+  });
+  const visas = (lines.visas || []).map((v) => ({
+    name: String(v.visaType || ""), duration: String(v.duration || ""),
+    category: String(v.category || ""), pax: num(v.pax), notes: "",
+    rate: num(v.rateSar), total: num(v.rateSar) * num(v.pax), cur: "SAR",
+  }));
+  const transport = (lines.transport || []).map((t) => ({
+    service: String(t.service || ""), details: String(t.route || ""),
+    vehicle: String(t.vehicle || ""), date: isoDay(t.date),
+    basis: String(t.basis || ""), qty: num(t.qty), rate: num(t.rate),
+    cur: String(t.currency || "SAR"), total: num(t.rate) * num(t.qty),
+    category: String(t.category || ""),
+  }));
+  const other = (lines.services || []).map((s) => ({
+    service: String(s.service || ""),
+    details: String(s.details || s.route || ""), vehicle: "",
+    date: isoDay(s.date), basis: String(s.basis || ""),
+    qty: num(s.qty), rate: num(s.rate),
+    cur: String(s.currency || "SAR"), total: num(s.rate) * num(s.qty),
+    category: String(s.category || ""),
+  }));
+  const payments = (q.payments || []).map((p) => ({
+    date: isoDay(p.date), method: String(p.method || ""),
+    ref: String(p.reference || ""), amount: num(p.amountPkr),
+  }));
+  return {
+    ...q,
+    no: number,
+    date: new Date().toISOString(),
+    type: TYPE_LABEL_BY_CODE[String(q.typeCode || "")] || "",
+    status: String(q.status || "Draft"),
+    clientType: String(q.clientType || ""),
+    agent: { name: "", code: "", contact: "", terms: "" },
+    customer: {
+      name: String(customer.name || ""),
+      contact: String(customer.contact || ""),
+      wa: String(customer.whatsapp || ""),
+      email: String(customer.email || ""),
+      nat: String(customer.nationality || ""),
+      city: String(customer.city || ""),
+      adults, children, infants, pax: adults + children + infants,
+      takeoff: isoDay(trip.takeOff), ret: isoDay(trip.return),
+      days: dayDiff(trip.takeOff, trip.return),
+      prep: String(trip.preparedBy || ""), valid: "", remarks: "",
+    },
+    hotels, visas, transport, other, payments,
+    packages: [], activePackage: "", packageSeq: 0,
+    summary: {
+      roe: num(pricing.roe),
+      discType: String(pricing.discountType || ""),
+      discValue: num(pricing.discountValue),
+    },
+    received: 0, remaining: 0,
+  };
+}
+
 const pdfOf = (parsed) => {
   const p = parsed || {};
   return {
@@ -393,9 +495,11 @@ async function runQuotationAction({ db, log = null, postGateway, action,
       let saved;
       try {
         // The script's centralUpsert_ reads the quotation object under
-        // `q` with the number at `q.no` (verified live 2026-11-27).
+        // `q` with the number at `q.no` (verified live 2026-11-27),
+        // in the STAFF shape (flat line arrays — see
+        // toScriptQuotation; verified live 2026-11-28).
         saved = await call("upsert", {
-          q: { ...quotation, no: number },
+          q: toScriptQuotation(quotation, number),
           event: freshlyIssued ? "CREATE" : "UPDATE",
         });
       } catch (e) {
@@ -618,6 +722,7 @@ module.exports = {
   quotationCreds,
   QuotationChannelError,
   callQuotationWebApp,
+  toScriptQuotation,
   runQuotationAction,
   quotationPing,
 };
