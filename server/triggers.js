@@ -76,6 +76,14 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // handler can detect the transition the Cloud Function saw as
   // before/after. Only the one field is kept, not the document.
   const prevSelected = new Map();
+  // inquiry doc id -> the handling-lock fields as last seen, so the
+  // Wave G handling alerts can compare before/after the way a Cloud
+  // Function trigger would. Slim on purpose: the whole document is
+  // not needed to know who held the lock, and the window is bounded.
+  // First sight records and says nothing — a lead already handled at
+  // boot must not announce "started handling" (see
+  // functions/lead-handling-alerts.js).
+  const prevHandling = new Map();
   // The two AI-extraction listeners were plain `collection.onSnapshot()`
   // with no window, so every process start billed one read per
   // document in hotelQuotes (one per vendor per request, for ever) and
@@ -286,7 +294,10 @@ function startListeners(db, { messaging = null, FieldValue, log,
           const data = doc.data() || {};
 
           if (change.type === "removed") {
-            if (primary) prevSelected.delete(doc.id);
+            if (primary) {
+              prevSelected.delete(doc.id);
+              prevHandling.delete(doc.id);
+            }
             continue;
           }
 
@@ -362,6 +373,57 @@ function startListeners(db, { messaging = null, FieldValue, log,
                   .catch(() => {});
               }
             });
+          }
+
+          // Handling-lock alerts — inquiries only (v1.3.0 Wave G).
+          // The staff app writes `handledBy` + an `activity` row in
+          // one transaction; this compares the lock fields against
+          // the last version this process saw and raises at most one
+          // of lead.handled / lead.released / lead.reassigned. A
+          // status-only change or a note add does not move
+          // `handledBy`, so it raises none of them — lead.status
+          // already covers those. The 60-day window above is the
+          // documented trade-off: a lead claimed more than 60 days
+          // after it arrived is outside this listener (the lock and
+          // the activity row still record it; only the ping is
+          // missed). The guard key carries the transition itself, so
+          // a claim and a release a second apart are two events, not
+          // one dropped by the in-flight guard.
+          if (collection === "inquiries") {
+            const prev = prevHandling.get(doc.id) || null;
+            prevHandling.set(doc.id, {
+              handledBy: data.handledBy,
+              handledByName: data.handledByName,
+              name: data.name,
+              department: data.department,
+              dept: data.dept,
+              handledAt: data.handledAt,
+              updatedAt: data.updatedAt,
+            });
+            if (prev &&
+                String(prev.handledBy || "").toLowerCase() !==
+                  String(data.handledBy || "").toLowerCase()) {
+              const stamp = (data.updatedAt &&
+                  typeof data.updatedAt.toMillis === "function")
+                ? data.updatedAt.toMillis()
+                : String(data.updatedAt || data.handledAt || "");
+              withGuard(
+                `handling:${doc.id}:${prev.handledBy || ""}->` +
+                  `${data.handledBy || ""}:${stamp}`,
+                async () => {
+                  // eslint-disable-next-line global-require
+                  const { raiseHandlingAlerts } =
+                    require("../functions/lead-handling-alerts.js");
+                  // eslint-disable-next-line global-require
+                  const { queueStaffNotification } =
+                    require("../functions/notify-outbox.js");
+                  await raiseHandlingAlerts(db, doc.id, {
+                    queue: queueStaffNotification,
+                    change: { before: prev, after: data },
+                    log,
+                  });
+                });
+            }
           }
 
           // Customer email on rate selection — hotelRequests only.
@@ -721,6 +783,44 @@ function startListeners(db, { messaging = null, FieldValue, log,
           });
         }
       }, (e) => log.error("vendorMessages listener error", { error: String(e) }))
+  );
+
+  // ── staff/{email}/mySheet/{inquiryId} → lead.sentToSheet ─────────────
+  // A collection-group listen: one listener for every staff member's
+  // sheet. Only CREATION is news — resyncs and sheet-local edits are
+  // updates, and the derived notification key (one sheet row per
+  // inquiry per owner, ever) makes a restart's replay of existing rows
+  // harmless. The six-hour backfill guard in raiseSentToSheetAlert
+  // keeps the first deploy of this listener from announcing every row
+  // that already exists. The owner is the path segment, not a field:
+  // the path is where the row lives, and a field could disagree.
+  unsubs.push(
+    db.collectionGroup("mySheet")
+      .onSnapshot((snap) => {
+        for (const change of snap.docChanges()) {
+          if (change.type !== "added") continue;
+          const doc = change.doc;
+          const parts = String(doc.ref.path || "").split("/");
+          // staff / {email} / mySheet / {inquiryId}
+          const ownerEmail = parts.length >= 4 ? parts[1] : "";
+          const key = `mysheet:${ownerEmail}:${doc.id}`;
+          if (attempted.has(key)) continue;
+          attempted.add(key);
+          withGuard(key, async () => {
+            // eslint-disable-next-line global-require
+            const { raiseSentToSheetAlert } =
+              require("../functions/lead-handling-alerts.js");
+            // eslint-disable-next-line global-require
+            const { queueStaffNotification } =
+              require("../functions/notify-outbox.js");
+            await raiseSentToSheetAlert(db, {
+              ownerEmail,
+              inquiryId: doc.id,
+              entry: doc.data() || {},
+            }, { queue: queueStaffNotification, log });
+          });
+        }
+      }, (e) => log.error("mySheet listener error", { error: String(e) }))
   );
 
   return {

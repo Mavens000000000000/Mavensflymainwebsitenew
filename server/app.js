@@ -22,6 +22,8 @@
  *   STAFF, Firebase ID token checked against staff/{email}
  *     POST /admin/voucher/:id
  *     POST /admin/booking-voucher/:number/:componentId
+ *     POST /admin/quotation-pdf/:id        (decision-4 departments)
+ *     POST /admin/next-invoice-number      (invoices.create)
  *     POST /admin/gateway              the whitelisted Gateway actions
  *
  *   OPERATIONAL
@@ -1077,6 +1079,167 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
       res.json({ ok: true, number: voucherNumber,
         url: `/booking-voucher-pdf/${encodeURIComponent(number)}/` +
           `${encodeURIComponent(componentId)}?k=${encodeURIComponent(key)}` });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * WAVE E (E.3) — quotation PDF for decision-4 staff, DEDICATED
+   * ENDPOINT (owner decision 4, test-approved 2026-11-09).
+   *
+   * WHY A DEDICATED ENDPOINT, NOT A GATEWAY ACTION (researched):
+   *  - The PDF is rendered server-side by `functions/quote-pdf.js`
+   *    and served by the key-gated `GET /quote-pdf/:id` route. The
+   *    Gateway is the Apps Script SHEET proxy — it cannot render a
+   *    PDF, and every gateway action is an ASYNC job (202 +
+   *    `gatewayJobs/{jobId}`), the wrong shape for a synchronous
+   *    download.
+   *  - The server already has this exact pattern: `POST
+   *    /admin/voucher/:id` and `POST
+   *    /admin/booking-voucher/:number/:componentId` verify the caller
+   *    with `requireStaffAny` and return the key-gated URL. This
+   *    route follows it: staff-checked, then the URL.
+   *
+   * WHO MAY CALL IT (owner decision 4): `procurement.view` holders
+   * (who can already read the key off the doc) PLUS the four
+   * departments sales / umrah / visas / accounts — checked here
+   * server-side against `staff/{email}`. `procurement.view` is NOT
+   * widened and `hotelRequests/{id}` is NOT re-ruled; a caller
+   * without the grant gets 403 and never learns whether the request
+   * exists (404 and 403 are kept apart deliberately: 403 = "you may
+   * not", 404 = "no such request for someone who may").
+   *
+   * The key is minted once (`ensurePdfKey`, same helper the view
+   * links use) and returned as the key-gated URL — the client fetches
+   * it with NO auth header, exactly like the voucher flow.
+   *
+   * `requireStaff` cannot express this grant (it checks ONE named
+   * permission, and the department half is not a permission), so the
+   * gate below is `requireStaff` with the grant line widened to
+   * "permission OR department" — every other check (verified email,
+   * super admins, enabled === true, systemAdmin, the legacy clause)
+   * is the same, word for word, so the three gates cannot drift.
+   */
+  async function requireQuotationPdf(req) {
+    if (!auth) return { ok: false, status: 503, error: "auth unavailable" };
+    const header = String((req.headers || {}).authorization || "");
+    const idToken = header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!idToken) {
+      return { ok: false, status: 401, error: "sign in required" };
+    }
+    let email = "";
+    let verified = false;
+    try {
+      const decoded = await auth.verifyIdToken(idToken);
+      email = String(decoded.email || "").toLowerCase();
+      verified = decoded.email_verified === true;
+    } catch {
+      return { ok: false, status: 401, error: "invalid token" };
+    }
+    // Same reasoning as requireStaff: an unproven address is not an
+    // identity, whatever staff/{email} says.
+    if (!verified) {
+      return { ok: false, status: 403,
+        error: "email not verified — sign in with Google" };
+    }
+    if (SUPER_ADMINS.includes(email)) return { ok: true, email };
+    const staff = email
+      ? (await db.collection("staff").doc(email).get()).data()
+      : null;
+    const deptOk = ["sales", "umrah", "visas", "accounts"]
+      .includes(String((staff || {}).department || ""));
+    const ok = !!staff && staff.enabled === true &&
+      (staff.role === "systemAdmin" || legacyStaff(staff) ||
+        ((staff.perms || {})["procurement.view"] === true) || deptOk);
+    if (!ok) {
+      log.warn("quotation-pdf denied", { email });
+      return { ok: false, status: 403, error: "not authorised" };
+    }
+    return { ok: true, email };
+  }
+
+  app.post("/admin/quotation-pdf/:id", async (req, res, next) => {
+    try {
+      const gate = await requireQuotationPdf(req);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const id = String(req.params.id || "");
+      const snap = await db.collection("hotelRequests").doc(id).get();
+      const data = snap.data();
+      if (!data) {
+        res.status(404).json({ error: "request not found" });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const { ensurePdfKey } = require("../functions/quote-view.js");
+      const key = await ensurePdfKey(db, id, data);
+      if (!key) {
+        res.status(404).json({ error: "no pdf yet" });
+        return;
+      }
+      res.status(200).json({
+        url: `/quote-pdf/${encodeURIComponent(id)}` +
+          `?k=${encodeURIComponent(key)}`,
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * WAVE E (E.6) — sequential invoice number allocator.
+   * `POST /admin/next-invoice-number` with a Bearer staff token; gate
+   * is `invoices.create`. Allocates from `counters/invoices-YYYYMMDD`
+   * inside a Firestore transaction — the same mechanism as vouchers
+   * (`MF-VOU`) and quotations (`MF-QTN`) in `functions/doc-number.js`
+   * — so two invoices minted in the same second can never collide.
+   *
+   * FORMAT CHANGE — READ BEFORE DEPLOYING: the allocator returns
+   * `MF-INV-YYYYMMDD-0001` (daily sequential). Invoices today are
+   * numbered CLIENT-side as `MF-INV-YYMMDD-SSSSSd` (seconds-of-day
+   * + random digit, `lib/data/doc_numbers.dart`). The new shape is
+   * collision-proof but DIFFERENT; the owner must confirm the shape
+   * switch before this endpoint is used in production. Until then
+   * the app client falls back to the legacy client mint and says so
+   * (`InvoiceNumberService.serverAllocated == false`).
+   *
+   * `b2b: true` in the body draws from the separate `invoices-b2b`
+   * counter but keeps the `MF-INV` prefix: the client's validator
+   * (`^MF-INV-\d{8}-\d{4,}$`) accepts nothing else, so a
+   * `MF-INV-B2B-…` number would be silently rejected client-side and
+   * the collision-prone legacy mint would run instead — the exact
+   * failure this allocator exists to remove.
+   *
+   * A well-formed staff call never 500s: if the counter transaction
+   * fails, the answer is a clean 503 and the client falls back to
+   * the legacy mint, exactly as it does for a missing endpoint.
+   */
+  app.post("/admin/next-invoice-number", async (req, res, next) => {
+    try {
+      const gate = await requireStaff(req, "invoices.create");
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const b2b = (req.body || {}).b2b === true;
+      // eslint-disable-next-line global-require
+      const { nextDocNumber } = require("../functions/doc-number.js");
+      let number;
+      try {
+        number = await nextDocNumber(db, {
+          prefix: "MF-INV",
+          counter: b2b ? "invoices-b2b" : "invoices",
+        });
+      } catch (e) {
+        log.warn("invoice number allocation failed",
+          { by: gate.email, error: String((e && e.message) || e) });
+        res.status(503).json({ error: "number allocator unavailable" });
+        return;
+      }
+      res.status(200).json({ number });
     } catch (e) {
       next(e);
     }
