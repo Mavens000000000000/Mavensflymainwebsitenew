@@ -64,6 +64,13 @@ flutter:
     # nothing, so it costs less than a single icon and replaces a flat
     # two-stop gradient that had no light source in it.
     - assets/campaign/
+    # Brand PDF fonts + document logos (2026-11-28): DocPdfFonts.init
+    # loads `assets/pdf/<name>` via rootBundle for the quotation/voucher
+    # PDF renderers (Cormorant Garamond, Manrope, Arimo, Montserrat,
+    # Noto Naskh Arabic + white/navy logo lockups). Subdirectories are
+    # declared explicitly, same pattern as images/trust/ above.
+    - assets/pdf/fonts/
+    - assets/pdf/images/
 
   # ── Why a family called "Roboto" that is actually Nunito ─────────────
   # CanvasKit needs a default fallback face before it will lay out any
