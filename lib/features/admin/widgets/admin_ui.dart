@@ -4,6 +4,8 @@
 library;
 
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -445,6 +447,105 @@ class _ConsoleSkeletonState extends State<_ConsoleSkeleton>
           ),
           const SizedBox(height: AppSpace.md),
           bar(double.infinity, 120),
+        ],
+      ),
+    );
+    if (reduceMotion) return body;
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, child) => Opacity(
+        opacity: 0.45 + 0.35 * _ctrl.value,
+        child: child,
+      ),
+      child: body,
+    );
+  }
+}
+
+/// Row-shaped table skeleton for console lists — a header bar and
+/// [rows] placeholder rows that hold the table's shape while data
+/// loads, so rows never jump when they arrive. Appears only after
+/// [delay] (default 200ms) so a fast load never flashes it, pulses
+/// like [_ConsoleSkeleton], and respects reduced motion by
+/// rendering static (Console UX Phase 1, item 4). Keyed
+/// `console-table-skeleton` so the loading state stays findable.
+class ConsoleTableSkeleton extends StatefulWidget {
+  const ConsoleTableSkeleton({
+    super.key,
+    this.rows = 8,
+    this.delay = const Duration(milliseconds: 200),
+  });
+
+  final int rows;
+  final Duration delay;
+
+  @override
+  State<ConsoleTableSkeleton> createState() => _ConsoleTableSkeletonState();
+}
+
+class _ConsoleTableSkeletonState extends State<ConsoleTableSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  Timer? _delayTimer;
+  bool _shown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+    _delayTimer = Timer(widget.delay, () {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _delayTimer?.cancel();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_shown) return const SizedBox.shrink();
+    // Reduced motion: render the placeholders statically, in place.
+    final reduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    Widget bar(double height) => Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: cc.mist,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+        );
+    Widget row({bool header = false}) => Row(
+          children: [
+            Expanded(flex: 3, child: bar(header ? 16 : 14)),
+            const SizedBox(width: AppSpace.md),
+            Expanded(flex: 2, child: bar(header ? 16 : 14)),
+            const SizedBox(width: AppSpace.md),
+            Expanded(flex: 2, child: bar(header ? 16 : 14)),
+            const SizedBox(width: AppSpace.md),
+            Expanded(flex: 1, child: bar(header ? 16 : 14)),
+            const SizedBox(width: AppSpace.md),
+            SizedBox(width: 32, child: bar(header ? 16 : 14)),
+          ],
+        );
+    final body = Padding(
+      key: const ValueKey('console-table-skeleton'),
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row(header: true),
+          const SizedBox(height: AppSpace.md),
+          for (var i = 0; i < widget.rows; i++) ...[
+            row(),
+            if (i < widget.rows - 1) const SizedBox(height: AppSpace.sm),
+          ],
         ],
       ),
     );
