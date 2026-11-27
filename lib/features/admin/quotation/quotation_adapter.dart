@@ -673,9 +673,9 @@ class GatewayQuotationTransport implements QuotationTransport {
       throw QuotationAdapterException(e.message);
     } catch (e) {
       if (e is QuotationAdapterException) rethrow;
-      throw QuotationAdapterException(
+      throw const QuotationAdapterException(
           'Could not reach the quotation system. Check the connection '
-          'and try again. ($e)');
+          'and try again.');
     }
   }
 }
@@ -991,6 +991,15 @@ class FirestoreQuotationDocSource implements QuotationDocSource {
 
 /// The seam the wizard calls. Implemented by the ADAPTER specialist;
 /// see PHASE-1-ADAPTER-CONTRACT.md §1.
+/// The visible stages of a save, reported through the optional
+/// `onStage` callback on [QuotationAdapter.saveQuotation] and
+/// [QuotationAdapter.savePdfToDrive] so the builder can show
+/// "Saving quotation… → Rendering PDF… → Storing in Drive…"
+/// instead of one anonymous spinner for two gateway jobs
+/// (Console UX Phase 1, item 3). Reporting only — stages never
+/// change what the save does.
+enum QuotationSaveStage { saving, rendering, storing }
+
 abstract class QuotationAdapter {
   /// All quotations in the CENTRAL QUOTATION DATABASE, newest first.
   /// (Live list is the Firestore mirror until the additive `list`
@@ -1018,9 +1027,12 @@ abstract class QuotationAdapter {
   /// second number for the same quotation. After the save lands, the
   /// PDF is rendered LOCALLY from the draft and stored via
   /// `quotationPdfStore` (D-09); a render/store failure leaves the save
-  /// standing with [QuotationSaveResult.pdfError] set.
+  /// standing with [QuotationSaveResult.pdfError] set. [onStage], when
+  /// given, is called as each stage begins (saving → rendering →
+  /// storing) for progress display only.
   Future<QuotationSaveResult> saveQuotation(QuotationDraft draft,
-      {String? retryQuotationNo});
+      {String? retryQuotationNo,
+      void Function(QuotationSaveStage stage)? onStage});
 
   /// Same save, for a pre-assembled contract-§3 JSON map. Saves ONLY —
   /// no PDF is rendered or stored (a JSON map has no draft to render
@@ -1037,11 +1049,14 @@ abstract class QuotationAdapter {
   /// [quotationNo] is authoritative — the draft's header may not carry
   /// it yet. The rendered document is the real one (no SAMPLE banner:
   /// it is built with the saved number — see
-  /// [buildQuotationDocumentFromDraft]).
+  /// [buildQuotationDocumentFromDraft]). [onStage], when given, is
+  /// called as each stage begins (rendering → storing) for progress
+  /// display only.
   Future<QuotationPdfResult> savePdfToDrive({
     required String quotationNo,
     required DocumentTheme theme,
     required QuotationDraft draft,
+    void Function(QuotationSaveStage stage)? onStage,
   });
 
   /// Issue a price-free voucher (`MFLY-VCH-YYYY-NNNN`) for a quotation.
@@ -1384,7 +1399,9 @@ class LiveQuotationAdapter implements QuotationAdapter {
 
   @override
   Future<QuotationSaveResult> saveQuotation(QuotationDraft draft,
-      {String? retryQuotationNo}) async {
+      {String? retryQuotationNo,
+      void Function(QuotationSaveStage stage)? onStage}) async {
+    onStage?.call(QuotationSaveStage.saving);
     final saved = await saveQuotationJson(draft.toJson(),
         theme: draft.theme, retryQuotationNo: retryQuotationNo);
     // D-09: the server no longer renders the PDF. Render it LOCALLY
@@ -1399,6 +1416,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
         quotationNo: saved.quotationNo,
         theme: draft.theme,
         draft: draft,
+        onStage: onStage,
       );
       return QuotationSaveResult(
         quotationNo: saved.quotationNo,
@@ -1412,12 +1430,12 @@ class LiveQuotationAdapter implements QuotationAdapter {
         snapshotId: saved.snapshotId,
         pdfError: e.message,
       );
-    } catch (e) {
+    } catch (_) {
       return QuotationSaveResult(
         quotationNo: saved.quotationNo,
         snapshotId: saved.snapshotId,
         pdfError: 'The PDF could not be rendered on this device. '
-            'Tap Save PDF to Drive to try again. ($e)',
+            'Tap Save PDF to Drive to try again.',
       );
     }
   }
@@ -1465,7 +1483,9 @@ class LiveQuotationAdapter implements QuotationAdapter {
     required String quotationNo,
     required DocumentTheme theme,
     required QuotationDraft draft,
+    void Function(QuotationSaveStage stage)? onStage,
   }) async {
+    onStage?.call(QuotationSaveStage.rendering);
     final settings = await _loadDocSettings();
     final doc = buildQuotationDocumentFromDraft(
       draft,
@@ -1479,10 +1499,10 @@ class LiveQuotationAdapter implements QuotationAdapter {
     final Uint8List bytes;
     try {
       bytes = await (_pdfRenderer ?? renderQuotationPdf)(doc);
-    } catch (e) {
-      throw QuotationAdapterException(
+    } catch (_) {
+      throw const QuotationAdapterException(
         'The PDF could not be rendered on this device. '
-        'Tap Save PDF to Drive to try again. ($e)',
+        'Tap Save PDF to Drive to try again.',
         code: 'pdf_render_failed',
       );
     }
@@ -1493,6 +1513,7 @@ class LiveQuotationAdapter implements QuotationAdapter {
         code: 'pdf_render_failed',
       );
     }
+    onStage?.call(QuotationSaveStage.storing);
     return _storePdf(quotationNo: quotationNo, theme: theme, bytes: bytes);
   }
 
@@ -1560,11 +1581,13 @@ class LiveQuotationAdapter implements QuotationAdapter {
     required String quotationNo,
     required DocumentTheme theme,
     required QuotationDraft draft,
+    void Function(QuotationSaveStage stage)? onStage,
   }) async {
     return _renderAndStorePdf(
       quotationNo: quotationNo,
       theme: theme,
       draft: draft,
+      onStage: onStage,
     );
   }
 
@@ -1658,7 +1681,8 @@ class UnconnectedQuotationAdapter implements QuotationAdapter {
 
   @override
   Future<QuotationSaveResult> saveQuotation(QuotationDraft draft,
-      {String? retryQuotationNo}) async {
+      {String? retryQuotationNo,
+      void Function(QuotationSaveStage stage)? onStage}) async {
     throw const QuotationAdapterException(_message);
   }
 
@@ -1675,6 +1699,7 @@ class UnconnectedQuotationAdapter implements QuotationAdapter {
     required String quotationNo,
     required DocumentTheme theme,
     required QuotationDraft draft,
+    void Function(QuotationSaveStage stage)? onStage,
   }) async {
     throw const QuotationAdapterException(_message);
   }

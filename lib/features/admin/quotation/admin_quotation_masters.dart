@@ -50,24 +50,39 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
       _loading = true;
       _error = null;
     });
-    String? firstError;
-    for (final kind in MasterKind.values) {
-      try {
-        final rows = await widget.adapter.getMasters(kind);
-        if (!mounted) return;
-        _masters[kind] = rows;
-      } on QuotationAdapterException catch (e) {
-        firstError ??= e.message;
-      } catch (_) {
-        firstError ??=
-            'Could not load the rate masters. Check the connection and try again.';
-      }
-    }
+    // The four kinds load in parallel (Console UX Phase 1, item 5):
+    // each fetch keeps its own error so one failing tab never hides
+    // the others, and the first error in MasterKind order is the one
+    // reported — exactly as the sequential load behaved.
+    final results = await Future.wait([
+      for (final kind in MasterKind.values) _fetchMaster(kind),
+    ]);
     if (!mounted) return;
+    String? firstError;
+    for (final (kind, rows, error) in results) {
+      if (rows != null) _masters[kind] = rows;
+      firstError ??= error;
+    }
     setState(() {
       _loading = false;
       _error = firstError;
     });
+  }
+
+  Future<(MasterKind, List<MasterRow>?, String?)> _fetchMaster(
+      MasterKind kind) async {
+    try {
+      final rows = await widget.adapter.getMasters(kind);
+      return (kind, rows, null);
+    } on QuotationAdapterException catch (e) {
+      return (kind, null, e.message);
+    } catch (_) {
+      return (
+        kind,
+        null,
+        'Could not load the rate masters. Check the connection and try again.'
+      );
+    }
   }
 
   @override

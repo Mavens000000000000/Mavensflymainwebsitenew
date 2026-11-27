@@ -190,7 +190,7 @@ class _BookingsTabState extends State<_BookingsTab> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const ConsoleTableSkeleton();
     }
     if (_error != null) {
       return Padding(

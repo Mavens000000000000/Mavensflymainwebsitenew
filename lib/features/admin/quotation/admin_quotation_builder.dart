@@ -31,6 +31,8 @@
 /// added here.
 library;
 
+import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -113,6 +115,42 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   bool _saving = false;
   String? _saveError;
   QuotationSaveResult? _saved;
+
+  // Staged save progress (Console UX Phase 1, item 3): which stage
+  // the adapter is in, and how long the current busy operation has
+  // been running, so "Saving…" is never an anonymous spinner.
+  QuotationSaveStage? _saveStage;
+  QuotationSaveStage? _driveStage;
+  Timer? _busyTimer;
+  int _busyElapsed = 0;
+
+  /// Plain-words label for a save stage.
+  static String _stageLabel(QuotationSaveStage stage) => switch (stage) {
+        QuotationSaveStage.saving => 'Saving quotation…',
+        QuotationSaveStage.rendering => 'Rendering PDF…',
+        QuotationSaveStage.storing => 'Storing in Drive…',
+      };
+
+  /// Stage + elapsed for a busy button/line, e.g.
+  /// "Rendering PDF… (12s)". Seconds show once they mean something.
+  String _busyLabel(QuotationSaveStage? stage) {
+    final label = stage == null ? 'Working…' : _stageLabel(stage);
+    return _busyElapsed >= 2 ? '$label (${_busyElapsed}s)' : label;
+  }
+
+  void _startBusyTimer() {
+    _busyTimer?.cancel();
+    _busyElapsed = 0;
+    _busyTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _busyElapsed++);
+    });
+  }
+
+  void _stopBusyTimer() {
+    _busyTimer?.cancel();
+    _busyTimer = null;
+    _busyElapsed = 0;
+  }
 
   /// Set when a save failed AFTER the number was issued
   /// (`upsert_failed`): the retry must reuse THIS number, never mint
@@ -220,6 +258,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   @override
   void dispose() {
+    _busyTimer?.cancel();
     _customerCtrl.dispose();
     _contactCtrl.dispose();
     _whatsappCtrl.dispose();
@@ -235,27 +274,41 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     super.dispose();
   }
 
-  /// Masters for the line pickers. Loads all four kinds; a kind that
-  /// fails leaves its picker as a hand-typed field instead.
+  /// Masters for the line pickers. Loads all four kinds in parallel
+  /// (Console UX Phase 1, item 5); a kind that fails leaves its
+  /// picker as a hand-typed field instead. Each fetch keeps its own
+  /// error and the first error in MasterKind order is reported —
+  /// exactly as the sequential load behaved.
   Future<void> _loadMasters() async {
-    String? firstError;
-    for (final kind in MasterKind.values) {
-      try {
-        final rows = await widget.adapter.getMasters(kind);
-        if (!mounted) return;
-        _masters[kind] = rows;
-      } on QuotationAdapterException catch (e) {
-        firstError ??= e.message;
-      } catch (_) {
-        firstError ??=
-            'Could not load the rate masters. You can still type each line by hand.';
-      }
-    }
+    final results = await Future.wait([
+      for (final kind in MasterKind.values) _fetchMaster(kind),
+    ]);
     if (!mounted) return;
+    String? firstError;
+    for (final (kind, rows, error) in results) {
+      if (rows != null) _masters[kind] = rows;
+      firstError ??= error;
+    }
     setState(() {
       _mastersLoading = false;
       _mastersError = firstError;
     });
+  }
+
+  Future<(MasterKind, List<MasterRow>?, String?)> _fetchMaster(
+      MasterKind kind) async {
+    try {
+      final rows = await widget.adapter.getMasters(kind);
+      return (kind, rows, null);
+    } on QuotationAdapterException catch (e) {
+      return (kind, null, e.message);
+    } catch (_) {
+      return (
+        kind,
+        null,
+        'Could not load the rate masters. You can still type each line by hand.'
+      );
+    }
   }
 
   /// Reopen hydration: load the saved record for the header's
@@ -483,17 +536,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (!_ready || _saving) return;
     setState(() {
       _saving = true;
+      _saveStage = QuotationSaveStage.saving;
       _saveError = null;
       _retryNumber = null;
     });
+    _startBusyTimer();
     try {
       final result = await widget.adapter.saveQuotation(
         _draft(),
         retryQuotationNo: retryNo,
+        onStage: (stage) {
+          if (mounted) setState(() => _saveStage = stage);
+        },
       );
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _saveStage = null;
         _saved = result;
         _retryNumber = null;
         _header = _header.copyWith(quotationNo: result.quotationNo);
@@ -502,6 +561,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _saveStage = null;
         _saveError = e.message;
         // Only an `upsert_failed` failure carries a number to retry.
         _retryNumber = e.code == 'upsert_failed' ? e.issuedNumber : null;
@@ -510,11 +570,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _saveStage = null;
         _saveError =
             'Could not save this quotation. Nothing was saved. '
             'Check the connection and try again.';
         _retryNumber = null;
       });
+    } finally {
+      _stopBusyTimer();
     }
   }
 
@@ -576,32 +639,42 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (_driveBusy) return;
     setState(() {
       _driveBusy = true;
+      _driveStage = QuotationSaveStage.rendering;
       _driveError = null;
     });
+    _startBusyTimer();
     try {
       final result = await widget.adapter.savePdfToDrive(
         quotationNo: no,
         theme: _theme,
         draft: _draft(),
+        onStage: (stage) {
+          if (mounted) setState(() => _driveStage = stage);
+        },
       );
       if (!mounted) return;
       setState(() {
         _driveBusy = false;
+        _driveStage = null;
         _driveResult = result;
       });
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
         _driveBusy = false;
+        _driveStage = null;
         _driveError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _driveBusy = false;
+        _driveStage = null;
         _driveError =
             'Could not save the PDF to Drive. Download PDF still works.';
       });
+    } finally {
+      _stopBusyTimer();
     }
   }
 
@@ -614,11 +687,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   Future<void> _ensurePdfFonts(Map<String, dynamic>? settings) async {
     if (!_fontsReady) {
-      await DocPdfFonts.init(
-        (name) => rootBundle
-            .load('assets/pdf/$name')
-            .then((d) => d.buffer.asUint8List()),
-      );
+      try {
+        await DocPdfFonts.init(
+          (name) => rootBundle
+              .load('assets/pdf/$name')
+              .then((d) => d.buffer.asUint8List()),
+        );
+      } catch (_) {
+        // The brand font assets are not bundled in this build (no
+        // assets/pdf/ in pubspec — the wiring step in
+        // document_pdf_fonts.dart was never done), so init throws on
+        // the first load. Fall back to the pdf package's built-in
+        // fonts exactly like the adapter's save path does
+        // (_ensureRenderFonts): a missing asset bundle must never
+        // fail a document action, and preview/print/download then
+        // render with the same fonts as the stored PDF.
+      }
       _fontsReady = true;
     }
     // Note: live DocPdfFonts has no logo-override API; the bundled
@@ -626,106 +710,185 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     // override needs a DocPdfFonts API that does not exist on live.)
   }
 
-  /// Export PDF — the wired path the audit found missing. Builds a real
-  /// [QuotationDocument] from the builder's own state (lines, header,
-  /// pricing, settings), asks the print-language gate first, then renders
-  /// through the theme dispatch and downloads the file.
-  Future<void> _exportPdf() async {
-    final lang = await showPrintLanguageDialog(context);
-    if (lang == null) return; // user cancelled — no document.
-    if (!mounted) return;
+  /// Renders the current draft's quotation PDF locally and returns
+  /// (bytes, title). ONE language source of truth (Console UX Phase
+  /// 1, item 2): the Step 7 picker ([_language]) — the same language
+  /// the stored PDF uses, so previewed, printed, downloaded and
+  /// stored documents can never silently differ. The choice is also
+  /// remembered for the other screens' print-language dialogs.
+  Future<(Uint8List, String)> _renderQuotationBytes() async {
+    PrintLanguagePreference.remember(_language);
+    final settings = await mfDocSettings();
+    await _ensurePdfFonts(settings);
+    final company = const DocumentCompany();
+    final sections = buildQuotationSections(
+      hotels: _hotels,
+      visas: _visas,
+      transport: _transport,
+      services: _services,
+      roe: _roe,
+    );
+    final pricing = buildQuotationPricing(
+      hotels: _hotels,
+      visas: _visas,
+      transport: _transport,
+      services: _services,
+      roe: _roe,
+      discountType: _discountType,
+      discountValue: _discountValue,
+      payments: _payments,
+    );
+    final doc = QuotationDocument.fromBuilder(
+      theme: _theme,
+      language: _language,
+      company: company,
+      type: _type,
+      header: _header,
+      pricing: pricing,
+      sections: sections,
+      terms: loadQuotationTerms(settings, _language),
+      included: loadIncluded(settings),
+      excluded: loadExcluded(settings),
+      journeyTitle: _journeyTitle(),
+      journeyRoute: _journeyRoute(),
+    );
+    final bytes = await renderQuotationPdf(doc);
+    final title =
+        '${doc.quotationNo.isEmpty ? 'quotation' : doc.quotationNo}-${_header.customer}';
+    return (bytes, title);
+  }
 
+  /// Renders the price-free voucher preview locally and returns
+  /// (bytes, title). The voucher carries no issued number yet, so
+  /// the document is a preview by construction and renders with the
+  /// "PREVIEW — NOT ISSUED" band (item 17). Same language truth as
+  /// the quotation (item 2).
+  Future<(Uint8List, String)> _renderVoucherBytes() async {
+    PrintLanguagePreference.remember(_language);
+    final settings = await mfDocSettings();
+    await _ensurePdfFonts(settings);
+    final company = const DocumentCompany();
+    final sections = buildVoucherSections(
+      hotels: _hotels,
+      visas: _visas,
+      transport: _transport,
+      services: _services,
+      roe: _roe,
+    );
+    final doc = VoucherDocument.issue(
+      theme: _theme,
+      language: _language,
+      company: company,
+      // Voucher numbers are issued by the web app under its lock; a
+      // builder preview carries no number yet.
+      voucherNo: '',
+      scope: _voucherScope(),
+      customer: _header.customer,
+      adults: _header.adults,
+      children: _header.children,
+      infants: _header.infants,
+      takeOff: _header.takeOff,
+      returnDate: _header.returnDate,
+      preparedBy: _header.preparedBy,
+      sections: sections,
+    );
+    final bytes = await renderVoucherPdf(doc);
+    final title =
+        'voucher-${_header.customer.isEmpty ? 'draft' : _header.customer}';
+    return (bytes, title);
+  }
+
+  /// Export PDF — the wired path the audit found missing. Renders the
+  /// current draft locally and downloads the file.
+  Future<void> _exportPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final settings = await mfDocSettings();
-      await _ensurePdfFonts(settings);
-      final company = const DocumentCompany();
-      final sections = buildQuotationSections(
-        hotels: _hotels,
-        visas: _visas,
-        transport: _transport,
-        services: _services,
-        roe: _roe,
-      );
-      final pricing = buildQuotationPricing(
-        hotels: _hotels,
-        visas: _visas,
-        transport: _transport,
-        services: _services,
-        roe: _roe,
-        discountType: _discountType,
-        discountValue: _discountValue,
-        payments: _payments,
-      );
-      final doc = QuotationDocument.fromBuilder(
-        theme: _theme,
-        language: lang,
-        company: company,
-        type: _type,
-        header: _header,
-        pricing: pricing,
-        sections: sections,
-        terms: loadQuotationTerms(settings, lang),
-        included: loadIncluded(settings),
-        excluded: loadExcluded(settings),
-        journeyTitle: _journeyTitle(),
-        journeyRoute: _journeyRoute(),
-      );
-      final bytes = await renderQuotationPdf(doc);
-      final title =
-          '${doc.quotationNo.isEmpty ? 'quotation' : doc.quotationNo}-${_header.customer}';
+      final (bytes, title) = await _renderQuotationBytes();
       await deliverPdf(bytes, title);
-    } catch (e) {
+    } catch (_) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not build the PDF: $e')),
+        const SnackBar(
+          content: Text(
+            'Could not build the PDF on this device. Try again.',
+          ),
+        ),
       );
     }
   }
 
-  /// Print voucher — price-free by construction. Builds the voucher from
-  /// the builder's lines with amounts stripped (the issue guard throws if
-  /// any amount slips through), then the same language gate + download.
-  Future<void> _printVoucher() async {
-    final lang = await showPrintLanguageDialog(context);
-    if (lang == null) return;
-    if (!mounted) return;
-
+  /// Preview PDF — renders the current draft locally and opens it in
+  /// a new tab (Console UX Phase 1, item 1: `previewPdf` existed but
+  /// no console screen called it).
+  Future<void> _previewPdf() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final settings = await mfDocSettings();
-      await _ensurePdfFonts(settings);
-      final company = const DocumentCompany();
-      final sections = buildVoucherSections(
-        hotels: _hotels,
-        visas: _visas,
-        transport: _transport,
-        services: _services,
-        roe: _roe,
-      );
-      final doc = VoucherDocument.issue(
-        theme: _theme,
-        language: lang,
-        company: company,
-        // Voucher numbers are issued by the web app under its lock; a
-        // builder preview carries no number yet.
-        voucherNo: '',
-        scope: _voucherScope(),
-        customer: _header.customer,
-        adults: _header.adults,
-        children: _header.children,
-        infants: _header.infants,
-        takeOff: _header.takeOff,
-        returnDate: _header.returnDate,
-        preparedBy: _header.preparedBy,
-        sections: sections,
-      );
-      final bytes = await renderVoucherPdf(doc);
-      final title =
-          'voucher-${_header.customer.isEmpty ? 'draft' : _header.customer}';
-      await deliverPdf(bytes, title);
-    } catch (e) {
+      final (bytes, title) = await _renderQuotationBytes();
+      await previewPdf(bytes, title);
+    } catch (_) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not build the voucher: $e')),
+        const SnackBar(
+          content: Text(
+            'Could not build the PDF on this device. Try again.',
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Print PDF — renders the current draft locally and sends it to
+  /// the print dialog (item 1: `printPdf` had zero callers).
+  Future<void> _printPdf() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final (bytes, title) = await _renderQuotationBytes();
+      await printPdf(bytes, title);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not build the PDF on this device. Try again.',
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Preview voucher — price-free by construction. Builds the
+  /// voucher from the builder's lines with amounts stripped (the
+  /// issue guard throws if any amount slips through) and opens the
+  /// preview in a new tab.
+  Future<void> _previewVoucher() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final (bytes, title) = await _renderVoucherBytes();
+      await previewPdf(bytes, title);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not build the voucher on this device. Try again.',
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Print voucher — same price-free preview document, sent to the
+  /// print dialog. (Before Phase 1 this button downloaded the file;
+  /// the label now says what it does, and Preview covers the
+  /// open-in-tab path.)
+  Future<void> _printVoucher() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final (bytes, title) = await _renderVoucherBytes();
+      await printPdf(bytes, title);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not build the voucher on this device. Try again.',
+          ),
+        ),
       );
     }
   }
@@ -827,12 +990,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             onNext: () => setState(() => _step++),
             ready: _ready,
             saving: _saving,
+            savingLabel: _busyLabel(_saveStage),
             saveHint: isLast ? _saveHint : null,
             onSave: _save,
+            onPreviewPdf: _previewPdf,
+            onPrintPdf: _printPdf,
             onExportPdf: _exportPdf,
+            onPreviewVoucher: _previewVoucher,
             onPrintVoucher: _printVoucher,
             onSavePdfToDrive: _savePdfToDrive,
             driveBusy: _driveBusy,
+            driveLabel: _busyLabel(_driveStage),
           ),
         ],
       ),
@@ -840,8 +1008,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   /// The MavensFLY menu actions — only actions that DO something are
-  /// listed. Each one calls a real handler: Save goes to the adapter,
-  /// the two downloads save a local file made on this device (D-09:
+  /// listed. Each one calls a real handler: Save goes to the adapter;
+  /// Preview opens the locally rendered document in a new tab, Print
+  /// sends it to the print dialog, Download saves the file (D-09:
   /// the downloaded quotation PDF is the same document that goes to
   /// Drive — no longer a preview of a server render).
   /// The other menu items (New / Open / Duplicate / Update Status /
@@ -856,21 +1025,39 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         switch (a) {
           case 'save':
             _save();
+          case 'previewPdf':
+            _previewPdf();
+          case 'printPdf':
+            _printPdf();
           case 'downloadPdf':
             _exportPdf();
           case 'previewVoucher':
+            _previewVoucher();
+          case 'printVoucher':
             _printVoucher();
         }
       },
       itemBuilder: (_) => const [
         PopupMenuItem(value: 'save', child: Text('Save quotation')),
         PopupMenuItem(
+          value: 'previewPdf',
+          child: Text('Preview PDF'),
+        ),
+        PopupMenuItem(
+          value: 'printPdf',
+          child: Text('Print PDF'),
+        ),
+        PopupMenuItem(
           value: 'downloadPdf',
           child: Text('Download PDF'),
         ),
         PopupMenuItem(
           value: 'previewVoucher',
-          child: Text('Preview voucher (download)'),
+          child: Text('Preview voucher'),
+        ),
+        PopupMenuItem(
+          value: 'printVoucher',
+          child: Text('Print voucher'),
         ),
       ],
     );
@@ -2196,9 +2383,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         const SizedBox(height: 16),
         _blockTitle('Document language'),
         _blockNote(
-          'Which language renders on Export PDF. Urdu is fully '
-          'right-to-left in Naskh type — for clients who read Urdu. '
-          'Defaults to English; this overrides it for this quotation only.',
+          'The one language every document renders in — preview, '
+          'print, download and the stored PDF all use this choice. '
+          'Urdu is fully right-to-left in Naskh type — for clients '
+          'who read Urdu. Defaults to English; this overrides it for '
+          'this quotation only.',
         ),
         Row(
           children: [
@@ -2212,7 +2401,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         : 'Urdu — اردو',
                     selected: _language == l,
                     onSelected: (v) {
-                      if (v) setState(() => _language = l);
+                      if (v) {
+                        setState(() => _language = l);
+                        // One language truth (item 2): this picker is
+                        // the source; remember it so other screens'
+                        // print-language dialogs pre-select the same.
+                        PrintLanguagePreference.remember(l);
+                      }
                     },
                   ),
                 ),
@@ -2232,9 +2427,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ),
           ),
         if (_saving)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: LinearProgressIndicator(),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _busyLabel(_saveStage),
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+                const SizedBox(height: 6),
+                const LinearProgressIndicator(),
+              ],
+            ),
           ),
         if (_saveError != null)
           Container(
@@ -2310,7 +2515,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         OutlinedButton.icon(
           onPressed: _driveBusy ? null : _savePdfToDrive,
           icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-          label: Text(_driveBusy ? 'Saving to Drive…' : 'Save PDF to Drive'),
+          label: Text(
+              _driveBusy ? _busyLabel(_driveStage) : 'Save PDF to Drive'),
         ),
         if (_driveError != null)
           Padding(
@@ -3140,12 +3346,17 @@ class _ActionBar extends StatelessWidget {
     required this.onNext,
     required this.ready,
     required this.saving,
+    required this.savingLabel,
     required this.saveHint,
     required this.onSave,
+    required this.onPreviewPdf,
+    required this.onPrintPdf,
     required this.onExportPdf,
+    required this.onPreviewVoucher,
     required this.onPrintVoucher,
     required this.onSavePdfToDrive,
     required this.driveBusy,
+    required this.driveLabel,
   });
 
   final bool canGoBack;
@@ -3154,12 +3365,21 @@ class _ActionBar extends StatelessWidget {
   final VoidCallback onNext;
   final bool ready;
   final bool saving;
+
+  /// Stage + elapsed while saving ("Rendering PDF… (12s)").
+  final String savingLabel;
   final String? saveHint;
   final VoidCallback onSave;
+  final VoidCallback onPreviewPdf;
+  final VoidCallback onPrintPdf;
   final VoidCallback onExportPdf;
+  final VoidCallback onPreviewVoucher;
   final VoidCallback onPrintVoucher;
   final VoidCallback onSavePdfToDrive;
   final bool driveBusy;
+
+  /// Stage + elapsed while storing to Drive.
+  final String driveLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -3198,9 +3418,24 @@ class _ActionBar extends StatelessWidget {
                   children: [
                     if (isLast) ...[
                       OutlinedButton.icon(
-                        onPressed: onPrintVoucher,
+                        onPressed: onPreviewVoucher,
                         icon: const Icon(Icons.receipt_long_outlined, size: 18),
                         label: const Text('Preview voucher'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: onPrintVoucher,
+                        icon: const Icon(Icons.print_outlined, size: 18),
+                        label: const Text('Print voucher'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: onPreviewPdf,
+                        icon: const Icon(Icons.visibility_outlined, size: 18),
+                        label: const Text('Preview PDF'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: onPrintPdf,
+                        icon: const Icon(Icons.print_outlined, size: 18),
+                        label: const Text('Print PDF'),
                       ),
                       OutlinedButton.icon(
                         onPressed: onExportPdf,
@@ -3214,13 +3449,13 @@ class _ActionBar extends StatelessWidget {
                         onPressed: driveBusy ? null : onSavePdfToDrive,
                         icon: const Icon(Icons.cloud_upload_outlined, size: 18),
                         label: Text(
-                          driveBusy ? 'Saving to Drive…' : 'Save PDF to Drive',
+                          driveBusy ? driveLabel : 'Save PDF to Drive',
                         ),
                       ),
                       FilledButton.icon(
                         onPressed: (ready && !saving) ? onSave : null,
                         icon: const Icon(Icons.save_outlined, size: 18),
-                        label: Text(saving ? 'Saving…' : 'Save quotation'),
+                        label: Text(saving ? savingLabel : 'Save quotation'),
                       ),
                     ] else
                       FilledButton(

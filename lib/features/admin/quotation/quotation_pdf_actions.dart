@@ -5,6 +5,11 @@
 /// One widget, used on the builder's success panel, the quotation
 /// list rows, and the vouchers tab, so the actions read the same
 /// everywhere:
+///   * Preview PDF — opens the stored PDF link in a new tab (the
+///     Drive viewer's own toolbar offers print/download from there).
+///   * Print PDF — opens the stored PDF link in a new tab for
+///     printing from the viewer (a stored link has no direct print
+///     route; byte-based print lives in the builder's action bar).
 ///   * Download PDF — opens the stored PDF link.
 ///   * Share on WhatsApp — `wa.me` link with a short message + the
 ///     PDF link (to the customer's number when known, else the
@@ -76,7 +81,8 @@ String quotationMailtoUrl({
       '&body=${Uri.encodeComponent(body)}';
 }
 
-/// Download / WhatsApp / Copy link / Email for one stored PDF.
+/// Preview / Print / Download / WhatsApp / Copy link / Email for one
+/// stored PDF.
 ///
 /// Panel variant (default): a wrap of outlined buttons, for the
 /// builder's success panel and the vouchers tab. Compact variant
@@ -127,6 +133,15 @@ class QuotationPdfActions extends StatelessWidget {
 
   void _download(String link) => openExternal(link);
 
+  /// Preview and Print open the stored link in a new tab (Console UX
+  /// Phase 1, item 1): the Drive viewer shows the document, and its
+  /// own toolbar prints/downloads from there. Byte-based preview and
+  /// print (rendering the current draft) live in the builder's
+  /// action bar.
+  void _preview(String link) => openExternal(link);
+
+  void _print(String link) => openExternal(link);
+
   void _whatsApp(String link) => openExternal(
         quotationWhatsAppUrl(phone: whatsappPhone, text: _text(link)),
       );
@@ -176,6 +191,16 @@ class QuotationPdfActions extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
+            btn(
+              icon: Icons.visibility_outlined,
+              label: 'Preview PDF',
+              onPressed: enabled ? () => _preview(link) : null,
+            ),
+            btn(
+              icon: Icons.print_outlined,
+              label: 'Print PDF',
+              onPressed: enabled ? () => _print(link) : null,
+            ),
             btn(
               icon: Icons.download_outlined,
               label: 'Download PDF',
@@ -229,6 +254,10 @@ class QuotationPdfActions extends StatelessWidget {
       onSelected: (action) {
         if (link == null) return;
         switch (action) {
+          case 'preview':
+            _preview(link);
+          case 'print':
+            _print(link);
           case 'download':
             _download(link);
           case 'whatsapp':
@@ -240,6 +269,22 @@ class QuotationPdfActions extends StatelessWidget {
         }
       },
       itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: 'preview',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.visibility_outlined, size: 18),
+            title: Text('Preview PDF'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'print',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.print_outlined, size: 18),
+            title: Text('Print PDF'),
+          ),
+        ),
         PopupMenuItem(
           value: 'download',
           child: ListTile(

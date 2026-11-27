@@ -264,7 +264,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           ),
         ),
         if (_loading)
-          const Expanded(child: Center(child: CircularProgressIndicator()))
+          const Expanded(child: ConsoleTableSkeleton())
         else if (_error != null)
           Expanded(
             child: EmptyState(
