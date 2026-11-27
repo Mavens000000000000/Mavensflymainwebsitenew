@@ -153,11 +153,17 @@ class QuotationChannelError extends Error {
  */
 async function callQuotationWebApp({ postGateway, creds, action, params = {},
   log = null }) {
+  // The script derives handler params from `body.payload`
+  // (`const p = body.payload || {}` — verified live 2026-11-27);
+  // storePdf_ is the one handler that reads `body.*` directly.
+  // Send BOTH: flat keys (storePdf) and the same params nested under
+  // `payload` (every other handler). Extra keys are ignored.
   const payload = {
     [QUOTATION_WIRE.tokenField]: creds.workspaceToken,
     [QUOTATION_WIRE.actionField]: action,
     [QUOTATION_WIRE.workspaceField]: creds.workspaceId,
     ...params,
+    payload: params,
   };
   const r = await postGateway(creds.webAppUrl, payload);
   if (r.ok && r.parsed) return r.parsed;
