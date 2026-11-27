@@ -106,6 +106,12 @@ class DocStrings {
   // ------------------------------------------------------------------
   String get sampleWatermark =>
       pick('SAMPLE — NOT A REAL QUOTATION', 'نمونہ — یہ اصل کوٹیشن نہیں ہے');
+
+  /// Band printed on a voucher that has not been issued yet (the
+  /// builder's local preview) — it must never read as an issued
+  /// voucher (Console UX Phase 1, item 17).
+  String get previewBandText =>
+      pick('PREVIEW — NOT ISSUED', 'پیش نظارہ — یہ واؤچر جاری نہیں ہوا');
   String get preparedBy => pick('PREPARED BY', 'تیار کردہ');
   String get pageContinued => pick('CONTINUED', 'جاری ہے');
   String continuedFooter(String no) => pick(

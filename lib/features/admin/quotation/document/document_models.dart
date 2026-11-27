@@ -427,6 +427,7 @@ class VoucherDocument {
     required this.preparedBy,
     this.generatedDate,
     required this.sections,
+    this.isPreview = false,
   });
 
   final DocumentTheme theme;
@@ -445,6 +446,13 @@ class VoucherDocument {
   final String preparedBy;
   final DateTime? generatedDate;
   final List<DocumentSection> sections;
+
+  /// True when this voucher has NOT been issued — the builder's local
+  /// preview before a real number exists. Renderers print a
+  /// "PREVIEW — NOT ISSUED" band so a preview can never be mistaken
+  /// for an issued voucher (Console UX Phase 1, item 17). A voucher
+  /// with no number is a preview by construction (see [issue]).
+  final bool isPreview;
 
   int get totalPax => adults + children + infants;
 
@@ -466,6 +474,7 @@ class VoucherDocument {
     required String preparedBy,
     DateTime? generatedDate,
     required List<DocumentSection> sections,
+    bool isPreview = false,
   }) {
     for (final s in sections) {
       if (s.subtotalSar != null) {
@@ -494,6 +503,9 @@ class VoucherDocument {
       preparedBy: preparedBy,
       generatedDate: generatedDate ?? DateTime.now(),
       sections: sections,
+      // A numberless voucher cannot be an issued voucher — it is a
+      // preview whatever the caller says.
+      isPreview: isPreview || voucherNo.trim().isEmpty,
     );
   }
 }

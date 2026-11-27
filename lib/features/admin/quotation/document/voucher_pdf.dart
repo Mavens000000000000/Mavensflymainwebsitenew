@@ -33,6 +33,14 @@ pw.Document buildVoucherDocument(VoucherDocument doc) {
 Future<Uint8List> buildVoucherPdf(VoucherDocument doc) =>
     buildVoucherDocument(doc).save();
 
+/// The band a voucher page carries. A not-yet-issued voucher (the
+/// builder's numberless preview) says PREVIEW — NOT ISSUED; a
+/// numbered voucher rendered locally (test samples) keeps the
+/// SAMPLE band. Issued vouchers are rendered by the server and
+/// never reach this code (Console UX Phase 1, item 17).
+pw.Widget _voucherBand(VoucherDocument doc, DocStrings l) =>
+    doc.isPreview ? previewBanner(l) : sampleBanner(l);
+
 // ---------------------------------------------------------------------------
 // Premium shell: navy band header + numbered sections, no amounts.
 // ---------------------------------------------------------------------------
@@ -81,7 +89,7 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
     build: (_) => pw.Column(
       crossAxisAlignment: cross,
       children: [
-        sampleBanner(L),
+        _voucherBand(doc, L),
         premiumHeaderBand(
             doc.company, L.voucherTitle(doc.scope), L.voucherWord, L),
         goldHairline(),
@@ -99,7 +107,7 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
       build: (_) => pw.Column(
         crossAxisAlignment: cross,
         children: [
-          sampleBanner(L),
+          _voucherBand(doc, L),
           goldHairline(),
           body(rest),
           pw.Spacer(),
@@ -209,7 +217,7 @@ pw.Document _simpleVoucher(VoucherDocument doc) {
     build: (_) => pw.Column(
       crossAxisAlignment: cross,
       children: [
-        sampleBanner(L),
+        _voucherBand(doc, L),
         pw.SizedBox(height: 6),
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.center,

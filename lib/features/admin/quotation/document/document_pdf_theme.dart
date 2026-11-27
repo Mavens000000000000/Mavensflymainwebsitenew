@@ -228,6 +228,25 @@ pw.Widget sampleBanner(DocStrings l, {bool show = true}) {
     );
 }
 
+/// "PREVIEW — NOT ISSUED" band for a voucher that has no issued
+/// number yet (the builder's local preview). Same chrome as the
+/// sample band so the two never read as one another by accident;
+/// only the words differ (Console UX Phase 1, item 17).
+pw.Widget previewBanner(DocStrings l, {bool show = true}) {
+  if (!show) return pw.SizedBox();
+  return pw.Container(
+      width: double.infinity,
+      color: DocPdfColors.navy,
+      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+      child: pw.Center(
+        child: pw.Text(
+          l.previewBandText,
+          style: l.h(7, DocPdfColors.gold, bold: true, ls: 1.6),
+        ),
+      ),
+    );
+}
+
 /// Gold hairline (premium band divider) — #C9A961, ~4pt like the sample.
 pw.Widget goldHairline() => pw.Container(
       width: double.infinity,
