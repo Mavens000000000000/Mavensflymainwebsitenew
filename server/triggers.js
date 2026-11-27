@@ -84,6 +84,14 @@ function startListeners(db, { messaging = null, FieldValue, log,
   // boot must not announce "started handling" (see
   // functions/lead-handling-alerts.js).
   const prevHandling = new Map();
+  // booking doc id -> the track-mirror signature last written, so a
+  // booking is re-mirrored only when a field the tracker reads moves
+  // (functions/booking-track-mirror.js). First sight mirrors — a
+  // booking created while the server was down is exactly the one the
+  // customer will track first — and the write is an idempotent
+  // merge-set on the reference, so a boot replay rewrites the same
+  // document with the same values rather than duplicating anything.
+  const prevBookingTrack = new Map();
   // The two AI-extraction listeners were plain `collection.onSnapshot()`
   // with no window, so every process start billed one read per
   // document in hotelQuotes (one per vendor per request, for ever) and
@@ -297,6 +305,7 @@ function startListeners(db, { messaging = null, FieldValue, log,
             if (primary) {
               prevSelected.delete(doc.id);
               prevHandling.delete(doc.id);
+              prevBookingTrack.delete(doc.id);
             }
             continue;
           }
@@ -423,6 +432,30 @@ function startListeners(db, { messaging = null, FieldValue, log,
                     log,
                   });
                 });
+            }
+          }
+
+          // Booking → tracker mirror (T-9). A package/visa booking
+          // writes `bookings` and no `hotelRequestStatus` document, so
+          // /track answered found:false for every HTML booking. This
+          // mirrors the booking into the collection the tracker
+          // reads, keyed by its requestRef, whenever a field the
+          // tracker reads moves (the signature). The write never
+          // touches the booking itself, so it cannot re-trigger this
+          // listener; and it is a merge-set on a deterministic id,
+          // so a replay rewrites one document instead of duplicating
+          // it. The 60-day window above is the documented edge: a
+          // booking older than that, confirmed by the desk, keeps
+          // the mirror it got inside the window.
+          if (collection === "bookings") {
+            // eslint-disable-next-line global-require
+            const btm = require("../functions/booking-track-mirror.js");
+            const sig = btm.trackMirrorSignature(data);
+            if (prevBookingTrack.get(doc.id) !== sig) {
+              prevBookingTrack.set(doc.id, sig);
+              withGuard(`bookingtrack:${doc.id}:${sig}`, async () => {
+                await btm.mirrorBookingToTrack(db, data, { log });
+              });
             }
           }
 
