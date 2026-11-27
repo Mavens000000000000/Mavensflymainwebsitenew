@@ -239,7 +239,10 @@ const Map<String, Duration> kGatewayWait = {
   // single script calls; bookings is a read.
   'quotationSave': Duration(minutes: 6),
   'quotationPdfStore': Duration(minutes: 3),
-  'quotationVoucher': Duration(minutes: 2),
+  // Server policy allows the voucher 180s (request-fanout.js); the
+  // client must outlast it or slow renders read as "still running"
+  // false alarms while the server is still working (S1).
+  'quotationVoucher': Duration(seconds: 210),
   'quotationStatus': Duration(seconds: 90),
   'quotationBookings': Duration(seconds: 90),
 };
