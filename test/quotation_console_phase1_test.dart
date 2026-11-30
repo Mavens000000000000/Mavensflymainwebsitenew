@@ -562,14 +562,20 @@ void main() {
       await _pumpBuilder(tester, fake);
       await _addPricedVisaLine(tester);
       await _goToLastStep(tester);
+      // Phase 2 (plan item 19): Preview PDF + Save stay visible on
+      // the bar; the other document exits live in the one Document
+      // menu. Same actions, regrouped — assert both places.
+      expect(find.text('Preview PDF'), findsWidgets);
+      expect(find.text('Save quotation'), findsWidgets);
+      await tester.ensureVisible(find.text('Document').last);
+      await tester.tap(find.text('Document').last);
+      await tester.pumpAndSettle();
       for (final label in [
         'Preview voucher',
         'Print voucher',
-        'Preview PDF',
         'Print PDF',
         'Download PDF',
         'Save PDF to Drive',
-        'Save quotation',
       ]) {
         expect(find.text(label), findsWidgets, reason: label);
       }
@@ -592,6 +598,14 @@ void main() {
       expect(PrintLanguagePreference.last, DocumentLanguage.urdu);
 
       Future<void> tapBar(String label) async {
+        // Phase 2 (plan item 19): Preview PDF is on the bar; the
+        // other document exits are one tap inside the Document menu.
+        if (label != 'Preview PDF') {
+          await tester.ensureVisible(
+              find.byType(PopupMenuButton<String>).last);
+          await tester.tap(find.byType(PopupMenuButton<String>).last);
+          await tester.pumpAndSettle();
+        }
         await tester.ensureVisible(find.text(label).last);
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();
@@ -623,6 +637,10 @@ void main() {
       await _pumpBuilder(tester, fake);
       await _addPricedVisaLine(tester);
       await _goToLastStep(tester);
+      // Phase 2 (plan item 19): Print PDF lives in the Document menu.
+      await tester.ensureVisible(find.text('Document').last);
+      await tester.tap(find.text('Document').last);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Print PDF').last);
       await tester.tap(find.text('Print PDF').last);
       await tester.pumpAndSettle();
