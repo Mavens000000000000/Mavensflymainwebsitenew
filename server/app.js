@@ -263,6 +263,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
     projectId: migration.projectId,
     bodyLimit: migration.bodyLimit,
   });
+  // Quotation PDF store (quotationPdfStore) carries a base64 PDF —
+  // up to MAX_PDF_BYTES (10 MiB decoded, ~13.4 MiB on the wire). The
+  // global 64kb parser below would 413 every real PDF before the
+  // gateway handler runs (live cutover test, 2026-12-01:
+  // PayloadTooLargeError on /admin/gateway). Route-level parser for
+  // /admin/gateway only, registered BEFORE the global parser (same
+  // pattern as the migration route above); every other route keeps
+  // the 64kb limit.
+  app.use("/admin/gateway", express.json({ limit: "16mb" }));
   app.use(express.json({ limit: "64kb" }));
 
   // Lock key -> running jobId, for SERIALIZED_GATEWAY_ACTIONS. Held
