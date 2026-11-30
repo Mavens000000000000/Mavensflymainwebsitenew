@@ -25,6 +25,9 @@
  *     POST /admin/quotation-pdf/:id        (decision-4 departments)
  *     POST /admin/next-invoice-number      (invoices.create)
  *     POST /admin/gateway              the whitelisted Gateway actions
+ *     POST /admin/migration/quotation-apply
+ *         TEMPORARY cutover migration (migration.apply) — removed in
+ *         the follow-up push after cutover; see migration-runner.js
  *
  *   OPERATIONAL
  *     GET /healthz/reads /healthz/config /healthz/net
@@ -217,7 +220,8 @@ const NON_GATEWAY_ACTIONS = [
   "emailQuote",
 ];
 
-function createApp(db, { log, auth = null, FieldValue = null }) {
+function createApp(db, { log, auth = null, FieldValue = null,
+  migration = {} }) {
   const app = express();
   app.disable("x-powered-by");
   // One proxy hop (Coolify's Traefik) sits in front of this app, so
@@ -225,6 +229,21 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
   // every visitor shares the proxy's address — which would make the
   // per-IP throttle below one global bucket.
   app.set("trust proxy", 1);
+  // TEMPORARY (cutover): the quotation migration endpoint carries a
+  // ~25 MB sheet export, so its route-level parser must be
+  // registered BEFORE the global 64kb parser below — registered
+  // after, every real export would die as 413 before reaching the
+  // route. The gate is the same requireStaff every /admin route
+  // uses, with the dedicated `migration.apply` permission. Removed
+  // in the follow-up push after cutover (migration-runner.js +
+  // phase-a/CUTOVER-ENDPOINT-NOTE.md).
+  // eslint-disable-next-line global-require
+  require("./migration-runner").registerMigrationRoutes(app, {
+    db, log,
+    gate: (req) => requireStaff(req, "migration.apply"),
+    projectId: migration.projectId,
+    bodyLimit: migration.bodyLimit,
+  });
   app.use(express.json({ limit: "64kb" }));
 
   // Lock key -> running jobId, for SERIALIZED_GATEWAY_ACTIONS. Held
@@ -2225,8 +2244,17 @@ function createApp(db, { log, auth = null, FieldValue = null }) {
             // eslint-disable-next-line global-require
             const { runNativeQuotationAction } =
               require("../functions/quotation-native");
+            // Drive PDF storage (SETUP-DRIVE-STORAGE.md §5):
+            // driveStorageFromEnv() is null until the DRIVE_* env
+            // vars exist, so this line is inert before the owner's
+            // Drive setup and the native engine keeps falling back
+            // to the sheet's storePdf during the parallel run.
+            // eslint-disable-next-line global-require
+            const { driveStorageFromEnv } =
+              require("../functions/drive-storage");
             out = await runNativeQuotationAction({
               db, log, postGateway, action, params, by: email,
+              storage: driveStorageFromEnv(),
             });
           } else {
             // eslint-disable-next-line global-require
