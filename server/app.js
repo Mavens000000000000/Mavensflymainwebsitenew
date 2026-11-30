@@ -25,9 +25,6 @@
  *     POST /admin/quotation-pdf/:id        (decision-4 departments)
  *     POST /admin/next-invoice-number      (invoices.create)
  *     POST /admin/gateway              the whitelisted Gateway actions
- *     POST /admin/migration/quotation-apply
- *         TEMPORARY cutover migration (migration.apply) — removed in
- *         the follow-up push after cutover; see migration-runner.js
  *
  *   OPERATIONAL
  *     GET /healthz/reads /healthz/config /healthz/net
@@ -220,8 +217,7 @@ const NON_GATEWAY_ACTIONS = [
   "emailQuote",
 ];
 
-function createApp(db, { log, auth = null, FieldValue = null,
-  migration = {} }) {
+function createApp(db, { log, auth = null, FieldValue = null }) {
   const app = express();
   app.disable("x-powered-by");
   // One proxy hop (Coolify's Traefik) sits in front of this app, so
@@ -229,48 +225,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // every visitor shares the proxy's address — which would make the
   // per-IP throttle below one global bucket.
   app.set("trust proxy", 1);
-  // TEMPORARY (cutover): the quotation migration endpoint carries a
-  // ~25 MB sheet export, so its route-level parser must be
-  // registered BEFORE the global 64kb parser below — registered
-  // after, every real export would die as 413 before reaching the
-  // route. The gate is the same requireStaff every /admin route
-  // uses, with the dedicated `migration.apply` permission. Removed
-  // in the follow-up push after cutover (migration-runner.js +
-  // phase-a/CUTOVER-ENDPOINT-NOTE.md).
-  // eslint-disable-next-line global-require
-  require("./migration-runner").registerMigrationRoutes(app, {
-    db, log,
-    // Staff gate as everywhere, OR the one-time cutover key: the
-    // operator running the migration tonight authenticates with a
-    // throwaway MIGRATION_APPLY_KEY set only for the cutover window
-    // (the super-admin accounts sign in with Google in a browser,
-    // which yields no token a script can present). The key path is
-    // inert unless the env var is set to a 32+ char value, compares
-    // in constant time, and dies with this route in the follow-up
-    // removal push.
-    gate: async (req) => {
-      const expected = String(process.env.MIGRATION_APPLY_KEY || "");
-      const presented = String((req.headers || {})["x-migration-key"] || "");
-      if (expected.length >= 32 && presented.length === expected.length) {
-        const a = Buffer.from(presented);
-        const b = Buffer.from(expected);
-        if (require("crypto").timingSafeEqual(a, b)) {
-          return { ok: true, email: "cutover-key" };
-        }
-      }
-      return requireStaff(req, "migration.apply");
-    },
-    projectId: migration.projectId,
-    bodyLimit: migration.bodyLimit,
-  });
   // Quotation PDF store (quotationPdfStore) carries a base64 PDF —
   // up to MAX_PDF_BYTES (10 MiB decoded, ~13.4 MiB on the wire). The
   // global 64kb parser below would 413 every real PDF before the
   // gateway handler runs (live cutover test, 2026-12-01:
   // PayloadTooLargeError on /admin/gateway). Route-level parser for
-  // /admin/gateway only, registered BEFORE the global parser (same
-  // pattern as the migration route above); every other route keeps
-  // the 64kb limit.
+  // /admin/gateway only, registered BEFORE the global parser; every
+  // other route keeps the 64kb limit.
   app.use("/admin/gateway", express.json({ limit: "16mb" }));
   app.use(express.json({ limit: "64kb" }));
 
