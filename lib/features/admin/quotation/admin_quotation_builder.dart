@@ -36,6 +36,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey, rootBundle;
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
@@ -44,7 +45,6 @@ import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
 import '../../../data/models/cms_models.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import '../widgets/admin_ui.dart';
 import 'admin_quotation_models.dart';
 import 'document/document_models.dart';
@@ -52,7 +52,9 @@ import 'document/document_pdf.dart';
 import 'document/document_pdf_fonts.dart';
 import 'document/document_wiring.dart';
 import 'quotation_adapter.dart';
+import 'quotation_draft_store.dart';
 import 'quotation_pdf_actions.dart';
+import 'quotation_step_validity.dart';
 
 /// Builder for one quotation. `type` selects the visible blocks (H/V/T/O);
 /// `header` carries the customer's trip data; `viewer` is for scope notes.
@@ -70,6 +72,10 @@ class AdminQuotationBuilder extends StatefulWidget {
     required this.header,
     this.type = QuotationType.umrahFullPackage,
     QuotationAdapter? adapter,
+    this.initialDraft,
+    this.initialStep = 0,
+    this.onSaved,
+    this.draftStore,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
@@ -77,6 +83,26 @@ class AdminQuotationBuilder extends StatefulWidget {
   final QuotationHeader header;
   final QuotationType type;
   final QuotationAdapter adapter;
+
+  /// Phase 2: a draft to open with (autosave restore, or Duplicate
+  /// from the list). Applied once in initState; the quotation number
+  /// in its header is whatever the caller set ('' for restore and
+  /// duplicate — a duplicate earns its own number on save).
+  final QuotationDraft? initialDraft;
+
+  /// Step to land on when [initialDraft] is given (autosave restore
+  /// returns to the step the user left).
+  final int initialStep;
+
+  /// Phase 2 (item 7, optimistic list): called on every successful
+  /// save with the saved draft + result, so the list can update its
+  /// row immediately instead of blanking to a spinner.
+  final void Function(QuotationDraft draft, QuotationSaveResult result)?
+      onSaved;
+
+  /// Autosave store (Phase 2, item 9). Injectable for tests; defaults
+  /// to the localStorage-backed store.
+  final QuotationDraftStore? draftStore;
 
   @override
   State<AdminQuotationBuilder> createState() => _AdminQuotationBuilderState();
@@ -115,6 +141,54 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   bool _saving = false;
   String? _saveError;
   QuotationSaveResult? _saved;
+
+  // Draft autosave (Console UX Phase 2, item 9). Only NEW quotations
+  // (no MFLY number yet) autosave — see quotation_draft_store.dart
+  // for why a saved record is never shadowed by a local copy. A
+  // 4-second tick serialises the draft and writes only on change,
+  // so typing is never taxed and an idle tab writes nothing.
+  late final QuotationDraftStore _draftStore;
+  Timer? _autosaveTimer;
+  String? _lastAutosaveJson;
+  DateTime? _autosavedAt;
+
+  /// A draft found in the store when this builder opened fresh —
+  /// offered via the restore banner, never applied silently.
+  AutosavedQuotationDraft? _restoreOffer;
+
+  bool get _autosaveEnabled => widget.header.quotationNo.isEmpty;
+
+  void _startAutosave() {
+    if (!_autosaveEnabled) return;
+    _autosaveTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _autosaveTick(),
+    );
+  }
+
+  void _autosaveTick({bool updateUi = true}) {
+    if (!mounted || _saving) return;
+    final draft = _draft();
+    final json = draft.toJson().toString();
+    if (json == _lastAutosaveJson) return;
+    if (_draftStore.save(widget.viewer.name, draft, step: _step)) {
+      _lastAutosaveJson = json;
+      // No setState on the dispose path — the element is defunct.
+      if (updateUi) {
+        setState(() => _autosavedAt = DateTime.now());
+      } else {
+        _autosavedAt = DateTime.now();
+      }
+    }
+  }
+
+  /// Autosave is done once the quotation is real: clear the slot so
+  /// the list never offers to "continue" a saved quotation.
+  void _finishAutosave() {
+    _autosaveTimer?.cancel();
+    _autosaveTimer = null;
+    _draftStore.clear(widget.viewer.name);
+  }
 
   // Staged save progress (Console UX Phase 1, item 3): which stage
   // the adapter is in, and how long the current busy operation has
@@ -252,12 +326,32 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _docTitleCtrl = TextEditingController(text: _header.documentTitle);
     _payRefCtrl = TextEditingController();
     _payAmountCtrl = TextEditingController();
+    _draftStore = widget.draftStore ?? QuotationDraftStore();
     _loadMasters();
-    if (widget.header.quotationNo.isNotEmpty) _loadExisting();
+    if (widget.initialDraft != null) {
+      // Autosave restore / Duplicate: open with the given draft.
+      // No server load — the draft IS the starting state.
+      _applyDraft(widget.initialDraft!);
+      _step = widget.initialStep;
+    } else if (widget.header.quotationNo.isNotEmpty) {
+      _loadExisting();
+    } else if (_autosaveEnabled) {
+      // Fresh new quotation: if a previous session left an autosaved
+      // draft, offer it (never apply silently — the user may have
+      // started this one on purpose, e.g. via the popup flow).
+      _restoreOffer = _draftStore.load(widget.viewer.name);
+    }
+    _startAutosave();
   }
 
   @override
   void dispose() {
+    _autosaveTimer?.cancel();
+    // One last autosave write on the way out (best effort): closing
+    // the tab mid-quotation is exactly the case item 9 exists for.
+    if (_autosaveEnabled && _saved == null) {
+      _autosaveTick(updateUi: false);
+    }
     _busyTimer?.cancel();
     _customerCtrl.dispose();
     _contactCtrl.dispose();
@@ -557,6 +651,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _retryNumber = null;
         _header = _header.copyWith(quotationNo: result.quotationNo);
       });
+      // The draft is a real quotation now: drop the autosave slot
+      // and tell the list so its row updates without a blank reload
+      // (Phase 2, item 7).
+      _finishAutosave();
+      widget.onSaved?.call(_draft(), result);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -931,6 +1030,112 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return routes.isEmpty ? '' : routes.first;
   }
 
+  /// Per-step rail states (Phase 2, item 10) — display only; the
+  /// save gate ([_readiness]) is untouched. Aligned with [_steps]:
+  /// customer, then each visible block, then price, then review.
+  List<QuotationStepState> _stepStates() => [
+        customerStepState(header: _header, clientType: _clientType),
+        if (_type.showsHotels) hotelsStepState(_hotels),
+        if (_type.showsVisas) visasStepState(_visas),
+        if (_type.showsTransport) transportStepState(_transport),
+        if (_type.showsOther) servicesStepState(_services),
+        priceStepState(
+          hotels: _hotels,
+          visas: _visas,
+          transport: _transport,
+          services: _services,
+        ),
+        reviewStepState(_readiness),
+      ];
+
+  /// "Autosaved 14:32" chip for the app bar (mock: "Saved just now ·
+  /// Autosave on"). Only on new quotations — a saved record needs no
+  /// autosave promise.
+  Widget _autosaveChip() {
+    if (!_autosaveEnabled) return const SizedBox.shrink();
+    final at = _autosavedAt;
+    final label = at == null
+        ? 'Autosave on'
+        : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
+            '${at.minute.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpace.sm),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: cc.success.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AppType.bodySmall(color: cc.success)
+                    .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Restore offer for an autosaved draft found on open (item 9).
+  /// Restore applies it (and its step); Discard drops the slot. The
+  /// offer is never applied silently.
+  Widget _restoreBanner() {
+    final offer = _restoreOffer;
+    if (offer == null) return const SizedBox.shrink();
+    final d = offer.draft;
+    final who = d.header.customer.trim().isEmpty
+        ? 'an unnamed customer'
+        : d.header.customer.trim();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: cc.ink50,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cc.ink500.withValues(alpha: .45)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.history_outlined, size: 16, color: cc.ink700),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'You have an autosaved draft for $who '
+              '(${d.type.label}, saved '
+              '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
+              'Restore it, or discard it and start fresh.',
+              style: AppType.bodySmall(color: cc.textPrimary),
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() {
+              _restoreOffer = null;
+              _draftStore.clear(widget.viewer.name);
+            }),
+            child: const Text('Discard'),
+          ),
+          FilledButton(
+            onPressed: () => setState(() {
+              _restoreOffer = null;
+              _applyDraft(offer.draft);
+              _step = offer.step;
+              _lastAutosaveJson = null;
+            }),
+            child: const Text('Restore draft'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final steps = _steps();
@@ -947,18 +1152,48 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               : '${_header.quotationNo} — ${_type.label}',
           style: AppType.h3(color: cc.textPrimary),
         ),
-        actions: [_actionMenu()],
+        actions: [_autosaveChip(), _actionMenu()],
       ),
-      body: Column(
+      // Keyboard shortcuts (Phase 2, item 15): Ctrl+S save,
+      // Ctrl+Enter next/save, Ctrl+P print, Esc back. The save
+      // shortcut honours the same readiness gate as the button —
+      // a shortcut can never save what the button would refuse.
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+            if (_ready && !_saving) _save();
+          },
+          const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+            if (isLast) {
+              if (_ready && !_saving) _save();
+            } else {
+              setState(() => _step++);
+            }
+          },
+          const SingleActivator(LogicalKeyboardKey.keyP, control: true):
+              _printPdf,
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_step > 0) {
+              setState(() => _step--);
+            } else {
+              Navigator.of(context).maybePop();
+            }
+          },
+        },
+        child: Focus(
+          autofocus: true,
+          child: Column(
         children: [
           // Custom step rail — the builder's signature. Numbered markers
           // are legitimate here: the quotation flow is a genuine
           // sequence where order carries information.
           _StepRail(
             steps: steps,
+            states: _stepStates(),
             current: _step,
             onTap: (i) => setState(() => _step = i),
           ),
+          _restoreBanner(),
           _existingBanner(),
           Expanded(
             child: SingleChildScrollView(
@@ -991,7 +1226,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             ready: _ready,
             saving: _saving,
             savingLabel: _busyLabel(_saveStage),
-            saveHint: isLast ? _saveHint : null,
+            // Item 10: the hint shows on EVERY step, not only the
+            // last — staff learn what is missing while they can
+            // still fix it in place.
+            saveHint: _saveHint,
             onSave: _save,
             onPreviewPdf: _previewPdf,
             onPrintPdf: _printPdf,
@@ -1003,6 +1241,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             driveLabel: _busyLabel(_driveStage),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -3196,16 +3436,25 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 }
 
 /// Horizontal step rail for the quotation builder — numbered markers
-/// for a genuine sequence. Done = success check, current = navy fill,
-/// todo = muted. Tappable; 160ms transitions, no layout shift.
+/// for a genuine sequence. Phase 2 (item 10): the marker now carries
+/// the step's VALIDITY, not just position — valid = success check,
+/// incomplete = amber ring with the reason under the label, todo =
+/// muted number. The current step keeps its navy fill (it is where
+/// you are; its validity shows when you leave it). Tappable; 160ms
+/// transitions, no layout shift.
 class _StepRail extends StatelessWidget {
   const _StepRail({
     required this.steps,
+    required this.states,
     required this.current,
     required this.onTap,
   });
 
   final List<({String title, IconData icon, Widget content})> steps;
+
+  /// Validity per step, aligned with [steps] (see
+  /// quotation_step_validity.dart). Display only — never the gate.
+  final List<QuotationStepState> states;
   final int current;
   final ValueChanged<int> onTap;
 
@@ -3238,11 +3487,10 @@ class _StepRail extends StatelessWidget {
               _RailStep(
                 index: i,
                 title: steps[i].title,
-                state: i < current
-                    ? _RailState.done
-                    : i == current
-                    ? _RailState.current
-                    : _RailState.todo,
+                state: i < states.length
+                    ? states[i]
+                    : (validity: QuotationStepValidity.todo, reason: null),
+                current: i == current,
                 onTap: () => onTap(i),
               ),
             ],
@@ -3253,25 +3501,25 @@ class _StepRail extends StatelessWidget {
   }
 }
 
-enum _RailState { done, current, todo }
-
 class _RailStep extends StatelessWidget {
   const _RailStep({
     required this.index,
     required this.title,
     required this.state,
+    required this.current,
     required this.onTap,
   });
 
   final int index;
   final String title;
-  final _RailState state;
+  final QuotationStepState state;
+  final bool current;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final done = state == _RailState.done;
-    final current = state == _RailState.current;
+    final valid = state.validity == QuotationStepValidity.valid;
+    final incomplete = state.validity == QuotationStepValidity.incomplete;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -3289,40 +3537,59 @@ class _RailStep extends StatelessWidget {
               height: 30,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: done
-                    ? cc.success
-                    : current
+                color: current
                     ? cc.ink800
-                    : cc.mist,
+                    : valid
+                        ? cc.success
+                        : cc.mist,
+                border: (!current && incomplete)
+                    ? Border.all(color: cc.warning, width: 2)
+                    : null,
               ),
               alignment: Alignment.center,
-              child: done
+              child: (!current && valid)
                   ? const Icon(Icons.check, size: 16, color: Colors.white)
                   : Text(
                       '${index + 1}',
                       style: AppType.bodySmall(
-                        color: current ? Colors.white : cc.textSecondary,
+                        color: current
+                            ? Colors.white
+                            : incomplete
+                                ? cc.warning
+                                : cc.textSecondary,
                       ).copyWith(fontWeight: FontWeight.w700),
                     ),
             ),
             const SizedBox(width: AppSpace.sm),
-            Text(
-              title,
-              style:
-                  AppType.bodySmall(
-                    color: current
-                        ? cc.ink800
-                        : done
-                        ? cc.textPrimary
-                        : cc.textTertiary,
-                  ).copyWith(
-                    fontSize: 12.5,
-                    fontWeight: current
-                        ? FontWeight.w700
-                        : done
-                        ? FontWeight.w600
-                        : FontWeight.w500,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style:
+                      AppType.bodySmall(
+                        color: current
+                            ? cc.ink800
+                            : valid
+                                ? cc.textPrimary
+                                : cc.textTertiary,
+                      ).copyWith(
+                        fontSize: 12.5,
+                        fontWeight: current
+                            ? FontWeight.w700
+                            : valid
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                      ),
+                ),
+                if (!current && incomplete && state.reason != null)
+                  Text(
+                    state.reason!,
+                    style: AppType.bodySmall(color: cc.warning)
+                        .copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
                   ),
+              ],
             ),
           ],
         ),
@@ -3417,40 +3684,115 @@ class _ActionBar extends StatelessWidget {
                   runSpacing: AppSpace.xs,
                   children: [
                     if (isLast) ...[
-                      OutlinedButton.icon(
-                        onPressed: onPreviewVoucher,
-                        icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                        label: const Text('Preview voucher'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: onPrintVoucher,
-                        icon: const Icon(Icons.print_outlined, size: 18),
-                        label: const Text('Print voucher'),
+                      // Phase 2 (item 19): one Document menu instead
+                      // of six competing buttons — every entry is
+                      // the same document, a different exit. Preview
+                      // stays visible (the desk's check-before-send)
+                      // and Save keeps the single primary slot.
+                      PopupMenuButton<String>(
+                        tooltip: 'Document actions',
+                        onSelected: (a) {
+                          switch (a) {
+                            case 'previewPdf':
+                              onPreviewPdf();
+                            case 'printPdf':
+                              onPrintPdf();
+                            case 'downloadPdf':
+                              onExportPdf();
+                            case 'drive':
+                              onSavePdfToDrive();
+                            case 'previewVoucher':
+                              onPreviewVoucher();
+                            case 'printVoucher':
+                              onPrintVoucher();
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'previewPdf',
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(Icons.visibility_outlined, size: 18),
+                              title: Text('Preview PDF'),
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'printPdf',
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(Icons.print_outlined, size: 18),
+                              title: Text('Print PDF'),
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'downloadPdf',
+                            child: ListTile(
+                              dense: true,
+                              leading:
+                                  Icon(Icons.picture_as_pdf_outlined, size: 18),
+                              title: Text('Download PDF'),
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'drive',
+                            enabled: !driveBusy,
+                            child: ListTile(
+                              dense: true,
+                              leading:
+                                  const Icon(Icons.cloud_upload_outlined, size: 18),
+                              title: Text(
+                                driveBusy ? driveLabel : 'Save PDF to Drive',
+                              ),
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(
+                            value: 'previewVoucher',
+                            child: ListTile(
+                              dense: true,
+                              leading:
+                                  Icon(Icons.receipt_long_outlined, size: 18),
+                              title: Text('Preview voucher'),
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'printVoucher',
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(Icons.print_outlined, size: 18),
+                              title: Text('Print voucher'),
+                            ),
+                          ),
+                        ],
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: cc.line),
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.description_outlined, size: 18),
+                              const SizedBox(width: 6),
+                              Text(
+                                driveBusy ? driveLabel : 'Document',
+                                style: AppType.bodySmall(
+                                  color: cc.textPrimary,
+                                ).copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              const Icon(Icons.arrow_drop_down, size: 18),
+                            ],
+                          ),
+                        ),
                       ),
                       OutlinedButton.icon(
                         onPressed: onPreviewPdf,
                         icon: const Icon(Icons.visibility_outlined, size: 18),
                         label: const Text('Preview PDF'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: onPrintPdf,
-                        icon: const Icon(Icons.print_outlined, size: 18),
-                        label: const Text('Print PDF'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: onExportPdf,
-                        icon: const Icon(
-                          Icons.picture_as_pdf_outlined,
-                          size: 18,
-                        ),
-                        label: const Text('Download PDF'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: driveBusy ? null : onSavePdfToDrive,
-                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                        label: Text(
-                          driveBusy ? driveLabel : 'Save PDF to Drive',
-                        ),
                       ),
                       FilledButton.icon(
                         onPressed: (ready && !saving) ? onSave : null,
@@ -3474,8 +3816,9 @@ class _ActionBar extends StatelessWidget {
               ),
             ],
           ),
-          // Plain-words reason Save is off, right under the buttons.
-          if (isLast && saveHint != null)
+          // Plain-words reason Save is off, right under the buttons —
+          // on every step (item 10), not only the last.
+          if (saveHint != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(

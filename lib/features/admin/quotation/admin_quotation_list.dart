@@ -8,16 +8,24 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
+import '../../../core/storage/local_store_stub.dart'
+    if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
+import '../../../core/widgets/external_links.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
 import 'admin_quotation_builder.dart';
 import 'admin_quotation_models.dart';
 import 'document/document_models.dart';
+import 'document/document_wiring.dart';
 import 'quotation_adapter.dart';
+import 'quotation_draft_store.dart';
+import 'quotation_new_flow.dart';
 import 'quotation_pdf_actions.dart';
 
 /// A row in the quotation list. In the wired-up backend this is hydrated
@@ -71,11 +79,16 @@ class AdminQuotationList extends StatefulWidget {
   AdminQuotationList({
     required this.viewer,
     QuotationAdapter? adapter,
+    this.draftStore,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
   final StaffMember viewer;
   final QuotationAdapter adapter;
+
+  /// Autosave store (Phase 2, item 9) — feeds the continue-card and
+  /// is handed to the builder. Injectable for tests.
+  final QuotationDraftStore? draftStore;
 
   @override
   State<AdminQuotationList> createState() => _AdminQuotationListState();
@@ -84,22 +97,46 @@ class AdminQuotationList extends StatefulWidget {
 class _AdminQuotationListState extends State<AdminQuotationList> {
   QuotationStatus? _statusFilter;
   QuotationType? _typeFilter;
+  QuotationClientType? _clientFilter;
 
   bool _loading = true;
+
+  /// Background refresh in flight (Phase 2, item 7): rows stay on
+  /// screen while fresh ones load — no blank-out on return.
+  bool _refreshing = false;
   String? _error;
   List<QuotationRow> _rows = const [];
+
+  late final QuotationDraftStore _draftStore;
+  AutosavedQuotationDraft? _autosave;
+
+  bool _bannerDismissed = false;
+  static const _bannerKey = 'mf.quotation.numberingBanner.dismissed';
 
   bool get _isAdmin => widget.viewer.department == Department.superAdmin;
 
   @override
   void initState() {
     super.initState();
+    _draftStore = widget.draftStore ?? QuotationDraftStore();
+    try {
+      _bannerDismissed = readLocal(_bannerKey) == '1';
+    } catch (_) {}
+    _reloadAutosave();
     _load();
   }
 
-  Future<void> _load() async {
+  void _reloadAutosave() {
+    _autosave = _draftStore.load(widget.viewer.name);
+  }
+
+  Future<void> _load({bool keepRows = false}) async {
     setState(() {
-      _loading = true;
+      if (keepRows) {
+        _refreshing = true;
+      } else {
+        _loading = true;
+      }
       _error = null;
     });
     try {
@@ -107,31 +144,46 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       if (!mounted) return;
       setState(() {
         _loading = false;
+        _refreshing = false;
         _rows = rows;
       });
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.message;
+        _refreshing = false;
+        // A failed background refresh keeps the rows already shown.
+        if (!keepRows) _error = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error =
-            'Could not load the quotations. Check the connection '
-            'and try again.';
+        _refreshing = false;
+        if (!keepRows) {
+          _error =
+              'Could not load the quotations. Check the connection '
+              'and try again.';
+        }
       });
     }
   }
 
+  /// Rows in this viewer's scope (staff rule), before table filters —
+  /// the KPI strip counts THESE (the desk's real numbers), while the
+  /// table below applies the dropdown filters on top.
+  List<QuotationRow> get _scoped => _rows
+      .where((r) => _isAdmin || r.preparedBy == widget.viewer.name)
+      .toList();
+
   List<QuotationRow> get _visible {
     // Staff scope is applied here so the rule is in one place.
-    return _rows.where((r) {
+    return _scoped.where((r) {
       if (_statusFilter != null && r.status != _statusFilter) return false;
       if (_typeFilter != null && r.type != _typeFilter) return false;
-      if (!_isAdmin && r.preparedBy != widget.viewer.name) return false;
+      if (_clientFilter != null && r.clientType != _clientFilter) {
+        return false;
+      }
       return true;
     }).toList();
   }
@@ -168,40 +220,174 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
   }
 
-  Future<void> _openNew() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AdminQuotationBuilder(
-          viewer: widget.viewer,
-          adapter: widget.adapter,
-          header: QuotationHeader(preparedBy: widget.viewer.name),
-        ),
-      ),
+  /// Optimistic row update (Phase 2, item 7): the builder reports
+  /// each successful save; the row lands here immediately and the
+  /// background refetch reconciles. Display only — the save itself
+  /// already waited for the real result (never optimistic money).
+  void _onBuilderSaved(QuotationDraft draft, QuotationSaveResult result) {
+    final pricing = liveQuotationPricing(
+      hotels: draft.hotels,
+      visas: draft.visas,
+      transport: draft.transport,
+      services: draft.services,
+      roe: draft.roe,
+      discountType: draft.discountType,
+      discountValue: draft.discountValue,
     );
+    final row = QuotationRow(
+      number: result.quotationNo,
+      date: DateTime.now(),
+      customer: draft.header.customer,
+      type: draft.type,
+      clientType: draft.clientType,
+      totalPax: draft.header.totalPax,
+      netTotalPkr: pricing.netTotalPkr,
+      status: draft.status,
+      preparedBy: draft.preparedBy,
+      pdfUrl: result.pdfUrl ?? '',
+      driveFileId: result.driveFileId ?? '',
+      theme: draft.theme,
+    );
+    if (!mounted) return;
+    setState(() {
+      final i = _rows.indexWhere((r) => r.number == row.number);
+      _rows = i >= 0
+          ? ([..._rows]..[i] = row)
+          : [row, ..._rows];
+    });
+  }
+
+  Future<void> _pushBuilder(Widget builder) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => builder));
     // A save inside the builder must show here without a manual
     // refresh (Step E follow-up: the list kept stale totals/status).
-    if (mounted) _load();
+    // Phase 2: the refresh keeps the current rows on screen.
+    if (mounted) {
+      _reloadAutosave();
+      _load(keepRows: true);
+    }
+  }
+
+  /// New quotation via the popup-guided flow (owner directive): pick
+  /// the service, then the customer basics, then the builder opens
+  /// prefilled. Cancelling either popup opens nothing.
+  Future<void> _openNew() async {
+    final choice = await showNewQuotationFlow(context, viewer: widget.viewer);
+    if (choice == null || !mounted) return;
+    await _pushBuilder(
+      AdminQuotationBuilder(
+        viewer: widget.viewer,
+        adapter: widget.adapter,
+        type: choice.type,
+        header: choice.header,
+        onSaved: _onBuilderSaved,
+        draftStore: _draftStore,
+      ),
+    );
   }
 
   Future<void> _openExisting(QuotationRow r) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AdminQuotationBuilder(
-          viewer: widget.viewer,
-          adapter: widget.adapter,
-          type: r.type,
-          header: QuotationHeader(
-            quotationNo: r.number,
-            status: r.status,
-            customer: r.customer,
-            preparedBy: r.preparedBy,
-          ),
+    await _pushBuilder(
+      AdminQuotationBuilder(
+        viewer: widget.viewer,
+        adapter: widget.adapter,
+        type: r.type,
+        header: QuotationHeader(
+          quotationNo: r.number,
+          status: r.status,
+          customer: r.customer,
+          preparedBy: r.preparedBy,
         ),
+        onSaved: _onBuilderSaved,
+        draftStore: _draftStore,
       ),
     );
-    // Status changes / re-saves inside the builder must show here
-    // without a manual refresh.
-    if (mounted) _load();
+  }
+
+  /// Continue the autosaved draft exactly where it was left.
+  Future<void> _continueDraft() async {
+    final saved = _autosave;
+    if (saved == null) return;
+    await _pushBuilder(
+      AdminQuotationBuilder(
+        viewer: widget.viewer,
+        adapter: widget.adapter,
+        type: saved.draft.type,
+        header: saved.draft.header,
+        initialDraft: saved.draft,
+        initialStep: saved.step,
+        onSaved: _onBuilderSaved,
+        draftStore: _draftStore,
+      ),
+    );
+  }
+
+  void _discardDraft() {
+    _draftStore.clear(widget.viewer.name);
+    setState(_reloadAutosave);
+  }
+
+  /// Duplicate: same content, NO number — the copy earns its own
+  /// MFLY number on save. A summary-only record (lines in the Sheets
+  /// system) cannot be duplicated honestly, and says so.
+  Future<void> _duplicate(QuotationRow r) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final saved = await widget.adapter.getQuotation(r.number);
+      if (!mounted) return;
+      final draft = saved?.draft;
+      if (draft == null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              '${r.number} was saved in the Sheets system — its lines '
+              'cannot be duplicated here yet. Open it to work on the '
+              'original.',
+            ),
+          ),
+        );
+        return;
+      }
+      final copy = QuotationDraft(
+        type: draft.type,
+        clientType: draft.clientType,
+        header: draft.header.copyWith(
+          quotationNo: '',
+          status: QuotationStatus.draft,
+        ),
+        hotels: draft.hotels,
+        visas: draft.visas,
+        transport: draft.transport,
+        services: draft.services,
+        payments: const [],
+        roe: draft.roe,
+        discountType: draft.discountType,
+        discountValue: draft.discountValue,
+        theme: draft.theme,
+        language: draft.language,
+        preparedBy: widget.viewer.name,
+        status: QuotationStatus.draft,
+      );
+      await _pushBuilder(
+        AdminQuotationBuilder(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          type: copy.type,
+          header: copy.header,
+          initialDraft: copy,
+          onSaved: _onBuilderSaved,
+          draftStore: _draftStore,
+        ),
+      );
+    } on QuotationAdapterException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not load that quotation to duplicate it.'),
+        ),
+      );
+    }
   }
 
   @override
@@ -230,6 +416,26 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               display: (t) => t?.label ?? 'All types',
               onChanged: (v) => setState(() => _typeFilter = v),
             ),
+            FilterDropdown<QuotationClientType?>(
+              value: _clientFilter,
+              label: 'Client',
+              items: const [null, ...QuotationClientType.values],
+              display: (c) => c?.label ?? 'All',
+              onChanged: (v) => setState(() => _clientFilter = v),
+            ),
+            // Visible refresh (Phase 2, item 7): a colleague's save
+            // no longer needs a leave-and-re-enter.
+            IconButton(
+              icon: _refreshing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              tooltip: 'Refresh',
+              onPressed: _refreshing ? null : () => _load(keepRows: true),
+            ),
             FilledButton.icon(
               onPressed: _openNew,
               icon: const Icon(Icons.add),
@@ -237,32 +443,47 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             ),
           ],
         ),
-        Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: cc.ink50,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: cc.line),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.lock_outline, size: 16, color: cc.ink700),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Numbering is issued by the web app as '
-                  'MFLY-<TYPE>-<YEAR>-<NNNN> under a lock. This screen '
-                  'never invents a number; a new quotation receives its '
-                  'number on save. This list shows quotations saved from '
-                  'this console — older quotations live in the Sheets '
-                  'system until the full-history list lands.',
-                  style: AppType.bodySmall(color: cc.ink700),
+        if (!_loading && _error == null) _kpiStrip(),
+        if (_autosave != null) _continueCard(),
+        // The numbering explanation, collapsed to a dismissible
+        // one-liner (Phase 2, item 16): it was a permanent tutorial
+        // consuming prime space on every visit.
+        if (!_bannerDismissed)
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: cc.ink50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: cc.line),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.lock_outline, size: 16, color: cc.ink700),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Numbers are issued by the web app on save '
+                    '(MFLY-<TYPE>-<YEAR>-<NNNN>) — this screen never '
+                    'invents one. Older quotations live in the Sheets '
+                    'system until the full-history list lands.',
+                    style: AppType.bodySmall(color: cc.ink700),
+                  ),
                 ),
-              ),
-            ],
+                IconButton(
+                  icon: const Icon(Icons.close, size: 16),
+                  tooltip: 'Dismiss',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() => _bannerDismissed = true);
+                    try {
+                      writeLocal(_bannerKey, '1');
+                    } catch (_) {}
+                  },
+                ),
+              ],
+            ),
           ),
-        ),
         if (_loading)
           const Expanded(child: ConsoleTableSkeleton())
         else if (_error != null)
@@ -283,24 +504,22 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               stateKey: 'admin.quotations',
               rows: rows,
               rowId: (r) => r.number,
-              searchHint: 'Search quotations',
+              searchHint: 'Search number, customer…',
+              // The mock's row cluster needs real width: Open/Edit +
+              // Download PDF + three icon actions + overflow (+ the
+              // table's own Open icon).
+              actionsWidth: 560,
               emptyTitle: 'No quotations',
               emptyHint: _isAdmin
                   ? 'Quotations issued in the system will appear here.'
                   : 'Quotations you prepare will appear here.',
               onOpen: _openExisting,
-              // Download / share the stored PDF without opening the
-              // builder. Disabled (with the reason as tooltip) until
-              // a PDF is stored for the row.
-              rowActions: (ctx, r) => [
-                QuotationPdfActions(
-                  number: r.number,
-                  customer: r.customer,
-                  pdfUrl: r.pdfUrl,
-                  driveFileId: r.driveFileId,
-                  compact: true,
-                ),
-              ],
+              // Visible row actions (owner directive): Open/Edit and
+              // Download PDF as real buttons, Print / WhatsApp /
+              // Duplicate as icon buttons, the rest in the overflow.
+              // PDF actions stay disabled (with the reason as
+              // tooltip) until a PDF is stored for the row.
+              rowActions: (ctx, r) => [_rowActions(ctx, r)],
               columns: [
                 AppColumn<QuotationRow>(
                   id: 'number',
@@ -362,10 +581,359 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   cell: (ctx, r) =>
                       StatusPill.tone(r.status.label, _statusTone(r.status)),
                 ),
+                // PDF-status chip (Phase 2, item 8): stored or not,
+                // visible at a glance instead of hiding in a
+                // disabled button's tooltip.
+                AppColumn<QuotationRow>(
+                  id: 'pdf',
+                  label: 'PDF',
+                  text: (r) => _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                  cell: (ctx, r) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        _hasPdf(r) ? 'PDF stored' : 'No PDF yet',
+                        style: AppType.bodySmall(
+                          color: _hasPdf(r) ? cc.success : cc.textTertiary,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
       ],
+    );
+  }
+
+  bool _hasPdf(QuotationRow r) =>
+      quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId) !=
+      null;
+
+  /// KPI strip (Phase 2, item 16): live counts from the scoped rows.
+  /// The mock's fourth card ("Expiring in 7 days") needs a
+  /// valid-until on the list payload, which the row does not carry —
+  /// "Follow-up needed" is the honest count from the same data.
+  Widget _kpiStrip() {
+    final scoped = _scoped;
+    int count(bool Function(QuotationRow) f) => scoped.where(f).length;
+    final drafts = count((r) => r.status == QuotationStatus.draft);
+    final sent = count(
+      (r) =>
+          r.status == QuotationStatus.sent ||
+          r.status == QuotationStatus.followUp,
+    );
+    final confirmed = count((r) => r.status.isConfirmedFamily);
+    final followUp = count((r) => r.status == QuotationStatus.followUp);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(
+        spacing: AppSpace.sm,
+        runSpacing: AppSpace.sm,
+        children: [
+          StatCard(
+            label: 'Drafts',
+            value: '$drafts',
+            icon: Icons.edit_note_outlined,
+            caption: _autosave != null ? 'incl. 1 autosaved draft' : null,
+            onTap: () => setState(() => _statusFilter = QuotationStatus.draft),
+          ),
+          StatCard(
+            label: 'Sent to customer',
+            value: '$sent',
+            icon: Icons.send_outlined,
+            caption: 'waiting for reply',
+            onTap: () => setState(() => _statusFilter = QuotationStatus.sent),
+          ),
+          StatCard(
+            label: 'Confirmed',
+            value: '$confirmed',
+            icon: Icons.verified_outlined,
+            caption: 'bookings created',
+            onTap: () =>
+                setState(() => _statusFilter = QuotationStatus.confirmed),
+          ),
+          StatCard(
+            label: 'Follow-up needed',
+            value: '$followUp',
+            icon: Icons.schedule_outlined,
+            caption: 'follow up soon',
+            color: cc.warning,
+            onTap: () =>
+                setState(() => _statusFilter = QuotationStatus.followUp),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "Continue where you left off" (Phase 2, item 9): the autosaved
+  /// draft as a first-class card — type, customer, step progress,
+  /// age — with Continue and Discard.
+  Widget _continueCard() {
+    final saved = _autosave!;
+    final d = saved.draft;
+    final titles = _stepTitles(d.type);
+    final total = titles.length;
+    final stepIdx = saved.step.clamp(0, total - 1);
+    final pct = ((stepIdx + 1) / total * 100).round();
+    final who = d.header.customer.trim().isEmpty
+        ? 'Unnamed customer'
+        : d.header.customer.trim();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.ink500.withValues(alpha: .5)),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cc.ink800,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: const Icon(Icons.edit_outlined, size: 20, color: Colors.white),
+          ),
+          const SizedBox(width: AppSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Continue where you left off',
+                  style: AppType.h3(color: cc.textPrimary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${d.type.label} · $who · ${d.header.totalPax} travellers',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: (stepIdx + 1) / total,
+                    minHeight: 6,
+                    backgroundColor: cc.mist,
+                    valueColor: AlwaysStoppedAnimation(cc.ink500),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Step ${stepIdx + 1} of $total — ${titles[stepIdx]} · '
+                  '$pct% complete',
+                  style: AppType.bodySmall(color: cc.ink500)
+                      .copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpace.md),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Autosaved ${autosaveAgeLabel(saved.savedAt, DateTime.now())}',
+                    style: AppType.bodySmall(color: cc.success)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: _continueDraft,
+                child: const Text('Continue building'),
+              ),
+              TextButton(
+                onPressed: _discardDraft,
+                child: Text(
+                  'Discard draft',
+                  style: AppType.bodySmall(color: cc.error),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The builder's step titles for a type (same order as its rail).
+  List<String> _stepTitles(QuotationType t) => [
+        'Type & customer',
+        if (t.showsHotels) 'Hotels',
+        if (t.showsVisas) 'Visas',
+        if (t.showsTransport) 'Transport & Ziyarat',
+        if (t.showsOther) 'Flights / Tours / Other',
+        'Price summary',
+        'Payments & review',
+      ];
+
+  /// The visible row-action cluster (owner directive): Open/Edit and
+  /// Download PDF as buttons; Print, WhatsApp, Duplicate as icons;
+  /// Preview / Copy link / Email in the overflow. PDF actions are
+  /// disabled with the reason as tooltip until a PDF is stored.
+  Widget _rowActions(BuildContext ctx, QuotationRow r) {
+    final link =
+        quotationPdfShareLink(pdfUrl: r.pdfUrl, driveFileId: r.driveFileId);
+    final enabled = link != null;
+    const notStoredTip = 'PDF not stored yet — save the PDF to Drive first';
+    String shareText() => quotationShareText(
+          kindLabel: 'Quotation',
+          number: r.number,
+          customer: r.customer,
+          link: link!,
+        );
+
+    Widget iconBtn({
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback? onPressed,
+    }) {
+      return IconButton(
+        icon: Icon(icon, size: 17),
+        tooltip: tooltip,
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        onPressed: onPressed,
+      );
+    }
+
+    final download = OutlinedButton.icon(
+      onPressed: enabled ? () => openExternal(link) : null,
+      icon: const Icon(Icons.download_outlined, size: 16),
+      label: const Text('Download PDF'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: const TextStyle(fontSize: 12.5),
+      ),
+    );
+
+    // Bounded width: AppTable's action Row gives children unbounded
+    // width, so the FittedBox needs an explicit slot to scale into
+    // (560 slot − the table's own 32px Open icon − breathing room).
+    return SizedBox(
+      width: 520,
+      child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FilledButton.icon(
+          onPressed: () => _openExisting(r),
+          icon: const Icon(Icons.edit_outlined, size: 16),
+          label: const Text('Open / Edit'),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: const TextStyle(fontSize: 12.5),
+          ),
+        ),
+        const SizedBox(width: 6),
+        enabled
+            ? download
+            : Tooltip(message: notStoredTip, child: download),
+        iconBtn(
+          icon: Icons.print_outlined,
+          tooltip: enabled ? 'Print PDF' : notStoredTip,
+          onPressed: enabled ? () => openExternal(link) : null,
+        ),
+        iconBtn(
+          icon: Icons.chat_outlined,
+          tooltip: enabled ? 'Share on WhatsApp' : notStoredTip,
+          onPressed: enabled
+              ? () => openExternal(quotationWhatsAppUrl(text: shareText()))
+              : null,
+        ),
+        iconBtn(
+          icon: Icons.content_copy_outlined,
+          tooltip: 'Duplicate',
+          onPressed: () => _duplicate(r),
+        ),
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert, size: 17),
+          tooltip: 'More actions',
+          padding: EdgeInsets.zero,
+          onSelected: (a) async {
+            if (link == null) return;
+            switch (a) {
+              case 'preview':
+                openExternal(link);
+              case 'copy':
+                await Clipboard.setData(ClipboardData(text: link));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('PDF link copied')),
+                  );
+                }
+              case 'email':
+                openExternal(
+                  quotationMailtoUrl(
+                    subject: 'Quotation ${r.number} — MavensFLY Travel & Tours',
+                    body: shareText(),
+                  ),
+                );
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'preview',
+              enabled: enabled,
+              child: const ListTile(
+                dense: true,
+                leading: Icon(Icons.visibility_outlined, size: 18),
+                title: Text('Preview PDF'),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'copy',
+              enabled: enabled,
+              child: const ListTile(
+                dense: true,
+                leading: Icon(Icons.link_outlined, size: 18),
+                title: Text('Copy link'),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'email',
+              enabled: enabled,
+              child: const ListTile(
+                dense: true,
+                leading: Icon(Icons.mail_outline, size: 18),
+                title: Text('Email'),
+              ),
+            ),
+          ],
+        ),
+      ],
+      ),
+      ),
     );
   }
 }
