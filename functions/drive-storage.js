@@ -21,8 +21,13 @@
  *
  * Credentials come from the environment only — never hardcoded,
  * never logged, never included in error messages:
+ *   DRIVE_OAUTH_CLIENT_ID / DRIVE_OAUTH_CLIENT_SECRET /
+ *   DRIVE_OAUTH_REFRESH_TOKEN   user OAuth (PREFERRED — uploads are
+ *                               owned by the user; service accounts
+ *                               have NO Drive storage quota and get
+ *                               403 on upload into My Drive folders)
  *   DRIVE_SERVICE_ACCOUNT_JSON_B64  base64 of the service-account
- *                                   key JSON (preferred: paste-safe)
+ *                                   key JSON (fallback)
  *   DRIVE_SERVICE_ACCOUNT_JSON      the key JSON as a string
  *   DRIVE_SERVICE_ACCOUNT_PATH      path to a key JSON file
  *   DRIVE_PDF_FOLDER_ID             target Drive folder id
@@ -80,18 +85,29 @@ async function fetchWithTimeout(fetchImpl, url, init, timeoutMs) {
 /**
  * Creates the Drive storage adapter.
  *
- * `serviceAccount` is the parsed key JSON ({client_email,
- * private_key}). `folderId` is the Drive folder PDFs land in.
+ * Auth is ONE of:
+ *   `oauth` {clientId, clientSecret, refreshToken} — user OAuth
+ *     (refresh-token grant). Uploads are owned by the user, whose
+ *     Drive quota applies. This is the working route for My Drive
+ *     folders: service accounts have no storage quota and Drive
+ *     refuses their uploads with 403 "Service Accounts do not have
+ *     storage quota" (proven live 2026-12-01).
+ *   `serviceAccount` — the parsed key JSON ({client_email,
+ *     private_key}); JWT-bearer grant. Kept for Shared Drive use.
+ * `folderId` is the Drive folder PDFs land in.
  * `fetchImpl`/`now` are injectable for tests. The access token is
  * cached in memory until shortly before it expires.
  */
-function createDriveStorage({ serviceAccount, folderId,
+function createDriveStorage({ serviceAccount = null, oauth = null, folderId,
   fetchImpl = fetch, now = () => Date.now(),
   tokenTimeoutMs = 30000, uploadTimeoutMs = 120000 } = {}) {
-  if (!serviceAccount || !serviceAccount.client_email ||
-      !serviceAccount.private_key) {
+  const hasOauth = !!(oauth && oauth.clientId && oauth.clientSecret &&
+    oauth.refreshToken);
+  const hasSa = !!(serviceAccount && serviceAccount.client_email &&
+    serviceAccount.private_key);
+  if (!hasOauth && !hasSa) {
     throw new DriveStorageError(
-      "Drive storage is not configured (service account missing).");
+      "Drive storage is not configured (credentials missing).");
   }
   if (!folderId) {
     throw new DriveStorageError(
@@ -102,23 +118,34 @@ function createDriveStorage({ serviceAccount, folderId,
   async function accessToken() {
     const nowMs = now();
     if (cached && cached.expiresAtMs - 300000 > nowMs) return cached.token;
-    let assertion;
-    try {
-      assertion = serviceAccountJwt(serviceAccount, nowMs);
-    } catch {
-      // Never surface key material or signing internals.
-      throw new DriveStorageError(
-        "Drive sign-in failed (service-account key could not be used).");
+    let body;
+    if (hasOauth) {
+      body = new URLSearchParams({
+        grant_type: "refresh_token",
+        client_id: String(oauth.clientId),
+        client_secret: String(oauth.clientSecret),
+        refresh_token: String(oauth.refreshToken),
+      }).toString();
+    } else {
+      let assertion;
+      try {
+        assertion = serviceAccountJwt(serviceAccount, nowMs);
+      } catch {
+        // Never surface key material or signing internals.
+        throw new DriveStorageError(
+          "Drive sign-in failed (service-account key could not be used).");
+      }
+      body = new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }).toString();
     }
     let res;
     try {
       res = await fetchWithTimeout(fetchImpl, TOKEN_URL, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-          assertion,
-        }).toString(),
+        body,
       }, tokenTimeoutMs);
     } catch {
       throw new DriveStorageError("Drive sign-in failed (no answer).");
@@ -208,17 +235,29 @@ function serviceAccountFromEnv(env = process.env) {
   return null;
 }
 
+/** User-OAuth credentials from env. Null unless all three are set. */
+function oauthFromEnv(env = process.env) {
+  const clientId = String((env && env.DRIVE_OAUTH_CLIENT_ID) || "");
+  const clientSecret = String((env && env.DRIVE_OAUTH_CLIENT_SECRET) || "");
+  const refreshToken = String((env && env.DRIVE_OAUTH_REFRESH_TOKEN) || "");
+  if (!clientId || !clientSecret || !refreshToken) return null;
+  return { clientId, clientSecret, refreshToken };
+}
+
 /**
  * The adapter from environment config, or null when not configured
- * (the caller then falls back to the sheet's storePdf). Extra opts
+ * (the caller then falls back to the sheet's storePdf). User OAuth
+ * is preferred over the service account (SA uploads into My Drive
+ * folders fail with 403 storage-quota). Extra opts
  * (fetchImpl/now/timeouts) pass through to createDriveStorage.
  */
 function driveStorageFromEnv(env = process.env, opts = {}) {
-  const serviceAccount = serviceAccountFromEnv(env);
+  const oauth = oauthFromEnv(env);
+  const serviceAccount = oauth ? null : serviceAccountFromEnv(env);
   const folderId = String((env && env.DRIVE_PDF_FOLDER_ID) || "");
-  if (!serviceAccount || !folderId) return null;
+  if ((!oauth && !serviceAccount) || !folderId) return null;
   try {
-    return createDriveStorage({ serviceAccount, folderId, ...opts });
+    return createDriveStorage({ serviceAccount, oauth, folderId, ...opts });
   } catch {
     return null;
   }
@@ -228,6 +267,7 @@ module.exports = {
   createDriveStorage,
   driveStorageFromEnv,
   serviceAccountFromEnv,
+  oauthFromEnv,
   DriveStorageError,
   DRIVE_SCOPE,
 };
