@@ -240,7 +240,26 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // eslint-disable-next-line global-require
   require("./migration-runner").registerMigrationRoutes(app, {
     db, log,
-    gate: (req) => requireStaff(req, "migration.apply"),
+    // Staff gate as everywhere, OR the one-time cutover key: the
+    // operator running the migration tonight authenticates with a
+    // throwaway MIGRATION_APPLY_KEY set only for the cutover window
+    // (the super-admin accounts sign in with Google in a browser,
+    // which yields no token a script can present). The key path is
+    // inert unless the env var is set to a 32+ char value, compares
+    // in constant time, and dies with this route in the follow-up
+    // removal push.
+    gate: async (req) => {
+      const expected = String(process.env.MIGRATION_APPLY_KEY || "");
+      const presented = String((req.headers || {})["x-migration-key"] || "");
+      if (expected.length >= 32 && presented.length === expected.length) {
+        const a = Buffer.from(presented);
+        const b = Buffer.from(expected);
+        if (require("crypto").timingSafeEqual(a, b)) {
+          return { ok: true, email: "cutover-key" };
+        }
+      }
+      return requireStaff(req, "migration.apply");
+    },
     projectId: migration.projectId,
     bodyLimit: migration.bodyLimit,
   });
