@@ -1,0 +1,581 @@
+[
+ {
+  "agent": "01",
+  "name": "Business Strategy & Model",
+  "slug": "01-business-strategy",
+  "summary": "MavensFLY has a clear offer and honest pricing for Umrah, visas and tours, and a capable staff console behind it, but the new website loses buyers between the offer and the office. One form (the Umrah visa application linked from every page) accepts a passport and a payment receipt and saves nothing; most other enquiry routes leave no record; and no visitor statistics are being collected. With Ramadan forecast to start on 8 February 2027 — 68 days away — the first jobs are to stop those leaks, fix the Ramadan instalment offer, and put flights, hotels, transport, tours, the planner and the policies where a visitor can find them. After that the gains are in opening the visa pages that already hold prices, showing checkable proof, and running the site to the season calendar.",
+  "scope_covered": [
+   "Visible text of every offer page from evidence/main_text.json: home, /umrah-packages and its 7 duration and 12 city pages, 10 /package pages, 3 /book pages, /hajj-packages, /ramadan-offer, /ramadan-umrah-packages-2027, /umrah-cost-from-pakistan, /visas and country pages, /apply-visa pages, /tours, /flights, /hotels, /transport, /group-tickets, /services/*, /plan, /contact, /track, /account, /about, /reviews, /news, /faqs, /travel-assistant and the four /info policy pages",
+   "What happens after a visitor acts: read all 15 files in assets/js (main.js, group-c/e/g.js, mf-booking, mf-visa, mf-enquiry, mf-plan, mf-track, mf-attribution, mf-analytics, mf-config, mf-firebase and the two config files) and tabulated which pages load which scripts",
+   "Tried the contact form, home enquiry form, Umrah visa form, trip planner, booking form (including the downloaded PDF), visa hub and account page on the local copy at http://127.0.0.1:8188 with Playwright (nothing was submitted on the live site)",
+   "Crawled the local copy from the home page to find which pages a visitor can reach by tapping links",
+   "Owner documents in this repository: docs/OWNER-TODO.md, docs/SEO-PLAN.md, docs/ARCHITECTURE.md, docs/COMPLIANCE.md, docs/PROPOSALS/*, README.md; skimmed docs/NOTIFICATIONS.md and the staff console's packages, leads, reports and tracker code",
+   "Evidence files: INVENTORY.md and inventory.json (links, forms, titles), LIVE.md, SWEEP.md, lighthouse-raw (which hosts live pages contact), and screenshots of the home, visa hub, refund policy and Ramadan offer pages",
+   "One read-only request for the public Tag Manager container file to see what tracking is installed",
+   "Web research on 2 December 2026 for the dates of Ramadan 2027, the 2026-27 Umrah season, Hajj 2027 and Pakistan's Hajj 2027 private-scheme deadline"
+  ],
+  "not_covered": [
+   "Real numbers — enquiries, bookings, revenue, margins, refunds, reply times: no access to the console's data, bank statements or the WhatsApp inbox, and the site shows no margins",
+   "Google Analytics, Tag Manager, Search Console, Business Profile and Ads accounts: none is connected, so I read only the public container file",
+   "Whether the three paths that do save on the live site (trip planner, booking form, apply-visa pages) arrive correctly in the console and alert staff: testing would create real records, so I read the code only",
+   "Licences, registrations, years in business, customer counts and review scores: these are claims on the website and were not verified",
+   "Competitor prices, market size and search volumes: another specialist's lane, and no paid keyword tool is available",
+   "Whether the Hajj private-scheme deadline was extended to 30 November 2026: press reports say 20 November and I did not confirm with the Ministry",
+   "How the WhatsApp number is staffed, and how staff use the console day to day",
+   "The staff console's screens with live data: I read the source code, I did not log in"
+  ],
+  "strengths": [
+   {
+    "what": "Prices are published for every main product and the basis is stated — more open than 'call for price'.",
+    "evidence": "evidence/main_text.json: /umrah-packages 'From PKR 285,000'; package pages 'Prices shown are “from” rates per person on a quad-sharing basis'; seven tours with prices; three Ramadan price bands; Umrah visa fees 32,000 / 38,000 / 55,000; hotel, transport and flight price bands."
+   },
+   {
+    "what": "The site refuses to over-promise, which suits a market where buyers fear being cheated. Keep this tone.",
+    "evidence": "package/umrah-vip-7/index.html line 160 'No hotel name is promised on this page.'; hajj-packages/index.html line 135 'Explainer only — no Hajj packages sold here'; 'Representative photo' captions on 92 pages; 'We do not take online card payments — if a page ever asks for card details, it is not us.'"
+   },
+   {
+    "what": "WhatsApp-first buying matches how customers actually buy, and product buttons arrive with the product and price already written.",
+    "evidence": "evidence/inventory.json: 166 different pre-written WhatsApp messages, e.g. the Ramadan page's 'I am interested in the Last Ashra Ramadan 2027 Umrah package (PKR 750,000–1,200,000+)'."
+   },
+   {
+    "what": "The trip planner is a well-made five-step lead form, and it is the one enquiry form that saves to the console with a source.",
+    "evidence": "assets/js/mf-plan.js writes an enquiry with source 'trip-planner', market (Pakistan or overseas) and all answers; I completed it on the local copy."
+   },
+   {
+    "what": "The apply-visa pages use the right model: send the request first, pay after the quote.",
+    "evidence": "Local run of /apply-visa/uae: the option 'Decide with our team (recommended)' is selected by default; assets/js/mf-visa.js saves the application and documents."
+   },
+   {
+    "what": "A real back office already exists — leads with source and campaign, bookings, invoices, supplier quotes, staff alerts and a customer tracker.",
+    "evidence": "lib/features/admin/ (admin_leads.dart, admin_booking_crm.dart, marketing_perf.dart, booking_reports.dart, admin_invoices.dart); docs/NOTIFICATIONS.md ('lead.new' goes to staff by WhatsApp); server/triggers.js lines 438-461 copy each booking into the tracker."
+   },
+   {
+    "what": "A Ramadan 2027 page is live with three price bands, and its dates match public forecasts.",
+    "evidence": "ramadan-umrah-packages-2027/index.html line 137 'an estimated 8 February to 9 March 2027'; Khaleej Times (22 Aug 2026) and The National (9 Sep 2026) report a forecast start of 8 February 2027."
+   },
+   {
+    "what": "The Hajj page is honest that no Hajj packages are sold, and its quota figures match press reports.",
+    "evidence": "hajj-packages/index.html: 179,210 places, 107,526 government, 71,684 private — the same figures as Arab News, 4 Sep 2026."
+   },
+   {
+    "what": "The payment-safety wording is exactly right for this market.",
+    "evidence": "assets/js/main.js line 313: 'MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message.'"
+   },
+   {
+    "what": "The site is up, consistent and simple to run.",
+    "evidence": "evidence/LIVE.md: 167 routes return 200 and 168 of 174 live files are byte-identical to the repository."
+   },
+   {
+    "what": "Deep supporting content that builds trust: 26 guides, 20 destination guides and 24 city pages.",
+    "evidence": "evidence/INVENTORY.md page table (/guides/*, /destinations/*, /umrah-packages/<city>, /travel-agency-in-<city>)."
+   },
+   {
+    "what": "The customer tracker explains progress in six plain stages.",
+    "evidence": "track/index.html: Inquiry Under Review, Processing Your Request, Quotation Ready, Quotation Sent, Awaiting Your Payment, Booking Confirmed."
+   }
+  ],
+  "owner_questions": [
+   "Which registrations do you hold, with numbers: company registration (SECP), Punjab travel-agency (DTS) licence, IATA? Are you on the Ministry's approved Umrah operator list, or which approved operator files your Umrah visas and hotel contracts?",
+   "Are 'since 2014', '10+ years', '10K+ happy travellers', '25+ destinations' and '24/7' accurate, and can you show evidence for each?",
+   "Ramadan instalment offer: what are the real terms — last enrolment date, payment dates, must the balance be paid before tickets are issued, what happens if a customer stops paying? Is the price really the same for 3-, 4- and 5-star? How many seats are there?",
+   "Has any customer said they applied or paid for an Umrah visa on the website and heard nothing? (This checks the damage from issue A01-01.)",
+   "Do customers really pay into the two personal accounts, and do you want them shown on the website?",
+   "What is truly included in each Umrah tier — meals, hotel class and distance, transport, a coordinator?",
+   "What is your real refund and cancellation practice, and who handles complaints?",
+   "Roughly how many enquiries a week come by WhatsApp, phone and walk-in today? Who answers the WhatsApp number, how many people, during which hours? Is it WhatsApp Business?",
+   "Which service lines earn the most profit — Umrah packages, visas, tickets or tours? What share of enquiries becomes a booking, and what is a typical booking worth? (Needed to rank the growth work.)",
+   "Which visa countries do you actually process? The site carries two different lists. Are the published visa fees current?",
+   "Do you run fixed group departures (date, airline, seats)? May they be published?",
+   "Do you want Hajj as a product through a licensed organiser, or only as information and a waiting list? Was the private-scheme deadline 20 or 30 November?",
+   "Do you serve Pakistanis living abroad (the planner offers UK, USA / Canada and the Gulf as departure points) and companies on credit?",
+   "Are WhatsApp enquiries typed into the console today? Does anyone use the console's Packages and Leads screens daily?",
+   "Do you advertise on Google, Facebook / Instagram or TikTok at the moment, and how much a month?",
+   "Who can change the website today, and how long does a price change take from decision to live?"
+  ],
+  "issues_reported": 20,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 20,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "05",
+  "name": "Technical Architecture & System",
+  "slug": "05-architecture",
+  "summary": "The public site is fast, simple static HTML and its shared parts are still identical on all 168 pages, so the base is worth keeping. But it was promoted from a preview by hand-editing files, and that shows: the Umrah visa form customers can reach takes a passport and a receipt and saves nothing, while the 19 visa forms that do save have no link to them; the booking page says 'Booking received' before anything is saved; each price lives in up to 45 files and the scripts overwrite what the page says. Behind it, the staff console's price and bank editors no longer change the public site, public forms write into the database unchecked, the public site has no automated checks or staging, and the console's own checks have failed on every push since 2 October. The fix is not a rewrite: repair the two broken journeys, add a safety net of checks, then move to one data file with templates and a small intake service.",
+  "scope_covered": [
+   "All 174 HTML files of the public site as a system: script lists per page, hashes of header, footer, head and structured-data blocks, share of repeated markup, where prices, phone, address and bank details are written (grep counts)",
+   "All 15 files in assets/js read in full: what each does, which pages load it, duplicated tables, dead code, the three-file config layering and the production guard",
+   "Data flow end to end: public form → Firestore collection → API listeners (server/triggers.js, functions/request-fanout.js, functions/booking-track-mirror.js) → staff console providers (lib/features/admin/admin_providers.dart); firestore.rules for the public collections",
+   "Deploy and environments: both Dockerfiles, both nginx configs, .dockerignore, firebase.json, .github/workflows/deploy.yml and uptime.yml, docs/COOLIFY-DEPLOY.md, docs/ROLLBACK-RUNBOOK.md, README.md, docs/ARCHITECTURE.md, the site repository's full commit history",
+   "Leftovers: old Flutter storefront and tool/seo in this repository, the old hosts in evidence/LIVE.md, _redirects, the six meta-refresh stubs, the empty README",
+   "Quality gates: tool/build and tool/seo checks, the GitHub Actions run history of both repositories (read-only API, 2 December 2026)",
+   "Six scripted tests on the local copy http://127.0.0.1:8188 only (price overwrite, attribution, booking save order with the site's in-memory test hook, Umrah visa form, booking URL and sign-in, trip planner); nothing was clicked or submitted on the live site",
+   "Light read-only checks: 8 GET requests to the live hosts for version, health, logo, key-file and one booking path; one public DNS lookup of the site's own hostnames; Firebase documentation for quotas and backups; AWS's public address list"
+  ],
+  "not_covered": [
+   "Coolify and Cloudflare dashboards (no account connected): whether the site auto-deploys on every push, cache rules, firewall, how .git is kept out of the image, server size and location",
+   "The Firebase console: the plan (free or paid), database size and usage, the rules that are actually live (CI has not published rules since 2 October), any backup configured there",
+   "Which commit the API and the console are running: admin.mavensflytravel.com/version.txt answers 'unknown', and I did not query the API host",
+   "Whether the booking-to-tracker copy on the server is deployed and working live: I did not call api.mavensflytravel.com (not a host I was cleared to probe) and made no test booking",
+   "The second staging hostname in mf-staging-config.js (an sslip.io address): not contacted",
+   "The Google Tag Manager container: what it records on WhatsApp and phone clicks is not visible from the code",
+   "Real volumes: bookings, visa applications and enquiries per day; how often staff use the console's content editors",
+   "The original generator and design notes for the static site: not in either repository on this machine",
+   "Security testing of any kind (left to Agent 17); page speed (Agent 06); search and indexing effects of the duplicate hosts (Agents 07 and 12)"
+  ],
+  "strengths": [
+   {
+    "what": "Static HTML with clean addresses: every page is a plain file, fast to serve and fully readable by search engines without scripts. Keep this.",
+    "evidence": "evidence/LIVE.md: 167 routes return 200, 'live body equals repo file: 168 of 174' (the other six are the redirects); median time to first byte 246 ms from the audit container."
+   },
+   {
+    "what": "The shared frame has not drifted: header, footer, top bar, enquiry sheet, tracking snippet, fonts and company data are byte-identical on all 168 pages.",
+    "evidence": "My block hashes (scratch blocks.py, head_variants.py): 1 variant each across 168 pages; the only differences are the active tab and page-specific data."
+   },
+   {
+    "what": "No script errors and no broken internal links or images anywhere on the site.",
+    "evidence": "evidence/SWEEP.md: 'Pages with console errors, script errors or failed requests (1)', and that one is the deliberate 404 test; evidence/INVENTORY.md: 'Broken internal links (0)', 'Broken asset references (0)'."
+   },
+   {
+    "what": "A sound safety design for the database connection: saving is switched on only on the two production hostnames, a second flag is required for the production project, and every other address stays dormant.",
+    "evidence": "assets/js/mf-production-config.js line 37 and mf-firebase.js line 58; confirmed on the local copy, where the console logged 'Booking not written' and no request left the browser."
+   },
+   {
+    "what": "Pages stay light: no framework, the database library is fetched only at the moment of submitting a form, and its version is pinned.",
+    "evidence": "assets/js/mf-firebase.js line 35 (pinned 10.14.1, dynamic import); all 15 scripts total 149 KB uncompressed, four of them (81 KB, about 30 KB compressed) on every page."
+   },
+   {
+    "what": "The tracker is designed for privacy: it goes through the API with a rate limit and a fixed list of fields, and the underlying records cannot be listed by the public.",
+    "evidence": "assets/js/mf-track.js lines 14-28 (contract, 30 lookups a minute, allow-list); firestore.rules lines 335-336 (get and list for staff only)."
+   },
+   {
+    "what": "The server already closes the gap between bookings and the tracker, with idempotent, well-commented code.",
+    "evidence": "functions/booking-track-mirror.js lines 16-19 and server/triggers.js lines 438-460; unit test tool/rules/bookingtrack.test.mjs exists."
+   },
+   {
+    "what": "The staff console reads public records defensively and limits its lists, so one malformed record cannot crash the leads screen.",
+    "evidence": "lib/features/admin/admin_providers.dart lines 165 and 271 (.limit(250); typed readers that treat wrong types as missing)."
+   },
+   {
+    "what": "The 600 KB upload limit is enforced before sending, which keeps every record under the database's 1 MiB limit.",
+    "evidence": "assets/js/mf-config.js line 48 and main.js line 241; Firebase limit 1 MiB per document (firebase.google.com/docs/firestore/quotas, read 2 December 2026)."
+   },
+   {
+    "what": "The team knows how to write good automatic checks: this repository has 21 build checks, 2 search checks, 81 Dart test files and 76 rule and logic test files, each explained by the incident that caused it. The skill is there; it needs to be pointed at the public site and kept green.",
+    "evidence": "ls tool/build/check_* (21), tool/seo/check_* (2), test/*_test.dart (81), tool/rules/*.test.mjs; docs/ARCHITECTURE.md 'Build guards'."
+   },
+   {
+    "what": "Configuration files are small and carefully commented, including the reason for each past incident.",
+    "evidence": "nginx.conf (83 lines) and Dockerfile (14 lines) of the site repository; the health check comment records the 25 October outage."
+   },
+   {
+    "what": "No card payments are taken online, which keeps the system out of card-security obligations and keeps the architecture simple.",
+    "evidence": "assets/js/mf-config.js line 26 ('Bank transfer + receipt + office cash only — never online card payment'); footer text on all 168 pages."
+   }
+  ],
+  "owner_questions": [
+   "Where is the tool that generated the 174 pages (code comments call the folder 'production-build'), and the notes it mentions (cutover runbook, wiring report, staging plan)? Who has them?",
+   "Has any customer quoted an MF-REQ reference that staff could not find, or said they applied for an Umrah visa on the website and heard nothing? That would be the visa form in A05-01.",
+   "Do staff still change prices, bank accounts, visas, news or required documents in the staff console expecting the website to change?",
+   "Are the different Economy prices on the Faisalabad, Multan and Peshawar pages (PKR 295,000 to 298,000) intended, when the package and booking pages say PKR 285,000?",
+   "Is the Firebase project on the free (Spark) plan? Is there any backup of the database, and has a restore ever been tried?",
+   "Does Coolify publish the public site automatically on every push to main? Is the old staging application still running anywhere?",
+   "Roughly how many online bookings, visa applications and trip plans arrive per day in a busy week? (This decides how urgent the reference-number and storage issues are.)",
+   "Should a press on a WhatsApp button be recorded in the staff console as a lead, or only completed forms?",
+   "May the old copies of the site (mavensfly.web.app, mavensfly.firebaseapp.com and the public pages on admin.mavensflytravel.com) be redirected to mavensflytravel.com?",
+   "Who can push to the main branch of each repository, and is there a second person who can publish or roll back if that person is away?",
+   "Do you use any outside uptime-monitoring service today?"
+  ],
+  "issues_reported": 21,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 21,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "07",
+  "name": "Technical SEO",
+  "slug": "07-technical-seo",
+  "summary": "The foundations are sound: every one of the 167 real pages has one title, one description, one main heading and one correct canonical address, unknown addresses return a true 404, and all text and links are in the HTML without needing scripts. The biggest problem is linking: 88 of the 167 pages (53%) cannot be reached by following links from the home page, 40 of them have no link from any page, and the visa page sends 19 countries to WhatsApp instead of to the site's own 19 country pages. The move from the old storefront to the static site on 21-28 November 2026 also dropped several protections: the 'keep out of Google' rule on 23 form pages, four old-address redirects, the logo file named in the structured data and a sitemap with correct dates, while the six redirects that survived now pass through an insecure http hop. Old copies of the site still answer on three other hostnames. I have no Search Console access, so nothing here is a statement about what Google has actually indexed.",
+  "scope_covered": [
+   "All 174 HTML files of the public site in /home/user/mavensflyhtml (168 real pages, 6 redirect stubs) through evidence/inventory.json, INVENTORY.md and main_text.json, plus direct reading of index.html, visas/index.html, nginx.conf, robots.txt, sitemap.xml, 404.html, the redirect stubs and assets/js/main.js",
+   "Crawl map: click depth from the home page computed from every <a href> in inventory.json (header, footer and tab bar included), then repeated on the page as a browser renders it",
+   "Rendered check: all 168 real pages opened in headless Chromium against the local copy at http://127.0.0.1:8188 (analytics and Firebase blocked, no clicks) to compare title, canonical, robots, description, H1, structured data and links before and after scripts run",
+   "Live server behaviour from evidence/LIVE.md and live.json (status, redirects, headers, host and URL variants, other hosts, crawler user agents), plus 22 read-only GET requests of my own on 2 December 2026 to follow redirect chains and check legacy addresses, the logo URL and the old Firebase hosts",
+   "sitemap.xml against the folder tree, against git history (git log per file) and against the old storefront's sitemap in this repository (web/sitemap.xml)",
+   "robots.txt as served (evidence/live-robots.txt, identical to the repository file)",
+   "Structured data on every page: types per template, parse errors, required properties against Google's current documentation (read 2 December 2026), prices and FAQ text compared with the visible page",
+   "Head tags on all 167 real pages: lang, viewport, canonical, robots, hreflang, keywords, title and description lengths, Open Graph and Twitter tags",
+   "Near-duplicate bodies: the pairs listed in INVENTORY.md plus my own 5-word-shingle comparison inside each page family from main_text.json",
+   "The old storefront's server rules in this repository (docker/nginx.conf, firebase.json, docs/404-AND-REDIRECTS.md) to see what the migration kept and what it dropped",
+   "A private test server (nginx on a spare local port, reading the site folder without changing it) to prove the redirect and header rules I recommend actually work"
+  ],
+  "not_covered": [
+   "What Google or Bing has actually indexed, crawl statistics, and which old addresses still receive visits or have links pointing at them: no Search Console, Bing Webmaster or server-log access",
+   "Cloudflare settings (Always Use HTTPS, redirect rules, bot settings, cache rules): no dashboard access; only their visible effect on responses was measured",
+   "Google's own Rich Results Test and URL Inspection: not run (they need a browser session and, for inspection, the Search Console account); validity was checked by parsing the markup and comparing it with Google's published required properties",
+   "How WhatsApp and Facebook actually draw the link preview: not observed inside those apps; I report what the tags contain after normal HTML decoding",
+   "The rendered content of the old Flutter app on mavensfly.web.app and mavensfly.firebaseapp.com: only the raw responses were read, the app was not opened in a browser so that no test visit or lead could be created",
+   "staging.mavensflytravel.com: it did not answer during the live checks (status 0), so its behaviour is unknown",
+   "Backlinks from other websites to any address, and keyword rankings: no tool or account available",
+   "Page speed and Core Web Vitals (Agent 06), wording and keyword targeting (Agent 08), local listings (Agent 13) and security headers (Agent 17) are other specialists' areas and are only touched where they change what a crawler sees"
+  ],
+  "strengths": [
+   {
+    "what": "Every real page has exactly one title, one meta description, one H1 and one canonical tag that points to itself in the clean https form; no duplicate titles, none over 60 characters, no description over 160.",
+    "evidence": "inventory.json, 167 real pages: canonical count 1 on all, canonical_self false on none, 0 canonicals with a trailing slash or non-https, og:url equals canonical on 167; INVENTORY.md sections 'Duplicate titles (0 groups)', 'Title longer than 60 characters (0)', 'More than one H1 (0)'."
+   },
+   {
+    "what": "Unknown addresses return a real 404 status with a branded page that carries noindex and no canonical, including unknown names inside real folders. There are no soft 404s on the main host.",
+    "evidence": "LIVE.md 'Paths that should not exist': /this-page-does-not-exist-zz9, /umrah-packages/no-such-package, /package/no-such-id and /apply-visa/nowhere all return 404 with the 11,184-byte 404 page; 404.html line 27 has the noindex tag and no canonical."
+   },
+   {
+    "what": "http to https and www to the bare domain are clean single permanent redirects that keep the path and the query string.",
+    "evidence": "LIVE.md 'Host and protocol variants': http://mavensflytravel.com/umrah-packages?a=1 and https://www.mavensflytravel.com/umrah-packages?a=1 each take 1 hop to https://mavensflytravel.com/umrah-packages?a=1."
+   },
+   {
+    "what": "The site is plain HTML: all text and every internal link is in the page source. Scripts add no links and never change the title, description, canonical, robots tag or H1.",
+    "evidence": "My rendered crawl of all 168 real pages on the local copy (scratch file render.json): title, canonical, robots, description and H1 identical before and after scripts on every page; the set of internal link targets identical on 167 of 168 (the one difference is /umrah-packages, where scripts drop three links to /book pages that are still linked from the package pages)."
+   },
+   {
+    "what": "robots.txt is served exactly as written, blocks nothing a search engine needs (CSS, scripts and images are open), names the sitemap, and search and AI crawlers receive the same pages as visitors.",
+    "evidence": "live-robots.txt is byte-identical to robots.txt in the site repository (diff shows no difference); LIVE.md 'What crawlers and link-preview bots receive': Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot, facebookexternalhit and WhatsApp all get 200 and the same byte counts as a browser."
+   },
+   {
+    "what": "The sitemap is valid, lists only live pages in their canonical form and carries no ignored extras (priority, changefreq).",
+    "evidence": "sitemap.xml parses as XML with 133 URLs; INVENTORY.md 'Sitemap URLs with no file on disk (0)'; all 133 return 200 in LIVE.md; none is a redirect stub or noindex page."
+   },
+   {
+    "what": "Internal links are written consistently: all 4,943 are root-relative, lower case, without trailing slash, parameters or nofollow, every one has link text, none is broken and none points at a redirected address.",
+    "evidence": "inventory.json anchors: 0 internal hrefs with a trailing slash, index.html, query string, upper case or relative form; 0 nofollow; 0 without text; INVENTORY.md 'Broken internal links (0)'; 0 links to the six redirect stubs."
+   },
+   {
+    "what": "Structured data is present on every real page, parses cleanly, and the prices in it match the prices a visitor sees. There is no invented rating or review markup.",
+    "evidence": "inventory.json: jsonld_errors empty on all pages; my comparison of all 21 Product blocks with one price (10 package pages, 11 others) found the marked-up price in the visible text every time; no aggregateRating or review type appears in any page's jsonld_types."
+   },
+   {
+    "what": "The 26 guides and 20 destination pages are genuinely different from each other, so they are safe to index as separate pages.",
+    "evidence": "5-word-shingle similarity from main_text.json: guides median 0.06 (highest pair 0.16), destinations median 0.04 (highest pair 0.31); visa country pages highest pair 0.42; none reaches the 0.5 threshold used in INVENTORY.md."
+   },
+   {
+    "what": "The server answers 'not changed' correctly, compresses pages and never serves stale HTML after a deploy.",
+    "evidence": "My conditional request to https://mavensflytravel.com/ with If-Modified-Since returned 304 on 2 December 2026; LIVE.md: 168 of 174 routes served with Brotli, Cache-Control no-cache on HTML, live body equals the repository file for all 168 pages."
+   },
+   {
+    "what": "Lighthouse's own basic SEO checks pass on every page tested.",
+    "evidence": "LIGHTHOUSE.md: SEO score 100 on all 22 runs across 16 pages (title, description, crawlable links, valid canonical, valid robots.txt, viewport). Those checks do not look at orphan pages, redirects or structured data, which is where the problems below are."
+   }
+  ],
+  "owner_questions": [
+   "May the footer carry more links (Hajj, tours, flights, hotels, transport, group tickets, guides, destinations, about, the four policy pages, city pages)? Today the menu and footer reach only 7 pages. This is a visible change, so it needs your approval of a screenshot first.",
+   "Do you want customers to use the online visa application pages (/apply-visa/...) and the sign-in page (/account)? No page links to them today. If yes, each country page should link to its form; if no, they can be retired.",
+   "Cambodia, Oman, Sri Lanka and Vietnam have an application form page but no information page, and are not on the visa list. Do you sell these four visas?",
+   "The 'All services & rates' page (/services) and its 8 short sub-pages cover the same subjects as your main pages. May the 8 sub-pages be redirected to the main pages, keeping /services as one overview page?",
+   "Do you have reviews and news items ready to publish? /reviews says 'No reviews published yet' and /news says 'No announcements yet'. Until there is content they should be kept out of Google.",
+   "Is mavensfly.web.app still needed as a test address? It still shows a 2 October 2026 copy of the old app to anyone, including Google. Who holds the Firebase login needed to redirect it?",
+   "Was the address /saudi-airline-promo-2026 printed, advertised or shared (QR codes, posts, ads)? It now shows 'Page not found'. Which page should it lead to today: flights, group tickets or Umrah packages?",
+   "Who has access to Google Search Console and Bing Webmaster Tools for mavensflytravel.com? Access is needed to see which old addresses Google still asks for, to confirm what is indexed after the November rebuild, and to resubmit the sitemap once it is corrected.",
+   "The 12 'Travel agency in <city>' pages describe service by WhatsApp from Lahore. Please confirm there is no branch or representative office in any of those cities, so the hidden data can say 'serves this city' instead of looking like a local branch."
+  ],
+  "issues_reported": 22,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 22,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "08",
+  "name": "On-page SEO & Keyword Strategy",
+  "slug": "08-onpage-keywords",
+  "summary": "The writing on most pages is honest, specific and well titled: every page has its own title and description, prices are stated up front, and the Ramadan 2027 and city Umrah pages are aimed at real searches. The problem is structure, not prose: 89 of the 168 pages cannot be reached by links from the home page, the Visas page sends customers to WhatsApp instead of the 19 country pages (and lists every country twice), and several search needs are split across competing pages — ten pages for three Umrah products, five for the Umrah visa, two per city. In December 2026, 37 titles still say 2026, the Hajj page urges action before a deadline that passed on 30 November, and builder's notes such as \"Live URL\" and \"placeholder wording\" are shown to customers. In 24 searches run on 2 December 2026 the site did not appear once, not even for its own name; that was a US-based search tool, so the owner needs Google Search Console to see the true picture in Pakistan.",
+  "scope_covered": [
+   "Title, description, main heading, sub-headings, opening text and word count of all 167 indexable pages (evidence/inventory.json, evidence/main_text.json), with the source files opened for every page quoted",
+   "A keyword-to-page map for all 167 indexable pages: search need, intent, current title, verdict, recommended title, heading and description (full table in the report)",
+   "Overlap and cannibalisation: the 179 near-duplicate pairs in inventory.json, the 12 travel-agency city pages, the 12 Umrah city pages, the duration pages, /umrah-packages v /services, /visas v /apply-visa, the Umrah-visa, Ramadan and cost clusters — including my own similarity measurements on main_text.json",
+   "Internal links to each target page: link lists in inventory.json plus a browser crawl of the local copy from the home page (79 of 168 pages reachable)",
+   "Year and season: every title, description and heading containing 2026 or 2027; the Ramadan 2027 and Hajj 2027 pages read against today's date (2 Dec 2026)",
+   "Rendered checks on the local copy http://127.0.0.1:8188 (never the live site): which notes and question blocks are actually visible, the Visas hub card count and link targets",
+   "24 web searches on 2 Dec 2026 for priority queries and brand checks, and a read of four pages that led those results, described not copied",
+   "Screenshots umrah-packages--mobile-s01/s04, visas--mobile-s01/s03 and home--mobile-s01 from the evidence pack"
+  ],
+  "not_covered": [
+   "Real rankings, impressions and clicks: Google Search Console, Bing Webmaster Tools and Google Analytics are not connected",
+   "What a customer in Pakistan sees on Google: the search tool available is US-based and is not Google; Bing and Google result pages could not be read by an automated reader",
+   "Whether Google has indexed the pages at all (another specialist covers indexing)",
+   "Search volume and difficulty for any keyword: not reliably available without a paid keyword tool or Search Console",
+   "Whether the prices, fees, visa rules, Hajj dates, \"monthly group departures\" and \"Government Registered\" statements on the site are true — these are claims on the website, not facts I could verify",
+   "Structured data correctness, page speed, mobile layout, security and the booking and visa forms — covered by other specialists; mentioned here only where they change keyword targeting",
+   "Urdu-language search behaviour and volumes"
+  ],
+  "strengths": [
+   {
+    "what": "Every page has its own title, description and exactly one main heading; no title is over 60 characters and no description over 160.",
+    "evidence": "evidence/INVENTORY.md: Duplicate titles (0 groups), Missing title (0), Missing meta description (0), No H1 (0), More than one H1 (0), Title longer than 60 characters (0), Description longer than 160 characters (0)."
+   },
+   {
+    "what": "Real prices appear in titles, descriptions and the first sentence of the page — exactly what a searcher comparing agents wants to see.",
+    "evidence": "e.g. title of /package/dubai-tour \"Dubai Tour from Lahore — 5 Days from PKR 245,000\"; /umrah-cost-from-pakistan opens \"Umrah from Pakistan costs from PKR 285,000 per person\"; /flights opens with the PKR 150,000–230,000 return fare band (evidence/main_text.json)."
+   },
+   {
+    "what": "The Ramadan 2027 page is a model seasonal page: year and \"price in Pakistan\" in the title, dates, three price bands, nine questions.",
+    "evidence": "ramadan-umrah-packages-2027/index.html line 20: \"Ramadan Umrah Packages 2027 Price in Pakistan | MavensFly\"; 932 words; 16 pages link to it (evidence/inventory.json)."
+   },
+   {
+    "what": "The 12 \"Umrah packages from <city>\" pages contain genuine local detail and say plainly that the office is in Lahore.",
+    "evidence": "umrah-packages/karachi/index.html: \"the office is in Lahore, the service is not\"; airport codes, flight times and nearby towns differ per city; similarity between these pages with the city name neutralised is 0.37 (my measurement on evidence/main_text.json)."
+   },
+   {
+    "what": "Country visa pages are substantial: fee table, documents, common refusal reasons and questions on each.",
+    "evidence": "evidence/inventory.json: /visas/<country> pages run 452–730 words with FAQPage and Service data; e.g. visas/uae/index.html line 155 fee table."
+   },
+   {
+    "what": "Roman-Urdu passages match how many Pakistanis type, and are used sparingly.",
+    "evidence": "umrah-cost-from-pakistan: heading \"Umrah ka kharcha kitna hai?\"; umrah-packages/21-days-umrah: \"21 din ka Umrah package — keemat\" (evidence/inventory.json headings)."
+   },
+   {
+    "what": "Honest wording that should be kept: no invented prices, clear \"from\" rates, \"representative photo\" labels, \"we do not publish a figure we cannot stand behind\".",
+    "evidence": "umrah-packages/5-days-umrah (evidence/main_text.json): \"No fixed 5-day from-price is published here … we do not publish a figure we cannot stand behind.\"; hajj-packages: \"Explainer only — no Hajj packages sold here\"."
+   },
+   {
+    "what": "Old addresses redirect to the right new pages and are kept out of the index.",
+    "evidence": "_redirects in the site repository (/umrah → /umrah-packages, /about-mavensfly → /about …); evidence/INVENTORY.md \"Pages with a noindex robots meta (7)\" lists the six stubs and 404."
+   },
+   {
+    "what": "Guide titles are phrased as the question people ask, and each guide description starts with the direct answer.",
+    "evidence": "e.g. /guides/rawdah-permit \"How to Get a Rawdah Permit in Madinah\"; /guides/how-to-perform-umrah description begins \"Umrah has four essential steps\" (evidence/inventory.json)."
+   },
+   {
+    "what": "The Schengen pages form a proper hub and spokes: five country pages point to one shared Schengen page.",
+    "evidence": "evidence/inventory.json: /visas/schengen is linked from /visas/france, /germany, /greece, /italy and /spain; each says \"see the Schengen hub for the shared checklist\"."
+   }
+  ],
+  "owner_questions": [
+   "Which prices on the site still hold for travel in 2027 (Umrah PKR 285,000 / 425,000 / 695,000; city prices; tour prices; visa fees)? The year in 37 titles should only change once you confirm.",
+   "Do you sell 21-day or 28-day Umrah packages outside the Ramadan offer? If yes, at what price? If no, the 21-day page should be removed.",
+   "Hajj: do you arrange Hajj through a licensed Hajj Group Organiser, or only advise? What can someone who missed the 2027 deadlines still do?",
+   "Is the Ramadan installment offer still open for Ramadan 2027, and on what payment dates? Is PKR 550,000 really the price for 3-star, 4-star and 5-star alike?",
+   "Are you content to remove the 11 \"Travel agency in <city>\" pages for cities with no office and keep the \"Umrah packages from <city>\" pages, or do you prefer to keep them reworded as \"serving <city> from Lahore\"?",
+   "Are the monthly group departures from each city, mentioned on the city pages, real and current? If so, can you supply the dates so they can be published?",
+   "For each UAE/Dubai visa type, which fee is correct: the table (30-day single entry PKR 27,000) or the range printed beside it (PKR 20,000–32,000)? The same question applies to the Schengen pages (PKR 42,000 on one, \"approx. PKR 28,000+\" on others).",
+   "What is the current rule you tell women about travelling for Umrah without a mahram? Two pages say different things.",
+   "Do you really offer visas for Oman, Sri Lanka, Vietnam and Cambodia (forms exist) — and should the Visas page say 19 countries or more?",
+   "Which spelling is the brand: MavensFLY, MavensFly or Mavens Fly? It should be one everywhere.",
+   "What registration or licence numbers can be printed beside \"Government Registered\" (company registration, tourism department, IATA, Ministry of Religious Affairs)?",
+   "Have you approved the final wording of the refund, payment, privacy and terms pages? They currently tell customers the wording is a placeholder.",
+   "Can you connect Google Search Console and share the last three months of queries and pages? Nothing should be redirected until we see which addresses already get clicks.",
+   "Do you have your own photos of groups, hotels or the destinations you sell that can replace the stock photos?"
+  ],
+  "issues_reported": 18,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 18,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "13",
+  "name": "Local SEO & Google Business",
+  "slug": "13-local-seo",
+  "summary": "MavensFLY has the right raw material for local search: one real Lahore office address and one phone number, written the same way on every page, and no fake reviews or fake branch addresses anywhere. What is missing is proof: the site has no map, no directions link, no opening hours, one office photo and a reviews page that says there are none, and the Google Business Profile could not be seen from outside (not found in web search on 2 December 2026), so the owner must confirm its state. The biggest risk is the set of eleven 'travel agency in <city>' pages: they say MavensFLY is a local agency in cities where it has no office, are 88–94% repeated text and are linked from nowhere else on the site; they should be merged into the more honest 'Umrah packages from <city>' pages, keeping only the Lahore page. The name of the business is also written in at least seven ways, including a mismatch between the site and the bank accounts.",
+  "scope_covered": [
+   "Name, address and phone: every variant extracted with grep from all 174 HTML files plus the JS, JSON, XML and text files of the public site, and counted.",
+   "Structured data: the TravelAgency block on 167 pages, the second city block on 24 pages and the Organization block in 26 articles, read from evidence/inventory.json and from the page files.",
+   "Contact page, footer, home page office block, /about and /travel-agency-in-lahore: source, evidence screenshots, and a rendered check of the local copy at phone width (map links, social links, email, hours).",
+   "All 24 city pages: Karachi and Lahore agency pages and the Karachi Umrah page read in full in source; Quetta and Lahore Umrah pages read in full as text; the unique sentences of ten more; similarity measured for all 24 with my own scripts over evidence/main_text.json.",
+   "/reviews and every trace of reviews, ratings and review markup across the site.",
+   "The same business details on the old hosts (admin.mavensflytravel.com/contact, mavensfly.web.app).",
+   "Owner documents in this repository that concern local search: docs/OWNER-TODO.md, docs/BACKLINKS.md, docs/SEO-PLAN.md, lib/core/constants/app_constants.dart, tool/seo/check_schema.mjs.",
+   "Web research on 2 December 2026: 13 web searches, Google's published rules (spam policies, local business structured data, Business Profile guidelines, review policy), a job-board profile, two pages about the office building, one public Punjab DTS list, and an OpenStreetMap lookup. Log: web-research-log.txt in the scratch folder."
+  ],
+  "not_covered": [
+   "The Google Business Profile itself: no account access, and Google Maps returns only a script shell to audit tools. Its name, category, map pin, hours, photos, description and reviews were not seen.",
+   "Where MavensFLY ranks on the map or in results for 'near me' searches in Lahore: not measured. It needs Search Console, the profile's own statistics or a rank tracker set to Lahore; my search tool is a US-based general index.",
+   "The Facebook, Instagram and TikTok pages: login wall or rate limit, so their name, address and phone fields were not read.",
+   "Whether Google has indexed, ignored or penalised the city pages: needs Search Console.",
+   "Whether the office is staffed during fixed hours, has a permanent sign, and what the building is called on its own signboard: only the owner knows.",
+   "Licence or registration numbers: not verified. One public Punjab DTS file (RENEWED.pdf, created 27 Feb 2026, 404 entries) has no entry containing \"Maven\"; it is a list of renewals, not the full register, so it proves nothing either way.",
+   "Google's Rich Results Test was not run on the structured data (it is a Google tool that needs a browser session).",
+   "Older versions of the website (for old addresses or phone numbers that may still be listed elsewhere): the Wayback Machine was not reachable from the audit container.",
+   "Listings on Bing Places, Apple Maps and Pakistani directories: none found in search; I cannot log in to check whether any exist."
+  ],
+  "strengths": [
+   {
+    "what": "One phone number, written the same way everywhere. Keep it.",
+    "evidence": "grep over all 174 HTML files: '+92 325 7359610' appears 502 times on 168 pages; all 388 tap-to-call links and all 1,098 WhatsApp links use the same number; no second number exists anywhere on the site."
+   },
+   {
+    "what": "One office address, complete, on every page, and the old web addresses carry the same one.",
+    "evidence": "The full street address with city, province, postcode 54770 and country is in the structured data of 167 pages and in the footer of 168 pages. admin.mavensflytravel.com/contact and mavensfly.web.app (fetched 2 Dec 2026) show the same address and phone."
+   },
+   {
+    "what": "No fake reviews, no fake star ratings and no fake branch addresses.",
+    "evidence": "reviews/index.html line 137 says 'No reviews published yet.' grep finds no aggregateRating or Review markup in any file. The 22 non-Lahore city blocks deliberately carry no address, and tool/seo/check_schema.mjs (lines 9–19) guards both rules."
+   },
+   {
+    "what": "Every city page admits, somewhere, that the office is in Lahore.",
+    "evidence": "All 11 non-Lahore agency pages have the FAQ 'Do you have an office in <City>?' answered 'Our registered office is in Lahore.' The Umrah city pages say 'the office is in Lahore, the service is not' (umrah-packages/karachi/index.html line 216)."
+   },
+   {
+    "what": "The 12 'Umrah packages from <city>' pages hold real, city-specific travel facts and are worth keeping.",
+    "evidence": "Each names the right airport, the realistic connection (Sargodha via Islamabad or Lahore, Quetta via Karachi), road times and, where it differs, a different price (Faisalabad from PKR 298,000; Multan and Peshawar from PKR 295,000). 30–45% of each page is text found on no other city page, against 14–24% for the agency pages (scratch script uniq2.py over evidence/main_text.json)."
+   },
+   {
+    "what": "/travel-agency-in-lahore is a genuine local page.",
+    "evidence": "It shows the real office photo, the legal name, the full address, a line of directions and the honest note 'Visits are by appointment' (travel-agency-in-lahore/index.html lines 168–170)."
+   },
+   {
+    "what": "The home page answers 'Which cities do you serve?' truthfully.",
+    "evidence": "index.html lines 408–409: all of Pakistan, with 'Consultation and booking happen online and on WhatsApp.'"
+   },
+   {
+    "what": "A real office photo, honestly labelled.",
+    "evidence": "assets/office.jpg shows the office corridor with the company's standing banner. The footer credit on every page (index.html line 453) says 'Office photo: MavensFLY Lahore office (company photo)' and that other photos 'are not presented as MavensFLY groups or hotels'."
+   },
+   {
+    "what": "The project already has the right local plan on paper.",
+    "evidence": "docs/BACKLINKS.md gives one exact name, address and phone string and forbids bought links and bulk directory blasts; docs/SEO-PLAN.md lines 90–91 say 'NO doorway pages'. The plan is sound; the live site has drifted from it."
+   }
+  ],
+  "owner_questions": [
+   "What is the exact registered company name on your SECP certificate (the bank accounts say 'Mavens Fly Travel And Tours (SMC-Private)'), and what exact name is on your office signboard and on your Google profile?",
+   "Is the Google Business Profile live and verified today? Which Google account owns it, how many reviews does it have, and what name, category, hours and description does it show? Please send screenshots or add a manager.",
+   "What are the real office days and hours? Can customers walk in, or only come by appointment? Is a person really available on WhatsApp 24 hours a day?",
+   "Is your building the one others call 'City Star Shopping Centre' or 'City Star Shopping Mall' on Peco Road / Model Town Link Road? What does Google Maps call it, what are the nearest landmarks, and where do visitors park?",
+   "In which year did the business start: 2014 (the About page) or 2022 (your job-board profile)?",
+   "City pages: do you really run monthly group departures with a group leader from Karachi, Islamabad, Multan and Peshawar? Who collects documents locally in Karachi and Multan? Is there a Pashto-speaking member of staff? Is PKR 285,000 really available with a flight from Quetta?",
+   "Are you content to merge the eleven 'travel agency in <city>' pages into the 'Umrah packages from <city>' pages and keep only the Lahore one?",
+   "Do you have a business email address to publish? Should the Facebook, Instagram and TikTok pages be linked from the website, and does the Facebook page have a username?",
+   "Does the free-Umrah-for-widows programme from the old website still exist? Its old page now shows 'Page not found'.",
+   "Do you hold a DTS licence number or another registration number that can be shown on the Google profile and the site?",
+   "Have Bing Places, Apple Business Connect or any directory listing been created already, and under which name?",
+   "Can you supply 6–10 real photos: the building from the road, the entrance and signboard, the reception desk, the team, and real groups (with their permission)?"
+  ],
+  "issues_reported": 17,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 17,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "18",
+  "name": "Analytics, Tracking & MarTech",
+  "slug": "18-analytics",
+  "summary": "Today the owner cannot see where leads come from or what they are worth. Tag Manager is on every page, but its container (GTM-55QKTLFW) is empty, so no Google Analytics, ad or pixel tag is collecting; the only visitor count is Cloudflare's basic report. WhatsApp and phone taps, the main way customers enquire, are recorded nowhere; the Umrah visa form confirms an application that is never sent; most enquiry forms never reach the staff console; and bookings are saved without a source. The good news is that the hard parts already exist (Tag Manager installed once per page, two clean events that fire only after a real save, a lead-source stamp, and Source and Campaign money tables in the staff console): they need connecting and a handful of code faults fixed, not a rebuild.",
+  "scope_covered": [
+   "Every tag in the 174 HTML files and 15 scripts of the public site (grep for Tag Manager, gtag, pixels, ids, verification tags, consent code)",
+   "The public Tag Manager container GTM-55QKTLFW, fetched once and parsed (tags, triggers, variables, ids)",
+   "Every analytics call in assets/js (MF.analytics.event, gtag, dataLayer.push) and when each fires relative to the database write",
+   "assets/js/mf-attribution.js against the original lib/core/marketing/attribution.dart, with 5 attribution tests and 7 conversion tests on the local copy at http://127.0.0.1:8188",
+   "What is stored on an enquiry and on a booking, captured through the site's own in-memory test hook (nothing written anywhere real)",
+   "How the staff console reads the source record (lib/core/marketing/attribution_labels.dart run with the Dart SDK on the captured record) and its Source and Campaign reports (code read only)",
+   "Cross-host check: one GET each of the admin host (two pages and the app bundle) and the two old Firebase hosts",
+   "evidence/LIGHTHOUSE.md and 34 raw lab runs for third-party requests actually made on the live site; evidence/LIVE.md; evidence/inventory.json for forms, scripts and 1,098 WhatsApp and 388 phone links",
+   "DNS TXT records of the domain for verification entries; docs/OWNER-TODO.md and docs/SEO-PLAN.md for what the owner was told",
+   "Web research on 2 Dec 2026: Cloudflare Web Analytics documentation; Google help pages on GA4 key events and Tag Manager event tags, offline conversion import, and consent policy"
+  ],
+  "not_covered": [
+   "Google Analytics, Tag Manager account, Google Ads, Search Console, Business Profile, Bing Webmaster, Microsoft Clarity, Meta and Cloudflare dashboards: access not available, so no received data or settings were seen",
+   "Whether the production database accepts the bookings and enquiries the live site sends: never tested, because submitting on the live site is forbidden; conclusions about saving come from the code and the local copy",
+   "The live staff console (needs a staff login, not attempted): the error in the lead panel is proven on the code with a captured record, not seen on screen",
+   "Real visitor numbers, real lead counts and server logs: not available",
+   "The production settings document that can hold a Meta Pixel id for the old app (settings/marketing): not read",
+   "Advertising campaigns and budgets: out of scope by rule; no change is proposed"
+  ],
+  "strengths": [
+   {
+    "what": "Tag Manager is installed correctly: once per page, high in the head, on all 168 pages including the 404 page, with the noscript fallback; the 6 redirect stubs are left out.",
+    "evidence": "grep: 'gtm.start' appears exactly once in 168 files (always line 15) and zero times in the 6 stubs; index.html line 19 and 404.html line 19."
+   },
+   {
+    "what": "Conversion events fire only after the database confirms the save, so there are no phantom conversions.",
+    "evidence": "mf-booking.js line 185, mf-visa.js line 164, mf-plan.js line 103 and mf-enquiry.js line 77 all sit inside the success branch of the write; local tests E1 to E3 show one event per saved record."
+   },
+   {
+    "what": "Analytics can never break a booking: the wrapper swallows every error and stays silent when Tag Manager is blocked.",
+    "evidence": "assets/js/mf-analytics.js lines 21 to 31 (try/catch around the push); local tests ran with googletagmanager.com blocked and every flow completed."
+   },
+   {
+    "what": "Nothing is double-counted on the public site today: one container load per page, no second Google snippet, no hard-coded pixel.",
+    "evidence": "Charter grep over all HTML and JS found no gtag.js loader, no G- or AW- id, no fbq, ttq, Clarity or Hotjar code; one GTM id only (GTM-55QKTLFW), and its snippet appears exactly once per page."
+   },
+   {
+    "what": "The staff console already has the report the owner needs: Source performance and Campaign performance tables with won, average and pipeline rupees, plus a per-lead source panel and a central leads sheet with Source and Campaign columns.",
+    "evidence": "lib/features/admin/admin_crm_insights.dart lines 125 and 128; lib/features/admin/marketing_perf.dart; functions/central-leads.js line 123."
+   },
+   {
+    "what": "The lead-source design is sound and privacy-light: first touch, 30-day window, referring host only, click ids recognised for Google, Meta, TikTok, Microsoft and LinkedIn. It works when the visit starts on the home page.",
+    "evidence": "Local test T2: ?gclid= gives 'google-ads', ?fbclid= gives 'meta-ads', ?utm_source=whatsapp gives 'whatsapp' with the campaign name kept."
+   },
+   {
+    "what": "Server redirects keep campaign tags: http to https, www to the bare domain, and the six old addresses all preserve the query string.",
+    "evidence": "evidence/LIVE.md host and protocol variants table; local curl: /umrah?utm_source=test&gclid=abc returns 301 to /umrah-packages?utm_source=test&gclid=abc."
+   },
+   {
+    "what": "A cookieless visitor report (Cloudflare Web Analytics) is already running on the live site.",
+    "evidence": "evidence/lighthouse-raw: the Cloudflare script loaded and reported in all 34 lab runs; live HTML fetched with a browser user agent contains the one extra script line."
+   },
+   {
+    "what": "420 of the 1,098 WhatsApp links already open with a message: 223 are prefilled in the page (169 distinct texts naming the package, visa or city) and 197 are filled in by script after a form or booking.",
+    "evidence": "evidence/inventory.json anchors, re-counted with a script over the 168 content pages: 223 wa.me links carry a text= parameter; 197 more have an id that a script completes."
+   },
+   {
+    "what": "The domain carries a Google verification record in DNS, the durable way to verify Search Console for every address of the site.",
+    "evidence": "DNS TXT lookup on 2 Dec 2026 found one google-site-verification record; docs/SEO-PLAN.md line 18 states a verified domain property (not confirmable without access)."
+   }
+  ],
+  "owner_questions": [
+   "Does anyone look at Google Analytics today? Which property, and can you give read access to whoever sets this up?",
+   "Who created the Tag Manager container GTM-55QKTLFW, who can log in to it, and is there an unpublished draft with tags in it?",
+   "Are any paid adverts running right now (Google, Facebook or Instagram, TikTok)? Which page or WhatsApp number do they open?",
+   "Reuse the existing Google Analytics property (keeps the history from before 28 November) or start a clean one?",
+   "Should bookings and visa applications record where the visitor came from? The code marks this as your decision.",
+   "Should the hotel, flight, group-ticket, transport and contact forms save a lead in the staff console as well as opening WhatsApp? Saved enquiries can notify vendors.",
+   "Should a WhatsApp tap on a specific offer be saved as an intent lead again, as the old site did, or only counted in analytics?",
+   "Since 28 November, has any lead in the staff console refused to open or shown a blank or grey box? Trip-planner leads in particular.",
+   "Will adverts target people in the UK or Europe? That decides whether a consent banner is needed.",
+   "In the staff console Marketing settings, is a Meta Pixel id or a GTM id saved?",
+   "How do you count WhatsApp enquiries today: labels, a sheet, or not at all?"
+  ],
+  "issues_reported": 17,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 17,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ }
+]

@@ -1,0 +1,1009 @@
+{
+  "agent": "01",
+  "agent_name": "Business Strategy & Model",
+  "summary": "MavensFLY has a clear offer and honest pricing for Umrah, visas and tours, and a capable staff console behind it, but the new website loses buyers between the offer and the office. One form (the Umrah visa application linked from every page) accepts a passport and a payment receipt and saves nothing; most other enquiry routes leave no record; and no visitor statistics are being collected. With Ramadan forecast to start on 8 February 2027 — 68 days away — the first jobs are to stop those leaks, fix the Ramadan instalment offer, and put flights, hotels, transport, tours, the planner and the policies where a visitor can find them. After that the gains are in opening the visa pages that already hold prices, showing checkable proof, and running the site to the season calendar.",
+  "scope_covered": [
+    "Visible text of every offer page from evidence/main_text.json: home, /umrah-packages and its 7 duration and 12 city pages, 10 /package pages, 3 /book pages, /hajj-packages, /ramadan-offer, /ramadan-umrah-packages-2027, /umrah-cost-from-pakistan, /visas and country pages, /apply-visa pages, /tours, /flights, /hotels, /transport, /group-tickets, /services/*, /plan, /contact, /track, /account, /about, /reviews, /news, /faqs, /travel-assistant and the four /info policy pages",
+    "What happens after a visitor acts: read all 15 files in assets/js (main.js, group-c/e/g.js, mf-booking, mf-visa, mf-enquiry, mf-plan, mf-track, mf-attribution, mf-analytics, mf-config, mf-firebase and the two config files) and tabulated which pages load which scripts",
+    "Tried the contact form, home enquiry form, Umrah visa form, trip planner, booking form (including the downloaded PDF), visa hub and account page on the local copy at http://127.0.0.1:8188 with Playwright (nothing was submitted on the live site)",
+    "Crawled the local copy from the home page to find which pages a visitor can reach by tapping links",
+    "Owner documents in this repository: docs/OWNER-TODO.md, docs/SEO-PLAN.md, docs/ARCHITECTURE.md, docs/COMPLIANCE.md, docs/PROPOSALS/*, README.md; skimmed docs/NOTIFICATIONS.md and the staff console's packages, leads, reports and tracker code",
+    "Evidence files: INVENTORY.md and inventory.json (links, forms, titles), LIVE.md, SWEEP.md, lighthouse-raw (which hosts live pages contact), and screenshots of the home, visa hub, refund policy and Ramadan offer pages",
+    "One read-only request for the public Tag Manager container file to see what tracking is installed",
+    "Web research on 2 December 2026 for the dates of Ramadan 2027, the 2026-27 Umrah season, Hajj 2027 and Pakistan's Hajj 2027 private-scheme deadline"
+  ],
+  "not_covered": [
+    "Real numbers — enquiries, bookings, revenue, margins, refunds, reply times: no access to the console's data, bank statements or the WhatsApp inbox, and the site shows no margins",
+    "Google Analytics, Tag Manager, Search Console, Business Profile and Ads accounts: none is connected, so I read only the public container file",
+    "Whether the three paths that do save on the live site (trip planner, booking form, apply-visa pages) arrive correctly in the console and alert staff: testing would create real records, so I read the code only",
+    "Licences, registrations, years in business, customer counts and review scores: these are claims on the website and were not verified",
+    "Competitor prices, market size and search volumes: another specialist's lane, and no paid keyword tool is available",
+    "Whether the Hajj private-scheme deadline was extended to 30 November 2026: press reports say 20 November and I did not confirm with the Ministry",
+    "How the WhatsApp number is staffed, and how staff use the console day to day",
+    "The staff console's screens with live data: I read the source code, I did not log in"
+  ],
+  "strengths": [
+    {
+      "what": "Prices are published for every main product and the basis is stated — more open than 'call for price'.",
+      "evidence": "evidence/main_text.json: /umrah-packages 'From PKR 285,000'; package pages 'Prices shown are “from” rates per person on a quad-sharing basis'; seven tours with prices; three Ramadan price bands; Umrah visa fees 32,000 / 38,000 / 55,000; hotel, transport and flight price bands."
+    },
+    {
+      "what": "The site refuses to over-promise, which suits a market where buyers fear being cheated. Keep this tone.",
+      "evidence": "package/umrah-vip-7/index.html line 160 'No hotel name is promised on this page.'; hajj-packages/index.html line 135 'Explainer only — no Hajj packages sold here'; 'Representative photo' captions on 92 pages; 'We do not take online card payments — if a page ever asks for card details, it is not us.'"
+    },
+    {
+      "what": "WhatsApp-first buying matches how customers actually buy, and product buttons arrive with the product and price already written.",
+      "evidence": "evidence/inventory.json: 166 different pre-written WhatsApp messages, e.g. the Ramadan page's 'I am interested in the Last Ashra Ramadan 2027 Umrah package (PKR 750,000–1,200,000+)'."
+    },
+    {
+      "what": "The trip planner is a well-made five-step lead form, and it is the one enquiry form that saves to the console with a source.",
+      "evidence": "assets/js/mf-plan.js writes an enquiry with source 'trip-planner', market (Pakistan or overseas) and all answers; I completed it on the local copy."
+    },
+    {
+      "what": "The apply-visa pages use the right model: send the request first, pay after the quote.",
+      "evidence": "Local run of /apply-visa/uae: the option 'Decide with our team (recommended)' is selected by default; assets/js/mf-visa.js saves the application and documents."
+    },
+    {
+      "what": "A real back office already exists — leads with source and campaign, bookings, invoices, supplier quotes, staff alerts and a customer tracker.",
+      "evidence": "lib/features/admin/ (admin_leads.dart, admin_booking_crm.dart, marketing_perf.dart, booking_reports.dart, admin_invoices.dart); docs/NOTIFICATIONS.md ('lead.new' goes to staff by WhatsApp); server/triggers.js lines 438-461 copy each booking into the tracker."
+    },
+    {
+      "what": "A Ramadan 2027 page is live with three price bands, and its dates match public forecasts.",
+      "evidence": "ramadan-umrah-packages-2027/index.html line 137 'an estimated 8 February to 9 March 2027'; Khaleej Times (22 Aug 2026) and The National (9 Sep 2026) report a forecast start of 8 February 2027."
+    },
+    {
+      "what": "The Hajj page is honest that no Hajj packages are sold, and its quota figures match press reports.",
+      "evidence": "hajj-packages/index.html: 179,210 places, 107,526 government, 71,684 private — the same figures as Arab News, 4 Sep 2026."
+    },
+    {
+      "what": "The payment-safety wording is exactly right for this market.",
+      "evidence": "assets/js/main.js line 313: 'MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message.'"
+    },
+    {
+      "what": "The site is up, consistent and simple to run.",
+      "evidence": "evidence/LIVE.md: 167 routes return 200 and 168 of 174 live files are byte-identical to the repository."
+    },
+    {
+      "what": "Deep supporting content that builds trust: 26 guides, 20 destination guides and 24 city pages.",
+      "evidence": "evidence/INVENTORY.md page table (/guides/*, /destinations/*, /umrah-packages/<city>, /travel-agency-in-<city>)."
+    },
+    {
+      "what": "The customer tracker explains progress in six plain stages.",
+      "evidence": "track/index.html: Inquiry Under Review, Processing Your Request, Quotation Ready, Quotation Sent, Awaiting Your Payment, Booking Confirmed."
+    }
+  ],
+  "owner_questions": [
+    "Which registrations do you hold, with numbers: company registration (SECP), Punjab travel-agency (DTS) licence, IATA? Are you on the Ministry's approved Umrah operator list, or which approved operator files your Umrah visas and hotel contracts?",
+    "Are 'since 2014', '10+ years', '10K+ happy travellers', '25+ destinations' and '24/7' accurate, and can you show evidence for each?",
+    "Ramadan instalment offer: what are the real terms — last enrolment date, payment dates, must the balance be paid before tickets are issued, what happens if a customer stops paying? Is the price really the same for 3-, 4- and 5-star? How many seats are there?",
+    "Has any customer said they applied or paid for an Umrah visa on the website and heard nothing? (This checks the damage from issue A01-01.)",
+    "Do customers really pay into the two personal accounts, and do you want them shown on the website?",
+    "What is truly included in each Umrah tier — meals, hotel class and distance, transport, a coordinator?",
+    "What is your real refund and cancellation practice, and who handles complaints?",
+    "Roughly how many enquiries a week come by WhatsApp, phone and walk-in today? Who answers the WhatsApp number, how many people, during which hours? Is it WhatsApp Business?",
+    "Which service lines earn the most profit — Umrah packages, visas, tickets or tours? What share of enquiries becomes a booking, and what is a typical booking worth? (Needed to rank the growth work.)",
+    "Which visa countries do you actually process? The site carries two different lists. Are the published visa fees current?",
+    "Do you run fixed group departures (date, airline, seats)? May they be published?",
+    "Do you want Hajj as a product through a licensed organiser, or only as information and a waiting list? Was the private-scheme deadline 20 or 30 November?",
+    "Do you serve Pakistanis living abroad (the planner offers UK, USA / Canada and the Gulf as departure points) and companies on credit?",
+    "Are WhatsApp enquiries typed into the console today? Does anyone use the console's Packages and Leads screens daily?",
+    "Do you advertise on Google, Facebook / Instagram or TikTok at the moment, and how much a month?",
+    "Who can change the website today, and how long does a price change take from decision to live?"
+  ],
+  "issues": [
+    {
+      "id": "A01-01",
+      "title": "Umrah visa application form takes a passport and a payment receipt, shows a reference number, and saves nothing",
+      "affected": "/visas/saudi-arabia-umrah — the 'Umrah Visas' link in the footer of every page and the home page's 'Umrah visa →' link (48 pages link to it in their content and 167 in their header or footer)",
+      "evidence": "The page loads four scripts only (main.js, group-c.js, group-g.js, group-e.js: lines 318-321) and none of the database scripts (mf-*.js). A search of those four files finds no code that can send data anywhere (no fetch, XMLHttpRequest, sendBeacon or import). main.js lines 471-475 fill the reference with demoRef(), a random number made inside the visitor's own browser. Local run on 2 Dec 2026 at http://127.0.0.1:8188/visas/saudi-arabia-umrah (same files as live): I typed a test WhatsApp number, attached a passport image, attached a receipt image and pressed 'Submit application'. The screen showed 'MF-REQ-261202-2930 … Your application is with our team'. The browser made 0 requests to any other host, WhatsApp was not opened, and window.MF was undefined. evidence/LIVE.md records the live page as byte-identical to this file, and evidence/INVENTORY.md records that 48 pages link to this page in their content and 167 in their header or footer.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 203,
+          "text": "Your application is with our team. We confirm the fee tier in writing and file once payment is verified"
+        },
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 203,
+          "text": "Your application reference — quote it on WhatsApp or on the Track page."
+        },
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 193,
+          "text": "Bank transfer receipt (photo or PDF, up to 600 KB)"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 475,
+          "text": "else { showErr('eVReceipt',false); $('vRef').textContent=demoRef(); }"
+        }
+      ],
+      "current": "A visitor chooses a visa (PKR 32,000, 38,000 or 55,000), uploads a passport copy, is shown the bank accounts, pays, attaches the receipt and presses 'Submit application'. The page then shows a reference number and says the application is with the team. Nothing has been sent: no record in the staff console, no file, no WhatsApp message. The reference exists only on the visitor's screen, so the Track page cannot find it either.",
+      "why": "A customer can pay real money and believe the visa is being filed while the office knows nothing about it. The first the office hears is an angry message days later. In the Umrah market that looks like fraud, even though it is a website fault. Every such application is also a sale the team never got the chance to serve.",
+      "solution": "1) Best fix, no visible change: connect this form to the same saving routine the /apply-visa pages already use (mf-visa.js), so the passport, receipt and reference are stored and staff are notified. 2) If that cannot ship within a day, as a stopgap replace the on-page form with a button to /apply-visa/saudi-arabia-umrah, which does save (this is a visible change, so it needs the owner's approval of a screenshot). 3) Ask the team today whether anyone has said 'I applied on the website and nobody replied', and check the bank statements for unexplained transfers of PKR 32,000 / 38,000 / 55,000 since the new site went live. 4) Afterwards keep one Umrah visa form, not two.",
+      "severity": "Critical",
+      "status": "verified",
+      "business_benefit": "No customer pays and is then ignored. Every Umrah visa application reaches the team, and the reference the customer is given really works on the Track page.",
+      "technical_benefit": "One visa application path instead of two; the reference shown is the one stored in the database.",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-02",
+      "title": "Most enquiry routes leave no record: only the trip planner, 3 booking pages and 19 unlinked visa pages save anything",
+      "affected": "Contact form, home 'Start your enquiry' form, the 'Enquire' sheet on all 168 pages, the flight / hotel / transport / group-ticket forms, Ramadan 'Enrol' and Hajj 'Register' buttons, and every WhatsApp button",
+      "evidence": "I listed the scripts every page loads: 148 of the 174 HTML files load no database script at all. The script that can save enquiries (mf-enquiry.js) is loaded only on /, /404.html, /plan, /track, /book/* and /apply-visa/* — and none of those pages contains the flight, hotel, transport or group-ticket forms it was written for. On the home and 'Enquire' sheet forms the save is switched off in mf-config.js line 97 because those forms ask for no phone number (three drop-downs only). Local run on 2 Dec 2026 (http://127.0.0.1:8188): the contact form opened wa.me with the name, phone and message — no reference, nothing saved; the home form logged 'write gated off'. evidence/inventory.json: 875 of the 1,098 WhatsApp links in the pages carry no pre-written message, including the header 'Enquire' button and the home page's main 'WhatsApp Enquiry' button, so those chats arrive with no clue which page the person was on.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 131,
+          "text": "every enquiry gets a reference, so no lead is ever dropped."
+        },
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 150,
+          "text": "and a reference, so your enquiry is never lost."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 494,
+          "text": "window.open('https://wa.me/923257359610?text='+encodeURIComponent(msg),'_blank');"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 97,
+          "text": "MF.config.enquiryWriteEnabled = false;"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-enquiry.js",
+          "line": 23,
+          "text": "city ONLY — no name, no phone, no email. A live inquiry without"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 133,
+          "text": "<a class=\"btn btn-primary\" href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">WhatsApp Enquiry</a>"
+        }
+      ],
+      "current": "Almost every action on the site ends by opening WhatsApp with a message the visitor still has to send. If they do not press send, nothing remains. The contact page promises a reference for every enquiry, but the contact form creates no reference and saves nothing. The flight, hotel, transport and group-ticket forms ask for the visitor's WhatsApp number, check it, and then throw it away.",
+      "why": "The business cannot count its enquiries, cannot call back the people who stopped one tap short, and cannot tell which page or advert produced a chat. A visitor who typed a phone number and pressed 'Check fares' reasonably believes the agency now has it. The promise 'no lead is ever dropped' is not true as built.",
+      "solution": "1) Add one WhatsApp-number field to the home and 'Enquire' sheet forms and switch the save on (the code is already written and waiting for that field). 2) Load the enquiry-saving scripts on /flights, /hotels, /transport and /group-tickets (the code for those four forms already exists). 3) Make the contact form save the enquiry and show the real reference — or remove the promise. 4) Give every WhatsApp button a first line that names the page, for example 'I am on the Ramadan 2027 page'. 5) Office rule: every WhatsApp, phone and walk-in enquiry is typed into the console's leads list the same day.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Every enquiry becomes a name and number the team can follow up, and the owner gets a true weekly count of enquiries by service.",
+      "technical_benefit": "Uses code that is already in the repository; one enquiry record format for every form.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-03",
+      "title": "No visitor data is being collected: the Google Tag Manager container on the site is empty",
+      "affected": "All 168 pages (container GTM-55QKTLFW) and Task 1 of docs/OWNER-TODO.md",
+      "evidence": "Command run on 2 Dec 2026: curl -s 'https://www.googletagmanager.com/gtm.js?id=GTM-55QKTLFW' returned 200 and 332,590 bytes whose settings read \"tags\":[], \"predicates\":[], \"rules\":[] — no Google Analytics tag, no Google Ads tag, no triggers. No G- or AW- number appears anywhere in the file. evidence/lighthouse-raw: in all 34 recorded runs of 16 live pages the browser contacted only mavensflytravel.com, fonts.googleapis.com, fonts.gstatic.com, static.cloudflareinsights.com and www.googletagmanager.com — never google-analytics.com. No page calls gtag() directly (0 of 174 files). The site's own code only ever reports two events (generate_lead and booking_submit); nothing reports WhatsApp taps or phone taps. Not checked: the GA4 and Tag Manager accounts themselves (no account is connected). Cloudflare's own visit counter script does load, so basic visit counts may exist in the Cloudflare dashboard.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 19,
+          "text": "})(window,document,'script','dataLayer','GTM-55QKTLFW');</script>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-analytics.js",
+          "line": 9,
+          "text": "(e.g. GTM blocked) events are dropped silently"
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 119,
+          "text": "The website already sends 4 signals to Google Analytics every time a visitor acts."
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 614,
+          "text": "GA4 tracking code live"
+        }
+      ],
+      "current": "The tag manager loads on every page but has nothing inside it, so no visit and no action reaches Google Analytics or Google Ads. The owner's to-do list says tracking is live and that four conversion signals only need switching on. That was true of the old site; the new site sends none of them.",
+      "why": "The owner cannot see how many people visit, which pages lead to WhatsApp, or whether an advert paid for itself. Any money spent on ads today is spent blind, and no page can be improved on evidence.",
+      "solution": "In Tag Manager (owner's Google login): add the GA4 tag; add click triggers for WhatsApp links (wa.me) and phone links (tel:) named whatsapp_click and phone_call; add triggers for the two events the site already sends (generate_lead, booking_submit); publish. Then in GA4 mark those four as key events and check them in Realtime using Tag Manager's preview mode. Correct docs/OWNER-TODO.md so it matches the new site.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "A weekly picture of visits, WhatsApp taps and bookings by page and by advert — the basis for every marketing decision.",
+      "technical_benefit": "Conversion signals available to Google Ads and Search; no change to the website files is needed for the first step.",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Google"
+    },
+    {
+      "id": "A01-04",
+      "title": "Ramadan instalment offer: instalments run past the trip, three hotel classes share one price, the enrolment form does not exist",
+      "affected": "/ramadan-offer (and its search description), with knock-on to /ramadan-umrah-packages-2027",
+      "evidence": "The page promises 40% now and six monthly instalments of PKR 55,000, with the schedule 'confirmed on enrolment'. Calendar: Ramadan is forecast to begin on Monday 8 February 2027 (UAE Astronomy Centre forecast, reported by Khaleej Times on 22 Aug 2026 and The National on 9 Sep 2026; web search on 2 Dec 2026 for 'Ramadan 2027 start date 1448 AH') — 68 days from today. Six monthly payments starting after 2 December end around June 2027, but a 21-day trip that covers the first ten days of Ramadan is over by about 28 February. Unless the schedule is squeezed, at least four instalments (PKR 220,000 per pilgrim) fall due after the pilgrim is home. The page prices 3-Star, 4-Star and 5-Star at the same PKR 550,000. The site's own /umrah-packages/21-days-umrah page says no fixed 21-day price is published, and /hotels says Ramadan hotel rates run 2-3 times higher. Step 02 tells the customer to upload the receipt 'in the enrolment form'; the only form on the page is the general three-drop-down 'Enquire' sheet and every 'Enrol' button opens WhatsApp. evidence/inventory.json: only one page (/ramadan-umrah-packages-2027) links to /ramadan-offer.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 137,
+          "text": "Pay 40% now. The rest in 6 monthly installments."
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 151,
+          "text": "Three hotel tiers, each PKR 550,000 per person — the same installment plan on every tier."
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 201,
+          "text": "upload the receipt in the enrolment form"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 147,
+          "text": "monthly · schedule confirmed on enrolment"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/21-days-umrah/index.html",
+          "line": 137,
+          "text": "We do not publish a fixed 21-day Umrah package"
+        },
+        {
+          "root": "site",
+          "file": "hotels/index.html",
+          "line": 159,
+          "text": "Ramadan and school holidays can run 2–3× higher"
+        }
+      ],
+      "current": "The season's headline offer makes a promise the calendar cannot keep for anyone enrolling now, prices three hotel classes identically, describes a form that is not there, and can be reached from only one other page.",
+      "why": "Either the business is lending about 40% of a PKR 550,000 trip per pilgrim with no stated security after travel, or the headline promise cannot be honoured. With one price for three classes every customer will ask for 5-star. An advertised price the business cannot supply is the 'bait advertising' risk the owner's own compliance notes describe. And this is the offer for the busiest ten weeks of the year.",
+      "solution": "Owner decides the real terms first: the last enrolment date, the instalment dates, whether the balance must clear before tickets are issued (or what security is taken), a price for each hotel class, and how many seats. Then rewrite the page with dates ('enrol by …, final payment by …'), remove the mention of an enrolment form or point it at the booking form, add the terms to the refund policy, and link the offer from the home page and menu while it is open. Take it down the day it closes.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "A Ramadan offer the business can actually honour and collect on, in front of every visitor during the peak selling weeks.",
+      "technical_benefit": "One dated, consistent Ramadan offer instead of two pages that disagree with the rest of the site.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-05",
+      "title": "'Book this package' demands a payment receipt before any price is confirmed, and saves nothing until the last step",
+      "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 — reached from 'Book now', 'Book this package', 'Request a quote' and the sticky price bar",
+      "evidence": "Local run on 2 Dec 2026 (http://127.0.0.1:8188/book/umrah-economy-15): step 1 asks for travellers and a WhatsApp number; with 4 travellers the summary shows 'Total payable PKR 1,140,000' (the 'from' price times four). Step 3 offers two choices only — bank transfer (submission is blocked until a receipt is attached) or cash at the office. There is no 'confirm the price with me first' choice; the visa application pages have exactly that choice and select it by default. mf-booking.js line 206 attaches the save to the step-3 button only, so a visitor who stops at step 1 or 2 leaves no trace although they typed their number. Files larger than 600 KB are refused (mf-config.js line 48); many phone-camera photos are bigger than that (general knowledge, not measured here). The package page's 'Request a quote →' button, described as 'free, no obligation', also leads to this payment form. No booking page links to the terms or the refund policy (a search of all pages shows /info/* pages are linked only from each other).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 151,
+          "text": "Prices are confirmed in writing before you pay anything."
+        },
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 199,
+          "text": "Attach payment receipt *"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 277,
+          "text": "<span>Total payable</span>"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 177,
+          "text": "<a class=\"btn btn-primary\" id=\"dQuote\" href=\"/book/umrah-economy-15\">Request a quote →</a>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 272,
+          "text": "We never take payment until you have confirmed the price on WhatsApp."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 206,
+          "text": "document.querySelectorAll('[data-next=\"3\"]').forEach(function (btn) {"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 48,
+          "text": "MF.MAX_FILE_BYTES = 600 * 1024;"
+        }
+      ],
+      "current": "The site says the price is confirmed before any payment. The booking form then shows a 'Total payable' built from the starting price and will not accept the booking without a payment receipt (or a promise of cash). A customer who follows the site's own promise cannot finish the form, and the business never learns they tried.",
+      "why": "Customers either give up (lost sale, no record) or pay an amount that was never quoted (refund argument later). A button that says 'Request a quote' and opens a payment form damages trust at the most valuable step of the site.",
+      "solution": "1) Add a third choice, selected by default: 'Send my request — confirm the price with me first' (the visa pages already work this way). 2) Save the visitor's number, package and traveller count as an enquiry at step 1, so the team can call back anyone who stops. 3) Rename 'Total payable' to 'Estimate at the starting price'. 4) Put links to the terms and refund policy beside the submit button. 5) Accept larger photos, or shrink them in the browser before upload.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "More completed booking requests, far fewer wrong-amount payments, and a call-back list of people who started to book.",
+      "technical_benefit": "Booking and visa flows behave the same way; partial submissions are captured.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-06",
+      "title": "88 of 167 pages cannot be reached from the home page — including flights, hotels, transport, group tickets, Hajj and the planner",
+      "affected": "/flights, /hotels, /transport, /group-tickets, /hajj-packages, /plan, /about, /reviews, 4 /info policy pages, 9 /services pages, 19 /visas/<country>, 19 /apply-visa/<country>, 12 /travel-agency-in-<city>, 12 /umrah-packages/<city>, /umrah-cost-from-pakistan, /umrah-visa-assistance, /travel-assistant, /news, /account",
+      "evidence": "I crawled the local copy (http://127.0.0.1:8188) from the home page on 2 Dec 2026, following every link a visitor can tap after scripts run: 79 of the 167 real pages were reached; 88 were not. A direct search of the files agrees: /hotels is linked only from /services/hotels, /flights only from /services/flights-group-tickets, /transport only from /services/transport, and /services only from its own eight child pages; /plan is linked only from /about, /about only from an old redirect file, /hajj-packages only from the error page, and the four policy pages only from each other. Between them the header, mobile menu, footer and bottom bar link to six places: Umrah Packages, Visas, the Umrah visa page, Track, FAQ and Contact. The home page's 'Air ticketing … Flights →' link opens WhatsApp instead of the flights page. evidence/INVENTORY.md lists 39 pages with no inbound link at all; the rest are linked only from other unreachable pages.",
+      "quotes": [
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 370,
+          "text": "## Orphans: no inbound internal link at all (39)"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 350,
+          "text": "target=\"_blank\" rel=\"noopener\">Flights →</a>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 107,
+          "text": "<a href=\"/faqs\">FAQ</a>"
+        }
+      ],
+      "current": "A visitor who arrives on the home page can find Umrah packages, the tours table, the Umrah visa page, guides and the tracker. They cannot find the flights, hotels, transport or group-ticket pages, the Hajj page, the trip planner (the one form that saves a lead), the About page, the reviews page, any city page, any visit-visa country page or any policy.",
+      "why": "Five of the service lines the business sells are invisible to anyone who does not land on them straight from Google. Cross-selling cannot happen, the best lead form is hidden, and a customer who wants to read the refund policy before paying cannot get to it.",
+      "solution": "Add to the menu and footer: Tours, Flights & group tickets, Hotels & transport, Ramadan 2027, Plan my trip, About, Reviews, and the four policy pages. Point the home page's service cards at their own pages (keep WhatsApp as the second button). Link the city pages from the Umrah listing and the visa country pages from the visa hub. Decide whether the nine /services pages are needed at all, since they repeat the main pages.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Every service the business sells can be found in two taps, and the planner starts collecting leads.",
+      "technical_benefit": "Search engines also discover and weigh pages through internal links; this removes 88 dead-end pages.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "visual",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-07",
+      "title": "Visa hub hides the fees the site already publishes and never links to the country pages or the working apply flow",
+      "affected": "/visas (hub), 19 /visas/<country> pages, 19 /apply-visa/<country> pages",
+      "evidence": "main.js line 224 builds each hub card with the words 'fees … confirmed on enquiry' and a WhatsApp link. The hub file already contains 20 cards and the script adds 20 more, so each country appears twice (local run: 40 cards; evidence screenshot visas--desktop-s02.jpg). Yet the country pages carry fee tables — for example /visas/uae lists '30 days · single entry (adult) PKR 27,000' — and group-e.js holds fees for 15 destinations. No page links to any /apply-visa page, and 13 country pages have no inbound link (evidence/INVENTORY.md, orphans). The two lists differ: the hub shows France, Germany, Greece, Italy and Spain, but not Cambodia, Oman, Sri Lanka or Vietnam, which do have apply pages. On /visas/uae the headline says 'From PKR 10,000', which is the child rate; line 156 then prints a second, different fee range labelled '(live SEO copy)'.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 139,
+          "text": "Other countries’ fees and processing times are confirmed when you enquire — they are never guessed on this page."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 224,
+          "text": "Visit visa — requirements, fees and processing time confirmed on enquiry."
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 155,
+          "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 138,
+          "text": "<span>From PKR 10,000</span>"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 213,
+          "text": "- `/apply-visa/uae`"
+        }
+      ],
+      "current": "The visa hub tells every visitor that fees are only available on WhatsApp, lists each country twice, and offers no way to the pages that show the fees or to the application form that saves the request and lets the customer pay after the quote.",
+      "why": "Visa buyers compare on price and speed. Hiding a price the business has already published sends them to a competitor or adds a WhatsApp question the staff must answer by hand each time. The best-built selling path on the whole site (the apply pages) receives no visitors.",
+      "solution": "Each hub card shows 'from PKR …' (the adult fee) and links to its country page. Each country page's main button goes to its /apply-visa page; WhatsApp stays as the second button. Remove the duplicate list. Agree one list of countries and use it everywhere. Change the UAE headline to the adult fee and delete the '(live SEO copy)' line. Owner confirms every fee is current before it is promoted.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Visa enquiries arrive as complete applications with documents instead of 'how much?' chats, and visa income becomes countable.",
+      "technical_benefit": "Thirty-two hidden pages gain a path from the hub; one source for the visa country list.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-08",
+      "title": "All four policy pages tell customers their wording is a placeholder, and no page a buyer visits links to them",
+      "affected": "/info/payment-methods, /info/privacy-policy, /info/refund-policy, /info/terms-and-conditions; the payment steps on /book/*, /apply-visa/* and /visas/saudi-arabia-umrah",
+      "evidence": "Line 137 of each of the four files carries the same notice. It is visible: in my local run on 2 Dec 2026 the box measured 342 x 164 px on a phone screen, and it appears at the top of evidence screenshot info__refund-policy--mobile-s01.jpg. A search of every page shows the four policies are linked only from each other; the footer has no policy links, and /faqs says 'see our refund policy page' without a link. The refund policy says nothing about instalment plans, and the owner's own compliance checklist marks the complaints route as 'not stated'.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "info/refund-policy/index.html",
+          "line": 137,
+          "text": "The source file marks it as placeholder wording for the owner to review with counsel and refine via the admin panel"
+        },
+        {
+          "root": "site",
+          "file": "info/refund-policy/index.html",
+          "line": 138,
+          "text": "Cancellations within 15 days of departure are not eligible for a refund"
+        },
+        {
+          "root": "site",
+          "file": "info/terms-and-conditions/index.html",
+          "line": 137,
+          "text": "it has not been rewritten here, and it is not legal advice."
+        },
+        {
+          "root": "console",
+          "file": "docs/COMPLIANCE.md",
+          "line": 157,
+          "text": "Complaint mechanism + escalation to MoRA CDC and Consumer Court"
+        }
+      ],
+      "current": "The refund policy, terms, privacy policy and payment page each open with a box saying the text is placeholder wording awaiting the owner's review. None of them can be reached from the menu, the footer or the screens where customers pay.",
+      "why": "The business takes 40% advances and visa fees. In any dispute the customer can show the company's own page calling its refund policy a placeholder. Customers who want to read the rules before paying cannot find them, which the owner's compliance notes list as a requirement.",
+      "solution": "Owner, with a lawyer, signs off final wording that also covers instalments, visa refusals and how to complain. Remove the notice. Add the four links to the footer and beside every 'Submit' button where money is involved.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Clear rules the business can rely on in a dispute, and visible rules that make a nervous first-time pilgrim more willing to pay.",
+      "technical_benefit": "Policies become reachable pages; the compliance checklist item on 'terms shown before payment' is met again.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-09",
+      "title": "Builder's notes are shown to customers as they convert: 'nothing is saved in this preview', 'not a live booking'",
+      "affected": "/plan (final screen); the 'Download Booking PDF' on /book/*; /account; the 'Live URL: …' text in the breadcrumb of 166 pages; '(live SEO copy)' on 14 visa pages; the footnote on /visas",
+      "evidence": "Local run on 2 Dec 2026 (http://127.0.0.1:8188): the final screen of the trip planner shows a visible note (300 x 134 px) beginning 'Preview:'. The PDF downloaded after completing a booking contains the line 'Preview copy - not a live booking.' Pressing 'Sign In' on /account shows 'Preview: sign-in is not connected in this preview.' The breadcrumb on package pages visibly reads 'Live URL: /package/umrah-economy-15'. A search of the files finds 'Live URL' on 166 pages and '(live SEO copy)' on 14.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "plan/index.html",
+          "line": 258,
+          "text": "nothing is saved in this preview."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 327,
+          "text": "'Preview copy - not a live booking.'"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/group-e.js",
+          "line": 308,
+          "text": "Preview: sign-in is not connected in this preview."
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 135,
+          "text": "<span class=\"live-url\">Live URL: /umrah-packages</span>"
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 156,
+          "text": "Indicative fee (live SEO copy):"
+        },
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 138,
+          "text": "The list above is the live /visas list"
+        }
+      ],
+      "current": "Notes written for the people who built the site are still on screen. The planner tells a customer who has just sent their plan that nothing was saved. A customer who has just paid downloads a booking PDF that says it is not a live booking. The sign-in page cannot sign anyone in.",
+      "why": "These messages appear at the exact moment a customer has trusted the business with their number or their money. They make a working booking look like a test page.",
+      "solution": "Delete the planner note. Change the PDF's last line to something true, for example 'Payment under verification — confirmation follows on WhatsApp'. Remove /account until sign-in really works. Remove the 'Live URL' text from breadcrumbs and the '(live SEO copy)' and 'live /visas list' wording.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "The planner, booking and visa journeys end with reassurance instead of doubt.",
+      "technical_benefit": "Removes development text from 166 pages and one generated document.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-10",
+      "title": "Prices and bank details are typed by hand into 45+ files; the admin 'Packages' editor no longer changes the website",
+      "affected": "Every page that shows a price; assets/js/main.js, mf-booking.js, group-e.js; docs/OWNER-TODO.md Task 8",
+      "evidence": "A search of /home/user/mavensflyhtml finds the Economy price (285,000 / 285000) 204 times in 45 files, and the Umrah visa fee (32,000) in 19 files. The same prices are repeated in three script files. Bank accounts are written into main.js (lines 298-303) and into the 19 apply-visa pages. No script on the public site reads prices from the database (a search for getDoc, getDocs and onSnapshot finds only an unused helper). The staff console still has a full 'Packages & Services' editor, and the owner's to-do list still says to change prices there. No page shows the date its prices were last checked (0 matches for 'priceValidUntil' or 'Last updated').",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 279,
+          "text": "If the site's figures are out of date, change them in **Admin → Packages**"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_packages.dart",
+          "line": 1,
+          "text": "/// Packages & Services — fully dynamic catalogue management."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 59,
+          "text": "'umrah-economy-15': { title: 'Economy Umrah', price: 285000, kind: 'umrah', days: 15, nights: 14 },"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 298,
+          "text": "var BANKS=["
+        }
+      ],
+      "current": "Changing one price means editing dozens of files by hand, and only a developer can do it. If the owner changes a price in the staff console, as his instructions say, the public website does not change.",
+      "why": "Umrah costs move with air fares, the riyal and the season. A price that stays on the site after costs rise must either be honoured at a loss or argued about with the customer. Hand edits across 45 files invite mistakes — the owner's file already records one tour advertised at PKR 185,000 against PKR 240,000 on its page. During Ramadan prices may need changing weekly.",
+      "solution": "Keep all prices, visa fees and bank details in one small data file and let a simple script stamp them into every page before each release (no visible change). Later, let that script read from the console's Packages list so the owner's editor works again. Show 'prices checked on <date>' on price pages (wording needs owner approval). Update docs/OWNER-TODO.md to describe the real way to change a price until then.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "A price change takes minutes, is the same everywhere, and can be made when the market moves rather than when a developer is free.",
+      "technical_benefit": "One source of truth for prices, fees and bank details; structured data and visible prices can no longer disagree.",
+      "effort": "L",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-11",
+      "title": "Trust claims stand without proof beside them: 'since 2014', '10K+ travellers', '24/7', 'Government Registered' — and zero reviews",
+      "affected": "/about; 'Government Registered' on all 168 pages; '24/7 human support' on 22 payment screens; /reviews and the reviews block on /faqs",
+      "evidence": "These are claims on the website; I could verify none of them. /about shows 'Trusted since 2014', '10+ Years of Expertise', '10K+ Happy Travelers', '25+ Global Destinations' and '24/7 Personal Support'. The repository's README says no such figures are shown until the business confirms them — that was true of the old site, not this one. /reviews says no reviews are published, and the same empty block sits at the foot of /faqs. No licence or registration number appears anywhere on the site (0 matches for DTS, IATA, SECP or CUIN), and docs/COMPLIANCE.md still lists the licence questions as needing the owner's answer. The Umrah visa pages say 'As a registered travel company we file your Nusuk application'.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 138,
+          "text": "Trusted since 2014"
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 149,
+          "text": "font-size:30px\">10K+</div>"
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 150,
+          "text": ">Happy Travelers</div>"
+        },
+        {
+          "root": "site",
+          "file": "reviews/index.html",
+          "line": 137,
+          "text": "No reviews published yet."
+        },
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 207,
+          "text": "<span>24/7 human support</span>"
+        },
+        {
+          "root": "console",
+          "file": "README.md",
+          "line": 93,
+          "text": "trust-section figures (years in business, customers served) — no stats are shown that the business has not confirmed."
+        },
+        {
+          "root": "console",
+          "file": "docs/COMPLIANCE.md",
+          "line": 151,
+          "text": "**DTS licence number + province** — or stop describing the company as licensed"
+        }
+      ],
+      "current": "The site asks a first-time pilgrim to send several hundred thousand rupees by bank transfer on the strength of round-number claims, one badge with no number behind it, and a reviews page that is empty.",
+      "why": "Fear of being cheated is the main thing that stops an Umrah booking. Numbers a customer can check (a licence number, real named reviews, real photos) sell; round claims next to an empty reviews page do the opposite. If any figure cannot be supported it is also a consumer-law risk under the Punjab Consumer Protection Act, as the owner's compliance notes explain.",
+      "solution": "Owner supplies: company registration number, travel-agency (DTS) licence number, IATA status, and how Umrah visas are filed (own approval or a named approved operator). Publish the numbers beside the badge. Keep only the figures that can be evidenced; reword '24/7' to the hours the team truly answers. Start a simple review routine — a WhatsApp message with the Google review link after every trip — and show real reviews, with permission, on /reviews and the package pages. Until there are reviews, remove the empty block from /faqs.",
+      "severity": "High",
+      "status": "needs-owner-data",
+      "business_benefit": "Checkable proof is the cheapest way to raise the share of enquiries that become bookings.",
+      "technical_benefit": "Lets the organisation's structured data carry real identifiers instead of adjectives.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-12",
+      "title": "Hajj page still urges registration before a 30 November 2026 deadline that has passed; press reports give 20 November",
+      "affected": "/hajj-packages (visible text and its question-and-answer data for search engines); /about",
+      "evidence": "Today is 2 December 2026. The page gives the private-scheme deadline as Monday 30 November 2026 in four places and still says to register 'now rather than after that window closes'. Arab News (4 Sep 2026) reported that the ministry 'has set Nov. 20 as the final date'; my web search on 2 Dec 2026 ('Hajj 2027 Pakistan private scheme deadline 30 November 2026 extended Ministry of Religious Affairs') found no report of an extension to 30 November. I did not confirm the date with the Ministry. The quota figures on the page (179,210; 107,526; 71,684) match the same Arab News report. Hajj 2027 itself is expected in mid-May (Day of Arafah about 15 May 2027 — Khaleej Times, 22 Aug 2026). /about says 'We specialize in Umrah & Hajj packages' while the Hajj page says none are sold.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 158,
+          "text": "selection-and-payment deadline is <b>Monday 30 November 2026</b>"
+        },
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 86,
+          "text": "register your interest now rather than after that window closes."
+        },
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 135,
+          "text": "Explainer only — no Hajj packages sold here"
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 144,
+          "text": "We specialize in Umrah &amp; Hajj packages"
+        }
+      ],
+      "current": "The page reads as if the Hajj 2027 booking window were still open, quotes a deadline that differs from press reports, and collects interest only through a WhatsApp button that leaves no record.",
+      "why": "A dated page that is visibly out of date makes the whole site look unattended, on the subject where accuracy matters most. People who register 'for Hajj 2027' now are being promised something that is very likely closed.",
+      "solution": "Check the true deadline with the Ministry or the Pak Hajj app. Rewrite the top of the page for today: the 2027 windows have closed; here is how the list for Hajj 2028 works; leave your number. Use a short saved form rather than only WhatsApp. Change the About wording to match what is really sold.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "An accurate page keeps trust and builds a named waiting list for next year's Hajj and for Umrah in the meantime.",
+      "technical_benefit": "Removes out-of-date dated facts from the page's search data.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-13",
+      "title": "37 page titles say 2026 and the Ramadan page says to book in 'October to December 2026' — both are out of date within weeks",
+      "affected": "37 pages with 2026 in the title (/umrah-packages, /tours, /umrah-cost-from-pakistan, 2 package pages, 12 /umrah-packages/<city>, 20 /visas/*); /ramadan-umrah-packages-2027; the home page question 'How much does an Umrah package cost from Pakistan in 2026?'",
+      "evidence": "evidence/inventory.json: 37 real pages have '2026' in the title and 20 have it in a heading; only 2 titles say 2027. New Year is 30 days away, and nearly every trip sold from now on travels in 2027. The Ramadan page's booking advice names a window that ends this month. No page mentions that Saudi Arabia's Umrah season has an end: the Ministry of Hajj and Umrah set 9 March 2027 as the last day to issue Umrah visas, 23 March 2027 as the last day to enter and 7 April 2027 as the last day to leave (Saudi Press Agency via Arab News, 17 May 2026; web search 2 Dec 2026).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 20,
+          "text": "<title>Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-umrah-packages-2027/index.html",
+          "line": 197,
+          "text": "Reserve 3–5 months out — roughly October to December 2026"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 123,
+          "text": "International Tour Packages from Pakistan 2026 | MavensFly (58)"
+        },
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 86,
+          "text": "Umrah can be performed almost any time of year"
+        }
+      ],
+      "current": "Titles, headings and advice carry dates that were right in the autumn. On 1 January the main Umrah listing, the tours page and every visa page will advertise last year.",
+      "why": "A searcher choosing between results skips the one that says last year. Advice to 'book by December 2026' read in January tells a late buyer they have missed out, when the business would still like to sell them a seat.",
+      "solution": "Before 1 January change 2026 to 2027 in titles, headings and questions (or drop the year where it adds nothing) in one pass. Replace date-based booking advice with what is true now, for example 'a few rooms left for the first ten days'. Keep a one-page list of every dated statement on the site and review it on the first of each month.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The site keeps looking current through the peak season instead of ageing on 1 January.",
+      "technical_benefit": "Titles match the year people search for; fewer dated statements to maintain.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-14",
+      "title": "Pages contradict each other on what is included: meals, VIP hotels, 11 or 12 departure cities, group size",
+      "affected": "/umrah-cost-from-pakistan against /package/umrah-economy-15, -executive-10 and -vip-7; /umrah-packages/5-days-umrah against /package/umrah-vip-7; /umrah-packages against the package pages; /flights against /group-tickets",
+      "evidence": "The cost page says breakfast is included in Economy, half-board in Executive and board in VIP; all three package pages list meals under 'Not included'. The 5-day page describes VIP as 'five-star Haram-view hotels … and a dedicated coordinator'; the VIP page says no hotel is promised. The Umrah listing says 'Departures from 11 cities'; the package pages name 12. /flights says group fares start at '9–10+ passengers'; /group-tickets says 10+. All read in evidence/main_text.json and confirmed in the files.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-cost-from-pakistan/index.html",
+          "line": 154,
+          "text": "Breakfast is included in our Economy package, Executive adds half-board and VIP includes board"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 157,
+          "text": "<li>Meals, unless stated in your quote</li>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/5-days-umrah/index.html",
+          "line": 86,
+          "text": "7 nights in five-star Haram-view hotels with VIP transfers, visa, return airfare and a dedicated coordinator"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-vip-7/index.html",
+          "line": 160,
+          "text": "No hotel name is promised on this page."
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 138,
+          "text": "<span>Departures from 11 cities</span>"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 164,
+          "text": "Quetta, Bahawalpur and Sargodha."
+        }
+      ],
+      "current": "A customer who reads two pages gets two different answers about what the price includes.",
+      "why": "The customer will hold the business to the more generous page. The owner's compliance notes put it well: a price the customer misunderstood is a price the desk has to argue about later.",
+      "solution": "Owner states once, per tier, what is truly included (meals, hotel class and distance, transport type, coordinator). Put that in one 'what is included' table and make every page repeat it word for word. Fix the city count and the group size.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Fewer disputes at quotation and after travel; staff quote from one agreed list.",
+      "technical_benefit": "One inclusion table reused across pages and structured data.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-15",
+      "title": "Customers are told to pay into two personal 'Owner's accounts' although the payment page says 'official company account'",
+      "affected": "The payment step on /book/*, /visas/saudi-arabia-umrah and the 19 /apply-visa pages (the bank list built by main.js)",
+      "evidence": "main.js lines 298-312 list four accounts under two headings: two in the company's name and two in an individual's name, headed 'OWNER'S ACCOUNTS' (shown in my local run of the booking form on 2 Dec 2026). /info/payment-methods tells customers to transfer to 'our official company account'. The owner's compliance checklist records payment 'to the company bank account' as the expected practice. I have not copied the account numbers here; they are on the public pages.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 312,
+          "text": "<p class=\"bank-group\">OWNER’S ACCOUNTS</p>"
+        },
+        {
+          "root": "site",
+          "file": "info/payment-methods/index.html",
+          "line": 138,
+          "text": "Transfer to our official company account and upload your receipt"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 312,
+          "text": "Please match the account title in your banking app before you confirm."
+        },
+        {
+          "root": "console",
+          "file": "docs/COMPLIANCE.md",
+          "line": 158,
+          "text": "Payments to the company bank account; receipt + signed agreement issued"
+        }
+      ],
+      "current": "At checkout the customer sees company accounts and personal accounts side by side and is told to transfer to any of them.",
+      "why": "Pilgrims are routinely warned not to pay travel money into an individual's account. A personal name under a 'Pvt Ltd company' badge raises doubt at the moment of payment. Takings that land in personal accounts are also harder to reconcile and to defend at tax time.",
+      "solution": "Owner decision: either show company accounts only, or keep the personal ones with one honest line explaining why. Make the payment-methods page say exactly what checkout shows.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Removes a reason to hesitate at the payment step and keeps business money in business accounts.",
+      "technical_benefit": "One bank list, consistent with the published payment page.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-16",
+      "title": "One WhatsApp number carries the whole business: 1,098 WhatsApp links, 388 call links, no email, no office hours, no map link",
+      "affected": "Every page (all contact routes point to +92 325 7359610)",
+      "evidence": "evidence/inventory.json: 1,098 WhatsApp links and 388 phone links on 168 pages, all to the same number. A search of the site finds no email address (only form placeholders), no opening hours and no Google Maps link. The home page says the office can be walked into; the Lahore page says visits are by appointment. I cannot see how the number is staffed (one phone or several agents) — only the owner knows.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 281,
+          "text": "A Lahore office you can walk into."
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-lahore/index.html",
+          "line": 170,
+          "text": "Visits are by appointment — message us first so a consultant is free when you arrive."
+        },
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 141,
+          "text": "<b>Phone / WhatsApp</b>"
+        }
+      ],
+      "current": "Every enquiry, booking question, document and payment receipt goes to one mobile number. There is no second route if it is busy, lost, switched off or restricted by WhatsApp.",
+      "why": "If that number stops working for a day in January, the business stops. One inbox also cannot answer the Ramadan rush quickly, and slow replies lose bookings to faster agencies.",
+      "solution": "Move the number to WhatsApp Business with several staff logged in (or finish the WhatsApp sender approval already started in the staff console). Publish a second phone line and a monitored email address. State real opening and reply hours, add a map link, and set an automatic reply that says when a person will answer.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The business keeps trading when one phone fails, and customers know when to expect an answer.",
+      "technical_benefit": "Contact details can be added to the organisation's structured data (hours, email, map).",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "process",
+      "fix_repo": "Other"
+    },
+    {
+      "id": "A01-17",
+      "title": "Sell to the season calendar: Ramadan now, last Umrah entry 23 March 2027, then tours, then post-Hajj Umrah",
+      "affected": "Home page, /umrah-packages, /ramadan-umrah-packages-2027, /tours, /hajj-packages, the 12 city pages",
+      "evidence": "Public calendar, checked by web search on 2 Dec 2026: Ramadan forecast to start Mon 8 Feb 2027 (68 days away) and Eid al-Fitr 9 or 10 March (UAE Astronomy Centre via Khaleej Times 22 Aug 2026 and The National 9 Sep 2026); Umrah season: visas issued until 9 March 2027, entry until 23 March, exit by 7 April (Saudi Press Agency via Arab News, 17 May 2026); Hajj in mid-May 2027, with the Day of Arafah about 15 May (Khaleej Times, 22 Aug 2026; Wego, updated 11 Aug 2026). All moon-dependent dates can shift by a day. On the site: no page mentions the season's end, and the Lahore page says monthly group departures run but no page gives a single departure date.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/lahore/index.html",
+          "line": 186,
+          "text": "We run coordinated monthly group departures from Lahore with an experienced group leader"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-umrah-packages-2027/index.html",
+          "line": 137,
+          "text": "an estimated 8 February to 9 March 2027"
+        }
+      ],
+      "current": "The site sells the same three Umrah packages all year and treats Ramadan as one section of the home page. Nothing tells a visitor what can be booked for which dates.",
+      "why": "Umrah is the main product and it has a hard stop: after 23 March nobody can enter until the new season opens after Hajj. The weeks between are when tours, visit visas and tickets must carry the business — and when next season's Umrah can be pre-sold.",
+      "solution": "Run the site to a simple calendar. Now to early February: Ramadan first on the home page and menu, with dated departures and seats left. February to 23 March: 'last Umrah departures of the season'. March to May: Eid and spring tours, visit visas, tickets, plus a list for post-Hajj and summer-holiday Umrah. Publish the group departure dates the Lahore page mentions. Review the calendar on the first of each month.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "The right product is in front of visitors in each selling window, and the ten-week gap in Umrah travel is planned for instead of discovered.",
+      "technical_benefit": "Dated departures can be marked up for search engines as real offers.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-18",
+      "title": "Seven tours have prices but no dates and no way to book except a WhatsApp chat — and Tours is not in the menu",
+      "affected": "/tours and the seven /package/<tour> pages (Baku, 4 Countries, Turkey, Dubai, Maldives, Malaysia, Thailand)",
+      "evidence": "Each tour page's only action is 'Enquire on WhatsApp' (evidence/main_text.json; the Dubai page has four such buttons and one phone link). I searched all seven tour pages and the tours hub: none shows a departure date, none links to the booking form, and the only form is the general 'Enquire' sheet. The booking form already lists all seven tours and has a date-range field for them, but only three booking pages exist (the Umrah ones) and no tour page links to the form. Tours is absent from the header, footer and bottom bar; it is reached from the home page's price table.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 160,
+          "text": "Tours only — pick a date range if you have one."
+        },
+        {
+          "root": "site",
+          "file": "package/dubai-tour/index.html",
+          "line": 173,
+          "text": "arranged as custom departures"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 65,
+          "text": "'dubai-tour': { title: 'Dubai Tour', price: 245000, kind: 'tour', days: 5, nights: 4 },"
+        }
+      ],
+      "current": "A tour buyer sees a starting price and a WhatsApp button. Nothing is saved, nothing is dated, and there is nothing to book.",
+      "why": "Tours are what the business can sell in the weeks when Umrah entry is closed. Dated group departures — Eid, summer holidays — sell faster than 'tell us your dates' because the customer can say yes to something specific.",
+      "solution": "Add a 'Request this tour' button that opens the existing booking form with the tour pre-selected and the pay-after-quote option. Publish two or three dated group departures per popular tour, with the price for that date. Add Tours to the menu.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "Tour enquiries become saved, dated requests, and the business gains a product to push between Umrah seasons.",
+      "technical_benefit": "Reuses the booking form that is already built for tours.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-19",
+      "title": "Raise the value of each booking: publish double and triple room prices, priced add-ons, and a group / corporate route",
+      "affected": "Umrah package pages, /umrah-packages/family-umrah, /group-tickets, /about",
+      "evidence": "Every Umrah price on the site is per person with four sharing a room. The family page sends families of three, five, six or seven to WhatsApp for a price. Travel insurance appears only under 'Not included … unless arranged', with no price. The About page offers corporate clients a 15-day credit facility, but no page or form exists for companies or for mosque and family groups beyond the group-ticket form (which saves nothing). The owner's compliance notes record that competitors publish double, triple and quad prices — that is the owner's research and I have not re-checked it.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 164,
+          "text": "Prices shown are “from” rates per person on a quad-sharing basis."
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/family-umrah/index.html",
+          "line": 149,
+          "text": "triple-sharing rooms; priced per person on WhatsApp with any family discount applied."
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 176,
+          "text": "Corporate clients can choose advance payment or an approved 15-day credit facility"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 157,
+          "text": "<li>Travel insurance, unless arranged</li>"
+        }
+      ],
+      "current": "The site shows the lowest possible price for each package and leaves every upgrade to a WhatsApp conversation.",
+      "why": "Couples and small families do not travel four to a room. Showing only the quad price makes the real quote feel like a price rise, and hides the upgrades on which an agency usually earns more.",
+      "solution": "Show a three-row price ladder (quad, triple, double) on each package. Offer priced extras at booking: insurance, private transfers, hotel upgrade, SIM. Add one page with a saved form for groups of ten or more and for companies. Owner supplies the prices.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "Higher average booking value and fewer 'the price went up' conversations.",
+      "technical_benefit": "Room-basis prices can be published as separate offers in structured data.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A01-20",
+      "title": "Lead source is captured on only 26 of 168 pages and never on bookings, so the console cannot say which channel sells",
+      "affected": "assets/js/mf-attribution.js (loaded on /, /404.html, /plan, /track, 3 /book pages and 19 /apply-visa pages only); the bookings records; docs/PROPOSALS/ATTRIBUTION-PROPOSAL.md",
+      "evidence": "My script-by-page table shows mf-attribution.js on 26 pages. It records where a visitor came from when a page that carries it first loads. A visitor who lands from an advert on /umrah-packages or the Ramadan page (no script) and later opens the planner is recorded with the site itself as the referrer, which line 103 labels 'referral'; the advert's tags are gone. The script's own notes say bookings carry no source at all, and the owner's proposal file lists this as a decision still pending. The staff console does have lead and campaign reports (lib/features/admin/marketing_perf.dart, admin_crm_insights.dart), but WhatsApp enquiries reach it only if staff type them in.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 103,
+          "text": "else if (host) { source = 'referral'; }"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 21,
+          "text": "writes booking.toMap() with NO attribution — the Booking model has no"
+        },
+        {
+          "root": "console",
+          "file": "docs/PROPOSALS/ATTRIBUTION-PROPOSAL.md",
+          "line": 29,
+          "text": "which ad produced a sale. Any \"cost per booking\" or \"which campaign"
+        }
+      ],
+      "current": "The console has the reports, but the website feeds them a source for trip-planner enquiries only, and often the wrong one. Bookings have no source.",
+      "why": "Without a trustworthy source on each enquiry and booking, the owner cannot work out the cost of a booking by channel, so advertising money cannot be moved to what works.",
+      "solution": "Load the source-capture script on every page. Approve the pending proposal to stamp the same source on bookings. Then set up the weekly scorecard in my report: enquiries by channel and service, replies within the hour, quotes sent, bookings, money collected and outstanding, reviews.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The owner can see, each week, which channel produces paying customers.",
+      "technical_benefit": "One consistent source field on enquiries and bookings; correct first-touch capture on all landing pages.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    }
+  ]
+}

@@ -1,0 +1,811 @@
+{
+  "agent": "07",
+  "agent_name": "Technical SEO",
+  "summary": "The foundations are sound: every one of the 167 real pages has one title, one description, one main heading and one correct canonical address, unknown addresses return a true 404, and all text and links are in the HTML without needing scripts. The biggest problem is linking: 88 of the 167 pages (53%) cannot be reached by following links from the home page, 40 of them have no link from any page, and the visa page sends 19 countries to WhatsApp instead of to the site's own 19 country pages. The move from the old storefront to the static site on 21-28 November 2026 also dropped several protections: the 'keep out of Google' rule on 23 form pages, four old-address redirects, the logo file named in the structured data and a sitemap with correct dates, while the six redirects that survived now pass through an insecure http hop. Old copies of the site still answer on three other hostnames. I have no Search Console access, so nothing here is a statement about what Google has actually indexed.",
+  "scope_covered": [
+    "All 174 HTML files of the public site in /home/user/mavensflyhtml (168 real pages, 6 redirect stubs) through evidence/inventory.json, INVENTORY.md and main_text.json, plus direct reading of index.html, visas/index.html, nginx.conf, robots.txt, sitemap.xml, 404.html, the redirect stubs and assets/js/main.js",
+    "Crawl map: click depth from the home page computed from every <a href> in inventory.json (header, footer and tab bar included), then repeated on the page as a browser renders it",
+    "Rendered check: all 168 real pages opened in headless Chromium against the local copy at http://127.0.0.1:8188 (analytics and Firebase blocked, no clicks) to compare title, canonical, robots, description, H1, structured data and links before and after scripts run",
+    "Live server behaviour from evidence/LIVE.md and live.json (status, redirects, headers, host and URL variants, other hosts, crawler user agents), plus 22 read-only GET requests of my own on 2 December 2026 to follow redirect chains and check legacy addresses, the logo URL and the old Firebase hosts",
+    "sitemap.xml against the folder tree, against git history (git log per file) and against the old storefront's sitemap in this repository (web/sitemap.xml)",
+    "robots.txt as served (evidence/live-robots.txt, identical to the repository file)",
+    "Structured data on every page: types per template, parse errors, required properties against Google's current documentation (read 2 December 2026), prices and FAQ text compared with the visible page",
+    "Head tags on all 167 real pages: lang, viewport, canonical, robots, hreflang, keywords, title and description lengths, Open Graph and Twitter tags",
+    "Near-duplicate bodies: the pairs listed in INVENTORY.md plus my own 5-word-shingle comparison inside each page family from main_text.json",
+    "The old storefront's server rules in this repository (docker/nginx.conf, firebase.json, docs/404-AND-REDIRECTS.md) to see what the migration kept and what it dropped",
+    "A private test server (nginx on a spare local port, reading the site folder without changing it) to prove the redirect and header rules I recommend actually work"
+  ],
+  "not_covered": [
+    "What Google or Bing has actually indexed, crawl statistics, and which old addresses still receive visits or have links pointing at them: no Search Console, Bing Webmaster or server-log access",
+    "Cloudflare settings (Always Use HTTPS, redirect rules, bot settings, cache rules): no dashboard access; only their visible effect on responses was measured",
+    "Google's own Rich Results Test and URL Inspection: not run (they need a browser session and, for inspection, the Search Console account); validity was checked by parsing the markup and comparing it with Google's published required properties",
+    "How WhatsApp and Facebook actually draw the link preview: not observed inside those apps; I report what the tags contain after normal HTML decoding",
+    "The rendered content of the old Flutter app on mavensfly.web.app and mavensfly.firebaseapp.com: only the raw responses were read, the app was not opened in a browser so that no test visit or lead could be created",
+    "staging.mavensflytravel.com: it did not answer during the live checks (status 0), so its behaviour is unknown",
+    "Backlinks from other websites to any address, and keyword rankings: no tool or account available",
+    "Page speed and Core Web Vitals (Agent 06), wording and keyword targeting (Agent 08), local listings (Agent 13) and security headers (Agent 17) are other specialists' areas and are only touched where they change what a crawler sees"
+  ],
+  "strengths": [
+    {
+      "what": "Every real page has exactly one title, one meta description, one H1 and one canonical tag that points to itself in the clean https form; no duplicate titles, none over 60 characters, no description over 160.",
+      "evidence": "inventory.json, 167 real pages: canonical count 1 on all, canonical_self false on none, 0 canonicals with a trailing slash or non-https, og:url equals canonical on 167; INVENTORY.md sections 'Duplicate titles (0 groups)', 'Title longer than 60 characters (0)', 'More than one H1 (0)'."
+    },
+    {
+      "what": "Unknown addresses return a real 404 status with a branded page that carries noindex and no canonical, including unknown names inside real folders. There are no soft 404s on the main host.",
+      "evidence": "LIVE.md 'Paths that should not exist': /this-page-does-not-exist-zz9, /umrah-packages/no-such-package, /package/no-such-id and /apply-visa/nowhere all return 404 with the 11,184-byte 404 page; 404.html line 27 has the noindex tag and no canonical."
+    },
+    {
+      "what": "http to https and www to the bare domain are clean single permanent redirects that keep the path and the query string.",
+      "evidence": "LIVE.md 'Host and protocol variants': http://mavensflytravel.com/umrah-packages?a=1 and https://www.mavensflytravel.com/umrah-packages?a=1 each take 1 hop to https://mavensflytravel.com/umrah-packages?a=1."
+    },
+    {
+      "what": "The site is plain HTML: all text and every internal link is in the page source. Scripts add no links and never change the title, description, canonical, robots tag or H1.",
+      "evidence": "My rendered crawl of all 168 real pages on the local copy (scratch file render.json): title, canonical, robots, description and H1 identical before and after scripts on every page; the set of internal link targets identical on 167 of 168 (the one difference is /umrah-packages, where scripts drop three links to /book pages that are still linked from the package pages)."
+    },
+    {
+      "what": "robots.txt is served exactly as written, blocks nothing a search engine needs (CSS, scripts and images are open), names the sitemap, and search and AI crawlers receive the same pages as visitors.",
+      "evidence": "live-robots.txt is byte-identical to robots.txt in the site repository (diff shows no difference); LIVE.md 'What crawlers and link-preview bots receive': Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot, facebookexternalhit and WhatsApp all get 200 and the same byte counts as a browser."
+    },
+    {
+      "what": "The sitemap is valid, lists only live pages in their canonical form and carries no ignored extras (priority, changefreq).",
+      "evidence": "sitemap.xml parses as XML with 133 URLs; INVENTORY.md 'Sitemap URLs with no file on disk (0)'; all 133 return 200 in LIVE.md; none is a redirect stub or noindex page."
+    },
+    {
+      "what": "Internal links are written consistently: all 4,943 are root-relative, lower case, without trailing slash, parameters or nofollow, every one has link text, none is broken and none points at a redirected address.",
+      "evidence": "inventory.json anchors: 0 internal hrefs with a trailing slash, index.html, query string, upper case or relative form; 0 nofollow; 0 without text; INVENTORY.md 'Broken internal links (0)'; 0 links to the six redirect stubs."
+    },
+    {
+      "what": "Structured data is present on every real page, parses cleanly, and the prices in it match the prices a visitor sees. There is no invented rating or review markup.",
+      "evidence": "inventory.json: jsonld_errors empty on all pages; my comparison of all 21 Product blocks with one price (10 package pages, 11 others) found the marked-up price in the visible text every time; no aggregateRating or review type appears in any page's jsonld_types."
+    },
+    {
+      "what": "The 26 guides and 20 destination pages are genuinely different from each other, so they are safe to index as separate pages.",
+      "evidence": "5-word-shingle similarity from main_text.json: guides median 0.06 (highest pair 0.16), destinations median 0.04 (highest pair 0.31); visa country pages highest pair 0.42; none reaches the 0.5 threshold used in INVENTORY.md."
+    },
+    {
+      "what": "The server answers 'not changed' correctly, compresses pages and never serves stale HTML after a deploy.",
+      "evidence": "My conditional request to https://mavensflytravel.com/ with If-Modified-Since returned 304 on 2 December 2026; LIVE.md: 168 of 174 routes served with Brotli, Cache-Control no-cache on HTML, live body equals the repository file for all 168 pages."
+    },
+    {
+      "what": "Lighthouse's own basic SEO checks pass on every page tested.",
+      "evidence": "LIGHTHOUSE.md: SEO score 100 on all 22 runs across 16 pages (title, description, crawlable links, valid canonical, valid robots.txt, viewport). Those checks do not look at orphan pages, redirects or structured data, which is where the problems below are."
+    }
+  ],
+  "owner_questions": [
+    "May the footer carry more links (Hajj, tours, flights, hotels, transport, group tickets, guides, destinations, about, the four policy pages, city pages)? Today the menu and footer reach only 7 pages. This is a visible change, so it needs your approval of a screenshot first.",
+    "Do you want customers to use the online visa application pages (/apply-visa/...) and the sign-in page (/account)? No page links to them today. If yes, each country page should link to its form; if no, they can be retired.",
+    "Cambodia, Oman, Sri Lanka and Vietnam have an application form page but no information page, and are not on the visa list. Do you sell these four visas?",
+    "The 'All services & rates' page (/services) and its 8 short sub-pages cover the same subjects as your main pages. May the 8 sub-pages be redirected to the main pages, keeping /services as one overview page?",
+    "Do you have reviews and news items ready to publish? /reviews says 'No reviews published yet' and /news says 'No announcements yet'. Until there is content they should be kept out of Google.",
+    "Is mavensfly.web.app still needed as a test address? It still shows a 2 October 2026 copy of the old app to anyone, including Google. Who holds the Firebase login needed to redirect it?",
+    "Was the address /saudi-airline-promo-2026 printed, advertised or shared (QR codes, posts, ads)? It now shows 'Page not found'. Which page should it lead to today: flights, group tickets or Umrah packages?",
+    "Who has access to Google Search Console and Bing Webmaster Tools for mavensflytravel.com? Access is needed to see which old addresses Google still asks for, to confirm what is indexed after the November rebuild, and to resubmit the sitemap once it is corrected.",
+    "The 12 'Travel agency in <city>' pages describe service by WhatsApp from Lahore. Please confirm there is no branch or representative office in any of those cities, so the hidden data can say 'serves this city' instead of looking like a local branch."
+  ],
+  "issues": [
+    {
+      "id": "A07-01",
+      "title": "88 of 167 pages cannot be reached by links from the home page; 40 have no link from any page",
+      "affected": "Unreachable from home: /about, /hajj-packages, /flights, /hotels, /transport, /group-tickets, /plan, /reviews, 4 /info policy pages, 12 /travel-agency-in-<city>, 12 /umrah-packages/<city>, 19 of 20 /visas/<country>, /umrah-cost-from-pakistan, /umrah-visa-assistance, /travel-assistant, /services and its 8 sub-pages, 19 /apply-visa pages, /account, /news",
+      "evidence": "Crawl map computed from every <a href> in evidence/inventory.json (header, footer, tab bar and content), excluding the 6 redirect stubs and the 404 page as starting points: home 1 page; 1 click 22 pages; 2 clicks 45; 3 clicks 2; 4 clicks 9; not reachable at all 88 of 167 (53%). I repeated it on the pages as a browser renders them (all 168 pages, local copy): scripts add no internal link on any page, so the result is the same for a crawler that runs scripts. 40 of the 88 have no link from any real page (INVENTORY.md lists 38; /about is linked only from the redirect stub /about-mavensfly, which the server never serves, and /hajj-packages only from the 404 page). The other 48 sit in closed groups that only link to each other: each /umrah-packages/<city> and its /travel-agency-in-<city> (24 pages), the four /info pages, /services with its 8 sub-pages and the four pages only they link to (/flights, /hotels, /transport, /group-tickets), /visas/schengen with five country pages, and /plan (linked only from /about). Cause: the header, footer and tab bar on all 168 pages link to the same 7 pages only (/, /umrah-packages, /visas, /visas/saudi-arabia-umrah, /track, /faqs, /contact), and the home page links to 22 pages in total. 58 of the 133 sitemap URLs (44%) are among the unreachable pages, so the sitemap is the only way a search engine can find them. grep confirms: href=\"/hajj-packages\" appears in 1 file (404.html), href=\"/about\" in 1 file (the redirect stub), href=\"/visas/uae\" and href=\"/reviews\" in 0 files.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 104,
+          "text": "<a href=\"/umrah-packages\">Umrah Packages</a> <a href=\"/visas\">Visas</a> <a href=\"/track\">Track</a> <a href=\"/faqs\">FAQ</a> <a href=\"/contact\">Contact</a>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 434,
+          "text": "<h4>Services</h4> <a href=\"/umrah-packages\">Umrah Packages</a> <a href=\"/visas/saudi-arabia-umrah\">Umrah Visas</a> <a href=\"/visas\">Visit Visas</a> <a href=\"/track\">Track</a>"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 370,
+          "text": "## Orphans: no inbound internal link at all (39)"
+        }
+      ],
+      "current": "A visitor or a search engine that starts on the home page and follows links can reach 79 pages. The other 88, including Hajj, About, the privacy and refund policies, every city page and 19 of the 20 visa country pages, can only be found by typing the address or, for 58 of them, through the sitemap file.",
+      "why": "Search engines judge how important a page is largely by the links that point to it from the rest of the site. A page with no links gets found late, re-checked rarely and is treated as unimportant, so it is unlikely to rank even when its content is good. More than half of the pages written for this site, including the ones aimed at 'Umrah packages from Karachi' or 'Turkey visa for Pakistanis', are in that position. Visitors cannot reach them either.",
+      "solution": "1) Footer on every page: replace the two repeated link columns with four groups, about 24 links: Umrah & Hajj (Umrah packages, Ramadan Umrah 2027, Hajj packages, Umrah visa, Umrah cost guide); Travel (International tours, Visit visas, Flights, Group tickets, Hotels, Transport); Help (Guides, Destinations, FAQs, Plan my trip, Track booking, Travel assistant); Company (About, Contact, All services & rates, Payment methods, Refund policy, Terms, Privacy). 2) /umrah-packages: add a row 'Umrah packages from: Lahore, Karachi, Islamabad ...' linking the 12 city pages. 3) /about (or /contact): add 'Travel agency in: ...' linking the 12 city pages. 4) Link /umrah-visa-assistance from /visas/saudi-arabia-umrah and /ramadan-offer from /ramadan-umrah-packages-2027. 5) The visa hub fix is issue A07-02. I simulated exactly this link set on the current link graph: all 134 pages meant for Google end up within 2 clicks of the home page (39 pages at 1 click, 94 at 2) and none is unreachable.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "The pages already written for city, visa, Hajj, flights and hotel searches get a real chance to be found and ranked, and visitors can finally reach the policies and the About page from anywhere.",
+      "technical_benefit": "Every indexable page gets internal links and a click depth of 2 or less; the sitemap stops being the only discovery route for 44% of its URLs.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-02",
+      "title": "Visa hub sends 19 countries to WhatsApp instead of its own country pages; 19 visa pages and 19 application pages get no link from it",
+      "affected": "/visas (hub); 19 of 20 /visas/<country> pages (13 with no link from any page: azerbaijan, canada, china, egypt, indonesia, malaysia, qatar, singapore, thailand, turkey, uae, united-kingdom, united-states; 6 linked only inside the Schengen group); all 19 /apply-visa/<country> pages",
+      "evidence": "visas/index.html line 137 holds 20 visa cards. Only the first (Saudi Arabia - Umrah) links to a page on the site; the other 19 each link to https://wa.me/... with a pre-written message. inventory.json for /visas: 19 WhatsApp links and 1 internal link in the main content. The same list is built again by assets/js/main.js lines 217-227, which even works out each country's page name (the 'slug' variable on line 219) and then does not use it. Result in the link graph: /visas/uae, /visas/turkey and 11 more have 0 inbound links from any page (grep for href=\"/visas/uae\" across all HTML returns 0 files); /visas/schengen is linked only from the France, Germany, Greece, Italy and Spain pages, and those only from /visas/schengen. All 20 country pages are in sitemap.xml and each has 450-730 words of fees, documents and questions. Separately, grep for href=\"/apply-visa/ finds 0 files: the 19 online application pages are linked from nowhere. The application set also differs from the information set: Cambodia, Oman, Sri Lanka and Vietnam have an application page but no /visas/ page (https://mavensflytravel.com/visas/oman returned 404 on 2 December 2026), while France, Germany, Greece, Italy and Spain have an information page but no application page.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 137,
+          "text": "<article class=\"visa-card\"><h3>Turkey</h3><p>Visit visa — requirements, fees and processing time confirmed on enquiry.</p><a href=\"https://wa.me/923257359610?text=Assalam-o-Alaikum%2C%20I%20need%20a%20visit%20visa%20for%20Turkey.%20Please%20share%20requirements%20and%20fees.\" target=\"_blank\" rel=\"noopener\">Enquire on WhatsApp →</a></article>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 219,
+          "text": "var slug=v.toLowerCase().replace(/[^a-z]+/g,'-').replace(/^-|-$/g,'');"
+        }
+      ],
+      "current": "On the visa page a visitor sees 'requirements, fees and processing time confirmed on enquiry' and a WhatsApp button for Turkey, UAE, UK and 16 more. The site already has a full page for each of those countries with fees, documents and timings, but nothing on the visa page (or anywhere else) links to them.",
+      "why": "The country pages are the ones that can rank for searches like 'Dubai visa from Pakistan'. With no link from their own hub they look unimportant to a search engine, and visitors are told to ask on WhatsApp for information the site has already written. The hub's own text ('confirmed on enquiry') also contradicts the country pages that publish fees.",
+      "solution": "In visas/index.html make each card's heading and main link go to its own page (/visas/turkey, /visas/uae ...), with link text such as 'Turkey visa: fees and documents', and keep 'Enquire on WhatsApp' as a second button on the card. Change the card sentence to a real fact from the country page (for example the processing time). Remove the duplicate list-building in main.js (see A07-12) so the HTML is the single source. If the owner wants the online application used, add one link from each /visas/<country> page to /apply-visa/<country> (those form pages stay out of Google, see A07-03). Decide the four countries that only have a form (owner question).",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Visa is the second item in the menu. Visitors get fees and documents in one tap instead of waiting for a WhatsApp reply, and 19 written pages start working for visa searches.",
+      "technical_benefit": "19 sitemap URLs gain an internal link from a page that is one click from home; hub and child pages form a proper cluster.",
+      "effort": "S",
+      "approval": "owner-visual",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-03",
+      "title": "The 'keep out of Google' rule on 23 form pages was lost in the move to the static site",
+      "affected": "19 /apply-visa/<country> pages, 3 /book/<package> pages, /account (and /services, which the old site also excluded)",
+      "evidence": "The old storefront marked these addresses 'noindex, nofollow' with an X-Robots-Tag header: firebase.json lines 133-153 and docker/nginx.conf lines 216-222 in this repository, with the reason written in the comment above them ('application forms; the /visas/* country pages are the indexable surface, not the form'). The new site's nginx.conf sets only a Cache-Control header and has no X-Robots-Tag line. evidence/live.json: 0 of 174 live routes return an x-robots-tag header. inventory.json: the only pages with a robots meta tag are the 6 redirect stubs and 404.html; /apply-visa/turkey, /book/umrah-economy-15 and /account each carry a canonical tag pointing to themselves and return 200. These pages are near-copies of each other: 169 of the 171 pairs of apply-visa pages are at least 50% identical (median 0.59, highest 0.75) and the three booking pages are 94% identical (INVENTORY.md lines 430-434). Each also ships a hidden 'not found' message in its HTML (for example 'Visa not found.' in apply-visa/uae/index.html line 135).",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docker/nginx.conf",
+          "line": 216,
+          "text": "~^/apply-visa/[^/]+$ \"noindex, nofollow\";"
+        },
+        {
+          "root": "console",
+          "file": "firebase.json",
+          "line": 133,
+          "text": "\"source\": \"/apply-visa/**\", \"headers\": [ { \"key\": \"X-Robots-Tag\", \"value\": \"noindex, nofollow\" }"
+        },
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 47,
+          "text": "add_header Cache-Control \"no-cache\" always;"
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/turkey/index.html",
+          "line": 23,
+          "text": "<link rel=\"canonical\" href=\"https://mavensflytravel.com/apply-visa/turkey\">"
+        }
+      ],
+      "current": "Twenty-three form pages that the previous version of the site deliberately told search engines not to index are now ordinary indexable pages at the same addresses. Whether Google has picked them up is not measured (no Search Console access).",
+      "why": "They are forms, not information: thin, almost identical to each other, and they compete with the real pages for the same words ('Apply for a Turkey Visa' against 'Turkey Visa for Pakistanis 2026'). Search engines that index many near-identical pages tend to trust the whole site less, and may show the form instead of the page with the fees.",
+      "solution": "Add to nginx.conf (tested on a private copy of the site, real pages unchanged): a map 'map $uri $mf_robots_tag { default \"\"; ~^/apply-visa/ \"noindex, follow\"; ~^/book/ \"noindex, follow\"; ~^/account(/|$) \"noindex, follow\"; }' above the server blocks, and 'add_header X-Robots-Tag $mf_robots_tag always;' next to the existing Cache-Control line. For safety also put <meta name=\"robots\" content=\"noindex,follow\"> in the head of those 23 files, so the rule survives a change of server. Use 'follow' rather than the old 'nofollow' so links on these pages still count. Do not block them in robots.txt: a crawler must be able to fetch a page to see the noindex. Keep them out of sitemap.xml (they already are). /track is a similar utility page (146 words); adding it to the map is optional. /services is handled in A07-18.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Google sees one clear page per visa and per package, the informative one, instead of a choice between the page and its form.",
+      "technical_benefit": "Removes 23 thin near-duplicate URLs from the indexable set and restores a rule the project had already decided on.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-04",
+      "title": "The six old-address redirects point to an insecure http:// address first, adding an extra hop",
+      "affected": "nginx.conf; /umrah, /mavensfly, /4-countries-tour, /about-mavensfly, /baku-tour-azerbaijan-travel, /visa-assistancewith-mavensfly",
+      "evidence": "evidence/LIVE.md lines 17, 20, 41, 103, 144, 168: each of the six returns 301 with Location http://mavensflytravel.com/... (http, not https). My own check on 2 December 2026: curl -L https://mavensflytravel.com/umrah?x=1 took 2 redirects (301 to http://mavensflytravel.com/umrah-packages?x=1, then 301 to https://mavensflytravel.com/umrah-packages?x=1, then 200); curl -L http://www.mavensflytravel.com/umrah took 4 redirects. Cause: nginx.conf lines 57-62 use 'rewrite ... permanent' with a path only, so nginx builds the full address itself using the scheme it sees, which is http because encryption ends at Cloudflare. The local copy shows the same: Location http://127.0.0.1:8188/umrah-packages?x=1. Also, with a trailing slash the rule does not match: https://mavensflytravel.com/umrah/ returned 200 with the 449-byte 'Redirecting…' stub page, which combines a noindex tag with a canonical tag pointing elsewhere (umrah/index.html lines 6-8), two signals that contradict each other.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 61,
+          "text": "rewrite ^/umrah$ /umrah-packages permanent;"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 144,
+          "text": "| `/umrah` | 301 | http://mavensflytravel.com/umrah-packages |"
+        },
+        {
+          "root": "site",
+          "file": "umrah/index.html",
+          "line": 6,
+          "text": "<link rel=\"canonical\" href=\"https://mavensflytravel.com/umrah-packages\"> <meta name=\"robots\" content=\"noindex\">"
+        }
+      ],
+      "current": "Someone following an old link such as mavensflytravel.com/umrah is sent first to an unencrypted http address and then back to https before the page loads. From an old http://www link it takes four redirects.",
+      "why": "Each extra hop slows the visit and is a point where a crawler can give up; the unencrypted hop is also a real plain-text request because the site sends no HSTS header. Old addresses are exactly the ones other websites and old posts still link to, so they should hand over to the new page in one clean step.",
+      "solution": "Replace the six rewrite lines with a lookup that returns the full https address in one step and also accepts a trailing slash (tested on a private copy; all six returned a single 301 to https with the query string kept): above the server blocks add 'map $uri $mf_legacy_target { default \"\"; ~^/umrah/?$ /umrah-packages; ~^/mavensfly/?$ /tours; ~^/4-countries-tour/?$ /package/4-countries-tour; ~^/about-mavensfly/?$ /about; ~^/baku-tour-azerbaijan-travel/?$ /package/baku-tour; ~^/visa-assistancewith-mavensfly/?$ /visas; }' and inside the main server block 'if ($mf_legacy_target) { return 301 https://mavensflytravel.com$mf_legacy_target$is_args$args; }'. (An equally valid smaller change is 'absolute_redirect off;', which makes nginx send a path-only Location.) Once the server always answers these addresses, delete the six stub folders, or at least remove the noindex tag from them.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Old links, bookmarks and shared posts open the right page faster and never touch an unencrypted address.",
+      "technical_benefit": "One-hop https redirects for all legacy URLs; removes the http downgrade and the contradictory stub pages.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-05",
+      "title": "Four old addresses that the previous site redirected now return 'Page not found'",
+      "affected": "/mavensfly-umrah-packages, /28-days-umrah-packages, /ramadan-umrah-package, /saudi-airline-promo-2026 (and its former target /promo/saudi-promo-tickets)",
+      "evidence": "The old storefront's server rules redirect ten old addresses (docker/nginx.conf lines 401-421, firebase.json lines 38-51). The new nginx.conf carries six. My requests on 2 December 2026: https://mavensflytravel.com/mavensfly-umrah-packages 404, https://mavensflytravel.com/28-days-umrah-packages 404, https://mavensflytravel.com/ramadan-umrah-package 404, https://mavensflytravel.com/saudi-airline-promo-2026 404, https://mavensflytravel.com/promo/saudi-promo-tickets 404. The comment above the first two in the old file says they were added because Search Console reported them on 16 November 2026 ('GSC 2026-11-16: two more legacy slugs'); I could not check Search Console myself. The nginx.conf comment says the promo rule was removed on purpose together with the promo pages, but no replacement destination was given.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docker/nginx.conf",
+          "line": 420,
+          "text": "location = /mavensfly-umrah-packages { return 301 https://mavensflytravel.com/umrah-packages$is_args$args; }"
+        },
+        {
+          "root": "console",
+          "file": "docker/nginx.conf",
+          "line": 417,
+          "text": "# GSC 2026-11-16: two more legacy slugs, both 404 today with a clear"
+        },
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 55,
+          "text": "/saudi-airline-promo-2026 rule was removed with the /promo hub"
+        }
+      ],
+      "current": "Four addresses that used to forward visitors to a live page now show the 404 page.",
+      "why": "Two of them were added only two weeks earlier because Google was still requesting them, according to the project's own notes. Any link, bookmark or search result that still uses these addresses now lands on an error page and whatever value those links carried is lost.",
+      "solution": "Add four lines to the same lookup as A07-04 (the first three tested on a private copy): ~^/mavensfly-umrah-packages/?$ /umrah-packages; ~^/28-days-umrah-packages/?$ /umrah-packages; ~^/ramadan-umrah-package/?$ /ramadan-umrah-packages-2027; and, once the owner names the destination, ~^/saudi-airline-promo-2026/?$ and ~^/promo/saudi-promo-tickets/?$ to that page (suggested: /flights). With Search Console access, export the 'Not found (404)' list and add a redirect for any other old address that has a clear equivalent.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "People arriving from old links reach a selling page instead of an error.",
+      "technical_benefit": "Restores redirect coverage to what the previous platform had; recovers any link value still attached to those URLs.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-06",
+      "title": "sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it",
+      "affected": "sitemap.xml (133 URLs)",
+      "evidence": "diff -q between sitemap.xml in the site repository and web/sitemap.xml in this (old storefront) repository reports no difference: the file was copied across, not rebuilt. Every one of the 133 lastmod dates lies between 2026-10-29 and 2026-11-18. git log in the site repository shows every page file was first committed on 2026-11-21 and last changed on 2026-11-22 (130 files) or 2026-11-28 (3 files), so 133 of 133 dates are earlier than the file they describe. The old project produced these dates with a build step (tool/seo/lastmod.json in this repository); the static site has no build step and no script that writes the sitemap, so the dates can never change by themselves. The file also lists /reviews (line 105), a page whose content is 'No reviews published yet'. Google's sitemap documentation (read 2 December 2026) says it uses lastmod only 'if it's consistently and verifiably accurate' and that the value 'should reflect the date and time of the last significant update to the page'.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "sitemap.xml",
+          "line": 3,
+          "text": "<url><loc>https://mavensflytravel.com/</loc><lastmod>2026-11-13</lastmod></url>"
+        },
+        {
+          "root": "site",
+          "file": "sitemap.xml",
+          "line": 105,
+          "text": "<url><loc>https://mavensflytravel.com/reviews</loc><lastmod>2026-11-09</lastmod></url>"
+        },
+        {
+          "root": "site",
+          "file": "reviews/index.html",
+          "line": 137,
+          "text": "<h3>No reviews published yet.</h3>"
+        }
+      ],
+      "current": "The sitemap tells search engines that nothing on the site has changed since mid-November or earlier, although every page was rebuilt as a new HTML file on 21 November, and it will keep saying so after every future edit.",
+      "why": "The 'last changed' date is how a search engine decides which pages to re-read first. If the dates are plainly wrong the engine stops trusting them for the whole site, and new or corrected prices take longer to show up in search results.",
+      "solution": "Generate sitemap.xml with a small script run before every publish, instead of editing it by hand. Rules: (1) one entry for every folder that contains an index.html; (2) skip a page if it has a meta refresh (redirect stub), a noindex tag, or a canonical that is not its own address; (3) skip the families kept out of Google: /apply-visa/*, /book/*, /account, /track, and /reviews and /news until they have content, and /services/* if they are redirected (A07-18); (4) loc = https://mavensflytravel.com + the folder path, no trailing slash; (5) lastmod = the date of the last git commit that touched that page's index.html (git log -1 --format=%cs), or better, the date its main text last changed, as the old project's lastmod.json did; (6) no priority or changefreq (Google ignores both). I ran a 40-line prototype of these rules against the current files: it produces 133 URLs (today's list minus /reviews, plus /services), 130 dated 2026-11-22 and 3 dated 2026-11-28. Then resubmit the sitemap in Search Console and Bing Webmaster Tools.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Price and package changes are picked up by Google sooner because the site tells the truth about what changed.",
+      "technical_benefit": "Accurate, self-maintaining sitemap; pages can no longer be forgotten or left in by mistake.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-07",
+      "title": "An October copy of the old app still answers 200 for every address on mavensfly.web.app and mavensfly.firebaseapp.com",
+      "affected": "https://mavensfly.web.app and https://mavensfly.firebaseapp.com (Firebase Hosting site 'mavensfly')",
+      "evidence": "evidence/LIVE.md lines 374-387: both hosts return 200 for /, /umrah-packages, /visas, /contact and /package/umrah-economy-15 with the same 18,302-byte page, the same title on every address, no canonical and no robots tag. live.json shows Last-Modified 'Fri, 02 Oct 2026' on all of them and no X-Robots-Tag header. My requests on 2 December 2026: https://mavensfly.web.app/zz-not-a-real-page-audit returned 200 with that same page (the tag reads <link rel=\"canonical\"> with no address) and the Tag Manager snippet; https://mavensfly.web.app/robots.txt allows everything except /admin; https://mavensfly.web.app/sitemap.xml lists 125 addresses with dates from August 2026. This repository's own runbook expects that host to return 404 for unknown pages (docs/ROLLBACK-RUNBOOK.md line 154) and another note says to leave it as a staging address (docs/DOMAIN-REDIRECT-FIX.md line 170), so it has simply been left behind. The public site's sign-in configuration names mavensfly.firebaseapp.com as its sign-in domain (assets/js/mf-production-config.js line 40), so that host cannot just be switched off.",
+      "quotes": [
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 375,
+          "text": "| mavensfly.web.app | `/umrah-packages` | 200 |  | 18302 | MavensFly Travel & Tours — Umrah Packages, Tours & Visa Assistance |  |  |  |"
+        },
+        {
+          "root": "console",
+          "file": "docs/DOMAIN-REDIRECT-FIX.md",
+          "line": 170,
+          "text": "Leave `mavensfly.web.app` alone — it still serves as a staging URL and currently returns 200."
+        },
+        {
+          "root": "console",
+          "file": "docs/ROLLBACK-RUNBOOK.md",
+          "line": 154,
+          "text": "curl -sI https://mavensfly.web.app/this-page-does-not-exist | head -1  # 404"
+        }
+      ],
+      "current": "Two public Google-hosted addresses show a two-month-old version of the MavensFLY app. Any address typed after them, real or invented, answers 'OK' with the same page, and nothing on that page tells a search engine that mavensflytravel.com is the real site.",
+      "why": "A second copy of the brand's site that says 'I am the original' on every possible address can be indexed alongside or instead of the real one, can show customers an outdated version, and counts its visits in the same analytics. Whether Google has indexed it is not measured.",
+      "solution": "With the Firebase login, publish a redirect-only configuration to the Firebase Hosting site 'mavensfly': in firebase.json replace the hosting redirects and rewrites with one rule { \"regex\": \"/(.*)\", \"destination\": \"https://mavensflytravel.com/:1\", \"type\": 301 } and deploy hosting only. Firebase's documentation (read 2 December 2026) confirms that a redirect may point to another site, that numbered captures work this way, and that its reserved /__/ addresses are answered before redirects, which matters because the live site's sign-in uses mavensfly.firebaseapp.com; test sign-in and password reset on the live site straight after. Before deploying, check in the Firebase console that mavensflytravel.com is not still attached to that Hosting site as a custom domain, and remove it if it is, or the redirect could loop. I could not test this (it needs the Firebase account). If a test address is still wanted, use a Firebase preview channel or the staging host with a noindex header instead.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Customers and Google only ever see the current site and current prices; analytics stop mixing in visits to the old copy.",
+      "technical_benefit": "Removes two uncontrolled duplicate hosts that return 200 for any URL with no canonical.",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Firebase"
+    },
+    {
+      "id": "A07-08",
+      "title": "The staff address admin.mavensflytravel.com still serves the old public storefront pages to anyone",
+      "affected": "https://admin.mavensflytravel.com/<public path>, for example /umrah-packages, /visas, /contact, /package/umrah-economy-15; its /robots.txt and /sitemap.xml",
+      "evidence": "evidence/LIVE.md lines 367-373: on admin.mavensflytravel.com the root redirects to /admin, but /umrah-packages (36,643 bytes), /visas, /contact and /package/umrah-economy-15 return 200 with the old storefront's pages. live.json: those responses have Tag Manager, a canonical tag pointing to mavensflytravel.com, no robots tag and no X-Robots-Tag header, and were built on 2 December 2026. The same host serves the public robots.txt (everything allowed except /admin) and the public sitemap. docker/nginx.conf line 462 in this repository says the app 'serves ONLY the admin console' on that host, which is not what the server does. My request on 2 December 2026: https://admin.mavensflytravel.com/zz-not-a-real-page-audit returns a proper 404 with noindex, so only the real old pages are exposed; https://admin.mavensflytravel.com/admin returns 200 with the public home page's title and a canonical tag pointing at https://mavensflytravel.com/.",
+      "quotes": [
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 368,
+          "text": "| admin.mavensflytravel.com | `/umrah-packages` | 200 |  | 36643 | Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly | https://mavensflytravel.com/umrah-packages |  |  |"
+        },
+        {
+          "root": "console",
+          "file": "docker/nginx.conf",
+          "line": 462,
+          "text": "# Since the HTML flip, this app serves ONLY the admin console on # admin.mavensflytravel.com; the public site lives on the HTML app."
+        }
+      ],
+      "current": "The address meant only for staff also shows a full older copy of the public website. Each copy points to the real site with a canonical tag, which limits the damage, but the pages are open to visitors and crawlers and run the same tracking.",
+      "why": "A canonical tag is a hint, not an instruction, and the two versions no longer have the same content. A stray link to the admin host would let Google crawl a second, older site, and a customer who lands there can send an enquiry from an out-of-date page.",
+      "solution": "In docker/nginx.conf of this repository: (1) add a host-wide header for the admin host, 'map $host $mf_admin_robots { default \"\"; admin.mavensflytravel.com \"noindex, nofollow\"; }' and 'add_header X-Robots-Tag $mf_admin_robots always;' in the server block and in each location that sets its own headers; (2) on that host, answer every request that is not part of the console (not /admin, /api/, /assets/, /canvaskit/, /icons/ and not a file with an extension) with 'return 301 https://mavensflytravel.com$request_uri;'; (3) serve a two-line robots.txt on the admin host ('User-agent: *' and 'Allow: /') so crawlers can see the noindex header instead of being blocked from it. Longer term, stop building the old storefront's prerendered pages into the console image. These rules were not tested by me; try them on the console's own test rig before deploying.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "One public website, one set of prices, no enquiries arriving from an old copy.",
+      "technical_benefit": "The admin host stops being a crawlable duplicate of the public site.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "Mavensflymainwebsitenew"
+    },
+    {
+      "id": "A07-09",
+      "title": "The company logo address in the structured data of all 167 pages returns 404",
+      "affected": "TravelAgency structured data on all 167 real pages",
+      "evidence": "Every real page declares \"logo\": \"https://mavensflytravel.com/logo.png\" (grep counts 167 files). The site folder has no logo.png at its root; the logo lives at /assets/logo.png. My request on 2 December 2026: https://mavensflytravel.com/logo.png returned 404 with the HTML error page; the local copy does the same. The old storefront kept the file at that address (web/logo.png, 1200 x 443 pixels, in this repository), so it was lost in the move.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 51,
+          "text": "\"logo\": \"https://mavensflytravel.com/logo.png\","
+        }
+      ],
+      "current": "The hidden business description on every page tells search engines the logo is at an address that does not exist.",
+      "why": "Google uses that field to choose the logo it shows beside the business name in search results and the knowledge panel. A broken address means it cannot use the one the business chose.",
+      "solution": "Copy the logo to the site root as logo.png (the 1200 x 443 file from web/logo.png in this repository, or assets/logo.png). No page needs editing and nothing visible changes. Alternatively change the 167 values to https://mavensflytravel.com/assets/logo.png.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The right logo can appear next to the business in Google results.",
+      "technical_benefit": "Fixes a broken image reference in the Organization markup on every page with one file.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-10",
+      "title": "FAQ structured data on 16 pages describes 44 questions that do not appear anywhere on the page",
+      "affected": "/umrah-packages (6 questions), /package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 (2 each), /visas/saudi-arabia-umrah (4), 11 guides (26 in total), plus 1 of 18 on /faqs; answer wording differs on 32 pages",
+      "evidence": "83 pages carry an FAQPage block with 300 questions in total. I compared each question with the page's own text, first in the HTML and then in the page as rendered by a browser, including collapsed and hidden parts: 249 appear word for word, 6 appear reworded, and 45 do not appear at all. On 16 pages none of the marked-up questions is on the page. Example: umrah-packages/index.html line 89 marks up 'What is the cheapest Umrah package from Pakistan?' and five more, and that text occurs only inside the script block. On 32 pages at least one marked-up answer differs from the visible answer (53 answers), for example the document list on /visas/uae. Google's general structured data guidelines (read 2 December 2026) say 'Don't mark up content that is not visible to readers of the page' and 'Your structured data must be a true representation of the page content'. Google's documentation updates page (read the same day) records that the FAQ rich result stopped appearing in Google Search on 7 May 2026 and its documentation was removed on 15 June 2026, so this markup earns nothing in Google today.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 89,
+          "text": "{\"@context\":\"https://schema.org\",\"@type\":\"FAQPage\",\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"What is the cheapest Umrah package from Pakistan?\""
+        }
+      ],
+      "current": "Sixteen pages tell search engines 'this page answers these questions' while the visitor sees no such questions or answers.",
+      "why": "Markup that does not match the visible page breaks Google's structured-data rules; the penalty is losing rich results for the page, and four of these pages also carry the price markup worth protecting. The questions themselves are good content that visitors and AI answer engines would benefit from seeing.",
+      "solution": "Preferred: show the questions and answers on those 16 pages as a normal 'Questions, answered' section, using the exact wording in the markup (the three package pages and /umrah-packages gain useful content). Otherwise delete the FAQPage block from those pages. On the 32 pages where answers differ, make the markup and the visible answer the same text. Keep the FAQ blocks that already match.",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "Visitors on the main package pages see answers to common questions; the site's price markup is not put at risk by a rule breach.",
+      "technical_benefit": "Structured data becomes a true description of each page.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-11",
+      "title": "22 city pages declare a separate local travel agency for a city where the site says there is no office",
+      "affected": "/travel-agency-in-<city> and /umrah-packages/<city> for the 11 cities other than Lahore (22 pages); the two Lahore pages carry the same block with the Lahore address",
+      "evidence": "Each of the 24 city pages has a second TravelAgency block with its own identity, for example travel-agency-in-karachi/index.html line 86: '@id ...#localbusiness', name 'MavensFly Travel & Tours — Karachi', a phone number and no address. 22 of the 24 have no address (inventory.json). The same page's visible text says there is no office there (line 188: 'Our registered office is in Lahore. Karachi travellers are served remotely'). TravelAgency is a kind of local business in the schema vocabulary; Google's Local business documentation (read 2 December 2026) lists address and name as the required properties and says to define 'each local business location' this way. Each city therefore appears twice (once per page) as a business location that does not exist.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 86,
+          "text": "\"@type\":\"TravelAgency\",\"@id\":\"https://mavensflytravel.com/travel-agency-in-karachi#localbusiness\",\"name\":\"MavensFly Travel & Tours — Karachi\""
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 188,
+          "text": "<details><summary>Do you have an office in Karachi?</summary><p>Our registered office is in Lahore."
+        }
+      ],
+      "current": "The hidden data on the Karachi, Islamabad and nine other cities' pages describes a local MavensFLY agency in that city, while the page itself correctly says the only office is in Lahore.",
+      "why": "The hidden data contradicts the visible page and suggests branches that do not exist. Search engines treat false location signals as a trust problem for local results, and the block is invalid anyway because a local business needs an address.",
+      "solution": "On the 22 non-Lahore pages replace the second TravelAgency block with a Service block: \"@type\":\"Service\", name 'Umrah packages and travel services for Karachi', \"provider\":{\"@id\":\"https://mavensflytravel.com/#agency\"}, \"areaServed\":{\"@type\":\"City\",\"name\":\"Karachi\"}. On the two Lahore pages drop the second block and rely on the main agency block, which already has the Lahore address.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The site says the same honest thing to Google as it says to customers: one office in Lahore serving every city.",
+      "technical_benefit": "Removes 22 invalid LocalBusiness entities and 24 duplicate-entity declarations.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-12",
+      "title": "A script adds the visa list and the guides list a second time, so /visas shows 40 cards and /faqs shows 52 guide rows",
+      "affected": "/visas (20 cards in the HTML, 40 on screen) and /faqs (26 guide rows in the HTML, 52 on screen); assets/js/main.js",
+      "evidence": "The HTML of /visas already contains the 20 visa cards and the HTML of /faqs already contains the 26 guide rows. assets/js/main.js lines 216-235 then builds both lists again and appends them to the same containers without emptying them first. Measured in a browser on the local copy: with scripts off #visaGrid has 20 cards and #guideList has 26 rows; with scripts on, 40 and 52, every title appearing twice. evidence/SWEEP.md line 275 records the same effect (/visas: 409 words in the HTML, 780 rendered). It is visible in the audit screenshots visas--desktop-s01.jpg and s02.jpg ('Saudi Arabia — Umrah' appears again after 'Greece') and faqs--desktop-s03.jpg. /umrah-packages is not affected: its list is replaced, not appended (10 items with and without scripts).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 218,
+          "text": "if(g) VISAS.forEach(function(v,i){"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 226,
+          "text": "g.appendChild(card);"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 233,
+          "text": "gl.appendChild(row);"
+        },
+        {
+          "root": "evidence",
+          "file": "SWEEP.md",
+          "line": 275,
+          "text": "| `/visas` | 409 | 780 | +371 |"
+        }
+      ],
+      "current": "Visitors on the visa page scroll through every country twice, and on the FAQ page through every guide twice. Google, which runs scripts when it renders a page, sees the doubled version too.",
+      "why": "It looks like a mistake on two of the five pages in the main menu, doubles the length of the page on a phone, and gives search engines a rendered page that differs from the HTML with every link and sentence repeated.",
+      "solution": "In assets/js/main.js delete the two blocks that build the lists (the VISAS.forEach block and the GUIDES.forEach block, lines 217-235), since the HTML already holds them; or guard each with a check that the container is empty ('if(g && !g.children.length)'). Do this together with A07-02 so the visa cards exist in one place only.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Two key pages become half as long and stop looking broken.",
+      "technical_benefit": "Rendered page equals the HTML; no duplicated links or text for crawlers that run scripts.",
+      "effort": "S",
+      "approval": "owner-visual",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-13",
+      "title": "The 5-day and 7-day Umrah pages are the same page with one digit changed",
+      "affected": "/umrah-packages/5-days-umrah and /umrah-packages/7-days-umrah (both in the sitemap); to a lesser degree /umrah-packages/14-days-umrah against /15-days-umrah and the three /package/umrah-* pages",
+      "evidence": "Word-by-word comparison of the main text from evidence/main_text.json: both pages have 446 words and differ in 8 of them, each time '5' against '7' (98% identical). INVENTORY.md line 433 gives 0.830 on its stricter 5-word measure, the highest of any two pages meant for Google. The live responses are the same size to the byte (LIVE.md lines 151-152: 19,605 bytes each). Both open with the same sentence, and both say no such package is sold ('Our shortest standard Umrah package is 8 days / 7 nights'). Each has its own title, its own canonical and a sitemap entry. The structured data on both describes a different product, the VIP package, with the address of another page as its identity. For comparison: 14-day against 15-day is 0.52, the three package pages 0.49-0.55, and every other family is below 0.5 (city Umrah pages highest 0.43, city agency pages 0.48, visa country pages 0.42).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/5-days-umrah/index.html",
+          "line": 137,
+          "text": "<p class=\"lede\">Our shortest standard Umrah package is 8 days / 7 nights (VIP, from PKR 695,000 per person)"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/7-days-umrah/index.html",
+          "line": 137,
+          "text": "<p class=\"lede\">Our shortest standard Umrah package is 8 days / 7 nights (VIP, from PKR 695,000 per person)"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 433,
+          "text": "- 0.830  `/umrah-packages/5-days-umrah` (460 w) vs `/umrah-packages/7-days-umrah` (460 w)"
+        }
+      ],
+      "current": "Two addresses carry the same text. Each is presented to Google as a separate page about a package length the company says it does not sell as a standard package.",
+      "why": "When two pages are near-identical a search engine keeps one and ignores the other, and it decides which. Pages that exist only to match a search phrase without offering something different are also the kind of page Google's quality systems mark down, which can hold back the genuinely useful package pages beside them.",
+      "solution": "Owner decision, in order of preference: (a) keep the 7-day page and rewrite it around the real VIP 8-day / 7-night package (it honestly matches '7 nights'), and redirect /umrah-packages/5-days-umrah to /umrah-packages/short-umrah-packages, which already covers '5, 7 & 10 days'; or (b) give each page its own real content (a worked 5-day custom itinerary with what is and is not possible in 5 days). Either way, make the Product structured data on these pages describe the page itself or remove it. Agent 08 covers the wording.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The Umrah section sends one clear signal per package length instead of two copies competing with each other.",
+      "technical_benefit": "Removes the closest duplicate pair among indexable pages and a mismatched Product entity.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-14",
+      "title": "On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&'",
+      "affected": "Open Graph and Twitter tags on 64 pages: title on 31, description on 30, both on 3 (home, /hotels, /package/thailand-tour); list in INVENTORY.md lines 301-364",
+      "evidence": "index.html line 26: the og:title is written with '&amp;amp;' where the normal page title on line 20 correctly has '&amp;'. The ampersand was escaped twice. After a standard HTML parser decodes the tag once, the value is 'MavensFly — Umrah Packages, Tours &amp; Visas from Pakistan', which is what a link-preview reader receives. INVENTORY.md line 299 counts 64 pages with this fault. The <title> and meta description used by Google are not affected. I did not view the preview inside WhatsApp or Facebook themselves.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 26,
+          "text": "<meta property=\"og:title\" content=\"MavensFly — Umrah Packages, Tours &amp;amp; Visas from Pakistan\">"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 299,
+          "text": "## Pages whose meta tags contain double-escaped entities (e.g. `&amp;amp;`) (64)"
+        }
+      ],
+      "current": "When someone pastes the home page link into WhatsApp, Facebook or X, the preview card is built from a title that reads 'Tours &amp; Visas' with the code showing.",
+      "why": "Most enquiries happen on WhatsApp, where links to the site are shared all day. A preview with stray code looks careless at the exact moment a customer decides whether to tap.",
+      "solution": "In the og:title, og:description, twitter:title and twitter:description tags of the 64 listed pages replace every '&amp;amp;' with '&amp;'. A single search-and-replace limited to lines containing 'og:' or 'twitter:' does it. Then re-check one page with Facebook's Sharing Debugger.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Clean, professional link previews in WhatsApp and social apps.",
+      "technical_benefit": "Social meta tags match the page title and description exactly.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-15",
+      "title": "Every page also answers at three extra addresses (trailing slash, /index.html, double slash) instead of redirecting to the clean one",
+      "affected": "All 167 real pages; nginx.conf",
+      "evidence": "evidence/LIVE.md lines 206-250: for all 8 pages tested, the address with a trailing slash, with /index.html and with a query string returns 200 with the same bytes as the clean address (for example /umrah-packages, /umrah-packages/ and /umrah-packages/index.html, 27,294 bytes each); //umrah-packages returns 200 too. Each copy carries the canonical tag of the clean address, and no internal link or sitemap entry uses these forms, so today this is tidy-up rather than damage. Upper-case addresses return 404 (/Umrah-Packages), which is acceptable.",
+      "quotes": [
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 207,
+          "text": "| `/umrah-packages` | `/` | 200 |  | 27294 |"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 208,
+          "text": "| `/umrah-packages` | `/index.html` | 200 |  | 27294 |"
+        },
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 81,
+          "text": "try_files $uri $uri/index.html =404;"
+        }
+      ],
+      "current": "Each page can be opened at four or more addresses. The canonical tag tells search engines which one counts.",
+      "why": "The canonical tag is only a hint. A redirect is an instruction, and it also stops other sites and analytics from recording the same page under several names.",
+      "solution": "Add to the main server block in nginx.conf (tested on a private copy: each variant gave one 301 to the clean https address, real pages and the health check stayed 200): if ($request_uri ~ \"^/index\\.html(\\?.*)?$\") { return 301 https://mavensflytravel.com/$1; } if ($request_uri ~ \"^(/[^?]+)/index\\.html(\\?.*)?$\") { return 301 https://mavensflytravel.com$1$2; } if ($request_uri ~ \"^(/(?!admin/)[^?]*[^/?])/+(\\?.*)?$\") { return 301 https://mavensflytravel.com$1$2; } if ($request_uri ~ \"^[^?]*//\") { return 301 https://mavensflytravel.com$uri$is_args$args; } They test $request_uri, the address the visitor typed, so nginx's own internal lookups of index.html cannot trigger a loop. Leave query strings alone; the canonical tag already handles them and tracking links need them.",
+      "severity": "Low",
+      "status": "recommendation",
+      "business_benefit": "One address per page everywhere: in Google, in analytics and in links people share.",
+      "technical_benefit": "Duplicate URL variants are consolidated by 301 rather than by hint.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-16",
+      "title": "Two empty placeholder pages are open to Google: /reviews (in the sitemap) and /news",
+      "affected": "/reviews and /news",
+      "evidence": "reviews/index.html line 137: the page's only content is 'No reviews published yet.' (79 words in total); it is listed in sitemap.xml line 105 and no page links to it. news/index.html line 138: 'No announcements yet.'; the same file also carries a hidden second view whose heading is 'Post not found.' (line 164). It is not in the sitemap and no page links to it. Both return 200, have a canonical pointing to themselves and no noindex tag (inventory.json).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "reviews/index.html",
+          "line": 137,
+          "text": "<h3>No reviews published yet.</h3>"
+        },
+        {
+          "root": "site",
+          "file": "news/index.html",
+          "line": 138,
+          "text": "<h3>No announcements yet.</h3>"
+        },
+        {
+          "root": "site",
+          "file": "news/index.html",
+          "line": 164,
+          "text": "id=\"ndTitle\">Post not found.</h2>"
+        }
+      ],
+      "current": "The site offers Google a reviews page with no reviews and a news page with no news.",
+      "why": "A page that says 'nothing here yet' answers 'OK' but has nothing to index; search engines class such pages as empty (a 'soft 404') and they add nothing but a weaker impression of the site. A reviews page stating that there are no reviews is also not something to advertise in search results.",
+      "solution": "Until there is real content: add <meta name=\"robots\" content=\"noindex,follow\"> to both pages and drop /reviews from sitemap.xml (the generator rule in A07-06 does this). When the first reviews or announcements are published, remove the tag, add the page to the sitemap and link it from the footer. Remove the hidden 'Post not found' view from news/index.html.",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "Google only sees pages that have something to say.",
+      "technical_benefit": "Two soft-404 candidates leave the indexable set; the sitemap lists only pages with content.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-17",
+      "title": "The breadcrumb trail on 167 pages is plain text with no links, and 166 pages print a leftover 'Live URL:' label next to it",
+      "affected": "The breadcrumb line (class 'crumb') on all 167 real pages",
+      "evidence": "grep across the site: 167 pages contain <p class=\"crumb\">; none of those lines contains a link (0 of 167); 166 contain a visible 'Live URL: /...' label, a note left from development. Example, visas/index.html line 129: 'Home / Visit visas · Live URL: /visas', where 'Home' is bold text, not a link. It is visible in the audit screenshot visas--desktop-s01.jpg. Meanwhile 137 pages declare a BreadcrumbList in their structured data with a full address for each step (inventory.json), so the hidden data describes a linked trail the visitor does not get.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 129,
+          "text": "<p class=\"crumb\"><b>Home</b> / Visit visas &nbsp;·&nbsp; <span class=\"live-url\">Live URL: /visas</span></p>"
+        }
+      ],
+      "current": "Every page shows 'Home / Section / Page' at the top, but none of the words can be tapped, and a technical label showing the page's address sits beside it.",
+      "why": "Breadcrumbs are the cheapest way to give every page a link back to its section and to the home page; here that opportunity is unused on every page, which is one reason deep pages have no way back up (see A07-01). The 'Live URL' label is meaningless to customers and looks unfinished.",
+      "solution": "Turn each step except the last into a link that matches the BreadcrumbList data (for example <a href=\"/\">Home</a> / <a href=\"/umrah-packages\">Umrah packages</a> / 15-Day Umrah Package) and remove the 'Live URL' span from all 166 pages. Where the middle step has no page of its own (for example 'Travel agency'), leave it as text.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Visitors can step back to a section with one tap; the page top looks finished.",
+      "technical_benefit": "Adds one or two contextual internal links to every page and makes the visible trail agree with the structured data.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-18",
+      "title": "/services and its 8 short sub-pages duplicate the subjects of the main pages and sit outside the sitemap and the link structure",
+      "affected": "/services (632 words) and /services/umrah-packages, /umrah-visa-assistance, /visit-visas, /international-tours, /flights-group-tickets, /hotels, /transport, /ramadan-umrah-2027 (172-259 words each)",
+      "evidence": "INVENTORY.md: none of the 9 is in sitemap.xml; /services is linked only from its own 8 sub-pages and each sub-page only from /services, so the whole group is unreachable from the home page (A07-01). Each sub-page covers a subject that already has a fuller page: /services/hotels (188 words, title 'Hotels — MavensFLY', 18 characters) against /hotels (719 words); likewise /transport, /flights and /group-tickets, /tours, /visas, /umrah-packages, /umrah-visa-assistance and /ramadan-umrah-packages-2027. Six of the 14 thin pages listed in INVENTORY.md (under 200 words) are in this group. Each sub-page also ships a hidden 'Service not found.' block (services/hotels/index.html line 136). The old site told search engines not to index /services (docker/nginx.conf line 218 in this repository: 'interim noindex until P1-05 decides its fate'). All 9 are indexable now.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "services/hotels/index.html",
+          "line": 20,
+          "text": "<title>Hotels — MavensFLY</title>"
+        },
+        {
+          "root": "site",
+          "file": "services/hotels/index.html",
+          "line": 136,
+          "text": "<h3>Service not found.</h3>"
+        },
+        {
+          "root": "console",
+          "file": "docker/nginx.conf",
+          "line": 218,
+          "text": "/services            \"noindex, nofollow\";"
+        }
+      ],
+      "current": "There are two pages for each service: a full one and a short 'rates' one. The short ones are neither promoted (no links, not in the sitemap) nor hidden (no noindex).",
+      "why": "Two pages on the same subject compete with each other, and the thin one can be the one a search engine picks. Leaving them half in and half out wastes the one page of the group that is useful, the 'All services & rates' overview.",
+      "solution": "Recommended: keep /services as the single rates overview, link it from the footer and add it to the sitemap; change its eight links to point to the full pages; and redirect the sub-pages with 301s in nginx.conf: /services/umrah-packages to /umrah-packages, /services/umrah-visa-assistance to /umrah-visa-assistance, /services/visit-visas to /visas, /services/international-tours to /tours, /services/flights-group-tickets to /flights, /services/hotels to /hotels, /services/transport to /transport, /services/ramadan-umrah-2027 to /ramadan-umrah-packages-2027. If the owner prefers to keep the sub-pages, mark all eight noindex instead.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "One strong page per service, plus a single price overview that customers can actually find.",
+      "technical_benefit": "Eight thin overlapping URLs removed from the indexable set; a clear rule for the /services family.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-19",
+      "title": "The Bing/Yandex fast-indexing key file (IndexNow) was not carried over, so that notification can no longer be verified",
+      "affected": "Site root of mavensflytravel.com; the old tool tool/seo/indexnow.mjs",
+      "evidence": "The old project notified Bing and Yandex of new and changed pages through IndexNow and proved ownership with a key file served from the site root (tool/seo/indexnow.mjs lines 9-11; the file is in web/ of this repository). The site repository has no such file (0 matching files in its root), and my request for that file name on https://mavensflytravel.com on 2 December 2026 returned 404. The static site also has no step that sends the notification. The owner notes still describe IndexNow as live (docs/OWNER-TODO.md line 3).",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "tool/seo/indexnow.mjs",
+          "line": 9,
+          "text": "// Verification: the key below is also served as a static file at"
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 3,
+          "text": "sitemap, GA4 code and IndexNow are all live"
+        }
+      ],
+      "current": "A feature the owner was told is live stopped working at the move: Bing cannot confirm the site's key, and nothing sends the pings any more.",
+      "why": "Bing feeds Copilot, DuckDuckGo and other assistants. IndexNow is the quick way to tell it about a price change or a new page; without it Bing waits for its own schedule. Google does not use IndexNow, so this affects Bing-family search only.",
+      "solution": "Copy the key file from web/ in this repository to the root of the site repository (it is a public file by design), and add a small step to the publish routine that posts the list of changed addresses to api.indexnow.org, reusing the logic of tool/seo/indexnow.mjs with the sitemap generator's URL list (A07-06).",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "New packages and price changes reach Bing and Copilot within hours.",
+      "technical_benefit": "Restores a working IndexNow key location and submission path.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-20",
+      "title": "Head-tag tidy-up: one keywords line on all 167 pages, a 32-pixel favicon, one share image for every page, uneven brand spelling in titles",
+      "affected": "The <head> of all 167 real pages; favicon.png and favicon.ico",
+      "evidence": "inventory.json, 167 real pages: the meta keywords tag is the same string on every page, including the privacy policy and the Dubai visa page; og:image is /og-image.png on all 167; og:type is 'website' on all 167, including the 26 guides; no page sets og:locale or a max-image-preview robots value. favicon.png is 32 x 32 pixels and favicon.ico is the same PNG bytes under another name (file and cmp output); Google's favicon guide (read 2 December 2026) accepts it but recommends 'a favicon that's larger than 48x48px'. Descriptions: 22 are under 110 characters and 5 under 70 (INVENTORY.md 'Description shorter than 70 characters'). Titles end with the brand written five ways: 'MavensFly' 103 pages, 'MavensFLY' 28, 'MavensFly Travel' 12, 'MavensFly Travel & Tours' 5, no brand 15. Already correct and to be kept: lang='en' and the same viewport on all 167, no hreflang needed for a single-language site.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "info/privacy-policy/index.html",
+          "line": 22,
+          "text": "<meta name=\"keywords\" content=\"Umrah packages, Umrah visa, Baku tour, visa assistance, travel agency Pakistan, MavensFly\">"
+        }
+      ],
+      "current": "Nothing here is broken. These are small inconsistencies left from building 167 pages from one template.",
+      "why": "Search engines ignore the keywords tag, so an identical one on every page is only clutter; a larger favicon and page-specific share images make the brand look sharper in search results and in WhatsApp; one spelling of the brand in every title helps it be recognised as one name.",
+      "solution": "Remove the meta keywords tag everywhere. Add <link rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"/icons/Icon-192.png\"> (the file already exists) and make favicon.ico a real 48 x 48 icon. Add <meta name=\"robots\" content=\"max-image-preview:large\"> to indexable pages. Give the main templates their own share image (Umrah, visas, tours) and set og:type 'article' on guides. Lengthen the 22 short descriptions and choose one brand spelling for title endings (Agents 02 and 08 own the wording).",
+      "severity": "Low",
+      "status": "recommendation",
+      "business_benefit": "A more consistent, polished appearance in search results and share previews.",
+      "technical_benefit": "Cleaner head section; favicon meets Google's recommended size; larger image previews allowed.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-21",
+      "title": "Structured data could say more: guides have no image or visible date, prices have no validity date, the same product is declared on up to 7 pages",
+      "affected": "Article data on 26 guides; Product data on 24 pages; TouristDestination on 20; the main TravelAgency block on 167",
+      "evidence": "inventory.json: all 26 Article blocks carry headline, description, datePublished 2026-07-04, dateModified 2026-11-18, author and publisher, but no image and no page address, and the guide pages show no date to the reader. All Product blocks have name, description, brand and an offer with price, currency and availability, which meets Google's required set for a product snippet (read 2 December 2026: name plus offers, with price), but none has priceValidUntil, which Google lists as recommended. The Economy package product, with the identity of /package/umrah-economy-15, is declared on 7 different pages (its own page, /umrah-packages, /umrah-cost-from-pakistan, the 14-, 15- and 21-day pages and the family page); the VIP and Executive products on 4 each. The 20 TouristDestination blocks hold a name and a description only. The main TravelAgency block has no image, opening hours or map coordinates, which Google lists as recommended for a local business. One HowTo block (/guides/how-to-perform-umrah) and 83 FAQPage blocks produce no special display in Google any more; Google's update log records the FAQ result as retired on 7 May 2026.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "guides/ihram-guide/index.html",
+          "line": 86,
+          "text": "{\"@context\":\"https://schema.org\",\"@type\":\"Article\",\"headline\":\"Ihram: Rules, Miqat Points & Common Mistakes\""
+        }
+      ],
+      "current": "The structured data is valid and honest about prices, but it is the minimum version.",
+      "why": "Fuller data gives search engines and AI assistants more to work with: an image for article results, a date that proves a price is current, opening hours for the business. Declaring one product on seven pages blurs which page is 'the' page for that package.",
+      "solution": "Guides: add image and mainEntityOfPage to each Article and show the 'Updated' date on the page. Packages: add priceValidUntil (a date the owner is willing to honour) and an image to each Product, and declare each Product only on its own /package/ page; on other pages refer to it by link, not by repeating the block. Destinations: add image and url. Main agency block: add image, openingHoursSpecification and geo once the owner confirms the hours (Agent 13). Leave the FAQ and HowTo blocks where the text is visible; they cost nothing and other engines read them.",
+      "severity": "Low",
+      "status": "recommendation",
+      "business_benefit": "Better-looking, more informative listings wherever search engines choose to show them.",
+      "technical_benefit": "Structured data moves from required-only to recommended properties; one page per Product entity.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A07-22",
+      "title": "Add an automatic check before every publish so orphan pages, sitemap gaps and broken tags cannot ship again",
+      "affected": "The publishing routine of the MavensflyHTML repository (no build step exists today)",
+      "evidence": "Most findings in this report are things a script can detect: pages with no inbound link, pages missing from the sitemap, wrong sitemap dates, double-escaped tags, a structured-data file that returns 404, lists rendered twice. The audit's own inventory script (tool/enterprise_audit/site_inventory.py in this repository) already measures the first four from the folder alone in seconds, and my prototype sitemap generator produced a correct 133-URL file from the same folder. The site has no build step (Dockerfile in the site repository copies the folder as it is), so nothing checks a change before it goes live.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "Dockerfile",
+          "line": 1,
+          "text": "# MavensFLY static HTML — Coolify Dockerfile build (no build step)."
+        }
+      ],
+      "current": "Pages are edited by hand and published as they are. Problems are found only when someone audits the site.",
+      "why": "The site was rebuilt on 21 November and by 2 December carried eleven of the defects listed here. With 167 hand-written pages the same kinds of slip will keep happening unless a machine looks for them each time.",
+      "solution": "Add one script to the site repository that runs before each push and fails with a clear message if: any page meant for Google is unreachable from the home page or missing from the sitemap; the sitemap lists a redirect, a noindex page or a missing page; any meta tag contains '&amp;amp;'; any address inside structured data does not exist in the folder; any internal link is broken. The same script regenerates sitemap.xml (A07-06). Run it by hand at first, then as a GitHub Action on every push.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "The work done after this audit stays done; future pages are linked and listed correctly from day one.",
+      "technical_benefit": "Continuous technical-SEO regression checking for a site with no build pipeline.",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "process",
+      "fix_repo": "MavensflyHTML"
+    }
+  ]
+}

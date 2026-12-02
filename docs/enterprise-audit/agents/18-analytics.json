@@ -1,0 +1,711 @@
+{
+  "agent": "18",
+  "agent_name": "Analytics, Tracking & MarTech",
+  "summary": "Today the owner cannot see where leads come from or what they are worth. Tag Manager is on every page, but its container (GTM-55QKTLFW) is empty, so no Google Analytics, ad or pixel tag is collecting; the only visitor count is Cloudflare's basic report. WhatsApp and phone taps, the main way customers enquire, are recorded nowhere; the Umrah visa form confirms an application that is never sent; most enquiry forms never reach the staff console; and bookings are saved without a source. The good news is that the hard parts already exist (Tag Manager installed once per page, two clean events that fire only after a real save, a lead-source stamp, and Source and Campaign money tables in the staff console): they need connecting and a handful of code faults fixed, not a rebuild.",
+  "scope_covered": [
+    "Every tag in the 174 HTML files and 15 scripts of the public site (grep for Tag Manager, gtag, pixels, ids, verification tags, consent code)",
+    "The public Tag Manager container GTM-55QKTLFW, fetched once and parsed (tags, triggers, variables, ids)",
+    "Every analytics call in assets/js (MF.analytics.event, gtag, dataLayer.push) and when each fires relative to the database write",
+    "assets/js/mf-attribution.js against the original lib/core/marketing/attribution.dart, with 5 attribution tests and 7 conversion tests on the local copy at http://127.0.0.1:8188",
+    "What is stored on an enquiry and on a booking, captured through the site's own in-memory test hook (nothing written anywhere real)",
+    "How the staff console reads the source record (lib/core/marketing/attribution_labels.dart run with the Dart SDK on the captured record) and its Source and Campaign reports (code read only)",
+    "Cross-host check: one GET each of the admin host (two pages and the app bundle) and the two old Firebase hosts",
+    "evidence/LIGHTHOUSE.md and 34 raw lab runs for third-party requests actually made on the live site; evidence/LIVE.md; evidence/inventory.json for forms, scripts and 1,098 WhatsApp and 388 phone links",
+    "DNS TXT records of the domain for verification entries; docs/OWNER-TODO.md and docs/SEO-PLAN.md for what the owner was told",
+    "Web research on 2 Dec 2026: Cloudflare Web Analytics documentation; Google help pages on GA4 key events and Tag Manager event tags, offline conversion import, and consent policy"
+  ],
+  "not_covered": [
+    "Google Analytics, Tag Manager account, Google Ads, Search Console, Business Profile, Bing Webmaster, Microsoft Clarity, Meta and Cloudflare dashboards: access not available, so no received data or settings were seen",
+    "Whether the production database accepts the bookings and enquiries the live site sends: never tested, because submitting on the live site is forbidden; conclusions about saving come from the code and the local copy",
+    "The live staff console (needs a staff login, not attempted): the error in the lead panel is proven on the code with a captured record, not seen on screen",
+    "Real visitor numbers, real lead counts and server logs: not available",
+    "The production settings document that can hold a Meta Pixel id for the old app (settings/marketing): not read",
+    "Advertising campaigns and budgets: out of scope by rule; no change is proposed"
+  ],
+  "strengths": [
+    {
+      "what": "Tag Manager is installed correctly: once per page, high in the head, on all 168 pages including the 404 page, with the noscript fallback; the 6 redirect stubs are left out.",
+      "evidence": "grep: 'gtm.start' appears exactly once in 168 files (always line 15) and zero times in the 6 stubs; index.html line 19 and 404.html line 19."
+    },
+    {
+      "what": "Conversion events fire only after the database confirms the save, so there are no phantom conversions.",
+      "evidence": "mf-booking.js line 185, mf-visa.js line 164, mf-plan.js line 103 and mf-enquiry.js line 77 all sit inside the success branch of the write; local tests E1 to E3 show one event per saved record."
+    },
+    {
+      "what": "Analytics can never break a booking: the wrapper swallows every error and stays silent when Tag Manager is blocked.",
+      "evidence": "assets/js/mf-analytics.js lines 21 to 31 (try/catch around the push); local tests ran with googletagmanager.com blocked and every flow completed."
+    },
+    {
+      "what": "Nothing is double-counted on the public site today: one container load per page, no second Google snippet, no hard-coded pixel.",
+      "evidence": "Charter grep over all HTML and JS found no gtag.js loader, no G- or AW- id, no fbq, ttq, Clarity or Hotjar code; one GTM id only (GTM-55QKTLFW), and its snippet appears exactly once per page."
+    },
+    {
+      "what": "The staff console already has the report the owner needs: Source performance and Campaign performance tables with won, average and pipeline rupees, plus a per-lead source panel and a central leads sheet with Source and Campaign columns.",
+      "evidence": "lib/features/admin/admin_crm_insights.dart lines 125 and 128; lib/features/admin/marketing_perf.dart; functions/central-leads.js line 123."
+    },
+    {
+      "what": "The lead-source design is sound and privacy-light: first touch, 30-day window, referring host only, click ids recognised for Google, Meta, TikTok, Microsoft and LinkedIn. It works when the visit starts on the home page.",
+      "evidence": "Local test T2: ?gclid= gives 'google-ads', ?fbclid= gives 'meta-ads', ?utm_source=whatsapp gives 'whatsapp' with the campaign name kept."
+    },
+    {
+      "what": "Server redirects keep campaign tags: http to https, www to the bare domain, and the six old addresses all preserve the query string.",
+      "evidence": "evidence/LIVE.md host and protocol variants table; local curl: /umrah?utm_source=test&gclid=abc returns 301 to /umrah-packages?utm_source=test&gclid=abc."
+    },
+    {
+      "what": "A cookieless visitor report (Cloudflare Web Analytics) is already running on the live site.",
+      "evidence": "evidence/lighthouse-raw: the Cloudflare script loaded and reported in all 34 lab runs; live HTML fetched with a browser user agent contains the one extra script line."
+    },
+    {
+      "what": "420 of the 1,098 WhatsApp links already open with a message: 223 are prefilled in the page (169 distinct texts naming the package, visa or city) and 197 are filled in by script after a form or booking.",
+      "evidence": "evidence/inventory.json anchors, re-counted with a script over the 168 content pages: 223 wa.me links carry a text= parameter; 197 more have an id that a script completes."
+    },
+    {
+      "what": "The domain carries a Google verification record in DNS, the durable way to verify Search Console for every address of the site.",
+      "evidence": "DNS TXT lookup on 2 Dec 2026 found one google-site-verification record; docs/SEO-PLAN.md line 18 states a verified domain property (not confirmable without access)."
+    }
+  ],
+  "owner_questions": [
+    "Does anyone look at Google Analytics today? Which property, and can you give read access to whoever sets this up?",
+    "Who created the Tag Manager container GTM-55QKTLFW, who can log in to it, and is there an unpublished draft with tags in it?",
+    "Are any paid adverts running right now (Google, Facebook or Instagram, TikTok)? Which page or WhatsApp number do they open?",
+    "Reuse the existing Google Analytics property (keeps the history from before 28 November) or start a clean one?",
+    "Should bookings and visa applications record where the visitor came from? The code marks this as your decision.",
+    "Should the hotel, flight, group-ticket, transport and contact forms save a lead in the staff console as well as opening WhatsApp? Saved enquiries can notify vendors.",
+    "Should a WhatsApp tap on a specific offer be saved as an intent lead again, as the old site did, or only counted in analytics?",
+    "Since 28 November, has any lead in the staff console refused to open or shown a blank or grey box? Trip-planner leads in particular.",
+    "Will adverts target people in the UK or Europe? That decides whether a consent banner is needed.",
+    "In the staff console Marketing settings, is a Meta Pixel id or a GTM id saved?",
+    "How do you count WhatsApp enquiries today: labels, a sheet, or not at all?"
+  ],
+  "issues": [
+    {
+      "id": "A18-01",
+      "title": "Tag Manager is on every page but its container is empty: no Google Analytics, ad or pixel tag is collecting anything",
+      "affected": "All 168 pages (Tag Manager container GTM-55QKTLFW); owner instructions in docs/OWNER-TODO.md",
+      "evidence": "Fetched the public container once: curl -s 'https://www.googletagmanager.com/gtm.js?id=GTM-55QKTLFW' on 2 Dec 2026, 22:55 UTC (HTTP 200, 332,572 bytes, container version 3). Its data block lists 0 tags and 0 triggers (\"tags\":[], \"predicates\":[], \"rules\":[]) and only the 5 built-in variables (page URL, hostname, path, referrer, event). No id of any tool appears anywhere in the file (searched for G-, AW-, UA-, DC-, GT-, Facebook, TikTok, Clarity, Hotjar, Bing, LinkedIn). Cross-check in evidence/lighthouse-raw: in all 34 live lab runs the browser made exactly one request to googletagmanager.com (gtm.js) and none to google-analytics.com or any ad host. The website never loads gtag.js or defines gtag, and contains no G- or AW- id (grep over all HTML and JS; the only mention of gtag is the optional wrapper in mf-analytics.js). The owner to-do sheet still says the site sends 4 signals to Google Analytics.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 19,
+          "text": "})(window,document,'script','dataLayer','GTM-55QKTLFW');</script>"
+        },
+        {
+          "root": "evidence",
+          "file": "LIGHTHOUSE.md",
+          "line": 82,
+          "text": "Third parties: Google Tag Manager 115 KB, main thread 119 ms; Google Fonts 75 KB, main thread 6 ms; Cloudflare 10 KB, main thread 25 ms"
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 119,
+          "text": "The website already sends 4 signals to Google Analytics every time a visitor acts."
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 128,
+          "text": "tap a WhatsApp button, then in GA4 go **Reports → Realtime**"
+        }
+      ],
+      "current": "Every page downloads Tag Manager (about 115 KB; 108 to 208 ms of processing on the simulated phone in the lab runs) and then nothing happens: no page view, visitor or conversion is sent to Google Analytics, Google Ads or Meta. The old Flutter site sent these through Firebase Analytics; the new static site (cutover commits dated 28 November 2026) does not.",
+      "why": "You cannot see how many people visit, which pages or channels bring them, or how many enquire. Days without data cannot be recovered later. If any advert is running, it is running blind. The to-do sheet tells you to test by tapping a WhatsApp button and watching GA4 Realtime; that test now shows nothing.",
+      "solution": "Do not add another snippet: Tag Manager is already installed correctly. Inside the existing container: (1) add one Google tag with the measurement ID of the GA4 property you choose (the existing one named at lib/data/firebase/firebase_bootstrap.dart line 32, or a new one; owner decision), firing on all pages where Page Hostname equals mavensflytravel.com; (2) add GA4 event tags for booking_submit and generate_lead using Custom Event triggers with those names, passing the data layer values package_id and service; (3) test in Preview mode, publish, then mark the events as key events in GA4; (4) correct Task 1 in docs/OWNER-TODO.md.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "You see visitors, channels and conversions again, usually within a day of publishing the container.",
+      "technical_benefit": "The script every visitor already downloads starts doing its job, and the two events the site already pushes get a destination.",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Google"
+    },
+    {
+      "id": "A18-02",
+      "title": "WhatsApp and phone taps, the main way customers enquire, are counted nowhere (1,098 WhatsApp links, 388 phone links)",
+      "affected": "All 168 pages: every wa.me link, every tel: link, and the WhatsApp hand-offs opened by script (contact form, documents hand-off)",
+      "evidence": "inventory.json anchors: 1,098 links to wa.me/923257359610 and 388 tel:+923257359610 links across 168 pages (5 to 24 WhatsApp links per page). grep over assets/js: the only event calls are booking_submit (mf-booking.js:185, mf-visa.js:164) and generate_lead (mf-enquiry.js:77, mf-plan.js:103); whatsapp_click and phone_call appear only in a comment. MF.leadCapture.record, the function that would save a WhatsApp tap as a lead, is defined in mf-attribution.js and called nowhere. Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/event_test.js, test E7): clicking a WhatsApp link and the phone link on the home page left the data layer unchanged and attempted no save. The old Flutter storefront logged an event and saved an intent lead on every such tap (lib/core/widgets/external_links.dart).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-analytics.js",
+          "line": 4,
+          "text": "Live events (DEPLOY-PLAN G6): whatsapp_click, phone_call,"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 133,
+          "text": "<a class=\"btn btn-primary\" href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">WhatsApp Enquiry</a>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 94,
+          "text": "<a href=\"tel:+923257359610\">+92 325 7359610</a>"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/widgets/external_links.dart",
+          "line": 43,
+          "text": "Analytics.whatsappClick(source);"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/widgets/external_links.dart",
+          "line": 66,
+          "text": "Analytics.phoneCall();"
+        }
+      ],
+      "current": "A visitor who taps WhatsApp or the phone number leaves no trace: no analytics event and no record in the staff console. The only count of WhatsApp enquiries is the WhatsApp inbox itself, with no link to the page, advert or search that produced the chat.",
+      "why": "Most enquiries end in a WhatsApp chat or a call. That is exactly the action that is invisible, so you cannot tell which pages, cities or campaigns produce chats.",
+      "solution": "Fastest, with no website change: in the existing Tag Manager container add two link-click triggers, Click URL contains 'wa.me/' (event whatsapp_click) and Click URL starts with 'tel:' (event phone_call), each sending a GA4 event with the page path and link text. Several WhatsApp buttons already have ids (sheetResultWa, toolResultWa, gcHotelResultWa, bkDoneWa, avDoneWa) that show which form the tap followed. Then a small code change so the hand-offs opened by script (contact form, main.js line 494; 'Send documents on WhatsApp instead') push the same event. Owner decision: whether a tap on a specific offer should also be saved as an intent lead in the staff console again, as the old site did.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "You learn which pages and campaigns start WhatsApp chats and calls, which is where the sales actually happen.",
+      "technical_benefit": "Two triggers in the existing container cover every current and future WhatsApp and phone link without touching 168 files.",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Google"
+    },
+    {
+      "id": "A18-03",
+      "title": "Umrah visa 'Apply in three steps' form shows 'Your application is with our team' but sends nothing anywhere",
+      "affected": "/visas/saudi-arabia-umrah (form #visaForm): the third most-linked page on the site (48 links from page content, plus the site-wide navigation on 167 pages)",
+      "evidence": "The page loads only main.js, group-c.js, group-g.js and group-e.js (no mf-* script), so no code on it can write to the database. main.js lines 471 to 475 only put a locally generated reference on screen; mf-visa.js listens to a different wizard ([data-avnext], on the /apply-visa pages). Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/event_test.js test E6 and scripts/shot_visa.js, screenshot out/umrah-visa-form-confirmation.png): entered a WhatsApp number, chose documents by WhatsApp and cash, pressed 'Submit application'. The page showed a reference (MF-REQ-261202-5953) and 'Your application is with our team'; window.MF was undefined, zero non-GET requests were made and the data layer stayed empty. evidence/LIVE.md line 181 shows the live page equals this file. The wizard that does save (/apply-visa/saudi-arabia-umrah and 18 others) has no inbound link at all (inventory.json: inbound 0 for all 19).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 204,
+          "text": "Your application is with our team. We confirm the fee tier in writing and file once payment is verified"
+        },
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 203,
+          "text": "Your application reference — quote it on WhatsApp or on the Track page."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 471,
+          "text": "if(vPayMethod==='cash'){ showErr('eVReceipt',false); $('vRef').textContent=demoRef(); }"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-visa.js",
+          "line": 183,
+          "text": "document.querySelectorAll('[data-avnext=\"3\"]').forEach(function (btn) {"
+        }
+      ],
+      "current": "A customer can enter a WhatsApp number, attach a passport copy and a bank-transfer receipt, press 'Submit application' and see a reference number with a 'Track this application' button. Nothing was sent: no record in the staff console, no file, no alert, no analytics event. The Track page will not find the reference.",
+      "why": "A customer may have paid by bank transfer and believe the application is filed, while the team never hears of it unless the customer also writes on WhatsApp. It is a lost enquiry and a trust risk, and it cannot be counted or followed up.",
+      "solution": "Either (a) send the Apply step to the existing /apply-visa/saudi-arabia-umrah page, which is already wired to save the application and its documents, or (b) load the same saving code on this page and make the last step wait for the save before showing a reference. On a failed save show the WhatsApp fallback, never a reference. Fire the visa-application event only after the save succeeds. The functional-flows specialist should confirm the fix end to end.",
+      "severity": "Critical",
+      "status": "verified",
+      "business_benefit": "Umrah visa applications reach the team, with their documents and receipt, instead of disappearing.",
+      "technical_benefit": "One real, countable conversion on the visa page that gets the most links, using code that already exists.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-04",
+      "title": "Hotel, flight, group-ticket, transport and contact forms never reach the staff console or analytics",
+      "affected": "/hotels, /flights, /group-tickets, /transport (service enquiry forms); /contact (contact form); the 'Enquire' sheet on all 168 pages",
+      "evidence": "mf-enquiry.js holds the code that saves the four service forms as enquiries and then fires generate_lead, but grep -rl 'mf-enquiry.js' shows it is loaded on only 26 pages (home, 404, /plan, /track, 3 /book, 19 /apply-visa), none of which contains those forms. The four service pages load only main.js, group-c.js, group-g.js, group-e.js. The contact form (name, phone, message) has no save code at all: main.js line 494 only opens WhatsApp. The 'Enquire' sheet is switched off on purpose (mf-config.js line 97) because it has no phone field. Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/event_test.js, tests E4, E5, E7): hotel form and contact form submitted with a phone number; window.MF undefined, no save attempted, data layer empty.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-enquiry.js",
+          "line": 92,
+          "text": "{ form: 'gcHotelForm', wa: 'gcHotelWa', text: 'gcHotelResultText', service: 'hotels', dept: 'sales',"
+        },
+        {
+          "root": "site",
+          "file": "hotels/index.html",
+          "line": 311,
+          "text": "<script src=\"/assets/js/group-e.js\"></script>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 494,
+          "text": "window.open('https://wa.me/923257359610?text='+encodeURIComponent(msg),'_blank');"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 97,
+          "text": "MF.config.enquiryWriteEnabled = false;"
+        }
+      ],
+      "current": "These forms collect a WhatsApp number and trip details and then only build a WhatsApp message. If the visitor does not press send inside WhatsApp, the enquiry and the phone number are gone. Nothing is saved and nothing is counted.",
+      "why": "The visitor has already typed a phone number, the most valuable part of a lead. Saving it would let the team call back people who dropped out at the WhatsApp step and let you count form enquiries by source.",
+      "solution": "Owner decision first: should these forms save a lead? (Saved enquiries enter the normal pipeline, which can notify vendors.) If yes: add the mf-* script tags to the four service pages so the existing saving code runs, add the same save for the contact form, and fire generate_lead with the form name only after the save succeeds. Keep the WhatsApp hand-off exactly as it is. For the 'Enquire' sheet, either add a WhatsApp number field or keep it as a WhatsApp shortcut and count it with the whatsapp_click event.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Every form enquiry with a phone number lands in the staff console, even when the visitor never presses send in WhatsApp.",
+      "technical_benefit": "The saving code and the generate_lead event already written in mf-enquiry.js start running on the pages they were written for.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-05",
+      "title": "Lead-source capture runs on only 26 of 168 pages: an ad or campaign click landing anywhere else is lost",
+      "affected": "142 pages without mf-attribution.js, including /umrah-packages and all package, visa, city, offer and guide pages",
+      "evidence": "grep -rl 'mf-attribution.js' over the site: 26 pages (home, 404, /plan, /track, 3 /book, 19 /apply-visa). Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/attr_test.js, test T1): landed on /umrah-packages?utm_source=facebook&utm_medium=cpc&utm_campaign=ramadan_test&gclid=TESTCLICK123 and nothing was stored (window.MF undefined). Clicked through to /package/umrah-economy-15: nothing stored. Clicked Book to /book/umrah-economy-15: the first record was created there, with source 'referral', referrerHost = the site's own host, landingPath '/book/umrah-economy-15', campaign tags empty and click id empty. The original logic ignores a referrer from the site itself (attribution.dart lines 197 and 198); the new script has no such check (mf-attribution.js line 103).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 103,
+          "text": "else if (host) { source = 'referral'; }"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 162,
+          "text": "try { MF.captureAttribution(); } catch (e) { /* never break the page */ }"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 285,
+          "text": "<script src=\"/assets/js/group-e.js\"></script>"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/marketing/attribution.dart",
+          "line": 198,
+          "text": "if (host.isNotEmpty && host != uri.host) referrerHost = host;"
+        }
+      ],
+      "current": "The visitor's source is recorded only if the first page they open is one of 26. Otherwise the campaign tags and click id are gone by the time they reach a form, and the lead is stamped 'referral' from mavensflytravel.com itself, which the staff console shows as 'Another website'.",
+      "why": "Adverts and shared links normally point at package, visa, offer or city pages, not the home page. Those are the pages that do not capture the source, so the leads they produce cannot be credited to what brought them.",
+      "solution": "Load the small attribution script (with mf-config.js, which it needs) on every page, and add the original's own-site check: ignore a referrer whose host equals the site's host. No visible change.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "A lead can be traced to the advert, post or search that started the visit, whichever page the visitor landed on.",
+      "technical_benefit": "First-touch source data becomes complete across all 168 pages and self-referrals disappear from the source report.",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-06",
+      "title": "New site's lead-source rules differ from the original: tagged Facebook or Google ads become 'Another website', later ad clicks are ignored",
+      "affected": "assets/js/mf-attribution.js (the source label stamped on every saved enquiry)",
+      "evidence": "Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/attr_test.js, tests T2 to T4), landing on the home page: ?utm_source=facebook&utm_medium=cpc gives source 'referral' (original rule: meta-ads); ?utm_source=google&utm_medium=cpc gives 'referral' (original: google-ads); ?utm_source=instagram&utm_medium=social gives 'referral' (original: social-organic); a visit from bing.com or duckduckgo.com gives 'referral' (original: organic search). A first visit with no tags stores source 'website'; a later visit by the same browser with ?gclid= and campaign tags leaves 'website' in place and discards the click id for 30 days (original: an untagged arrival is never stored, so the first advert click is kept). The click id is stored without its type (original stores 'gclid=...'). The trip planner also sets the label to 'trip-planner' and 'pakistan-market' or 'overseas-market' (test E1), so a planner lead's advert can only be read from the detail record.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 101,
+          "text": "if (SOURCES.indexOf(source) < 0) { source = 'referral'; }"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 86,
+          "text": "if (existing && existing.at && (now - existing.at) < TTL_MS) { return existing; }"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/marketing/attribution.dart",
+          "line": 228,
+          "text": "// utm_source=facebook&utm_medium=cpc is an ad, not a page post."
+        },
+        {
+          "root": "console",
+          "file": "lib/core/marketing/attribution.dart",
+          "line": 263,
+          "text": "if (arriving.isEmpty) return stored ?? arriving;"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/marketing/attribution.dart",
+          "line": 106,
+          "text": "'google.', 'bing.', 'duckduckgo.', 'yahoo.', 'ecosia.', 'brave.',"
+        }
+      ],
+      "current": "The file header says it matches the original logic, but four rules were dropped. Leads from adverts tagged the usual way (utm_source=facebook or google with utm_medium=cpc) are filed under 'referral'. A person who first typed the address and later clicked an advert is filed under 'website'.",
+      "why": "The source column in the staff console decides which channel gets the credit, and the rupee totals follow it. Wrong labels move paid results into 'Another website' and 'Website (no ad)', so paid channels look weaker than they are.",
+      "solution": "Port the four missing rules from lib/core/marketing/attribution.dart: the paid-medium rule and source aliases, the search-engine host list, 'do not store an untagged arrival', and click id stored with its type. Re-run the same test table until the labels match the original. Caution for the owner: Facebook adds fbclid to unpaid links too, so tag paid adverts with utm_medium=cpc or paid to keep paid and unpaid apart.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The Source and Campaign tables in the staff console tell the truth about which channel produced each lead.",
+      "technical_benefit": "One attribution rule set across the old and new code, proven by a repeatable test table.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-07",
+      "title": "Leads saved by the new site carry a source record the staff console cannot read: its lead panel code throws an error",
+      "affected": "Every enquiry saved through MF.withAttribution (today: trip-planner leads from /plan); the lead detail window in the staff console",
+      "evidence": "mf-attribution.js stores the capture time as a number (Date.now()) and copies it into the lead (lines 105 to 106 and 125 to 126). Local test E1 (scratch folder agents/18, scripts/event_test.js) captured the saved record: attribution.at = 1796252552408, with no source or campaign inside the record. The console reads every field of that record as text (attribution_labels.dart line 121) and calls that function with no guard while the lead window is being drawn (admin_leads.dart line 1081). I copied attribution_labels.dart unchanged into the scratch folder and ran it with the Dart SDK on the captured record (dart/panel_test.dart): 'THROWS: _TypeError: type 'int' is not a subtype of type 'String?' in type cast'. With the old storefront's record shape the same function returns the full panel (Came from, Type, Campaign, Ad set, Landing page, Click ID, First click). Not confirmed on the live console, which needs a staff login I did not attempt.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 106,
+          "text": "landingPath: landingPath || (typeof location !== 'undefined' ? location.pathname : ''), at: now };"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 126,
+          "text": "referrerHost: a.referrerHost || '', landingPath: a.landingPath || '', at: a.at };"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/marketing/attribution_labels.dart",
+          "line": 121,
+          "text": "String s(String k) => (attribution[k] as String? ?? '').trim();"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_leads.dart",
+          "line": 1081,
+          "text": "final attribution = attributionRows(lead.attribution);"
+        }
+      ],
+      "current": "When staff open a lead that the new site saved with a source record, the function that draws the 'where did this lead come from' panel fails. In Flutter an error while drawing replaces that part of the screen with an error box, so the lead's detail window may not open properly. Even without the crash the panel would lose its 'Came from' line, because the new site does not store the source inside the record.",
+      "why": "Trip-planner leads carry a name and a WhatsApp number: real enquiries. If the detail window fails, staff cannot change the status, add notes or read the brief from there. And the one place that shows which advert produced a lead is unreadable for every lead from the new site.",
+      "solution": "Two small fixes. Staff console (protects records already saved): read the fields defensively, converting any value to text and accepting a number for the time. Website: store the time as an ISO date string and put source and campaign inside the record, exactly as the original Attribution.toMap does. Then open one trip-planner lead saved after 28 November in the console to confirm.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Staff can open and work every lead, and can see which advert or page produced it.",
+      "technical_benefit": "The website and the console agree on one record shape; a malformed record can no longer break a screen.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "Mavensflymainwebsitenew"
+    },
+    {
+      "id": "A18-08",
+      "title": "Bookings and visa applications carry no source: every one shows as 'website booking' in the money report",
+      "affected": "assets/js/mf-booking.js, assets/js/mf-visa.js; the Source performance and Campaign performance tables in the staff console",
+      "evidence": "Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/event_test.js, test E2): arrived on /book/umrah-economy-15?gclid=TESTCLICK123&utm_campaign=ramadan_ads and completed the booking against the site's in-memory test hook. The browser held source 'google-ads', campaign 'ramadan_ads' and the click id; the saved booking had none of them (fields saved: requestRef, packageId, packageTitle, dept, crmStatus, customerName, phone, email, travelers, notes, status, paymentMethod, receiptUrl, checkIn, checkOut, totalPkr, createdAt). Same result for the visa application (test E3). The console files any booking without a source under 'website booking' (cms_models.dart lines 955 to 957). firestore.rules line 860 (allow create: if true) would accept the extra fields.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 21,
+          "text": "writes booking.toMap() with NO attribution — the Booking model has no"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 21,
+          "text": "4. GA4 booking_submit (once). NO attribution on bookings (see"
+        },
+        {
+          "root": "console",
+          "file": "lib/data/models/cms_models.dart",
+          "line": 957,
+          "text": "(kind == LeadKind.booking ? 'website booking' : 'website');"
+        }
+      ],
+      "current": "The source is captured in the visitor's browser but thrown away when a booking or visa application is saved. In the staff console all of them sit in one row, 'website booking', with no campaign.",
+      "why": "Bookings are the only records that arrive with a rupee total. They are the leads worth the most, and they are the ones that cannot be tied to Google, Facebook, a campaign or a landing page.",
+      "solution": "Owner decision (the code comment marks it as one): stamp the same source, campaign and source record on bookings and visa applications by calling the existing MF.withAttribution on the booking before it is saved. The console already reads those fields from bookings, so its Source and Campaign tables pick them up with no console change. Do this together with A18-05 to A18-07 so the stamped values are correct.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "You can see, in rupees, which channel and campaign produced actual bookings, not only enquiries.",
+      "technical_benefit": "One line per flow reuses the stamping function that already exists; no database rule or console change is needed.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-09",
+      "title": "The same Tag Manager container and the old Google Analytics stream run on the staff console and two old hosts",
+      "affected": "admin.mavensflytravel.com (staff console and old storefront pages), mavensfly.web.app, mavensfly.firebaseapp.com",
+      "evidence": "curl GET on 2 Dec 2026, 23:00 UTC, of https://admin.mavensflytravel.com/umrah-packages, https://admin.mavensflytravel.com/admin, https://mavensfly.web.app/ and https://mavensfly.firebaseapp.com/ : all four pages contain GTM-55QKTLFW; the two admin-host pages also carry the Cloudflare visitor-report script. https://admin.mavensflytravel.com/main.dart.js (4.57 MB, fetched 23:04 UTC) contains the GA4 measurement id set at lib/data/firebase/firebase_bootstrap.dart line 32 and the event names whatsapp_click, phone_call and generate_lead. In the console code the desk's 'New request' window calls submitInquiry, which logs generate_lead (repositories.dart line 129; new_request_dialog.dart line 225; opened from admin_hotel_desk.dart line 2300). evidence/LIVE.md lists these hosts as still answering with HTTP 200.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "web/index.html",
+          "line": 14,
+          "text": "})(window,document,'script','dataLayer','GTM-55QKTLFW');</script>"
+        },
+        {
+          "root": "console",
+          "file": "lib/data/firebase/firebase_bootstrap.dart",
+          "line": 31,
+          "text": "// GA4 measurement ID — enables Firebase Analytics on web (Google Analytics 4)."
+        },
+        {
+          "root": "console",
+          "file": "lib/data/repositories.dart",
+          "line": 129,
+          "text": "Analytics.inquirySubmit(); // GA4 lead conversion (all inquiry forms)"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/procurement/new_request_dialog.dart",
+          "line": 225,
+          "text": ".submitInquiry(Inquiry("
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 368,
+          "text": "| admin.mavensflytravel.com | `/umrah-packages` | 200 |"
+        }
+      ],
+      "current": "Whatever still reaches the old Google Analytics property now comes from staff working in the console and from the old hosts, not from the public website. A request typed in by staff at the desk is logged as a generate_lead conversion. When tags are added to the shared container they will fire on these hosts too, and on the admin host page views would be sent twice (once by Tag Manager, once by the app's own analytics).",
+      "why": "Staff activity and old-site traffic would be mixed into the visitor and conversion numbers and make them look better than they are. This is the one place where double counting is a real risk.",
+      "solution": "In Tag Manager, fire the Google tag and every event tag only when Page Hostname equals mavensflytravel.com (the container already has that built-in variable). In GA4, compare by hostname before trusting any number, and either give the public site its own data stream or exclude the admin host. In the console, stop logging generate_lead for staff-entered requests. In Cloudflare's visitor report, filter by host. Redirecting the old hosts is covered by the architecture and SEO specialists.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Visitor and conversion numbers describe customers only, not staff or leftovers from the old site.",
+      "technical_benefit": "One hostname condition prevents cross-host pollution and double page views before the first tag is published.",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Google"
+    },
+    {
+      "id": "A18-10",
+      "title": "The two events that exist are thin: bookings and visa applications share one name and carry no value",
+      "affected": "assets/js/mf-analytics.js, mf-booking.js, mf-visa.js, mf-plan.js, mf-enquiry.js",
+      "evidence": "Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/event_test.js, tests E1 to E3), data layer pushes captured: {event:'booking_submit', package_id:'umrah-economy-15'} for a PKR 570,000 package booking; {event:'booking_submit', package_id:'visa-turkey'} for a PKR 24,000 visa application; {event:'generate_lead', service:'trip-planner'}. No value, currency, traveller count, payment method or reference. The old app used different parameter names (package and form: lib/core/analytics.dart lines 42 and 48), so any report built on those names will not fill.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-analytics.js",
+          "line": 33,
+          "text": "MF.analytics.event('booking_submit', { package_id: packageId || '' });"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-visa.js",
+          "line": 164,
+          "text": "MF.analytics.bookingSubmit(doc.packageId);"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/analytics.dart",
+          "line": 48,
+          "text": "_log('booking_submit', {'package': ?package});"
+        }
+      ],
+      "current": "Both events fire once, and only after the database confirms the save, which is right. But a visa application and a package booking are the same event, and neither says how much it is worth.",
+      "why": "Without a value you can count conversions but not weigh them: one VIP Umrah booking and one e-visa look the same. Without separate names you cannot set separate goals for packages and visas.",
+      "solution": "Keep the fire-after-save rule. Rename the visa event to visa_application_submit; add value (the total already calculated as totalPkr), currency 'PKR', travellers, payment_method and the MF-REQ reference to both; add the form name to generate_lead. Register package_id and service as custom dimensions in GA4.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "Reports can show rupees per channel and separate package bookings from visa applications.",
+      "technical_benefit": "Events follow GA4 conventions (value, currency, a unique reference for de-duplication) and stay stable for later ad-platform use.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-11",
+      "title": "A free visitor report already runs in Cloudflare: use it as the baseline until Google Analytics is connected",
+      "affected": "Cloudflare zone for mavensflytravel.com (all proxied hosts, including admin.mavensflytravel.com)",
+      "evidence": "Not in the repository: Cloudflare adds one script line to the live HTML for browsers. curl https://mavensflytravel.com/ with a phone browser user agent on 2 Dec 2026, 23:00 UTC returned 31,686 bytes against 31,319 in the repo; the only difference is a script tag for static.cloudflareinsights.com/beacon.min.js. evidence/lighthouse-raw: in all 34 live lab runs the script loaded and a report was posted to https://mavensflytravel.com/cdn-cgi/rum (HTTP 204). Cloudflare's documentation (developers.cloudflare.com/web-analytics, read 2 Dec 2026) says it reports visits, page views, referrer, country, path, device, browser and Core Web Vitals, does not log query strings (so no campaign tags) and keeps about six months of data.",
+      "quotes": [
+        {
+          "root": "evidence",
+          "file": "LIGHTHOUSE.md",
+          "line": 82,
+          "text": "Cloudflare 10 KB, main thread 25 ms"
+        }
+      ],
+      "current": "A cookieless visitor counter has been running on the live site all along, switched on from the Cloudflare side. I cannot see its data, and nothing in the project notes mentions it.",
+      "why": "It is the only record of visits since the cutover. It gives a before-number for traffic, top pages, referrers and countries at no cost. It cannot count WhatsApp taps, forms or campaigns, so it does not replace A18-01.",
+      "solution": "Open the Cloudflare dashboard, Analytics and Logs, Web Analytics. Filter Host = mavensflytravel.com. Note visits, page views, top pages, referrers and countries for the last 30 days and send a screenshot. Keep it switched on.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "An immediate, free picture of how many people visit and from where, including the days since the new site went live.",
+      "technical_benefit": "An independent second count to sanity-check Google Analytics once it is connected, plus real-visitor speed data.",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "process",
+      "fix_repo": "Cloudflare"
+    },
+    {
+      "id": "A18-12",
+      "title": "Trip planner tells visitors 'nothing is saved in this preview', but on the live site the plan, name and WhatsApp number are saved",
+      "affected": "/plan (note under the final step)",
+      "evidence": "plan/index.html line 258 carries the note, and evidence/LIVE.md shows the live /plan page equals the repo file. mf-plan.js is loaded on /plan and saves the plan as an enquiry when the visitor presses 'Send my trip plan' on the production host. Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/event_test.js, test E1) with the site's in-memory test hook: name, phone, city and all answers were written to the inquiries collection.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "plan/index.html",
+          "line": 258,
+          "text": "nothing is saved in this preview."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-plan.js",
+          "line": 102,
+          "text": "return MF.firestoreAdd(MF.COLLECTIONS.inquiries, doc).then(function () {"
+        }
+      ],
+      "current": "The page tells the visitor that nothing is saved, while the live site stores their name, WhatsApp number and trip details in the staff console.",
+      "why": "Telling people their details are not kept when they are is a trust and privacy problem, and it is the kind of statement a complaint would quote.",
+      "solution": "Replace the note with one true line, for example that the plan and WhatsApp number are saved so the team can reply. Wording for the owner to approve.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "What the site says about personal details matches what it does.",
+      "technical_benefit": "Removes a leftover preview note from a production page.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-13",
+      "title": "Before analytics or ad tags go live: add a website-statistics section to the privacy page and decide on consent for UK and EU visitors",
+      "affected": "/info/privacy-policy; the Tag Manager container; the trip planner, which offers UK, USA/Canada and Gulf as departure regions",
+      "evidence": "The privacy page (main_text.json key /info/privacy-policy; info/privacy-policy/index.html lines 137 to 141) covers booking data only and describes itself as placeholder wording. It does not mention visit statistics, Cloudflare's visitor report, the lead-source record kept in the visitor's browser (localStorage key mf_attribution_v1) or any Google or Meta tool. grep for 'cookie' or 'consent' across all HTML and JS: no match. The home page response sets no cookie (curl headers, 2 Dec 2026). Google's consent policy pages (web search, 2 Dec 2026) tie consent signals to visitors located in the EEA, UK and Switzerland, wherever the business is based.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "info/privacy-policy/index.html",
+          "line": 138,
+          "text": "To process bookings and visas we collect names, contact details, passport and CNIC information, photographs and payment receipts"
+        }
+      ],
+      "current": "Today the site sets no cookies and runs no advertising tag, so nothing is wrong yet. The moment Google Analytics or an advertising pixel is switched on, the privacy page will be out of date.",
+      "why": "Overseas Pakistanis are a stated audience. If adverts or remarketing reach people in the UK or Europe, Google expects a consent signal for those visitors, and the privacy page should say what is collected.",
+      "solution": "Add a short 'Website statistics and advertising' section (wording for the owner and counsel to approve). If adverts will target the UK or Europe, set up consent mode in Tag Manager before tags fire for those visitors; if the audience is Pakistan and the Gulf only, record that decision. This is a professional recommendation, not legal advice.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "Measurement can be switched on without creating a privacy gap or losing advertising features for overseas visitors.",
+      "technical_benefit": "Consent defaults are set once in the container before the first tag is published.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-14",
+      "title": "Make WhatsApp chats say where they came from: 678 of 1,098 WhatsApp links open an empty chat",
+      "affected": "Top bar, header, mobile menu and footer WhatsApp links on all 168 pages (4 per page) plus 6 in page content",
+      "evidence": "inventory.json anchors, re-counted with a script over the 168 content pages: 1,098 wa.me links. 223 carry a prefilled message in the HTML (169 distinct texts naming the package, visa or city); 197 more are filled in by script after a form or booking (ids sheetResultWa, toolResultWa, gc...ResultWa, gpWaLink, bkDoneWa, avDoneWa, trWa); the remaining 678 have no message at all: 4 on every page (top bar 'WhatsApp', header 'Enquire', mobile menu 'WhatsApp Enquiry', footer 'WhatsApp') plus 6 in page content.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 110,
+          "text": "<a class=\"btn btn-outline header-cta\" href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">Enquire</a>"
+        }
+      ],
+      "current": "The four WhatsApp buttons that are on screen on every page open a blank chat. The team sees a new chat with no hint of the page, offer or campaign behind it.",
+      "why": "The chat itself is the one record that always reaches the team, even when a visitor blocks analytics. A first line that names the page costs nothing and lets staff set the lead source by hand.",
+      "solution": "Give every WhatsApp link a short prefilled first line naming the page, plus a short page code. Staff then see the page in the chat and can record the source in the console. Wording to be approved by the owner.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "Every WhatsApp chat shows which page produced it, with no tool or login needed.",
+      "technical_benefit": "A second, analytics-independent source signal that also survives ad blockers and in-app browsers.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A18-15",
+      "title": "Later, if adverts are run: send 'won' leads back to the ad platforms; needs the click id kept with its type",
+      "affected": "assets/js/mf-attribution.js; the Won status and rupee value on leads in the staff console",
+      "evidence": "mf-attribution.js keeps only the value of the first click id it finds (line 94). Local test T2 (scratch folder agents/18, scripts/attr_test.js): ?gbraid=TESTBRAID1 stored clickId 'TESTBRAID1' with nothing to say which kind of id it is; the original stored the name with the value (attribution.dart line 188). Google's help pages (web search, 2 Dec 2026) describe importing offline conversions by click id and 'enhanced conversions for leads', with uploads moved to the Data Manager API from 15 June 2026.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 94,
+          "text": "if (v) { clickId = v; clickSource = CLICK_IDS[i][1]; break; }"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/marketing/attribution.dart",
+          "line": 188,
+          "text": "clickId = '${e.key}=$v';"
+        }
+      ],
+      "current": "The staff console knows which leads were won and for how many rupees. The ad platforms never learn it, so they optimise for clicks, not customers. Whether any advert is running is not known.",
+      "why": "A WhatsApp-led business closes sales offline. Telling the platform which clicks became customers is the standard way to make its bidding favour real buyers. It only matters if adverts are run.",
+      "solution": "Only if adverts are run: keep the click id with its type on every lead and booking; when a lead is marked Won with a value, export or upload it to the ad platform. No campaign or budget change is proposed here.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "Advertising platforms can learn from real sales instead of taps.",
+      "technical_benefit": "The click id is stored in the form the upload tools expect, so the option stays open at no cost.",
+      "effort": "L",
+      "approval": "owner-decision",
+      "change_type": "process",
+      "fix_repo": "Other"
+    },
+    {
+      "id": "A18-16",
+      "title": "Nine accounts could not be inspected: what to check in each and send back",
+      "affected": "Google Analytics, Tag Manager, Google Ads, Search Console, Business Profile, Bing Webmaster, Microsoft Clarity, Meta, Cloudflare",
+      "evidence": "No account is connected to this audit (BRIEF section 3). Project notes claim live GA4 code (docs/OWNER-TODO.md line 119) and a verified Search Console domain property (docs/SEO-PLAN.md line 18). A DNS lookup on 2 Dec 2026 (https://cloudflare-dns.com/dns-query, TXT records of mavensflytravel.com) found one google-site-verification record and no Bing or Meta verification record. grep over the site found no verification meta tag or file. None of these claims can be confirmed from outside.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/SEO-PLAN.md",
+          "line": 18,
+          "text": "Google Search Console = a **verified domain property**"
+        }
+      ],
+      "current": "Access not available for any of the nine. I can say what the website sends (almost nothing) but not what any account has received or how it is set up.",
+      "why": "Three decisions depend on it: reuse or replace the GA4 property, whether adverts are running blind today, and whether Search Console and the Business Profile are owned by an account the owner controls.",
+      "solution": "Send back: GA4: property and stream ids, a Realtime test from your phone, daily users since 1 November, and key-event counts split by hostname. Tag Manager: who has access, the version history, any unpublished draft. Google Ads and Meta: any live adverts, the pages or WhatsApp number they open, conversion actions, any Pixel. Search Console: owner account, performance export. Business Profile: calls, website clicks, messages and the website link used. Bing: is the site added. Clarity: is there a project. Cloudflare: a Web Analytics screenshot. Staff console: Marketing settings (Pixel or GTM id saved?) and the Source performance table.",
+      "severity": "Medium",
+      "status": "needs-owner-data",
+      "business_benefit": "The measurement plan can be finished without guessing, and ownership of every account is confirmed.",
+      "technical_benefit": "Lets the implementer connect the right property and avoid duplicate or orphaned accounts.",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Google"
+    },
+    {
+      "id": "A18-17",
+      "title": "Old short links with a trailing slash (for example /umrah/) drop campaign tags on the way to the new page",
+      "affected": "/umrah/, /mavensfly/, /about-mavensfly/, /4-countries-tour/, /baku-tour-azerbaijan-travel/, /visa-assistancewith-mavensfly/",
+      "evidence": "curl on the local copy: http://127.0.0.1:8188/umrah?utm_source=test&gclid=abc returns 301 to /umrah-packages?utm_source=test&gclid=abc (tags kept). http://127.0.0.1:8188/umrah/?utm_source=test&gclid=abc returns 200 with the 449-byte stub page, whose script jumps to /umrah-packages with no tags; Playwright test T5 (scratch folder agents/18, scripts/attr_test.js) ended at /umrah-packages with the query gone. nginx.conf rewrites only the exact path without the slash (lines 57 to 62).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 61,
+          "text": "rewrite ^/umrah$ /umrah-packages permanent;"
+        },
+        {
+          "root": "site",
+          "file": "umrah/index.html",
+          "line": 12,
+          "text": "<script>location.replace(\"/umrah-packages\");</script>"
+        }
+      ],
+      "current": "The six old addresses redirect properly without a trailing slash. With a slash they fall back to a small page that redirects in the browser and loses anything after the question mark.",
+      "why": "Old printed or shared links that end in a slash lose their campaign tags and arrive looking like a visit from the site itself. Small, but free to fix.",
+      "solution": "Make the six nginx rewrites accept an optional trailing slash (for example ^/umrah/?$).",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "Old links keep their campaign tags, so those visits are credited correctly.",
+      "technical_benefit": "One-hop server redirect for both spellings; the browser-side stub is no longer reached.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    }
+  ]
+}

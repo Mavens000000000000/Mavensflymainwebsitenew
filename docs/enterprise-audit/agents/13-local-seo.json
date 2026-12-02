@@ -1,0 +1,721 @@
+{
+  "agent": "13",
+  "agent_name": "Local SEO & Google Business",
+  "summary": "MavensFLY has the right raw material for local search: one real Lahore office address and one phone number, written the same way on every page, and no fake reviews or fake branch addresses anywhere. What is missing is proof: the site has no map, no directions link, no opening hours, one office photo and a reviews page that says there are none, and the Google Business Profile could not be seen from outside (not found in web search on 2 December 2026), so the owner must confirm its state. The biggest risk is the set of eleven 'travel agency in <city>' pages: they say MavensFLY is a local agency in cities where it has no office, are 88–94% repeated text and are linked from nowhere else on the site; they should be merged into the more honest 'Umrah packages from <city>' pages, keeping only the Lahore page. The name of the business is also written in at least seven ways, including a mismatch between the site and the bank accounts.",
+  "scope_covered": [
+    "Name, address and phone: every variant extracted with grep from all 174 HTML files plus the JS, JSON, XML and text files of the public site, and counted.",
+    "Structured data: the TravelAgency block on 167 pages, the second city block on 24 pages and the Organization block in 26 articles, read from evidence/inventory.json and from the page files.",
+    "Contact page, footer, home page office block, /about and /travel-agency-in-lahore: source, evidence screenshots, and a rendered check of the local copy at phone width (map links, social links, email, hours).",
+    "All 24 city pages: Karachi and Lahore agency pages and the Karachi Umrah page read in full in source; Quetta and Lahore Umrah pages read in full as text; the unique sentences of ten more; similarity measured for all 24 with my own scripts over evidence/main_text.json.",
+    "/reviews and every trace of reviews, ratings and review markup across the site.",
+    "The same business details on the old hosts (admin.mavensflytravel.com/contact, mavensfly.web.app).",
+    "Owner documents in this repository that concern local search: docs/OWNER-TODO.md, docs/BACKLINKS.md, docs/SEO-PLAN.md, lib/core/constants/app_constants.dart, tool/seo/check_schema.mjs.",
+    "Web research on 2 December 2026: 13 web searches, Google's published rules (spam policies, local business structured data, Business Profile guidelines, review policy), a job-board profile, two pages about the office building, one public Punjab DTS list, and an OpenStreetMap lookup. Log: web-research-log.txt in the scratch folder."
+  ],
+  "not_covered": [
+    "The Google Business Profile itself: no account access, and Google Maps returns only a script shell to audit tools. Its name, category, map pin, hours, photos, description and reviews were not seen.",
+    "Where MavensFLY ranks on the map or in results for 'near me' searches in Lahore: not measured. It needs Search Console, the profile's own statistics or a rank tracker set to Lahore; my search tool is a US-based general index.",
+    "The Facebook, Instagram and TikTok pages: login wall or rate limit, so their name, address and phone fields were not read.",
+    "Whether Google has indexed, ignored or penalised the city pages: needs Search Console.",
+    "Whether the office is staffed during fixed hours, has a permanent sign, and what the building is called on its own signboard: only the owner knows.",
+    "Licence or registration numbers: not verified. One public Punjab DTS file (RENEWED.pdf, created 27 Feb 2026, 404 entries) has no entry containing \"Maven\"; it is a list of renewals, not the full register, so it proves nothing either way.",
+    "Google's Rich Results Test was not run on the structured data (it is a Google tool that needs a browser session).",
+    "Older versions of the website (for old addresses or phone numbers that may still be listed elsewhere): the Wayback Machine was not reachable from the audit container.",
+    "Listings on Bing Places, Apple Maps and Pakistani directories: none found in search; I cannot log in to check whether any exist."
+  ],
+  "strengths": [
+    {
+      "what": "One phone number, written the same way everywhere. Keep it.",
+      "evidence": "grep over all 174 HTML files: '+92 325 7359610' appears 502 times on 168 pages; all 388 tap-to-call links and all 1,098 WhatsApp links use the same number; no second number exists anywhere on the site."
+    },
+    {
+      "what": "One office address, complete, on every page, and the old web addresses carry the same one.",
+      "evidence": "The full street address with city, province, postcode 54770 and country is in the structured data of 167 pages and in the footer of 168 pages. admin.mavensflytravel.com/contact and mavensfly.web.app (fetched 2 Dec 2026) show the same address and phone."
+    },
+    {
+      "what": "No fake reviews, no fake star ratings and no fake branch addresses.",
+      "evidence": "reviews/index.html line 137 says 'No reviews published yet.' grep finds no aggregateRating or Review markup in any file. The 22 non-Lahore city blocks deliberately carry no address, and tool/seo/check_schema.mjs (lines 9–19) guards both rules."
+    },
+    {
+      "what": "Every city page admits, somewhere, that the office is in Lahore.",
+      "evidence": "All 11 non-Lahore agency pages have the FAQ 'Do you have an office in <City>?' answered 'Our registered office is in Lahore.' The Umrah city pages say 'the office is in Lahore, the service is not' (umrah-packages/karachi/index.html line 216)."
+    },
+    {
+      "what": "The 12 'Umrah packages from <city>' pages hold real, city-specific travel facts and are worth keeping.",
+      "evidence": "Each names the right airport, the realistic connection (Sargodha via Islamabad or Lahore, Quetta via Karachi), road times and, where it differs, a different price (Faisalabad from PKR 298,000; Multan and Peshawar from PKR 295,000). 30–45% of each page is text found on no other city page, against 14–24% for the agency pages (scratch script uniq2.py over evidence/main_text.json)."
+    },
+    {
+      "what": "/travel-agency-in-lahore is a genuine local page.",
+      "evidence": "It shows the real office photo, the legal name, the full address, a line of directions and the honest note 'Visits are by appointment' (travel-agency-in-lahore/index.html lines 168–170)."
+    },
+    {
+      "what": "The home page answers 'Which cities do you serve?' truthfully.",
+      "evidence": "index.html lines 408–409: all of Pakistan, with 'Consultation and booking happen online and on WhatsApp.'"
+    },
+    {
+      "what": "A real office photo, honestly labelled.",
+      "evidence": "assets/office.jpg shows the office corridor with the company's standing banner. The footer credit on every page (index.html line 453) says 'Office photo: MavensFLY Lahore office (company photo)' and that other photos 'are not presented as MavensFLY groups or hotels'."
+    },
+    {
+      "what": "The project already has the right local plan on paper.",
+      "evidence": "docs/BACKLINKS.md gives one exact name, address and phone string and forbids bought links and bulk directory blasts; docs/SEO-PLAN.md lines 90–91 say 'NO doorway pages'. The plan is sound; the live site has drifted from it."
+    }
+  ],
+  "owner_questions": [
+    "What is the exact registered company name on your SECP certificate (the bank accounts say 'Mavens Fly Travel And Tours (SMC-Private)'), and what exact name is on your office signboard and on your Google profile?",
+    "Is the Google Business Profile live and verified today? Which Google account owns it, how many reviews does it have, and what name, category, hours and description does it show? Please send screenshots or add a manager.",
+    "What are the real office days and hours? Can customers walk in, or only come by appointment? Is a person really available on WhatsApp 24 hours a day?",
+    "Is your building the one others call 'City Star Shopping Centre' or 'City Star Shopping Mall' on Peco Road / Model Town Link Road? What does Google Maps call it, what are the nearest landmarks, and where do visitors park?",
+    "In which year did the business start: 2014 (the About page) or 2022 (your job-board profile)?",
+    "City pages: do you really run monthly group departures with a group leader from Karachi, Islamabad, Multan and Peshawar? Who collects documents locally in Karachi and Multan? Is there a Pashto-speaking member of staff? Is PKR 285,000 really available with a flight from Quetta?",
+    "Are you content to merge the eleven 'travel agency in <city>' pages into the 'Umrah packages from <city>' pages and keep only the Lahore one?",
+    "Do you have a business email address to publish? Should the Facebook, Instagram and TikTok pages be linked from the website, and does the Facebook page have a username?",
+    "Does the free-Umrah-for-widows programme from the old website still exist? Its old page now shows 'Page not found'.",
+    "Do you hold a DTS licence number or another registration number that can be shown on the Google profile and the site?",
+    "Have Bing Places, Apple Business Connect or any directory listing been created already, and under which name?",
+    "Can you supply 6–10 real photos: the building from the road, the entrance and signboard, the reception desk, the team, and real groups (with their permission)?"
+  ],
+  "issues": [
+    {
+      "id": "A13-01",
+      "title": "Eleven city pages say MavensFLY is a local travel agency in cities where it has no office",
+      "affected": "The 11 non-Lahore /travel-agency-in-<city> pages: Karachi, Islamabad, Rawalpindi, Faisalabad, Multan, Peshawar, Quetta, Sialkot, Gujranwala, Bahawalpur, Sargodha",
+      "evidence": "grep over the site files: the first sentence of all 12 /travel-agency-in-<city> pages (line 137) reads 'MavensFly is a <City> travel agency …'. Each page also says 'our <City> desk' twice, 'your <City> team' twice and 'our <City> agency' once. Six meta descriptions (Karachi, Islamabad, Faisalabad, Multan, Peshawar and Lahore) begin 'Best Umrah and travel agency in <City>'. The only honest line, 'Our registered office is in Lahore', is inside a closed FAQ item: measured on the local copy at phone size (scratch script faq_pos.cjs) it sits 4 screens down a 6.3-screen page and must be tapped open. The Islamabad page reads 'a Islamabad travel agency', which shows the sentence came from a fill-in-the-city template.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 137,
+          "text": "MavensFly is a Karachi travel agency for Umrah, international tours and visit visas, serving Karachi and all of Pakistan online and on WhatsApp at +92 325 7359610."
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 21,
+          "text": "Best Umrah and travel agency in Karachi: packages, visit visas, tours, flights and hotels from our team."
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 192,
+          "text": "Message our Karachi desk on WhatsApp."
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 188,
+          "text": "<summary>Do you have an office in Karachi?</summary><p>Our registered office is in Lahore."
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-islamabad/index.html",
+          "line": 137,
+          "text": "MavensFly is a Islamabad travel agency"
+        }
+      ],
+      "current": "A visitor from Karachi opens 'Travel agency in Karachi'. The first sentence says MavensFly is a Karachi travel agency and the main button says 'WhatsApp our Karachi desk'. The number is the Lahore number. The truth — the office is in Lahore — appears only if the visitor scrolls four screens and opens the third question.",
+      "why": "It is not true, and the customer finds out on the first call — a poor start for a business that asks strangers to courier passports and send bank transfers. 'Best … agency in Karachi' is a claim nobody can check. And Google's spam rules name 'pages targeted at specific regions or cities that funnel users to one page' as doorway pages, so the wording adds risk without adding enquiries.",
+      "solution": "This week, before any bigger decision on these pages (see A13-02): (1) change the heading to 'Travel agency for <City> customers — served from Lahore'; (2) change the first sentence to 'MavensFLY is a Lahore travel agency that serves <City> customers by WhatsApp, courier and bank transfer'; (3) replace 'our <City> desk', 'your <City> team' and 'our <City> agency' with 'our team'; (4) remove the word 'Best' from the six descriptions; (5) show the 'office is in Lahore' answer as normal text near the top, not inside a closed question; (6) reword the FAQ 'Is MavensFly a registered travel agency in <City>?' so that the answer does not begin with 'Yes'.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Customers in other cities are told the truth up front, so the first WhatsApp conversation starts with trust instead of a correction.",
+      "technical_benefit": "Removes the false-location wording that makes these pages look like doorway pages to Google.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-02",
+      "title": "The 11 non-Lahore 'travel agency in <city>' pages are 88–94% repeated text and nothing links to them: merge them",
+      "affected": "11 /travel-agency-in-<city> pages (all except Lahore); internal linking of all 24 city pages; sitemap.xml lines 112–135",
+      "evidence": "Measured with scratch script sibling.py over evidence/main_text.json (city name swapped for a placeholder, runs of 5 words compared). On the 11 non-Lahore agency pages, 76.0–85.7% of the text also appears on another city's agency page; a further 7.9–11.7% is repeated from the same city's /umrah-packages/<city> page; only 6.3–12.4% (average 9.1%) exists nowhere else on the site. With the city name ignored (scratch script uniq2.py), every one of the 55 pairs among these 11 pages scores 0.59–0.73 for similarity, above the 0.5 line that evidence/INVENTORY.md uses for near-duplicates (its own list shows none of them, only because the city name breaks its match); no pair that includes the Lahore page reaches 0.5, and among the 12 Umrah city pages only 1 pair of 66 does. evidence/inventory.json: every /travel-agency-in-<city> page has exactly one inbound link, from /umrah-packages/<city>, and the reverse; no menu, footer, home page, hub or guide links to any of the 24. Google's spam policy page (https://developers.google.com/search/docs/essentials/spam-policies, read 2 Dec 2026) gives as doorway examples 'pages targeted at specific regions or cities that funnel users to one page' and 'substantially similar pages that are closer to search results than a clearly defined, browseable hierarchy'. Whether Google has acted on these pages is not measured: that needs Search Console.",
+      "quotes": [
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 130,
+          "text": "Travel agency in Karachi. | 437 | yes | 1 / 0 |"
+        },
+        {
+          "root": "console",
+          "file": "docs/SEO-PLAN.md",
+          "line": 90,
+          "text": "NO doorway pages"
+        },
+        {
+          "root": "console",
+          "file": "docs/SEO-PLAN.md",
+          "line": 91,
+          "text": "each page must have unique, real logistics content."
+        },
+        {
+          "root": "site",
+          "file": "sitemap.xml",
+          "line": 115,
+          "text": "<loc>https://mavensflytravel.com/travel-agency-in-karachi</loc>"
+        }
+      ],
+      "current": "Twelve pairs of city pages sit outside the site: each 'travel agency in X' page links only to 'Umrah packages from X' and back. Google finds them through the sitemap; a visitor browsing the site never does. Eleven of the agency pages are the same page with the city name, the airport and four nearby towns changed.",
+      "why": "This is the pattern Google describes as doorway pages. The likely result is that Google ignores them; the worse result is a spam action that hurts the whole site. They also cannot win what they aim at: a search for 'travel agency in Karachi' is answered with a map of agencies that have a Karachi address. The project's own plan says the same: 'NO doorway pages'.",
+      "solution": "My verdict, group by group. (1) KEEP /travel-agency-in-lahore: it is the one true local page (see A13-16). (2) MERGE the other 11 agency pages into their /umrah-packages/<city> page: copy across the two or three lines that are not already there (services list, nearby towns), add permanent redirects /travel-agency-in-<city> → /umrah-packages/<city> in nginx.conf, and remove the 11 addresses from sitemap.xml. (3) KEEP the 12 /umrah-packages/<city> pages and bring them into the site: link them from /umrah-packages under a heading such as 'Departing from your city'. (4) ADD one honest section or page, 'Cities we serve from Lahore', that explains courier, WhatsApp and bank transfer and links to the 12. (5) If the owner prefers to keep the 11 agency pages, each needs a true title and at least half its text unique and factual; that is more work for less return. (6) Never create a Google profile, an address or a phone number for a city without an office.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Removes a spam risk from the whole site and leaves one strong, honest page per city instead of two weak ones.",
+      "technical_benefit": "Eleven near-duplicate URLs leave the index through redirects; the surviving city pages gain internal links and stop being isolated islands.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-03",
+      "title": "24 city pages tell Google there is a separate travel agency called 'MavensFly Travel & Tours — <City>'",
+      "affected": "Structured data (hidden business data) on all 12 /travel-agency-in-<city> and all 12 /umrah-packages/<city> pages",
+      "evidence": "evidence/inventory.json: 24 pages carry a second TravelAgency block with an id ending '#localbusiness' and the name 'MavensFly Travel & Tours — <City>'. 22 of them (every city except Lahore) have no address; Google's local business documentation (https://developers.google.com/search/docs/appearance/structured-data/local-business, read 2 Dec 2026) lists address and name as the two required fields. The repository's own checker explains the intention: the block has no address 'because there is no office in Multan and claiming one is a false local signal' (tool/seo/check_schema.mjs lines 15–19). The type and the name still describe a travel agency in that city. Not tested in Google's Rich Results Test.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 86,
+          "text": "\"@type\":\"TravelAgency\",\"@id\":\"https://mavensflytravel.com/travel-agency-in-karachi#localbusiness\",\"name\":\"MavensFly Travel & Tours — Karachi\""
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/karachi/index.html",
+          "line": 86,
+          "text": "\"@id\":\"https://mavensflytravel.com/umrah-packages/karachi#localbusiness\",\"name\":\"MavensFly Travel & Tours — Karachi\""
+        },
+        {
+          "root": "console",
+          "file": "tool/seo/check_schema.mjs",
+          "line": 18,
+          "text": "because there is no office in Multan and claiming one is a false"
+        }
+      ],
+      "current": "Behind each city page, hidden data describes a travel-agency business named after that city, as a child of the Lahore company.",
+      "why": "TravelAgency is a kind of local business. Declaring eleven more of them, named after cities with no office, is the data version of a fake branch. Google asks that this data be a true picture of the business; misleading data can cost the site its enhanced search results, and it contradicts the one honest sentence on the page.",
+      "solution": "On the 22 non-Lahore pages replace the block with a Service: service type 'Umrah packages' (or 'Travel agency services'), provider pointing at the main agency (the block whose id ends '/#agency') and areaServed set to the city. That says the true thing: a service offered to Karachi by a Lahore agency. On the two Lahore pages delete the extra block; the main agency block already is the Lahore business. Nothing a visitor sees changes.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The site stops describing branches that do not exist, which protects it if a customer or a competitor reports it.",
+      "technical_benefit": "One business entity instead of 25, and no local-business blocks missing a required field.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-04",
+      "title": "No map, no 'get directions' link, no landmarks and no parking note anywhere on the site",
+      "affected": "/contact, the footer address on 168 pages, the home page 'Visit us' block, /about, /travel-agency-in-lahore",
+      "evidence": "grep over every HTML and JS file for maps.google, google.com/maps, goo.gl, g.page, geo coordinates, 'directions' and 'parking': no map and no map link in any file (the only iframe is the analytics one). Rendered check on the local copy at phone width (scratch script dom_check.cjs): /contact, /, /about and /travel-agency-in-lahore have 0 map links and 0 embedded maps; the address is plain text that cannot be tapped. The old storefront did have it: its contact screen and footer opened the office in the phone's map app (lib/features/contact/contact_screen.dart line 153, lib/core/widgets/footer.dart line 218). /contact has 190 words (evidence/INVENTORY.md line 620). Directions exist only on /travel-agency-in-lahore, in one sentence. One office photo (assets/office.jpg, an indoor corridor with a standing banner) is reused on 10 pages; there is no photo of the building, the entrance, the signboard or the staff.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 140,
+          "text": "<div class=\"row\"><b>Address</b><span>3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Rd, Township Block 1 Sector B1, Lahore 54770</span></div>"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/contact/contact_screen.dart",
+          "line": 153,
+          "text": "onTap: () => openExternal(AppConstants.mapsUrl),"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/constants/app_constants.dart",
+          "line": 65,
+          "text": "Opens the office location in the user's map app."
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 620,
+          "text": "- `/contact`: 190 words"
+        }
+      ],
+      "current": "The address is printed as text. A customer on a phone cannot tap it to open Maps, sees no map, and is told nothing about which entrance, lift or floor to use, what is nearby, or where to park.",
+      "why": "The site's own promise is 'A Lahore office you can walk into', with cash payment at the office. A third-floor office is hard to find from a line of text. For Google, a map link, a matching address and real photos on the website are the proof that the business really is at that address — the base of any 'near me' visibility.",
+      "solution": "On /contact, the home 'Visit us' block, the footer and /travel-agency-in-lahore: (1) make the address a 'Get directions' link to the business's own Google Maps listing — the owner copies the 'Share' link from the profile; until then use a Maps search link for the name and address, as the old storefront did; (2) add a small map picture that opens Maps when tapped (a picture, not an embedded live map, so the page stays fast); (3) add three short lines: the nearest landmarks, which entrance and lift to take to the 3rd floor, and where to park — the owner supplies these; (4) add 4–6 real photos: the building from the road, the entrance and signboard, the reception desk, the team. Show the design to the owner before it goes live.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Customers who want to pay cash or meet the team can find the office in one tap; fewer 'where exactly are you?' calls.",
+      "technical_benefit": "Gives Google on-page confirmation of the location and gives the contact page real content (it has 190 words today).",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "visual",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-05",
+      "title": "Opening hours are stated nowhere, and the site contradicts itself: 'walk into', 'by appointment', '24/7'",
+      "affected": "Home page, /contact, /travel-agency-in-lahore, 12 city pages, 19 /apply-visa pages, 3 /book pages, /about, structured data",
+      "evidence": "grep over all HTML and JS for opening, office or working hours, weekday names and am/pm times: no opening hours anywhere, and none in the structured data. What the site does say: 'A Lahore office you can walk into.' (index.html line 281); 'Visit the office, call, or send an enquiry' (contact/index.html line 131); 'Visits are by appointment' (travel-agency-in-lahore/index.html lines 170 and 202); '24/7 human support' on 22 pages (19 /apply-visa and 3 /book); '24/7 Personal Support' on /about (line 152); 'Real consultants on WhatsApp, seven days a week' on the 12 /travel-agency-in-<city> pages.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 281,
+          "text": "<h2>A Lahore office you can walk into.</h2>"
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-lahore/index.html",
+          "line": 170,
+          "text": "Visits are by appointment — message us first so a consultant is free when you arrive."
+        },
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 207,
+          "text": "<span>24/7 human support</span>"
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 149,
+          "text": "Real consultants on WhatsApp, seven days a week"
+        }
+      ],
+      "current": "A customer cannot tell when the office is open or when a person will answer. One page invites them to walk in, another says appointment only, and others promise a human at any hour.",
+      "why": "People travel across Lahore to pay cash. If they arrive at a closed door they do not come back. Google's profile needs real hours too — or none at all if visits are strictly by appointment — and the website and the profile must say the same thing. '24/7 human support' is a promise that will be tested at 3 a.m. by a pilgrim with a problem in Makkah.",
+      "solution": "The owner decides the real pattern: office days and hours for walk-ins (or appointment only), and the hours when WhatsApp is really answered. Then say it once, in the same words, on /contact, in the footer, on the Lahore page, on the Google profile and in the structured data. Replace '24/7' and 'walk into' with whatever is true. I have not suggested any hours because I do not know them.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "No wasted trips to a closed office and no broken promise about round-the-clock support.",
+      "technical_benefit": "Website, structured data and Google profile carry identical hours — one of the facts Google compares.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-06",
+      "title": "Main business data for Google: the logo link is broken (404) and the map point, hours, photo and map link are missing",
+      "affected": "The TravelAgency structured data block on 167 pages (every real page except the 404 page)",
+      "evidence": "evidence/inventory.json: one identical TravelAgency block is on 167 pages. It holds name, alternateName, slogan, url, logo, telephone, areaServed 'PK', address, sameAs (3 social profiles) and makesOffer (3 services). It does not hold geo (map coordinates), openingHoursSpecification, hasMap, image, priceRange, email or legalName. The logo address is wrong: $ curl -s -o /dev/null -w '%{http_code}' https://mavensflytravel.com/logo.png returned 404 on 2 Dec 2026; the real file is https://mavensflytravel.com/assets/logo.png (200). Google's local business documentation (read 2 Dec 2026) recommends geo with at least 5 decimal places, openingHoursSpecification, priceRange, telephone and url.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 51,
+          "text": "\"logo\": \"https://mavensflytravel.com/logo.png\","
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 53,
+          "text": "\"areaServed\": \"PK\","
+        },
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 62,
+          "text": "\"sameAs\": ["
+        }
+      ],
+      "current": "Google is told the name, address, phone and three social profiles. It is not told where the office is on the map, when it is open or what it looks like, and the logo it is pointed to does not exist.",
+      "why": "This block is how the website confirms to Google the same facts the Google profile shows. The more of them match — map point, hours, photo — the more confidently Google ties the site to the profile. A broken logo link means Google cannot show the logo beside the business name.",
+      "solution": "Change the block field by field. FIX NOW, nothing visible changes: logo → https://mavensflytravel.com/assets/logo.png; add image → the office photo(s); areaServed → Country 'Pakistan' instead of the bare code 'PK'; add paymentAccepted 'Bank transfer, Cash' and currenciesAccepted 'PKR' (the site already says both). ADD WHEN THE OWNER SUPPLIES THE FACT: geo → latitude and longitude copied from the office's Google Maps pin, 5 or more decimals (do not guess); hasMap → the profile's Maps link; openingHoursSpecification → the real days and hours (leave out if appointment only); email → a business email; legalName → the registered company name; name → the one public name chosen in A13-07; foundingDate → only once the year is settled (A13-15); sameAs → add the Google Maps profile link and any other real profile. KEEP: address, telephone, url, makesOffer. NEVER ADD: star ratings or reviews of your own business — Google does not accept them on a company's own site, and the repository's checker already blocks it.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "A fuller, correct business card for Google, at no cost and with nothing changing on screen.",
+      "technical_benefit": "A valid logo, plus the recommended local-business fields (geo, hours, image) that are missing today.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-07",
+      "title": "The business name is written at least seven ways; the registered name on the bank accounts differs from the one given to Google",
+      "affected": "Structured data name on 167 pages; visible text on 168 pages; bank details on 19 /apply-visa pages; owner documents",
+      "evidence": "Counts from the site's 174 HTML files: 'MavensFLY Travel & Tours' 1,008 times on 168 pages (the visible brand); 'MavensFly Travel & Tours' 376 times on 168 pages (titles, share tags); 'MavensFly Travel And Tours Pvt Ltd' 206 times on 167 pages (the name given to Google, and the 'Status' line); 'MavensFly Travel And Tours (Pvt) Ltd' once (Lahore page); 'MavensFly Travel & Tours — <City>' on 24 pages; 'MavensFly Travel' as a title ending on 12 pages; and the bank account titles 'MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)' and '… SMC PVT LTD' on 19 pages each. The logo and the banner in the office photo read 'Mavens FLY — Travel and Tours' (two words). The owner's to-do file says the Google profile is found under 'Mavens FLY Travel And Tours' (docs/OWNER-TODO.md line 133); the directory kit says to use 'MavensFly Travel And Tours (Pvt) Ltd' (docs/BACKLINKS.md line 10); a public job-board profile (https://www.mustakbil.com/companies/company/138370) reads 'Mavensfly Travel and Tours'.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 47,
+          "text": "\"name\": \"MavensFly Travel And Tours Pvt Ltd\","
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/azerbaijan/index.html",
+          "line": 205,
+          "text": "<b>MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)</b>"
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-lahore/index.html",
+          "line": 168,
+          "text": "MavensFly Travel And Tours (Pvt) Ltd</b>"
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 133,
+          "text": "Search **\"Mavens FLY Travel And Tours\"** on Google"
+        },
+        {
+          "root": "console",
+          "file": "docs/BACKLINKS.md",
+          "line": 10,
+          "text": "- **Name:** MavensFly Travel And Tours (Pvt) Ltd — display \"MavensFly Travel & Tours\""
+        }
+      ],
+      "current": "The logo, the office banner, the bank accounts and (according to the to-do file) the Google profile say 'Mavens Fly' as two words. The website text, and the name it gives Google, say 'MavensFly' or 'MavensFLY' as one word. The company type is 'Pvt Ltd' on the site but 'SMC-Private' on the bank accounts.",
+      "why": "Google decides that a website, a map listing and a directory entry are the same business by matching name, address and phone. Every different spelling weakens that match. For customers there is a second problem: they are asked to transfer money to an account whose title does not exactly match the company name shown on the site, and that is the moment people hesitate.",
+      "solution": "The owner confirms three things: the exact registered name on the SECP certificate, the exact name on the office signboard, and the exact name on the Google profile. Then use two forms only. PUBLIC NAME — the same on the signboard, the Google profile, Facebook, Instagram, directories and the structured data 'name'. LEGAL NAME — exactly as registered, used for the 'Government Registered' line, the bank details and the structured data 'legalName'. Put the other spellings people type ('MavensFly', 'MavensFLY', 'Mavens Fly') in 'alternateName'. The logo styling does not have to change. Do not rename a verified Google profile unless the name on it is wrong: a name edit can trigger re-verification.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "One recognisable name everywhere, and a bank-transfer screen that matches the company name the customer was shown.",
+      "technical_benefit": "A consistent name for Google's matching of the site, the profile and other listings.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-08",
+      "title": "The address is written six ways; the footer on 168 pages uses the shortened form the project's own rule warns against",
+      "affected": "Footer on 168 pages; address rows on /contact, the home page and /about; cash-payment notes on 24 pages",
+      "evidence": "Counts from the site's HTML files: the structured data uses '…51-B Main Maulana Shaukat Ali Road, Township, Block 1, Sector B1' (169 times, 167 pages). The footer and the contact rows use '…Shaukat Ali Rd, Township Block 1 Sector B1, Lahore 54770' (179 times, 168 pages). Four more forms appear: 'Township (Block 1, Sector B1)', 'Township Block 1, Sector B1', a three-line block on the Lahore page, and the short '3rd Floor, City Star Centre, Township, Lahore' (43 times, 24 pages). The project's own rule: any variation, 'abbreviating \"Road\" to \"Rd\"' included, 'splits your citation signal' (docs/BACKLINKS.md line 22), and '\"Rd\" here against \"Road\" there weakens the match' (lib/core/constants/app_constants.dart line 52). The phone number has no such problem: one number, 502 visible uses, always '+92 325 7359610'.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 188,
+          "text": "3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Rd, Township Block 1 Sector B1, Lahore 54770</p>"
+        },
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 56,
+          "text": "\"streetAddress\": \"3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township, Block 1, Sector B1\","
+        },
+        {
+          "root": "console",
+          "file": "lib/core/constants/app_constants.dart",
+          "line": 52,
+          "text": "\"Rd\" here against \"Road\" there weakens the match"
+        },
+        {
+          "root": "console",
+          "file": "docs/BACKLINKS.md",
+          "line": 22,
+          "text": "abbreviating \"Road\" to \"Rd\""
+        }
+      ],
+      "current": "It is the same address every time, but the punctuation and 'Rd' or 'Road' differ between what visitors read and what Google is told.",
+      "why": "The effect is small — Google understands 'Rd' — but the fix is a copy-and-paste, and the address on the site should be the exact string the owner pastes into Google, Bing, Apple and every directory.",
+      "solution": "Use one string wherever a full address is shown: '3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township, Block 1, Sector B1, Lahore 54770, Pakistan' — after the owner confirms the building name and the road against the Google Maps pin (A13-15). The short form is fine inside running text such as payment notes.",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "One address to copy and paste for every listing, with no room for typing slips.",
+      "technical_benefit": "The visible address matches the structured data and the listings character for character.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-09",
+      "title": "Reviews: the site says 'No reviews published yet', sends new reviews to a private WhatsApp chat, and nothing links to /reviews",
+      "affected": "/reviews, /about, the whole site",
+      "evidence": "reviews/index.html line 137: 'No reviews published yet.' Both 'Share Your Review' buttons (lines 140 and 149) open a WhatsApp chat with a pre-filled message; nothing on the site points to a Google review page. evidence/inventory.json: /reviews has 0 inbound links, so it is reachable only from sitemap.xml (evidence/INVENTORY.md line 394 lists it as an orphan). /about shows '10K+ Happy Travelers' (line 150). grep: no star ratings and no review markup anywhere, which is correct. The owner's to-do file says the Google profile already holds reviews: 'You have 4 — aim for 20+' (docs/OWNER-TODO.md line 144) — a note in the repository that I could not verify. Web search on 2 Dec 2026 found no reviews of the business on Google, Trustpilot or Tripadvisor.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "reviews/index.html",
+          "line": 137,
+          "text": "<h3>No reviews published yet.</h3>"
+        },
+        {
+          "root": "site",
+          "file": "reviews/index.html",
+          "line": 140,
+          "text": "want%20to%20share%20my%20review%3A%20\" target=\"_blank\" rel=\"noopener\">Share Your Review →</a>"
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 150,
+          "text": "Happy Travelers</div>"
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 144,
+          "text": "You have 4 — aim for 20+. Reply to every review."
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 113,
+          "text": "Traveler Reviews. | 79 | yes | 0 / 0 |"
+        }
+      ],
+      "current": "A visitor who looks for reviews finds an empty page, if they find it at all. A customer who wants to leave one is sent to WhatsApp, where nobody else will ever read it. If real Google reviews exist, the website hides them.",
+      "why": "Reviews are the first thing a stranger checks before sending a passport and a bank transfer, and one of the main things Google uses to decide which local business to show. A WhatsApp review helps with neither. And '10K+ happy travellers' beside 'no reviews yet' reads worse than saying nothing.",
+      "solution": "An honest review routine, no shortcuts. (1) The owner copies the review link from the Google profile ('Ask for reviews'). (2) Every customer gets the same short WhatsApp message with that link two or three days after they return or their visa arrives — every customer, not only the happy ones; Google forbids picking. (3) No discount, gift or refund in return for a review; no reviews from staff or family; never write one for a customer. (4) Reply to every review within two days, politely and without private details. (5) On /reviews replace the WhatsApp button with 'Review us on Google' and add 'Read our reviews on Google'; show a customer's words on the page only with their written permission, first name and city, unedited. (6) Link /reviews from the footer and the home page. (7) Keep star ratings out of the site's structured data. (8) Remove or prove '10K+ Happy Travelers'.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Real, public proof from real customers — the cheapest trust the business can earn — and better visibility on Google Maps.",
+      "technical_benefit": "A steady flow of Google reviews is a direct local ranking signal; /reviews stops being an orphan page.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-10",
+      "title": "The Google Business Profile could not be found or checked from outside: the owner must confirm it and complete the checklist",
+      "affected": "Google Business Profile (inside the owner's Google account)",
+      "evidence": "Web research on 2 Dec 2026 (full log: web-research-log.txt in my scratch folder). Seven searches for the business name in its different spellings, for its phone number, and for the name with 'reviews', 'Google Maps', Trustpilot, Tripadvisor and BusinessList: no Google profile, map listing, review page or directory entry appeared — only the company's own pages and one job-board profile (https://www.mustakbil.com/companies/company/138370). Two general searches ('travel agency Township Lahore Umrah packages Maulana Shaukat Ali Road' and 'best Umrah travel agents in Lahore 2026') did not return MavensFLY. The search tool is a general web index, not Google Pakistan, and Google Maps itself returns only a script shell to audit tools, so this is 'not found in search', not 'does not exist'. The owner's to-do file says 'Your profile already exists (5★, verified)' (docs/OWNER-TODO.md line 133) — a note in the repository that I could not see for myself.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 133,
+          "text": "Your profile already exists (5★, verified). It just needs a description, regular posts, and more reviews."
+        }
+      ],
+      "current": "Unknown. The profile may be live and verified; I cannot see its name, category, map pin, hours, photos, description or reviews, and I cannot see where MavensFLY ranks on the map in Lahore.",
+      "why": "For 'travel agent near me' and 'Umrah agent in Lahore', Google shows a map with three businesses before any website. Only the profile can put MavensFLY there; the website can only support it. An unfinished profile, or one whose details differ from the website, wastes the one real advantage the business has: an actual office.",
+      "solution": "The owner opens the profile and works through the checklist in my report (section 'Google Business Profile checklist'). In short: confirm it is verified and who owns it; the name exactly as on the signboard, with no city or keywords; first category 'Travel agency'; the exact address with the pin on the building; real hours; phone +92 325 7359610; the website link; services with the same prices as the site; a truthful description; ten or more real photos including the building and signboard; a weekly post; the review routine from A13-09; the cities served added as a service area, never as extra addresses; and a check for duplicate profiles. Then send screenshots, or add a manager, so the website can be matched to it.",
+      "severity": "High",
+      "status": "needs-owner-data",
+      "business_benefit": "A complete, accurate profile is the single biggest lever for local enquiries, and it costs nothing.",
+      "technical_benefit": "The website structured data can then be matched to the profile exactly: name, address, map pin, hours and Maps link.",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Google"
+    },
+    {
+      "id": "A13-11",
+      "title": "The profile description the owner was told to paste says 'licensed' and '15+ countries'; both conflict with the website",
+      "affected": "docs/OWNER-TODO.md Task 2 (text for the Google profile); possibly the live Google profile",
+      "evidence": "docs/OWNER-TODO.md line 136 gives the text to paste into the Google profile. It begins 'MavensFly Travel & Tours is a licensed Lahore-based travel agency' and says 'visit-visa assistance for 15+ countries'. The project's own rule allows only the status 'Government Registered': 'no licence number, no department, no \"licensed\" claim — those need the real DTS number' (lib/core/constants/app_constants.dart lines 7–10). The website says 19 countries (evidence/INVENTORY.md line 164: 'Visit Visas from Pakistan — 19 Countries'). Whether this text is on the live profile today: not seen.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 136,
+          "text": "MavensFly Travel & Tours is a licensed Lahore-based travel agency serving pilgrims and travellers across Pakistan."
+        },
+        {
+          "root": "console",
+          "file": "docs/OWNER-TODO.md",
+          "line": 136,
+          "text": "visit-visa assistance for 15+ countries"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/constants/app_constants.dart",
+          "line": 9,
+          "text": "no licence number, no department, no \"licensed\" claim — those need"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 164,
+          "text": "Visit Visas from Pakistan — 19 Countries | MavensFly (52)"
+        }
+      ],
+      "current": "If the owner followed the instructions, the Google profile makes a claim ('licensed') that the website was deliberately stopped from making, and gives a different number of visa countries.",
+      "why": "A profile description is public, and it is what Google may quote. 'Licensed' without a licence number is the claim the project's own compliance note warns about, and facts that differ between the profile and the site make both look careless.",
+      "solution": "Correct the text in docs/OWNER-TODO.md and on the live profile: replace 'licensed' with the wording the site uses ('Government Registered') until a licence number can be shown beside it, and '15+ countries' with '19 countries'. Keep the rest. If a DTS licence number exists, show the number itself on the site and on the profile.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The Google profile says only what the business can prove, and matches the website.",
+      "technical_benefit": "Consistent facts between the profile and the site; an unsupported claim is removed from a public listing.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "Mavensflymainwebsitenew"
+    },
+    {
+      "id": "A13-12",
+      "title": "City pages promise local operations (monthly Karachi group departures, local document collection, Pashto help) only the owner can confirm",
+      "affected": "/umrah-packages/karachi, /islamabad, /multan, /peshawar, /lahore, /quetta, /faisalabad and the other city pages",
+      "evidence": "Read from the page files. Karachi: 'We operate monthly group departures from Karachi with a group leader' and 'with local document collection and airport transfer arranged for you' (umrah-packages/karachi/index.html lines 186–187). Islamabad: 'Coordinated monthly group departures leave from Islamabad with a leader'. Multan: 'We arrange monthly and seasonal group departures from Multan'. Peshawar: 'Group departures for Peshawar and KP run monthly' and 'Can you help in Pashto? Yes.' (line 224). Quetta: packages 'start at PKR 285,000 …' including 'return airfare from Quetta International Airport (UET)' (line 137) — the same price as Lahore, although the same page says most Quetta travellers first fly to Karachi. Karachi: 'A large share of our travelers have never been to our office.' I have no way to check any of these.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/karachi/index.html",
+          "line": 186,
+          "text": "We operate monthly group departures from Karachi with a group leader, scaling up for Rajab, Shaban and Ramadan"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/karachi/index.html",
+          "line": 187,
+          "text": "with local document collection and airport transfer arranged for you."
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/peshawar/index.html",
+          "line": 224,
+          "text": "<summary>Can you help in Pashto?</summary><p>Yes."
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/quetta/index.html",
+          "line": 137,
+          "text": "return airfare from Quetta International Airport (UET)"
+        }
+      ],
+      "current": "The pages describe an operation with regular group departures, group leaders and document collection in several cities, run from one Lahore office.",
+      "why": "These are the specific promises that make a Karachi or Peshawar customer choose MavensFLY. If any is not delivered, the customer has it in writing. If all are true, they are strong selling points and deserve dates and details.",
+      "solution": "The owner goes through the list city by city and marks each claim true or not. Keep the true ones and make them concrete (the next group departure date, who collects documents and how). Reword the rest to what really happens, for example 'private departures on your dates; group departures leave from Lahore'. For Quetta, show the real starting price with the connection included.",
+      "severity": "Medium",
+      "status": "needs-owner-data",
+      "business_benefit": "City pages that promise only what the Lahore team actually delivers: fewer disputes and stronger selling points.",
+      "technical_benefit": "Verified, specific facts are what make a city page useful rather than a doorway page.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-13",
+      "title": "The contact description promises Facebook, Instagram and TikTok, but the site shows no social links and no email address",
+      "affected": "/contact description; footer and contact block on every page",
+      "evidence": "contact/index.html line 21, the description shown in Google results: '… Lahore office, inquiry form, Facebook, Instagram and TikTok. Pakistan-wide.' grep for links to facebook, instagram, tiktok, youtube or linkedin in all 174 HTML files: 0 visible links; the three profile addresses exist only inside the hidden structured data (167 pages). grep for mailto: or a company email address: none — the only email-like strings are form placeholders. The rendered check on the local copy (scratch script dom_check.cjs) confirms 0 social links and 0 email links on /contact.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 21,
+          "text": "Lahore office, inquiry form, Facebook, Instagram and TikTok. Pakistan-wide."
+        },
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 63,
+          "text": "\"https://www.facebook.com/profile.php?id=61570379166128\","
+        }
+      ],
+      "current": "Someone who clicks through from Google expecting the Facebook or Instagram page finds no link to it. There is no email address for customers who prefer one, or for the directories and forms that require one.",
+      "why": "Active social pages are part of how people check that a travel agent is real. Linking to them visibly, and using the same links on the Google profile, also helps Google connect those pages to the business. The description should not promise what the page does not have.",
+      "solution": "Add small Facebook, Instagram and TikTok links to the footer and the contact page (the owner approves the look), using the same addresses as the structured data; if the Facebook page has a username, use that address instead of the long numeric one. Add a business email address if the owner has one. Otherwise change the description to match the page.",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "Visitors can check the business's social pages in one tap.",
+      "technical_benefit": "Visible links that match the sameAs list strengthen the tie between the site and its profiles.",
+      "effort": "S",
+      "approval": "owner-visual",
+      "change_type": "visual",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-14",
+      "title": "Searching the business name still shows old-site pages; two now give 'Page not found' and the old About link lands on Tours",
+      "affected": "Old addresses /umrah-packagesdetails, /donate-and-apply-umrah-for-free and /mavensfly; the redirect list in nginx.conf",
+      "evidence": "Web searches on 2 Dec 2026 for the business name and for its phone number returned mavensflytravel.com pages with old titles and addresses: /umrah-packagesdetails ('Umrah Packages with Mavensfly Travel'), /donate-and-apply-umrah-for-free, /mavensfly and /about-mavensfly (both 'About MavensFly'), and the home page as 'Mavensfly Travel: Umrah Packages & Tours'. Live check with curl the same day: https://mavensflytravel.com/umrah-packagesdetails → 404; https://mavensflytravel.com/donate-and-apply-umrah-for-free → 404; https://mavensflytravel.com/mavensfly → 301 to /tours, although the old page was an About page (nginx.conf line 60). The search tool is a general web index, not Google itself: it shows what one index still holds. Search Console would show Google's own view; that belongs to the indexing specialist.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 60,
+          "text": "rewrite ^/mavensfly$ /tours permanent;"
+        }
+      ],
+      "current": "Someone who searches the business name can land on a dead page, or click 'About MavensFly' and arrive on the tours list.",
+      "why": "A name search is made by people who have already heard of the business — the warmest visitors there are. A 'Page not found' at that moment looks like a business that has closed or moved.",
+      "solution": "Add permanent redirects in nginx.conf: /umrah-packagesdetails → /umrah-packages, and /mavensfly → /about (not /tours). For /donate-and-apply-umrah-for-free the owner says whether the free-Umrah programme still runs: if yes it needs a page, if no redirect it to /umrah-packages. Then check the 'Not found' report in Search Console for other old addresses.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "People who search for the business by name always land on a working page.",
+      "technical_benefit": "Old indexed URLs pass their value to live pages instead of returning 404.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-15",
+      "title": "Public facts disagree: founding year (2014 on the site, 2022 on a job board) and the building's name and road",
+      "affected": "/about; the address everywhere; the Google profile's opening date; future listings",
+      "evidence": "about/index.html line 138 says 'Trusted since 2014' and line 149 '10+ Years of Expertise'. The company's public employer profile at https://www.mustakbil.com/companies/company/138370 (read 2 Dec 2026) shows 'Founded Jan 2022'. The site writes the building as 'City Star Centre, 51-B Main Maulana Shaukat Ali Road, Township'. Public pages describe a 'City Star Shopping Centre', 'Center' or 'Mall' on 'Peco Road' or 'Model Town Link Road': https://www.zameen.com/blog/city-star-shopping-centre-lahore.html (14 Sep 2021), https://wall.pk/lahore/city-star-shopping-center/ (updated 14 Oct 2026) and one entry in the Punjab tourist-services list https://dts.punjab.gov.pk/system/files/RENEWED.pdf (27 Feb 2026) for another agency at 'City Star Shopping Mall, Peco Road'. I could not confirm that this is the same building. A search of OpenStreetMap on 2 Dec 2026 returned nothing for 'City Star Centre, Township, Lahore'.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 138,
+          "text": "Trusted since 2014"
+        }
+      ],
+      "current": "Two different start years are public. The office building appears under at least three names and two road descriptions, and the site uses a fourth.",
+      "why": "Google's profile asks for an opening date and a map pin on a named building. If the site, the profile and other listings disagree, Google trusts each a little less — and a customer in a rickshaw may be taken to the wrong road.",
+      "solution": "The owner confirms the year the business started, and the building's name and road exactly as the Google Maps pin shows them. Use that single version on the site, the Google profile and every listing, and correct the job-board profile. If the building is commonly known by another name, add it in brackets on the contact page, for example 'City Star Centre (City Star Shopping Centre)'.",
+      "severity": "Medium",
+      "status": "needs-owner-data",
+      "business_benefit": "One set of facts everywhere; customers and couriers find the right building.",
+      "technical_benefit": "Consistent business facts (founding date, address) across the site, the profile and other listings.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-16",
+      "title": "Make /travel-agency-in-lahore the real local landing page and link it from the home page, contact page and footer",
+      "affected": "/travel-agency-in-lahore, the home page, /contact, the footer",
+      "evidence": "evidence/inventory.json: /travel-agency-in-lahore has one inbound link, from /umrah-packages/lahore, and none from the menu, footer, home page, /contact or /about (evidence/INVENTORY.md line 131 shows '1 / 0'). The home page title is 'MavensFly — Umrah Packages, Tours & Visas from Pakistan': the word Lahore is not in the title or the main heading. The Lahore page is the only page with a line of directions, the legal-name block and the note about visiting; 48% of its text is unique among the city pages (scratch script uniq2.py).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 20,
+          "text": "<title>MavensFly — Umrah Packages, Tours &amp; Visas from Pakistan</title>"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 131,
+          "text": "Travel agency in Lahore. | 578 | yes | 1 / 0 |"
+        }
+      ],
+      "current": "The one page that truthfully answers 'travel agency in Lahore' is hidden: no visitor browsing the site can reach it, and Google sees only one page pointing to it.",
+      "why": "This is the search the business can actually win, because the office is really there. A Lahore page that the site itself treats as unimportant will be treated the same way by Google.",
+      "solution": "Link the Lahore page from the home page 'Visit us' block, from /contact and from the footer ('Our Lahore office'). Give it the map, directions, landmarks, parking, hours and photos from A13-04 and A13-05, plus 'Read our Google reviews'. Add neighbourhood detail that is true: how to reach the office from Township, Johar Town, Model Town, Faisal Town and Garden Town. Consider adding 'Lahore' to the home page title (a decision for the on-page specialist). Point the Google profile's website link at the home page or at this page, and keep that choice.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "A strong, findable page for the one city where MavensFLY can win local searches.",
+      "technical_benefit": "Internal links and local content are concentrated on the one true local page.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A13-17",
+      "title": "List the business on the other map services and a few real Pakistani directories, with the identical name, address and phone",
+      "affected": "Bing Places, Apple Business Connect, OpenStreetMap, BusinessList.pk and the other targets in docs/BACKLINKS.md",
+      "evidence": "Web searches on 2 Dec 2026 for the business name and for its phone number returned no directory, map or review-site listing — only the company's own pages and one job-board profile. OpenStreetMap has no entry for the building. docs/BACKLINKS.md already lists sensible targets (from line 33: Bing Places, Apple Business Connect, Trustpilot, Tripadvisor, BusinessList.pk and others) and warns against bulk submissions. Whether any listing was ever created: unknown.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/BACKLINKS.md",
+          "line": 33,
+          "text": "**Bing Places for Business**"
+        }
+      ],
+      "current": "As far as web search shows, the business is listed nowhere except its own site, its social pages and one job board.",
+      "why": "Other maps and directories are where Google and AI assistants double-check that a business exists at its address. A handful of real listings with identical details is enough; dozens of thin ones do harm.",
+      "solution": "After the name and address are settled (A13-07, A13-15): create Bing Places (it can import from the Google profile) and Apple Business Connect first, then BusinessList.pk and two or three others from docs/BACKLINKS.md — one a day, pasting the same details, the same category and the same photos. Add the building and the business to OpenStreetMap. Never pay for bulk 'directory submission' packages.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "The business appears on Apple Maps, Bing and the Pakistani directories that customers and AI assistants consult.",
+      "technical_benefit": "Consistent third-party listings that support the Google profile.",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Other"
+    }
+  ]
+}

@@ -1,0 +1,910 @@
+{
+  "agent": "08",
+  "agent_name": "On-page SEO & Keyword Strategy",
+  "summary": "The writing on most pages is honest, specific and well titled: every page has its own title and description, prices are stated up front, and the Ramadan 2027 and city Umrah pages are aimed at real searches. The problem is structure, not prose: 89 of the 168 pages cannot be reached by links from the home page, the Visas page sends customers to WhatsApp instead of the 19 country pages (and lists every country twice), and several search needs are split across competing pages — ten pages for three Umrah products, five for the Umrah visa, two per city. In December 2026, 37 titles still say 2026, the Hajj page urges action before a deadline that passed on 30 November, and builder's notes such as \"Live URL\" and \"placeholder wording\" are shown to customers. In 24 searches run on 2 December 2026 the site did not appear once, not even for its own name; that was a US-based search tool, so the owner needs Google Search Console to see the true picture in Pakistan.",
+  "scope_covered": [
+    "Title, description, main heading, sub-headings, opening text and word count of all 167 indexable pages (evidence/inventory.json, evidence/main_text.json), with the source files opened for every page quoted",
+    "A keyword-to-page map for all 167 indexable pages: search need, intent, current title, verdict, recommended title, heading and description (full table in the report)",
+    "Overlap and cannibalisation: the 179 near-duplicate pairs in inventory.json, the 12 travel-agency city pages, the 12 Umrah city pages, the duration pages, /umrah-packages v /services, /visas v /apply-visa, the Umrah-visa, Ramadan and cost clusters — including my own similarity measurements on main_text.json",
+    "Internal links to each target page: link lists in inventory.json plus a browser crawl of the local copy from the home page (79 of 168 pages reachable)",
+    "Year and season: every title, description and heading containing 2026 or 2027; the Ramadan 2027 and Hajj 2027 pages read against today's date (2 Dec 2026)",
+    "Rendered checks on the local copy http://127.0.0.1:8188 (never the live site): which notes and question blocks are actually visible, the Visas hub card count and link targets",
+    "24 web searches on 2 Dec 2026 for priority queries and brand checks, and a read of four pages that led those results, described not copied",
+    "Screenshots umrah-packages--mobile-s01/s04, visas--mobile-s01/s03 and home--mobile-s01 from the evidence pack"
+  ],
+  "not_covered": [
+    "Real rankings, impressions and clicks: Google Search Console, Bing Webmaster Tools and Google Analytics are not connected",
+    "What a customer in Pakistan sees on Google: the search tool available is US-based and is not Google; Bing and Google result pages could not be read by an automated reader",
+    "Whether Google has indexed the pages at all (another specialist covers indexing)",
+    "Search volume and difficulty for any keyword: not reliably available without a paid keyword tool or Search Console",
+    "Whether the prices, fees, visa rules, Hajj dates, \"monthly group departures\" and \"Government Registered\" statements on the site are true — these are claims on the website, not facts I could verify",
+    "Structured data correctness, page speed, mobile layout, security and the booking and visa forms — covered by other specialists; mentioned here only where they change keyword targeting",
+    "Urdu-language search behaviour and volumes"
+  ],
+  "strengths": [
+    {
+      "what": "Every page has its own title, description and exactly one main heading; no title is over 60 characters and no description over 160.",
+      "evidence": "evidence/INVENTORY.md: Duplicate titles (0 groups), Missing title (0), Missing meta description (0), No H1 (0), More than one H1 (0), Title longer than 60 characters (0), Description longer than 160 characters (0)."
+    },
+    {
+      "what": "Real prices appear in titles, descriptions and the first sentence of the page — exactly what a searcher comparing agents wants to see.",
+      "evidence": "e.g. title of /package/dubai-tour \"Dubai Tour from Lahore — 5 Days from PKR 245,000\"; /umrah-cost-from-pakistan opens \"Umrah from Pakistan costs from PKR 285,000 per person\"; /flights opens with the PKR 150,000–230,000 return fare band (evidence/main_text.json)."
+    },
+    {
+      "what": "The Ramadan 2027 page is a model seasonal page: year and \"price in Pakistan\" in the title, dates, three price bands, nine questions.",
+      "evidence": "ramadan-umrah-packages-2027/index.html line 20: \"Ramadan Umrah Packages 2027 Price in Pakistan | MavensFly\"; 932 words; 16 pages link to it (evidence/inventory.json)."
+    },
+    {
+      "what": "The 12 \"Umrah packages from <city>\" pages contain genuine local detail and say plainly that the office is in Lahore.",
+      "evidence": "umrah-packages/karachi/index.html: \"the office is in Lahore, the service is not\"; airport codes, flight times and nearby towns differ per city; similarity between these pages with the city name neutralised is 0.37 (my measurement on evidence/main_text.json)."
+    },
+    {
+      "what": "Country visa pages are substantial: fee table, documents, common refusal reasons and questions on each.",
+      "evidence": "evidence/inventory.json: /visas/<country> pages run 452–730 words with FAQPage and Service data; e.g. visas/uae/index.html line 155 fee table."
+    },
+    {
+      "what": "Roman-Urdu passages match how many Pakistanis type, and are used sparingly.",
+      "evidence": "umrah-cost-from-pakistan: heading \"Umrah ka kharcha kitna hai?\"; umrah-packages/21-days-umrah: \"21 din ka Umrah package — keemat\" (evidence/inventory.json headings)."
+    },
+    {
+      "what": "Honest wording that should be kept: no invented prices, clear \"from\" rates, \"representative photo\" labels, \"we do not publish a figure we cannot stand behind\".",
+      "evidence": "umrah-packages/5-days-umrah (evidence/main_text.json): \"No fixed 5-day from-price is published here … we do not publish a figure we cannot stand behind.\"; hajj-packages: \"Explainer only — no Hajj packages sold here\"."
+    },
+    {
+      "what": "Old addresses redirect to the right new pages and are kept out of the index.",
+      "evidence": "_redirects in the site repository (/umrah → /umrah-packages, /about-mavensfly → /about …); evidence/INVENTORY.md \"Pages with a noindex robots meta (7)\" lists the six stubs and 404."
+    },
+    {
+      "what": "Guide titles are phrased as the question people ask, and each guide description starts with the direct answer.",
+      "evidence": "e.g. /guides/rawdah-permit \"How to Get a Rawdah Permit in Madinah\"; /guides/how-to-perform-umrah description begins \"Umrah has four essential steps\" (evidence/inventory.json)."
+    },
+    {
+      "what": "The Schengen pages form a proper hub and spokes: five country pages point to one shared Schengen page.",
+      "evidence": "evidence/inventory.json: /visas/schengen is linked from /visas/france, /germany, /greece, /italy and /spain; each says \"see the Schengen hub for the shared checklist\"."
+    }
+  ],
+  "owner_questions": [
+    "Which prices on the site still hold for travel in 2027 (Umrah PKR 285,000 / 425,000 / 695,000; city prices; tour prices; visa fees)? The year in 37 titles should only change once you confirm.",
+    "Do you sell 21-day or 28-day Umrah packages outside the Ramadan offer? If yes, at what price? If no, the 21-day page should be removed.",
+    "Hajj: do you arrange Hajj through a licensed Hajj Group Organiser, or only advise? What can someone who missed the 2027 deadlines still do?",
+    "Is the Ramadan installment offer still open for Ramadan 2027, and on what payment dates? Is PKR 550,000 really the price for 3-star, 4-star and 5-star alike?",
+    "Are you content to remove the 11 \"Travel agency in <city>\" pages for cities with no office and keep the \"Umrah packages from <city>\" pages, or do you prefer to keep them reworded as \"serving <city> from Lahore\"?",
+    "Are the monthly group departures from each city, mentioned on the city pages, real and current? If so, can you supply the dates so they can be published?",
+    "For each UAE/Dubai visa type, which fee is correct: the table (30-day single entry PKR 27,000) or the range printed beside it (PKR 20,000–32,000)? The same question applies to the Schengen pages (PKR 42,000 on one, \"approx. PKR 28,000+\" on others).",
+    "What is the current rule you tell women about travelling for Umrah without a mahram? Two pages say different things.",
+    "Do you really offer visas for Oman, Sri Lanka, Vietnam and Cambodia (forms exist) — and should the Visas page say 19 countries or more?",
+    "Which spelling is the brand: MavensFLY, MavensFly or Mavens Fly? It should be one everywhere.",
+    "What registration or licence numbers can be printed beside \"Government Registered\" (company registration, tourism department, IATA, Ministry of Religious Affairs)?",
+    "Have you approved the final wording of the refund, payment, privacy and terms pages? They currently tell customers the wording is a placeholder.",
+    "Can you connect Google Search Console and share the last three months of queries and pages? Nothing should be redirected until we see which addresses already get clicks.",
+    "Do you have your own photos of groups, hotels or the destinations you sell that can replace the stock photos?"
+  ],
+  "issues": [
+    {
+      "title": "89 of 168 pages cannot be reached by links from the home page — including most pages built for priority searches",
+      "affected": "Main menu and footer on every page; home page. Unreachable: all 12 /umrah-packages/<city>, all 12 /travel-agency-in-<city>, 19 of 20 /visas/<country>, /hajj-packages, /flights, /group-tickets, /hotels, /transport, /umrah-cost-from-pakistan, /umrah-visa-assistance, /about, /plan, 4 /info policy pages, /services (9 pages), /reviews, /travel-assistant, /account, /news and the 19 /apply-visa forms",
+      "evidence": "I followed every internal link starting at the home page, the way a visitor or Google does, in two ways: (1) from the link lists in evidence/inventory.json (pages[*].anchors), and (2) with a real browser on the local copy http://127.0.0.1:8188 after scripts had run (scratch script crawl_rendered.cjs). Both give the same answer: 79 of the 168 real pages can be reached, 89 cannot. 58 of the 89 are listed in sitemap.xml, so Google can discover them, but nothing on the site points to them. The menu and footer on every page offer the same few places: Umrah Packages, Visas, Track, FAQ, Contact and Umrah Visas. Examples from inventory.json: /hajj-packages is linked only from /404.html; each /umrah-packages/<city> page is linked only from its own /travel-agency-in-<city> page and the reverse; /flights only from /services/flights-group-tickets; /about only from the old redirect address /about-mavensfly. On the home page the \"Flights →\" link opens WhatsApp although a 530-word /flights page exists, and breadcrumb words such as \"Home\" are bold text, not links.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 350,
+          "text": "<a class=\"link\" href=\"https://wa.me/923257359610?text=I%20need%20an%20air%20ticket.%20Please%20share%20options.\" target=\"_blank\" rel=\"noopener\">Flights →</a>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 436,
+          "text": "<a href=\"/visas/saudi-arabia-umrah\">Umrah Visas</a>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 135,
+          "text": "<p class=\"crumb\"><b>Home</b> / Umrah packages"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 370,
+          "text": "## Orphans: no inbound internal link at all (39)"
+        }
+      ],
+      "current": "The site has well-written pages for searches such as \"Umrah packages from Lahore\", \"Dubai visa\", \"Hajj 2027\", \"Umrah cost\" and \"Umrah flights\", but no menu, footer or home-page link leads to them. A visitor who lands on the home page cannot find them, and Google sees pages that the site itself does not link to.",
+      "why": "Links inside a site are how Google decides which pages matter, and how visitors move from reading to enquiring. Pages nobody links to rarely rank, however good the text. More than half the site, including the pages aimed at the most valuable searches, is effectively hidden.",
+      "solution": "1) Add a second footer block on every page: Umrah by city (12 links), Ramadan Umrah 2027, Hajj 2027, Tours, Flights, Hotels, Transport, Guides, Destinations, About, Payment methods, Refund policy, Terms, Privacy. 2) Add \"Tours\" and (until Ramadan) \"Ramadan 2027\" to the main menu. 3) On /umrah-packages add a \"Departing from\" row linking the 12 city pages, plus links to the cost page and the Ramadan page. 4) Point the home \"Flights →\" link to /flights and \"How payment works →\" to /info/payment-methods. 5) Make breadcrumb words real links. Then re-run the crawl: every page in the keyword map marked KEEP should be reachable within three taps of the home page.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Visitors can find Hajj, tours, flights, hotels, their own city and the visa they need; more of them reach a page that answers their question and then enquire.",
+      "technical_benefit": "Internal link signals reach the pages that target the priority keywords; no sitemap-only pages remain.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "visual",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-01"
+    },
+    {
+      "title": "Visas page sends 19 of its 20 country cards to WhatsApp instead of the country pages, and lists every country twice",
+      "affected": "/visas (in the main menu), assets/js/main.js, and the 19 /visas/<country> pages other than Saudi Arabia",
+      "evidence": "visas/index.html holds 20 cards. Only \"Saudi Arabia — Umrah\" links to a page on the site; the other 19 link to wa.me. assets/js/main.js (lines 216–227) then adds the same 20 cards a second time, so the page a visitor sees has 40 cards: counted in a real browser on the local copy (40 visible cards; 38 WhatsApp links, 2 internal links), visible in the evidence screenshot visas--mobile-s03.jpg (after Greece the list starts again at Saudi Arabia, Turkey, Azerbaijan), and recorded in evidence/SWEEP.md (409 words in the HTML, 780 once rendered). The script even works out each country's page address (\"slug\") but never uses it. Each card says fees are \"confirmed on enquiry\" and the page says other countries' fees \"are never guessed on this page\", while the country pages publish fee tables — for example /visas/uae lists a 30-day single-entry adult visa at PKR 27,000. In evidence/inventory.json 13 country pages have no inbound link at all and the 5 Schengen-country pages are linked only from /visas/schengen.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 137,
+          "text": "<h3>Turkey</h3><p>Visit visa — requirements, fees and processing time confirmed on enquiry.</p><a href=\"https://wa.me/923257359610?text=Assalam-o-Alaikum%2C%20I%20need%20a%20visit%20visa%20for%20Turkey."
+        },
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 139,
+          "text": "Other countries’ fees and processing times are confirmed when you enquire — they are never guessed on this page."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 218,
+          "text": "if(g) VISAS.forEach(function(v,i){"
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 155,
+          "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+        },
+        {
+          "root": "evidence",
+          "file": "SWEEP.md",
+          "line": 275,
+          "text": "| `/visas` | 409 | 780 | +371 |"
+        }
+      ],
+      "current": "A customer who taps \"Visas\" in the menu sees every country twice and can only open WhatsApp. The detailed pages for Dubai/UAE, Turkey, UK, Schengen and the rest — with fees, documents, refusal reasons and questions — exist but cannot be reached from the page that is supposed to lead to them.",
+      "why": "People searching \"Dubai visa price in Pakistan\" want the fee before they message anyone. The site has that answer and hides it, and Google sees 19 visa pages that the visa hub itself does not link to. The page also contradicts the country pages about whether fees are published.",
+      "solution": "1) Remove the script block in assets/js/main.js that re-adds the cards (the HTML already contains them). 2) Make each card link to its country page (/visas/turkey, /visas/uae …) and show the real \"from\" fee and processing time taken from that page; keep \"Enquire on WhatsApp\" as a second, smaller link. 3) Replace the two notes under the grid with one line: \"Fees and processing times are on each country page and are confirmed in writing before you pay.\" 4) List the Schengen countries under the Schengen card.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Visa customers see price, documents and timing first, so the WhatsApp chats that follow are from people ready to apply; the page stops looking broken.",
+      "technical_benefit": "Gives the 19 country pages internal links from a page that is itself linked from every page; removes script-duplicated content.",
+      "effort": "S",
+      "approval": "owner-visual",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-02"
+    },
+    {
+      "title": "37 page titles still say \"2026\" in December 2026; only 2 say \"2027\", while pages seen in search results already say 2026–27",
+      "affected": "/umrah-packages, /package/umrah-executive-10, /package/umrah-vip-7, /tours, /umrah-cost-from-pakistan, the 12 /umrah-packages/<city> pages and the 20 /visas/<country> pages (titles); 13 of their descriptions; \"prices 2026\" sub-headings on 20 pages; home and /services question \"…in 2026?\"",
+      "evidence": "Counted from evidence/inventory.json on 2 Dec 2026: 37 indexable pages have \"2026\" in the title, 13 in the description, 20 in a sub-heading; only /ramadan-umrah-packages-2027 and /services/ramadan-umrah-2027 have \"2027\" in the title. The Umrah season people are booking now runs into 2027 (the site's own Ramadan page gives 8 Feb–9 Mar 2027). Search observation, 2 Dec 2026, made with a US-based web search tool — not Google Pakistan and not a rank tracker. For \"Umrah packages from Lahore\" and \"Umrah package price in Pakistan 2027\" the results I saw carried both years, e.g. https://www.trips.pk/umrah/umrah-packages-lahore/ (title read as \"Umrah Packages from Lahore 2026–27 | Prices & Hotels\") and https://www.trips.pk/umrah/umrah-packages/ (\"COMPLETE 2026/2027 GUIDE\").",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 20,
+          "text": "<title>Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/lahore/index.html",
+          "line": 20,
+          "text": "<title>Umrah Packages from Lahore 2026 | MavensFly Travel</title>"
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 20,
+          "text": "<title>UAE (Dubai) Visa for Pakistanis 2026 | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "tours/index.html",
+          "line": 20,
+          "text": "<title>International Tour Packages from Pakistan 2026 | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/15-days-umrah/index.html",
+          "line": 147,
+          "text": "Umrah prices 2026 — compare all durations</h2>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 404,
+          "text": "How much does an Umrah package cost from Pakistan in 2026?"
+        }
+      ],
+      "current": "Someone searching in December 2026 for a January–March 2027 Umrah, or a 2027 visa fee, sees MavensFLY results labelled 2026 next to competitors labelled 2026–27 or 2027.",
+      "why": "A stale year reads as stale prices. Searchers add the coming year to their query at exactly this time of year; a title with last year in it is the weaker match and the less clicked result.",
+      "solution": "1) Owner confirms which prices hold for 2027. 2) Change the year to 2027 in the 37 titles, 13 descriptions, the \"prices 2026\" sub-headings and the two \"…in 2026?\" questions (the keyword map in the report gives the new title for every page), and update each page's date in sitemap.xml. 3) Add a visible line \"Prices last checked: <month year>\" to price pages. 4) Put a \"year roll-over\" task in the calendar for every 1 November so this does not recur — or drop the year from the 20 visa titles if nobody will maintain them.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Listings look current at the moment customers are choosing an agent for the 2027 season, including Ramadan.",
+      "technical_benefit": "Titles match year-qualified queries (\"Umrah packages 2027\", \"Dubai visa price 2027\"); fresh sitemap dates prompt re-crawling.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-03"
+    },
+    {
+      "title": "Hajj page still urges visitors to register before a deadline that passed on 30 Nov 2026, and its title promises \"packages\" it does not sell",
+      "affected": "/hajj-packages",
+      "evidence": "Read on 2 Dec 2026. The page states three times that the private-scheme selection-and-payment deadline \"is Monday 30 November 2026\" and tells readers to register \"now rather than after that window closes\"; it also says the government quota \"was reported full in September 2026\". By the page's own dates both routes for Hajj 2027 have closed, yet the main button is still \"Register your interest for Hajj 2027\". One news report I read gives a different date for the same deadline — 20 November (https://www.arabnews.pk/pakistan/pakistan-sets-nov-20-deadline-to-select-and-pay-for-private-hajj-packages-3000305, published 4 Sep 2026) — so the date itself needs checking; either way it is in the past. Separately, the title and heading target \"Hajj Packages Pakistan\" while the page says \"Explainer only — no Hajj packages sold here\". The only page that links to it is /404.html.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 20,
+          "text": "<title>Hajj Packages Pakistan — Scheme &amp; Registration | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 158,
+          "text": "selection-and-payment deadline is <b>Monday 30 November 2026</b>."
+        },
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 163,
+          "text": "register your interest now rather than after that window closes"
+        },
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 135,
+          "text": "Explainer only — no Hajj packages sold here"
+        }
+      ],
+      "current": "A visitor today is urged to act before a date that has already gone, on a page whose title suggests packages for sale and whose text says none are sold.",
+      "why": "Hajj is the highest-value, highest-trust purchase in this market. Out-of-date deadline advice on a religious obligation damages trust in everything else on the site, and a \"packages\" title on a page with no packages sends the visitor straight back to the search results.",
+      "solution": "Owner decision first: does MavensFLY arrange Hajj through a licensed Hajj Group Organiser, or only advise? Then: (a) rewrite the deadline passages in the past tense with what a late applicant can still do (waiting list, Hajj 2028 timeline), checking the dates against the Ministry of Religious Affairs notice; (b) retitle to what the page really is, e.g. \"Hajj 2027 from Pakistan — Cost, Government vs Private\"; (c) if Hajj is sold through a partner, say who holds the licence and show the partner's package prices; (d) link the page from the footer.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Protects trust on the most sensitive topic; turns the page into a lead list for the next Hajj season instead of a dead end.",
+      "technical_benefit": "Title, heading and content agree on one search need (information about Hajj 2027 cost and schemes).",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-04"
+    },
+    {
+      "title": "Umrah packages page — the most-linked sales page — has a slogan for a heading, no sub-headings, 7 tours mixed in and its 6 questions hidden",
+      "affected": "/umrah-packages",
+      "evidence": "evidence/inventory.json for /umrah-packages: 61 pages link to it in their content and all 167 in the menu, yet it has 488 words, one main heading (\"Umrah packages, all-in.\") and no sub-headings in the page content. Its list holds 10 cards, of which 7 are tours (Baku, 4 Countries, Turkey, Dubai, Maldives, Malaysia, Thailand); the search box suggests \"Baku\" and \"Maldives\". The six questions and answers (cheapest package, Ramadan prices, family packages, departure cities, Economy v Executive v VIP…) exist only in the hidden data for search engines: the question text appears once in the file, inside the FAQPage block, and a browser check on the local copy found none of it in the visible page. The top of the page says \"5–21 days\" and \"Departures from 11 cities\"; the three fixed packages are 15, 10 and 8 days and the site has 12 city pages. The page does not link to any of the 12 city pages, the cost page or the Ramadan page. Search observation, 2 Dec 2026, made with a US-based web search tool — not Google Pakistan and not a rank tracker. The Lahore page of the site that filled most of the results I saw (https://www.trips.pk/umrah/umrah-packages-lahore/) was read as having 17 sections, a price table by duration and hotel class, named hotels and 13 questions.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 136,
+          "text": "<h1 style=\"margin-top:14px\">Umrah packages, all-in.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 138,
+          "text": "<span>5–21 days</span><span>Departures from 11 cities</span>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 146,
+          "text": "placeholder=\"Try “Economy”, “Baku” or “Maldives”\""
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 89,
+          "text": "\"name\":\"What is the cheapest Umrah package from Pakistan?\""
+        }
+      ],
+      "current": "The page every other page points to as \"Umrah packages\" is mostly a card list shared with holiday tours. It answers none of the questions a first-time pilgrim asks, and its heading does not say Pakistan, price or year.",
+      "why": "This is the page that should win \"Umrah packages\" searches and turn visitors into WhatsApp enquiries. Mixed tours blur what the page is about, the hidden questions waste text that is already written, and hidden question-and-answer data that visitors cannot see is against Google's rules for that feature.",
+      "solution": "Keep the design; change the content: 1) Heading: \"Umrah Packages from Pakistan 2027 — Prices and What Is Included\". 2) Show only the three Umrah packages here by default and move the seven tours to /tours (keep one link \"Looking for a holiday? See tours\"). 3) Add sections with real sub-headings: a comparison table (Economy / Executive / VIP: days, hotel distance band, meals, price), \"Departing from\" (12 city links), \"Ramadan 2027\" (link), \"What Umrah costs\" (link to the cost page). 4) Show the six questions and answers on the page. 5) Correct \"5–21 days\" and \"11 cities\" to match what is actually offered.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "The main sales page explains the three packages side by side and answers objections before the WhatsApp chat starts.",
+      "technical_benefit": "One page with a clear topic, descriptive headings, visible FAQ content that matches its structured data, and links that pass authority to city, cost and Ramadan pages.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-05"
+    },
+    {
+      "title": "Three Umrah products are spread across ten competing pages that contradict each other on the shortest package and on 21 days",
+      "affected": "/package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7, /umrah-packages/5-days-umrah, /7-days-umrah, /10-days-umrah, /14-days-umrah, /15-days-umrah, /21-days-umrah, /short-umrah-packages, and /ramadan-offer",
+      "evidence": "MavensFLY sells three fixed Umrah packages (15, 10 and 8 days). Ten pages target them. Same need, two pages: \"15-Day Umrah Package Pakistan from PKR 285,000\" (/umrah-packages/15-days-umrah) and \"15-Day Economy Umrah Package Pakistan — from PKR 285,000\" (/package/umrah-economy-15). The 14-day page exists only for the other way of typing it — it says so itself. evidence/INVENTORY.md near-duplicate list: 5-day v 7-day pages 0.830 identical, 14-day v 15-day 0.520, 10-day v 15-day 0.523. The 5-day and 7-day pages open with the 8-day VIP package at PKR 695,000 because no 5- or 7-day product exists. Contradictions: /umrah-packages/short-umrah-packages says the shortest fixed package is the 10-day Executive and, further down, that the shortest standard package is 8 days; /umrah-packages/21-days-umrah says no fixed 21-day package is published while /ramadan-offer sells \"a 21-day package\". Search observation, 2 Dec 2026, made with a US-based web search tool — not Google Pakistan and not a rank tracker. For \"21 days Umrah package Pakistan\" every result I saw was a page showing real 21-day prices (e.g. https://www.trips.pk/umrah/21-days-umrah-package-from-pakistan/, https://www.ilmkidunya.com/umrah-packages/21-days).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/15-days-umrah/index.html",
+          "line": 20,
+          "text": "<title>15-Day Umrah Package Pakistan from PKR 285,000</title>"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 20,
+          "text": "<title>15-Day Economy Umrah Package Pakistan — from PKR 285,000</title>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/14-days-umrah/index.html",
+          "line": 137,
+          "text": "which is why it is also searched as a 14-day Umrah package"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/short-umrah-packages/index.html",
+          "line": 137,
+          "text": "Our shortest fixed Umrah package is the 10-day Executive"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/short-umrah-packages/index.html",
+          "line": 157,
+          "text": "Our shortest standard Umrah package is 8 days / 7 nights (VIP, from PKR 695,000 per person)"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/21-days-umrah/index.html",
+          "line": 137,
+          "text": "We do not publish a fixed 21-day Umrah package"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 137,
+          "text": "Our Ramadan Umrah installment offer is a 21-day package"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 433,
+          "text": "- 0.830  `/umrah-packages/5-days-umrah` (460 w) vs `/umrah-packages/7-days-umrah` (460 w)"
+        }
+      ],
+      "current": "Google has to choose between two or three MavensFLY pages for each duration search; people who search for a cheap 5- or 7-day trip land on the most expensive package; and the site says both that it has and that it does not have a 21-day package.",
+      "why": "Pages competing for one search split whatever authority the site has, and pages that exist only to catch a way of typing a query are what Google calls doorway pages. The contradictions are worse than the duplication: a pilgrim comparing agents notices them.",
+      "solution": "One page per real product, one page for \"short\" requests: 1) Keep the three /package/ pages as the product pages; move the price table and questions from the 15-, 14- and 10-day pages into them, then permanently redirect those three addresses. 2) Fold the 5-day and 7-day pages into /umrah-packages/short-umrah-packages and state one consistent fact (shortest fixed package: 8 days / 7 nights VIP; 10-day Executive; 5 and 7 days on request). 3) Owner decides on 21 days: either publish a real 21-day package with a price (and link the 21-day Ramadan offer), or redirect the page to /umrah-packages. Before any redirect, check Search Console and keep whichever address of each pair already gets clicks.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Each duration search lands on one clear page with a price and a booking button; no visitor meets a contradiction.",
+      "technical_benefit": "Ends keyword cannibalisation in the Umrah cluster (ten addresses become five); removes near-duplicate and doorway-style pages.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-06"
+    },
+    {
+      "title": "11 \"Travel agency in <city>\" pages present MavensFLY as a local agency where it has no office, and compete with the Umrah city pages",
+      "affected": "/travel-agency-in-bahawalpur, -faisalabad, -gujranwala, -islamabad, -karachi, -multan, -peshawar, -quetta, -rawalpindi, -sargodha, -sialkot (the Lahore page is fine)",
+      "evidence": "Each page opens \"MavensFly is a <City> travel agency…\", is headed \"Travel agency in <City>.\", talks of \"our <City> agency\" and \"our <City> desk\", and 6 of the 12 descriptions begin \"Best Umrah and travel agency in <City>\". Lower down the same pages admit \"Our registered office is in Lahore\". My own comparison of the page texts in evidence/main_text.json, with the city name neutralised, gives a median similarity of 0.62 (highest 0.73) across the 12 agency pages — one template with the name swapped — against 0.37 for the 12 Umrah city pages, which carry real local detail. About 23% of each agency page repeats the same city's Umrah page. In evidence/inventory.json each agency page is linked only from its own Umrah city page and the reverse. All 12 are in sitemap.xml. Google's published spam policy (https://developers.google.com/search/docs/essentials/spam-policies, read 2 Dec 2026) lists under \"Doorway abuse\": \"Having multiple domain names or pages targeted at specific regions or cities that funnel users to one page\".",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 137,
+          "text": "MavensFly is a Karachi travel agency for Umrah, international tours and visit visas"
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 21,
+          "text": "content=\"Best Umrah and travel agency in Karachi: packages, visit visas, tours, flights and hotels from our team."
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 185,
+          "text": "Asked most often about our Karachi agency"
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-karachi/index.html",
+          "line": 188,
+          "text": "Our registered office is in Lahore. Karachi travellers are served remotely"
+        },
+        {
+          "root": "site",
+          "file": "travel-agency-in-quetta/index.html",
+          "line": 137,
+          "text": "MavensFly is a Quetta travel agency"
+        }
+      ],
+      "current": "Someone in Karachi who searches for a local travel agency and opens this page is told MavensFLY is a Karachi agency, then learns near the bottom that the office is in Lahore. The stronger \"Umrah packages from Karachi\" page covers the same ground honestly.",
+      "why": "A local-office claim that is not true is a trust problem with customers and a risk with Google, whose spam policy names city-targeted pages that funnel to one place. \"Best\" is a claim the site cannot support. And two pages per city compete with each other for \"Umrah Karachi\" searches.",
+      "solution": "Owner decision between two honest options. Preferred: keep /travel-agency-in-lahore (real office) and permanently redirect the other 11 to the matching /umrah-packages/<city> page, moving any unique sentence across first. Alternative: keep them but rewrite the title, heading and first sentence as \"Serving <City> from our Lahore office — on WhatsApp and by courier\", delete \"Best\", \"our <City> agency\" and \"our <City> desk\", and cut each to what is genuinely different for that city. Do not add more city pages.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "No customer feels misled about where the office is; the Lahore page becomes the single, credible local page.",
+      "technical_benefit": "Removes a doorway-page pattern and halves the number of pages competing for each city search.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-07"
+    },
+    {
+      "title": "Five pages compete for \"Umrah visa from Pakistan\"; the most complete one has no links to it, and two pages disagree about the mahram rule",
+      "affected": "/visas/saudi-arabia-umrah, /umrah-visa-assistance, /apply-visa/saudi-arabia-umrah, /services/umrah-visa-assistance, /guides/umrah-visa-requirements-pakistan",
+      "evidence": "Five page titles aim at the same need (quoted below). In evidence/inventory.json the footer link \"Umrah Visas\" on all 167 pages plus 48 in-content links go to /visas/saudi-arabia-umrah, which is mainly the application form (486 words, heading \"Saudi Arabia — Umrah visa.\"). The page with the fuller answer — requirements, how to apply, seven questions, 635 words, title \"Umrah Visa from Pakistan — Price & Requirements\" — is /umrah-visa-assistance, and no page links to it. /umrah-visa-assistance says \"For women under 45: mahram details per current policy\"; the guide says \"Women no longer require a mahram under current Saudi rules\". The guide's photo is the Eiffel Tower.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-visa-assistance/index.html",
+          "line": 20,
+          "text": "<title>Umrah Visa from Pakistan — Price &amp; Requirements | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 20,
+          "text": "<title>Saudi Arabia (Umrah) Visa for Pakistanis 2026 | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/saudi-arabia-umrah/index.html",
+          "line": 20,
+          "text": "<title>Apply for a Saudi Arabia (Umrah) Visa — MavensFLY</title>"
+        },
+        {
+          "root": "site",
+          "file": "services/umrah-visa-assistance/index.html",
+          "line": 20,
+          "text": "<title>Umrah visa assistance — MavensFLY</title>"
+        },
+        {
+          "root": "site",
+          "file": "guides/umrah-visa-requirements-pakistan/index.html",
+          "line": 20,
+          "text": "<title>Umrah Visa Requirements for Pakistanis | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-visa-assistance/index.html",
+          "line": 162,
+          "text": "For women under 45: mahram details per current policy"
+        },
+        {
+          "root": "site",
+          "file": "guides/umrah-visa-requirements-pakistan/index.html",
+          "line": 141,
+          "text": "Women no longer require a mahram under current Saudi rules"
+        }
+      ],
+      "current": "The site's link weight goes to the thinner form page; the best answer is unreachable; and a woman reading two pages gets two different answers about travelling without a mahram.",
+      "why": "\"Umrah visa price / requirements\" is a high-intent search: many people buy the visa alone. Splitting it over five pages weakens all of them, and conflicting religious-travel rules on one site undermine confidence.",
+      "solution": "Make one page the Umrah-visa page: keep /visas/saudi-arabia-umrah (it already has the links), move in the requirements, \"how to apply\" and questions from /umrah-visa-assistance, retitle it \"Umrah Visa from Pakistan 2027 — Fee, Requirements, Time\", then permanently redirect /umrah-visa-assistance and /services/umrah-visa-assistance to it (if Search Console shows /umrah-visa-assistance already earns clicks, do it the other way round). Keep the guide as a documents checklist that links to the visa page. Mark /apply-visa/saudi-arabia-umrah noindex. Owner or a qualified person confirms the current mahram rule and the same sentence is used everywhere.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "One strong page for a product that sells on its own (fees PKR 32,000–55,000), with a consistent answer on the question women ask most.",
+      "technical_benefit": "Consolidates five competing addresses and 215 internal links onto one page whose title and heading match the query.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-08"
+    },
+    {
+      "title": "24 form and empty pages (19 visa forms, 3 booking forms, sign-in, news) are open to Google; an empty reviews page is in the sitemap",
+      "affected": "/apply-visa/<country> (19), /book/<package> (3), /account, /news, /reviews",
+      "evidence": "evidence/inventory.json: none of these pages has a robots instruction, so all may be indexed; evidence/INVENTORY.md lists them under \"Real pages missing from the sitemap (35)\" except /reviews, which is in sitemap.xml. Of the 179 page pairs the inventory flags as near-duplicates, 169 are pairs of /apply-visa pages and 3 are the /book pages (0.943). Each /apply-visa page repeats the main heading of its /visas page (\"United Arab Emirates Visa\" v \"United Arab Emirates visa.\"), has a description cut off mid-sentence, is linked from no page, and carries in its code — hidden, but present — the sentence \"This visa application page does not exist\". /reviews says \"No reviews published yet.\" and /news says \"No announcements yet.\". The country lists also differ: forms exist for Cambodia, Oman, Sri Lanka and Vietnam with no information page, and information pages exist for France, Germany, Greece, Italy and Spain with no form.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "apply-visa/uae/index.html",
+          "line": 127,
+          "text": "<h1 style=\"margin-top:14px\" id=\"avName\">United Arab Emirates Visa</h1>"
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/uae/index.html",
+          "line": 21,
+          "text": "content=\"Visit visa (30/60 day) — apply in three steps: your details, your documents, then payment. No name field is needed to start: your WhatsApp number\""
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/uae/index.html",
+          "line": 135,
+          "text": "This visa application page does not exist"
+        },
+        {
+          "root": "site",
+          "file": "reviews/index.html",
+          "line": 137,
+          "text": "No reviews published yet."
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 430,
+          "text": "- 0.943  `/book/umrah-economy-15` (641 w) vs `/book/umrah-executive-10` (641 w)"
+        }
+      ],
+      "current": "If Google indexes these, it finds 22 near-identical forms and two empty pages on the same site as the real content, and may show a form or an empty reviews page for a search instead of the page written to answer it.",
+      "why": "Forms and empty pages have no search need of their own. Left open, they compete with the real visa and package pages and lower the average quality of what Google sees from the domain. An empty \"Customer Reviews\" page in search results is a poor first impression.",
+      "solution": "Add <meta name=\"robots\" content=\"noindex,follow\"> to the 19 /apply-visa pages, the 3 /book pages, /account, /news and /reviews; remove /reviews from sitemap.xml until real reviews are published. No visible change. Separately (owner to approve): link each visa page's \"Apply\" button to its /apply-visa form, and bring the two country lists into line.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Search results show the informative page, not a form or an empty page.",
+      "technical_benefit": "Removes about 170 near-duplicate pairs and two thin pages from the indexable set; cleaner sitemap.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-09"
+    },
+    {
+      "title": "/services and its 8 rate-card pages repeat the home page and the real service pages under near-identical headings",
+      "affected": "/services, /services/umrah-packages, /services/ramadan-umrah-2027, /services/visit-visas, /services/flights-group-tickets, /services/hotels, /services/international-tours, /services/umrah-visa-assistance, /services/transport",
+      "evidence": "evidence/inventory.json: the 8 child pages have 172–259 words each, are not in sitemap.xml, are linked only from /services, and are open to indexing. Their headings duplicate the real pages: \"Umrah packages.\" (v /umrah-packages), \"Ramadan Umrah 2027.\" (v /ramadan-umrah-packages-2027), \"Visit visas.\", \"Hotels.\", \"Transport.\". Titles are the shortest on the site (\"Hotels — MavensFLY\", 18 characters). By my comparison of evidence/main_text.json, 49% of the text of /services also appears on the home page, and its description is cut off mid-sentence. These child pages are the only pages that link to /hotels, /transport and /flights.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "services/umrah-packages/index.html",
+          "line": 20,
+          "text": "<title>Umrah packages — MavensFLY</title>"
+        },
+        {
+          "root": "site",
+          "file": "services/umrah-packages/index.html",
+          "line": 128,
+          "text": "<h1 style=\"margin-top:14px\" id=\"svName\">Umrah packages.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "services/ramadan-umrah-2027/index.html",
+          "line": 128,
+          "text": "<h1 style=\"margin-top:14px\" id=\"svName\">Ramadan Umrah 2027.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "services/hotels/index.html",
+          "line": 20,
+          "text": "<title>Hotels — MavensFLY</title>"
+        },
+        {
+          "root": "site",
+          "file": "services/index.html",
+          "line": 21,
+          "text": "international tours and visit visas. We make the journey\""
+        }
+      ],
+      "current": "A second, thinner set of pages exists for every service, under the same names as the real pages.",
+      "why": "Two pages called \"Umrah packages\" and two called \"Ramadan Umrah 2027\" make Google choose, and it may choose the 190-word rate card over the full page.",
+      "solution": "Keep ONE price-list page: /services, retitled \"MavensFLY Price List 2027 — Umrah, Visas, Tours, Flights\", added to sitemap.xml and the footer, with each row linking to the real page. Permanently redirect the 8 child pages to their real pages (/services/umrah-packages → /umrah-packages, /services/ramadan-umrah-2027 → /ramadan-umrah-packages-2027, /services/visit-visas → /visas, /services/flights-group-tickets → /flights, /services/hotels → /hotels, /services/international-tours → /tours, /services/umrah-visa-assistance → the Umrah-visa page, /services/transport → /transport).",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "One clear \"price list\" page customers can be sent on WhatsApp; no thin duplicates.",
+      "technical_benefit": "Eight thin duplicate pages removed; their links consolidated onto the real pages.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-10"
+    },
+    {
+      "title": "Builder's notes are shown to customers: \"Live URL\" on 166 pages, \"(live SEO copy)\" on 14 visa pages, \"placeholder wording\" on 4 policy pages",
+      "affected": "166 pages (breadcrumb line); 14 /visas/<country> pages; /guides; /info/payment-methods, /info/privacy-policy, /info/refund-policy, /info/terms-and-conditions; /visas; /umrah-cost-from-pakistan",
+      "evidence": "Text search of evidence/main_text.json plus a browser check on the local copy that each note is actually displayed. (1) Next to the breadcrumb, directly above the main heading, 166 pages print \"Live URL: /page-address\" (visible in evidence screenshots umrah-packages--mobile-s01.jpg and visas--mobile-s01.jpg). (2) 14 visa pages print \"Indicative fee (live SEO copy): …\" beside the fee table. (3) /guides tells readers the guides are \"placeholder editorial content, admin-editable later\". (4) All four policy pages open with \"Please read: … The source file marks it as placeholder wording for the owner to review with counsel … it is not legal advice.\" (5) /visas prints \"The list above is the live /visas list\". (6) The cost table on /umrah-cost-from-pakistan is captioned \"indicative PKR figures already published on this site\".",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 135,
+          "text": "<span class=\"live-url\">Live URL: /umrah-packages</span>"
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 156,
+          "text": "Indicative fee (live SEO copy):"
+        },
+        {
+          "root": "site",
+          "file": "guides/index.html",
+          "line": 137,
+          "text": "The source file notes it as placeholder editorial content, admin-editable later"
+        },
+        {
+          "root": "site",
+          "file": "info/refund-policy/index.html",
+          "line": 137,
+          "text": "The source file marks it as placeholder wording for the owner to review with counsel and refine via the admin panel"
+        },
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 138,
+          "text": "The list above is the live /visas list — 19 countries, plus Schengen (Europe) as one region entry."
+        },
+        {
+          "root": "site",
+          "file": "umrah-cost-from-pakistan/index.html",
+          "line": 145,
+          "text": "<caption>Umrah cost components — indicative PKR figures already published on this site</caption>"
+        }
+      ],
+      "current": "Notes written for the person building the site are shown to every customer and are part of the text Google reads for every page — including a statement on the refund, privacy, payment and terms pages that their wording is a placeholder.",
+      "why": "A customer about to send several hundred thousand rupees by bank transfer reads that the refund policy is \"placeholder wording\". Google can quote any of these lines in a search result. It makes a careful site look unfinished.",
+      "solution": "Delete the \"Live URL\" span from the breadcrumb on all 166 pages; delete \"(live SEO copy)\" and decide which fee figure on each visa page is the real one; delete the notes on /guides, /visas and the cost-table caption. For the four policy pages the owner must first approve the final wording (with legal advice if he wishes); then remove the \"Please read\" note.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "The site reads as finished and the policies as real — which is what makes a stranger willing to pay by bank transfer.",
+      "technical_benefit": "Removes repeated non-content text from every page; cleaner snippets.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-11"
+    },
+    {
+      "title": "Tour, visa and guide pages show photos of other places: Paris on the Asia tour and the Umrah-visa guide, Istanbul on the Baku pages",
+      "affected": "7 /package tour pages, 20 /destinations pages, 20 /visas pages, several guides",
+      "evidence": "evidence/inventory.json: the photos used in page content across the whole site come from 12 files: flight-wing.jpg appears on 68 pages, hotel-resort.jpg on 47, visa-paris.jpg on 43, tour-istanbul.jpg on 23. Examples: the 4 Countries tour (Sri Lanka, Thailand, Indonesia, Malaysia) and the Umrah-visa requirements guide show the Eiffel Tower; the Baku tour and the Baku guide show Galata Tower in Istanbul (described on the guide only as \"Travel — representative photo\"); the Dubai, Thailand and Maldives tours share one \"Beach resort pool at sunset\" photo; the Germany, Italy and Spain visa pages show Paris. The photos are honestly labelled \"representative photo\", which should be kept.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "package/4-countries-tour/index.html",
+          "line": 135,
+          "text": "<img src=\"/assets/visa-paris.jpg\" alt=\"The Eiffel Tower in Paris — representative photo\""
+        },
+        {
+          "root": "site",
+          "file": "package/baku-tour/index.html",
+          "line": 135,
+          "text": "<img src=\"/assets/tour-istanbul.jpg\" alt=\"Galata Tower, Istanbul — representative photo\""
+        },
+        {
+          "root": "site",
+          "file": "destinations/baku/index.html",
+          "line": 129,
+          "text": "<img src=\"/assets/tour-istanbul.jpg\" alt=\"Travel — representative photo\""
+        },
+        {
+          "root": "site",
+          "file": "guides/umrah-visa-requirements-pakistan/index.html",
+          "line": 129,
+          "text": "<img src=\"/assets/visa-paris.jpg\" alt=\"The Eiffel Tower, Paris — representative photo\""
+        }
+      ],
+      "current": "A customer looking at a PKR 240,000 Baku tour sees Istanbul; a pilgrim reading about the Umrah visa sees the Eiffel Tower.",
+      "why": "The picture is the first thing judged on a tour page. A photo of the wrong country suggests a template, not a tour the agency has run. It also means the pages cannot appear in image searches for their own destination.",
+      "solution": "Add one genuine, licensed photo for each destination sold (Baku, Dubai, Istanbul/Cappadocia, Kuala Lumpur, Bangkok/Phuket, Maldives, plus one each for the four-country tour) and use the Kaaba or Madinah photos on Umrah-visa pages. Name files and write the picture description for the place shown (e.g. baku-flame-towers.jpg, \"Flame Towers, Baku\"). Where the agency has its own group photos, use them and say so. Keep the honest \"representative photo\" label on stock images.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Tour pages look like real trips to the place being sold.",
+      "technical_benefit": "Relevant images and descriptions support the page topic and make image-search visibility possible.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "visual",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-12"
+    },
+    {
+      "title": "Main headings on key pages are slogans or single words, the brand is written five ways in titles, and 32 descriptions are cut off mid-word",
+      "affected": "Headings: /umrah-packages, /contact, /faqs, /guides, 3 Umrah /package pages, 20 /destinations pages, /visas/uae. Titles: all 167 pages (brand ending). Descriptions: 26 guides plus /hajj-packages, /visas, /destinations, /group-tickets, /tours, /info/terms-and-conditions",
+      "evidence": "From evidence/inventory.json. Headings: \"Talk to a person, not a form.\" (/contact), \"Questions, answered.\" (/faqs), \"Travel guides.\" (/guides), \"Economy Umrah\" / \"Executive Umrah\" / \"VIP Umrah\" (package pages — no \"package\", days or price), one word such as \"Dubai.\" on all 20 destination pages, and \"United Arab Emirates visa.\" on the page whose title says \"UAE (Dubai) Visa\" — \"Dubai\" is the word people type. Title endings: \"| MavensFly\" on 103 pages, \"— MavensFLY\" on 28, \"| MavensFly Travel\" on 12, \"| MavensFly Travel & Tours\" on 5, no brand on 15, brand at the front on 4. Descriptions: 32 end in \"…\" part-way through a word or phrase (all 26 guides were cut at 153 characters). All 167 pages carry the same keywords tag, which mentions \"Baku tour\" on every page; Google ignores this tag, so it only adds clutter.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 130,
+          "text": "<h1 style=\"margin-top:14px\">Talk to a person, not a form.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "faqs/index.html",
+          "line": 133,
+          "text": "<h1 style=\"margin-top:14px\">Questions, answered.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "destinations/dubai/index.html",
+          "line": 133,
+          "text": "<h1 style=\"margin-top:14px\">Dubai.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 136,
+          "text": "<h1 style=\"margin-top:14px\">United Arab Emirates visa.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 136,
+          "text": "<h1 style=\"margin-top:14px\" id=\"dName\">Economy Umrah</h1>"
+        },
+        {
+          "root": "site",
+          "file": "guides/best-time-for-umrah/index.html",
+          "line": 21,
+          "text": "the weeks after Hajj (Muharram–Safar) and Pakis…\""
+        },
+        {
+          "root": "site",
+          "file": "visas/uae/index.html",
+          "line": 22,
+          "text": "<meta name=\"keywords\" content=\"Umrah packages, Umrah visa, Baku tour, visa assistance, travel agency Pakistan, MavensFly\""
+        }
+      ],
+      "current": "Titles are generally good, but the big heading a visitor sees — and Google weighs — often does not say what the page is. The company name appears in five different forms across search listings.",
+      "why": "The main heading confirms to a visitor arriving from Google that they are in the right place. A slogan does not. Inconsistent brand spelling weakens searches for the company name.",
+      "solution": "Use the recommended heading and description for each page in the keyword map (report). Keep the friendly slogans as the line under the heading. Pick one brand spelling (the map uses \"MavensFLY\") and one rule: end the title with \" | MavensFLY\" when it fits within 60 characters, otherwise leave the brand off. Rewrite the 32 cut-off descriptions as complete sentences (suggested text is in the map). Remove the keywords tag from the template.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Visitors recognise at once that the page answers their search; the brand looks the same everywhere.",
+      "technical_benefit": "Headings that match titles and queries; consistent site name; complete descriptions that Google is less likely to rewrite.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-13"
+    },
+    {
+      "title": "Ramadan pages disagree on when to book, and the installment offer shows one price for 3-, 4- and 5-star hotels",
+      "affected": "/ramadan-offer, /ramadan-umrah-packages-2027, /guides/umrah-in-ramadan, /services/ramadan-umrah-2027",
+      "evidence": "Read on 2 Dec 2026, about ten weeks before Ramadan (the site gives ~8 Feb–9 Mar 2027). /ramadan-umrah-packages-2027 is the best-targeted page on the site (title \"Ramadan Umrah Packages 2027 Price in Pakistan\", dates, three price bands, nine questions) and advises booking \"3–5 months out — roughly October to December 2026\". The Ramadan guide says serious planning \"starts six to nine months out\". /ramadan-offer has no year in its title, lists \"Three hotel tiers, each PKR 550,000 per person\" (3-star, 4-star and 5-star at one price), and sets a balance of \"6 monthly installments\": six months from an enrolment today ends after Ramadan 2027, and the page does not say whether that is allowed or whether the offer is now for 2028. /services/ramadan-umrah-2027 is a 187-word duplicate with the same heading. The Ramadan page is one tap from the home page but is not in the menu.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "ramadan-umrah-packages-2027/index.html",
+          "line": 20,
+          "text": "<title>Ramadan Umrah Packages 2027 Price in Pakistan | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-umrah-packages-2027/index.html",
+          "line": 197,
+          "text": "Reserve 3–5 months out — roughly October to December 2026"
+        },
+        {
+          "root": "site",
+          "file": "guides/umrah-in-ramadan/index.html",
+          "line": 142,
+          "text": "Serious Ramadan planning starts six to nine months out, not six to nine weeks."
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 151,
+          "text": "Three hotel tiers, each PKR 550,000 per person"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 201,
+          "text": "The balance follows in 6 monthly installments of PKR 55,000"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 20,
+          "text": "<title>Ramadan Umrah on Installments in Pakistan | MavensFly</title>"
+        }
+      ],
+      "current": "The strongest seasonal page is sound, but the pages around it give different booking advice, and the installment offer raises questions it does not answer at the exact moment people are deciding.",
+      "why": "Ramadan Umrah is the highest-priced Umrah product (the site quotes up to PKR 1,200,000+). In the last weeks of the booking window every doubt costs enquiries.",
+      "solution": "1) Owner confirms: is the installment offer open for Ramadan 2027, on what payment schedule, and are the three hotel tiers really one price? Correct the page and add the year to its title (\"Ramadan Umrah 2027 on Installments — Pay 40% First\"). 2) Use one booking message on all Ramadan pages, updated for December (\"limited rooms left for Ramadan 2027 — message us for what is still available\" if that is true). 3) Put \"Ramadan 2027\" in the main menu until Ramadan. 4) Redirect /services/ramadan-umrah-2027 to the main Ramadan page. 5) In March 2027 create /ramadan-umrah-packages-2028 and redirect the 2027 address to it.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "A clear, consistent Ramadan offer during the weeks when most Ramadan bookings are decided.",
+      "technical_benefit": "One Ramadan landing page with the year in the title, supported rather than contradicted by the pages that link to it.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-14"
+    },
+    {
+      "title": "Home page and Umrah packages page chase the same phrase; the home title does not say \"Lahore\" or \"travel agency\"",
+      "affected": "/ and /umrah-packages",
+      "evidence": "Both titles lead with \"Umrah Packages … Pakistan\" and the home description opens \"Umrah packages from Pakistan\". The word \"Lahore\" — the one place the business can prove it exists — is in the small line above the home heading but not in the home title or heading (the description mentions Lahore only as a departure city). The home description promises \"7–21 days\" although the three fixed packages are 15, 10 and 8 days. Search observation, 2 Dec 2026, made with a US-based web search tool — not Google Pakistan and not a rank tracker. For \"MavensFly Travel and Tours Lahore\" the site itself was not among the 19 results I saw; the first result was a job-listing page about the company (https://www.mustakbil.com/companies/company/138370).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 20,
+          "text": "<title>MavensFly — Umrah Packages, Tours &amp; Visas from Pakistan</title>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 20,
+          "text": "<title>Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly</title>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 21,
+          "text": "economy to VIP, 7–21 days, from Lahore, Karachi &amp; Islamabad."
+        }
+      ],
+      "current": "The two most important pages aim at one phrase, and neither is aimed squarely at the brand-plus-city search that a customer who has heard of MavensFLY will type.",
+      "why": "The home page should win searches for the company name and \"Umrah / travel agency Lahore\"; the packages page should win \"Umrah packages\" searches. When both try for the same phrase, each is weaker.",
+      "solution": "Home title: \"MavensFLY Travel & Tours, Lahore — Umrah, Visas & Tours\". Home heading: \"Umrah Packages, Visas & Tours from Lahore, Pakistan\". Home description: \"MavensFLY Travel & Tours, Township, Lahore: Umrah packages from PKR 285,000, Umrah and visit visas, tours and flights. WhatsApp +92 325 7359610.\" Let /umrah-packages carry the \"Umrah packages 2027 Pakistan — prices\" phrase (issue A08-05).",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "People who search the company name or \"travel agency Lahore\" get a listing that says who and where MavensFLY is.",
+      "technical_benefit": "Clear division of keywords between the home page (brand and local) and the packages page (product).",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-15"
+    },
+    {
+      "title": "In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name — Google Pakistan could not be checked from here",
+      "affected": "Whole site; Google Search Console (not connected)",
+      "evidence": "I ran 24 searches with a US-based web search tool (19 customer queries such as \"Umrah packages from Lahore\", \"Ramadan Umrah package 2027 Pakistan\", \"Dubai visa price in Pakistan\", \"travel agency in Lahore\", \"15 days Umrah package from Pakistan price\", and 5 brand or site checks such as \"MavensFly Travel and Tours Lahore\" and the exact title of the Ramadan page). mavensflytravel.com was in none of the result lists. Results were dominated by https://www.trips.pk/umrah/umrah-packages-lahore/ and other trips.pk pages, https://www.ilmkidunya.com/umrah-packages/lahore, blog.wego.com guides, pakobserver.net and arynews.tv price articles and apricottours.pk visa pages. This is an observation, not a ranking report: the tool is not Google, is not located in Pakistan and shows about 15–20 results. I also tried to read Bing and Google result pages directly; both returned no results to an automated reader even for a control query, so index status is not measured.",
+      "quotes": [],
+      "current": "There is no evidence available to this audit that the site is visible for any priority search, including its own name. Whether Google has indexed the pages, and what they rank for in Pakistan, is unknown.",
+      "why": "Every recommendation here assumes Google has the pages. If it does not, indexing is the first job (another specialist covers it). And before merging or redirecting any page, the owner needs to know which addresses already earn clicks.",
+      "solution": "Owner connects Google Search Console for mavensflytravel.com (and Bing Webmaster Tools), then: 1) check Pages → Indexed count against the 133 sitemap addresses; 2) export Performance → Queries and Pages for the last 3 months; 3) search Google on a phone in Pakistan for \"mavensfly\" and for \"Mavens Fly travel Lahore\" and note what appears; 4) share the exports so the keyword map can be updated with real positions before any redirect is made.",
+      "severity": "High",
+      "status": "needs-owner-data",
+      "business_benefit": "Replaces guesswork with facts about what customers actually search and click.",
+      "technical_benefit": "Baseline of indexed pages, queries and positions; safe choice of which duplicate address to keep.",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Google",
+      "id": "A08-16"
+    },
+    {
+      "title": "Pages that win Umrah searches show details MavensFLY pages lack: prices by duration and hotel class, named hotels, a licence number",
+      "affected": "/umrah-packages, the 12 /umrah-packages/<city> pages, the 3 Umrah /package pages",
+      "evidence": "Search observation, 2 Dec 2026, made with a US-based web search tool — not Google Pakistan and not a rank tracker. I read the two pages that led the results for \"Umrah packages from Lahore\". https://www.trips.pk/umrah/umrah-packages-lahore/ was read as: title and heading with \"2026–27\", a price table of 7/10/14/15/21 days against Economy/3-star/4-star/5-star, named Makkah and Madinah hotels, a \"prices in November 2026\" section, a trade licence number, an office address, customer testimonials and 13 questions (roughly 6,000 words). https://www.ilmkidunya.com/umrah-packages/lahore was read as: a price table of 7/10/15/21 days by category, 16 named hotels, a flights table and 7 questions (about 1,400 words). MavensFLY's /umrah-packages/lahore (evidence/inventory.json) has 876 words, three packages (15, 10 and 8 days), no hotel names — the package page says \"No hotel name is promised on this page\" — and the words \"Government Registered\" with no number.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 160,
+          "text": "No hotel name is promised on this page"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/lahore/index.html",
+          "line": 176,
+          "text": "<h2>Lahore Umrah prices 2026.</h2>"
+        }
+      ],
+      "current": "MavensFLY pages are honest and tidy but less specific than the pages that currently fill the results: fewer durations, no hotel names, no dated price label, no registration number.",
+      "why": "For a purchase of PKR 285,000 or more, searchers and Google both favour the page that shows the most checkable detail. Honesty is a strength here; it needs facts attached to it.",
+      "solution": "Only with real information from the owner — nothing invented: 1) for each package list two or three hotels actually used, with distance to the Haram (\"or similar\"); 2) show per-person prices by room sharing (quad / triple / double) if they exist; 3) add durations that are genuinely sold (see A08-06 on 21 days); 4) print the company registration and any tourism-department, IATA or Ministry of Religious Affairs licence numbers beside \"Government Registered\"; 5) add \"Prices last checked: <month year>\". Do not copy competitors' text, and do not build a page for every city-and-duration combination.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "Customers can check what they are buying — hotel, distance, room type — which is what turns a price comparison into a booking.",
+      "technical_benefit": "Richer, more specific content on the pages that target the highest-value queries; stronger trust signals.",
+      "effort": "L",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-17"
+    },
+    {
+      "title": "Pages worth creating, in priority order — each only if the service is really offered",
+      "affected": "New pages (none exists today)",
+      "evidence": "Gaps found by comparing the keyword map in the report with the searches run on 2 Dec 2026 (US-based search tool; not Google Pakistan). Search volumes are not reliably available — no paid keyword tool or Search Console is connected. 1) 21-day and 28-day Umrah packages: results for \"21 days Umrah package Pakistan\" were all pages with real 21-day prices (https://www.ilmkidunya.com/umrah-packages/21-days); the site sells 15, 10 and 8 days. 2) Group Umrah departure dates: the city pages say there are monthly group departures but no page lists dates. 3) Umrah on installments outside Ramadan: results for \"Umrah on installments Pakistan\" were bank schemes and news (https://trips.pk/news/umrah-on-installment). 4) Information pages for the four visas that have only a form: Oman, Sri Lanka, Vietnam, Cambodia. 5) Urdu versions of the five main pages. 6) A dated news post when visa fees or Umrah rules change: results for \"Turkey visa for Pakistani fee\" were mostly monthly fee-update articles (https://arynews.tv/turkey-single-entry-multiple-entry-visa-fee-in-pakistan-2026), and /news is empty.",
+      "quotes": [],
+      "current": "The site has no page for several things customers search for and the agency may already sell.",
+      "why": "A page can only win a search if it exists and describes a real offer. These are the gaps closest to money.",
+      "solution": "In this order, and only where the owner confirms the service and the facts: (1) \"21-Day Umrah Package\" and, if sold, \"28-Day Umrah Package\" with real prices; (2) \"Group Umrah Departure Dates 2027\" — one page listing the actual dates, cities and seats; (3) \"Umrah on Installments\" as a year-round page if the plan exists outside Ramadan; (4) visa information pages for Oman, Sri Lanka, Vietnam and Cambodia in the same format as the other country pages; (5) Urdu versions of Home, Umrah packages, Ramadan, Umrah visa and Contact, properly translated and marked as Urdu; (6) a short dated news post whenever a fee or rule changes. Not recommended: a page for every city-and-duration pair, or any page whose only purpose is a way of typing a query.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "New enquiries for products the agency can already deliver; a reason for customers and Google to come back.",
+      "technical_benefit": "Fills verified gaps in the keyword map without thin or doorway pages.",
+      "effort": "L",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A08-18"
+    }
+  ]
+}

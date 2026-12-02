@@ -1,0 +1,1210 @@
+{
+  "agent": "05",
+  "agent_name": "Technical Architecture & System",
+  "summary": "The public site is fast, simple static HTML and its shared parts are still identical on all 168 pages, so the base is worth keeping. But it was promoted from a preview by hand-editing files, and that shows: the Umrah visa form customers can reach takes a passport and a receipt and saves nothing, while the 19 visa forms that do save have no link to them; the booking page says 'Booking received' before anything is saved; each price lives in up to 45 files and the scripts overwrite what the page says. Behind it, the staff console's price and bank editors no longer change the public site, public forms write into the database unchecked, the public site has no automated checks or staging, and the console's own checks have failed on every push since 2 October. The fix is not a rewrite: repair the two broken journeys, add a safety net of checks, then move to one data file with templates and a small intake service.",
+  "scope_covered": [
+    "All 174 HTML files of the public site as a system: script lists per page, hashes of header, footer, head and structured-data blocks, share of repeated markup, where prices, phone, address and bank details are written (grep counts)",
+    "All 15 files in assets/js read in full: what each does, which pages load it, duplicated tables, dead code, the three-file config layering and the production guard",
+    "Data flow end to end: public form → Firestore collection → API listeners (server/triggers.js, functions/request-fanout.js, functions/booking-track-mirror.js) → staff console providers (lib/features/admin/admin_providers.dart); firestore.rules for the public collections",
+    "Deploy and environments: both Dockerfiles, both nginx configs, .dockerignore, firebase.json, .github/workflows/deploy.yml and uptime.yml, docs/COOLIFY-DEPLOY.md, docs/ROLLBACK-RUNBOOK.md, README.md, docs/ARCHITECTURE.md, the site repository's full commit history",
+    "Leftovers: old Flutter storefront and tool/seo in this repository, the old hosts in evidence/LIVE.md, _redirects, the six meta-refresh stubs, the empty README",
+    "Quality gates: tool/build and tool/seo checks, the GitHub Actions run history of both repositories (read-only API, 2 December 2026)",
+    "Six scripted tests on the local copy http://127.0.0.1:8188 only (price overwrite, attribution, booking save order with the site's in-memory test hook, Umrah visa form, booking URL and sign-in, trip planner); nothing was clicked or submitted on the live site",
+    "Light read-only checks: 8 GET requests to the live hosts for version, health, logo, key-file and one booking path; one public DNS lookup of the site's own hostnames; Firebase documentation for quotas and backups; AWS's public address list"
+  ],
+  "not_covered": [
+    "Coolify and Cloudflare dashboards (no account connected): whether the site auto-deploys on every push, cache rules, firewall, how .git is kept out of the image, server size and location",
+    "The Firebase console: the plan (free or paid), database size and usage, the rules that are actually live (CI has not published rules since 2 October), any backup configured there",
+    "Which commit the API and the console are running: admin.mavensflytravel.com/version.txt answers 'unknown', and I did not query the API host",
+    "Whether the booking-to-tracker copy on the server is deployed and working live: I did not call api.mavensflytravel.com (not a host I was cleared to probe) and made no test booking",
+    "The second staging hostname in mf-staging-config.js (an sslip.io address): not contacted",
+    "The Google Tag Manager container: what it records on WhatsApp and phone clicks is not visible from the code",
+    "Real volumes: bookings, visa applications and enquiries per day; how often staff use the console's content editors",
+    "The original generator and design notes for the static site: not in either repository on this machine",
+    "Security testing of any kind (left to Agent 17); page speed (Agent 06); search and indexing effects of the duplicate hosts (Agents 07 and 12)"
+  ],
+  "strengths": [
+    {
+      "what": "Static HTML with clean addresses: every page is a plain file, fast to serve and fully readable by search engines without scripts. Keep this.",
+      "evidence": "evidence/LIVE.md: 167 routes return 200, 'live body equals repo file: 168 of 174' (the other six are the redirects); median time to first byte 246 ms from the audit container."
+    },
+    {
+      "what": "The shared frame has not drifted: header, footer, top bar, enquiry sheet, tracking snippet, fonts and company data are byte-identical on all 168 pages.",
+      "evidence": "My block hashes (scratch blocks.py, head_variants.py): 1 variant each across 168 pages; the only differences are the active tab and page-specific data."
+    },
+    {
+      "what": "No script errors and no broken internal links or images anywhere on the site.",
+      "evidence": "evidence/SWEEP.md: 'Pages with console errors, script errors or failed requests (1)', and that one is the deliberate 404 test; evidence/INVENTORY.md: 'Broken internal links (0)', 'Broken asset references (0)'."
+    },
+    {
+      "what": "A sound safety design for the database connection: saving is switched on only on the two production hostnames, a second flag is required for the production project, and every other address stays dormant.",
+      "evidence": "assets/js/mf-production-config.js line 37 and mf-firebase.js line 58; confirmed on the local copy, where the console logged 'Booking not written' and no request left the browser."
+    },
+    {
+      "what": "Pages stay light: no framework, the database library is fetched only at the moment of submitting a form, and its version is pinned.",
+      "evidence": "assets/js/mf-firebase.js line 35 (pinned 10.14.1, dynamic import); all 15 scripts total 149 KB uncompressed, four of them (81 KB, about 30 KB compressed) on every page."
+    },
+    {
+      "what": "The tracker is designed for privacy: it goes through the API with a rate limit and a fixed list of fields, and the underlying records cannot be listed by the public.",
+      "evidence": "assets/js/mf-track.js lines 14-28 (contract, 30 lookups a minute, allow-list); firestore.rules lines 335-336 (get and list for staff only)."
+    },
+    {
+      "what": "The server already closes the gap between bookings and the tracker, with idempotent, well-commented code.",
+      "evidence": "functions/booking-track-mirror.js lines 16-19 and server/triggers.js lines 438-460; unit test tool/rules/bookingtrack.test.mjs exists."
+    },
+    {
+      "what": "The staff console reads public records defensively and limits its lists, so one malformed record cannot crash the leads screen.",
+      "evidence": "lib/features/admin/admin_providers.dart lines 165 and 271 (.limit(250); typed readers that treat wrong types as missing)."
+    },
+    {
+      "what": "The 600 KB upload limit is enforced before sending, which keeps every record under the database's 1 MiB limit.",
+      "evidence": "assets/js/mf-config.js line 48 and main.js line 241; Firebase limit 1 MiB per document (firebase.google.com/docs/firestore/quotas, read 2 December 2026)."
+    },
+    {
+      "what": "The team knows how to write good automatic checks: this repository has 21 build checks, 2 search checks, 81 Dart test files and 76 rule and logic test files, each explained by the incident that caused it. The skill is there; it needs to be pointed at the public site and kept green.",
+      "evidence": "ls tool/build/check_* (21), tool/seo/check_* (2), test/*_test.dart (81), tool/rules/*.test.mjs; docs/ARCHITECTURE.md 'Build guards'."
+    },
+    {
+      "what": "Configuration files are small and carefully commented, including the reason for each past incident.",
+      "evidence": "nginx.conf (83 lines) and Dockerfile (14 lines) of the site repository; the health check comment records the 25 October outage."
+    },
+    {
+      "what": "No card payments are taken online, which keeps the system out of card-security obligations and keeps the architecture simple.",
+      "evidence": "assets/js/mf-config.js line 26 ('Bank transfer + receipt + office cash only — never online card payment'); footer text on all 168 pages."
+    }
+  ],
+  "owner_questions": [
+    "Where is the tool that generated the 174 pages (code comments call the folder 'production-build'), and the notes it mentions (cutover runbook, wiring report, staging plan)? Who has them?",
+    "Has any customer quoted an MF-REQ reference that staff could not find, or said they applied for an Umrah visa on the website and heard nothing? That would be the visa form in A05-01.",
+    "Do staff still change prices, bank accounts, visas, news or required documents in the staff console expecting the website to change?",
+    "Are the different Economy prices on the Faisalabad, Multan and Peshawar pages (PKR 295,000 to 298,000) intended, when the package and booking pages say PKR 285,000?",
+    "Is the Firebase project on the free (Spark) plan? Is there any backup of the database, and has a restore ever been tried?",
+    "Does Coolify publish the public site automatically on every push to main? Is the old staging application still running anywhere?",
+    "Roughly how many online bookings, visa applications and trip plans arrive per day in a busy week? (This decides how urgent the reference-number and storage issues are.)",
+    "Should a press on a WhatsApp button be recorded in the staff console as a lead, or only completed forms?",
+    "May the old copies of the site (mavensfly.web.app, mavensfly.firebaseapp.com and the public pages on admin.mavensflytravel.com) be redirected to mavensflytravel.com?",
+    "Who can push to the main branch of each repository, and is there a second person who can publish or roll back if that person is away?",
+    "Do you use any outside uptime-monitoring service today?"
+  ],
+  "issues": [
+    {
+      "title": "Umrah visa form takes a passport and a payment receipt, shows a reference and saves nothing; the 19 forms that do save have no link",
+      "affected": "/visas/saudi-arabia-umrah (linked from the footer of all 168 pages) and all 19 /apply-visa/<country> pages",
+      "evidence": "Test on the local copy http://127.0.0.1:8188 (same files as live; script exp4.cjs in my scratch folder): I opened /visas/saudi-arabia-umrah, filled the 'Apply — 3 steps' form with a test number, attached a passport image and a receipt image and pressed 'Submit application'. The page then showed 'MF-REQ-261202-2251 … Your application is with our team'. After the page had loaded the browser made 0 network requests and opened no WhatsApp window. The page loads only main.js, group-c.js, group-g.js and group-e.js; the database module (window.MF) does not exist on it. main.js only prints a random reference (line 475). The 19 /apply-visa pages do load mf-visa.js and do save, but no page links to them: a search of every HTML and JS file for href=\"/apply-visa/ finds nothing, and evidence/INVENTORY.md lists all 19 as orphans (0 inbound links) and not in the sitemap.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 193,
+          "text": "Bank transfer receipt (photo or PDF, up to 600 KB)"
+        },
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 204,
+          "text": "Your application is with our team. We confirm the fee tier in writing and file once payment is verified"
+        },
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 321,
+          "text": "<script src=\"/assets/js/group-e.js\"></script>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 475,
+          "text": "else { showErr('eVReceipt',false); $('vRef').textContent=demoRef(); }"
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/saudi-arabia-umrah/index.html",
+          "line": 363,
+          "text": "<script src=\"/assets/js/mf-visa.js\"></script>"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 370,
+          "text": "## Orphans: no inbound internal link at all (39)"
+        }
+      ],
+      "current": "On the Umrah visa page a customer can pick a visa type, upload a passport copy, see the bank accounts, upload a payment receipt and press Submit. The page then says the application is with the team and shows a reference number. Nothing is sent anywhere: no record in the database, no WhatsApp message, no email. The reference is a random number that exists nowhere. The visa forms that really do save (the 19 pages under /apply-visa/) cannot be reached, because no page links to them.",
+      "why": "A customer can pay PKR 32,000 to 55,000 by bank transfer, believe the visa is being filed, and wait. The office never hears about it. If the customer types the reference into the Track page, it will not be found. This is how an honest business ends up with a complaint that it took money and did nothing.",
+      "solution": "Today: connect this form to the same save the /apply-visa pages use (load the wiring scripts on this page and write the application before any reference is shown). If that cannot be done today, change the last step into a WhatsApp hand-off that carries the visa type and asks the customer to send the documents there. Next, with the owner's approval of the screens: add an 'Apply online' link from every /visas/<country> page to its /apply-visa/<country> page so there is one visa flow, not two. Also ask the desk whether any customer has quoted an MF-REQ number that staff could not find.",
+      "severity": "Critical",
+      "status": "verified",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "No customer pays for a visa that nobody at the agency knows about. Visa applications made on the website arrive in the staff console.",
+      "technical_benefit": "One working visa application flow instead of a hidden working one and a visible mock-up.",
+      "id": "A05-01"
+    },
+    {
+      "title": "'Booking received!' and a reference number appear before the booking is saved; the number then changes",
+      "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and the 19 /apply-visa pages",
+      "evidence": "Test on the local copy http://127.0.0.1:8188 using the site's own test hook, so nothing left the browser (script exp3.cjs, output exp3.out.json in my scratch folder). With a save that takes 4 seconds: straight after 'Submit booking' the page showed 'Booking received!' with reference MF-REQ-261202-3261 while 0 records had been written; when the save finished the reference on screen had changed to MF-REQ-261202-2153. With a save that fails: the page showed 'Booking received!' first and then went back to step 3 with 'Could not submit — please try WhatsApp.' With no database at all (any address that is not the production name): 'Booking received!' stays on screen and nothing is written. The code confirms the order: main.js shows the success screen with a 'demo' reference, and only afterwards mf-booking.js makes a second, different reference and starts the save. A document that fails to upload is ignored silently (mf-booking.js line 163). The visa flow does the same (group-e.js line 268, mf-visa.js line 158).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 404,
+          "text": "var ref=demoRef(), pr=bkPricing(), p=bkPkg();"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 29,
+          "text": "shows Done with a demo ref immediately. This module listens on the"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 144,
+          "text": "var ref = MF.newRequestRef();"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 173,
+          "text": "if (refEl) { refEl.textContent = ref; }"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 163,
+          "text": "}).catch(function () { return null; });"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 195,
+          "text": "return false; /* dormant: keep the demo Done screen */"
+        },
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 217,
+          "text": "<h2>Booking received!</h2>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/group-e.js",
+          "line": 268,
+          "text": "ge$('avRef').textContent=geDemoRef();"
+        }
+      ],
+      "current": "When a customer presses Submit, the page immediately says 'Booking received!' and shows a reference number. Only then does the save start. The save carries the receipt and up to three documents (each up to 600 KB) as text, about 3 MB in the worst case, so on a phone connection it can take a while. When it finishes, the number on screen is quietly replaced by a different one. If the save fails, the success screen is taken away and an error appears. If one document fails to upload, the booking still shows success.",
+      "why": "During the save the customer can copy the first number, tap 'Chat with us now' (the WhatsApp message carries the first number) or close the page. That number matches nothing in the staff console. If they leave before the save ends, there may be no booking at all, yet they were told it was received. Staff then spend time looking for a booking that does not exist, and the customer loses trust.",
+      "solution": "After Submit show 'Saving your booking…' and only show 'Booking received' when the database confirms. Make one reference before the save and never replace it. If a document does not upload, say so and offer retry or WhatsApp. If the save fails, keep everything the customer entered. On any address that is not the real site, say 'online booking is not available here — message us on WhatsApp' instead of a made-up confirmation. Add automatic browser tests for these cases using the test hook the site already has.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "Every reference a customer holds exists in the staff console. No customer is told a booking was received when it was not.",
+      "technical_benefit": "The success screen is tied to the confirmed save; one reference per booking; failures are visible instead of silent.",
+      "id": "A05-02"
+    },
+    {
+      "title": "One price is written in up to 45 files, and scripts silently overwrite the price written in the page",
+      "affected": "45 files for the Economy Umrah price (42 pages plus main.js, mf-booking.js, group-e.js); the same pattern for every package, visa fee and service rate",
+      "evidence": "Counted with grep in the site repository: the Economy Umrah price (285,000 / 285000) appears 208 times in 45 files; Executive (425,000) 111 times in 32 files; VIP (695,000) 108 times in 32 files; the Umrah visa fee (32,000) 48 times in 21 files; the phone number 2,173 times in 175 files; the office address 398 times in 168 files. On the Economy package page alone the price appears 16 times. Test on the local copy http://127.0.0.1:8188 (script exp1.cjs): I changed 285,000 to 299,000 in the page HTML as it was delivered (not on disk) and loaded the page. The browser title said 299,000 but the four price fields on the page, the booking summary and the booking total still said 285,000, because the scripts put their own copy back. The same happened on /book/…, /apply-visa/uae, /umrah-packages and /services/umrah-packages. Separately, the Faisalabad page shows PKR 298,000 for Economy and links to the package page, which shows PKR 285,000.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 85,
+          "text": "{id:'umrah-economy-15',kind:'umrah',name:'Economy Umrah',days:15,nights:14,price:285000,"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 128,
+          "text": "$('dDur').textContent=d.dur; $('dPrice').textContent=d.price;"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 55,
+          "text": "/* Live package ids + from-prices + kind, copied from the merged build"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 59,
+          "text": "'umrah-economy-15': { title: 'Economy Umrah', price: 285000, kind: 'umrah', days: 15, nights: 14 },"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/group-e.js",
+          "line": 61,
+          "text": "rows:[['Economy Umrah','15 days / 14 nights','from PKR 285,000']"
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 20,
+          "text": "<title>15-Day Economy Umrah Package Pakistan — from PKR 285,000</title>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/faisalabad/index.html",
+          "line": 150,
+          "text": "<div class=\"price-row\"><span class=\"price num\">PKR 298,000</span>"
+        }
+      ],
+      "current": "Every price is typed by hand into many pages: titles, descriptions, the data Google reads, the visible text and WhatsApp messages. The same prices are typed again into three script files. When a package, booking, visa or service page opens, the script replaces what the page says with its own copy. There is no single list of prices.",
+      "why": "To change one price someone must find every copy. If the pages are changed and a script is missed, Google and the browser tab show the new price while the page and the booking total show the old one. The booking total that is saved to the staff console always comes from the script. Three city pages already show a different Economy price from the package page they link to. Wrong or mixed prices cost money and trust, and every price change is slow and risky.",
+      "solution": "Short term, no visible change: keep packages, prices, visa fees and service rates in one small data file. Make the scripts read from it and stop them overwriting what the page already says. Add an automatic check that fails when any page shows a price that is not in the list. Long term: generate the pages from that same file (A05-19). The owner should say whether per-city prices are intended; if they are, the booking form needs a departure city so the right price is recorded.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "A price change becomes one edit that cannot leave old prices behind. The price a customer sees is the price in the booking.",
+      "technical_benefit": "One source of truth for commercial data; three duplicated script tables removed; price drift caught automatically.",
+      "id": "A05-03"
+    },
+    {
+      "title": "Price, bank-account and content editors in the staff console no longer change the public website",
+      "affected": "Staff console screens (Packages & Services, Pricing, Payment details, Required documents, Visas, News, FAQ) and the public pages that show the same facts",
+      "evidence": "Search of the public site's scripts ($ grep -n 'getDoc\\|getDocs\\|onSnapshot' assets/js/*.js) finds no read from the database: the site only writes bookings, documents and enquiries and calls the tracker. Prices, bank accounts, tax and discount, and the list of required documents are fixed text in the site's files. Bank account numbers are written in 20 files (main.js and the 19 /apply-visa pages). The console still has editors for all of these and the project's own documents still say staff change prices in the admin panel. Those editors still drive the old copies of the site (A05-12).",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/ARCHITECTURE.md",
+          "line": 20,
+          "text": "Staff edit packages/prices via admin panel, no redeploys"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_settings.dart",
+          "line": 122,
+          "text": "/// Bank account details shown to customers at checkout (settings/payment)."
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_packages.dart",
+          "line": 1,
+          "text": "/// Packages & Services — fully dynamic catalogue management."
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_content_cms.dart",
+          "line": 791,
+          "text": "/// booking summary. Stored as numbers in settings/pricing."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 298,
+          "text": "var BANKS=["
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 252,
+          "text": "var BK_DISCOUNT_PCT=0, BK_TAX_PCT=0; /* live settings/pricing defaults; rows show only when > 0 */"
+        },
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 168,
+          "text": "the list can change, and the current list is shown here."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 62,
+          "text": "Bank details: EMPTY. Single source of truth is the merged HTML /"
+        }
+      ],
+      "current": "The staff console lets staff edit packages and prices, the bank accounts shown at checkout, tax and discount, the documents a customer must upload, visas, news and FAQs. The old website read all of that from the database. The new website reads none of it. Its prices, bank accounts and document list are typed into its files.",
+      "why": "A staff member can change a price or a bank account in the console and reasonably believe the website now shows it. It does not. With a bank account that can send a customer's payment to an account the business no longer uses. The booking page also tells customers the document list 'can change, and the current list is shown here', which is no longer true.",
+      "solution": "Now: put a plain note on those console screens ('this does not change mavensflytravel.com') or hide them, and write down in the README how a price or a bank account is changed today and who does it. Keep the bank accounts in exactly one file on the site. Later: let the console publish to the static site (A05-19), so staff edit in one place again.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "process",
+      "fix_repo": "Mavensflymainwebsitenew",
+      "business_benefit": "Staff know what their edits change. Bank details and prices cannot differ between what staff set and what customers see.",
+      "technical_benefit": "Removes a silent split between the content database and the published site; one documented way to change commercial facts.",
+      "id": "A05-04"
+    },
+    {
+      "title": "Lead-saving scripts load on only 26 of 168 pages: four enquiry forms never reach the CRM and the ad source is lost",
+      "affected": "142 pages without the wiring scripts, including /hotels, /flights, /group-tickets, /transport, /contact, /umrah-packages and every package, visa, city and guide page",
+      "evidence": "Script list of every page (scratch script scripts_matrix.py): 142 pages load only main.js, group-c.js, group-g.js and group-e.js; 26 pages (home, 404, /plan, /track, 3 booking pages, 19 apply-visa pages) also load the mf-* wiring. The hotel, flight, group-ticket and transport forms exist on exactly one page each and none of those pages loads mf-enquiry.js, the script written to save them. $ grep -rn leadCapture finds the definition and no caller, so a WhatsApp button press is never recorded. Test on the local copy http://127.0.0.1:8188 (script exp2.cjs): landing on /umrah-packages?utm_source=google-ads&utm_campaign=…&gclid=… stored nothing; on reaching /plan the stored record said source 'referral', no campaign, no click id, referrer = the site itself. The same landing on the home page stored google-ads and the campaign correctly.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "hotels/index.html",
+          "line": 311,
+          "text": "<script src=\"/assets/js/group-e.js\"></script>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-enquiry.js",
+          "line": 8,
+          "text": "A. Service enquiry forms (group-c.js) — hotels, flights, group"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-enquiry.js",
+          "line": 15,
+          "text": "Written when Firebase is configured; generate_lead fires once"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-enquiry.js",
+          "line": 92,
+          "text": "{ form: 'gcHotelForm', wa: 'gcHotelWa', text: 'gcHotelResultText', service: 'hotels', dept: 'sales',"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 150,
+          "text": "record: function (service, source, message, extra) {"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-attribution.js",
+          "line": 103,
+          "text": "else if (host) { source = 'referral'; }"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 531,
+          "text": "<script src=\"/assets/js/mf-attribution.js\"></script>"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 285,
+          "text": "<script src=\"/assets/js/group-e.js\"></script>"
+        }
+      ],
+      "current": "The scripts that save leads and remember where a visitor came from are included by hand on 26 pages. The hotel, flight, group-ticket and transport pages have enquiry forms with a WhatsApp number field and the site has code to save those enquiries, but those pages do not load it. The code that records a WhatsApp button press as a lead is never called. The ad or campaign a visitor came from is only remembered if they first land on one of the 26 pages.",
+      "why": "The staff console only receives online bookings, apply-visa applications (which nobody can reach, A05-01) and trip plans. Hotel, flight, group-ticket and transport enquiries, the contact form and every WhatsApp button leave no record, so nobody can count them or follow up when the customer does not press send in WhatsApp. A visitor who clicks a paid ad and lands on a package page is later recorded as coming from the website itself, so advertising money cannot be matched to leads.",
+      "solution": "Load one combined wiring file on every page, in the same order everywhere. Make the four service forms save an enquiry before WhatsApp opens. Capture the ad source on every page. Decide with the owner whether a WhatsApp button press should be recorded as a lead (the code exists, it is not connected). Add an automatic check that every page with a form loads the wiring.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "Every enquiry made on the site is visible to the desk and can be followed up. Ad spending can be matched to the leads it produced.",
+      "technical_benefit": "One script bundle instead of hand-maintained script lists that have already drifted; dead code becomes live or is removed.",
+      "id": "A05-05"
+    },
+    {
+      "title": "Public forms write straight into the production database with no checks, no limits and no server in between",
+      "affected": "firestore.rules (inquiries, bookings, bookings/documents, payments, hotelRequests) and assets/js/mf-firebase.js",
+      "evidence": "firestore.rules in this repository has six 'allow create: if true' rules (lines 283, 293, 849, 860, 880, 968) with no check of fields, types or size. The public site calls the database directly from the visitor's browser (mf-firebase.js). SECURITY.md records that abuse protection is not finished. The rules file says each new booking 'fans out to the vendor panel'. The uptime alert in this repository already describes the free daily allowance running out. Firebase's published limits, read on 2 December 2026 at https://firebase.google.com/docs/firestore/quotas : free tier 20,000 writes and 50,000 reads a day, 1 GiB stored, 1 MiB per record. Not tested: I made no write. I could not read the rules that are live in Firebase, only the file in the repository (see A05-10).",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "firestore.rules",
+          "line": 849,
+          "text": "allow create: if true;"
+        },
+        {
+          "root": "console",
+          "file": "firestore.rules",
+          "line": 890,
+          "text": "//   `bookings`          a public intake form. A LEAD. Anyone may"
+        },
+        {
+          "root": "console",
+          "file": "SECURITY.md",
+          "line": 54,
+          "text": "(rate limiting, validation, App Check) is a standing review item,"
+        },
+        {
+          "root": "console",
+          "file": ".github/workflows/uptime.yml",
+          "line": 68,
+          "text": "'free daily quota is spent — it resets at midnight ' +"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-firebase.js",
+          "line": 105,
+          "text": "MF.firestoreAdd = function (collectionPath, data) {"
+        },
+        {
+          "root": "console",
+          "file": "docs/COOLIFY-DEPLOY.md",
+          "line": 17,
+          "text": "Step 10. Firestore and Auth stay on Firebase (Spark plan); Firebase Storage and"
+        }
+      ],
+      "current": "Anyone on the internet can add records of any shape, up to 1 MiB each, to the bookings, enquiries, documents and payments lists, as often as they like. No server looks at a record before it lands. Each new booking record also sets off supplier and staff notifications.",
+      "why": "Someone with a short script could fill the lists with junk, set off messages to suppliers, and use up the free daily allowance. When the allowance is gone, real bookings fail and the staff console stops loading until the next day. The business would learn about it from customers.",
+      "solution": "Short term, in firestore.rules (test with the rule tests this repository already has): allow only the exact fields each form sends, check types and lengths, require the starting status, cap the size and refuse timestamps far from the server's time. Turn on Firebase App Check or a Cloudflare Turnstile check on the forms. Medium term: send public forms through a small intake service on the existing API (A05-20) and then close public writes in the rules. The security specialist (Agent 17) should set the detailed rules.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "Mavensflymainwebsitenew",
+      "business_benefit": "Online booking and the staff console cannot be switched off for a day by a stranger. Staff lists stay free of junk.",
+      "technical_benefit": "A validated, rate-limited write path; the database quota and supplier notifications are protected from abuse.",
+      "id": "A05-06"
+    },
+    {
+      "title": "The customer's browser picks the booking reference and the timestamp: references can clash and a wrong clock can hide a booking",
+      "affected": "assets/js/mf-config.js (reference and time), functions/booking-track-mirror.js, server/triggers.js, the console's lead lists",
+      "evidence": "The reference is today's date plus four random digits made in the browser (mf-config.js line 116): 9,000 possible numbers a day, and nothing checks that a number is free. The tracker keeps one record per reference and overwrites it (booking-track-mirror.js lines 162-163). Chance that at least two of n records made on one day share a number: 10 a day 0.5%, 30 a day 4.7%, 50 a day 12.7%, 100 a day 42% (1 − e^(−n(n−1)/18000)). The record's time also comes from the customer's device (line 129). The server only watches records dated within the last 60 days (server/triggers.js line 247), treats records older than six hours as old imports with no supplier WhatsApp (functions/request-fanout.js line 711), and the console lists the newest 250 by that time. Read from code; no clash was produced and no live data was read.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 116,
+          "text": "var n = 1000 + Math.floor(Math.random() * 9000);"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 129,
+          "text": "MF.nowIso = function () { return new Date().toISOString(); };"
+        },
+        {
+          "root": "console",
+          "file": "functions/booking-track-mirror.js",
+          "line": 162,
+          "text": "await db.collection(\"hotelRequestStatus\").doc(built.ref)"
+        },
+        {
+          "root": "console",
+          "file": "server/triggers.js",
+          "line": 247,
+          "text": "new Date(Date.now() - 60 * 24 * 3600_000).toISOString();"
+        },
+        {
+          "root": "console",
+          "file": "functions/request-fanout.js",
+          "line": 711,
+          "text": "const STALE_MS = 6 * 60 * 60 * 1000;"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_providers.dart",
+          "line": 162,
+          "text": ".orderBy('createdAt', descending: true)"
+        }
+      ],
+      "current": "Each booking, visa application and trip plan gets a reference made on the customer's phone: the date and four random digits. The time of the booking is the phone's clock. The server and the console trust both.",
+      "why": "With a few bookings a day a clash is rare. At 50 a day it would happen about one day in eight. When it happens, one customer sees another customer's package, amount and status on the Track page, and staff find two bookings under one number. A phone with a badly wrong date makes a booking the server never notices and that sits out of sight in the console.",
+      "solution": "Let the server issue the reference and the time. This comes with the intake service (A05-20); the API already numbers hotel requests in sequence. Until then: make the random part six letters and digits, have the server stamp its own 'received' time on every new record and use that for its 60-day window, the six-hour rule and console sorting, and make the tracker copy refuse to overwrite a record that belongs to a different phone number.",
+      "severity": "Medium",
+      "status": "verified",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "Mavensflymainwebsitenew",
+      "business_benefit": "Every reference is unique, so tracking and payment matching stay correct as bookings grow. No booking is lost because of a phone's clock.",
+      "technical_benefit": "Server-issued identifiers and timestamps; listeners and list windows no longer depend on client-supplied values.",
+      "id": "A05-07"
+    },
+    {
+      "title": "Passport scans and payment receipts are stored as text inside database records",
+      "affected": "bookings and bookings/{id}/documents records written by mf-booking.js and mf-visa.js; the console's Leads and Bookings lists",
+      "evidence": "mf-booking.js writes the receipt image into the booking record itself (line 103) and each document into its own record as a text 'data' field (line 162); mf-visa.js does the same. The console's own code explains the cost (admin_providers.dart line 193) and limits its lists to the newest 250 records to cope. The setup guide says Storage is not used. Arithmetic: one file at the 600 KB limit becomes about 800 KB of text; a booking with a receipt and three documents is about 3.2 MB; the free database tier holds 1 GiB in total (https://firebase.google.com/docs/firestore/quotas, read 2 December 2026), which is roughly 330 such bookings in the worst case. Actual sizes and usage were not measured (no database access).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 103,
+          "text": "receiptUrl: v.receiptDataUri || null,"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-booking.js",
+          "line": 162,
+          "text": "{ title: f.title, fileName: file.name, data: data, uploadedAt: MF.nowIso() });"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_providers.dart",
+          "line": 193,
+          "text": "base64 receipt images INLINE, so \"every lead\" includes megabytes of"
+        },
+        {
+          "root": "console",
+          "file": "docs/FIREBASE_SETUP.md",
+          "line": 45,
+          "text": "are stored as base64 data URIs inside Firestore, and supplier documents"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 48,
+          "text": "MF.MAX_FILE_BYTES = 600 * 1024;"
+        }
+      ],
+      "current": "A customer's receipt is saved as a long text string inside the booking record. Passport, CNIC and photo are saved the same way in linked records. Every time the console lists bookings it downloads the receipts too, even though the list never shows them.",
+      "why": "The console gets slower as bookings grow and each open uses more of the daily allowance. The free database fills up after a few hundred to a couple of thousand bookings, after which new bookings fail. Identity documents sit inside ordinary records, which makes it harder to limit who can see them and to delete them when a customer asks.",
+      "solution": "Store files in file storage (Firebase Storage, or Google Drive through the intake service in A05-20) and keep only a link in the record. As a first step with less work: stop putting the receipt inside the booking record; save it as one more document record, so lists no longer download it. Plan a one-time move of existing files. Ask the security specialist to set the access and deletion rules for identity documents.",
+      "severity": "Medium",
+      "status": "verified",
+      "effort": "L",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "Mavensflymainwebsitenew",
+      "business_benefit": "The staff console stays fast as bookings grow. Customer identity documents are held in one controlled place and can be deleted on request.",
+      "technical_benefit": "Small records, cheap list queries, no 1 GiB ceiling on documents, clearer access control for personal data.",
+      "id": "A05-08"
+    },
+    {
+      "title": "The public website has no automated checks: every change goes live untested",
+      "affected": "The whole MavensflyHTML repository (174 HTML files, 15 scripts, nginx.conf, Dockerfile)",
+      "evidence": "$ git ls-files in the site repository lists 219 files: no test, no workflow, no package.json, and README.md is 0 bytes. GitHub reports 0 workflows for the repository (gh api repos/<owner>/mavensflyhtml/actions/workflows → total_count 0, read 2 December 2026). Faults that are live today and that a basic check would have stopped: the logo address in the company data on 167 pages returns 404 (curl https://mavensflytravel.com/logo.png → 404, 2 December 2026); 'Live URL:' labels on 166 pages; 64 pages with double-escaped characters in their sharing tags, 35 real pages missing from the sitemap and all 724 images without width and height (evidence/INVENTORY.md); a booking option that leads to an address that returns 404 (A05-15); the Umrah visa form that saves nothing (A05-01).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "Dockerfile",
+          "line": 1,
+          "text": "# MavensFLY static site — Coolify Dockerfile build (no build step)."
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 51,
+          "text": "\"logo\": \"https://mavensflytravel.com/logo.png\","
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 299,
+          "text": "## Pages whose meta tags contain double-escaped entities (e.g. `&amp;amp;`) (64)"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 199,
+          "text": "## Real pages missing from the sitemap (35)"
+        },
+        {
+          "root": "evidence",
+          "file": "INVENTORY.md",
+          "line": 629,
+          "text": "- total `<img>`: 724; missing alt attribute: 0; empty alt: 0; without width+height: 724"
+        },
+        {
+          "root": "console",
+          "file": "README.md",
+          "line": 44,
+          "text": "for g in tool/build/check_*.mjs; do node \"$g\"; done"
+        }
+      ],
+      "current": "A change to the public site is pushed to the main branch and published. Nothing checks it first: not the links, not the prices, not the forms. The staff console's repository, by contrast, has about 20 automatic checks and many tests.",
+      "why": "The site takes bookings and shows prices and bank accounts. One wrong edit in one of 174 files can break a form or publish a wrong price and nobody finds out until a customer says so. The faults listed in the evidence are all of that kind.",
+      "solution": "Add a GitHub Actions workflow to the site repository that runs on every push and pull request: (1) every link, image and structured-data address resolves; (2) no forbidden words such as 'Preview' or 'Live URL' in pages; (3) every price matches the one price list (A05-03); (4) every real page is in the sitemap or on a short list of deliberate exclusions; (5) every page with a form loads the wiring scripts; (6) four browser tests using the site's built-in test hook: booking, visa application, trip plan and tracking; (7) the nginx config is valid. Publish only when the run is green.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "M",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "Broken forms, wrong prices and demo text are caught before customers see them. Changes can be made faster and with less fear.",
+      "technical_benefit": "A safety net for a hand-edited site; regressions found in minutes; the base for every later improvement.",
+      "id": "A05-09"
+    },
+    {
+      "title": "The console's own checks have failed on every push since 2 October; changes go live anyway and database rules are not being published",
+      "affected": ".github/workflows/deploy.yml in this repository (tests, build checks, rule tests, 'Deploy Firestore rules')",
+      "evidence": "GitHub's run history, read on 2 December 2026 with $ gh api \"repos/<owner>/Mavensflymainwebsitenew/actions/workflows/deploy.yml/runs?per_page=100\" : the latest 100 runs (17 November to 2 December) are 68 failures and 32 cancellations, no success. The last successful run on a push was 2 October 2026 (the last success of any kind was a pull-request run on 9 November). It fails at different steps on different days: code analysis (13 and 16 November), 'Deploy hosting' (17-18 November), bundle size (24 November), the database rule tests (26-27 November), glyph and toolbar checks (30 November). The latest run (commit ea65b25) fails at step 21, 'The console stays dense'; every later step is skipped, including the rule tests and 'Deploy Firestore rules'. I reproduced it: $ node tool/build/check_density.mjs reports one problem at lib/features/admin/quotation/quotation_new_flow.dart:139. That commit's change is nevertheless live on the admin address (evidence/LIVE.md). Since 2 October there have been 260 commits, one of which changed firestore.rules (24 November).",
+      "quotes": [
+        {
+          "root": "console",
+          "file": ".github/workflows/deploy.yml",
+          "line": 246,
+          "text": "- name: The console stays dense"
+        },
+        {
+          "root": "console",
+          "file": ".github/workflows/deploy.yml",
+          "line": 313,
+          "text": "- name: Every rig under tool/rules, against the Firestore emulator"
+        },
+        {
+          "root": "console",
+          "file": ".github/workflows/deploy.yml",
+          "line": 351,
+          "text": "- name: Deploy Firestore rules"
+        },
+        {
+          "root": "console",
+          "file": "docker/nginx.conf",
+          "line": 472,
+          "text": "return 301 https://admin.mavensflytravel.com/admin;"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 367,
+          "text": "| admin.mavensflytravel.com | `/` | 301 | https://admin.mavensflytravel.com/admin | 162 | 301 Moved Permanently |"
+        }
+      ],
+      "current": "This repository has a long list of automatic checks that run on every push, followed by the step that publishes the database's access rules. For two months no push has passed. It stops at a different check from week to week; today it stops at a one-line spacing rule in one console screen. Everything after the failing check is skipped. The console is published all the same.",
+      "why": "A warning light that is always red protects nothing. Checks that were written after real incidents no longer stop anything. The one job only this workflow does, publishing the database rules, has not finished since 2 October, so the rules running in production may be older than the file in the repository. I could not read the live rules to confirm.",
+      "solution": "Fix today's failing line and get one green run. Split the workflow: checks that must block (tests, rule tests, publishing the rules) apart from style checks that may only warn. Make Coolify publish the console only after a green run. In the Firebase console, compare the live rules with firestore.rules and publish the current file. Keep the checks that earn their place and delete the rest rather than ignore them.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "process",
+      "fix_repo": "Mavensflymainwebsitenew",
+      "business_benefit": "The protections the business already paid for work again. The database's access rules are known to match what was reviewed.",
+      "technical_benefit": "A trustworthy pipeline: green means safe, red blocks; rules deployment restored; fewer noisy checks.",
+      "id": "A05-10"
+    },
+    {
+      "title": "No staging site exists, and the written deploy and rollback steps describe the old website",
+      "affected": "MavensflyHTML README.md (empty), docs/ROLLBACK-RUNBOOK.md, docs/COOLIFY-DEPLOY.md, README.md and docs/ARCHITECTURE.md in this repository, staging.mavensflytravel.com",
+      "evidence": "Public DNS lookup on 2 December 2026 ($ curl -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=staging.mavensflytravel.com&type=A') returned Status 3, no such name; evidence/LIVE.md shows no response from that host. Yet nginx.conf, mf-config.js and mf-staging-config.js all name it. The rollback runbook's first command and its admin test no longer work: curl https://mavensflytravel.com/version.txt → 404 and https://mavensflytravel.com/healthz → 404 (2 December 2026), and /admin is now a redirect. This repository's README still says the Flutter app is the public site and calls functions/ unused, while the API's Dockerfile copies functions/*.js into the running service. The site repository's README is 0 bytes. Site git history: 136 commits on three days; on 28 November 85 commits, 76 of them changing one file; production saving was switched on by 25 commits between 06:08 and 06:20, a page or two at a time. The design notes named in code comments (cutover runbook, wiring report, staging plan, robots fix) are in neither repository.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 35,
+          "text": "server_name mavensflytravel.com staging.mavensflytravel.com;"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 388,
+          "text": "| staging.mavensflytravel.com | `/` | 0 |  | 0 |"
+        },
+        {
+          "root": "console",
+          "file": "docs/ROLLBACK-RUNBOOK.md",
+          "line": 45,
+          "text": "curl -s https://mavensflytravel.com/version.txt   # Coolify image commit"
+        },
+        {
+          "root": "console",
+          "file": "docs/ROLLBACK-RUNBOOK.md",
+          "line": 151,
+          "text": "curl -sI https://mavensflytravel.com/admin | head -1  # 200"
+        },
+        {
+          "root": "console",
+          "file": "README.md",
+          "line": 75,
+          "text": "not edited here). Until staging exists, every change goes"
+        },
+        {
+          "root": "console",
+          "file": "README.md",
+          "line": 17,
+          "text": "| `functions/` | **Nowhere — superseded, do not deploy** |"
+        },
+        {
+          "root": "console",
+          "file": "server/Dockerfile",
+          "line": 66,
+          "text": "COPY functions/*.js functions/"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-production-config.js",
+          "line": 26,
+          "text": "MavensflyHTML repo push (owner tap) + Coolify auto-deploy. The"
+        }
+      ],
+      "current": "There is nowhere to try a change before customers see it: the staging address in the code does not exist. Changes reach the live site one file at a time. The instructions for publishing and for undoing a bad release were written for the old Flutter website and no longer match. The public site's own repository has no description at all.",
+      "why": "When something breaks, the person fixing it will open a runbook whose first command returns the 'page not found' page. A change that touches 26 files is live in pieces for several minutes. Someone told that the functions folder is unused could delete code the live API needs. The business depends on what one or two people remember.",
+      "solution": "Create a staging copy: a DNS record and a second Coolify application built from a 'staging' branch (or Coolify preview deployments), marked noindex, using the staging database the code already knows about. Write the commit into /version.txt at build time. Make changes on a branch and merge once, so one change is one release. Rewrite the README files and the runbook for the real set-up: two repositories, three Coolify applications, Cloudflare in front, and where each setting lives. Put the missing design notes in a repository.",
+      "severity": "High",
+      "status": "verified",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "process",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "Changes are tried safely before customers see them. A bad release can be undone in minutes by following written steps.",
+      "technical_benefit": "Reproducible releases, a known-good rollback path, and documentation that matches production.",
+      "id": "A05-11"
+    },
+    {
+      "title": "Three old copies of the website are still online, and the console's build still acts as the public site's publisher",
+      "affected": "admin.mavensflytravel.com/<public paths>, mavensfly.web.app, mavensfly.firebaseapp.com; this repository's Dockerfile, deploy.yml, tool/seo and lib/features (non-admin)",
+      "evidence": "evidence/LIVE.md: admin.mavensflytravel.com/umrah-packages, /visas, /contact and /package/umrah-economy-15 return 200 with the old storefront pages; mavensfly.web.app and mavensfly.firebaseapp.com return 200 on every path with their own robots.txt and sitemap. This repository's workflow still publishes the Flutter build to Firebase Hosting and then waits for https://mavensflytravel.com/version.txt, which no longer exists (404 on 2 December 2026). Its Dockerfile still prerenders the old pages (tool/seo/routes.mjs lists 145 routes) and runs tool/seo/indexnow.mjs, which sends that list to IndexNow in the name of mavensflytravel.com with a key file that returns 404 on mavensflytravel.com and 200 on the admin host (checked 2 December 2026; I did not send a ping). Size: 30,948 lines of Dart in lib/features outside admin and 4,914 lines in tool/seo are still built with the console. The old storefront's booking code writes to the same database (lib/data/repositories.dart line 134); I did not exercise it.",
+      "quotes": [
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 368,
+          "text": "| admin.mavensflytravel.com | `/umrah-packages` | 200 |"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 375,
+          "text": "| mavensfly.web.app | `/umrah-packages` | 200 |  | 18302 |"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 385,
+          "text": "| mavensfly.firebaseapp.com | `/sitemap.xml` | 200 |  | 12834 |"
+        },
+        {
+          "root": "console",
+          "file": ".github/workflows/deploy.yml",
+          "line": 325,
+          "text": "- name: Deploy hosting (website)"
+        },
+        {
+          "root": "console",
+          "file": ".github/workflows/deploy.yml",
+          "line": 465,
+          "text": "url=\"https://mavensflytravel.com/version.txt\""
+        },
+        {
+          "root": "console",
+          "file": "Dockerfile",
+          "line": 138,
+          "text": "RUN node tool/seo/indexnow.mjs || true"
+        },
+        {
+          "root": "console",
+          "file": "Dockerfile",
+          "line": 114,
+          "text": "RUN node tool/seo/prerender.mjs"
+        },
+        {
+          "root": "console",
+          "file": "docker/nginx.conf",
+          "line": 471,
+          "text": "if ($host = admin.mavensflytravel.com) {"
+        }
+      ],
+      "current": "The old Flutter storefront is still served on the admin address for every public path, and on two Firebase addresses. It shows prices from the database rather than from the new site. Every build of the console still prepares those old pages, runs their search checks and tells search engines about them in the public site's name.",
+      "why": "Customers and search engines can still reach an older website with its own prices and its own booking form. Work and build time go into pages nobody should see. Messages to search engines about the public site come from a system that no longer runs it.",
+      "solution": "On the admin address, redirect every path that is not part of the console to the same path on mavensflytravel.com (a few nginx lines). Replace the Firebase Hosting content with one redirect to mavensflytravel.com, or stop publishing there. Remove the IndexNow step and the version check from the console's build; if IndexNow is wanted, add its key file and ping to the static site's release. Then plan the removal of the storefront screens and tool/seo from the console so it builds faster.",
+      "severity": "Medium",
+      "status": "verified",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "Mavensflymainwebsitenew",
+      "business_benefit": "One website, one set of prices, one booking flow. Less build time and less to maintain.",
+      "technical_benefit": "No duplicate hosts, a console image that contains only the console, and build steps that match what each system owns.",
+      "id": "A05-12"
+    },
+    {
+      "title": "Everything in the site repository is published: the server config and the staging settings can be downloaded",
+      "affected": "MavensflyHTML Dockerfile, .dockerignore, nginx.conf, assets/js/mf-staging-config.js",
+      "evidence": "The Dockerfile copies the whole repository into the public web folder and a short ignore list keeps a few files out. evidence/LIVE.md: https://mavensflytravel.com/nginx.conf → 200 (3,541 bytes) and /assets/js/mf-staging-config.js → 200. Line 25 of that staging file holds a staging hostname that contains a server IP address; AWS's public address list (https://ip-ranges.amazonaws.com/ip-ranges.json, read 2 December 2026) places that address in EC2 eu-north-1. The .dockerignore does not list .git; the live site returns 404 for /.git/HEAD today, so the folder is kept out by the hosting platform's build and not by anything in the repository. I did not contact that address.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "Dockerfile",
+          "line": 7,
+          "text": "COPY . /usr/share/nginx/html"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 275,
+          "text": "| `/nginx.conf` | 200 | application/octet-stream | 3541 |"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 286,
+          "text": "| `/assets/js/mf-staging-config.js` | 200 | application/javascript | 1689 |"
+        },
+        {
+          "root": "site",
+          "file": ".dockerignore",
+          "line": 16,
+          "text": "served html dir via COPY . — harmless, it holds no secrets.)"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-staging-config.js",
+          "line": 24,
+          "text": "'staging.mavensflytravel.com',"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 273,
+          "text": "| `/.git/HEAD` | 404 | text/html | 11184 |"
+        }
+      ],
+      "current": "The repository's top folder is the public web folder. Files are kept private only if someone remembers to add them to an ignore list. The server configuration is public. The staging settings file is sent to every visitor of 26 production pages and includes a hostname that gives away a server address.",
+      "why": "Any file added to the repository later (notes, a spreadsheet, a backup) is published unless someone remembers the list. A known server address lets an attacker try to go around Cloudflare. The security specialist (Agent 17) will rate the exposure.",
+      "solution": "Move the site into a 'public' folder and copy only that folder into the image; keep nginx.conf, the Dockerfile and documents outside it. Add .git to .dockerignore anyway. Add nginx rules that refuse dotfiles and .conf files. Stop sending staging settings to production: produce one settings file per environment when the image is built. Ask the hosting person to accept web traffic only from Cloudflare.",
+      "severity": "Medium",
+      "status": "verified",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "Nothing is published by accident. Internal settings and server details stay private.",
+      "technical_benefit": "An allow-list web root, environment-specific configuration, and no reliance on undocumented platform behaviour.",
+      "id": "A05-13"
+    },
+    {
+      "title": "Scripts and styles are cached for a day under fixed names, so a change can take up to 24 hours to reach every visitor",
+      "affected": "nginx.conf cache rules; /assets/css/site.css and all 15 files in /assets/js/",
+      "evidence": "nginx.conf sends pages with 'no-cache' and scripts and styles with 'max-age=86400' (one day). File names carry no version: every page loads /assets/js/main.js. evidence/LIVE.md shows the live header 'public, max-age=86400' on main.js with Cloudflare cache status HIT. The config's own note says the files are not fingerprinted. The served image header is 14400 seconds where nginx.conf says 3600, so at least one cache setting lives in Cloudflare and not in the repository. No stale-script incident was observed; this is how the configuration behaves.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 71,
+          "text": "add_header Cache-Control \"public, max-age=86400\" always;"
+        },
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 20,
+          "text": "#   fingerprinted, so immutable would serve stale code after a deploy"
+        },
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 43,
+          "text": "add_header Cache-Control \"no-cache\" always;"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 337,
+          "text": "| `/assets/js/main.js` | 200 | 39341 | 13615 | gzip | public, max-age=86400 | HIT |"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 322,
+          "text": "| `/assets/kaaba-hero.jpg` | 200 | 323155 | 323155 |  | public, max-age=14400 | REVALIDATED |"
+        },
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 66,
+          "text": "add_header Cache-Control \"public, max-age=3600\" always;"
+        }
+      ],
+      "current": "A page is fetched fresh on every visit, but the scripts and the stylesheet it uses are kept for 24 hours by the visitor's browser and by Cloudflare. Their addresses never change.",
+      "why": "After a release, a returning visitor can get the new page with yesterday's script. Prices and the booking logic live in those scripts (A05-03), so a price change or a booking fix is not reliably live for a day unless someone clears the cache by hand.",
+      "solution": "Add a version to every script and stylesheet address at release time (for example main.js?v=<commit>, or hashed file names from the build step in A05-19), then cache those files for a year. Clear Cloudflare's cache automatically after each release. Record the Cloudflare cache settings in the repository. Optional, for the performance specialist: let Cloudflare keep pages for a few minutes so the origin server is not asked on every view.",
+      "severity": "Medium",
+      "status": "verified",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "A price change or a fix is live for everyone at once.",
+      "technical_benefit": "Pages and their scripts always match; long-lived caching becomes safe; faster repeat visits.",
+      "id": "A05-14"
+    },
+    {
+      "title": "Preview leftovers are live: a false 'nothing is saved' note, a 'Preview copy' booking PDF, a dead sign-in page and debug labels",
+      "affected": "/plan, /book/* (Download Booking PDF), /account, 166 pages with a 'Live URL:' label, the booking page's package list, assets/js comments and unused code",
+      "evidence": "Tests on the local copy http://127.0.0.1:8188 (scripts exp5.cjs and exp6.cjs). /plan: after finishing the planner the page shows 'nothing is saved in this preview' while the wiring writes an enquiry record with the visitor's name and number (seen with the site's in-memory test hook; on the live site this goes to the real database). /account: Sign In answers 'Preview: sign-in is not connected in this preview'. /book: choosing 'Baku Tour' changes the address to /book/baku-tour; a reload gives 404 (and curl https://mavensflytravel.com/book/baku-tour → 404 on 2 December 2026). The booking PDF text includes 'Preview copy - not a live booking.' 'Live URL:' appears 167 times in 166 pages and is visible in the page banner (screenshot about--mobile-fold.jpg). Script comments still say production is never written. Unused code: a promo form that is on no page, an empty news list, and a WhatsApp lead recorder nobody calls. The clean-up of 28 November edited 24 files and missed these.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "plan/index.html",
+          "line": 258,
+          "text": "nothing is saved in this preview."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 327,
+          "text": "'Preview copy - not a live booking.'"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/group-e.js",
+          "line": 308,
+          "text": "Preview: sign-in is not connected in this preview."
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 129,
+          "text": "<span class=\"live-url\">Live URL: /about</span>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 424,
+          "text": "history.replaceState(null,'','/book/'+id); fillBook(id);"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-firebase.js",
+          "line": 21,
+          "text": "* project. Production Firestore is never written from this build."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/group-e.js",
+          "line": 113,
+          "text": "var pf=ge$('pfForm');"
+        }
+      ],
+      "current": "The site was built as a preview and promoted to production by editing files by hand. Several preview parts are still there: a note on the trip planner that says nothing is saved, a booking PDF marked 'Preview copy', a sign-in page that cannot sign anyone in, a 'Live URL: /…' label in the banner of 166 pages, and a booking option that points to pages that do not exist.",
+      "why": "The planner tells customers nothing is saved while their name and number are saved: a false statement about personal data. A customer who downloads the PDF after a real booking reads that it is not a live booking. These make a real business look like a demo, and they show that cleaning 174 files by hand misses things.",
+      "solution": "Remove the planner note or replace it with one true line about what is saved. Fix the PDF line. Remove /account or unlink it until accounts exist. Remove the 'Live URL' labels. Limit the booking list to packages that have a booking page, or add the seven tour booking pages. Delete the unused code and correct the comments. Then add the forbidden-words check from A05-09 so these cannot return.",
+      "severity": "Medium",
+      "status": "verified",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "The site says only true things about bookings and personal data, and looks finished.",
+      "technical_benefit": "Less dead code, no dead-end routes, comments that match behaviour.",
+      "id": "A05-15"
+    },
+    {
+      "title": "Old-address redirects are defined three times and behave differently; one sends visitors to an http:// address",
+      "affected": "nginx.conf rewrite rules, the 6 redirect stub pages (/umrah, /mavensfly, /about-mavensfly and three more), the unused _redirects file",
+      "evidence": "The six old addresses are redirected by nginx rules, by six small 'meta refresh' pages and by a _redirects file that is not used. evidence/LIVE.md: /umrah answers 301 to http://mavensflytravel.com/umrah-packages (plain http, so a second redirect follows). On the local copy, which uses the same nginx.conf: $ curl -I http://127.0.0.1:8188/umrah → 301, but http://127.0.0.1:8188/umrah/ with a trailing slash → 200 and the meta-refresh page.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "nginx.conf",
+          "line": 61,
+          "text": "rewrite ^/umrah$ /umrah-packages permanent;"
+        },
+        {
+          "root": "evidence",
+          "file": "LIVE.md",
+          "line": 144,
+          "text": "| `/umrah` | 301 | http://mavensflytravel.com/umrah-packages |"
+        },
+        {
+          "root": "site",
+          "file": "_redirects",
+          "line": 5,
+          "text": "/umrah /umrah-packages 301"
+        },
+        {
+          "root": "site",
+          "file": "umrah/index.html",
+          "line": 8,
+          "text": "<meta http-equiv=\"refresh\" content=\"0; url=/umrah-packages\">"
+        },
+        {
+          "root": "site",
+          "file": ".dockerignore",
+          "line": 17,
+          "text": "# The Netlify/Cloudflare redirect file is superseded by nginx.conf"
+        }
+      ],
+      "current": "The same six redirects exist in three places. The nginx one builds its target with http://, and it does not match the address with a trailing slash, which falls through to the small redirect page instead.",
+      "why": "Old links take an extra hop through an insecure address, and the same old address behaves in two ways. Three copies of one rule will drift. The effect on search is small; the technical SEO specialist covers it.",
+      "solution": "In nginx, return the full https address for each old path and accept the trailing slash, for example: location ~ ^/umrah/?$ { return 301 https://mavensflytravel.com/umrah-packages$is_args$args; }. Then delete _redirects and the six stub pages.",
+      "severity": "Low",
+      "status": "verified",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "Old links and bookmarks reach the right page in one secure step.",
+      "technical_benefit": "One redirect mechanism, single-hop https redirects, six fewer files.",
+      "id": "A05-16"
+    },
+    {
+      "title": "Nobody is alerted if the public website or its booking form stops working; the only monitor runs a few times a day",
+      "affected": ".github/workflows/uptime.yml in this repository; mavensflytravel.com has no monitor",
+      "evidence": "The only monitor in either repository is uptime.yml. It checks one address, the API's /healthz, and is scheduled every 10 minutes. GitHub's run history ($ gh api \"repos/<owner>/Mavensflymainwebsitenew/actions/workflows/uptime.yml/runs?per_page=100\", read 2 December 2026) shows it actually ran 1 to 5 times a day from 9 November to 2 December, for example 4 runs on 28 November, 2 on 1 December and 1 on 2 December. Nothing checks the public home page, a booking page or the admin address. The public site has no /healthz and no /version.txt (both 404 on 2 December 2026). Whether the owner uses an outside monitoring service is not known.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": ".github/workflows/uptime.yml",
+          "line": 11,
+          "text": "- cron: \"*/10 * * * *\""
+        },
+        {
+          "root": "console",
+          "file": ".github/workflows/uptime.yml",
+          "line": 2,
+          "text": "# proxy answered \"no available server\" for 30+ minutes and nobody was"
+        },
+        {
+          "root": "console",
+          "file": ".github/workflows/uptime.yml",
+          "line": 32,
+          "text": "https://api.mavensflytravel.com/healthz || echo 000)"
+        },
+        {
+          "root": "site",
+          "file": "Dockerfile",
+          "line": 14,
+          "text": "CMD wget -q -O /dev/null http://127.0.0.1/robots.txt || exit 1"
+        }
+      ],
+      "current": "One automatic check exists. It looks at the API only, and although it is set to run every 10 minutes GitHub runs it a few times a day. The public website, the booking form and the staff console address are not watched at all.",
+      "why": "If the website or the booking form stops working at night or on a weekend, the first person to notice will be a customer. The repository's own notes describe an API outage of more than 30 minutes in August 2026 that nobody was alerted to.",
+      "solution": "Use an outside uptime service (many are free) to check the home page, one package page, the API health address and the admin address every few minutes, and to alert two people by SMS, WhatsApp or email. Add one automatic test booking a day against a staging database. Do not rely on GitHub's scheduler for alerts.",
+      "severity": "Medium",
+      "status": "verified",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Other",
+      "business_benefit": "The business hears about an outage in minutes, from a monitor, not from a customer.",
+      "technical_benefit": "Independent monitoring of all three public addresses and of the booking path end to end.",
+      "id": "A05-17"
+    },
+    {
+      "title": "No backup of the customer database was found; on the free plan Google's backup tools are not available",
+      "affected": "Firebase project 'mavensfly' (bookings, customer documents, enquiries, finance records)",
+      "evidence": "A search of both repositories (server/, functions/, tool/, .github/workflows, docs/) for backup or export jobs finds none; the only 'backup' in server code is about backup suppliers. The rollback runbook says a release rollback does not restore data. Three documents in this repository say the project is on the free Spark plan. Firebase's documentation, read on 2 December 2026 (https://firebase.google.com/docs/firestore/backups and https://firebase.google.com/docs/firestore/use-pitr), says scheduled backups and managed export need the paid Blaze plan and point-in-time recovery needs billing enabled. I have no access to the Firebase or Google Cloud console, so the plan and any backup configured there could not be checked.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/ROLLBACK-RUNBOOK.md",
+          "line": 32,
+          "text": "- It does **not** roll back Firestore data. Bookings, inquiries and"
+        },
+        {
+          "root": "console",
+          "file": "docs/COOLIFY-DEPLOY.md",
+          "line": 17,
+          "text": "Step 10. Firestore and Auth stay on Firebase (Spark plan); Firebase Storage and"
+        }
+      ],
+      "current": "Every booking, customer document, enquiry and finance record lives in one Google database. Nothing in either repository copies it anywhere. If the project is on the free plan, Google's own backup features cannot be switched on.",
+      "why": "A mistaken bulk delete, a faulty migration script or a compromised staff account could remove records with no way to get them back. For a business that holds customers' passports and payments this is the largest single risk to continuity.",
+      "solution": "Owner: confirm the Firebase plan and whether any backup exists. If none: either move to the Blaze plan with a small monthly budget alert and turn on daily scheduled backups, or add a nightly export job on the API server that writes a dated copy to Google Drive. Test one restore.",
+      "severity": "High",
+      "status": "needs-owner-data",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Firebase",
+      "business_benefit": "The customer and booking records survive a mistake or an attack.",
+      "technical_benefit": "A tested restore path for the only data store in the system.",
+      "id": "A05-18"
+    },
+    {
+      "title": "Recommended: one data file plus shared templates that generate the same static pages",
+      "affected": "The whole public site: 168 pages, 6 redirect stubs, sitemap.xml",
+      "evidence": "Measured by hashing blocks of every page (scratch scripts blocks.py and head_variants.py): the top bar, header, footer, enquiry sheet, install sheet, tracking snippet, font links and both company data blocks are byte-identical on all 168 pages (one variant each; the only differences are the highlighted tab and page-specific data). So the pages came out of a template tool, but that tool is in neither repository; code comments point to a 'production-build' folder that is not there. 62% of all HTML bytes (2.24 MB of 3.59 MB) are this repeated frame; a menu link appears 672 times; there are 4,667 inline style attributes (evidence/inventory.json). The pages are fast and readable by search engines as they are; this proposal keeps that.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/js/mf-config.js",
+          "line": 5,
+          "text": "* (read-only mapping; see production-build/WIRING-REPORT.md)."
+        },
+        {
+          "root": "site",
+          "file": ".dockerignore",
+          "line": 1,
+          "text": "# Never bake planning docs or verification evidence into the image —"
+        },
+        {
+          "root": "site",
+          "file": "Dockerfile",
+          "line": 1,
+          "text": "# MavensFLY static site — Coolify Dockerfile build (no build step)."
+        }
+      ],
+      "current": "The published repository holds only finished pages. A change to the menu, the phone number, the footer or a price means editing up to 168 files by hand or with a one-off script.",
+      "why": "The shared parts have not drifted yet because the site is two weeks old. They will, the first time someone edits a few pages by hand. The failures in A05-03, A05-05 and A05-15 are all the same thing: a fact or a script list copied into many files.",
+      "solution": "Add a small build step and keep the output static. One data file (packages, prices, visa fees, bank accounts, phone, address) and a handful of templates (frame, package page, visa page, city page, guide) produce the same folders and files as today. The first release must reproduce today's pages byte for byte, so there is no visible change and no risk to search. After that, a price or a menu item is one edit; the sitemap, the script list and versioned file names are produced automatically. Later the staff console can feed the data file, so staff edit prices in the console again. Find the original generator first (question for the owner); if it exists, start from it.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "effort": "L",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML",
+      "business_benefit": "Changing a price, phone number or menu item takes minutes and cannot leave stale copies. New pages cost less.",
+      "technical_benefit": "A single source of truth, no drift, generated sitemap and versioned assets, and the same fast static output.",
+      "id": "A05-19"
+    },
+    {
+      "title": "Recommended: a small intake service between the public forms and the database",
+      "affected": "assets/js/mf-*.js on the public site; server/app.js in this repository; firestore.rules",
+      "evidence": "Today the browser writes to the database directly (A05-06), issues its own reference and time (A05-07) and sends files as text (A05-08). The API server already exists, already runs on the same host and already serves the tracker to the public site at /trackRequest with its own limits, so the pattern and the hosting are in place. server/app.js has no public route that accepts a booking or an enquiry today.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "server/app.js",
+          "line": 653,
+          "text": "app.get(\"/trackRequest\", track);"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-track.js",
+          "line": 16,
+          "text": "*   429 {error: \"too many lookups ...\"} — rate limit 30 lookups/min/IP."
+        },
+        {
+          "root": "site",
+          "file": "assets/js/mf-firebase.js",
+          "line": 35,
+          "text": "var FIREBASE_CDN = 'https://www.gstatic.com/firebasejs/10.14.1/';"
+        }
+      ],
+      "current": "Public forms talk to the database directly from the customer's phone. Reading the tracker already goes through the API server.",
+      "why": "Putting writes behind the same server fixes several problems at once: every record is checked, numbered and time-stamped by the business's own code, files go to file storage, abuse can be limited, and the public pages no longer need the database library.",
+      "solution": "Add three public routes to the existing API (booking, visa application, enquiry). Each checks the fields, limits requests per address, stores files in file storage, issues the next reference in sequence, stamps the time and answers with the real reference. The website shows 'Booking received' only after that answer (A05-02). Run it side by side with the current path on staging, switch one form at a time, then close public writes in firestore.rules. Keep the WhatsApp fallback exactly as it is.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "effort": "L",
+      "approval": "owner-decision",
+      "change_type": "technical",
+      "fix_repo": "Mavensflymainwebsitenew",
+      "business_benefit": "Bookings are checked, numbered and stored by the business's own server, so they are reliable and hard to abuse.",
+      "technical_benefit": "One validated write path; unique server-issued references; files out of the database; a smaller, simpler public site.",
+      "id": "A05-20"
+    },
+    {
+      "title": "Recommended: build images away from the server that serves customers, and pin the nginx version",
+      "affected": "Coolify build settings for the three applications; MavensflyHTML Dockerfile",
+      "evidence": "This repository's deploy guide says the console's Flutter build runs in a container on the Coolify server and recommends 4 GB of memory for that reason; the README says the API runs on the same server as the site. The public site's Dockerfile uses the moving tag nginx:alpine, so two builds on different days can contain different nginx versions. I could not see the Coolify dashboard, so server size and whether builds affect visitors were not measured.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "docs/COOLIFY-DEPLOY.md",
+          "line": 52,
+          "text": "4 GB recommended because the Flutter build runs in a container) with a **public"
+        },
+        {
+          "root": "console",
+          "file": "README.md",
+          "line": 15,
+          "text": "| `server/` (Node/Express) | Coolify, same server as the site |"
+        },
+        {
+          "root": "site",
+          "file": "Dockerfile",
+          "line": 4,
+          "text": "FROM nginx:alpine"
+        }
+      ],
+      "current": "According to the repository's documents, the same server that answers customers also compiles the staff console for several minutes on each console release. The public site's image is built from whatever nginx version is current that day.",
+      "why": "A heavy build can slow or interrupt the public site and the API while it runs. An unpinned base image means a rebuild of unchanged code can behave differently.",
+      "solution": "Build the images in GitHub Actions and let Coolify pull the finished image, or give builds their own small server. Pin the base image to a version (for example nginx:1.27-alpine) and update it on purpose once a month. Confirm the current set-up with whoever manages Coolify first.",
+      "severity": "Low",
+      "status": "recommendation",
+      "effort": "M",
+      "approval": "owner-account",
+      "change_type": "technical",
+      "fix_repo": "Coolify",
+      "business_benefit": "Publishing the staff console can never slow down the public website.",
+      "technical_benefit": "Reproducible images and build load kept off the production host.",
+      "id": "A05-21"
+    }
+  ]
+}
