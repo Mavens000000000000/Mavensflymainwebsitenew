@@ -127,7 +127,7 @@ def validate(path):
             errors.append(f"{w}: fix_repo must be one of {sorted(FIX_REPO)}")
         for k in ("title", "affected", "evidence", "current", "why", "solution", "business_benefit", "technical_benefit"):
             v = it.get(k)
-            if not isinstance(v, str) or len(v.strip()) < 12:
+            if not isinstance(v, str) or len(v.strip()) < (3 if k == "affected" else 12):
                 errors.append(f"{w}: {k} is empty or too short")
         if isinstance(it.get("title"), str) and len(it["title"]) > 140:
             errors.append(f"{w}: title longer than 140 characters")
@@ -144,10 +144,91 @@ def validate(path):
     return errors, cites
 
 
+VERDICTS = {"confirmed", "corrected", "reclassified", "refuted"}
+
+
+def check_issue_list(agent, issues, errors, cites):
+    """Run the issue checks over a list by wrapping it in a minimal document."""
+    import tempfile
+    doc = {"agent": agent, "agent_name": "x", "summary": "x", "scope_covered": [], "not_covered": [],
+           "strengths": [], "owner_questions": [], "issues": issues}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump(doc, f)
+        tmp = f.name
+    e, c = validate(tmp)
+    os.unlink(tmp)
+    errors.extend(e)
+    cites.extend(c)
+
+
+def validate_verify(path):
+    errors, cites = [], []
+    try:
+        d = json.load(open(path, encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        return [f"not valid JSON: {e}"], []
+    for k in ("agent", "verdicts", "added_issues", "overall"):
+        if k not in d:
+            errors.append(f"missing top-level key {k!r}")
+    src = path.replace(".verify.json", ".json")
+    if not os.path.isfile(src):
+        return errors + [f"specialist data file not found: {src}"], cites
+    orig = json.load(open(src, encoding="utf-8"))
+    want = [it.get("id") for it in orig.get("issues", [])]
+    got = {}
+    for i, v in enumerate(d.get("verdicts", []) if isinstance(d.get("verdicts"), list) else []):
+        w = str(v.get("id", f"verdicts[{i}]")) if isinstance(v, dict) else f"verdicts[{i}]"
+        if not isinstance(v, dict):
+            errors.append(f"{w}: not an object")
+            continue
+        if v.get("id") in got:
+            errors.append(f"{w}: more than one verdict for this id")
+        got[v.get("id")] = v
+        if v.get("id") not in want:
+            errors.append(f"{w}: no such issue id in the specialist's file")
+        if v.get("verdict") not in VERDICTS:
+            errors.append(f"{w}: verdict must be one of {sorted(VERDICTS)}")
+        if not isinstance(v.get("note"), str) or len(v["note"].strip()) < 20:
+            errors.append(f"{w}: note must say what you checked and found")
+        if v.get("final_severity") not in SEVERITY:
+            errors.append(f"{w}: final_severity must be one of {sorted(SEVERITY)}")
+        if v.get("final_status") not in STATUS:
+            errors.append(f"{w}: final_status must be one of {sorted(STATUS)}")
+        if v.get("final_approval") not in APPROVAL:
+            errors.append(f"{w}: final_approval must be one of {sorted(APPROVAL)}")
+        cor = v.get("corrections", {})
+        if not isinstance(cor, dict):
+            errors.append(f"{w}: corrections must be an object")
+        else:
+            for k in cor:
+                if k not in ISSUE:
+                    errors.append(f"{w}: corrections has unknown field {k!r}")
+        if v.get("verdict") == "corrected" and not cor:
+            errors.append(f"{w}: a 'corrected' verdict must give the corrected text in corrections")
+    for iid in want:
+        if iid not in got:
+            errors.append(f"{iid}: no verdict given")
+    added = d.get("added_issues", [])
+    if not isinstance(added, list):
+        errors.append("added_issues must be a list")
+    elif added:
+        for it in added:
+            if isinstance(it, dict) and not re.fullmatch(rf"A{re.escape(str(d.get('agent', '')))}-9\d", str(it.get("id", ""))):
+                errors.append(f"{it.get('id')}: added issue ids must be A{d.get('agent')}-91, -92, ...")
+        check_issue_list(str(d.get("agent", "")), added, errors, cites)
+    if not isinstance(d.get("overall"), str) or len(d.get("overall", "").strip()) < 40:
+        errors.append("overall must be a few sentences")
+    return errors, cites
+
+
 def main():
+    args = sys.argv[1:]
+    verify = "--verify" in args
+    args = [a for a in args if a != "--verify"]
     bad = 0
-    for path in sys.argv[1:]:
-        errors, cites = validate(path)
+    for path in args:
+        is_verify = verify or path.endswith(".verify.json")
+        errors, cites = (validate_verify if is_verify else validate)(path)
         name = os.path.basename(path)
         for e in errors:
             print(f"ERROR {name}: {e}")
@@ -155,8 +236,14 @@ def main():
             print(f"CITATION {name}: {c}")
         if errors or cites:
             bad += 1
+            continue
+        d = json.load(open(path, encoding="utf-8"))
+        if is_verify:
+            tally = {}
+            for v in d["verdicts"]:
+                tally[v["verdict"]] = tally.get(v["verdict"], 0) + 1
+            print(f"OK {name}: {len(d['verdicts'])} verdicts {tally}, {len(d['added_issues'])} added")
         else:
-            d = json.load(open(path, encoding="utf-8"))
             sev = {}
             for it in d["issues"]:
                 sev[it["severity"]] = sev.get(it["severity"], 0) + 1

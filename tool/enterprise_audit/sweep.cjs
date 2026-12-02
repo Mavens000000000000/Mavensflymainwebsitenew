@@ -122,7 +122,9 @@ const MEASURE = () => {
       if (r.width * r.height > 1500) fixed.push({ el: sel(el), pos: cs.position, top: Math.round(r.top), bottom: Math.round(vh - r.bottom), w: Math.round(r.width), h: Math.round(r.height), z: cs.zIndex });
     }
   }
-  const fixedCover = fixed.filter((f) => f.pos === 'fixed' && f.w > vw * 0.6).reduce((a, f) => a + f.h, 0);
+  // only the part of a bar that is actually on screen counts (sheets parked off-screen do not)
+  const onScreen = (f) => Math.max(0, Math.min(vh, f.top + f.h) - Math.max(0, f.top));
+  const fixedCover = fixed.filter((f) => f.w > vw * 0.6).reduce((a, f) => a + onScreen(f), 0);
 
   // first viewport
   const fold = [];
@@ -191,7 +193,12 @@ async function visit(browser, route, vpName, out) {
   await ctx.addInitScript(INIT);
   const page = await ctx.newPage();
   const rec = { consoleErrors: [], pageErrors: [], failed: [], bad: [] };
-  page.on('console', (m) => { if (m.type() === 'error' && rec.consoleErrors.length < 8) rec.consoleErrors.push(m.text().slice(0, 200)); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || rec.consoleErrors.length >= 8) return;
+    const src = (m.location() && m.location().url) || '';
+    if (BLOCK.some((b) => b.test(src))) return; // our own blocking of analytics, not a site error
+    rec.consoleErrors.push((m.text() + (src ? ' [' + src.slice(0, 100) + ']' : '')).slice(0, 260));
+  });
   page.on('pageerror', (e) => { if (rec.pageErrors.length < 8) rec.pageErrors.push(String(e.message).slice(0, 200)); });
   page.on('requestfailed', (r) => { const u = r.url(); if (!BLOCK.some((b) => b.test(u)) && rec.failed.length < 8) rec.failed.push(u.slice(0, 120) + ' ' + (r.failure()?.errorText || '')); });
   page.on('response', (r) => { if (r.status() >= 400 && r.url() !== BASE + route && rec.bad.length < 8) rec.bad.push(r.status() + ' ' + r.url().slice(0, 120)); });
@@ -233,6 +240,7 @@ async function visit(browser, route, vpName, out) {
 }
 
 (async () => {
+  if (process.env.REPORT_ONLY) { report(JSON.parse(fs.readFileSync(path.join(evDir, 'sweep.json'), 'utf8'))); return; }
   const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const out = {};
   const jobs = [];
@@ -242,7 +250,10 @@ async function visit(browser, route, vpName, out) {
   await Promise.all([worker(), worker(), worker()]);
   await browser.close();
   fs.writeFileSync(path.join(evDir, 'sweep.json'), JSON.stringify(out, null, 1));
+  report(out);
+})();
 
+function report(out) {
   // ---- markdown summary ---------------------------------------------------
   const L = ['# MavensFLY public website — browser sweep\n',
     `Every real page (${routes.length}) opened in Chromium at 390x844 (phone) and 1440x900 (desktop); ${KEY.length} key templates also at 768x1024 (tablet).`,
@@ -263,7 +274,7 @@ async function visit(browser, route, vpName, out) {
     L.push('');
   }
   L.push('## Phone: page length, tap targets, small text, fixed bars\n');
-  L.push('| Page | Screens long | Tap targets | Under 44px | Under 24px | Text under 12px (chars) | Fixed bars cover | H1 in first screen | Layout shift | Largest paint element |');
+  L.push('| Page | Screens long | Tap targets | Under 44px | Under 24px | Text under 12px (chars) | Sticky header + fixed bars cover | H1 in first screen | Layout shift | Largest paint element |');
   L.push('|---|---|---|---|---|---|---|---|---|---|');
   for (const [r] of all) { const x = m(r); if (!x.title) continue; L.push(`| \`${r}\` | ${x.screens} | ${x.targets} | ${x.under44} | ${x.under24} | ${x.tinyChars} | ${x.fixedCoverPct}% | ${x.h1 ? (x.h1.visibleInFold ? 'yes' : 'NO') : 'no h1'} | ${x.cls} | ${x.lcp ? (x.lcp.tag + (x.lcp.url ? ' ' + x.lcp.url : ' "' + (x.lcp.text || '').slice(0, 30) + '"')) : ''} |`); }
   L.push('');
@@ -303,9 +314,17 @@ async function visit(browser, route, vpName, out) {
   L.push(`## Below-the-fold images not lazy-loaded: ${Object.keys(eager).length} distinct files\n`);
   for (const [k, n] of Object.entries(eager).sort((a, b) => b[1] - a[1]).slice(0, 15)) L.push(`- \`${k}\` on ${n} pages`);
   L.push('');
+  L.push('## Words in the HTML file against words visible when the page first renders\n');
+  L.push('A positive difference means scripts ADD text that is not in the HTML (a crawler that does not run scripts will not see it). A negative difference means text that is in the HTML but hidden until the visitor opens something (accordions, later form steps, closed sheets); crawlers can read it, visitors must act to see it.\n');
+  const js = [];
+  for (const [r] of all) { const pg = inv.pages[r]; const x = m(r); if (!pg || !x.renderedMainWords) continue; const diff = x.renderedMainWords - pg.words_main; if (Math.abs(diff) > Math.max(40, pg.words_main * 0.15)) js.push([r, pg.words_main, x.renderedMainWords, diff]); }
+  js.sort((a, b) => Math.abs(b[3]) - Math.abs(a[3]));
+  L.push('| Page | Words in HTML | Words rendered | Difference |'); L.push('|---|---|---|---|');
+  for (const j of js.slice(0, 60)) L.push(`| \`${j[0]}\` | ${j[1]} | ${j[2]} | ${j[3] > 0 ? '+' : ''}${j[3]} |`);
+  L.push('', `${js.length} pages differ by more than 15%.`, '');
   L.push('## First screen on a phone: what a visitor can tap (key pages)\n');
   for (const r of KEY) { const x = m(r); if (!x.fold) continue; L.push(`- \`${r}\` — H1 "${x.h1 ? x.h1.text : ''}" at y=${x.h1 ? x.h1.y : ''}: ` + x.fold.filter((f) => f.text).slice(0, 14).map((f) => `"${f.text}"`).join(', ')); }
   L.push('');
   fs.writeFileSync(path.join(evDir, 'SWEEP.md'), L.join('\n') + '\n');
   console.log('done', Object.keys(out).length, 'routes');
-})();
+}
